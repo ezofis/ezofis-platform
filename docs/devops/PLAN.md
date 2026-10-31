@@ -495,3 +495,53 @@ Answers from the product owner to questions 1 to 5 of 12.9:
 8. How many V5 customers must migrate, and the date V5 must be retired.
 9. How on-prem licensing is enforced (expiry, tenant count, feature flags), and whether licence checks must work offline.
 10. Which languages and sizes of sites to support first, and whether the first on-prem customer is already identified. A real first customer is the best way to test this design.
+
+### 12.11 Answers to questions 6 to 10 and what they change (31 Oct 2026)
+
+| # | Question | Answer |
+|---|---|---|
+| 6 | On-prem upgrade and support commitments | Annual subscription covers **support and updates**. **Upgrades are sold as a separate upgrade package.** |
+| 7 | Real data in the V6 pilot | **Demo data only.** |
+| 8 | V5 customers to migrate, V5 retirement date | **Fewer than 10 customers.** V5 in Azure retires **27 Feb 2027** (assumed: 27 February 2027; to confirm). |
+| 9 | On-prem licensing | Today a **DLL holds the licence and its details**, and the app behaves accordingly. |
+| 10 | First on-prem customer | **Not identified.** Requests are frequent; a few proposals are out; unknown who signs first. |
+
+**Consequences**
+
+1. **Versioning must match the commercial model.** Use semantic versions: `6.MINOR.PATCH` releases are **updates** (included in the subscription); a new major version (`7.0`) is an **upgrade package** (sold). The licence carries two entitlements: an **updates-until date** (subscription end) and the **highest major version** the customer may run. Registry pull tokens expire with the subscription so a lapsed customer cannot pull new updates. Whether the product keeps running after a subscription ends is a business decision (see 12.13).
+2. **Pilot data is demo-only, so the V6 environment can be rebuilt, not migrated.** Build the new demo and prod environments from code, seed a demo tenant with a script, switch sales to the new demo environment, and switch off the old `cloud.ezofis.com` pilot afterwards. No data-migration risk for V6 itself.
+3. **The V5 retirement date sets the critical path.** From 31 Oct 2026 to 27 Feb 2027 is about **17 weeks**. With fewer than 10 customers the migration is a customer-by-customer project run by a named person, not an automated mass move. The timeline is in 12.12.
+4. **Licensing: replace the DLL with a signed licence file** (ADR-0004, proposed). A DLL can be decompiled and is .NET-only, but the agents are Python. A signed file works for every service, is checked offline, and is easy for sales to generate.
+5. **On-prem: build the architecture now, build the kit when a customer signs.** No customer exists yet, so do the cheap, necessary parts now (cloud-neutral interfaces, versioned migrations, release tags, licence file) and build the full install kit as a thin vertical slice, proved by one internal install on a clean VM. Sales should use the readiness statement in 12.14 in proposals until then.
+
+### 12.12 Timeline to V5 retirement (27 Feb 2027)
+
+| Weeks (dates) | Focus | Output |
+|---|---|---|
+| 1–2 (to 14 Nov) | **Safety and decisions.** Create the GitHub organization and push the new repo. Rotate credentials, make public repos private. Request Azure OpenAI quota. Create the two subscriptions. Run the **scoped V6 scan** and the V5-overlap check. Write the V5 customer list with data volumes and what each uses. Confirm the licence model. | Repo live, foundation ready to build |
+| 3–6 (to 12 Dec) | **Foundation.** Bicep for staging and demo. Strengthened CI. Start the **.NET 8 to .NET 10 upgrade** (.NET 8 support ends Nov 2026). Assess the V5 to V6 import tooling and run a **dry-run migration of one sanitized V5 customer**. Switch sales to the new demo environment. | Staging and demo running from code; first dry-run result |
+| 7–9 (to 2 Jan) | **Production build.** Prod environment, backups with a tested restore, monitoring and alerts, on-call, runbooks, load and acceptance tests. Holiday change freeze around 24 Dec–2 Jan. | Prod ready; go/no-go review |
+| 10–15 (to mid Feb) | **Customer waves.** Two pilot customers first, then groups of 2 to 3. Each: pre-checks, import, customer verification, go-live, hypercare, per-tenant rollback. | All customers on V6 |
+| 16–17 (to 27 Feb) | **Stabilise and retire V5.** V5 read-only, final backups with agreed retention, then switch off V5 resources. Repoint `app.ezofis.com` if V5 customers' URLs need it. | V5 retired |
+
+Risks to the date: the V5 to V6 import tooling may need more work than assumed (assess in weeks 1 to 6); a customer may need more time or custom configuration; Azure OpenAI quota can take days; the .NET upgrade may uncover problems. **Protect the date** by deferring non-critical items: the OCR/viewer move to a VM, OpenAPI contracts for every endpoint, and the full on-prem kit move after 27 Feb unless the first on-prem customer signs sooner. Keep the .NET upgrade, safe deploys, backups and monitoring in scope.
+
+### 12.13 Licensing design (summary; full text in ADR-0004)
+- **A signed licence file** (for example a JSON Web Signature) mounted into the containers. The product embeds EZOFIS's **public key** and checks the signature **offline**, so air-gapped sites work.
+- **Contents:** customer name and ID, licence ID, issue date, **updates-until date**, **highest major version**, **maximum tenants** (1 by default), **maximum users**, **enabled modules and AI features**, deployment type, and an installation ID.
+- **Behaviour:** the API reads the licence at startup and on change, exposes the entitlements to the web app and the agents, and blocks features that are not licensed. A banner warns 60 days before the updates-until date.
+- **After the subscription ends** (business decision needed): option A, the product keeps running at the last installed version and simply gets no more updates (typical for maintenance subscriptions); option B, it switches to read-only after a grace period. Recommend A, with a clear message.
+- **Signing key** is kept offline or in a locked-down Key Vault with two named holders, never in the repo. A small internal tool (a script in `tools/licence/`) issues licences.
+- **Limits of this approach:** a signed file stops editing but not a determined customer patching the code. Back it with the contract and an audit right.
+- **Reuse:** ask engineering how the V5 licence DLL is structured (fields, who generates it) so sales can keep a familiar process and the new fields map from the old.
+
+### 12.14 On-prem readiness statement (for proposals until a kit exists)
+Say: Linux container deployment (Docker Compose); Windows servers via a Linux VM; single-tenant by default; PostgreSQL and Redis included; AI via the customer's own API keys or a local OpenAI-compatible model on the customer's hardware, or AI features off; updates included in the annual subscription; major upgrades sold separately; installation and upgrade performed by the customer's IT with EZOFIS support. **Do not yet promise:** air-gapped installs, SAP/HANA connectivity on-prem, a specific local model's quality, Kubernetes, or a go-live date. Those need the checks listed in 12.10 and a reference install.
+
+### 12.15 Open questions after this round
+1. Confirm the retirement date is **27 February 2027**.
+2. After a subscription ends, should the product keep running (recommended) or go read-only?
+3. How does the V5 licence DLL work (fields, generation, where it is checked)?
+4. Are any V5 customers already on-prem, and if so will they also move to V6 on-prem by 27 Feb?
+5. For each V5 customer: data volume (documents, workflows, forms), integrations used, and whether they need a custom configuration.
+6. Who is the named owner of the V5 to V6 migration project, and who owns each customer relationship during their wave?
