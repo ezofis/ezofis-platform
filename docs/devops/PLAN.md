@@ -340,3 +340,118 @@ Required on every resource group and resource: `env` (`prod|staging|dev`), `app`
 3. Bicep or Terraform (Bicep is Azure-native and enough for this scope).
 4. Who is the named owner for each tag value.
 5. Which unrelated resources in the old subscription are kept, moved or retired.
+
+---
+
+## 12. Context update: V6 pilot, V5 customer migration, and on-prem (added 31 Oct 2026)
+
+New facts from the product owner that change the plan:
+1. V6 has **no real customers yet**, but the **sales team shows live demos** on the V6 pilot (`cloud.ezofis.com`). The pilot is called "production" to mimic the future.
+2. Almost everything else in the Azure production subscription is **V5** and serves live customers.
+3. V6 will launch on **`app.ezofis.com`**, which V5 currently serves. **All V5 clients will move to V6.**
+4. The **same repository is used for on-prem (non-Azure) deployments.**
+
+### 12.1 What this changes
+
+| Area | Change |
+|---|---|
+| Scope of the Azure scan | Do a **scoped V6 scan**, not a full inventory. V5 is not touched. Add a light "V5 overlap" check (shared OpenAI accounts, database servers, storage, Application Insights, V5 hosts that V6 still calls). |
+| V6 migration to the new foundation | Lower risk: no real customer data, so probably no live-data migration or write freeze for V6 itself. Confirm what data the pilot holds. |
+| Environments | Dev, staging, **demo**, prod (see 12.2). |
+| Domain and customers | The real migration is **V5 customers to V6**, tenant by tenant (see 12.3). |
+| Production standards | The new foundation will carry all customers eventually, so build it to production standards from day one (see 12.4). |
+| Release process | Versioned releases and a support window for on-prem (see 12.5). |
+| Repo structure | Add on-prem deployment assets and a cloud-neutral configuration layer (see 12.6). |
+
+### 12.2 Environments
+
+| Environment | Purpose | Deploys from | Data |
+|---|---|---|---|
+| dev | Developer testing | any branch, manual | synthetic |
+| staging | Integration and regression testing | every merge to `main`, automatic | synthetic, resettable |
+| **demo** | Sales demos. Must be stable | a **tagged release**, deployed by approval | seeded demo tenant, resettable on schedule |
+| prod | Customers (pilot now, all customers later) | a tagged release, approval | real |
+
+Demo is customer-facing. Give it production-grade monitoring and a "demo is down" alert to the sales lead, but keep it in the non-prod subscription so a demo reset can never touch production data.
+
+The existing `cloud.ezofis.com` pilot is kept running until the new demo and prod environments replace it. Tell sales before it moves, and move it during a quiet window with the demo tenant restored from the seed script.
+
+### 12.3 V5 to V6 customer migration (separate project)
+- **V6 launches on its own hostname** in the new foundation first (the code already references `v6app.ezofis.com`).
+- **`app.ezofis.com` stays on V5** until every V5 customer has moved, or it is switched per tenant through Azure Front Door or the V5 gateway if per-tenant routing is needed.
+- **Migrate tenants in waves.** Each wave: pre-checks, data import, verification by the customer, go-live, support hypercare, and a **per-tenant rollback** (keep V5 read-only for the tenant for N days).
+- **Reuse before building.** The code has `services/agents/app/data_import`, the `ezDataImport` endpoint, and a legacy transaction sync in the API. Assess how complete they are before writing new tooling.
+- **Decide and publish:** a wave schedule, a customer communication plan, a V5 end-of-life date, and who owns support for each wave.
+- **V6 must keep calling V5** during the transition (`eztapi.ezofis.com`, `trial.ezofis.com` for the classic viewer and apps, the V5 gateway). Allow-lists, CORS, DNS and network paths from the new foundation to those hosts must be tested.
+
+### 12.4 Production standards for the new foundation
+Because it will carry every customer, build in from the start:
+- Backups with restore tests every quarter, point-in-time restore for databases, geo-redundant backup, soft delete on storage.
+- High availability for the database (zone redundancy) and at least 2 instances of the web, API and agents tiers before the first V5 wave.
+- A defined disaster-recovery target (recovery time and recovery point), written down and rehearsed once.
+- Service level objectives per service, alerts with owners, runbooks, an on-call rota, and a status page.
+- Size small now, scale with each migration wave. Infrastructure is code, so scaling is a parameter change.
+
+### 12.5 Release management with on-prem in the picture
+- **Versioning:** semantic version tags (`v6.MINOR.PATCH`) cut from `main`. Cloud environments deploy a tag, not "whatever merged last".
+- **Release bundle (on every tag, built by CI):** container images, the reference Compose or Helm files, database migration scripts, a checksum list, release notes, and an offline image archive for air-gapped sites (`docker save`).
+- **Support window:** keep a `release/6.x` branch for hotfixes. Support the current and the previous minor version for on-prem customers unless a contract says otherwise.
+- **Database migrations:** versioned, ordered, repeatable scripts with a version table. This replaces "ensure schema on first request" and is a **hard requirement** for on-prem upgrades and rollbacks.
+- **Backward compatibility:** the API, agents and database must tolerate the previous version during a rolling upgrade.
+- **Security of the bundle:** no secrets inside, images signed, a software bill of materials (SBOM) attached, and vulnerability scan results in the release notes.
+
+### 12.6 Making the code cloud-neutral
+Today the code is Azure-first and has no explicit on-prem mode. What exists and what is missing (from a read of the repo; verify before building):
+
+| Dependency | Today | Needed for on-prem |
+|---|---|---|
+| File storage | `IEzofisBlobStorageService` interface, one Azure Blob implementation | Add a local-disk and an S3-compatible (MinIO) implementation, chosen by configuration |
+| LLM | LiteLLM with custom endpoints and local models | Document local-model setup (for example vLLM or Ollama), an "AI features off" switch, and timeouts that suit slower hardware |
+| Sign-in | Entra ID, Auth0 and an EZOFIS JWT scheme | Confirm EZOFIS sign-in works with no external identity provider; add optional LDAP or SAML later if required |
+| Telemetry | Application Insights, Serilog | OpenTelemetry exporters configurable to any collector, or a local log file default |
+| Secrets | Azure Key Vault and App Settings | Environment variables and Docker or Kubernetes secrets |
+| Database and Redis | PostgreSQL (pgvector for agents), Redis | Runs as-is; document minimum versions and sizing |
+| OCR and Collabora | Containers | Runs as-is; document resources and the Collabora licence terms |
+| Email, webhooks, SAP, QuickBooks | External | Document which are optional on-prem |
+| Multi-tenancy | Per-tenant databases, catalog database | Decide: single-tenant on-prem with one tenant, or multi-tenant. The catalog and tenant-provisioning code must work in both |
+
+Rule going forward: **every Azure-only dependency sits behind an interface and a configuration switch.** A pull request that adds a hard Azure dependency without that is not merged.
+
+### 12.7 Repository changes
+```
+infra/
+  azure/        Bicep for the cloud foundation
+  vm/           Compose + Caddy for OCR / viewer VM
+  onprem/       Reference Compose and Helm chart, sample .env, upgrade and rollback scripts
+docs/
+  onprem/       Install guide, sizing, backup and restore, upgrade, troubleshooting
+  releases/     Release notes per version
+.github/workflows/
+  release.yml   Builds and publishes the release bundle on a version tag
+  onprem-smoke.yml   Starts the stack with no Azure services and runs smoke tests
+```
+- **One reference stack:** the Compose file used on the VM, the demo environment and on-prem is the same, so there is one thing to maintain.
+- **On-prem smoke test in CI:** MinIO for storage, a stub or small local model for the LLM, local sign-in. It fails the build if a change makes the code need Azure.
+
+### 12.8 Updated phases
+
+| Phase | Addition |
+|---|---|
+| 0. Safety | Unchanged. Plus: confirm what real data the pilot holds. |
+| Azure scan | **Scoped V6 scan** plus V5-overlap check, from the repo's dependency list, then verified read-only in Azure. |
+| 3. Staging + safe deploy | Also create the **demo** environment and its reset script. |
+| 4. Contracts + internal calls | Also: configuration switches for every Azure-only dependency (12.6). |
+| 7. Independent deploy + data | Replace "ensure schema" middleware with versioned migrations (needed for on-prem upgrades). |
+| New A. Release management | Version tags, release bundle, support window (12.5). |
+| New B. On-prem kit | Reference Compose/Helm, install and upgrade docs, on-prem smoke test (12.7). |
+| New C. V5 to V6 migration | Tooling assessment, wave plan, per-tenant rollback, V5 end-of-life date (12.3). |
+
+### 12.9 Open questions (answers change the design)
+1. How many on-prem customers, and who operates them: EZOFIS or the customer's IT team?
+2. Connected to the internet, or air-gapped?
+3. Linux or Windows servers? Are containers acceptable?
+4. Single-tenant or multi-tenant per on-prem site?
+5. Do on-prem customers need the AI features (local model hardware), or can those be switched off?
+6. What contractual upgrade and support commitments exist for on-prem (versions supported, response times)?
+7. What real or customer-like data does the V6 pilot hold today?
+8. How many V5 customers and tenants must migrate, and by when must V5 be retired?
