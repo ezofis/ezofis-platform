@@ -1,0 +1,19 @@
+namespace SaaSApp.Repository.Infrastructure.Options;
+
+public sealed class RepositorySignRequestOptions
+{
+    public const string SectionName = "RepositorySignRequest";
+
+    /// <summary>App origin, e.g. https://cloud.ezofis.com</summary>
+    public string FrontendBaseUrl { get; set; } = "https://cloud.ezofis.com";
+
+    /// <summary>Signer landing path; token is appended as /{inviteToken}.</summary>
+    public string SignRequestPath { get; set; } = "/sign-request";
+
+    public int DefaultExpiryDays { get; set; } = 14;
+
+    public string EmailSubjectPrefix { get; set; } = "Please review and sign";
+
+    /// <summary>Shown in email security footer (mailto).</summary>
+    public string SupportEmail { get; set; } = "support@ezofis.com";
+}

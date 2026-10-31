@@ -1,0 +1,110 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SaaSApp.Api</RootNamespace>
+    <AssemblyName>SaaSApp.Api</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- API-only: no Razor views; avoids CS9057 when VS Roslyn (4.8) lags SDK Razor analyzer (4.9). -->
+    <EnableDefaultRazorCompileItems>false</EnableDefaultRazorCompileItems>
+    <NoWarn>$(NoWarn);1591;9057</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <!-- Postgres (new) -->
+    <PackageReference Include="Npgsql" Version="8.0.9" />
+    <PackageReference Include="Hangfire.PostgreSql" Version="1.21.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="8.0.11" />
+    <PackageReference Include="MediatR" Version="12.4.1" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.22.2" />
+    <PackageReference Include="Hangfire.AspNetCore" Version="1.8.14" />
+    <PackageReference Include="Microsoft.Identity.Web" Version="3.0.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.2.1" />
+    <PackageReference Include="Otp.NET" Version="1.4.1" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="Serilog.AspNetCore" Version="8.0.3" />
+    <PackageReference Include="Serilog.Sinks.ApplicationInsights" Version="4.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BuildingBlocks\Catalog\SaaSApp.Catalog.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\SharedKernel\SaaSApp.SharedKernel.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\Logging\SaaSApp.Logging.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\MultiTenancy\SaaSApp.MultiTenancy.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\Security\SaaSApp.Security.csproj" />
+    <ProjectReference Include="..\Modules\Users\Users.Application\SaaSApp.Users.Application.csproj" />
+    <ProjectReference Include="..\Modules\Users\Users.Infrastructure\SaaSApp.Users.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Billing\Billing.Application\SaaSApp.Billing.Application.csproj" />
+    <ProjectReference Include="..\Modules\Billing\Billing.Infrastructure\SaaSApp.Billing.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Reporting\Reporting.Application\SaaSApp.Reporting.Application.csproj" />
+    <ProjectReference Include="..\Modules\Reporting\Reporting.Infrastructure\SaaSApp.Reporting.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Workflow\Workflow.Application\SaaSApp.Workflow.Application.csproj" />
+    <ProjectReference Include="..\Modules\Workflow\Workflow.Infrastructure\SaaSApp.Workflow.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Dms\Dms.Infrastructure\SaaSApp.Dms.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Repository\Repository.Application\SaaSApp.Repository.Application.csproj" />
+    <ProjectReference Include="..\Modules\Repository\Repository.Infrastructure\SaaSApp.Repository.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\ActivityLog\ActivityLog.Application\SaaSApp.ActivityLog.Application.csproj" />
+    <ProjectReference Include="..\Modules\ActivityLog\ActivityLog.Infrastructure\SaaSApp.ActivityLog.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\Modules\Repository\Repository.Infrastructure\Assets\ezofis-logo-mark.png" Link="Assets\ezofis-logo-mark.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- PHASE 4: source and Link both point at scripts\postgres\ now, matching the
+         AppContext.BaseDirectory-relative lookups in PlaygroundApiKeyService.cs /
+         TenantSignupService.cs. SQL Server originals stay on disk untouched at scripts\.
+         Using Include, not Update: these files live outside the project directory, so they
+         are never picked up by the SDK's default globs, and Update on a path the default
+         globs never included turned out to be a silent no-op in this SDK version (confirmed
+         empirically: the build output's scripts folder was empty until this was Include). -->
+    <None Include="..\..\scripts\postgres\CreatePlaygroundApiKeySchema.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\CreatePlaygroundApiKeySchema.sql</Link>
+    </None>
+    <None Include="..\..\scripts\postgres\CreatePlaygroundApiKeyCatalog.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\CreatePlaygroundApiKeyCatalog.sql</Link>
+    </None>
+    <None Include="..\..\scripts\postgres\CreateWorkflowSchemaComplete.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\CreateWorkflowSchemaComplete.sql</Link>
+    </None>
+    <None Include="..\..\scripts\postgres\CreateDmsSchema.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\CreateDmsSchema.sql</Link>
+    </None>
+    <None Include="..\..\scripts\postgres\Create-Connector-Table.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\Create-Connector-Table.sql</Link>
+    </None>
+    <None Include="..\..\scripts\postgres\Create-EmailIngest-Tables.sql">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>scripts\postgres\Create-EmailIngest-Tables.sql</Link>
+    </None>
+    <None Update="appsettings.ActivityLog.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <None Update="appsettings.EventLog.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <!-- PHASE 4: point at the ported Postgres scripts; SQL Server originals stay on disk
+         (untouched) but are no longer embedded. Resource swap, not a package removal. -->
+    <EmbeddedResource Include="..\..\scripts\postgres\CreateWorkflowSchemaComplete.sql" Link="CreateWorkflowSchemaComplete.sql" />
+    <EmbeddedResource Include="..\..\scripts\postgres\CreateDmsSchema.sql" Link="CreateDmsSchema.sql" />
+  </ItemGroup>
+
+</Project>

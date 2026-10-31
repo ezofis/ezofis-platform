@@ -1,0 +1,197 @@
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
+
+namespace SaaSApp.Repository.Infrastructure.Services;
+
+/// <summary>
+/// Stamps a signature image onto a PDF page.
+/// FE coordinates: top-left of the <b>upright displayed</b> page, in PDF points.
+/// Handles page <c>/Rotate</c> (common on Arabic scans) so the stamp matches the viewer.
+/// </summary>
+internal static class PdfSignatureStampService
+{
+    public static byte[] StampSignature(
+        Stream pdfInput,
+        int pageNumber,
+        double x,
+        double y,
+        double width,
+        double height,
+        byte[] signatureImageBytes)
+    {
+        if (pageNumber < 1)
+            throw new ArgumentException("PageNumber must be >= 1.");
+        if (width <= 0 || height <= 0)
+            throw new ArgumentException("Signature width and height must be positive.");
+        if (signatureImageBytes.Length == 0)
+            throw new ArgumentException("Signature image is required.");
+
+        var prepared = PrepareSignatureImage(signatureImageBytes);
+
+        using var inputCopy = new MemoryStream();
+        pdfInput.CopyTo(inputCopy);
+        inputCopy.Position = 0;
+
+        using var document = PdfReader.Open(inputCopy, PdfDocumentOpenMode.Modify);
+        if (document.Version < 14)
+            document.Version = 14;
+
+        if (pageNumber > document.PageCount)
+            throw new ArgumentException($"PageNumber {pageNumber} is out of range (document has {document.PageCount} page(s)).");
+
+        var page = document.Pages[pageNumber - 1];
+        using var gfx = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
+
+        using var imageStream = new MemoryStream(prepared);
+        using var image = XImage.FromStream(imageStream);
+
+        DrawSignatureOnPage(gfx, page, image, x, y, width, height);
+
+        using var output = new MemoryStream();
+        document.Save(output, false);
+        return output.ToArray();
+    }
+
+    public static byte[] DecodeSignatureImage(string signatureImageBase64)
+    {
+        if (string.IsNullOrWhiteSpace(signatureImageBase64))
+            throw new ArgumentException("SignatureImageBase64 is required.");
+
+        var raw = signatureImageBase64.Trim();
+        var comma = raw.IndexOf(',');
+        if (raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && comma > 0)
+            raw = raw[(comma + 1)..];
+
+        try
+        {
+            return Convert.FromBase64String(raw);
+        }
+        catch (FormatException ex)
+        {
+            throw new ArgumentException("SignatureImageBase64 is not valid base64.", ex);
+        }
+    }
+
+    private static void DrawSignatureOnPage(
+        XGraphics gfx,
+        PdfPage page,
+        XImage image,
+        double x,
+        double y,
+        double width,
+        double height)
+    {
+        var media = page.MediaBox;
+        var crop = page.CropBox;
+        var mediaW = media.Width;
+        var mediaH = media.Height;
+        // PDFsharp returns a zero rectangle when /CropBox is absent. That is the MediaBox,
+        // not a box at y=0. Using Y2=0 shifts the stamp down by the full page height.
+        var hasCrop = crop.Width > 1 && crop.Height > 1;
+        var cropW = hasCrop ? crop.Width : mediaW;
+        var cropH = hasCrop ? crop.Height : mediaH;
+        var rotate = NormalizeRotate(page.Rotate);
+
+        // Visible page is the crop box. pdf.js places the signature on that box, top-left, y down.
+        var (dispW, dispH) = DisplaySize(cropW, cropH, rotate);
+        var offsetX = hasCrop ? crop.X1 - media.X1 : 0;
+        var offsetY = hasCrop ? media.Y2 - crop.Y2 : 0;
+
+        if (width > dispW) width = dispW;
+        if (height > dispH) height = dispH;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x + width > dispW) x = Math.Max(0, dispW - width);
+        if (y + height > dispH) y = Math.Max(0, dispH - height);
+
+        // Fit the image inside the requested box keeping its aspect ratio (centred), so the
+        // stamp is never larger or more stretched than the box the user placed.
+        var (drawW, drawH) = FitInside(image.PixelWidth, image.PixelHeight, width, height);
+        var insetX = (width - drawW) / 2.0;
+        var insetY = (height - drawH) / 2.0;
+
+        if (rotate == 0)
+        {
+            gfx.DrawImage(image, offsetX + x + insetX, offsetY + y + insetY, drawW, drawH);
+            return;
+        }
+
+        var (cx, cy) = DisplayPointToMedia(x + width / 2.0, y + height / 2.0, cropW, cropH, rotate);
+        cx += offsetX;
+        cy += offsetY;
+
+        gfx.Save();
+        gfx.TranslateTransform(cx, cy);
+        gfx.RotateTransform(-rotate);
+        gfx.DrawImage(image, -drawW / 2.0, -drawH / 2.0, drawW, drawH);
+        gfx.Restore();
+    }
+
+    private static (double Width, double Height) FitInside(int imageW, int imageH, double boxW, double boxH)
+    {
+        if (imageW <= 0 || imageH <= 0)
+            return (boxW, boxH);
+
+        var scale = Math.Min(boxW / imageW, boxH / imageH);
+        return (imageW * scale, imageH * scale);
+    }
+
+    private static int NormalizeRotate(int rotate) =>
+        ((rotate % 360) + 360) % 360;
+
+    private static (double Width, double Height) DisplaySize(double mediaW, double mediaH, int rotate) =>
+        rotate is 90 or 270 ? (mediaH, mediaW) : (mediaW, mediaH);
+
+    /// <summary>
+    /// Convert a point from upright display (top-left) into PdfSharp MediaBox (top-left).
+    /// PDF /Rotate is clockwise; display size is (mediaH, mediaW) for 90/270.
+    /// </summary>
+    private static (double X, double Y) DisplayPointToMedia(
+        double dx,
+        double dy,
+        double mediaW,
+        double mediaH,
+        int rotate) =>
+        rotate switch
+        {
+            // Display TL = media BL → (mx, my) = (dy, mediaH - dx)
+            90 => (dy, mediaH - dx),
+            180 => (mediaW - dx, mediaH - dy),
+            // Display TL = media TR → (mx, my) = (mediaW - dy, dx)
+            270 => (mediaW - dy, dx),
+            _ => (dx, dy)
+        };
+
+    private static byte[] PrepareSignatureImage(byte[] signatureImageBytes)
+    {
+        try
+        {
+            // Keep the drawn image as-is (no trimming of blank margins): trimming made the ink
+            // fill the whole box, so the stamp looked larger than the size the user placed.
+            using var image = Image.Load<Rgba32>(signatureImageBytes);
+            image.Mutate(ctx => ctx.BackgroundColor(Color.White));
+
+            using var ms = new MemoryStream();
+            image.Save(ms, new PngEncoder
+            {
+                ColorType = PngColorType.Rgb,
+                CompressionLevel = PngCompressionLevel.BestSpeed
+            });
+            return ms.ToArray();
+        }
+        catch (UnknownImageFormatException)
+        {
+            return signatureImageBytes;
+        }
+        catch (ImageFormatException)
+        {
+            return signatureImageBytes;
+        }
+    }
+
+}
