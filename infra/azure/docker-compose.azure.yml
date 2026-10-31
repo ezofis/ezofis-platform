@@ -1,0 +1,52 @@
+version: '3.8'
+
+# Multi-container Azure stack. Secrets live in .env.azure (see .env.azure.example).
+#
+# Live pins are managed by CI (Way 2 / no ACR):
+#   .github/workflows/docker-ghcr.yml + .github/scripts/deploy-azure-compose.sh
+# - Only the service that changed is retagged to sha-<commit> and restarted.
+# - Unchanged services keep their current Azure tags (never reset to :latest).
+# This file's :latest tags are a local/reference default only.
+services:
+  app:
+    image: ghcr.io/ORG_NAME/ezofis-platform/app:latest
+    ports:
+      - "80:80"
+    restart: always
+
+  api:
+    image: ghcr.io/ORG_NAME/ezofis-platform/api:latest
+    restart: always
+    stop_grace_period: 30s
+    env_file:
+      - .env.azure
+    environment:
+      # TLS is terminated at Azure/nginx; API listens on HTTP :5000.
+      ASPNETCORE_ENVIRONMENT: Production
+      HttpsRedirection__Enabled: "false"
+      Swagger__Enabled: "true"
+      Hangfire__RunServerInApi: "true"
+      Hangfire__ServerName: v6-api
+
+  agents:
+    image: ghcr.io/ORG_NAME/ezofis-platform/agents:latest
+    restart: always
+    env_file:
+      - .env.azure
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_POOL_MIN_SIZE: "1"
+      DATABASE_POOL_MAX_SIZE: "3"
+      # Azure App Service does not interpolate ${VAR} from App Settings.
+      # Empty ${EZOFIS_LOGIN_*} / ${DATABASE_URL} would override injected secrets.
+      # Login, Postgres, and blob CS come from App Settings (or env_file locally).
+      EZOFIS_API_BASE: http://app/api
+      EZOFIS_ENV: live
+    depends_on:
+      - redis
+
+  redis:
+    # Pull via public ECR mirror — App Service GHCR registry creds break
+    # anonymous pulls from docker.io/library/*.
+    image: public.ecr.aws/docker/library/redis:7-alpine
+    restart: always

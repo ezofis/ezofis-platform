@@ -1,0 +1,40 @@
+name: Guard main
+
+# The free GitHub plan cannot block direct pushes to main. This workflow makes
+# one visible: any commit on main that did not come from a merged PR opens an
+# issue labelled "direct-push" so an owner sees it the same day. (The deploy
+# workflow separately refuses to deploy such a commit.)
+# When the organization moves to a paid plan, turn on branch protection and
+# this workflow becomes a second line of defence.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  check:
+    name: Commit came from a merged PR
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].number // empty' || true)
+          if [ -n "$PR" ]; then
+            echo "OK: $SHA came from PR #$PR."; exit 0
+          fi
+          echo "::warning::$SHA was pushed to main directly by $ACTOR."
+          gh label create direct-push --repo "$REPO" --color B60205 \
+            --description "Commit pushed to main without a PR" 2>/dev/null || true
+          gh issue create --repo "$REPO" --label direct-push \
+            --title "Direct push to main: ${SHA:0:7} by $ACTOR" \
+            --body "Commit $SHA was pushed to \`main\` by @$ACTOR without a merged pull request. It will not be deployed. Review it, and if it is wanted, re-submit it as a PR; if not, revert it."

@@ -1,0 +1,91 @@
+name: Build service images (OCR, office viewer)
+
+# Builds the OCR and office-viewer images and pushes them to GHCR. It does NOT
+# deploy: these two services move from Azure Container Apps to a VM (see
+# docs/devops/PLAN.md section 10), and the VM deploy is added when it exists.
+# Until then this just makes the images reproducible and removes the manual
+# Docker Hub push.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/ocr/**'
+      - 'services/office-viewer/**'
+      - '.github/workflows/images-services.yml'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  # Keep the organization and repository names lowercase (GHCR requires it).
+  IMAGE_OCR: ghcr.io/${{ github.repository }}/ocr
+  IMAGE_VIEWER: ghcr.io/${{ github.repository }}/office-viewer
+
+jobs:
+  ocr:
+    name: Build & push OCR image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      # The Dockerfile requires paddle/det, paddle/rec, paddle/cls, which are not
+      # in git. This downloads them (see services/ocr/download_paddle_models.py).
+      - name: Download PaddleOCR models
+        working-directory: services/ocr
+        run: |
+          pip install "numpy<2"
+          pip install "paddlepaddle==2.6.1" -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+          pip install "paddleocr==2.7.3" "protobuf<=3.20.2" "opencv-contrib-python==4.6.0.66"
+          python download_paddle_models.py
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_OCR }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./services/ocr
+          file: ./services/ocr/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  viewer:
+    name: Build & push office-viewer (WOPI host) image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_VIEWER }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./services/office-viewer
+          file: ./services/office-viewer/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

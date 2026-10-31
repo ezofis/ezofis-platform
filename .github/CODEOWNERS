@@ -1,0 +1,15 @@
+# Who must review changes to each area. scripts/bootstrap-org.sh sets the GitHub
+# organization name once. Team names are created in
+# the organization: web-team, api-team, ai-team, platform-team.
+# On the free plan these are advisory; branch protection enforces them later.
+
+/apps/web/                  @ORG_NAME/web-team
+/apps/mobile/               @ORG_NAME/web-team
+/services/api/              @ORG_NAME/api-team
+/services/agents/           @ORG_NAME/ai-team
+/services/ocr/              @ORG_NAME/ai-team
+/services/office-viewer/    @ORG_NAME/platform-team
+/contracts/                 @ORG_NAME/api-team @ORG_NAME/web-team @ORG_NAME/ai-team
+/infra/                     @ORG_NAME/platform-team
+/.github/                   @ORG_NAME/platform-team
+/docs/devops/               @ORG_NAME/platform-team

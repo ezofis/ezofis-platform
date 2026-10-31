@@ -1,0 +1,37 @@
+name: Change request
+description: A new feature or a change to existing behaviour
+labels: [change-request]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - apps/web
+        - apps/mobile
+        - services/api
+        - services/agents
+        - services/ocr
+        - services/office-viewer
+        - infra/CI
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: What is needed and why
+    validations:
+      required: true
+  - type: textarea
+    id: accept
+    attributes:
+      label: Acceptance criteria
+      description: "How will we know it works?"
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: API / contract impact
+      description: "New or changed endpoints, fields, events. Say none if none."

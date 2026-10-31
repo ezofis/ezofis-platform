@@ -1,0 +1,17 @@
+# Secret-scan settings. Start from the default rules and allow a few
+# public, non-secret identifiers that are meant to ship in the browser.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public identifiers and placeholders"
+regexes = [
+  '''phc_[A-Za-z0-9]{20,}''',                # PostHog project key (public by design)
+  '''REPLACE_ME[A-Za-z0-9_]*''',
+  '''YOUR_[A-Z_]+''',
+]
+paths = [
+  '''package-lock\.json$''',
+  '''\.lock$''',
+  '''node_modules/''',
+]

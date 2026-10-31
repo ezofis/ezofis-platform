@@ -1,0 +1,39 @@
+name: Bug
+description: Something is not working
+labels: [bug]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - apps/web
+        - apps/mobile
+        - services/api
+        - services/agents
+        - services/ocr
+        - services/office-viewer
+        - infra/CI
+    validations:
+      required: true
+  - type: dropdown
+    id: env
+    attributes:
+      label: Environment
+      options:
+        - production
+        - staging
+        - local
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: input
+    id: corr
+    attributes:
+      label: Correlation ID (X-Correlation-ID)
+      description: "From the response headers or logs, if you have it."

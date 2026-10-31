@@ -1,0 +1,45 @@
+# Secrets and local settings - never commit
+.env
+.env.*
+!.env.example
+!.env.azure.example
+**/appsettings.Development.json
+**/local.settings.json
+*.pfx
+*.pem
+*.key
+*.publishsettings
+
+# Build output and caches
+node_modules/
+/apps/*/dist/
+/services/*/dist/
+/services/api/**/bin/
+/services/api/**/obj/
+.vite/
+.tanstack/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.tsbuildinfo
+
+# Logs and scratch output
+*.log
+*-errors*.txt
+tsc_out.txt
+scratch/
+*.diff
+
+# Model files (downloaded by script, see services/ocr)
+services/ocr/paddle/
+services/ocr/paddle_models/
+services/ocr/models/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
