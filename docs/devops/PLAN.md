@@ -243,3 +243,100 @@ Recommended once Phase 1 and Phase 2 are done: move both into `services/ocr` and
 1. **Is the saving worth the extra ops work?** Get the 30-day numbers, then decide. If the combined ACA bill is under about $100 per month, the time spent on the move may cost more than it saves.
 2. **VM only for OCR and the viewer, or the whole platform?** The same approach could run `app`, `api` and `agents` too, but that is a larger risk and not recommended until staging, rollback and monitoring exist.
 3. **Collabora licence.** If it is the free build, check its limits before moving it.
+
+---
+
+## 11. Azure: a new, clean foundation, then migrate (added 31 Oct 2026)
+
+Decision: do **not** tidy the current Azure estate in place. Build a new, small, code-defined set of resources, move the V6 platform into it environment by environment, then retire the old resources. The old environment stays untouched as the rollback until the new one has proven itself.
+
+### 11.1 Why
+The current subscription (`ezofistrial`) mixes production, test and unrelated experiments across three regions and many resource groups (examples from the portal: `apagent-uat`, `ezlinuxapp1`, `ezTenantAuditReport_group`, `activepieces-rg`, `rg-ez-officeviewer`, `rg-4omin-ez`). Moving resources in place is risky, some types cannot move, and it keeps the history of how it got messy. A parallel build is cleaner and reversible.
+
+### 11.2 Scope: what moves and what does not
+Only the **V6 platform** moves: web, API, agents, OCR, office viewer, their databases, Redis, Blob storage, Application Insights, and the Azure OpenAI deployments they use. Everything else (other products, customer demos, experiments) gets an owner and a decision first: keep as is, move later, or retire. **Nothing is deleted because it "looks unused".**
+
+### 11.3 Target structure
+```
+Management group: ezofis
+ ├─ Subscription: ezofis-prod      (paid; production only)
+ └─ Subscription: ezofis-nonprod   (paid; staging, dev, UAT)
+```
+Resource groups, one set per environment (`<env>` = `prod`, `staging`, `dev`):
+
+| Resource group | Holds |
+|---|---|
+| `rg-ezofis-<env>-network` | VNet, subnets, NSGs, private DNS, optional Front Door or Application Gateway |
+| `rg-ezofis-<env>-data` | PostgreSQL (catalog + tenant DBs + agents DB), Redis, storage accounts |
+| `rg-ezofis-<env>-compute` | web app / App Service plan(s) for `app`, `api`, `agents` (or Container Apps) |
+| `rg-ezofis-<env>-ai` | Azure OpenAI, OCR and Collabora/WOPI host (VM or container), model deployments |
+| `rg-ezofis-<env>-observability` | Log Analytics, Application Insights, dashboards, alerts |
+| `rg-ezofis-<env>-shared` | Key Vault, managed identities |
+
+Keep prod and non-prod in different subscriptions so a wrong click, a runaway cost or a permission mistake in staging cannot touch production.
+
+### 11.4 Naming standard
+`<type>-<workload>-<env>-<region>-<nn>` using Microsoft's usual short type codes. Keep names lowercase. Storage accounts and some others disallow hyphens, so drop them there.
+
+| Resource | Example |
+|---|---|
+| Resource group | `rg-ezofis-prod-data` |
+| App Service plan | `asp-ezofis-prod-sin-01` |
+| Web app | `app-ezofis-prod-web-sin-01` |
+| PostgreSQL flexible server | `psql-ezofis-prod-sin-01` |
+| Redis | `redis-ezofis-prod-sin-01` |
+| Storage account | `stezofisprodsin01` |
+| Key Vault | `kv-ezofis-prod-sin-01` |
+| Application Insights | `appi-ezofis-prod-sin` |
+| Azure OpenAI | `oai-ezofis-prod-eus-01` |
+| VM (OCR/viewer) | `vm-ezofis-prod-ocr-sin-01` |
+
+Region codes: `sin` South India, `cac` Canada Central, `eus` East US. **Decision needed:** pick the primary region from where your users are, where the data must stay, and where the Azure OpenAI models you use are available.
+
+### 11.5 Tag standard (enforced by Azure Policy)
+Required on every resource group and resource: `env` (`prod|staging|dev`), `app` (`web|api|agents|ocr|viewer|data|shared`), `owner` (a named person or team mailbox), `cost-center`, `managed-by` (`bicep` or `manual`). Optional: `data-class` (`public|internal|confidential`), `expires` (for temporary resources). A policy denies creation of resources without the required tags.
+
+### 11.6 Guard rails from day one
+- **Infrastructure as code:** Bicep (or Terraform) in `infra/azure/` of the new repo, one parameter file per environment. Staging is the same code with smaller sizes. Hand-made resources are tagged `managed-by=manual` and expire.
+- **Budgets and alerts:** a monthly budget per subscription and per environment, alerts at 50, 80 and 100 percent to the owner.
+- **Locks:** `CanNotDelete` on production databases, storage and Key Vault.
+- **Backups:** PostgreSQL point-in-time restore on, with a restore test each quarter; Blob soft delete and versioning on.
+- **Access (RBAC):** production access for a few named people through groups; Reader for everyone else; no shared logins. One narrowly scoped deploy identity (OIDC federated credential) for GitHub Actions instead of a long-lived secret.
+- **Network:** databases and Redis reachable only on the private network; OCR is private; only the web app, the WOPI host and Collabora face the internet.
+- **Secrets:** all in Key Vault, referenced by the apps. Rotate during migration.
+- **Monitoring:** one Log Analytics workspace per environment, a W3C trace ID across web → API → agents, alerts with an owner and a runbook for each.
+
+### 11.7 Migration sequence and gates
+| Step | Work | Gate before moving on |
+|---|---|---|
+| 0. Inventory | Export all resources, 30 days of cost, config names (no secrets). Classify each as V6, other product, test, or unknown, with an owner | Every resource has a classification and an owner |
+| 1. Subscriptions and foundation | Create `ezofis-prod` and `ezofis-nonprod`, management group, policy, budgets, RBAC groups, Bicep repo, deploy identity. **Request Azure OpenAI access and quota now** (can take days) | Policy blocks an untagged test resource; budget alert fires in a test |
+| 2. Non-prod (staging) | Deploy the full platform from Bicep. Staging runs `EZOFIS_ENV=trial`, own databases, sandbox integrations | Platform works end to end on synthetic data |
+| 3. Data migration rehearsal | Copy a sanitized tenant into staging: Postgres (dump/restore or logical replication), Blob (`azcopy`), update the catalog's per-tenant connection strings | Rehearsal repeatable by script; time and downtime measured |
+| 4. Production build | Same code, prod parameters. Pre-sync data continuously (replication) | Smoke and acceptance tests pass on the new prod with a copy of live data |
+| 5. Cutover window | Lower DNS TTL days before; freeze writes; final sync; switch `cloud.ezofis.com`; update Entra ID/Auth0 redirect URIs and webhook URLs; smoke tests | Health, login, one workflow, one AP run, one document view all pass |
+| 6. Stabilise | Old environment **stopped, not deleted**, for 2 to 4 weeks. Watch cost, errors, support tickets | No rollback needed for 2 clean weeks |
+| 7. Retire | Final backup of anything with data, then delete the old V6 resources and empty resource groups. Cancel an old subscription only when it is empty or every remaining item has a documented owner | Written sign-off from the owner |
+
+### 11.8 Data-migration risks
+- **Per-tenant connection strings** live in the catalog database. A missed update points a tenant at the old server.
+- **Hangfire schema:** do not run two Hangfire servers against the same schema. Pause jobs at cutover.
+- **Blob URLs** stored in records may include the old storage account name. Check and rewrite if so.
+- **Secrets and keys** change (JWT signing key, storage keys, LLM keys); users may need to sign in again.
+- **Quotas** for Azure OpenAI and VM sizes differ per subscription and region.
+- **Parallel-run cost:** both environments are billed for 2 to 4 weeks.
+- **Integrations** (SAP/HANA, QuickBooks, email ingest, WatchFox) hold callback URLs and allow-lists that must be updated at cutover.
+
+### 11.9 How it fits the earlier phases
+| Earlier phase | Change |
+|---|---|
+| 3. Staging + safe deploy | Staging is built **in the new non-prod subscription** from Bicep, not in the old one |
+| 7. Independent deploy + data | Per-service deploy units and the ACA to VM move are done **inside the new foundation**, not in the old estate |
+| 0. Safety | Still first: rotate credentials and make the public repos private |
+
+### 11.10 Decisions
+1. Primary region and any data-residency rules.
+2. Subscription owners and billing contact for `ezofis-prod` and `ezofis-nonprod`.
+3. Bicep or Terraform (Bicep is Azure-native and enough for this scope).
+4. Who is the named owner for each tag value.
+5. Which unrelated resources in the old subscription are kept, moved or retired.
