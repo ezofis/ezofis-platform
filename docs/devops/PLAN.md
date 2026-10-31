@@ -545,3 +545,36 @@ Say: Linux container deployment (Docker Compose); Windows servers via a Linux VM
 4. Are any V5 customers already on-prem, and if so will they also move to V6 on-prem by 27 Feb?
 5. For each V5 customer: data volume (documents, workflows, forms), integrations used, and whether they need a custom configuration.
 6. Who is the named owner of the V5 to V6 migration project, and who owns each customer relationship during their wave?
+
+### 12.16 Clarifications on V5 (31 Oct 2026). These supersede 12.11 to 12.15 where they differ
+
+New facts:
+- **Many V5 customers are on-prem.** They stay on V5 unless they choose to move to V6 on-prem or V6 cloud. V5 on-prem is **not** part of the 27 Feb 2027 deadline.
+- V5 on-prem customers who do not move will keep getting **V5 support for a couple more years**.
+- **V5 cloud customers: fewer than 10.** All of them move to **V6 cloud by 27 Feb 2027**, then V5 cloud in Azure retires.
+- **When an on-prem subscription ends, the product stops running.**
+
+**What changes**
+
+1. **Scope of the deadline.** The 27 Feb project is V5 **cloud** to V6 **cloud**, fewer than 10 customers. The timeline in 12.12 stands for that scope only. V5 on-prem is a separate, undated sales and support track.
+2. **Check what V5 on-prem customers still call in Azure before retiring anything.** V5 cloud resources in Azure may also serve V5 on-prem customers (licence checks, update downloads, support or customer portals, mail relays, AI endpoints, `trial.ezofis.com`, `eztapi.ezofis.com`, and the sites V6 itself still proxies to). Add a **dependency check** to the V5-overlap scan: for each Azure resource planned for retirement, record "who calls this, including on-prem sites". Do not switch anything off on 27 Feb until that list is signed off. Keep V5 backups with an agreed retention period.
+3. **V5 support for two or more years needs the V5 source and build pipeline kept safe.** The V5 code and build tools were not part of this review. Ask where they live and apply minimum hygiene: access control, backups, a documented build, and secret scanning. Keep them out of the V6 repo.
+4. **V5 on-prem to V6 is an upgrade package, so the import tooling must run on-prem as well as in the cloud.** The data-import code in `services/agents/app/data_import` and the legacy sync in the API need to be assessed for running against an on-prem V5 database and file store, with no dependence on Azure. This turns the migration tool into a sellable product feature. Add it to the on-prem kit scope (after 27 Feb), and design it now to avoid cloud-only assumptions.
+5. **Licence behaviour is decided: the product stops when the subscription ends.** Update ADR-0004 accordingly. One expiry date replaces the earlier "updates-until" idea for on-prem. Proposed safeguards (confirm with sales and legal):
+   - **Renewal path that works offline:** a new licence file can be installed without internet.
+   - **Warnings** from 60 days before expiry, in the admin area and by email.
+   - **Short grace period** (suggested 14 to 30 days) with a banner, so a late payment does not stop a customer's work overnight.
+   - **After expiry:** sign-in is blocked for normal users. A licence page and a **data export** stay available to administrators so a customer is never locked out of their own data. Decide this with legal; it affects contracts and goodwill.
+   - **Clock tampering:** store the last-seen time and compare it with the system clock, so moving the clock back does not extend the licence. This stops casual attempts only.
+   - **Registry access** still ends with the subscription, so updates stop as well.
+   - **Cloud tenants** are not affected by this file; they follow the billing model.
+6. **No change to the V5 on-prem customers' day-to-day.** V5 on-prem sites keep their current licence DLL and update process.
+
+**Revised open questions**
+1. Confirm the date: **27 February 2027** for the V5 cloud to V6 cloud move.
+2. Confirm the licence expiry behaviour in item 5: grace period length, whether administrators can still export data, and who approves a renewal exception.
+3. How does the V5 licence DLL work (fields, generation, where it is checked)?
+4. For each V5 cloud customer: data volume, integrations used, any custom configuration.
+5. Who owns the V5 cloud to V6 cloud migration, and who owns each customer relationship during its wave?
+6. Where do the V5 source code and build pipeline live, and who maintains them for the next two years?
+7. Which Azure resources do V5 on-prem customers depend on (licence, updates, portals, AI endpoints)?

@@ -9,12 +9,12 @@ On-prem customers buy an annual subscription that includes support and updates; 
 - Issue a **signed licence file** (signature checked with an **embedded public key**, offline). Not a DLL.
 - Fields: customer, licence ID, issued date, **updates-until date**, **highest major version**, **max tenants**, **max users**, **enabled modules and AI features**, deployment type, installation ID.
 - The API owns licence checking and exposes entitlements to the web app and agents. Unlicensed features are blocked with a clear message. A warning banner shows 60 days before expiry.
-- Release builds carry a version and a release date. Updates newer than the **updates-until date** or above the licensed major version are not entitled; registry pull tokens expire with the subscription.
+- Release builds carry a version and a release date. Releases above the licensed major version are not entitled; registry pull tokens expire with the subscription, so updates stop at the same time as the licence.
 - The private signing key is held offline or in a locked-down Key Vault with two named holders. A script in `tools/licence/` issues licences. Never in the repo.
 - Cloud (SaaS) tenants use the existing billing and subscription model, not this file.
 
-## Open decision
-After the subscription ends: keep running at the installed version with no updates (recommended), or switch to read-only after a grace period.
+## Behaviour at expiry (decided 31 Oct 2026)
+**The product stops running when the subscription ends.** One expiry date applies; the earlier "updates-until" idea is merged into it for on-prem. Proposed safeguards, to confirm with sales and legal: an offline renewal path (install a new licence file), warnings from 60 days before expiry, a short grace period (suggested 14 to 30 days), administrator-only access to a licence page and a **data export** after expiry so customers are never locked out of their own data, and a last-seen-time check against clock tampering.
 
 ## Consequences
 - One mechanism for every service and for air-gapped sites.
