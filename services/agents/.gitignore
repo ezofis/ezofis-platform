@@ -1,0 +1,28 @@
+.venv
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.egg-info/
+
+# Eval harness (Phase 5c) run output — generated locally, never committed.
+app/evals/reports/
+
+# Local SQLite tenant skill sample (db/local/tenant_skills.sql is a copy; runtime uses app/tenant_skills/schema.sql).
+db/local/*.sqlite
+db/local/*.xlsx
+db/local/~$*
+app/tenant_skills/data/*.sqlite
+# Generated PDFs
+app/static/generated_pdfs/*.pdf
+!app/static/generated_pdfs/.gitkeep
+
+# FTL runtime uploads / generated quote PDFs / runtime data
+app/ftl/qualifier/data/uploads/
+app/ftl/qualifier/data/runs.json
+app/ftl/quote_estimator/data/uploads/
+app/ftl/quote_estimator/data/pdf_downloads/
+app/ftl/quote_estimator/data/quotes.json
+
+# Nested NewAIorchestrator copy — not part of this repo
+NewAIorchestrator/

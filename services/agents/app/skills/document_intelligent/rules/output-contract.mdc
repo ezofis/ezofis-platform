@@ -1,0 +1,12 @@
+---
+description: Locked Document Intelligent JSON keys
+alwaysApply: true
+---
+
+# Output contract
+
+- `ref` is a catalog ref (R1, R2, ...) copied exactly from the catalog, or null.
+- `repository_name` is the catalog name for that ref, or null.
+- `confidence_score` is 0–100: confidence that the document belongs in the chosen repository.
+- `candidates` is an array of `{ref, repository_name, score, matched_fields}` from the catalog only (max 5), best first.
+- JSON keys stay exactly: `confidence_score`, `ref`, `repository_name`, `candidates`.
