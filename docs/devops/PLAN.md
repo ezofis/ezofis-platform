@@ -455,3 +455,43 @@ docs/
 6. What contractual upgrade and support commitments exist for on-prem (versions supported, response times)?
 7. What real or customer-like data does the V6 pilot hold today?
 8. How many V5 customers and tenants must migrate, and by when must V5 be retired?
+
+### 12.10 On-prem answers and the decisions that follow (31 Oct 2026)
+
+Answers from the product owner to questions 1 to 5 of 12.9:
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | How many on-prem customers, who runs them | None for V6 yet; expected after launch. **The customer's IT runs it.** |
+| 2 | Internet or air-gapped | Mostly connected; air-gapped is rare. |
+| 3 | Linux or Windows, containers | Both server types exist; containers are acceptable. |
+| 4 | Single or multi-tenant | Single-tenant mostly; multi-tenant is rare. |
+| 5 | AI features | Needed. Some customers bring their own API keys; some want a local model on their own hardware. |
+
+**Decisions (recorded in ADR-0003):**
+
+1. **Packaging: Linux containers, Docker Compose first.** One supported install shape for every customer. Kubernetes (Helm) is added later only if a customer requires it. Supported hosts: Ubuntu LTS and RHEL-compatible Linux with Docker. **Windows servers run it through a Linux VM** (Hyper-V or WSL2) rather than a native Windows build. A native Windows build would double the support matrix (the API is .NET and could run on Windows, but PostgreSQL, Redis, OCR, Collabora and the agents are Linux-first). Check that the SAP HANA client and any other native libraries have Linux builds before promising HANA on-prem.
+2. **Connected-first, offline as an option.** The default install pulls images from a registry the customer can reach. The **offline bundle** (images archive plus checksums) is built on every release but treated as a premium path, tested once per release. For connected sites, give each customer a pull token for a private registry and a release channel (stable, previous).
+3. **Customer IT runs it, so we ship tooling, not just code.**
+   - A **pre-flight check** script (CPU, RAM, disk, ports, DNS, Docker version, time sync, outbound access).
+   - A guided **install** that provisions the catalog, one tenant and the first admin.
+   - **Upgrade and rollback** scripts that back up first, run migrations, and verify health.
+   - **Backup and restore** scripts with a documented restore test.
+   - A **support bundle** command that collects versions, health, logs and config with secrets removed, so a customer can send it to EZOFIS safely.
+   - A deep health endpoint and a short troubleshooting guide.
+4. **Single-tenant by default, multi-tenant by switch.** The installer creates exactly one tenant and turns off self-service tenant signup. Multi-tenant is enabled by configuration (and a licence flag) for the rare customer who needs several companies. The same code path serves both, so there is no fork. Test both in CI.
+5. **AI: provider profiles, per installation.** The agents already use LiteLLM with custom endpoints and per-tenant settings, so this is configuration and documentation, not a rewrite:
+   - **Profile A, bring-your-own key:** OpenAI, Azure OpenAI, Anthropic or Google. Keys are stored as secrets on the customer's server. Document exactly which data is sent to the provider.
+   - **Profile B, local model:** any OpenAI-compatible server (for example vLLM or Ollama) on the customer's hardware. Publish a **tested model list**, a hardware sizing guide (GPU memory, RAM), and the results of the repo's eval harness (`python -m app.evals.run`) per supported model so quality is known before a customer buys hardware.
+   - **Profile C, AI off:** every AI feature degrades cleanly with no errors.
+   - **Embedding dimension is a real constraint.** The pgvector column has a fixed size (1536 for `text-embedding-3-small`). Local embedding models usually have a different size. Decide the embedding dimension **at install time** (parameterised migration) and document that changing it later means re-embedding all documents.
+6. **No outbound surprises on-prem.** The web app currently references PostHog analytics, Google and Microsoft sign-in, and a browser-side Gemini key. All third-party calls must be switchable off by configuration, and the browser must never hold an LLM key. This is also needed for air-gapped sites.
+7. **Identity.** EZOFIS sign-in must work with no external provider. Add an optional OIDC connection so a customer can use their own identity provider (Entra ID, Okta, Keycloak). LDAP or SAML only if a customer requires it.
+8. **Versions and support.** Customer IT upgrades on its own schedule. Support the current and the previous minor release, publish a compatibility matrix (app, API, agents, database schema), and make every migration safe to run twice and tested from the previous version.
+
+**Remaining open questions:**
+6. Contractual upgrade and support commitments for on-prem (versions supported, response times).
+7. What real or customer-like data the V6 pilot holds today.
+8. How many V5 customers must migrate, and the date V5 must be retired.
+9. How on-prem licensing is enforced (expiry, tenant count, feature flags), and whether licence checks must work offline.
+10. Which languages and sizes of sites to support first, and whether the first on-prem customer is already identified. A real first customer is the best way to test this design.
