@@ -1,0 +1,295 @@
+:root[data-mantine-color-scheme='dark'] {
+  --primary-1: #140e1c;
+  --primary-2: #1d1328;
+  --primary-3: #2e1945;
+  --primary-4: #3c1c5b;
+  --primary-5: #47236a;
+  --primary-6: #542d7a;
+  --primary-7: #673b94;
+  --primary-8: #864dc0;
+  --primary-9: #a855f7;
+  --primary-10: #9b47e9;
+  --primary-11: #d09dff;
+  --primary-12: #ead8ff;
+
+  --secondary-1: #071315;
+  --secondary-2: #0e1b1e;
+  --secondary-3: #012d33;
+  --secondary-4: #003a44;
+  --secondary-5: #004753;
+  --secondary-6: #005663;
+  --secondary-7: #006978;
+  --secondary-8: #008395;
+  --secondary-9: #00bcd4;
+  --secondary-10: #00b0c8;
+  --secondary-11: #38cee6;
+  --secondary-12: #b2edf8;
+
+  --tertiary-1: #0b1a12;
+  --tertiary-2: #0f2418;
+  --tertiary-3: #12361f;
+  --tertiary-4: #144827;
+  --tertiary-5: #185a30;
+  --tertiary-6: #1d6e3a;
+  --tertiary-7: #258748;
+  --tertiary-8: #2fa55a;
+  --tertiary-9: #3dd68c;
+  --tertiary-10: #34c57e;
+  --tertiary-11: #7ee0ad;
+  --tertiary-12: #c6f0d8;
+
+  --red-1: #191111;
+  --red-2: #201314;
+  --red-3: #3b1219;
+  --red-4: #500f1c;
+  --red-5: #611623;
+  --red-6: #72232d;
+  --red-7: #8c333a;
+  --red-8: #b54548;
+  --red-9: #e5484d;
+  --red-10: #ec5d5e;
+  --red-11: #ff9592;
+  --red-12: #ffd1d9;
+
+  --pink-1: #191117;
+  --pink-2: #21121d;
+  --pink-3: #37172f;
+  --pink-4: #4b143d;
+  --pink-5: #591c47;
+  --pink-6: #692955;
+  --pink-7: #833869;
+  --pink-8: #a84885;
+  --pink-9: #d6409f;
+  --pink-10: #de51a8;
+  --pink-11: #ff8dcc;
+  --pink-12: #fdd1ea;
+
+  --purple-1: #18111b;
+  --purple-2: #1e1523;
+  --purple-3: #301c3b;
+  --purple-4: #3d224e;
+  --purple-5: #48295c;
+  --purple-6: #54346b;
+  --purple-7: #664282;
+  --purple-8: #8457aa;
+  --purple-9: #8e4ec6;
+  --purple-10: #9a5cd0;
+  --purple-11: #d19dff;
+  --purple-12: #ecd9fa;
+
+  --violet-1: #14121f;
+  --violet-2: #1b1525;
+  --violet-3: #291f43;
+  --violet-4: #33255b;
+  --violet-5: #3c2e69;
+  --violet-6: #473876;
+  --violet-7: #56468b;
+  --violet-8: #6958ad;
+  --violet-9: #6e56cf;
+  --violet-10: #7d66d9;
+  --violet-11: #baa7ff;
+  --violet-12: #e2ddfe;
+
+  --indigo-1: #11131f;
+  --indigo-2: #141726;
+  --indigo-3: #182449;
+  --indigo-4: #1d2e62;
+  --indigo-5: #253974;
+  --indigo-6: #304384;
+  --indigo-7: #3a4f97;
+  --indigo-8: #435db1;
+  --indigo-9: #3e63dd;
+  --indigo-10: #5472e4;
+  --indigo-11: #9eb1ff;
+  --indigo-12: #d6e1ff;
+
+  --blue-1: #0d1520;
+  --blue-2: #111927;
+  --blue-3: #0d2847;
+  --blue-4: #003362;
+  --blue-5: #004074;
+  --blue-6: #104d87;
+  --blue-7: #205d9e;
+  --blue-8: #2870bd;
+  --blue-9: #0090ff;
+  --blue-10: #3b9eff;
+  --blue-11: #70b8ff;
+  --blue-12: #c2e6ff;
+
+  --cyan-1: #0b161a;
+  --cyan-2: #101b20;
+  --cyan-3: #082c36;
+  --cyan-4: #003848;
+  --cyan-5: #004558;
+  --cyan-6: #045468;
+  --cyan-7: #12677e;
+  --cyan-8: #11809c;
+  --cyan-9: #00a2c7;
+  --cyan-10: #23afd0;
+  --cyan-11: #4ccce6;
+  --cyan-12: #b6ecf7;
+
+  --teal-1: #0d1514;
+  --teal-2: #111c1b;
+  --teal-3: #0d2d2a;
+  --teal-4: #023b37;
+  --teal-5: #084843;
+  --teal-6: #145750;
+  --teal-7: #1c6961;
+  --teal-8: #207e73;
+  --teal-9: #12a594;
+  --teal-10: #0eb39e;
+  --teal-11: #0bd8b6;
+  --teal-12: #adf0dd;
+
+  --green-1: #0e1512;
+  --green-2: #121b17;
+  --green-3: #132d21;
+  --green-4: #113b29;
+  --green-5: #174933;
+  --green-6: #20573e;
+  --green-7: #28684a;
+  --green-8: #2f7c57;
+  --green-9: #30a46c;
+  --green-10: #33b074;
+  --green-11: #3dd68c;
+  --green-12: #b1f1cb;
+
+  --bronze-1: #141110;
+  --bronze-2: #1c1917;
+  --bronze-3: #262220;
+  --bronze-4: #302a27;
+  --bronze-5: #3b3330;
+  --bronze-6: #493e3a;
+  --bronze-7: #5a4c47;
+  --bronze-8: #6f5f58;
+  --bronze-9: #a18072;
+  --bronze-10: #ae8c7e;
+  --bronze-11: #d4b3a5;
+  --bronze-12: #ede0d9;
+
+  --gold-1: #121211;
+  --gold-2: #1b1a17;
+  --gold-3: #24231f;
+  --gold-4: #2d2b26;
+  --gold-5: #38352e;
+  --gold-6: #444039;
+  --gold-7: #544f46;
+  --gold-8: #696256;
+  --gold-9: #978365;
+  --gold-10: #a39073;
+  --gold-11: #cbb99f;
+  --gold-12: #e8e2d9;
+
+  --orange-1: #17120e;
+  --orange-2: #1e160f;
+  --orange-3: #331e0b;
+  --orange-4: #462100;
+  --orange-5: #562800;
+  --orange-6: #66350c;
+  --orange-7: #7e451d;
+  --orange-8: #a35829;
+  --orange-9: #f76b15;
+  --orange-10: #ff801f;
+  --orange-11: #ffa057;
+  --orange-12: #ffe0c2;
+
+  --yellow-1: #16120c;
+  --yellow-2: #1d180f;
+  --yellow-3: #302008;
+  --yellow-4: #3f2700;
+  --yellow-5: #4d3000;
+  --yellow-6: #5c3d05;
+  --yellow-7: #714f19;
+  --yellow-8: #8f6424;
+  --yellow-9: #ffc53d;
+  --yellow-10: #ffd60a;
+  --yellow-11: #ffca16;
+  --yellow-12: #ffe7b3;
+
+  --gray-0: #000000;
+  --gray-1: #121113;
+  --gray-2: #1a191b;
+  --gray-3: #232225;
+  --gray-4: #2b292d;
+  --gray-5: #323035;
+  --gray-6: #3c393f;
+  --gray-7: #49474e;
+  --gray-8: #625f69;
+  --gray-9: #6f6d78;
+  --gray-10: #7c7a85;
+  --gray-11: #b5b2bc;
+  --gray-12: #d2d0d6;
+  --gray-13: #eeeef0;
+
+  --gray-a1: #00000000;
+  --gray-a2: #f5f4f609;
+  --gray-a3: #ebeaf814;
+  --gray-a4: #eee5f81d;
+  --gray-a5: #efe6fe25;
+  --gray-a6: #f1e6fd30;
+  --gray-a7: #eee9ff40;
+  --gray-a8: #eee7ff5d;
+  --gray-a9: #eae6fd6e;
+  --gray-a10: #ece9fd7c;
+  --gray-a11: #f5f1ffb7;
+  --gray-a12: #fdfdffef;
+
+  --overlay: var(--gray-7);
+
+  --surface-primary: var(--gray-1);
+  --surface-secondary: var(--gray-2);
+
+  --accent-primary: var(--primary-9);
+  --accent-soft: var(--primary-3);
+
+  --error-main: var(--red-9);
+  --success-subtle: var(--green-3);
+
+  --surface: var(--gray-1);
+  --surface-raised: var(--gray-2);
+  --surface-muted: var(--gray-2);
+  --surface-contrast: var(--gray-5);
+  --surface-hover: var(--gray-3);
+  --surface-overlay: var(--gray-2);
+
+  /* Semantic typography */
+  --text-primary: var(--gray-13);
+  --text-secondary: var(--gray-11);
+  --text-muted: var(--gray-9);
+  --text-on-accent: var(--gray-0);
+  --text-inverse: var(--gray-13);
+
+  /* Semantic borders & shadows */
+  --border-default: var(--gray-3);
+  --border-strong: var(--gray-4);
+  --border-focus: var(--primary-8);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.45);
+
+  /* Interactive & chrome */
+  --scrollbar-thumb: var(--gray-6);
+  --scrollbar-thumb-hover: var(--gray-8);
+  --scrollbar-track: transparent;
+  --overlay-backdrop: color-mix(in srgb, var(--gray-0) 45%, transparent);
+  --focus-ring: var(--primary-8);
+  --control-thumb: var(--gray-12);
+
+  /* Charts */
+  --chart-grid: var(--gray-3);
+  --chart-axis: var(--gray-9);
+  --chart-tooltip-bg: var(--surface-raised);
+  --chart-tooltip-text: var(--text-primary);
+
+  /* Status */
+  --warning-main: var(--orange-9);
+  --success-main: var(--green-9);
+  --info-main: var(--blue-9);
+
+  --transition-theme:
+    background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease,
+    box-shadow 0.2s ease, fill 0.2s ease, stroke 0.2s ease;
+
+  --bg-dashboard: #000000;
+}

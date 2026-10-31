@@ -1,0 +1,14 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+count.txt
+.env
+
+pnpm-lock.yaml
+.agent/skills/stitch-skills
+.agent/skills
+messages.po
+messages.ts
+subworkflow-screenshots

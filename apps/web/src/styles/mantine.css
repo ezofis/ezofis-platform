@@ -1,0 +1,91 @@
+@layer mantine {
+  /* Mantine overlays & popovers inherit app surface tokens */
+  .mantine-Modal-overlay,
+  .mantine-Drawer-overlay {
+    background-color: var(--overlay-backdrop) !important;
+  }
+
+  .mantine-Popover-dropdown,
+  .mantine-Menu-dropdown,
+  .mantine-Select-dropdown,
+  .mantine-Combobox-dropdown,
+  .mantine-DatePicker-dropdown,
+  .mantine-TimeInput-dropdown {
+    background-color: var(--surface-raised) !important;
+    border-color: var(--border-default) !important;
+    color: var(--text-secondary) !important;
+  }
+
+  .mantine-Notification-root {
+    background-color: var(--surface-raised) !important;
+    border-color: var(--border-default) !important;
+    align-items: flex-start !important;
+  }
+
+  .mantine-Notification-title {
+    color: var(--gray-13);
+    font-weight: 600;
+    font-size: 14px;
+    line-height: 24px;
+  }
+
+  .mantine-Notification-description {
+    color: var(--gray-11);
+    font-weight: normal;
+    font-size: 12px;
+    line-height: 20px;
+  }
+
+  .mantine-Notification-closeButton {
+    color: var(--gray-11);
+    align-self: flex-start !important;
+    margin-top: 2px;
+  }
+
+  .mantine-Notification-closeButton:hover {
+    color: var(--gray-12);
+    background-color: var(--gray-4);
+  }
+
+  .mantine-Notification-icon {
+    background-color: transparent;
+  }
+
+  input[readonly]:not([disabled]) {
+    border-style: dashed;
+  }
+}
+
+/* Mantine Switch checked & active state styles */
+.mantine-Switch-track[data-checked],
+[data-mantine-color-scheme] .m_926b4011:checked + .m_9307d992,
+[data-mantine-color-scheme] .mantine-Switch-track[data-checked] {
+  background-color: var(--primary-9) !important;
+  border-color: var(--primary-9) !important;
+  --switch-bg: var(--primary-9) !important;
+}
+
+.mantine-Switch-thumb,
+.m_93039a1d {
+  background-color: #ffffff !important;
+  --switch-thumb-bg: #ffffff !important;
+}
+
+.sparkline-chart {
+  @media (prefers-color-scheme: light) {
+    --chart-color: var(--mantine-color-orange-8);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    --chart-color: var(--mantine-color-lime-4);
+  }
+
+  /* Support for Mantine's manual theme switching */
+  [data-mantine-color-scheme='light'] & {
+    --chart-color: var(--mantine-color-orange-8);
+  }
+
+  [data-mantine-color-scheme='dark'] & {
+    --chart-color: var(--mantine-color-lime-4);
+  }
+}

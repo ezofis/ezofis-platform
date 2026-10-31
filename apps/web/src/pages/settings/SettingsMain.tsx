@@ -1,0 +1,534 @@
+import { useLingui } from '@lingui/react/macro'
+import { useNavigate } from '@tanstack/react-router'
+import {
+  BadgeDollarSign,
+  ChevronRight,
+  ClipboardList,
+  Code2,
+  FileBarChart2,
+  FileText,
+  FolderOpen,
+  GitFork,
+  Globe,
+  KeyRound,
+  Palette,
+  Shield,
+  UserRoundCheck,
+  UserRoundCog,
+  Users,
+} from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { refreshUserSession } from '@/api/v6/auth'
+import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
+import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
+import authUserStore from '@/stores/authUserStore'
+import {
+  isAdminRole,
+  isAnyPermissionVisible,
+  isTenantAdminRole,
+} from '@/utils/sessionPermissions'
+import AuditMonitoring from './components/AuditMonitoring'
+import Credits from './components/credits/Credits'
+import DelegationSettings from './components/delegation/DelegationSettings'
+import DmsSettings from './components/Folders/DmsSettings'
+import FormConfiguration from './components/FormConfiguration'
+import GroupManagement from './components/GroupManagement'
+import LicenseSettings from './components/license/LicenseSettings'
+import ManageUser from './components/ManageUser'
+import PortalConfiguration from './components/PortalConfiguration'
+import RolesPermissions from './components/RolesPermissions'
+import WorkflowConfiguration from './components/WorkflowConfiguration'
+import {
+  createSettingsRootBreadcrumbs,
+  markOpenedFromSettings,
+} from './helpers/settingsBreadcrumbs'
+import { RESET_SETTINGS_VIEW_EVENT } from './helpers/settingsNavigation'
+import useSettingsTopbar from './hooks/useSettingsTopbar'
+
+type SettingsItem = {
+  description: string
+  href?: string
+  icon: React.ElementType
+  key: string
+  /** One or more permission keys; visible if any match. */
+  permissionKeys?: string[]
+  title: string
+}
+
+const SETTINGS_PAGES = new Set([
+  'audit-monitoring',
+  'branding',
+  'credit',
+  'delegation',
+  'folder-configuration',
+  'form-configuration',
+  'group-management',
+  'license',
+  'playground',
+  'portal-configuration',
+  'report-builder',
+  'roles-permissions',
+  'settings',
+  'user-management',
+  'workflow-configuration',
+])
+
+const CONFIGURATION_SETTINGS_KEYS = [
+  'folder-configuration',
+  'form-configuration',
+  'workflow-configuration',
+  'portal-configuration',
+  'report-builder',
+  'delegation',
+]
+
+const ACCESS_SETTINGS_KEYS = [
+  'user-management',
+  'group-management',
+  'roles-permissions',
+]
+
+const PLATFORM_SETTINGS_KEYS = [
+  'branding',
+  'credit',
+  'license',
+  'playground',
+  'audit-monitoring',
+]
+
+const SETTINGS_PAGE_PERMISSIONS: Record<string, string[]> = {
+  'folder-configuration': ['folder-create'],
+  'form-configuration': ['form'],
+  'portal-configuration': ['portal'],
+  'report-builder': ['report-builder'],
+  'workflow-configuration': ['workflow'],
+}
+
+const pickSettingsItems = (items: SettingsItem[], keys: string[]) =>
+  keys
+    .map((key) => items.find((item) => item.key === key))
+    .filter((item): item is SettingsItem => Boolean(item))
+
+export default function SettingsMain() {
+  const session = authUserStore((state) => state.session)
+  const isAdmin = isAdminRole(session?.role)
+  const isTenantAdmin = isTenantAdminRole(session?.role)
+  const sessionPermissions = session?.permissionKeys
+  const canOpenSettingsPage = (page: string) =>
+    isTenantAdmin ||
+    isAnyPermissionVisible(
+      SETTINGS_PAGE_PERMISSIONS[page] || [],
+      sessionPermissions,
+    )
+  const [activePage, setActivePage] = useState<string>(() => {
+    try {
+      const stored = sessionStorage.getItem('ezofis_settings_state')
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (
+          typeof parsed.activePage === 'string' &&
+          SETTINGS_PAGES.has(parsed.activePage)
+        ) {
+          return parsed.activePage
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 'settings'
+  })
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        'ezofis_settings_state',
+        JSON.stringify({ activePage }),
+      )
+    } catch {
+      // ignore
+    }
+  }, [activePage])
+
+  // Sidebar re-click on Settings: show the main settings menu.
+  useEffect(() => {
+    const reset = () => setActivePage('settings')
+    window.addEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
+    return () => window.removeEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
+  }, [])
+
+  useEffect(() => {
+    if (activePage !== 'playground') return
+    window.open('https://v6playground.onrender.com/', '_blank')
+    setActivePage('settings')
+  }, [activePage])
+
+  if (activePage === 'user-management') {
+    return (
+      <SettingsDetailShell>
+        <ManageUser onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+  if (activePage === 'roles-permissions') {
+    return (
+      <SettingsDetailShell>
+        <RolesPermissions onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+  if (activePage === 'group-management') {
+    return (
+      <SettingsDetailShell>
+        <GroupManagement onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'folder-configuration') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <DmsSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'form-configuration') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <FormConfiguration onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'workflow-configuration') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <WorkflowConfiguration onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'portal-configuration') {
+    return (
+      <SettingsDetailShell>
+        <PortalConfiguration onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'report-builder') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <ReportBuilderSettingsPage onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'delegation') {
+    return (
+      <SettingsDetailShell>
+        <DelegationSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'branding') {
+    if (!isAdmin) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <ColorPreference onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'audit-monitoring') {
+    return (
+      <SettingsDetailShell>
+        <AuditMonitoring onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+  if (activePage === 'credit') {
+    return (
+      <SettingsDetailShell>
+        <Credits onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+  if (activePage === 'license') {
+    return (
+      <SettingsDetailShell>
+        <LicenseSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
+  return <SettingsLanding onOpenPage={setActivePage} />
+}
+
+function SettingsDetailShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className='flex h-full min-h-0 flex-col overflow-hidden'>
+      {children}
+    </div>
+  )
+}
+
+function SettingsLanding({
+  onOpenPage,
+}: {
+  onOpenPage: (page: string) => void
+}) {
+  const { i18n, t } = useLingui()
+  const navigate = useNavigate()
+  const role = authUserStore((state) => state.session?.role)
+  const isAdmin = isAdminRole(role)
+  const isTenantAdmin = isTenantAdminRole(role)
+  const sessionPermissions = authUserStore(
+    (state) => state.session?.permissionKeys,
+  )
+
+  useEffect(() => {
+    void refreshUserSession()
+  }, [])
+
+  const settingsItems: SettingsItem[] = useMemo(() => {
+    const items: SettingsItem[] = [
+      {
+        description: t`Set up folders with custom fields, storage, security, and versioning.`,
+        icon: FolderOpen,
+        key: 'folder-configuration',
+        permissionKeys: ['folder-create'],
+        title: t`Folder Configuration`,
+      },
+      {
+        description: t`Create and manage forms with fields, validation, and data collection.`,
+        href: '/forms',
+        icon: FileText,
+        key: 'form-configuration',
+        permissionKeys: ['form'],
+        title: t`Forms`,
+      },
+      {
+        description: t`Design and configure automated workflows and process routing.`,
+        href: '/workflows',
+        icon: GitFork,
+        key: 'workflow-configuration',
+        permissionKeys: ['workflow'],
+        title: t`Workflows`,
+      },
+      {
+        description: t`Create branded portals, configure login methods, and connect workflows.`,
+        icon: Globe,
+        key: 'portal-configuration',
+        permissionKeys: ['portal'],
+        title: t`Portal Configuration`,
+      },
+      {
+        description: t`Build and configure custom reports`,
+        icon: FileBarChart2,
+        key: 'report-builder',
+        permissionKeys: ['report-builder'],
+        title: t`Report Builder`,
+      },
+      {
+        description: t`Choose backup users so workflow requests keep moving while someone is on leave.`,
+        icon: UserRoundCog,
+        key: 'delegation',
+        title: t`Delegation`,
+      },
+      {
+        description: t`Add, edit, and manage platform users. Configure authentication and assign roles.`,
+        icon: Users,
+        key: 'user-management',
+        title: t`User Management`,
+      },
+      {
+        description: t`Create logical groups to organize users by team, department, or function.`,
+        icon: UserRoundCheck,
+        key: 'group-management',
+        title: t`Group Management`,
+      },
+      {
+        description: t`Define roles and configure granular permissions across all modules.`,
+        icon: Shield,
+        key: 'roles-permissions',
+        title: t`Roles & Permissions`,
+      },
+      {
+        description: t`Customize logos, brand colors, and visual identity across the platform.`,
+        icon: Palette,
+        key: 'branding',
+        title: t`Branding`,
+      },
+      {
+        description: t`Monitor credit consumption, usage trends, and module-wise activity across the platform.`,
+        icon: BadgeDollarSign,
+        key: 'credit',
+        title: t`Credit Usage`,
+      },
+      {
+        description: t`View trial usage summary, manage license status, and upgrade to production.`,
+        icon: KeyRound,
+        key: 'license',
+        title: t`License & Subscription`,
+      },
+      {
+        description: t`Explore, test, and debug API endpoints with live requests and sample responses.`,
+        icon: Code2,
+        key: 'playground',
+        title: t`Playground API`,
+      },
+      {
+        description: t`View activity logs, security events, and configuration change history.`,
+        icon: ClipboardList,
+        key: 'audit-monitoring',
+        title: t`Audit & Monitoring`,
+      },
+    ]
+    return items.filter((item) => {
+      if (!isAdmin && item.key === 'branding') return false
+      // Access Control + Platform Management stay admin-only so
+      // Settings configuration access only surfaces Configuration cards.
+      if (
+        !isAdmin &&
+        (ACCESS_SETTINGS_KEYS.includes(item.key) ||
+          PLATFORM_SETTINGS_KEYS.includes(item.key))
+      ) {
+        return false
+      }
+      // Tenant admins see every option, whatever their permission keys.
+      if (isTenantAdmin || !item.permissionKeys?.length) return true
+      return isAnyPermissionVisible(item.permissionKeys, sessionPermissions)
+    })
+  }, [i18n.locale, isAdmin, isTenantAdmin, sessionPermissions, t])
+
+  const configurationItems = useMemo(
+    () => pickSettingsItems(settingsItems, CONFIGURATION_SETTINGS_KEYS),
+    [settingsItems],
+  )
+  const accessItems = useMemo(
+    () => pickSettingsItems(settingsItems, ACCESS_SETTINGS_KEYS),
+    [settingsItems],
+  )
+  const platformItems = useMemo(
+    () => pickSettingsItems(settingsItems, PLATFORM_SETTINGS_KEYS),
+    [settingsItems],
+  )
+
+  const rootBreadcrumbs = useMemo(
+    () => createSettingsRootBreadcrumbs(t`Settings`),
+    [i18n.locale, t],
+  )
+  useSettingsTopbar(rootBreadcrumbs)
+
+  const openItem = (item: SettingsItem) => {
+    if (item.href) {
+      markOpenedFromSettings()
+      void navigate({ to: item.href })
+      return
+    }
+    onOpenPage(item.key)
+  }
+
+  return (
+    <div className='flex h-full min-h-0 flex-col overflow-hidden'>
+      <main className='ez-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[var(--surface)]'>
+        <div className='flex flex-col gap-8 px-4 py-4'>
+          <SettingsModuleGroup
+            items={configurationItems}
+            title={t`Configuration`}
+            onOpen={openItem}
+          />
+          <SettingsModuleGroup
+            items={accessItems}
+            title={t`Access Control`}
+            onOpen={openItem}
+          />
+          <SettingsModuleGroup
+            items={platformItems}
+            title={t`Platform Management`}
+            onOpen={openItem}
+          />
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function SettingsModuleCard({
+  item,
+  onOpen,
+}: {
+  item: SettingsItem
+  onOpen: (item: SettingsItem) => void
+}) {
+  const Icon = item.icon
+
+  return (
+    <button
+      className='group flex min-h-[88px] w-full items-start gap-4 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-primary)] px-6 py-5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--primary-7)] hover:shadow-[var(--shadow-md)] active:scale-[0.99]'
+      type='button'
+      onClick={() => onOpen(item)}
+    >
+      <span className='flex h-5 w-5 shrink-0 items-center justify-center text-[var(--primary-10)]'>
+        <Icon size={20} strokeWidth={1.9} />
+      </span>
+
+      <span className='min-w-0 flex-1'>
+        <span className='block text-sm leading-5 font-semibold text-[var(--text-primary)]'>
+          {item.title}
+        </span>
+
+        <span className='mt-1 block text-xs leading-5 text-[var(--text-secondary)]'>
+          {item.description}
+        </span>
+      </span>
+
+      <ChevronRight
+        className='mt-0.5 shrink-0 text-[var(--gray-8)] transition group-hover:translate-x-1 group-hover:text-[var(--primary-10)]'
+        size={20}
+        strokeWidth={1.8}
+      />
+    </button>
+  )
+}
+
+function SettingsModuleGroup({
+  items,
+  title,
+  onOpen,
+}: {
+  items: SettingsItem[]
+  title: string
+  onOpen: (item: SettingsItem) => void
+}) {
+  if (!items.length) return null
+
+  return (
+    <section className='flex flex-col gap-3'>
+      <h2 className='text-[11px] font-semibold tracking-[0.12em] text-primary-9 uppercase'>
+        {title}
+      </h2>
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+        {items.map((item) => (
+          <SettingsModuleCard item={item} key={item.key} onOpen={onOpen} />
+        ))}
+      </div>
+    </section>
+  )
+}

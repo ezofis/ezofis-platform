@@ -1,0 +1,843 @@
+import type { Node } from '@xyflow/react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Option } from '@/types/option'
+import { getRepositoriesQueryOptions } from '@/api/folders/queries'
+import { getWorkflowFormsQueryOptions } from '@/api/form/queries'
+import { requestApi } from '@/api/requests/requests'
+import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
+import Icon from '@/components/base/icon/Icon'
+import InputNumber from '@/components/base/inputs/InputNumber'
+import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
+import Input from '@/components/base/inputs/InputText'
+import showToast from '@/components/base/toast/showToast'
+import { folderApi } from '@/pages/folders/api/folderApi'
+import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
+import type { PrefixSegment } from '../stores/useWorkflowStore'
+import useWorkflowStore from '../stores/useWorkflowStore'
+import { generateId } from '../utils/generateId'
+import { NODE_TOOL_TYPE, normalizeNodeToolType } from '../utils/nodeToolTypes'
+import {
+  CURRENT_DATE_OPTIONS,
+  getFormatPreview,
+  getResetCycle,
+  getSeparator,
+  MONTH_OPTIONS,
+  RESET_CYCLE_OPTIONS,
+  SEPARATOR_OPTIONS,
+  TOKEN_TYPE_OPTIONS,
+  YEAR_OPTIONS,
+} from '../utils/prefixFormat'
+import useDefaultSectionOpen from '../utils/useDefaultSectionOpen'
+import {
+  normalizeInitiateUsing,
+  validateWorkflowSettings,
+} from '../utils/validateWorkflowSettings'
+import { getDefaultShortName } from '../utils/workflowShortName'
+import NumberPartsDnd, { NumberPartRow } from './settings/common/NumberPartsDnd'
+import SettingsSection from './settings/common/SettingsSection'
+import KanbanViewSettingsSection from './settings/KanbanViewSettingsSection'
+import RequestTabsSettingsSection from './settings/RequestTabsSettingsSection'
+
+type PreviewField = {
+  key: string
+  label: string
+  source: 'form' | 'repository'
+}
+
+type WorkflowSettingsProps = {
+  nodes?: Node[]
+}
+
+const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
+  const defaultOpen = useDefaultSectionOpen()
+  const [openGeneral, setOpenGeneral] = useState(defaultOpen)
+  const [openConfiguration, setOpenConfiguration] = useState(false)
+  const [openRequestNumber, setOpenRequestNumber] = useState(false)
+  const [openKanban, setOpenKanban] = useState(false)
+  const [openRequestViews, setOpenRequestViews] = useState(false)
+
+  const {
+    closeSettings,
+    folder,
+    form,
+    initiateUsing,
+    isSettingsOpen,
+    kanbanSettings,
+    prefixSegments,
+    previewValues,
+    requestTabs,
+    requestTitleField,
+    workflowDescription,
+    workflowName,
+    workflowShortName,
+    workflowStatus,
+    setFolder,
+    setForm,
+    setInitiateUsing,
+    setKanbanSettings,
+    setPrefixSegments,
+    setPreviewValues,
+    setRequestTabs,
+    setRequestTitleField,
+    setSettingsValidationErrors,
+    settingsValidationErrors,
+    setWorkflowDescription,
+    setWorkflowName,
+    setWorkflowShortName,
+    setWorkflowStatus,
+  } = useWorkflowStore((state) => state)
+
+  // Short Name defaults to the name's first word ("Accounts Payable" →
+  // "Accounts") and keeps following the name until the user types their own.
+  // Left empty, it is filled again once the field loses focus.
+  const [isShortNameFocused, setIsShortNameFocused] = useState(false)
+  const lastAutoShortNameRef = useRef('')
+  useEffect(() => {
+    if (isShortNameFocused) return
+    const current = workflowShortName.trim()
+    if (current && current !== lastAutoShortNameRef.current) return
+    const derived = getDefaultShortName(workflowName)
+    lastAutoShortNameRef.current = derived
+    if (derived !== workflowShortName) setWorkflowShortName(derived)
+  }, [
+    isShortNameFocused,
+    setWorkflowShortName,
+    workflowName,
+    workflowShortName,
+  ])
+
+  const currentInitiateType = normalizeInitiateUsing(initiateUsing)
+  const isFolderRequired =
+    currentInitiateType === 'DOCUMENT' ||
+    currentInitiateType === 'DOCUMENT_FORM'
+  const isFormRequired =
+    currentInitiateType === 'FORM' || currentInitiateType === 'DOCUMENT_FORM'
+
+  // This panel is mounted before the workflow has loaded, so the sections are
+  // re-applied each time it opens: all minimized when editing an existing
+  // workflow, General open while a new one is being set up.
+  useEffect(() => {
+    if (!isSettingsOpen) return
+    setOpenGeneral(useWorkflowStore.getState().workflowId === null)
+    setOpenConfiguration(false)
+    setOpenRequestNumber(false)
+    setOpenKanban(false)
+    setOpenRequestViews(false)
+  }, [isSettingsOpen])
+
+  useEffect(() => {
+    if (settingsValidationErrors) {
+      if (settingsValidationErrors.name) {
+        setOpenGeneral(true)
+      }
+      if (settingsValidationErrors.folder || settingsValidationErrors.form) {
+        setOpenConfiguration(true)
+      }
+    }
+  }, [settingsValidationErrors])
+
+  // Options
+  const initiateOptions = [
+    {
+      description: 'Process document workflows',
+      id: 'DOCUMENT',
+      name: 'Document',
+    },
+    { description: 'Use an input form to start', id: 'FORM', name: 'Form' },
+    {
+      description: 'Use document and form to start',
+      id: 'DOCUMENT_FORM',
+      name: 'Document & Form',
+    },
+  ]
+
+  const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
+  const { data: folderOptionsData } = useQuery(getRepositoriesQueryOptions())
+  const workflowForms = Array.isArray(workflowFormsData)
+    ? workflowFormsData
+    : []
+  const folderOptions = Array.isArray(folderOptionsData)
+    ? folderOptionsData
+    : []
+
+  // Document-only initiation previews from the repository/folder fields;
+  // Form and Document & Form previews come from the selected form's fields.
+  const showFormFields = currentInitiateType !== 'DOCUMENT'
+  const showRepositoryFields = currentInitiateType === 'DOCUMENT'
+
+  // Form fields (for the selected initiation form)
+  const { data: formFields = [] } = useQuery<PreviewField[]>({
+    enabled: !!form && showFormFields,
+    queryKey: ['workflow-preview-form-fields', form],
+    queryFn: async () => {
+      const response = await requestApi.getForm(form as number)
+      const parsedForm =
+        typeof response?.formJson === 'string'
+          ? JSON.parse(response.formJson)
+          : response?.formJson
+      const panels = [
+        ...(parsedForm?.panels || []),
+        ...(parsedForm?.secondaryPanels || []),
+      ]
+
+      const fields: PreviewField[] = []
+      panels.forEach((panel: any) => {
+        ;(panel?.fields || []).forEach((field: any) => {
+          if (field.type === 'DIVIDER') return
+          fields.push({
+            key: String(field.name || field.id),
+            label: field.label || field.type,
+            source: 'form',
+          })
+        })
+      })
+      return fields
+    },
+  })
+
+  // Repository fields (for the selected folder)
+  const { data: repositoryFields = [] } = useQuery<PreviewField[]>({
+    enabled: !!folder && showRepositoryFields,
+    queryKey: ['workflow-preview-repository-fields', folder],
+    queryFn: async () => {
+      const fields = await folderApi.getItemFilterFields(String(folder))
+      return fields.map((field) => ({
+        key: String(field.sqlColumnName || field.name),
+        label: String(field.name || field.sqlColumnName),
+        source: 'repository' as const,
+      }))
+    },
+  })
+
+  // Document -> repository fields only; Form / Document & Form -> form fields only.
+  // Skip duplicates by normalized label within the selected source.
+  const previewFields = useMemo(() => {
+    const source = showRepositoryFields ? repositoryFields : formFields
+    const seen = new Set<string>()
+    const combined: PreviewField[] = []
+
+    source.forEach((field) => {
+      const dedupeKey = normalizeFieldKey(field.label || field.key)
+      if (!dedupeKey || seen.has(dedupeKey)) return
+      seen.add(dedupeKey)
+      combined.push(field)
+    })
+
+    return combined
+  }, [formFields, repositoryFields, showRepositoryFields])
+
+  const previewFieldOptions: Option[] = useMemo(
+    () =>
+      previewFields.map((field) => ({ id: field.label, name: field.label })),
+    [previewFields],
+  )
+
+  const titleFieldOptions: Option[] = useMemo(
+    () => previewFields.map((field) => ({ id: field.key, name: field.label })),
+    [previewFields],
+  )
+
+  const selectedPreviewOptions = useMemo(
+    () =>
+      previewFieldOptions.filter((option) =>
+        previewValues.includes(String(option.id)),
+      ),
+    [previewFieldOptions, previewValues],
+  )
+
+  const handlePreviewValuesChange = (options: Option[]) => {
+    setPreviewValues(options.map((option) => String(option.id)))
+  }
+
+  // Request Number Format
+  const formFieldLabelsById = useMemo(() => {
+    const map: Record<string, string> = {}
+    previewFields.forEach((field) => {
+      map[field.label] = field.label
+    })
+    return map
+  }, [previewFields])
+
+  const separator = getSeparator(prefixSegments)
+  const resetCycle = getResetCycle(prefixSegments)
+  const autoIncrementEnabled = prefixSegments.some((s) => s.key === 'reset')
+  const tokenSegments = prefixSegments.filter(
+    (s) => s.key !== 'seperator' && s.key !== 'reset',
+  )
+  const formatPreview = getFormatPreview(prefixSegments, formFieldLabelsById)
+
+  const setSeparator = (value: string) => {
+    const hasSeparator = prefixSegments.some((s) => s.key === 'seperator')
+    setPrefixSegments(
+      hasSeparator
+        ? prefixSegments.map((s) =>
+            s.key === 'seperator' ? { ...s, value } : s,
+          )
+        : [{ id: generateId(), key: 'seperator', value }, ...prefixSegments],
+    )
+  }
+
+  const toggleAutoIncrement = (enabled: boolean) => {
+    if (enabled) {
+      setPrefixSegments([
+        ...prefixSegments,
+        { id: generateId(), key: 'reset', value: 'year' },
+      ])
+    } else {
+      setPrefixSegments(prefixSegments.filter((s) => s.key !== 'reset'))
+    }
+  }
+
+  const setResetCycleValue = (value: string) => {
+    setPrefixSegments(
+      prefixSegments.map((s) => (s.key === 'reset' ? { ...s, value } : s)),
+    )
+  }
+
+  const addToken = () => {
+    setPrefixSegments([
+      ...prefixSegments,
+      { id: generateId(), key: 'prefix', value: '' },
+    ])
+  }
+
+  const removeToken = (id: string) => {
+    setPrefixSegments(prefixSegments.filter((s) => s.id !== id))
+  }
+
+  const updateToken = (id: string, patch: Partial<PrefixSegment>) => {
+    setPrefixSegments(
+      prefixSegments.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    )
+  }
+
+  // Drag-and-drop: reorder the parts. The separator / reset-cycle entries are
+  // not shown as parts, so they stay where they are in the list.
+  const reorderTokens = (orderedIds: string[]) => {
+    const byId = new Map(tokenSegments.map((s) => [s.id, s]))
+    const queue = orderedIds
+      .map((id) => byId.get(id))
+      .filter((s): s is PrefixSegment => Boolean(s))
+    let next = 0
+    setPrefixSegments(
+      prefixSegments.map((s) =>
+        s.key === 'seperator' || s.key === 'reset' ? s : (queue[next++] ?? s),
+      ),
+    )
+  }
+
+  // AP workflows (built around an AP_AGENT node) default their Requests
+  // tabs to Invoices/Exceptions/Processed instead of Inbox/Sent/Completed.
+  const isAccountsPayable = nodes.some((node) => {
+    const data = (node.data || {}) as Record<string, unknown>
+    return normalizeNodeToolType(data.toolType) === NODE_TOOL_TYPE.AP_AGENT
+  })
+
+  if (!isSettingsOpen) return null
+
+  return (
+    <div className='animate-slide-in-right flex h-full w-[400px] flex-col border-l border-gray-3 bg-surface shadow-xl transition-all'>
+      {/* Header */}
+      <div className='flex items-center justify-between border-b border-gray-2 px-4 py-3'>
+        <h2 className='text-15/5 font-semibold text-gray-13'>Settings</h2>
+        <IconButton
+          color='gray'
+          icon='lucide:x'
+          variant='ghost'
+          onClick={closeSettings}
+        />
+      </div>
+
+      {/* Content */}
+      <div className='flex-1 space-y-1 overflow-y-auto px-4 pt-2 pb-4'>
+        <SettingsSection
+          icon='lucide:settings-2'
+          isOpen={openGeneral}
+          title='General'
+          variant='premium'
+          onToggle={() => setOpenGeneral(!openGeneral)}
+        >
+          {/* Name */}
+          <Input
+            error={settingsValidationErrors?.name}
+            label='Name'
+            value={workflowName}
+            clearable
+            required
+            onChange={(val) => {
+              setWorkflowName(val)
+              if (settingsValidationErrors?.name) {
+                setSettingsValidationErrors({
+                  ...settingsValidationErrors,
+                  name: undefined,
+                })
+              }
+            }}
+          />
+
+          {/* Short Name: follows the name's first word until edited */}
+          <div
+            onBlur={() => setIsShortNameFocused(false)}
+            onFocus={() => setIsShortNameFocused(true)}
+          >
+            <Input
+              label='Short Name'
+              placeholder={getDefaultShortName(workflowName) || 'Short name'}
+              value={workflowShortName}
+              clearable
+              onChange={(val) => setWorkflowShortName(val)}
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className='mb-2 block text-13 font-medium text-gray-11'>
+              Description
+            </label>
+            <div className='relative'>
+              <textarea
+                className='min-h-[80px] w-full resize-none rounded-md border border-gray-6 bg-transparent px-3 py-2 text-13 font-medium text-gray-12 outline-none placeholder:font-normal placeholder:text-gray-8 focus:border-primary-8 focus:ring-2 focus:ring-primary-6'
+                value={workflowDescription}
+                onChange={(e) => setWorkflowDescription(e.target.value)}
+              />
+              <div
+                className='absolute right-2 bottom-2 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-green-9 text-white'
+                title='Save description'
+              >
+                <Icon className='h-3 w-3' name='lucide:save' />
+              </div>
+            </div>
+          </div>
+
+          {/* Status */}
+          <div>
+            <label className='mb-2 block text-13 font-medium text-gray-11'>
+              Status
+            </label>
+            <div className='bg-surface-muted flex rounded-lg border border-gray-3 p-1'>
+              {[
+                { id: 'draft', label: 'Draft' },
+                { id: 'published', label: 'Published' },
+              ].map((opt) => {
+                const active = String(workflowStatus).toLowerCase() === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type='button'
+                    className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all duration-200 ${
+                      active
+                        ? 'bg-primary-9 text-white shadow-sm'
+                        : 'text-gray-9 hover:bg-surface/50 hover:text-gray-12'
+                    }`}
+                    onClick={() => setWorkflowStatus(opt.id as any)}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:sliders-horizontal'
+          isOpen={openConfiguration}
+          title='Configuration'
+          variant='premium'
+          onToggle={() => setOpenConfiguration(!openConfiguration)}
+        >
+          {/* Initiate Using */}
+          <InputSelect
+            label='Initiate Using'
+            options={initiateOptions as any}
+            placeholder='Select'
+            required
+            value={
+              initiateOptions.find(
+                (o: any) =>
+                  o.id === initiateUsing || o.id === currentInitiateType,
+              ) || null
+            }
+            onChange={(val: any) => {
+              setInitiateUsing(val?.id || 'DOCUMENT_FORM')
+              if (
+                settingsValidationErrors?.folder ||
+                settingsValidationErrors?.form
+              ) {
+                setSettingsValidationErrors({
+                  ...settingsValidationErrors,
+                  folder: undefined,
+                  form: undefined,
+                })
+              }
+            }}
+          />
+
+          {/* Folder */}
+          <InputSelect
+            error={settingsValidationErrors?.folder}
+            label='Folder'
+            options={folderOptions}
+            placeholder='Select'
+            required={isFolderRequired}
+            value={
+              folder
+                ? {
+                    id: folder,
+                    name:
+                      folderOptions.find((f: any) => f.id == folder)?.name ||
+                      '',
+                  }
+                : null
+            }
+            onChange={(val: any) => {
+              setFolder(val?.id || null)
+              if (settingsValidationErrors?.folder) {
+                setSettingsValidationErrors({
+                  ...settingsValidationErrors,
+                  folder: undefined,
+                })
+              }
+            }}
+          />
+
+          {/* Form */}
+          <InputSelect
+            error={settingsValidationErrors?.form}
+            label='Form'
+            options={workflowForms}
+            placeholder='Select'
+            required={isFormRequired}
+            value={
+              form
+                ? {
+                    id: form,
+                    name:
+                      workflowForms.find((f: any) => f.id == form)?.name || '',
+                  }
+                : null
+            }
+            onChange={(val: any) => {
+              setForm(val?.id || null)
+              if (settingsValidationErrors?.form) {
+                setSettingsValidationErrors({
+                  ...settingsValidationErrors,
+                  form: undefined,
+                })
+              }
+            }}
+          />
+
+          {/* Field Selection */}
+          <InputSelectMultiple
+            label='Preview Selection'
+            options={previewFieldOptions}
+            placeholder='Search and select fields...'
+            value={selectedPreviewOptions}
+            clearable
+            searchable
+            description={
+              showRepositoryFields
+                ? !folder
+                  ? 'Select a Folder to load available fields'
+                  : undefined
+                : !form
+                  ? 'Select a Form to load available fields'
+                  : undefined
+            }
+            onChange={handlePreviewValuesChange}
+          />
+
+          <InputSelect
+            label='Request Title'
+            options={titleFieldOptions}
+            placeholder='Select field for request title...'
+            clearable
+            searchable
+            value={
+              requestTitleField
+                ? {
+                    id: requestTitleField,
+                    name:
+                      titleFieldOptions.find((o) => o.id === requestTitleField)
+                        ?.name || requestTitleField,
+                  }
+                : null
+            }
+            onChange={(val: any) => setRequestTitleField(val?.id || null)}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:hash'
+          isOpen={openRequestNumber}
+          title='Request Number Format'
+          variant='premium'
+          onToggle={() => setOpenRequestNumber(!openRequestNumber)}
+        >
+          {/* Separator */}
+          <InputSelect
+            label='Separator'
+            options={SEPARATOR_OPTIONS}
+            placeholder='Select'
+            value={SEPARATOR_OPTIONS.find((o) => o.id === separator) || null}
+            onChange={(val) => setSeparator(String(val?.id || '-'))}
+          />
+
+          {/* Auto-increment toggle */}
+          <div className='flex items-center justify-between'>
+            <span className='text-13 font-medium text-gray-11'>
+              Enable Auto-Increment
+            </span>
+            <InputSwitch
+              checked={autoIncrementEnabled}
+              onChange={toggleAutoIncrement}
+            />
+          </div>
+
+          {/* Reset cycle */}
+          {autoIncrementEnabled && (
+            <InputSelect
+              label='Reset Cycle'
+              options={RESET_CYCLE_OPTIONS}
+              placeholder='Select'
+              value={
+                RESET_CYCLE_OPTIONS.find((o) => o.id === resetCycle) || null
+              }
+              onChange={(val) => setResetCycleValue(String(val?.id || ''))}
+            />
+          )}
+
+          {/* Token list */}
+          <div className='space-y-2 rounded-xl bg-surface p-3 shadow-sm'>
+            <span className='text-13 font-medium text-gray-11'>
+              Number Parts
+            </span>
+            <NumberPartsDnd
+              tokenIds={tokenSegments.map((s) => s.id)}
+              onReorder={reorderTokens}
+            >
+              {tokenSegments.map((segment) => (
+                <NumberPartRow id={segment.id} key={segment.id}>
+                  <div className='flex min-w-0 flex-1 flex-col gap-2'>
+                    <div>
+                      <InputSelect
+                        options={TOKEN_TYPE_OPTIONS}
+                        placeholder='Select'
+                        value={
+                          TOKEN_TYPE_OPTIONS.find(
+                            (o) => o.id === segment.key,
+                          ) || null
+                        }
+                        onChange={(val) =>
+                          updateToken(segment.id, {
+                            key: String(val?.id || 'prefix'),
+                            value: '',
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div>
+                      {segment.key === 'prefix' && (
+                        <Input
+                          placeholder='Enter Prefix'
+                          value={String(segment.value)}
+                          onChange={(val) =>
+                            updateToken(segment.id, { value: val })
+                          }
+                        />
+                      )}
+                      {segment.key === 'year' && (
+                        <InputSelect
+                          options={YEAR_OPTIONS}
+                          placeholder='Select'
+                          value={
+                            YEAR_OPTIONS.find((o) => o.id === segment.value) ||
+                            null
+                          }
+                          onChange={(val) =>
+                            updateToken(segment.id, {
+                              value: String(val?.id || 'yyyy'),
+                            })
+                          }
+                        />
+                      )}
+                      {segment.key === 'month' && (
+                        <InputSelect
+                          options={MONTH_OPTIONS}
+                          placeholder='Select'
+                          value={
+                            MONTH_OPTIONS.find((o) => o.id === segment.value) ||
+                            null
+                          }
+                          onChange={(val) =>
+                            updateToken(segment.id, {
+                              value: String(val?.id || 'mm'),
+                            })
+                          }
+                        />
+                      )}
+                      {segment.key === 'formColumn' && (
+                        <InputSelectMultiple
+                          options={previewFieldOptions}
+                          placeholder='Select fields'
+                          width={260}
+                          clearable
+                          searchable
+                          wrapOptions
+                          value={previewFieldOptions.filter((o) =>
+                            String(segment.value)
+                              .split(',')
+                              .map((v) => v.trim())
+                              .includes(String(o.id)),
+                          )}
+                          onChange={(options) =>
+                            updateToken(segment.id, {
+                              value: options.map((o) => String(o.id)).join(','),
+                            })
+                          }
+                        />
+                      )}
+                      {segment.key === 'autoIncrement' && (
+                        <InputNumber
+                          max={7}
+                          min={1}
+                          placeholder='Enter no. of digits'
+                          value={segment.value}
+                          withControls
+                          onChange={(val) =>
+                            updateToken(segment.id, { value: Number(val) || 1 })
+                          }
+                        />
+                      )}
+                      {segment.key === 'currentDate' && (
+                        <InputSelect
+                          options={CURRENT_DATE_OPTIONS}
+                          placeholder='Select'
+                          value={
+                            CURRENT_DATE_OPTIONS.find(
+                              (o) => o.id === segment.value,
+                            ) || null
+                          }
+                          onChange={(val) =>
+                            updateToken(segment.id, {
+                              value: String(val?.id || ''),
+                            })
+                          }
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    className='text-gray-8 hover:text-red-9 shrink-0 p-1.5 transition-colors'
+                    title='Remove part'
+                    type='button'
+                    onClick={() => removeToken(segment.id)}
+                  >
+                    <Icon className='h-4 w-4' name='lucide:x' />
+                  </button>
+                </NumberPartRow>
+              ))}
+            </NumberPartsDnd>
+
+            <button
+              className='flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-6 py-2 text-13 font-medium text-gray-9 transition-all hover:border-primary-9 hover:bg-blue-2 hover:text-primary-11 active:scale-[0.99]'
+              type='button'
+              onClick={addToken}
+            >
+              <Icon className='h-4 w-4' name='lucide:plus' />
+              <span>Add Part</span>
+            </button>
+          </div>
+
+          {/* Live preview */}
+          <div className='rounded-xl bg-surface p-3 text-13 font-medium text-gray-11 shadow-sm'>
+            Format : <span className='text-primary-9'>{formatPreview}</span>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:columns-3'
+          isOpen={openKanban}
+          title='Kanban View Settings'
+          variant='premium'
+          onToggle={() => setOpenKanban(!openKanban)}
+        >
+          <KanbanViewSettingsSection
+            cards={kanbanSettings}
+            nodes={nodes}
+            onChange={setKanbanSettings}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:layout-list'
+          isOpen={openRequestViews}
+          title='Manage Request Tabs'
+          variant='premium'
+          onToggle={() => setOpenRequestViews(!openRequestViews)}
+        >
+          <RequestTabsSettingsSection
+            isAccountsPayable={isAccountsPayable}
+            nodes={nodes}
+            tabs={requestTabs}
+            onChange={setRequestTabs}
+          />
+        </SettingsSection>
+      </div>
+
+      {/* Footer */}
+      <div className='flex items-center justify-end gap-3 border-t border-gray-2 bg-gray-1 px-6 py-4'>
+        <Button
+          color='gray'
+          variant='outline'
+          onClick={() => {
+            setSettingsValidationErrors(null)
+            closeSettings()
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          onClick={() => {
+            const validation = validateWorkflowSettings({
+              folder,
+              form,
+              initiateUsing,
+              status: workflowStatus,
+              workflowName,
+            })
+            if (!validation.isValid) {
+              setSettingsValidationErrors(validation.errors)
+              if (validation.failedSection === 'general') {
+                setOpenGeneral(true)
+              } else {
+                setOpenConfiguration(true)
+              }
+              showToast({
+                message:
+                  validation.firstError ||
+                  'Please fill in all required workflow settings.',
+                toastTitle: 'Required Fields',
+                variant: 'default',
+              })
+              return
+            }
+            setSettingsValidationErrors(null)
+            closeSettings()
+          }}
+        >
+          Save
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export { WorkflowSettings }
