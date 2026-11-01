@@ -16,6 +16,12 @@ On-prem customers buy an annual subscription that includes support and updates; 
 ## Behaviour at expiry (decided 31 Oct 2026)
 **The product stops running when the subscription ends.** One expiry date applies; the earlier "updates-until" idea is merged into it for on-prem. Proposed safeguards, to confirm with sales and legal: an offline renewal path (install a new licence file), warnings from 60 days before expiry, a **30-day grace period** (decided), exceptions approved by **Seth**, with a named backup approver and every exception recorded in the licence tool, administrator-only access to a licence page and a **data export** after expiry so customers are never locked out of their own data, and a last-seen-time check against clock tampering.
 
+## Access after expiry (decided 31 Oct 2026)
+- After the 30-day grace period, normal users cannot sign in. **Customer administrators** keep a restricted area: the licence page and **Export my data** (database dump, files, manifest and checksums; a command-line version also exists).
+- **EZOFIS support recovery:** a **signed recovery licence** bound to one installation ID, valid for a short period (suggest 7 days), **read and export only**, naming the support person. Approved by Seth or Arun, with the customer's written consent attached. A visible banner shows while it is active and all actions are audit-logged and exportable to the customer. **No hidden master password or code backdoor.**
+- Approvers: Seth (primary), Arun (backup). Every exception and grant is recorded.
+- Legal to review the contract wording before the first on-prem contract.
+
 ## Consequences
 - One mechanism for every service and for air-gapped sites.
 - A signed file prevents editing but not code patching; the contract and audit rights cover the rest.

@@ -609,3 +609,37 @@ New facts:
 | Weeks 3 to 9 | Add **"Remove or replace V6's dependencies on V5 cloud"** (12.18 item 1) next to the foundation work. |
 | ADR-0004 | Status: accepted. Grace period 30 days. Exception approver Seth, with a named backup. |
 | V5 repo | Not changed or reviewed. Untouched by this plan. |
+
+### 12.20 Owners and data access after expiry (31 Oct 2026)
+
+**Decided**
+- **Migration owner:** Arun is the single accountable owner of the V5 cloud to V6 cloud migration. Each customer still needs a named sales contact and a named support contact, recorded in the migration tracker.
+- **Backup licence-exception approver:** Arun (Seth is the primary approver). Both are recorded in ADR-0004. Every exception is logged: customer, reason, new date, approver.
+- **Data access after the grace period:** agreed. Administrators keep a licence page and a data export. In addition, EZOFIS support has a way to recover a customer's data.
+
+**Design for data access after expiry (added to ADR-0004)**
+
+| Who | What they can do after the 30-day grace period |
+|---|---|
+| Normal users | Cannot sign in. They see a plain message that the subscription has ended and who to contact. |
+| Customer administrators | Sign in to a restricted area: the licence page (see status, install a renewed licence file) and **Export my data**. Nothing else. |
+| EZOFIS support | Can authorise a **recovery grant** (below), for example when the customer's administrators are unavailable or the export fails. |
+
+**Export my data:** one action produces a package with a manifest: a PostgreSQL dump of the catalog and tenant databases, the stored files, and a checksum list, in documented formats. A command-line version does the same without the web app, so it still works if the app will not start. Test an export-and-restore on every release.
+
+**Support recovery grant.** Do **not** add a hidden master password or a code backdoor. Use the same signed-file mechanism as the licence:
+- Support requests a grant for one installation. The grant is a **signed recovery licence** bound to that installation ID, with a short validity (suggest 7 days), a defined scope (**read and export only**), and the support person's name.
+- **Approval:** Seth or Arun approves each grant. The customer's written consent (an email is enough) is attached to the record.
+- The product shows a visible "recovery mode" banner while a grant is active and writes every action to the audit log. The log is exportable to the customer.
+- The signing key is the same one used for licences, with the same custody rules, so no extra secrets exist.
+- Grants cannot turn the product back on for normal use. Only a renewed licence does that.
+
+**Open before the first on-prem contract:** have legal review the contract wording for post-expiry data access and the recovery grant (including who owns the data, how long EZOFIS keeps recovery ability, and customer consent), and confirm the 30-day grace and 7-day grant values.
+
+**Updated owner list**
+
+| Role | Person |
+|---|---|
+| V5 cloud to V6 cloud migration owner | Arun |
+| Licence exception approver (primary / backup) | Seth / Arun |
+| Customer relationship per wave | Sales contact + support contact per customer, named in the tracker |
