@@ -720,3 +720,56 @@ Storage interface with a local-disk or MinIO option; versioned database migratio
 
 ### 13.8 Sequencing
 This is **not on the critical path to 27 Feb 2027**. Do Stage 1 (backup copy and restore test) once the new production exists, about January 2027. Do Stage 2 after V5 retirement together with the on-prem kit, using this server as the first reference install. Stage 3 only if the business needs it.
+
+### 13.9 Answers and decisions for the failover server (31 Oct 2026)
+
+| Question | Answer |
+|---|---|
+| Recovery targets | **24 hours** (read as: lose at most 24 h of data, back in service within 24 h; confirm that both are meant) |
+| Server | Dell PowerEdge R740, dual Xeon (44 cores total), 64 GB RAM, 1 TB SSD, 3 external GPUs with models already running, on Seth's Tailscale network. A separate storage server is planned |
+| Internet | 1 Gbps, **no static public IP** |
+| Tailscale owner | Seth |
+| Must it serve customers publicly | **Yes** |
+| Customer data outside Azure | Only as an **opt-in option in the contract** (for backup, recovery and failover), not by default |
+| Azure geo-redundant backups | **Yes** |
+
+**Decisions that follow**
+
+1. **A 24-hour target is met by Stage 1.** Nightly backups copied to the local server, a prepared container stack, and a rehearsed restore are enough. **Stage 2 (warm standby with replication) is deferred**, and revisited only if a customer or contract needs less than 24 hours.
+2. **Two protection tiers.**
+   - **Tier A, every customer:** geo-redundant backups inside Azure (database backups in the paired region, storage with geo-redundancy). Enable them **when the servers and storage accounts are created**, because some of these options can only be set at creation (check the current Azure documentation). They go into the Bicep code from day one.
+   - **Tier B, opt-in customers only:** an extra encrypted copy on the EZOFIS failover server. **At failover, only Tier B customers are served from the local server.** Other customers wait for Azure to recover, or are restored from the Azure geo-redundant backup.
+3. **Opt-in must be enforced in the data, not just in the contract.**
+   - Add a per-tenant flag in the catalog, for example `offsite_backup_enabled`, with who consented, when, and the contract reference.
+   - The backup job copies only flagged tenants' databases and files. Each tenant already has its own database, which makes this practical.
+   - **The shared databases are the hard part.** The catalog database (all tenants' registry) and the agents database (documents, chunks, memories, audit rows for all tenants) hold more than one tenant. Check whether their rows carry a tenant ID and can be exported per tenant. If not, either export only flagged rows, or rebuild the agents data on the failover from the tenants' own files.
+   - Deleting a customer's copy on request or at contract end, with a record, must be a documented, tested step.
+   - Ask legal to write the clause: what is copied, where it is stored, who can access it, how long, and how it is deleted.
+4. **Public access with no static IP.** Do not depend on Azure for the failover path, because the failover is for when Azure is down. Options to decide in design review:
+   - **Cloudflare Tunnel** (or a similar outbound tunnel): no open ports, works with a changing IP. Traffic is decrypted at the provider, so check that against customer contracts.
+   - **A small relay server with a fixed public IP at another provider** (not Azure), proxying to the local server over Tailscale. You control the traffic; it costs a little and is one more thing to patch.
+   - **Dynamic DNS plus port forwarding:** check the ISP does not block ports 80 and 443 or use carrier-grade NAT. The least robust.
+   - **Tailscale Funnel:** check its current limits and terms before using it for production.
+   - Keep the DNS for the public hostname somewhere that stays up if Azure is down, with a low TTL.
+5. **The server is shared with GPU model serving.** The existing GPU workloads and a failover stack will compete for the 64 GB of RAM and CPU. Run the failover stack in its own resource-limited containers or a VM, test the two together under load, and plan to move one of them when the storage server arrives. Local models on those GPUs can also serve as the **local AI profile** for the failover, but answers will differ from Azure OpenAI, so test quality first.
+6. **Storage:** 1 TB is the limit for backups plus customer files. Size it from the real data volume in Azure (measure it in the Azure scan). Use mirrored disks (RAID) or ZFS, and follow the rule of three copies: production, local failover, and an off-site or storage-server copy. Encrypt the disks and the backup files.
+7. **Tailscale ownership:** Seth owns it. Add Arun as a second admin, turn on multi-factor sign-in for the tailnet, use ACL tags so the Azure relay and the failover server can reach only what they need, set key expiry and device approval, and keep the audit log.
+8. **Reliability of a single site:** a server on an office or home-grade connection depends on power and an ISP. Add a UPS, remote management (iDRAC), automatic restarts, and a monitored uptime check from outside. Dual power supplies and a second connection are worth considering if customers rely on it.
+
+**Updated stage plan**
+
+| Stage | Status |
+|---|---|
+| 1. Backup copy and restore drill | **Go.** Starts after the new production exists (about January 2027) |
+| 2. Warm standby | Deferred; reconsider if a contract needs under 24 hours |
+| 3. Automatic failover | Not planned |
+| Azure geo-redundant backups (Tier A) | **Go.** Part of the foundation build |
+
+**Open questions**
+1. Confirm 24 hours means both data loss (RPO) and downtime (RTO).
+2. How large are the databases and files in Azure today, per customer?
+3. Are the 1 TB SSD disks mirrored, and is there a UPS and a second power supply?
+4. Does the ISP provide a public IPv4 address (not carrier-grade NAT), and what is its uptime history?
+5. Who hosts the DNS for the V6 hostname?
+6. Which public-access option do you prefer (tunnel, relay, or port forwarding)?
+7. Which customers would be offered the opt-in first, and who drafts the contract clause?
