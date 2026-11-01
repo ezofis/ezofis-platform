@@ -1248,3 +1248,36 @@ What can make it slower, and how to avoid it:
 
 ### 20.3 Sequencing
 Step 1 early (it also removes exposed keys); steps 2 to 4 before onboarding any group S customer or any group C customer who needs Canadian-only AI. Not on the critical path to 27 Feb, unless a migrating customer requires it.
+
+---
+
+## 21. AI processing region by customer group (decided 1 Nov 2026). Refines sections 18.6 and 20
+
+**Decision (Seth):** only **group S** (sovereign: government and Canada-only customers) requires AI requests to be processed in Canada. Groups C and I may use Global Azure OpenAI deployments.
+
+**What this changes**
+- Section 18.6 says group C data is "stored and processed in Canada". That stays true for the platform (databases, files, backups, application servers). It does **not** cover model calls: for group C an AI request may be processed by Azure in another region.
+- The per-tenant AI policy in section 20 gets three values: `canada-only` (group S), `global` (groups C and I), `off` or `customer-model` (on-prem and any tenant that declines AI).
+- Evidence: `docs/devops/AZURE_SCAN_2026-11.md` section 5. In Canada only Canada East offers pay-as-you-go regional models, and the chat model there retires 14 Apr 2027.
+
+| Group | AI deployment | Models | Notes |
+|---|---|---|---|
+| S | Regional, Canada East, in the S stamp's own Azure OpenAI account | `gpt-4.1-mini` until 14 Apr 2027, embeddings to 2028 | After April 2027 choose: reserved capacity, our own model in Canada, or a newer regional model if one appears |
+| C | Global Standard | Current models (`gpt-4.1-mini`, `gpt-5-nano`, `gpt-5.4-nano` and successors) | Contract wording needed (below) |
+| I | Global Standard | Same as C | No Canada-only requirement |
+| D | Per customer contract | Per contract | D2 and D3 use the customer's own AI |
+
+**Needed before onboarding group C**
+1. **Contract and privacy wording** for group C: platform data stays in Canada; AI requests are sent to Microsoft Azure OpenAI and may be processed outside Canada. Legal to review, including sub-processor lists.
+2. **Check Microsoft's current terms** for Global deployments: where prompts and outputs are processed, what is stored, and abuse-monitoring settings. I have not verified them here.
+3. **Make the policy enforceable in code:** the gateway must refuse a `canada-only` tenant any call to a Global endpoint, and a test must prove it (section 20.2).
+
+**Group S work, which is small in volume (few customers)**
+- Decide how many group S customers there are and their expected AI use, then choose between reserved capacity (hourly cost) and a self-hosted model in Canada. The existing GPU box is a candidate but is a single site; an Azure GPU VM in Canada is the alternative.
+- Request regional Standard quota in Canada East for the production subscription, for `gpt-4.1-mini` and the embedding models.
+
+**Open items**
+1. Number of group S customers and their AI needs.
+2. Legal wording for group C (see above).
+3. Reserved-capacity price and minimum size from Meridian or Microsoft.
+4. Re-check model availability and retirement dates in March 2027.
