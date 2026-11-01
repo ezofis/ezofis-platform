@@ -29,3 +29,5 @@ The product owner will run a local on-prem Linux server on a Tailscale network a
 - Full detail: `docs/devops/PLAN.md` section 13.
 
 - Relay region (31 Oct 2026): in **Canada** at a non-Azure provider, near the Canadian server; Cloudflare Tunnel as a backup path. See plan section 13.11.
+
+- Update (31 Oct 2026): edge acceleration through Cloudflare is accepted for all traffic, so Cloudflare (DNS, proxy, tunnels) is the front door and a relay VM is an optional cold backup. An India server is a later, read-only degraded replica for opted-in customers. See plan section 17.

@@ -1012,3 +1012,59 @@ So "all events" can be met for Canadian users and for most events everywhere, bu
 3. After a cable cut, would customers accept a degraded mode (read-only, slower, delayed uploads) for longer than 2 hours?
 4. Should the India replica be inside Azure or at another provider?
 5. Is edge acceleration acceptable for all traffic, or only for non-sensitive paths?
+
+---
+
+## 17. Customers outside Canada, degraded mode, edge routing and the India server (31 Oct 2026). Refines sections 13, 15 and 16
+
+**Answers**
+- **5 customers** are in India, Malaysia and Dubai. **None is critical.** **No availability has been promised** to them.
+- After a cable cut they **would accept a degraded mode** (read-only, slower, delayed uploads) for longer than 2 hours.
+- India replica: **a local server like the Dell R740, in an office in India, on Tailscale**, with **another provider for DNS and routing**.
+- **Edge acceleration is acceptable for all traffic.**
+
+### 17.1 What changes
+1. **The 2-hour target can now be met honestly.** Cable cuts are handled by **degraded read-only service**, not by a 2-hour recovery. Every other event keeps the 2-hour target from section 15. Write this into customer terms: "2 hours for recoverable platform events; degraded service during third-party network failures."
+2. **No pressure on the India server.** With 5 non-critical customers and no promises, it is a later improvement, not a launch need.
+3. **Edge acceleration is accepted, so Cloudflare is now an acceptable single front door** (section 13.10.3 option B). One provider can supply DNS, a proxy and the tunnels to both the Canada R740 and the India server. This removes the need for a relay VM, which stays as an optional cold backup path.
+4. **A read-only mode becomes a product requirement.** See 17.3.
+
+### 17.2 Front-door design (proposal)
+```
+Users in Canada, India, Malaysia, Dubai
+        |
+ Cloudflare (DNS + proxy + health checks + tunnels)   <- outside Azure
+   |-- pool 1 (normal): Azure Canada production
+   |-- pool 2 (failover, opted-in customers): Canada R740 over a tunnel
+   |-- pool 3 (degraded, opted-in customers outside Canada): India server over a tunnel
+```
+- Cloudflare terminates the connection near the user and keeps a fast link to the origin, which also helps latency for India, Malaysia and Dubai.
+- Each local server opens an **outbound tunnel** to Cloudflare. No open ports and no static IP are needed, which solves the "no public IP" problem at both sites.
+- **Health checks and steering:** Canada users go to Azure and fall to the R740; users in Asia and the Middle East go to Azure and fall to the India server (read-only) if the path to Canada is unhealthy. Automatic traffic steering and load balancing are usually paid add-ons (verify the current plans and prices). A manual switch in the DNS or load balancer console is the fallback.
+- **Residual risk:** Cloudflare becomes a global dependency of its own. Keep registrar access and a documented way to move name servers or point DNS straight at Azure, keep the relay VM image ready, and accept the small remaining risk because a Cloudflare outage over 2 hours is rare (verify with its status history).
+- **Contracts:** list Cloudflare as a sub-processor in the privacy terms, because it sees decrypted traffic.
+
+### 17.3 The India server: a read-only degraded replica
+- **Purpose:** during a cable cut between India and Canada, keep opted-in customers able to **view** documents, reports and tasks, and to queue work, instead of seeing nothing.
+- **Why read-only:** if both servers accepted writes for the same customer, the data would diverge (split brain), because the customer's users in other countries still write in Canada. Read-only avoids that. **Promotion to full service happens only if Canada is lost**, and then by decision of Seth (backup Arun).
+- **Product work needed (engineering):**
+  - A **read-only mode** in the API and web app: writes are blocked with a clear message, or queued locally and sent when Canada returns.
+  - A **standby mode**: Hangfire server off, ensure-schema middleware off, no outbound integrations that change external systems, no emails.
+  - Delayed uploads for the mobile app (queue and retry).
+- **Data:** an asynchronous copy of opted-in customers' databases and files, over Tailscale, arriving minutes or hours late (copy lag grows during a cable cut, which is expected). The standby shows how old its data is.
+- **Opt-in:** copying data to India needs the same opt-in clause, with a separate choice for the India copy, and legal review of cross-border rules for each customer's country.
+- **Hardware and site:** same class of server as the Canada one, in an Indian office. Check: dual power supplies, UPS, mirrored disks, remote management (iDRAC) over Tailscale, a business-grade internet line (and a second if possible), physical security, and who is on site. Offices are less reliable than data centres, which is acceptable for a read-only degraded service.
+- **Not a Stage 1 item:** build the Canada R740 first (Stage 1.5), then the India server.
+
+### 17.4 Updated order of work
+| When | Work |
+|---|---|
+| Now to 27 Feb 2027 | Canada production in Azure; zone redundancy; Azure geo-redundant backups; Canada R740 Stage 1.5; Cloudflare in front (DNS, proxy, tunnels); synthetic tests from India, Malaysia and Dubai |
+| After V5 retirement | Timed failover drills; opt-in clause live; **read-only mode and standby mode** built and tested |
+| Later | India server (read-only replica) for opted-in customers; reassess a full second cell from the measured data |
+
+### 17.5 Questions
+1. Is a Cloudflare paid plan acceptable (load balancing and health-based steering), or should the switch be manual at first?
+2. Who is on site at the India office, and what are its power and internet like?
+3. Which of the 5 non-Canada customers are likely to opt in to a copy?
+4. Who owns the Cloudflare account (Seth, with Arun as a second admin), and who holds the registrar login?
