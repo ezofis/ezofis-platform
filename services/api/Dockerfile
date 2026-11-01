@@ -1,7 +1,7 @@
-# Ezofis V6 API - ASP.NET Core Web API (.NET 8)
+# Ezofis V6 API - ASP.NET Core Web API (.NET 10)
 # Multi-stage build: SDK image builds/publishes, slim ASP.NET runtime image serves.
 
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy the whole source tree (modular monolith: many project references across
@@ -13,7 +13,7 @@ COPY . .
 RUN dotnet restore src/Api/SaaSApp.Api.csproj
 RUN dotnet publish src/Api/SaaSApp.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 

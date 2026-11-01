@@ -24,7 +24,7 @@ Single test: `npx vitest run src/features/sub-workflow/subWorkflow.test.ts`
 Capacitor: `npx cap sync android|ios` after `npm run build`. The exact release steps: Unknown – needs confirmation.
 
 ## API — `services/api/`
-Requirements: .NET 8 SDK, PostgreSQL (for a scratch DB: `docker compose -f services/api/docker-compose.postgres.yml up -d`, port 5433).
+Requirements: .NET 10 SDK, PostgreSQL (for a scratch DB: `docker compose -f services/api/docker-compose.postgres.yml up -d`, port 5433).
 
 ```bash
 cd api

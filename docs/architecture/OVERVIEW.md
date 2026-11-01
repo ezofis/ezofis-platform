@@ -25,7 +25,7 @@ Production URL: `https://cloud.ezofis.com` (see `SMOKE_BASE_URL` in `.github/wor
 | Folder | What it is |
 |---|---|
 | `apps/web/` | Web front end (React SPA), also packaged with Capacitor |
-| `services/api/` | Back-end REST API (ASP.NET Core, .NET 8 modular monolith) |
+| `services/api/` | Back-end REST API (ASP.NET Core, .NET 10 modular monolith) |
 | `services/agents/` | AI orchestrator microservice (Python FastAPI). It is synced from the separate `AIorchestrator` repo |
 | `apps/mobile/` | Separate mobile app (React 18 + Capacitor 7) |
 
