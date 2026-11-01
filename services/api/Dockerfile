@@ -1,7 +1,7 @@
 # Ezofis V6 API - ASP.NET Core Web API (.NET 8)
 # Multi-stage build: SDK image builds/publishes, slim ASP.NET runtime image serves.
 
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy the whole source tree (modular monolith: many project references across
