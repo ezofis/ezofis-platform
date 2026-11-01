@@ -654,3 +654,69 @@ The full trace is in `docs/devops/V5-DEPENDENCIES.md`. Summary:
 - The office viewer defaults to `trial.ezofis.com` (D6), and the API can proxy workflow transactions to V5 if `LegacyV5:WorkflowTransactionUrl` is set (D7); the live setting is not yet checked.
 - Hard-coded customer hostnames in the sign-in code (D5) need to become configuration, which on-prem installs need anyway.
 - A CI check that bans the four V5 hostnames keeps the dependency from coming back.
+
+---
+
+## 13. Local Linux failover server on Tailscale (added 31 Oct 2026)
+
+Input from the product owner: a **local on-prem Linux server, on a Tailscale network, will be kept as a failover and backup for the Azure production environment.**
+
+This is a disaster-recovery target for EZOFIS's own cloud, not a customer on-prem install. It uses the same containers and bundle as customer on-prem, so the work overlaps (13.4). Treat it as a design proposal until RPO and RTO targets are agreed.
+
+### 13.1 Build it in stages
+| Stage | What it gives | Typical RPO / RTO | Work |
+|---|---|---|---|
+| **1. Backup copy** | Nightly copies of the databases and files land on the local server, and a restore is tested monthly | RPO about 24 h; RTO hours to a day | Scheduled `pg_dump` (or WAL archive) plus file sync over Tailscale; a restore script; a monthly restore drill |
+| **2. Warm standby** | The full container stack runs locally with continuously replicated data, but receives no users | RPO minutes; RTO about 30 to 60 min | Logical replication of each database; file replication; Compose stack; migrations applied to both sides; runbook |
+| **3. Automated failover** (optional) | Health checks and DNS switch automatically | RTO minutes | Only if the business case needs it. Adds split-brain risk, so default to a manual, rehearsed switch |
+
+RPO is how much data can be lost; RTO is how long recovery may take. **Targets to be agreed with the business.** Start with Stage 1: it is cheap, needs little code change, and covers the worst case (losing Azure data).
+
+### 13.2 What gets copied and how
+| Item | Method | Note |
+|---|---|---|
+| PostgreSQL catalog, tenant databases, agents database | Stage 1: scheduled dump or base backup plus WAL. Stage 2: **logical replication** (the Azure managed server can publish, but cannot feed a physical replica outside Azure) | Logical replication does not copy schema changes, so every schema change must be applied to both sides. This is a strong reason for versioned migrations |
+| Files in Azure Blob | Scheduled sync (for example `azcopy` or `rclone`) to local disk or MinIO | The code only speaks Azure Blob today. For a running standby, add the storage interface from the on-prem work (13.4) |
+| Redis | Start empty on failover | Holds caches, sessions and rate-limit counters. Users sign in again |
+| Hangfire jobs | Stored in the database. **Standby keeps its Hangfire server off** until failover | Two Hangfire servers on one schema would process jobs twice |
+| Secrets and keys | Copy the same JWT signing key and settings into the local secret store, encrypted | Tokens stay valid after failover |
+| AI calls | Azure OpenAI over the internet, or a local model if configured | Failover needs outbound internet unless a local model is set up |
+| Container images | Pull from the registry (GHCR) to the local server, with an offline copy kept on disk | Same images as Azure |
+
+### 13.3 Network and access
+- **Tailscale is a private network.** Use it for replication, backups, administration and monitoring between Azure and the local server. To reach the private-only Postgres (`ezv6psql`), run a **Tailscale subnet router** (a small VM) inside the Azure VNet and allow only the needed ports with Tailscale ACLs.
+- **Serving users needs a public path.** Tailscale alone only reaches machines on your tailnet. Options: a public IP with port forwarding and a reverse proxy (Caddy), a Cloudflare Tunnel, or Tailscale Funnel (check its current limits and terms before relying on it for production traffic). Pick one in design review.
+- **Failover switch:** keep a low DNS TTL on `app.ezofis.com` (or the V6 hostname). The failover is a DNS change (or a front-door change) plus a short checklist.
+- **TLS certificates** for the failover hostname, ready in advance (for example Let's Encrypt using a DNS challenge).
+- **Sign-in:** add the failover hostname to Entra ID, Auth0 and Google redirect URIs ahead of time, and to webhook and integration allow-lists (SAP, QuickBooks, WatchFox, email ingest).
+
+### 13.4 Prerequisites in the code (shared with customer on-prem)
+Storage interface with a local-disk or MinIO option; versioned database migrations; every Azure-only dependency behind a configuration switch; the full Compose stack, installer, backup and restore scripts; a standby mode (Hangfire server off, ensure-schema middleware off, read-only guard if replicating). **This server is the ideal first reference install for the on-prem kit.**
+
+### 13.5 Risks and limits
+- **One local server is a single point of failure.** Power, internet, hardware and physical security all matter. Add UPS power, disk mirroring (RAID), a second internet line if possible, and off-site backups of the backups.
+- **Capacity:** size it for the real load (fewer than 10 cloud customers plus demos is small), and test with a load run.
+- **Untested standbys fail.** Drill a failover and a fail-back at least quarterly, and after major releases. Record how long it took.
+- **Split brain:** never let two environments accept writes at once. Make the switch one-way, with a written decision owner (Seth, backup Arun).
+- **Customer data on a local server:** check customer contracts and privacy rules before copying their data out of Azure. Encrypt the disks (for example LUKS), restrict physical access, apply Tailscale ACLs, and patch automatically.
+- **Version drift:** the standby must run the same release as production. Deploy it from the same tag in the same pipeline.
+- **Monitoring:** alert when replication lags, a backup fails, the restore drill is overdue, or the standby falls behind.
+
+### 13.6 Failover and fail-back outline (to become a runbook)
+1. Decide to fail over (Seth or Arun). Announce.
+2. Stop writes in Azure if it is reachable. Confirm replication has caught up, or note the data-loss point.
+3. Promote the standby databases, start the Hangfire server and the application containers.
+4. Switch DNS or the front door. Run the smoke test.
+5. Watch logs and support channels. Communicate to customers.
+6. **Fail-back:** repair Azure, copy data back, switch DNS, and re-establish replication in the original direction.
+
+### 13.7 Questions to settle
+1. Target RPO and RTO, and who decides when to fail over.
+2. Where is the server (office or data centre), its CPU, RAM, disks and internet bandwidth, and is there a static public IP?
+3. Is Tailscale already in use at EZOFIS (admin, ACLs, who owns the tailnet)?
+4. Must the failover serve customers publicly, or only staff?
+5. Do customer contracts allow a copy of their data outside Azure?
+6. Should an Azure-side backup also exist (geo-redundant database backups), in case the local server is lost too?
+
+### 13.8 Sequencing
+This is **not on the critical path to 27 Feb 2027**. Do Stage 1 (backup copy and restore test) once the new production exists, about January 2027. Do Stage 2 after V5 retirement together with the on-prem kit, using this server as the first reference install. Stage 3 only if the business needs it.
