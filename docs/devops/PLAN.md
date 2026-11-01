@@ -956,3 +956,59 @@ Legal and sales should write the wording; engineering supplies what is achievabl
 2. Is the 2-hour tolerance per incident for all events, or only for regional failures?
 3. Should whole-region loss meet 2 hours for every customer (replica) or only for opted-in customers (R740)?
 4. Does any customer require data to stay in a specific country other than Canada?
+
+---
+
+## 16. Users in four countries, tolerance for all events, replica in India later (31 Oct 2026). Refines section 15
+
+**Answers**
+- Users sit in **Canada, India, Malaysia and Dubai** (UAE).
+- The 2-hour tolerance applies to **all events**.
+- A whole-region loss must meet 2 hours **only for opted-in customers (R740)**.
+- **No customer needs data kept outside Canada.**
+- Plan: **start with the local backup server in Canada, add a replica in India later.**
+
+### 16.1 What this means: the 2-hour promise cannot hold for every event with Canada-only hosting
+Users in India, Malaysia and Dubai reach the Canadian servers across oceans. A cable cut on their route can last days, and no recovery action in Canada fixes their path.
+
+| Event | Canada users | India, Malaysia, Dubai users |
+|---|---|---|
+| Bad deploy | 2 h met (rollback) | 2 h met |
+| One data centre (zone) fails | 2 h met (zone redundancy) | 2 h met |
+| Whole Canada region fails | 2 h for **opted-in** customers (R740); others restored from backup, longer | Same |
+| Azure-wide or identity outage | 2 h for opted-in customers (R740 and relay) | Same |
+| R740 or relay lost | No customer impact | No customer impact |
+| **Cable cut on the user's route to Canada** | Not affected | **No 2-hour guarantee** until an in-region copy exists. Edge routing can help only if an alternate path exists |
+
+So "all events" can be met for Canadian users and for most events everywhere, but **not for cable events affecting users outside Canada until the India replica exists**, and only partly then (see 16.3). Do not promise it without careful wording (16.5).
+
+### 16.2 Do now, cheap: make the Canada service better for distant users
+- **Edge acceleration in front of Canada.** A global edge network with points of presence near Mumbai or Chennai, Kuala Lumpur or Singapore and Dubai ends the user's connection nearby and carries the traffic over a persistent, optimised link to Canada. It cuts page-load times, and can reroute around a failing path if another one exists. Options: Azure Front Door or Cloudflare (verify points of presence and prices). The edge decrypts traffic, so check the privacy terms; for opted-in customers decide whether this is acceptable.
+- Serve the static web files from the edge, so the app shell loads locally even when the path to Canada is slow.
+- **Measure first:** run synthetic tests from India, Malaysia and Dubai against the Canada environment (load time, failure rate) before and after, and track them continuously.
+- Make the web and mobile apps tolerant of slow links: clear error messages, retries, queued uploads.
+
+### 16.3 The India replica, later
+- **Purpose:** keep service for India and nearby users when the route to Canada fails, and give a second recovery copy.
+- **Form:** start as a **warm standby** (database copy kept current, application ready, promoted by a DNS or edge switch), then become a real **second cell** if traffic justifies it (tenant home-region flag, own AI endpoint).
+- **It may also serve Malaysia and Dubai better than Canada does**, because they are closer to India. Cable routes differ, so check each route before assuming.
+- **Data rules:** copying Canadian customers' data to India needs the same opt-in contract clause as the R740 copy, plus legal review of cross-border transfer rules for each customer's country. Customers who need Canada-only storage must not be copied.
+- **Where:** an Azure region in India, or a non-Azure provider in India (see the independence points in section 13). Decide after the first drills.
+
+### 16.4 Updated sequence
+| When | Work |
+|---|---|
+| Now to 27 Feb 2027 | Canada production; geo-redundant backups; zone redundancy; Stage 1.5 on the R740 with relay; synthetic tests from the three foreign countries; edge acceleration trial |
+| After V5 retirement | Timed failover drills; opt-in contract clause live; reassess the India replica using the measured data |
+| Later | India warm standby, then a second cell if needed |
+
+### 16.5 Contract and sales wording to settle
+- Customers outside Canada: what is promised for connectivity between their country and Canada? Most providers measure availability at the provider's own network edge and exclude third-party carriers. Have legal decide the wording, and tell sales not to promise "2 hours for all events" for cable events until the India replica and edge routing are proven.
+- Whether opt-in includes India copies as a separate choice.
+
+### 16.6 Questions
+1. How many customers and users are in India, Malaysia and Dubai, and which are most critical?
+2. For those customers, what has been promised or contracted about availability?
+3. After a cable cut, would customers accept a degraded mode (read-only, slower, delayed uploads) for longer than 2 hours?
+4. Should the India replica be inside Azure or at another provider?
+5. Is edge acceleration acceptable for all traffic, or only for non-sensitive paths?
