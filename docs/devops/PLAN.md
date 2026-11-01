@@ -1142,3 +1142,49 @@ Yes, it is possible, in two ways. They can be combined.
 **Trade-offs to accept:** two environments to keep patched and monitored, a second set of fixed costs, and a second set of drills. For a handful of government customers this is normally worth it, because the proof of isolation is simple.
 
 **Questions:** how many group S customers are expected in the next year, and what sizes? Does any customer require a dedicated environment of their own (a third kind of group)?
+
+---
+
+## 19. Expected scale and the fourth group: dedicated environments (31 Oct 2026). Extends section 18
+
+**Answers**
+- **About 10 new customers next year, average 50 users each** (about 500 users).
+- A **fourth group exists: customers who want a dedicated environment of their own.**
+
+### 19.1 What the scale means
+500 users is **small**. Load is not the problem, and no special scaling design is needed. The cost drivers are **fixed costs per environment** (database server, cache, app plan, edge, monitoring), and the **operational effort per environment**. So the main design question is how many separate environments to run, not how big each is. Size every environment small and grow by changing a parameter.
+
+### 19.2 The four groups
+| Group | Meaning | Environment | Edge | Copies outside Azure |
+|---|---|---|---|---|
+| **C** standard Canadian | Normal customers | Shared standard environment | Allowed | R740 if opted in |
+| **I** international | India, Malaysia, Dubai | Shared standard environment | Allowed | R740 and India if opted in |
+| **S** sovereign | Government and Canada-only customers, **sharing one sovereign environment** | Shared sovereign environment, Canada only | **No** | **None** |
+| **D** dedicated | One customer alone in its own environment | Own environment | Their choice | Their choice, by contract |
+
+Group D can take **three forms** (to be decided with sales): **D1** a dedicated environment in EZOFIS's Azure (a separate resource group or subscription per customer), **D2** an environment in the **customer's own Azure subscription**, run by EZOFIS or by the customer, **D3** the **customer's own servers** (the on-prem kit from section 12). D2 and D3 use the same release bundle and installer approach.
+
+### 19.3 Running many environments without chaos: "stamps"
+A **stamp** is one complete, repeatable environment built from the same Bicep module with its own parameter file. Examples: `std` (groups C and I), `sov` (group S), `ded-<customer>` (each D1 customer).
+- One reusable Bicep module for a stamp, one parameter file per stamp in `infra/azure/stamps/`. Adding a customer environment is a new parameter file and a pipeline run, not a manual build.
+- Tags on every resource gain two entries: `stamp` and `group`.
+- A short **inventory** file in the repo (`infra/stamps.yml`) lists every stamp: group, customer, region, owner, release tag deployed, hostname, backup policy, who may administer it.
+- The deploy pipeline uses a **matrix**: one release goes to the standard stamp first, then the sovereign stamp, then dedicated stamps, each with its own approval and maintenance window.
+- Monitoring, backups and drills are defined once and applied to every stamp; each stamp has its own dashboard and alerts.
+- **Limit** the number of stamps you will run by hand. With 10 customers a year, a few dedicated stamps are manageable; dozens need more automation and a price that covers the effort.
+
+### 19.4 Effect on the plan
+| Item | Change |
+|---|---|
+| Azure foundation (section 11) | Write the Bicep as a reusable **stamp module** from the start. First build `std` (prod, staging, demo, dev). Build `sov` when the first sovereign customer signs, and `ded-*` on demand |
+| Naming and tags (11.4, 11.5) | Add `stamp` and `group`; stamp ID in resource names |
+| Release process (12.5) | The same release tag is promoted stamp by stamp |
+| On-prem kit (section 12) | Covers D3 and shares its code with D2 |
+| Timeline to 27 Feb 2027 | Unchanged if the first migrated customers are in groups C and I. Check that no V5 cloud customer belongs to S or D |
+| Cost | Mainly fixed costs per stamp. Price group S and D so they cover their stamp, operations and drills |
+
+### 19.5 Questions
+1. Which of the V5 cloud customers to migrate (fewer than 10) belong to groups S or D?
+2. Which form of group D (D1, D2 or D3) will sales offer, and at what price level?
+3. How many sovereign (S) customers are likely, and may they share one sovereign environment?
+4. Who owns the stamp inventory and approves a new stamp (suggest Arun, with Seth's sign-off)?
