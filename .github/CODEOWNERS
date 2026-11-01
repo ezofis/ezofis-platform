@@ -3,13 +3,13 @@
 # the organization: web-team, api-team, ai-team, platform-team.
 # On the free plan these are advisory; branch protection enforces them later.
 
-/apps/web/                  @ezofis/web-team
-/apps/mobile/               @ezofis/web-team
-/services/api/              @ezofis/api-team
-/services/agents/           @ezofis/ai-team
-/services/ocr/              @ezofis/ai-team
-/services/office-viewer/    @ezofis/platform-team
-/contracts/                 @ezofis/api-team @ezofis/web-team @ezofis/ai-team
-/infra/                     @ezofis/platform-team
-/.github/                   @ezofis/platform-team
-/docs/devops/               @ezofis/platform-team
+/apps/web/                  @ezofis/developers
+/apps/mobile/               @ezofis/developers
+/services/api/              @ezofis/developers
+/services/agents/           @ezofis/developers
+/services/ocr/              @ezofis/developers
+/services/office-viewer/    @ezofis/developers
+/contracts/                 @ezofis/developers
+/infra/                     @ezofis/developers
+/.github/                   @ezofis/developers
+/docs/devops/               @ezofis/developers
