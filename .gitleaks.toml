@@ -9,9 +9,12 @@ regexes = [
   '''phc_[A-Za-z0-9]{20,}''',                # PostHog project key (public by design)
   '''REPLACE_ME[A-Za-z0-9_]*''',
   '''YOUR_[A-Z_]+''',
+  '''fieldKey === .[A-Za-z0-9]{21}''',      # form-field id, not a secret
 ]
 paths = [
   '''package-lock\.json$''',
   '''\.lock$''',
   '''node_modules/''',
+  '''services/api/docs/index\.html$''',       # API docs: example token headers only
+  '''services/api/scripts/(postgres/)?ManualInsert_MSP_MF_MasterForm\.sql$''',  # SQL key columns
 ]
