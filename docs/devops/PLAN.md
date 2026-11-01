@@ -773,3 +773,70 @@ This is **not on the critical path to 27 Feb 2027**. Do Stage 1 (backup copy and
 5. Who hosts the DNS for the V6 hostname?
 6. Which public-access option do you prefer (tunnel, relay, or port forwarding)?
 7. Which customers would be offered the opt-in first, and who drafts the contract clause?
+
+### 13.10 Recovery targets, relay and hardware (31 Oct 2026). Supersedes 13.1 and 13.9 where they differ
+
+**Answers**
+- Recovery targets: **data loss up to 24 hours (RPO), downtime up to 2 hours (RTO)**.
+- Data size: less than 1 TB (to confirm whether that is per customer or in total).
+- Disks mirrored; UPS present; **one power supply only**.
+- No public IP from the ISP. Preferred: a small relay VM outside Azure with Tailscale on it. Vercel was suggested (see 13.10.3).
+- DNS for the V6 hostname is managed by Seth and Arun.
+- The opt-in contract clause is drafted by Seth and sales. No customer has chosen it yet.
+
+**13.10.1 Is a 2-hour downtime target realistic?**
+Yes, but not with Stage 1 as first written (backup copy plus a restore when needed). A cold restore of a database that may be hundreds of gigabytes takes many hours. What can reach 2 hours:
+
+| Approach | Typical downtime | Realistic for 2 h? | Cost and complexity |
+|---|---|---|---|
+| Cold restore from backup | Hours to a day, depends on size | **No**, unless the data is small (tens of GB) | Lowest |
+| **Nightly restore into a ready standby** (the "Stage 1.5" below) | 30 to 90 min including DNS and checks | **Yes**, and it matches the 24 h data-loss target | Medium: needs about 2.5 times the data size in disk and a nightly job |
+| Continuous logical replication (Stage 2) | 15 to 60 min | Yes | Highest: schema changes must be applied on both sides |
+
+**Recommendation: Stage 1.5, nightly restore into a standby database.** The backup lands on the local server, is restored into a standby Postgres every night, and the application containers are installed and pre-pulled but stopped. Failover is: start the services, switch traffic, smoke test. Move to replication (Stage 2) only if the nightly restore window or the data volume makes it impractical.
+
+What the 2 hours must also include: **detection** (an alert to Seth and Arun by phone within minutes), **the decision** (Seth, backup Arun), **traffic switch** (low DNS TTL, 60 to 300 seconds), and **smoke tests**. If nobody is reachable at 3 am, the target fails regardless of technology. Define who is on call. **Run a timed drill within the first month and after each major release; the drill result is the real answer.** I cannot promise 2 hours before a drill.
+
+Disk rule: usable disk of at least **2.5 times the data size** (live standby copy, latest backup, growth). With under 1 TB of data and a 1 TB mirrored SSD, that does not fit if the data is large. **Measure the real size first** (it may be far smaller than 1 TB). Bring the planned storage server forward if it is large.
+
+**13.10.2 Hardware gaps**
+- Add a **second power supply** (the R740 normally has two slots; check the model and a free slot). A single supply is a single point of failure for a server that must meet a 2-hour target.
+- Keep remote management (iDRAC) reachable over Tailscale, and set the server to power back on after an outage.
+- The server also runs GPU models: set CPU and memory limits for the failover containers and test them together.
+
+**13.10.3 Public access, explained, and why not Vercel**
+The failover server has no fixed public address, and it must be reachable by customers even if Azure is down. Users need something with a public, fixed address in front of it.
+
+**Vercel is not suitable for this.** As far as I know, Vercel runs web apps and short-lived serverless functions. It does not offer an always-on virtual machine you can install Tailscale on and leave running as a relay. Its short-lived sandboxes are not a durable relay. Check Vercel's current products before ruling it out for good. Vercel could still host a **status or maintenance page**.
+
+| Option | How it works | Pros | Cons |
+|---|---|---|---|
+| **A. Relay VM at another provider** (recommended) | A small Linux VM with a fixed public IP, outside Azure, runs Tailscale. It forwards port 443 straight through (TCP passthrough) over Tailscale to your server, where the web server holds the TLS certificate | You control everything; the relay never sees customer data in plain text; independent of Azure; a few dollars to about ten dollars per month (check current prices) | One more machine to patch and monitor; adds a network hop |
+| **B. Cloudflare Tunnel** | Your server makes an outbound connection to Cloudflare; Cloudflare receives user traffic and sends it down the tunnel | No VM to run; no open ports; free tier exists | Traffic is decrypted at Cloudflare, so check this against customer contracts and privacy terms; adds a third-party dependency |
+| C. Dynamic DNS + port forwarding | Your router forwards ports 80 and 443 to the server | Cheapest | Does not work without a public IP from the ISP (you have none), is fragile, and exposes your site network |
+| D. Tailscale Funnel | Tailscale publishes a service on a public Tailscale hostname | Easy | Limits on ports, hostnames and traffic; check current terms before using it for production |
+
+**Option A design:**
+- Provider: any small VM with a fixed IP at a provider other than Azure (for example Hetzner, DigitalOcean, Vultr, Linode, AWS Lightsail; pick a region near your customers, and compare prices and terms yourself).
+- On the VM: Tailscale (tagged, no admin rights on the tailnet), a TCP forwarder (HAProxy or nginx `stream`) for port 443, a firewall allowing only 443 (and 80 if needed), SSH only over Tailscale, automatic security updates.
+- On the server: Caddy terminates TLS with certificates issued by DNS challenge, so the relay never needs them.
+- DNS: a provider with an API and low TTL, **not hosted in Azure DNS**. Keep a second relay VM image ready to start if the first fails.
+- Normal operation: DNS points at Azure. Failover: change the DNS record to the relay's IP. Fail-back: change it back.
+
+**13.10.4 Updated stage plan**
+
+| Stage | Status |
+|---|---|
+| 1. Backup copy and restore drill | Go (January 2027) |
+| **1.5. Nightly restore into a ready standby** | **Go.** Needed to meet the 2-hour target |
+| 2. Continuous replication | Only if 1.5 proves impractical |
+| 3. Automatic failover | Not planned |
+| Azure geo-redundant backups | Go, in the Azure foundation |
+
+**13.10.5 Open items**
+1. Is "under 1 TB" per customer or in total, and what is the real size today?
+2. Confirm option A (relay VM) and pick the provider and region; decide the DNS host.
+3. Order the second power supply, and confirm whether the storage server should come first.
+4. Name who is on call and how alerts reach them (phone, not just email).
+5. Draft the opt-in contract clause (Seth and sales), including what is copied, where, who has access, retention, and deletion.
+6. Schedule the first timed failover drill.

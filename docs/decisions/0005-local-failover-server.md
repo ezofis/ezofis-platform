@@ -13,7 +13,9 @@ The product owner will run a local on-prem Linux server on a Tailscale network a
 - The standby doubles as the **first reference install** for the customer on-prem kit.
 
 ## Decided after review (31 Oct 2026)
-- Target: **24 hours** for data loss and downtime, so **Stage 1** is enough. Warm standby is deferred.
+- Targets (updated): **24 hours** data loss, **2 hours** downtime. A plain backup and restore cannot meet 2 hours for large data, so the plan is **Stage 1.5: nightly restore into a ready standby**, with replication only if that proves impractical. A timed drill decides whether 2 hours is real.
+- Public access: a **relay VM outside Azure** with a fixed IP and Tailscale, forwarding port 443 by TCP passthrough to the local server (Caddy there holds the certificate). Cloudflare Tunnel is the alternative if contracts allow third-party TLS termination. Vercel is not suitable as a relay. See plan section 13.10.
+- Hardware: add a second power supply; measure real data size before sizing disks (rule: 2.5 times the data size).
 - **Two tiers:** Tier A, every customer, gets Azure geo-redundant backups (set at creation, in Bicep). Tier B, **opt-in by contract**, also gets an encrypted copy on the local server. **Only Tier B customers are served from the local server at failover.**
 - Opt-in is enforced in data (a per-tenant flag with consent record) and in the backup job, with a tested deletion step.
 - Public access has no static IP, so use a tunnel or a relay outside Azure; keep DNS outside Azure with a low TTL.
