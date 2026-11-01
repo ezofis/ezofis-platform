@@ -2,13 +2,13 @@ version: '3.8'
 
 services:
   app:
-    image: ghcr.io/ORG_NAME/ezofis-platform/app:latest
+    image: ghcr.io/ezofis/ezofis-platform/app:latest
     ports:
       - "80:80"
     restart: always
 
   api:
-    image: ghcr.io/ORG_NAME/ezofis-platform/api:latest
+    image: ghcr.io/ezofis/ezofis-platform/api:latest
     ports:
       - "5000:5000"
     restart: always

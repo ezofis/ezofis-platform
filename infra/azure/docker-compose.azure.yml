@@ -9,13 +9,13 @@ version: '3.8'
 # This file's :latest tags are a local/reference default only.
 services:
   app:
-    image: ghcr.io/ORG_NAME/ezofis-platform/app:latest
+    image: ghcr.io/ezofis/ezofis-platform/app:latest
     ports:
       - "80:80"
     restart: always
 
   api:
-    image: ghcr.io/ORG_NAME/ezofis-platform/api:latest
+    image: ghcr.io/ezofis/ezofis-platform/api:latest
     restart: always
     stop_grace_period: 30s
     env_file:
@@ -29,7 +29,7 @@ services:
       Hangfire__ServerName: v6-api
 
   agents:
-    image: ghcr.io/ORG_NAME/ezofis-platform/agents:latest
+    image: ghcr.io/ezofis/ezofis-platform/agents:latest
     restart: always
     env_file:
       - .env.azure
