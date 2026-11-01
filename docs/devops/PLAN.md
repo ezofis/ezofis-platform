@@ -1068,3 +1068,48 @@ Users in Canada, India, Malaysia, Dubai
 2. Who is on site at the India office, and what are its power and internet like?
 3. Which of the 5 non-Canada customers are likely to opt in to a copy?
 4. Who owns the Cloudflare account (Seth, with Arun as a second admin), and who holds the registrar login?
+
+---
+
+## 18. Canada-only and government customers: three data-handling groups (31 Oct 2026). Overrides sections 13, 16 and 17 for these customers
+
+**New facts:** some Canadian customers do not want their data to leave Canada, and government customers are unlikely to accept a third party decrypting their traffic.
+
+So **edge acceleration, the R740 copy and the India copy cannot apply to everyone.** Treat customers in three groups, enforced per tenant in the product, not only in contracts.
+
+### 18.1 The groups
+| Group | Who | Traffic path | Where data and processing may be |
+|---|---|---|---|
+| **S: sovereign** | Government customers and Canadian customers who require Canada-only data | **Direct to Azure Canada.** No third-party edge or proxy that decrypts their traffic | **Azure Canada Central and Canada East only.** No R740 copy, no India copy, no AI endpoint outside Canada, no analytics outside Canada |
+| **C: standard Canadian** | Other Canadian customers | Edge acceleration allowed; Azure primary; R740 failover if they opt in | Azure Canada, plus the R740 in Canada if they opt in |
+| **I: international** | The 5 customers in India, Malaysia and Dubai | Edge acceleration (accepted) | Azure Canada; India read-only copy and Canada R740 copy only if they opt in |
+
+A customer moves between groups only by contract change and a recorded decision (Seth or Arun).
+
+### 18.2 What group S needs
+1. **A separate hostname that bypasses the edge**, for example `secure.<domain>`, pointing straight at Azure Canada. Other customers use the normal hostname through the edge.
+2. **The product must enforce it, not trust people.** A per-tenant policy in the catalog, for example `data_policy = sovereign`, with these effects in code:
+   - The API refuses requests for a sovereign tenant that arrive through the edge hostname.
+   - Backup and replication jobs skip the tenant for the R740 and the India server. Only Azure geo-redundant backup to Canada East is allowed.
+   - **AI calls for the tenant use a Canadian endpoint** (Azure OpenAI in a Canadian region, if the needed models are offered, or a local model in Canada). Today the code uses endpoints in South India and East US, and the web app can call Google Gemini from the browser; both must be blocked for sovereign tenants.
+   - OCR, the office viewer, logs, metrics and analytics for the tenant stay in Canada. No PostHog or other third-party analytics for sovereign tenants.
+   - Telemetry in Application Insights is in a Canadian region, with personal data removed.
+3. **No failover outside Azure for group S.** If Azure Canada Central fails, recovery uses Azure inside Canada only: zone redundancy, plus a cross-region replica in Canada East if the 2-hour target must hold for them. That replica is an optional paid tier for group S. Write the actual recovery time they get into the contract.
+4. **Who may access the data?** Government and Canada-only contracts often restrict **administrator and support access from outside Canada**. EZOFIS support staff in other countries may then not see these tenants' data. Decide the support model (Canadian staff only, or audited just-in-time access with customer approval) and enforce it with access controls and logs.
+5. **Third parties:** GitHub, Cloudflare, analytics, and support tools must never receive group S data or traffic. List the sub-processors for each group.
+
+### 18.3 What this changes in the earlier sections
+- **Edge acceleration:** applies to groups C and I only. Group S bypasses it.
+- **R740 and the India server:** copy only opted-in groups C and I. Group S is never copied.
+- **2-hour region-loss recovery:** opted-in C and I use the R740. Group S needs the Canada East replica option, or a longer written recovery time.
+- **Cable cuts:** group S users are in Canada, so little effect.
+- **Single hostname plan:** now two hostnames (edge and direct), and sign-in redirect addresses must be registered for both.
+- **Contract and sales:** government customers will likely need security questionnaires and possibly formal certifications or assessments; ask what the contracts require (for example Canadian hosting only, security assessments, audit rights). Legal and security should check this before any proposal.
+
+### 18.4 Questions
+1. How many customers are in each group (S, C, I)? Which government bodies, and what do their contracts say about hosting, administrator access, encryption keys and audit?
+2. Do any need customer-managed encryption keys, or Canadian-citizen-only administrators?
+3. Can EZOFIS support staff outside Canada access tenant data today? Under which rules should they in future?
+4. Are Azure OpenAI models available in Canada for the AI features they use, or should group S use a local model?
+5. Should group S get a paid Canada East replica option?
+6. Does any existing contract already forbid Azure Front Door or any Microsoft edge service?
