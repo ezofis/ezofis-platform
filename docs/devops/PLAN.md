@@ -643,3 +643,14 @@ New facts:
 | V5 cloud to V6 cloud migration owner | Arun |
 | Licence exception approver (primary / backup) | Seth / Arun |
 | Customer relationship per wave | Sales contact + support contact per customer, named in the tracker |
+
+### 12.21 V5 dependency trace (31 Oct 2026)
+The full trace is in `docs/devops/V5-DEPENDENCIES.md`. Summary:
+
+- **Only the web app, the office viewer and one API service reach V5 cloud hosts.** Mobile, agents and OCR do not.
+- **The biggest risk is document preview (D1).** The V6 web app swaps its own origin for `trial.ezofis.com` to open the classic PDF and Office viewers. When V5 cloud retires, preview breaks on every V6 host unless a V6 viewer replaces it or the classic viewer files are re-hosted in V6.
+- The classic portal and sign-in (D2) and the V5 API gateway (D3) are removable once V5 cloud customers have moved.
+- The connector OAuth fallback through `ezcloudauth` (D4) must be verified and removed, and provider redirect URIs may need to move.
+- The office viewer defaults to `trial.ezofis.com` (D6), and the API can proxy workflow transactions to V5 if `LegacyV5:WorkflowTransactionUrl` is set (D7); the live setting is not yet checked.
+- Hard-coded customer hostnames in the sign-in code (D5) need to become configuration, which on-prem installs need anyway.
+- A CI check that bans the four V5 hostnames keeps the dependency from coming back.
