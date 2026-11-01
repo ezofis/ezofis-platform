@@ -1214,3 +1214,37 @@ Group C (standard Canadian customers) is **not** a "never leaves Canada" group. 
 - Verify that the Azure OpenAI models the agents use are offered in a Canadian region; otherwise group C and S need a local model or a supported equivalent.
 
 **Open items:** confirm group C wording with legal; decide whether a paid region-pinning feature at the edge is worth it for group C.
+
+---
+
+## 20. Moving browser-side AI calls behind the backend without slowing chat (31 Oct 2026)
+
+Decision: the browser-side AI calls (form, workflow, folder and dashboard builders, Ask AI, PII detection in document preview) **cannot simply be blocked**. They move behind the EZOFIS backend, and the user experience must not get slower.
+
+### 20.1 Will a backend path slow the experience?
+Not noticeably, if built as a **thin streaming gateway**. Reasons:
+- The model's **time to first token** (often hundreds of milliseconds to seconds) and the **token speed** dominate what the user feels. A same-region extra hop usually adds only milliseconds to tens of milliseconds (typical figures; measure).
+- Chat feels fast when tokens **stream** to the screen as they are produced. If the backend streams without buffering, the user sees the same live typing as today.
+- For users far from Canada, the direct path to a provider could be faster than the path to Canada, but an edge network with an optimised link narrows that gap.
+
+What can make it slower, and how to avoid it:
+| Risk | Avoidance |
+|---|---|
+| Buffering a whole answer before sending it | Server-sent events or WebSocket end to end; nginx `proxy_buffering off`; confirm the edge does not buffer streams; check idle timeouts on long streams |
+| The agents' `/chat` pipeline runs **intent classification** (an extra model call) before the main call | Builders get a **dedicated thin endpoint** that skips classification and runs only authentication, policy and logging |
+| Heavy guardrail or audit work in the request path | Keep the content filter and rate limit (cheap, one Redis round trip); write audit rows asynchronously |
+| Cold starts and slow connections | Keep at least one instance warm; reuse connections to the AI provider (keep-alive, pooling) |
+| The AI endpoint and the gateway in different regions | Same region (Canada) for the sovereign and standard groups |
+| Large models for every task | A small, fast model for interactive suggestions; a larger model only where quality needs it |
+
+**Targets (to confirm by measurement):** extra latency from the gateway under 100 ms at the 95th percentile within Canada; time to first token and tokens per second no worse than the direct call for Canadian users. Measure both before and after, per feature and per country.
+
+### 20.2 Steps
+1. **Quick win, environment level.** The browser AI code already supports a same-origin proxy path (`/qwen-proxy/v1`; the production nginx file I read has no rule for it, so check how production is configured). Add nginx or edge proxy rules that forward to the right model endpoint and **add the key on the server**, with `proxy_buffering off`. This removes the exposed keys, and each stamp's own configuration picks its endpoint (the sovereign stamp points to a Canadian endpoint).
+2. **Proper fix: an AI gateway endpoint** in the agents (FastAPI with LiteLLM, which already supports streaming and custom endpoints). It authenticates the user, resolves the tenant's AI policy (region and endpoint per tenant), applies the content filter and rate limit, streams the reply, and writes an audit record asynchronously. No intent classification for builder calls.
+3. **Move the web app's calls**, one feature at a time (about eight places), to the gateway, behind a feature flag so any feature can fall back during the transition. Delete the browser-side provider code and the `VITE_*` AI keys when the last feature moves.
+4. **Measure** time to first token, tokens per second and error rate per feature, per tenant group and per country, and keep a dashboard and an alert.
+5. **Add tests:** a streaming test that fails if the reply arrives in one chunk, and a policy test that fails if a Canada-only tenant would reach an endpoint outside Canada.
+
+### 20.3 Sequencing
+Step 1 early (it also removes exposed keys); steps 2 to 4 before onboarding any group S customer or any group C customer who needs Canadian-only AI. Not on the critical path to 27 Feb, unless a migrating customer requires it.
