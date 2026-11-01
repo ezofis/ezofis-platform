@@ -1188,3 +1188,29 @@ A **stamp** is one complete, repeatable environment built from the same Bicep mo
 2. Which form of group D (D1, D2 or D3) will sales offer, and at what price level?
 3. How many sovereign (S) customers are likely, and may they share one sovereign environment?
 4. Who owns the stamp inventory and approves a new stamp (suggest Arun, with Seth's sign-off)?
+
+### 18.6 Group C defaults: stored and processed in Canada, edge allowed (31 Oct 2026)
+
+Group C (standard Canadian customers) is **not** a "never leaves Canada" group. That promise belongs to group S. Group C's default is **"stored and processed in Canada, with traffic passing through an edge network"**.
+
+| Item | Group C default | Group S |
+|---|---|---|
+| Data at rest (databases, files) | **Azure Canada Central** | Azure Canada Central |
+| Backups | Azure Canada East; plus the **Canada R740 if the customer opts in** | Azure Canada East only |
+| Copies outside Canada | **None** unless the customer opts in to the India copy (rare for C) | None, never |
+| Edge (decrypts traffic) | **Allowed.** A Canadian user is normally served by a Canadian edge location, but this is not guaranteed. Only static files are cached. If the provider offers a setting that pins decryption to chosen regions, evaluate it (verify, usually paid) | **Not used** |
+| AI calls | **Canadian endpoint or local model in Canada** by default. An endpoint outside Canada only if the customer agrees in writing | Canada only, no exceptions |
+| Analytics | Off by default for group C. Product analytics (such as PostHog) only with consent | None |
+| Browser-side AI calls (Gemini) | Blocked | Blocked |
+| Support access from outside Canada | Allowed with audit logs | Per contract; Canadian staff only or approved just-in-time access |
+| Application telemetry and logs | Stored in a Canadian region, personal data removed | Same |
+| Hostname | Normal hostname through the edge | `secure.<domain>`, direct to Azure |
+
+**Contract wording to agree with legal (group C):** say "stored and processed in Canada" and that "traffic passes through a content delivery network". Do not say "never leaves Canada". A customer who requires that statement is moved to group S.
+
+**Engineering consequences**
+- The per-tenant policy gets a field for AI region (`ca-only`, `ca-or-us-with-consent`), analytics consent, and edge allowed or not. Group C defaults to `ca-only` and no analytics.
+- The AI endpoint choice must be resolved per tenant at call time, not set globally. Check how the catalog's tenant LLM configuration (`tenant_llm.py` in the agents) can carry this, and add a test that fails if a `ca-only` tenant would call an endpoint outside Canada.
+- Verify that the Azure OpenAI models the agents use are offered in a Canadian region; otherwise group C and S need a local model or a supported equivalent.
+
+**Open items:** confirm group C wording with legal; decide whether a paid region-pinning feature at the edge is worth it for group C.
