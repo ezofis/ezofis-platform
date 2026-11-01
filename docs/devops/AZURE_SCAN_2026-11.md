@@ -41,3 +41,31 @@ The other roughly 75 groups are V5 products, tests or unknown. They need a class
 - Check what the 92 storage accounts hold and who owns them before any cleanup.
 - Review the database firewall list with the team. Remove addresses nobody uses, and move to private access in the new foundation.
 - Application Insights and alert rules (about 200 resources) are noise to remove in the new foundation.
+
+## 5. Azure OpenAI in Canada (checked 1 Nov 2026 with `az cognitiveservices model list` and `usage list`)
+"Regional" means Azure processes the request inside that region. "Global" means Azure may process it in any region, so it does not meet "processed in Canada" for groups S and C. Availability and retirement dates change; re-check before building.
+
+**Models in use today**
+| Model | Canada East | Canada Central |
+|---|---|---|
+| `gpt-4.1-mini` | **Regional Standard** (lifecycle Legacy, **retires 14 Apr 2027**) | Global only |
+| `text-embedding-3-small` | **Regional Standard** (GA, retires Feb 2028) | Global only |
+| `gpt-5-nano` | Global only | **Not offered** |
+| `gpt-5.4-nano` | Global only | Global only |
+| `gpt-4.1`, `gpt-4.1-nano` | Global only | `gpt-4.1`: reserved capacity only; `gpt-4.1-nano`: Global only |
+| `gpt-4o-mini` | Reserved capacity only | Reserved capacity only |
+
+**Everything with a regional option in Canada**
+- Canada East, pay as you go (Standard): `gpt-4.1-mini` (Legacy, retires 14 Apr 2027), `gpt-4o` 2024-11-20 (Legacy, retires 14 Apr 2027), `text-embedding-3-small`, `text-embedding-3-large`, `text-embedding-ada-002`.
+- Canada East, reserved capacity (ProvisionedManaged): `gpt-5`, `gpt-5-mini`, `gpt-5.1`, `gpt-5.2`, `gpt-4o`, `gpt-4o-mini`, `o3-mini`.
+- Canada Central, reserved capacity only: `gpt-4.1`, `gpt-4o`, `gpt-4o-mini`, `gpt-5.2`. No pay-as-you-go regional models.
+- Third-party models offered in Azure AI Foundry (Llama, Mistral, DeepSeek, Qwen3-32B, gpt-oss, Phi, Cohere, xAI, Kimi) are **Global only**, so none keeps processing in Canada.
+
+**Quota in `ezofistrial` today** (units are thousands of tokens per minute): Canada East regional Standard `gpt-4.1-mini` 5,000; embeddings 350 each; reserved capacity 150 units in each region. The new subscriptions start from their own quota.
+
+**What this means**
+1. For groups S and C, the only pay-as-you-go chat model with Canada-only processing is `gpt-4.1-mini` in **Canada East**, and it retires on 14 Apr 2027, about six weeks after V5 retires. Embeddings are fine until 2028.
+2. Newer GPT-5 models with Canada-only processing need **reserved capacity** (billed by the hour whether or not it is used). Get a price and a minimum size before deciding.
+3. Models run on our own hardware in Canada (the Qwen GPU box, or an Azure GPU VM in Canada) keep processing in Canada and have no retirement date, but need operating.
+4. Group I and any customer without a Canada-only requirement can use Global deployments, which have far more models and bigger quotas.
+5. Region choice: Canada East is the AI region for groups S and C. Canada Central has no useful regional model. This is the only place the plan's primary and DR regions are reversed for one service.
