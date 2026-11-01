@@ -30,8 +30,8 @@ Found by reading the code (October 2026). Nothing was run. Secret values are del
 |---|---|---|---|
 | `xlsx` (SheetJS) | app, mobile | ^0.18.5 | npm build is abandoned; known prototype-pollution and ReDoS CVEs. Fixed builds are only on the SheetJS CDN (0.20.x) |
 | `pdfjs-dist` | app ^3.4.120, mobile ^3.11.174 | 3.x | CVE-2024-4367 (arbitrary JS when opening a crafted PDF), fixed in 4.2.67+. `@react-pdf-viewer/*` is tied to pdfjs 3 and is no longer maintained |
-| .NET | api | net8.0 | .NET 8 LTS support ends Nov 2026. Plan .NET 10 LTS |
-| EF Core / Npgsql / ASP.NET packages | api | 8.0.x | Move with the .NET upgrade |
+| .NET | api | net10.0 | Upgraded from .NET 8 on 1 Nov 2026 (.NET 8 support ends Nov 2026) |
+| EF Core / Npgsql / Microsoft.Extensions packages | api | 10.0.x | Moved with the .NET upgrade (EF Core 10.0.14, Npgsql 10.0.3) |
 | Swashbuckle | api | 6.6.2 | .NET 9+ templates use `Microsoft.AspNetCore.OpenApi` instead |
 | xUnit / Test SDK | api tests | 2.5.3 / 17.8.0 | Old. xUnit v3 is available |
 | `@google/generative-ai` | app | ^0.24.1 | Deprecated in favour of `@google/genai`, which is also installed. Remove one |
@@ -67,7 +67,18 @@ Found by reading the code (October 2026). Nothing was run. Secret values are del
 | 4 | Replace `xlsx` 0.18.5 with the SheetJS CDN build or `exceljs` | Medium |
 | 5 | Upgrade `pdfjs-dist` to 4.x or 5.x, and replace `@react-pdf-viewer` | Medium |
 | 6 | Decide on one package manager for `apps/web/` and update the docs | Low |
-| 7 | Upgrade .NET 8 to .NET 10 LTS (before Nov 2026 end of support) | High |
+| 7 | ~~Upgrade .NET 8 to .NET 10 LTS~~ Done 1 Nov 2026 (build and 223 tests pass; verify on the non-prod environment) | High |
 | 8 | Upgrade FastAPI, Uvicorn and redis-py in agents | Medium |
 | 9 | Remove `@google/generative-ai` and move to `@huggingface/transformers` | Low |
 | 10 | Align mobile with React 19, Vite 6 and Capacitor 8 | Medium |
+
+## NuGet security advisories in `services/api` (found 1 Nov 2026 during the .NET 10 upgrade)
+`dotnet restore` reports known vulnerabilities. They existed before the upgrade and are **not fixed by it**. Each needs a decision.
+
+| Package | Where | Problem | Suggested action |
+|---|---|---|---|
+| `SixLabors.ImageSharp` 3.1.12 | Repository.Infrastructure (via Api) | Several high-severity advisories. **Versions 3.2.0 and later need a paid Six Labors licence key and fail to build without one.** | Decide: buy a licence, replace the library (for example with SkiaSharp or Magick.NET), or accept the risk where images only come from trusted users |
+| `System.Security.Cryptography.Pkcs` 10.0.0 / 8.0.1 | transitive in Api, Reporting, Workflow, Repository | High and moderate advisories | Pin 10.0.14 centrally (for example in a `Directory.Build.props`) |
+| `Newtonsoft.Json` 11.0.1 | transitive in HangfireWorker, Repository, Reporting | High advisory | Pin a current 13.x centrally |
+
+Other notes: MediatR is kept at 12.4.1 on purpose (later versions changed licence). Swashbuckle 6.6.2 works on .NET 10 (Swagger UI and JSON load); moving to 10.x is a separate change with breaking API.

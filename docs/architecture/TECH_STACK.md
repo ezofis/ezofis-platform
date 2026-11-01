@@ -19,14 +19,14 @@ Versions are taken from the manifest files on `main` (October 2026). For the web
 - **Serving:** nginx (`nginx:alpine`), config in `apps/web/nginx.conf`
 
 ## Back-end API — `services/api/` (`services/api/src/**/*.csproj`)
-- **Runtime:** .NET 8 (`net8.0` in all 29 projects), ASP.NET Core Web API
+- **Runtime:** .NET 10 (`net10.0` in all 30 projects), ASP.NET Core Web API
 - **Patterns:** MediatR 12.4.1 (CQRS), Clean Architecture per module
-- **Data:** PostgreSQL through Npgsql 8.0.9 and EF Core 8.0.11 (`Npgsql.EntityFrameworkCore.PostgreSQL` 8.0.11). SQL Server was removed in "Phase 9" (`services/api/docs/Phase9_SQLServer_Decommission_Plan.md`)
+- **Data:** PostgreSQL through Npgsql 10.0.3 and EF Core 10.0.14 (`Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.3). SQL Server was removed in "Phase 9" (`services/api/docs/Phase9_SQLServer_Decommission_Plan.md`)
 - **Background jobs:** Hangfire 1.8.14 with `Hangfire.PostgreSql` 1.21.1
-- **Cache:** Redis (`Microsoft.Extensions.Caching.StackExchangeRedis` 8.0.11), with in-memory fallback
+- **Cache:** Redis (`Microsoft.Extensions.Caching.StackExchangeRedis` 10.0.14), with in-memory fallback
 - **Auth:** `Microsoft.Identity.Web` 3.0.0, `System.IdentityModel.Tokens.Jwt` 8.2.1, `Otp.NET` 1.4.1 (2FA), `BCrypt.Net-Next` 4.0.3
-- **Logging:** Serilog.AspNetCore 8.0.3, Serilog.Sinks.ApplicationInsights 4.0.0
-- **Other:** Swashbuckle 6.6.2, Azure.Storage.Blobs 12.22.2, PDFsharp 6.2.0, SixLabors.ImageSharp 3.1.12, MimeKit 4.15.1, `Sap.Data.Hana.Net.v8.0` 2.29.25
+- **Logging:** Serilog.AspNetCore 10.0.0, Serilog.Sinks.ApplicationInsights 4.0.0
+- **Other:** Swashbuckle 6.6.2, Azure.Storage.Blobs 12.22.2, PDFsharp 6.2.0, SixLabors.ImageSharp 3.1.12, MimeKit 4.15.1, `Sap.Data.Hana.Net.v10.0` 2.30.27
 - **Tests:** xUnit 2.5.3, Microsoft.NET.Test.Sdk 17.8.0, coverlet 6.0.0
 
 ## AI agents — `services/agents/` (`services/agents/requirements.txt`)

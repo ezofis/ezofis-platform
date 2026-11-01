@@ -3,7 +3,7 @@
 EZOFIS V6 is a multi-tenant SaaS platform for workflow automation, forms, document management (repository/DMS), e-signatures, dashboards and reports, with AI agents (AP invoice processing, OCR, summaries, chat/RAG). The repo holds six deployable parts:
 - `apps/web`: React 19 + Vite web SPA, also packaged with Capacitor
 - `apps/mobile`: a separate React 18 + Capacitor 7 app
-- `services/api`: ASP.NET Core .NET 8 modular monolith on PostgreSQL, with Hangfire
+- `services/api`: ASP.NET Core .NET 10 modular monolith on PostgreSQL, with Hangfire
 - `services/agents`: Python FastAPI AI orchestrator
 - `services/ocr`: OCR and EML-to-PDF HTTP service (Tesseract, PaddleOCR, Playwright)
 - `services/office-viewer`: Node WOPI host for Collabora Online
