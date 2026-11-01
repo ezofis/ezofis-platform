@@ -858,3 +858,57 @@ Inputs: the R740 is in **Canada**; most opt-in customers will be in **Canada and
 **Legal check:** opt-in copies of Indian customers' data would be stored in Canada, and Canadian customers' data stays in Canada. Have legal confirm the contract wording and the transfer rules for each customer's country before offering the option.
 
 **Still needed:** the city of the R740 (to choose the nearest relay city), and a final provider choice by Seth.
+
+---
+
+## 14. Undersea cable cuts and regional connectivity loss (31 Oct 2026)
+
+Input from the product owner: a whole Azure outage is very unlikely, but an **undersea cable cut** that disrupts services between regions is a realistic scenario. This section looks at the platform from that angle.
+
+### 14.1 What a cable cut does
+- Azure and the servers stay up. What breaks is the **path between two places**: users in one country cannot reach servers in another, or traffic is rerouted over longer routes with higher delay and packet loss. Repairs can take days to weeks. Some routes (for example through the Red Sea and Strait of Malacca) have been hit before, and India's cable landing points are concentrated; check current cable maps and recent incident reports.
+- It usually degrades service (slow pages, timeouts, failed uploads) before it fully cuts it.
+
+### 14.2 What the local Canada failover server does and does not cover
+| Failure | Canada failover server | Azure geo-redundant backups |
+|---|---|---|
+| Azure region or service outage | Helps (opt-in customers) | Helps (all customers, slower restore) |
+| Loss of Azure data | Helps (opt-in customers) | Helps |
+| **Cable cut between India and Canada or the US** | **Does not help Indian users**: the path from India to Canada crosses the same oceans | Does not help |
+| Cable cut that isolates India from the rest of the world | Does not help Indian users | Does not help |
+
+Only putting **a working copy of the service close to each group of users** helps in a cable event.
+
+### 14.3 Where the platform crosses oceans today (from hostnames in the code; verify in the Azure scan)
+- The production-style database server's public name suggests **South India**; OCR and the office viewer are in **South India**.
+- Azure OpenAI is used from **South India** and **East US**; a self-hosted Qwen model endpoint is in **Canada Central**.
+- Other cross-border services: Microsoft Entra ID and Auth0 (global), GitHub and its container registry, PostHog analytics (US), Google Gemini called from the browser.
+
+A user in Canada whose request needs the database in India, or an AI call to East US from India, depends on a long path in the middle of every request. A cable event breaks those requests even though every server is up.
+
+### 14.4 Design principle: regional cells
+Each region (Canada, India) runs a **cell** that can serve its own customers alone: its own web, API and agents, its own database and files, and its own AI endpoint. A thin **global layer outside Azure** handles DNS, routing, a status page and monitoring from several regions.
+- No **synchronous** call between cells inside a user request.
+- A tenant has a **home region** (a flag in the catalog), chosen when the customer is created; this also supports data-residency promises.
+- Only **asynchronous** copies cross the ocean: backups for opted-in customers and shared reference data.
+- Each cell keeps what it needs to run without help: container images in a regional registry or stored locally, a regional AI endpoint or a local model, its own secrets.
+
+### 14.5 What to do, in order of effort
+| When | Action |
+|---|---|
+| **Now, no cost** | List every call that crosses an ocean (in the Azure scan and from the code). Add **synthetic checks from Canada, India and Europe** so a partial outage is noticed. Host the **status page** outside Azure. Serve the static web assets from a CDN so pages still load from the nearest edge. Make the web app show a clear message and retry on timeouts, and queue uploads |
+| **In the new foundation** | Add a **region parameter** in the Bicep code so a cell can be built in Canada and in India from the same files. Add a **home-region flag** per tenant in the catalog. Use a regional AI endpoint per cell. Keep container images in a regional registry or a local copy, so a deploy or failover never needs to cross an ocean |
+| **After launch, if the business case is clear** | Build the **second cell** (India), with its own backup and standby. Give opted-in customers a backup copy inside their own region as well as the Canada copy |
+
+### 14.6 What cannot be solved
+A user on the wrong side of a cut cannot reach a server on the other side, whatever we do. The only fixes are moving the service closer to that user and accepting **degraded operation** while the cut lasts. Offline tolerance in the mobile app and honest communication on the status page matter most in that case.
+
+### 14.7 Questions
+1. In which region will each customer's production run? Today's pilot appears to mix India and Canada.
+2. Do Indian customers need their data kept in India?
+3. Which AI endpoints does each region need, and may Indian cells use a local model?
+4. How long can customers tolerate degraded service during a cable event (for example 24, 72 hours)?
+5. Is a second cell worth building before or after V5 retirement? (Recommended: after.)
+
+### 14.8 Sequencing
+Not on the critical path to 27 Feb 2027. Do the dependency map during the Azure scan, and put the region parameter and home-region flag into the foundation code now because they cost almost nothing. Build a second cell only after launch.
