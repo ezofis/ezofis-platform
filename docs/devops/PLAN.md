@@ -578,3 +578,34 @@ New facts:
 5. Who owns the V5 cloud to V6 cloud migration, and who owns each customer relationship during its wave?
 6. Where do the V5 source code and build pipeline live, and who maintains them for the next two years?
 7. Which Azure resources do V5 on-prem customers depend on (licence, updates, portals, AI endpoints)?
+
+### 12.17 Answers to the open questions (31 Oct 2026)
+
+| Question | Answer | Effect |
+|---|---|---|
+| Retirement date | **27 February 2027** (confirmed) | Fixed deadline for V5 cloud to V6 cloud |
+| Licence grace period | **30 days** | Written into ADR-0004 |
+| Who approves a licence exception | **Seth** | Written into ADR-0004; needs a backup approver (see below) |
+| Admin data export after expiry | Not answered | Still a recommendation; decide with legal |
+| How the V5 licence DLL works | **Unknown.** The DLL idea was an example from past experience; a better design is welcome | ADR-0004 (signed licence file) is accepted as the V6 design |
+| V5 cloud customer data, integrations, custom setups | **Small data volumes. Integrations and custom setups are already working and tested in V6** | Migration risk is low; keep a per-customer verification checklist and one dry run |
+| Who owns the migration and each customer relationship | **Sales team and support team** | Needs one named accountable person (see below) |
+| V5 source code and build pipeline | In a **separate repo**, maintained by the team as before. Not a concern for this plan | Out of scope; risk accepted by the product owner |
+| Azure resources V5 on-prem customers depend on | **None** | The V5 on-prem dependency check in 12.16 item 2 is closed (a quick confirmation during the Azure scan is still cheap) |
+
+### 12.18 What these answers leave open
+
+1. **V6 still depends on V5 cloud hosts, and they disappear on 27 Feb.** The V6 web container's nginx config proxies to V5 hosts: `/v5-api/` to `eztapi.ezofis.com`, `/v5/` and `/v5app/` to `trial.ezofis.com`, and the classic viewer and tool apps (`PDFViewer`, `docsviewer`, `DocsEditor`, `DocsMerge`, `v5viewer`, `EZPORTAL`) to `trial.ezofis.com`. The code also has a V5 gateway option and a legacy transaction sync. **Before 27 Feb, each of these must be removed, replaced by a V6 feature, or re-hosted.** Make this a tracked work item with an owner: list every V5 dependency from the nginx config, the `VITE_*V5*` settings and the API's legacy sync, decide per item (remove, replace, re-host), and test with V5 cloud switched off in staging.
+2. **Two teams do not make an owner.** Name one accountable person for the migration (for example a project manager or the support lead) with a sales contact and a support contact for each customer. Every customer needs a migration date, a verification sign-off and a rollback decision recorded.
+3. **Licence exception approver has a single point of failure.** Name a second approver who can act when Seth is unavailable, and record every exception (customer, reason, new date, approver) in the licence tool.
+4. **Data export after expiry** is still undecided. Recommendation stands: administrators keep access to a licence page and a data export after the 30-day grace period ends, so no customer is locked out of their own data. Confirm with legal before the first on-prem contract.
+
+### 12.19 Plan adjustments
+
+| Item | Change |
+|---|---|
+| V5 cloud migration risk | Lowered. Keep one dry run (a sanitized copy of the most complex customer), then migrate customers in small waves with per-customer sign-off. |
+| Azure scan | Keep the V5-overlap check, but its goal is now only "what V6 shares with V5 cloud", plus a quick confirmation that nothing V5 on-prem uses is hosted in Azure. |
+| Weeks 3 to 9 | Add **"Remove or replace V6's dependencies on V5 cloud"** (12.18 item 1) next to the foundation work. |
+| ADR-0004 | Status: accepted. Grace period 30 days. Exception approver Seth, with a named backup. |
+| V5 repo | Not changed or reviewed. Untouched by this plan. |
