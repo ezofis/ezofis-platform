@@ -1113,3 +1113,32 @@ A customer moves between groups only by contract change and a recorded decision 
 4. Are Azure OpenAI models available in Canada for the AI features they use, or should group S use a local model?
 5. Should group S get a paid Canada East replica option?
 6. Does any existing contract already forbid Azure Front Door or any Microsoft edge service?
+
+### 18.5 Setting up group by group (31 Oct 2026)
+
+Yes, it is possible, in two ways. They can be combined.
+
+| | **Option 1: one platform, per-tenant policy** | **Option 2: separate deployments ("stamps") per group** |
+|---|---|---|
+| Idea | All customers share one set of servers and databases. A policy flag per tenant controls routing, AI endpoints, copies and analytics | Group S gets its **own complete environment**: own web, API, agents, catalog and databases, Redis, storage, AI endpoint, Key Vault, hostname and admin access |
+| Isolation | Logical. Bugs or mistakes in the policy code could expose a tenant to the wrong path | **Physical.** Nothing is shared, so there is far less to prove to an auditor |
+| Cost | Lowest | Higher: a second set of fixed costs (database server, cache, app plan), partly offset by smaller sizes |
+| Effort | Lower, but every code path must honour the flags (backups, AI, logs, support) | Lower risk in code, more operations: two environments to deploy, patch, monitor and migrate |
+| Enforcement in Azure | Application code | **Azure Policy can forbid any region except Canada Central and Canada East** for the sovereign environment, and separate roles control who may administer it |
+| Fits | Groups C and I | **Group S (government, Canada-only)** |
+
+**Recommendation:** groups **C and I share one standard environment** with policy flags (Option 1). **Group S gets its own sovereign environment** (Option 2), in its own subscription or at least its own resource groups, built from the same Bicep code with different parameters.
+
+**How a sovereign environment differs (settings, not code forks)**
+- Regions limited to Canada Central and Canada East, enforced by policy.
+- Hostname `secure.<domain>` straight to Azure, with no third-party edge.
+- AI endpoint in Canada (or a local Canadian model); no browser-side AI calls; no third-party analytics.
+- Its own backups, with geo-redundant copies only to Canada East; **no R740 or India copy**.
+- Its own Key Vault and signing keys, its own logging workspace, its own administrator group (Canadian staff only if the contracts require it).
+- Same release tag as the other environments, deployed on its own schedule (for example one release later, so problems show up elsewhere first).
+
+**Testing:** keep one staging environment that can run in "sovereign mode", and run the sovereign checks in CI (no calls to blocked hosts, no edge, no outside-Canada endpoints). Each release is promoted to the sovereign environment only after those checks pass.
+
+**Trade-offs to accept:** two environments to keep patched and monitored, a second set of fixed costs, and a second set of drills. For a handful of government customers this is normally worth it, because the proof of isolation is simple.
+
+**Questions:** how many group S customers are expected in the next year, and what sizes? Does any customer require a dedicated environment of their own (a third kind of group)?
