@@ -9,6 +9,6 @@ Pillow==10.4.0
 # Install paddlepaddle from the official CPU index (not always on PyPI):
 #   pip install paddlepaddle==2.6.1 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 paddlepaddle==2.6.1
-paddleocr==2.7.3
+paddleocr==3.7.0
 playwright==1.61.0
 requests==2.34.2
