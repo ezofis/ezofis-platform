@@ -840,3 +840,21 @@ The failover server has no fixed public address, and it must be reachable by cus
 4. Name who is on call and how alerts reach them (phone, not just email).
 5. Draft the opt-in contract clause (Seth and sales), including what is copied, where, who has access, retention, and deletion.
 6. Schedule the first timed failover drill.
+
+### 13.11 Relay region decision (31 Oct 2026)
+
+Inputs: the R740 is in **Canada**; most opt-in customers will be in **Canada and India**.
+
+**Decision: put the relay in Canada, not in Europe or Malaysia.** With TCP passthrough the relay does not shorten the connection for far-away users, so the total path is user to relay to server. A relay next to the server adds almost nothing on the second hop. Indian users cross the world to reach the server either way, and a relay in Canada does not make that worse. A relay in Europe or Malaysia would add a pointless detour for Canadian users.
+
+| Choice | Provider and region (verify availability and prices) |
+|---|---|
+| **Primary relay** | A small VM with a fixed IP at a non-Azure provider **in Canada**: for example DigitalOcean, Linode (Akamai) or Vultr in Toronto, AWS Lightsail or EC2 in Montreal (`ca-central-1`), or OVHcloud near Montreal. Pick a city **different from the server's** if possible, so one local network or power event does not take out both |
+| **Backup path** | A pre-configured **Cloudflare Tunnel** (no region, no VM), used only if the relay fails and contracts allow third-party TLS termination; or a second relay at another provider |
+| **DNS** | A provider outside Azure with an API and low TTL (for example Cloudflare DNS in DNS-only mode), managed by Seth and Arun |
+
+**Independence check:** a different company and network from Azure matters more than a different country. Keep container images stored offline on the R740, because the registry (GHCR) may itself run on Azure (not verified).
+
+**Legal check:** opt-in copies of Indian customers' data would be stored in Canada, and Canadian customers' data stays in Canada. Have legal confirm the contract wording and the transfer rules for each customer's country before offering the option.
+
+**Still needed:** the city of the R740 (to choose the nearest relay city), and a final provider choice by Seth.

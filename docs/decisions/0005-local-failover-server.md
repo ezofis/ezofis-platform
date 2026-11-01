@@ -27,3 +27,5 @@ The product owner will run a local on-prem Linux server on a Tailscale network a
 - A failover drill at least quarterly; the result is recorded.
 - Customer data copied to the local server needs contract and privacy review, disk encryption and restricted physical access.
 - Full detail: `docs/devops/PLAN.md` section 13.
+
+- Relay region (31 Oct 2026): in **Canada** at a non-Azure provider, near the Canadian server; Cloudflare Tunnel as a backup path. See plan section 13.11.
