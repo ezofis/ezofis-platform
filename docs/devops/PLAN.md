@@ -912,3 +912,47 @@ A user on the wrong side of a cut cannot reach a server on the other side, whate
 
 ### 14.8 Sequencing
 Not on the critical path to 27 Feb 2027. Do the dependency map during the Azure scan, and put the region parameter and home-region flag into the foundation code now because they cost almost nothing. Build a second cell only after launch.
+
+---
+
+## 15. Single Azure region in Canada, 2-hour tolerance (31 Oct 2026). Simplifies sections 11 and 14
+
+Input from the product owner: **all clients will access the Azure production only from Canada, and clients can tolerate 2 hours of downtime.** (To confirm: that the users, not only the data, are in Canada. See 15.5.)
+
+### 15.1 Decisions
+1. **One production region: Canada.** Primary **Canada Central** (Toronto). Disaster-recovery partner **Canada East** (Quebec City), which is also Canada Central's Azure paired region, so geo-redundant backups stay inside Canada. Region codes in names: `cac`, `cae` (replaces `sin` and `eus` in 11.4).
+2. **The "India cell" in section 14 is not needed now.** Keep the region setting in the Bicep code and the tenant home-region flag (both cost almost nothing) so a second cell can be added later.
+3. **Move V6's remaining India and East US resources into Canada** in the new foundation: the database server (public name suggests South India), OCR and the office viewer (South India), and the Azure OpenAI deployments (South India and East US; the Qwen endpoint is already in Canada Central). Canada to the US is overland, so a US AI endpoint is an acceptable fallback; undersea cables only matter for anything left in India.
+4. **A cable cut becomes a low risk for Canadian users reaching Canadian servers.** It matters only for resources left in India, for users outside Canada, and for dependencies on services hosted overseas.
+5. **The 2-hour tolerance is the platform recovery target** for any single incident, to be written into customer terms with a clear definition (see 15.4).
+
+### 15.2 What protects against what (target: back within 2 hours)
+| Event | Protection | Expected recovery |
+|---|---|---|
+| Bad deploy or crash | Rollback to the previous image tag (`rollback.yml`) | Minutes |
+| One data centre (zone) fails in Canada Central | **Zone-redundant** database, cache and app tier where Azure offers it (verify per service) | Minutes, automatic |
+| Whole Canada Central region fails | Option 1: **cross-region replica in Canada East**, promoted on failure (meets 2 h). Option 2: geo-restore from geo-redundant backups (can take hours for a large database). Opted-in customers also have the local R740 | Option 1 under 2 h; option 2 likely over 2 h |
+| Azure-wide or identity outage | R740 and relay for opted-in customers; EZOFIS sign-in (not Microsoft sign-in) | Under 2 h with a rehearsed runbook |
+| Local R740 site lost | Azure remains primary | None for customers |
+| Cable cut | Everything in Canada, users in Canada: little effect. Customers outside Canada are affected | n/a |
+
+**Choice to make:** a cross-region replica costs a second database server and standby capacity. If whole-region loss is accepted to take longer than 2 hours for customers who did not opt in, use geo-restore and zone redundancy only. If 2 hours must hold even then, pay for the replica. Zone redundancy and availability depend on the Azure region and service; **verify service by service that Canada Central and Canada East offer what is needed** (zones, Azure OpenAI models, Redis, App Service, database replicas, GPU if any).
+
+### 15.3 Effect on earlier sections
+- 11.3 and 11.4: use Canada Central and Canada East; drop India and East US from the region list.
+- 12.12 and 12.17: Indian V5 cloud customers are moved into the Canada production. Check where their users are (15.5).
+- 13: the R740 and the relay are also in Canada, so all failover paths stay in-country.
+- 14: regional cells are deferred; keep the checks, the CDN for static assets, the off-Azure status page, and the in-Canada dependency list.
+
+### 15.4 Write down what "2 hours" means
+- 2 hours **per incident**, or an annual or monthly availability promise (for example 99.9 percent a month is about 43 minutes)?
+- Measured from detection or from the start of the fault?
+- Which events (excluding force majeure and customer-side faults)?
+- Is it a target or a contractual commitment with credits?
+Legal and sales should write the wording; engineering supplies what is achievable from the drills.
+
+### 15.5 Questions
+1. Do the users of every customer, including those moving from V5 cloud, sit in Canada? If some are in India or elsewhere, they cross the oceans to reach Canada and are exposed to cable events.
+2. Is the 2-hour tolerance per incident for all events, or only for regional failures?
+3. Should whole-region loss meet 2 hours for every customer (replica) or only for opted-in customers (R740)?
+4. Does any customer require data to stay in a specific country other than Canada?
