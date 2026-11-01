@@ -21,7 +21,7 @@
     <PackageReference Include="Hangfire.Core" Version="1.8.14" />
     <!-- EML parsing for attachment extraction (RunEmlAttachmentExtractionService). -->
     <PackageReference Include="MimeKit" Version="4.15.1" />
-    <PackageReference Include="MediatR" Version="12.4.1" />
+    <PackageReference Include="MediatR" Version="14.2.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
