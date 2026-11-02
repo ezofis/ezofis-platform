@@ -31,7 +31,7 @@ sqlalchemy==2.0.36
 psycopg2-binary==2.9.10
 reportlab==4.2.5
 pdfplumber>=0.11.0
-python-docx>=1.1.0
+python-docx>=1.2.0
 # FTP agent SFTP delivery (app/agents/ftp_agent.py).
 paramiko>=3.4,<4
 
