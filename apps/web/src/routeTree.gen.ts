@@ -27,6 +27,7 @@ import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as AppTasksRouteImport } from './routes/_app/tasks'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
 import { Route as AppWorkflowChatRouteImport } from './routes/_app/workflow-chat'
@@ -189,6 +190,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppStaffRoute = AppStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppTasksRoute = AppTasksRouteImport.update({
@@ -589,6 +595,7 @@ export interface FileRoutesByFullPath {
   '/requests': typeof AppRequestsRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/staff': typeof AppStaffRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
   '/workflow-chat': typeof AppWorkflowChatRoute
@@ -681,6 +688,7 @@ export interface FileRoutesByTo {
   '/requests': typeof AppRequestsRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/staff': typeof AppStaffRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
   '/workflow-chat': typeof AppWorkflowChatRoute
@@ -776,6 +784,7 @@ export interface FileRoutesById {
   '/_app/requests': typeof AppRequestsRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/staff': typeof AppStaffRoute
   '/_app/tasks': typeof AppTasksRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/workflow-chat': typeof AppWorkflowChatRoute
@@ -872,6 +881,7 @@ export interface FileRouteTypes {
     | '/requests'
     | '/search'
     | '/settings'
+    | '/staff'
     | '/tasks'
     | '/trash'
     | '/workflow-chat'
@@ -964,6 +974,7 @@ export interface FileRouteTypes {
     | '/requests'
     | '/search'
     | '/settings'
+    | '/staff'
     | '/tasks'
     | '/trash'
     | '/workflow-chat'
@@ -1058,6 +1069,7 @@ export interface FileRouteTypes {
     | '/_app/requests'
     | '/_app/search'
     | '/_app/settings'
+    | '/_app/staff'
     | '/_app/tasks'
     | '/_app/trash'
     | '/_app/workflow-chat'
@@ -1282,6 +1294,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/staff': {
+      id: '/_app/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof AppStaffRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/tasks': {
@@ -1822,6 +1841,7 @@ interface AppRouteRouteChildren {
   AppRequestsRoute: typeof AppRequestsRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppStaffRoute: typeof AppStaffRoute
   AppTasksRoute: typeof AppTasksRoute
   AppTrashRoute: typeof AppTrashRoute
   AppWorkflowChatRoute: typeof AppWorkflowChatRoute
@@ -1842,6 +1862,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppRequestsRoute: AppRequestsRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppStaffRoute: AppStaffRoute,
   AppTasksRoute: AppTasksRoute,
   AppTrashRoute: AppTrashRoute,
   AppWorkflowChatRoute: AppWorkflowChatRoute,

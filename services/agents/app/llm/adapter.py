@@ -407,27 +407,28 @@ class LLMAdapter:
                 models.append(item.model)
         fell_back = bool(ok and attempts and attempts[0].model != attempts[-1].model)
         burgr_status = last.get("status")
+        record = {
+            "tenant_id": ctx.tenant_id if ctx else None,
+            "intent": ctx.intent if ctx else None,
+            "ok": ok,
+            "model_used": attempts[-1].model if (ok and attempts) else None,
+            "models_tried": models,
+            "attempts": len(attempts),
+            "retries": max(0, len(attempts) - len(models)),
+            "fell_back": fell_back,
+            "error_types": [a.error_type for a in attempts if a.error_type],
+            "burgr_status": burgr_status,
+            "burgr_why": last.get("why") or [],
+            "content_mode": last.get("content_mode"),
+            "private_mode": last.get("private_mode"),
+            "burgr_pinned": last.get("pinned"),
+            "total_ms": round((time.perf_counter() - started) * 1000.0, 1),
+        }
         try:
-            logger.info(
-                "llm_gateway_decision",
-                extra={
-                    "tenant_id": ctx.tenant_id if ctx else None,
-                    "intent": ctx.intent if ctx else None,
-                    "ok": ok,
-                    "model_used": attempts[-1].model if (ok and attempts) else None,
-                    "models_tried": models,
-                    "attempts": len(attempts),
-                    "retries": max(0, len(attempts) - len(models)),
-                    "fell_back": fell_back,
-                    "error_types": [a.error_type for a in attempts if a.error_type],
-                    "burgr_status": burgr_status,
-                    "burgr_why": last.get("why") or [],
-                    "content_mode": last.get("content_mode"),
-                    "private_mode": last.get("private_mode"),
-                    "burgr_pinned": last.get("pinned"),
-                    "total_ms": round((time.perf_counter() - started) * 1000.0, 1),
-                },
-            )
+            logger.info("llm_gateway_decision", extra=record)
         except Exception:
             pass
+        from app.llm import gateway_admin
+
+        gateway_admin.remember(record)
         record_llm_gateway(attempts=attempts, fell_back=fell_back, burgr_status=burgr_status)

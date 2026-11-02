@@ -1470,7 +1470,7 @@ Staff screens (model defaults, the model catalog, profiles, per-tenant model cho
 | C. AI gateway | Our own gateway (23.4) with Burgr decisions, profiles and the tenant model sources. First: a thin entry point and the executor with the documented failover policy, using today's models |
 | E. Admin screen | Customer agents (23.8) and staff screens (23.9) in the web app |
 | G. Platform staff | Done for the Admin API (#72). Staff screens build on it |
-| H. Monitoring console | Later: one console for activity across the whole platform |
+| H. Monitoring console | One console for activity across the whole platform. **Started 3 Nov 2026 as the staff console** in the web app (`/staff`): a shell with sections, behind the platform-staff role. First section: AI gateway (overview, settings, decision log). Next sections: activity and error logs, tenants, service health, customer agents, billing |
 
 ### 23.11 Open items
 1. Burgr's answers to 23.7.

@@ -197,6 +197,10 @@ def set_mix(mix: dict[str, Any]) -> dict[str, Any]:
 
 
 def last_decision() -> dict[str, Any]:
+    """This request's latest routing decision (per request, so concurrent requests never see each other's)."""
+    calls = _call_log.get()
+    if calls:
+        return dict(calls[-1])
     return dict(_last)
 
 

@@ -203,6 +203,9 @@ class Settings(BaseSettings):
     gpu_box2_api_key: Optional[str] = None
     gpu_box3_api_key: Optional[str] = None
     gpu_box4_api_key: Optional[str] = None
+    # Key the API sends (X-Gateway-Key) to read decisions and change gateway settings. Unset or shorter than 24
+    # characters means the internal admin endpoints answer 404, so they cannot end up open by mistake.
+    gateway_admin_key: Optional[str] = None
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 
@@ -284,6 +287,36 @@ class Settings(BaseSettings):
 
 
 @lru_cache
+def _base_settings() -> Settings:
+    return Settings()
+
+
+# Gateway settings staff change from the web app (app/llm/gateway_admin.py). They sit on top of the environment
+# settings: with no overrides this returns the cached environment settings, exactly as before.
+_overrides: dict = {}
+_overlay: dict = {"key": None, "settings": None}
+
+
+def set_overrides(values: dict) -> None:
+    """Replace the runtime overrides. Only names that exist on Settings are kept."""
+    _overrides.clear()
+    _overrides.update({k: v for k, v in (values or {}).items() if k in Settings.model_fields})
+    _overlay.update(key=None, settings=None)
+
+
+def get_overrides() -> dict:
+    return dict(_overrides)
+
+
 def get_settings() -> Settings:
     """Cached settings accessor — safe to call repeatedly/as a FastAPI dependency."""
-    return Settings()
+    base = _base_settings()
+    if not _overrides:
+        return base
+    key = (id(base), tuple(sorted(_overrides.items(), key=lambda kv: kv[0])))
+    if _overlay["key"] != key:
+        _overlay.update(key=key, settings=base.model_copy(update=dict(_overrides)))
+    return _overlay["settings"]
+
+
+get_settings.cache_clear = _base_settings.cache_clear  # type: ignore[attr-defined]

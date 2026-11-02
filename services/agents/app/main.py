@@ -688,6 +688,9 @@ async def lifespan(app: FastAPI):
     agent_router.register(Intent.FORM_SYNC, form_sync_agent.handle)
 
     app.state.redis_client = redis_client
+    from app.llm import gateway_admin
+
+    await gateway_admin.load_saved(redis_client)
     app.state.db_pool = db_pool
     app.state.ap_tenant_pools = tenant_pools
     app.state.context_manager = context_manager
@@ -738,6 +741,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI Orchestrator", version="0.1.0", lifespan=lifespan)
 app.include_router(ftl_router)
+from app.llm.gateway_admin import router as gateway_admin_router  # noqa: E402
+
+app.include_router(gateway_admin_router)
 app.add_middleware(AuditMiddleware)
 # Added last = runs first: unauthenticated /console requests are rejected
 # before anything else. See app/control/console_auth.py.
