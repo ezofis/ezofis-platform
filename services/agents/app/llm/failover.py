@@ -191,6 +191,9 @@ async def run_with_failover(
 
 
 def _model_key(candidate: Any) -> str:
+    # Our own models: three boxes can serve the same model name, and each Burgr entry is its own place to call.
+    if isinstance(candidate, dict) and candidate.get("private_key"):
+        return str(candidate["private_key"])
     text = str(candidate.get("model") if isinstance(candidate, dict) else candidate or "").strip().lower()
     return text.split("/", 1)[1] if "/" in text else text
 

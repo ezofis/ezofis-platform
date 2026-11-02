@@ -1,0 +1,21 @@
+{
+  "_note": "Our own models, as registered in Burgr (Settings > Your own models). Burgr stores no address or key, so this file says where each Burgr entry lives. Keys are read from the setting named in api_key_setting (.env), never from here. thinking is switched off because these Qwen3.5 servers think by default and then cut short answers off.",
+  "models": {
+    "private/ezofis-canada-qwen3-5-4b": {
+      "api_base": "https://ezofis-canada.tail115a9a.ts.net/v1", "model": "qwen3.5-4b",
+      "api_key_setting": "gpu_box3_api_key", "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+    },
+    "private/ezofis-canada-qwen3-5-4b-port-8443": {
+      "api_base": "https://ezofis-canada.tail115a9a.ts.net:8443/v1", "model": "qwen3.5-4b",
+      "api_key_setting": "gpu_box4_api_key", "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+    },
+    "private/ezofis-canada-qwen3-5-4b-gpu-box-3060-4k-context": {
+      "api_base": "https://gpu-box-3060.tail115a9a.ts.net/v1", "model": "qwen3.5-4b",
+      "api_key_setting": "gpu_box2_api_key", "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+    },
+    "private/ezofis-gpu-box-qwen3-5-9b": {
+      "api_base": "https://gpu-box.tail115a9a.ts.net/v1", "model": "qwen3.5-9b",
+      "api_key_setting": "gpu_box1_api_key", "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+    }
+  }
+}

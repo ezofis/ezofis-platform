@@ -103,6 +103,13 @@ LLM_FAILOVERS_TOTAL = Counter(
     registry=registry,
 )
 
+ANSWER_CHECKS_TOTAL = Counter(
+    "orchestrator_answer_checks_total",
+    "Answer checks (smart retry), by outcome (ok, or the reason code that failed).",
+    ["outcome"],
+    registry=registry,
+)
+
 BURGR_DECISIONS_TOTAL = Counter(
     "orchestrator_burgr_decisions_total",
     "Burgr routing decisions, by outcome (routed, catalog, skipped_by_policy, breaker_open).",
@@ -205,3 +212,14 @@ __all__ = [
     "render_latest",
     "registry",
 ]
+
+
+def record_answer_check(*, ok: bool, reasons: list[str]) -> None:
+    """Never raises: metrics must not break a model call."""
+    try:
+        if ok:
+            ANSWER_CHECKS_TOTAL.labels(outcome="ok").inc()
+        for reason in reasons:
+            ANSWER_CHECKS_TOTAL.labels(outcome=str(reason)[:32]).inc()
+    except Exception:
+        pass

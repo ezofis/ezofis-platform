@@ -183,6 +183,26 @@ class Settings(BaseSettings):
     burgr_api_key: Optional[str] = None
     burgr_api_base: str = "https://burgr.ai"
     burgr_goal: str = "balanced"
+    # Our own models (provider `private` in Burgr): "off" (default), "allow" (Burgr may pick them, ranked with the
+    # cloud models) or "only" (every request stays on them). BURGR_PRIVATE_ONLY_TENANTS always get "only".
+    # Burgr never stores their addresses: app/llm/private_models.json maps each Burgr entry to its URL and key setting.
+    burgr_private_models: str = "off"
+    burgr_private_only_tenants: str = ""
+    # Burgr keeps away from routes retiring within this many days (0 = off), and skips models named in BURGR_EXCLUDE.
+    burgr_retirement_buffer_days: int = 30
+    burgr_exclude: str = ""
+    # Pinning (Burgr's "Pinning a model for repeated tasks"): reuse a pin the console handed out, instead of asking.
+    burgr_pin_enabled: bool = True
+    # Smart retry (Burgr's "Smart retry"): applies only to calls that pass `check`. "off", "shadow" (check and record
+    # only) or "enforce" (retry, then move down Burgr's ranking). Reports to Burgr are metadata only and need an
+    # owner to switch them on in Burgr first.
+    llm_answer_check_mode: str = "shadow"
+    burgr_report_quality: bool = False
+    # Keys for our own model boxes on the tailnet (see app/llm/private_models.json). Never sent to Burgr.
+    gpu_box1_api_key: Optional[str] = None
+    gpu_box2_api_key: Optional[str] = None
+    gpu_box3_api_key: Optional[str] = None
+    gpu_box4_api_key: Optional[str] = None
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

@@ -5,7 +5,10 @@ failure the caller keeps the catalog order.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import random
+import re
 import time
 from contextvars import ContextVar
 from typing import Any, Optional
@@ -44,6 +47,7 @@ suppress_routing: ContextVar[bool] = ContextVar("burgr_suppress", default=False)
 request_candidates: ContextVar[list[dict[str, Any]]] = ContextVar("burgr_candidates", default=[])
 
 # Burgr's ranked answer (its choice, then its fallbacks), as override dicts we can call, for the failover order.
+_CALL_FIELDS = {"model", "api_base", "api_key", "api_version", "extra_body", "private_key"}
 ranked_candidates: ContextVar[list[dict[str, Any]]] = ContextVar("burgr_ranked", default=[])
 
 # Circuit breaker (Burgr's guide, "When Burgr is unreachable"): after 3 failures in a row stop asking for 30 seconds,
@@ -71,6 +75,46 @@ def _breaker_success() -> None:
 def reset_breaker() -> None:
     _breaker["fails"] = 0.0
     _breaker["open_until"] = 0.0
+
+# --- Pinning (Burgr guide, "Pinning a model for repeated tasks") -----------------------------------------------------
+# A task that settled on one model can be pinned in Burgr's console. Burgr then sends `workload.pin` with its answers;
+# we keep it for its time to live and skip the lookup, except for the share of calls Burgr asks us to re-check.
+_pins: dict[str, dict[str, Any]] = {}
+
+
+def fingerprint(messages: list[Any], tools: Optional[list[Any]] = None) -> Optional[str]:
+    """Which task, and which step of it. The same hash Burgr's helper computes: system prompt (lower-cased, digits
+    turned into #, spaces collapsed), the tool names, and whether the last message is a tool result. Only the hash is used."""
+    system = " ".join(
+        m["content"] for m in messages
+        if isinstance(m, dict) and m.get("role") == "system" and isinstance(m.get("content"), str)
+    )
+    if not system.strip():
+        return None
+    norm = re.sub(r"[ \t\r\n\f\v]+", " ", re.sub(r"[0-9]", "#", system.lower())).strip()[:2000]
+    names = ",".join(sorted(((t.get("function") or {}).get("name") or t.get("name") or "") for t in (tools or []) if isinstance(t, dict)))
+    last = messages[-1] if messages else None
+    step = "|step=tool" if isinstance(last, dict) and last.get("role") == "tool" else ""
+    return hashlib.sha256((norm + "|" + names + step).encode()).hexdigest()[:16]
+
+
+def _held_pin(fp: Optional[str]) -> Optional[dict[str, Any]]:
+    return _pins.get(fp) if fp else None
+
+
+def _store_pin(fp: Optional[str], data: dict[str, Any], *, screened: bool) -> None:
+    """Keep the pin Burgr handed out. An unpinned answer drops it, but a screened request says nothing about the pin."""
+    if not fp:
+        return
+    pin = (data.get("workload") or {}).get("pin") if isinstance(data, dict) else None
+    if isinstance(pin, dict) and pin.get("chosen"):
+        _pins[fp] = {"pin": pin, "until": time.time() + float(pin.get("ttl_s") or 0)}
+    elif not screened:
+        _pins.pop(fp, None)
+
+
+def reset_pins() -> None:
+    _pins.clear()
 
 
 def route_prompt(messages: list[Any], mode: str) -> Optional[str]:
@@ -289,6 +333,9 @@ def build_preferences(
     *,
     prompt_check: bool,
     providers: Optional[list[str]] = None,
+    private: str = "off",
+    exclude: Optional[list[str]] = None,
+    retirement_buffer_days: int = 0,
 ) -> dict[str, Any]:
     """The `preferences` object for POST /v1/route, using the field names in Burgr's documentation.
 
@@ -317,6 +364,17 @@ def build_preferences(
             if mix.get(ours) is not None:
                 criteria[theirs] = mix[ours]
         preferences["criteria"] = criteria
+    if private == "only":
+        # Keep the request on our own models. Burgr then ranks only those (and drops them if tools are sent).
+        preferences["private_only"] = True
+        preferences.pop("providers", None)
+        preferences.pop("models", None)
+    elif private == "allow":
+        preferences["include_private"] = True
+    if exclude:
+        preferences["exclude"] = list(exclude)
+    if retirement_buffer_days and retirement_buffer_days > 0:
+        preferences["retirement_buffer_days"] = int(retirement_buffer_days)
     if prompt_check:
         # Let the request through. Burgr records findings; it does not block.
         preferences["compliance"] = True
@@ -329,6 +387,8 @@ async def pick_candidate(
     tools: Optional[list[Any]] = None,
 ) -> Optional[dict[str, Any]]:
     """Return the catalog override Burgr chose, or None to keep catalog order."""
+    from app.llm import gateway_context, private_models
+
     settings = get_settings()
     key = (settings.burgr_api_key or "").strip()
     usable = _merge_catalog(candidates)
@@ -336,74 +396,99 @@ async def pick_candidate(
     if not key or not usable:
         return None
 
-    from app.llm import gateway_context
-
+    ctx = gateway_context.current()
+    private = private_models.mode(settings, ctx.tenant_id if ctx else None)
     mode = gateway_context.content_mode(settings)
-    prompt = route_prompt(messages, mode)
-    if not prompt:
-        # Policy says Burgr may not read this request (or there is nothing it may read): keep the catalog order.
-        _remember({
-            "goal": goal, "goal_label": goal_label(goal), "status": "skipped_by_policy", "content_mode": mode,
-            "burgr_model": None, "applied": False, "catalog_model": _bare(str(usable[0].get("model") or "")),
-        })
-        return None
-    if breaker_is_open():
-        _remember({
-            "goal": goal, "goal_label": goal_label(goal), "status": "breaker_open", "content_mode": mode,
-            "burgr_model": None, "applied": False, "catalog_model": _bare(str(usable[0].get("model") or "")),
-        })
-        return None
-    names = []
-    for candidate in usable:
-        bare = _bare(str(candidate.get("model") or "")) or _compact(str(candidate.get("slug") or ""))
-        if bare and bare not in names:
-            names.append(bare)
-    # Ask Burgr to choose inside this catalog. providers keeps the decision
-    # on Azure / OpenAI-compatible hosts the catalog already calls.
-    preferences = build_preferences(goal, get_mix(), names, prompt_check=prompt_check_enabled())
-    body = {"prompt": prompt, "preferences": preferences}
-    if tools:
-        body["tools"] = tools
-    url = (settings.burgr_api_base or "https://burgr.ai").rstrip("/") + "/v1/route"
-    try:
-        async with httpx.AsyncClient(timeout=float(settings.burgr_timeout_seconds or 1.5)) as client:
-            response = await client.post(
-                url,
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json=body,
+    screened = prompt_check_enabled()          # a pinned call is not screened, so a screened request always asks
+    fp = fingerprint(messages, tools) if settings.burgr_pin_enabled else None
+    held = _held_pin(fp) if not screened else None
+    catalog_model = _bare(str(usable[0].get("model") or ""))
+
+    data: Optional[dict[str, Any]] = None
+    status_if_unused = "catalog"
+    pinned = False
+    if held and time.time() < held["until"] and random.random() >= float(held["pin"].get("recheck") or 0):
+        data = {"chosen": held["pin"]["chosen"], "fallback": held["pin"].get("fallback") or []}
+        pinned = True
+    else:
+        prompt = route_prompt(messages, mode)
+        if not prompt:
+            # Policy says Burgr may not read this request (or there is nothing it may read): keep the catalog order.
+            _remember({
+                "goal": goal, "goal_label": goal_label(goal), "status": "skipped_by_policy", "content_mode": mode,
+                "burgr_model": None, "applied": False, "catalog_model": catalog_model,
+            })
+            return None
+        if breaker_is_open():
+            if held:        # an old pin is a better guess than the default (Burgr guide, "When Burgr is unreachable")
+                data = {"chosen": held["pin"]["chosen"], "fallback": held["pin"].get("fallback") or []}
+                pinned = True
+            else:
+                _remember({
+                    "goal": goal, "goal_label": goal_label(goal), "status": "breaker_open", "content_mode": mode,
+                    "burgr_model": None, "applied": False, "catalog_model": catalog_model,
+                })
+                return None
+        else:
+            names = []
+            for candidate in usable:
+                bare = _bare(str(candidate.get("model") or "")) or _compact(str(candidate.get("slug") or ""))
+                if bare and bare not in names:
+                    names.append(bare)
+            # Ask Burgr to choose inside this catalog. providers keeps the decision on Azure / OpenAI-compatible
+            # hosts the catalog already calls; our own models join only when the policy allows (private mode).
+            preferences = build_preferences(
+                goal, get_mix(), names, prompt_check=screened, private=private,
+                exclude=[x.strip() for x in (settings.burgr_exclude or "").split(",") if x.strip()],
+                retirement_buffer_days=int(settings.burgr_retirement_buffer_days or 0),
             )
-            response.raise_for_status()
-            data = response.json()
-        _breaker_success()
-    except Exception as exc:
-        _breaker_failure()
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        logger.warning(
-            "burgr_route_failed",
-            extra={"error_type": type(exc).__name__, "status_code": status, "url": url},
-        )
-        _remember({
-            "goal": goal,
-            "goal_label": goal_label(goal),
-            "status": "catalog",
-            "burgr_model": None,
-            "applied": False,
-            "catalog_model": _bare(str(usable[0].get("model") or "")),
-        })
-        return None
+            body = {"prompt": prompt, "preferences": preferences}
+            if tools:
+                body["tools"] = tools
+            url = (settings.burgr_api_base or "https://burgr.ai").rstrip("/") + "/v1/route"
+            try:
+                async with httpx.AsyncClient(timeout=float(settings.burgr_timeout_seconds or 1.5)) as client:
+                    response = await client.post(
+                        url,
+                        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                        json=body,
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                _breaker_success()
+                _store_pin(fp, data, screened=screened)
+            except Exception as exc:
+                _breaker_failure()
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                logger.warning(
+                    "burgr_route_failed",
+                    extra={"error_type": type(exc).__name__, "status_code": status, "url": url},
+                )
+                if held:
+                    data = {"chosen": held["pin"]["chosen"], "fallback": held["pin"].get("fallback") or []}
+                    pinned = True
+                else:
+                    _remember({
+                        "goal": goal,
+                        "goal_label": goal_label(goal),
+                        "status": "catalog",
+                        "burgr_model": None,
+                        "applied": False,
+                        "catalog_model": catalog_model,
+                    })
+                    return None
 
     use_case = ""
     if isinstance(data, dict):
         use_case = str(data.get("use_case_label") or data.get("use_case") or "")
     ranked = _ranked_catalog_options(data if isinstance(data, dict) else {}, usable)
     # Keep Burgr's ranking so the gateway can fail over in Burgr's order (its `chosen`, then its `fallback` list).
-    ranked_candidates.set([
-        {k: v for k, v in row.items() if k in {"model", "api_base", "api_key", "api_version"}} for row in ranked
-    ])
+    ranked_candidates.set([{k: v for k, v in row.items() if k in _CALL_FIELDS} for row in ranked])
     matched = _option_for_goal(ranked, goal)
     top_name = ""
     if ranked:
         top_name = str(ranked[0].get("burgr_name") or "")
+    workload = (data or {}).get("workload") if isinstance(data, dict) else None
     base = {
         "goal": goal,
         "goal_label": goal_label(goal),
@@ -413,18 +498,21 @@ async def pick_candidate(
         "catalog_model": _bare(str((matched or usable[0]).get("model") or "")),
         "tools_sent": bool(tools),
         "content_mode": mode,
+        "private_mode": private,
+        "pinned": pinned,
+        "workload": (workload or {}).get("id") if isinstance(workload, dict) else None,
         "why": [str(reason)[:200] for reason in ((data or {}).get("why") or [])[:5]] if isinstance(data, dict) else [],
-        "prompt_check": "allow" if prompt_check_enabled() else "off",
+        "prompt_check": "allow" if screened else "off",
         "prompt_warnings": _prompt_warnings(data if isinstance(data, dict) else {}),
         "retires": (matched or {}).get("retires"),
         "days_left": (matched or {}).get("days_left"),
         "retirement_warnings": (matched or {}).get("retirement_warnings") or [],
     }
     if matched is None:
-        base["status"] = "catalog"
+        base["status"] = status_if_unused
         _remember(base)
         return None
-    base["status"] = "routed"
+    base["status"] = "pinned" if pinned else "routed"
     _remember(base)
     return matched
 
@@ -461,14 +549,27 @@ def _ranked_catalog_options(data: dict[str, Any], usable: list[dict[str, Any]]) 
         if not isinstance(item, dict):
             continue
         name = str(item.get("model") or item.get("name") or "")
-        matched = match_candidate(name, usable)
-        if matched is None:
-            continue
-        key = _bare(str(matched.get("model") or ""))
+        if str(item.get("provider") or "") == "private":
+            # One of our own models (Burgr key private/<slug>): the address book says where to call it. Only when this
+            # request may use them at all (a pin or an answer from before the setting changed must not slip through).
+            from app.llm import gateway_context, private_models
+
+            ctx = gateway_context.current()
+            if private_models.mode(get_settings(), ctx.tenant_id if ctx else None) == "off":
+                continue
+            matched = private_models.resolve(item, get_settings())
+            if matched is None:
+                continue
+            key = str(matched["private_key"])
+        else:
+            matched = match_candidate(name, usable)
+            if matched is None:
+                continue
+            key = _bare(str(matched.get("model") or ""))
         if not key or key in seen:
             continue
         seen.add(key)
-        row = {k: v for k, v in matched.items() if k in {"model", "api_base", "api_key", "api_version"}}
+        row = {k: v for k, v in matched.items() if k in _CALL_FIELDS}
         row["burgr_name"] = str(item.get("name") or name)
         row["retires"] = item.get("retires") or None
         row["days_left"] = item.get("days_left")
