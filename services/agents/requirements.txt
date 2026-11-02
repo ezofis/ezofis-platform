@@ -28,7 +28,7 @@ openpyxl==3.1.5
 # it doesn't silently depend on an unrelated library's dependency graph.
 python-dateutil==2.9.0.post0
 sqlalchemy==2.0.36
-psycopg2-binary==2.9.10
+psycopg2-binary==2.9.13
 reportlab==4.2.5
 pdfplumber>=0.11.0
 python-docx>=1.2.0
