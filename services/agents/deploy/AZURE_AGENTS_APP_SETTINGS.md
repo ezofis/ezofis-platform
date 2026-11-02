@@ -22,6 +22,13 @@ Set on the **agents** container (App Service multi-container or `docker-compose.
 6. **Rotation:** change the key in Key Vault, set both sides, restart the API, then the agents. Roll back to the old behaviour with `ServiceAuth__Mode=Pilot` on the API and by unsetting `EZOFIS_SERVICE_KEY`.
 7. The token endpoint (`/api/internal/service-token`) is blocked on the public domain by nginx and is reachable only from the agents container.
 
+### Chatbot actions run as the signed-in user (slice 1c, pass-through)
+The chatbot's actions (start a workflow, upload a file, create a user, start a ticket) call the API **as the person who is chatting**, so that person's permissions apply and the audit trail shows them. The web app sends the user's token, the API forwards it, and the agents use it for that one request only (never cached, never logged).
+
+- `CHATBOT_REQUIRE_USER_TOKEN` (default `true`): a chatbot request with no usable user token is **refused**. It never falls back to the unrestricted service identity. Set `false` only to roll back.
+- `EZOFIS_TOKEN_ISSUER` (default `Ezofis`): tokens we issue are also checked against the request's tenant; a token for another organization is refused. Tokens from an external provider (Entra ID, Auth0) are forwarded and the API checks them.
+- **Behaviour change to expect:** before this, any chatbot action ran with unrestricted service access, so a user could get the AI to do things they could not do themselves. Now a user who lacks permission gets a refusal. Check the chatbot with a normal user and an admin on the non-production environment.
+
 ### Limiting what a service token can do (slice 1c)
 A service token may only call the API routes the agents actually use (workflows, forms, repositories, users read-only, master data, connectors, AP progress and metadata, file download). The list is `ServiceRouteGuard` in the API. Everything else (user management, billing, tenant admin, settings) is outside its remit.
 

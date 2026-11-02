@@ -70,12 +70,9 @@ public sealed class RepositoryAssistantController : ControllerBase
 
         ApplyDefaults(request);
 
-        if (string.IsNullOrWhiteSpace(request.Token))
-        {
-            var auth = Request.Headers.Authorization.ToString();
-            if (!string.IsNullOrWhiteSpace(auth))
-                request.Token = auth;
-        }
+        // The AI acts as this caller, so the forwarded token is the one this request was authenticated with.
+        // A token pasted into the body is only used when the request carries no Authorization header.
+        request.Token = ForwardedUserToken(Request.Headers.Authorization.ToString(), request.Token);
 
         try
         {
@@ -86,6 +83,25 @@ public sealed class RepositoryAssistantController : ControllerBase
         {
             return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// The user token to forward to the AI service: the authenticated caller's own Authorization header wins;
+    /// the body token is a fallback for clients that send none. Returns the bare token (no <c>Bearer</c> prefix).
+    /// </summary>
+    public static string? ForwardedUserToken(string? authorizationHeader, string? bodyToken)
+    {
+        static string? Bare(string? value)
+        {
+            var v = value?.Trim();
+            if (string.IsNullOrEmpty(v))
+                return null;
+            if (string.Equals(v, "Bearer", StringComparison.OrdinalIgnoreCase))
+                return null;   // a scheme with no token after it
+            return v.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? v[7..].Trim() : v;
+        }
+
+        return Bare(authorizationHeader) ?? Bare(bodyToken);
     }
 
     private void ApplyDefaults(RepositoryAssistantSearchRequest request)

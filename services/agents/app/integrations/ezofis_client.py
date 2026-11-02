@@ -19,6 +19,7 @@ import httpx
 
 from app.ap_skills.hana_po import hana_match_item_from_row
 from app.config import Settings, get_settings
+from app.integrations.user_context import resolve_for_tenant as resolve_user_token
 from app.integrations.service_auth import (
     is_fresh,
     jwt_expiry,
@@ -663,6 +664,15 @@ class EzofisClient:
 
     async def _auth_headers(self, tenant_id: str) -> dict[str, str]:
         tenant = (tenant_id or self._auth_tenant_id or "").strip()
+        # A request made by a signed-in user acts as that user. Never cached, never the service identity.
+        user_token = resolve_user_token(tenant)
+        if user_token:
+            return {
+                "accept": "application/json",
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {user_token}",
+                "X-Tenant-Id": tenant,
+            }
         cached = self._cached_token(tenant)
         if cached is None:
             await self.authenticate(tenant_id=tenant)
