@@ -30,7 +30,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       # The Dockerfile requires paddle/det, paddle/rec, paddle/cls, which are not
