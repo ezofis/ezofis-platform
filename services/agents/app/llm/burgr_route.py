@@ -225,6 +225,52 @@ def routing_snapshot() -> Optional[dict[str, Any]]:
     }
 
 
+# Our button names -> the names Burgr's API accepts (https://burgr.ai/#/docs, "Preferences").
+# Burgr ignores values it does not know, so a wrong name does not fail: it silently becomes the default goal.
+_API_GOAL = {"balanced": "balanced", "cost": "cost", "quality": "quality", "speed": "fastest", "custom": "custom"}
+
+
+def build_preferences(
+    goal: str,
+    mix: dict[str, Any],
+    names: list[str],
+    *,
+    prompt_check: bool,
+    providers: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    """The `preferences` object for POST /v1/route, using the field names in Burgr's documentation.
+
+    Custom weights and limits belong under `criteria` (quality_weight, cost_weight, speed_weight, min_score,
+    max_cost_per_request, max_latency_ms, min_context_tokens). Top-level fields with other names are ignored.
+    """
+    api_goal = _API_GOAL.get(goal, "balanced")
+    preferences: dict[str, Any] = {
+        "goal": api_goal,
+        # providers keeps the decision on Azure / OpenAI-compatible hosts the catalog already calls.
+        "providers": list(providers) if providers else ["azure", "openai"],
+        "models": list(names),
+    }
+    if api_goal == "custom":
+        criteria: dict[str, Any] = {
+            "quality_weight": mix["quality"],
+            "cost_weight": mix["cost"],
+            "speed_weight": mix["speed"],
+        }
+        for ours, theirs in (
+            ("max_cost", "max_cost_per_request"),
+            ("max_latency_ms", "max_latency_ms"),
+            ("min_context", "min_context_tokens"),
+            ("min_score", "min_score"),
+        ):
+            if mix.get(ours) is not None:
+                criteria[theirs] = mix[ours]
+        preferences["criteria"] = criteria
+    if prompt_check:
+        # Let the request through. Burgr records findings; it does not block.
+        preferences["compliance"] = True
+    return preferences
+
+
 async def pick_candidate(
     messages: list[dict[str, str]],
     candidates: list[dict[str, Any]],
@@ -248,28 +294,7 @@ async def pick_candidate(
             names.append(bare)
     # Ask Burgr to choose inside this catalog. providers keeps the decision
     # on Azure / OpenAI-compatible hosts the catalog already calls.
-    preferences: dict[str, Any] = {
-        "goal": goal,
-        "providers": ["azure", "openai"],
-        "models": names,
-    }
-    if goal == "custom":
-        mix = get_mix()
-        # Same POST /v1/route. Custom numbers ride in preferences with the goal.
-        preferences["quality"] = mix["quality"]
-        preferences["cost"] = mix["cost"]
-        preferences["speed"] = mix["speed"]
-        if mix.get("max_cost") is not None:
-            preferences["max_cost"] = mix["max_cost"]
-        if mix.get("max_latency_ms") is not None:
-            preferences["max_latency_ms"] = mix["max_latency_ms"]
-        if mix.get("min_context") is not None:
-            preferences["min_context"] = mix["min_context"]
-        if mix.get("min_score") is not None:
-            preferences["min_score"] = mix["min_score"]
-    if prompt_check_enabled():
-        # Let the request through. Burgr records findings; it does not block.
-        preferences["compliance"] = True
+    preferences = build_preferences(goal, get_mix(), names, prompt_check=prompt_check_enabled())
     body = {"prompt": prompt, "preferences": preferences}
     if tools:
         body["tools"] = tools
@@ -408,13 +433,14 @@ def _option_for_goal(rows: list[dict[str, Any]], goal: str) -> Optional[dict[str
         return None
     if goal == "quality":
         return max(rows, key=lambda row: (row.get("burgr_score") or 0, -(row.get("burgr_cost") or 0)))
-    if goal in {"cost", "speed"}:
+    if goal == "cost":
         return min(rows, key=lambda row: (row.get("burgr_cost") or 0, -(row.get("burgr_score") or 0)))
     if goal == "custom":
+        # Burgr already ranked by our weights (sent under `criteria`); keep its order, within our limits.
         allowed = _within_mix(rows, get_mix())
-        if not allowed:
-            return None
-        return max(allowed, key=_mix_value)
+        return allowed[0] if allowed else None
+    # balanced and speed ("fastest"): Burgr's own ranking is the answer. Latency is not in the numbers it returns,
+    # so re-sorting here by cost (as this code once did for speed) would throw the decision away.
     return rows[0]
 
 
