@@ -1364,73 +1364,118 @@ No database foreign key points at the Users table (checked in the scripts and th
 
 ---
 
-## 23. Customer-built agents, staff screens, and Burgr as the AI gateway (decided 2 Nov 2026). Supersedes parts of sections 20 and 22.3
+## 23. Customer-built agents, staff screens, and our own AI gateway built on Burgr's decisions (decided 2 Nov 2026). Supersedes parts of sections 20 and 22.3
 
 ### 23.1 Decisions (Seth)
-1. **Customers build their own agents** in the web app: instructions, rules, skills and **attachments** (rule books, policies, master data). A created agent becomes **a node in the existing workflow builder**, so pipelines are built and managed there. There is no separate customer-facing "invoice pipeline" setting; the console's per-customer pipeline screen is not carried over as a setting.
+1. **Customers build their own agents** in the web app: instructions, rules, skills and **attachments** (rule books, policies, master data). A created agent becomes **a node in the existing workflow builder**, so pipelines are built and managed there. There is no separate customer-facing "invoice pipeline" setting.
 2. **Staff use the web app itself**, behind a staff role. There is no separate AI console. A single console that monitors all platform activity (not only AI) may come later.
-3. **Burgr is the AI gateway.** EZOFIS is a customer of Burgr and calls it by API. Customers can choose models from EZOFIS's defaults, **bring their own models with their own API keys**, and use EZOFIS's **local models inside the tailnet**; Burgr already supports these. The gateway stage of section 20 (its step 2, the proper gateway) is designed and deployed on Burgr. *To confirm: "Stage 2 of the original plan" is read as that gateway step, not the failover server's Stage 2.*
+3. **We build our own AI gateway, and use Burgr for its decisions.** Burgr is a decision service: we send it the request and our preferences, and it returns which model to call, ranked fallbacks, reasons and cost. **It never receives our provider keys, never calls a model and never sees an answer.** We use every feature its API documents (routing, ranked fallbacks, failover policy, pinning, answer checks, our own models, governance screen), and our gateway makes the calls. This gives us the flexibility to use different models for different kinds of inference, including customers' own models and our local models in the tailnet.
+4. **"Stage 2" is the proper-gateway step of section 20** (confirmed), not the failover server's Stage 2.
 
-### 23.2 What exists today
-Burgr is already in the agents (`app/llm/burgr_route.py`) in a **routing-advisor** role only: the agents send the messages and the list of candidate models to `POST {BURGR_API_BASE}/v1/route`, Burgr says which model to try first (by goal: balanced, cost, quality, speed or custom weights, with optional limits on cost, latency, context and score), and **the agents then call the provider themselves** with EZOFIS's keys through LiteLLM. Burgr never receives provider keys and never makes the call. If Burgr fails, the catalog order is used. The console's "burgr" screen only sets the goal and weights.
+### 23.2 What Burgr offers, from its API guide (https://burgr.ai/#/docs, read 2 Nov 2026), and how we use each
+| Burgr feature | What it is | Our use |
+|---|---|---|
+| **Route decision** `POST /v1/route` | Takes the prompt or messages, optional tool schemas and preferences; returns `chosen`, ranked `fallback`, `alternatives`, `why`, detected `tier` and `use_case`, cost estimate, retirement warnings. About 0.15 s. | Core of the gateway |
+| **Preferences** | `goal` (cost, balanced, quality, fastest, custom), `providers`, `vendors`, `models`, `exclude`, `include_private`, `private_only`, `use_my_stack`, `max_cost_per_request`, `expected_output_tokens`, `retirement_buffer_days`, `criteria` (quality, cost and speed weights, `min_score`, `difficulty`, `use_case`, `max_latency_ms`, `min_context_tokens`) | One **profile** per kind of inference (23.5) |
+| **Ranked fallbacks and the failover policy** | Burgr gives the ranked list; **our code performs the failover**: 3 tries per model for a temporary error (429, 408, 409, 425, 5xx, timeout), then the next model, at most 4 models, 60 s per call, exponential backoff capped at 8 s. 400, 401, 403 and 404 are not retried. | The gateway's executor (23.4) |
+| **When Burgr is unreachable** | Timeout 1.5 s, a circuit breaker (3 failures, then 30 s off), a default model per task, the last pin if there is one | The gateway never depends on Burgr to answer |
+| **Pinning** | A task that settles on one model (300 or more requests, 90% the same choice) can be pinned for 6 hours with 2% re-checks, so most calls skip the lookup | Cuts latency and cuts what is sent to Burgr |
+| **Smart retry (answer checks)** | Runs in our app: empty, truncated, blocked, refusal, not JSON, missing fields, low confidence, our own validator. Shadow mode first, then enforce. Optional metadata-only reports. | Structured agents (invoice extraction needs JSON keys) |
+| **Our own models** | Register open-weights models as provider `private`. **Burgr never connects to them and never stores an address or key**; it records what they are and how they tested. Use `private_only` to keep a request on them. Limits by plan: 3, 10 or 50 models. | The local models in the tailnet |
+| **My stack** | The models and providers saved for the organization | Not used per customer (one organization for all of EZOFIS) |
+| **Governance screen** | Optional screen of each prompt against 15 concerns (personal data, high stakes, bias, security and others); `allow` or `block`; notifications | Evaluate later; our own personal-data detection stays |
+| **Retirement tracking** | Per provider route, refreshed every 12 hours; avoids routes retiring soon | Useful: we already hit one (`gpt-4.1-mini` regional retires 14 Apr 2027) |
+| **Limits** | 1,200 calls a minute per organization; plan call quotas; Canadian pricing in CAD | Plan the quota against pinning |
 
-### 23.3 What changes when Burgr becomes the gateway
-Burgr would receive the request and make the model call. That moves four things, each needing a decision:
-| Concern | Why it matters |
-|---|---|
-| **Keys** | Provider keys and customers' own keys would be held by Burgr, not by EZOFIS. Where they are stored, who can read them and how they are rotated must be agreed |
-| **The data path** | Prompts and documents would pass through Burgr. That is a new processor in customer contracts, and for **group S** (Canada-only) Burgr must process in Canada or be bypassed |
-| **Local models in the tailnet** | A hosted service cannot reach private tailnet addresses. Burgr must join the tailnet, run inside EZOFIS's own Azure and tailnet, or EZOFIS must call local models itself |
-| **Availability and speed** | One more hop in front of every chat. Section 20's target (about 100 ms extra at the 95th percentile, streaming never buffered) still applies, and a direct-provider fallback should exist if Burgr is down |
+### 23.3 What the code does today (found while reading the guide)
+- Burgr is already used as a **routing advisor** (`app/llm/burgr_route.py`): we send the messages and our catalog, it ranks, and the agents call the provider with our keys.
+- **Bug, fixed in #73:** the console's **Fastest** and **Custom** settings did not work. We sent `goal: "speed"` (Burgr's name is `fastest`) and sent custom weights at the top level instead of under `criteria`; Burgr silently ignores names it does not know. Verified on Burgr's public demo.
+- **What we send:** the **full text of every message**, including document text, goes to Burgr whenever `BURGR_API_KEY` is set. Burgr says it does not keep prompts (usage metadata only), but it is a third party processing customer text. That must be a per-customer decision (23.5).
+- **Not used yet:** the ranked fallback list for retries, pinning, answer checks, our own models, `private_only`, `retirement_buffer_days`, `exclude`, `max_cost_per_request`.
 
-### 23.4 Target shape
+### 23.4 Our gateway
 ```
-Browser -> web nginx -> API (users, permissions, agents, workflows)
-                         |  service token / user token
-                         v
-                  AI service (agents) --> Burgr gateway --> default models (EZOFIS keys)
-                                                       --> customer's own models (their keys)
-                                                       --> local models in the tailnet
+caller (agent, workflow step, customer agent)
+        |  tenant, agent, kind of inference, user or service token
+        v
+ policy resolver  ->  which models this tenant may use (23.6) and which profile applies (23.5)
+        |
+        v
+ Burgr decision (minimal content, 1.5 s timeout, breaker, pin cache)  -> chosen + ranked fallback + why
+        |
+        v
+ executor: 3 tries per model, up to 4 models, backoff; streaming never buffered
+        |         \
+        v          v
+ our keys     customer's own models and keys      local models over the tailnet
+ (Azure OpenAI,     (held by us, encrypted)         (private provider)
+  others)
+        |
+        v
+ answer checks (shadow, then enforce) -> audit and credits (tenant, user, agent, model, tokens, cost, Burgr's reasons)
 ```
-- The browser never calls a model provider (unchanged from section 20).
-- Per-tenant policy (section 21: `canada-only` for group S, `global` for C and I, or `customer-model`) is set in the API and enforced at the gateway.
-- Each customer's choice (EZOFIS default, own models, local models) is a per-tenant and per-agent setting in the web app.
+- **One entry point** for every model call: the browser's, the agents' and customers' agents'. The browser never reaches a provider (section 20).
+- **Burgr down:** use the profile's default model, or the last pin. Never block the request on Burgr.
+- **Streaming:** failover applies **before the first token**. After streaming has started we do not switch models.
+- **The decision is recorded** with every call (Burgr's `why`, the model used, the fallbacks tried), so staff can see how a customer's traffic was routed.
 
-### 23.5 What Burgr must tell us before we build the integration
-1. **Where it runs**, and whether it can be self-hosted in EZOFIS's Azure (Canada) and the tailnet. Needed for group S and for local models.
-2. **The API**: is the call OpenAI-compatible (`/v1/chat/completions`), and does it stream? What are embeddings, vision and tool calling like? What happens to today's `/v1/route`?
-3. **How EZOFIS's customers map** into Burgr: sub-accounts, per-tenant keys, or metadata on each call.
-4. **Customer keys**: how they are stored (encryption, access, deletion) and how a key is tested and rotated.
-5. **Local models**: how Burgr reaches them (tailnet node, connector, or agent).
-6. **Logging and retention** of prompts and outputs, and whether it can be switched off per customer.
-7. **Per-tenant limits**: region rule, budgets, rate limits, and an API for usage so EZOFIS can bill credits.
-8. **Service level and added latency**, and what the caller sees on failure (so a fallback can be built).
+### 23.5 Profiles: different models for different kinds of inference
+A profile is a named set of Burgr preferences for one kind of work. Example starting set (to tune with real traffic):
+| Profile | Used by | Goal | Notes |
+|---|---|---|---|
+| `extract-structured` | invoice and form extraction | quality | answer checks with required JSON keys; shadow, then enforce |
+| `summarize` | AI Summary | cost | pin once stable |
+| `chat` | chatbot, Ask AI | balanced | streaming; failover before the first token |
+| `builder` | AI workflow, form and dashboard builders | balanced | latency matters |
+| `embed` and `ocr-assist` | search, OCR clean-up | cost | fixed models, no routing |
+| `private-only` | customers and data that must stay on our hardware | cost | `private_only`, no public fallback |
 
-### 23.6 Customer-built agents (new product work)
-- **Agent definition:** name, instructions, rules, skills, chosen model source, and the knowledge it may use.
-- **Knowledge:** attachments (rule books, policies, master data) are stored per tenant, indexed for retrieval (the agents already have a knowledge module), and visible only to that tenant's agents.
-- **Runs as the signed-in user** when started by a person, and with a service token when a workflow step starts it (sections 22.4 and the pass-through work).
+**What we send Burgr, per customer and profile** (data minimisation):
+1. **Full prompt** (today's behaviour): only where the customer allows it.
+2. **System prompt and a masked, shortened excerpt:** enough to judge difficulty.
+3. **System prompt only,** with `criteria.use_case` and `criteria.difficulty` set by us from the profile, so **we** decide the nature of the inference and Burgr does not read the document.
+4. **Nothing:** a static route table per profile, no call to Burgr. For **group S** (Canada-only), and wherever a contract forbids a third party.
+Pinning makes 3 and 4 the normal path for stable tasks.
+
+### 23.6 Where a customer's models come from
+Per tenant, and per agent, in the web app:
+| Source | Who holds the key | Through Burgr? |
+|---|---|---|
+| **EZOFIS defaults** (Azure OpenAI and others) | EZOFIS | Yes, as candidates (`providers`, `models`) |
+| **The customer's own models** (their endpoint and key) | **EZOFIS gateway, encrypted per tenant.** The key is never sent to Burgr | No: the customer picks the model. Registering them in Burgr would share them across all EZOFIS customers (one organization) and run into its per-plan limit on own models |
+| **EZOFIS local models in the tailnet** | Not needed | Yes, registered once as `private` (name, quality, tool support, context; **no address**) and reached by the gateway over the tailnet |
+The region rule (section 21) is applied **before** asking Burgr: a `canada-only` tenant's candidate list contains only regional Canadian deployments or local models.
+
+### 23.7 What we still need to settle with Burgr (the guide does not say)
+1. **Where Burgr runs** (region) and its **sub-processors**, for customer contracts.
+2. A **service level** and its status page.
+3. **Plan sizing:** calls a month for EZOFIS's traffic (with pinning), the 1,200 calls a minute ceiling, and the number of own models we need.
+4. Whether a **Canadian-only or dedicated** endpoint exists for group S, or group S uses option 4 of 23.5.
+5. Whether the **governance screen** is worth enabling, given it reads the prompt.
+
+### 23.8 Customer-built agents (new product work)
+- **Agent definition:** name, instructions, rules, skills, model source (23.6), and the knowledge it may use.
+- **Knowledge:** attachments (rule books, policies, master data) stored per tenant, indexed for retrieval (the agents already have a knowledge module), visible only to that tenant's agents.
+- **Runs as the signed-in user** when a person starts it, and with a service token when a workflow step starts it (sections 22.4).
 - **In the workflow builder:** a new node type that picks one of the tenant's agents.
 - **Needed:** API endpoints for agents and files with role checks; a Settings → AI Agents page; the workflow-builder node; the agents service running a tenant's agent (it already supports custom catalog agents); credits, audit, and limits on file size and number.
-- **Risks to design for:** instructions hidden inside an attachment (prompt injection), one tenant's knowledge leaking to another, runaway cost, and agents that take actions a user could not.
+- **Risks to design for:** instructions hidden in an attachment (prompt injection), one tenant's knowledge leaking to another, runaway cost, and agents that take actions a user could not.
 
-### 23.7 Staff in the web app
-Staff screens (model defaults, the model catalog, per-tenant model choice, and the Burgr settings) live in the web app behind a **platform-staff role**. That role does not exist yet: today "Admin" means *a customer's own admin* (see 23.8). Everything the console does that customers should not control stays staff-only.
+### 23.9 Staff in the web app, and the Admin API (fixed)
+Staff screens (model defaults, the model catalog, profiles, per-tenant model choice, Burgr settings and its decision log) live in the web app behind the **platform-staff role**. That role now exists: **PR #72 (merged)** closed a hole where `/api/admin/tenants/*` was open to every customer's own admin, and added the `PlatformStaff` policy (an admin of a configured staff tenant). Setup is in `docs/operations/PLATFORM_STAFF.md`.
 
-### 23.8 Security finding: the Admin API is open to every customer's admin
-`/api/admin/tenants/*` is protected by the `Admin` policy, which is `RequireRole("Admin")`, the role every customer's own admin has. The controller does not check that the tenant belongs to the caller. So any customer's admin can: **register a tenant in the catalog with a connection string they choose**, read any tenant's name and status by id, run a data migration on any tenant, and run the "ensure pilot user" operation on one or on **all** tenants. This predates our changes, and V6 has no real customers yet, so it can be fixed before launch. Fix: a separate **platform-staff** policy and role (also what 23.7 needs), applied to the whole Admin area, with a test that a customer admin is refused.
-
-### 23.9 Revised streams (section 22.3)
+### 23.10 Revised streams (section 22.3)
 | Stream | Change |
 |---|---|
-| C. AI gateway | Becomes the **Burgr integration** (after 23.5 is answered) |
-| E. Admin screen | Becomes **customer agents** (23.6) and **staff screens in the web app** (23.7) |
-| New G. Platform staff | The platform-staff role and policy; move the Admin API under it (23.8) |
-| New H. Monitoring console | Later: one console for activity across the whole platform |
+| C. AI gateway | Our own gateway (23.4) with Burgr decisions, profiles and the tenant model sources. First: a thin entry point and the executor with the documented failover policy, using today's models |
+| E. Admin screen | Customer agents (23.8) and staff screens (23.9) in the web app |
+| G. Platform staff | Done for the Admin API (#72). Staff screens build on it |
+| H. Monitoring console | Later: one console for activity across the whole platform |
 
-### 23.10 Open items
-1. Burgr's answers to 23.5.
-2. Confirm which "Stage 2" is meant (23.1).
-3. Which staff accounts get the platform-staff role, and how it is issued (a dedicated EZOFIS staff tenant is the usual way).
-4. Limits for customer agents (files, size, number of agents, credits).
-5. Whether group S customers may use Burgr at all, or are served by a regional or self-hosted path.
+### 23.11 Open items
+1. Burgr's answers to 23.7.
+2. Which customers allow their prompts to reach Burgr (23.5 options 1 to 4), and the wording in contracts.
+3. The starting profiles and their thresholds, tuned on real traffic (shadow mode first).
+4. How customers' own model keys are stored and rotated (encryption, access).
+5. Limits for customer agents (files, size, number, credits).
+6. Whether group S customers use Burgr at all (option 4 means no).
