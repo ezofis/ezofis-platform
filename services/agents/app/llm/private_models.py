@@ -1,0 +1,61 @@
+"""Our own models (open weights on the tailnet) as Burgr knows them.
+
+Burgr records what each model is and how it tested, and returns `chosen.provider == "private"` with a `key` such as
+`private/ezofis-gpu-box-qwen3-5-9b`. It never stores an address or a key, so private_models.json says where each Burgr
+entry lives. Keys come from Settings (.env) and are never logged or sent to Burgr.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+logger = logging.getLogger("orchestrator.llm")
+
+_FILE = Path(__file__).with_name("private_models.json")
+VALID_MODES = ("off", "allow", "only")
+
+
+@lru_cache
+def registry() -> dict[str, dict[str, Any]]:
+    try:
+        data = json.loads(_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("private_models_unreadable", extra={"error_type": type(exc).__name__})
+        return {}
+    models = data.get("models") if isinstance(data, dict) else None
+    return {str(k): v for k, v in (models or {}).items() if isinstance(v, dict) and v.get("api_base") and v.get("model")}
+
+
+def resolve(item: dict[str, Any], settings: Any) -> Optional[dict[str, Any]]:
+    """The call target for a Burgr `chosen`/`fallback` entry that is a private model, or None if we do not know it."""
+    key = str(item.get("key") or "")
+    entry = registry().get(key)
+    if entry is None:
+        return None
+    secret = str(getattr(settings, str(entry.get("api_key_setting") or ""), None) or "").strip()
+    candidate: dict[str, Any] = {
+        "model": entry["model"],
+        "api_base": entry["api_base"],
+        # An OpenAI-compatible server that needs no key still wants a non-empty one from the client.
+        "api_key": secret or "not-needed",
+        "api_version": None,
+        "private_key": key,
+    }
+    if isinstance(entry.get("extra_body"), dict):
+        candidate["extra_body"] = entry["extra_body"]
+    return candidate
+
+
+def _tenants(value: str) -> set[str]:
+    return {t.strip().lower() for t in (value or "").replace(";", ",").split(",") if t.strip()}
+
+
+def mode(settings: Any, tenant_id: Optional[str]) -> str:
+    """"off", "allow" or "only" for this request. An unrecognised setting means "off": never route to hardware by typo."""
+    if tenant_id and tenant_id.lower() in _tenants(getattr(settings, "burgr_private_only_tenants", "")):
+        return "only"
+    value = (getattr(settings, "burgr_private_models", "off") or "off").strip().lower()
+    return value if value in VALID_MODES else "off"

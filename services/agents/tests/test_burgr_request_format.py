@@ -15,7 +15,7 @@ from app.llm.burgr_route import _option_for_goal, build_preferences
 MIX = {"quality": 60, "cost": 30, "speed": 10, "max_cost": None, "max_latency_ms": None, "min_context": None, "min_score": None}
 NAMES = ["gpt-4.1-mini", "gpt-5-nano"]
 # What the docs allow in `preferences`, as far as this code uses it.
-DOCUMENTED = {"goal", "providers", "models", "criteria", "compliance"}
+DOCUMENTED = {"goal", "providers", "models", "criteria", "compliance", "include_private", "private_only", "exclude", "retirement_buffer_days"}
 LEGACY_TOP_LEVEL = {"quality", "cost", "speed", "max_cost", "max_latency_ms", "min_context", "min_score"}
 
 

@@ -62,6 +62,25 @@ Every model call now goes through one path with the failover policy from Burgr's
 **Switch failover off:** set `LLM_ATTEMPTS_PER_MODEL=1` and `LLM_MODELS_TO_TRY=1` (one plain call, as before).
 Each call writes one log line, `llm_gateway_decision` (tenant, intent, models tried, attempts, Burgr's reasons, time). It never contains a prompt, an answer or a key. Counters: `orchestrator_llm_attempts_total`, `orchestrator_llm_failovers_total`, `orchestrator_burgr_decisions_total`.
 
+## AI gateway: our own models, pinning, answer checks (gateway slice 2)
+
+These use Burgr's documented features. Burgr never connects to our boxes and never receives their keys or addresses.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `BURGR_PRIVATE_MODELS` | `off` | `off`: cloud models only. `allow`: Burgr may pick our own boxes, ranked with the cloud models (Burgr drops them by itself when a request sends `tools`). `only`: every request stays on our own boxes. A typo means `off` |
+| `BURGR_PRIVATE_ONLY_TENANTS` | empty | Tenant ids that always get `only` (stay on our hardware) |
+| `GPU_BOX1_API_KEY` .. `GPU_BOX4_API_KEY` | empty | Keys for the tailnet boxes. `app/llm/private_models.json` says which Burgr entry uses which URL and key (box 1 = 9B on gpu-box, 2 = 4B on gpu-box-3060, 3 = 4B on ezofis-canada :443, 4 = 4B on ezofis-canada :8443) |
+| `BURGR_RETIREMENT_BUFFER_DAYS` | `30` | Burgr avoids routes retiring within this many days (0 = off) |
+| `BURGR_EXCLUDE` | empty | Comma-separated model names Burgr must not choose |
+| `BURGR_PIN_ENABLED` | `true` | Reuse a pin Burgr hands out (Settings > Workloads in Burgr's console) instead of asking each time. **Burgr hands out no pins while its prompt screen is on** (`prompt_check`, on by default), so turn the screen off for tasks you want pinned |
+| `LLM_ANSWER_CHECK_MODE` | `shadow` | Applies only to calls that pass `check=`. `shadow` records failures and changes nothing. `enforce` retries the same model once, then moves down Burgr's ranking (at most `max_attempts`, default 3). `off` ignores `check` |
+| `BURGR_REPORT_QUALITY` | `false` | Send Burgr the result of each check (fixed codes only, never text). An owner must also switch on Settings > Smart retry in Burgr, or Burgr refuses them |
+
+How the boxes are called: the Qwen3.5 servers think by default and cut short answers off, so `private_models.json` sends `chat_template_kwargs: {"enable_thinking": false}` on every call. The servers were started without tool calling, so requests with tools never go to them (Burgr already knows: their entries say no tools). When Burgr ranks several of our boxes ahead of the cloud models, the gateway allows one more model than `LLM_MODELS_TO_TRY` so a cloud model is still reachable.
+
+To add or move a box: register it in Burgr (`burgr_probe.py`, through a relay that sends thinking off if the server thinks by default), then add one entry to `private_models.json`. The key of the entry is the one Burgr shows (`private/<slug>`).
+
 ## Required for AP pipeline (Catalog-driven — Phase 2)
 
 | App Setting | Example | Purpose |

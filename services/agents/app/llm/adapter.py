@@ -126,6 +126,7 @@ class LLMAdapter:
         reasoning_effort: Optional[str] = None,
         max_completion_tokens: Optional[int] = None,
         tools: Optional[list] = None,
+        check: Optional[dict] = None,
     ) -> dict:
         """Call the configured LLM with a list of {role, content} messages.
 
@@ -148,7 +149,12 @@ class LLMAdapter:
         means that whole preset: its own model, api_base, api_key and
         api_version replace everything else for this call.
 
-        Returns {"content": str, "usage": dict | None}.
+        `check` (optional) turns on Burgr's answer checks for this call: {"json_keys": [...], "min_chars": n,
+        "min_confidence": 0..1, "validator": fn, "max_attempts": 3, "report": bool}. LLM_ANSWER_CHECK_MODE decides
+        what a failed check does: "shadow" records it and changes nothing, "enforce" retries the same model once,
+        then moves down Burgr's ranking, never more than max_attempts model calls. Without `check`, nothing is judged.
+
+        Returns {"content": str, "usage": dict | None, "finish_reason": str | None}, plus "quality" when checked.
         Raises LLMAdapterError on any provider failure.
         """
         started = time.perf_counter()
@@ -195,44 +201,111 @@ class LLMAdapter:
             "api_key": resolved_api_key,
             "api_version": resolved_api_version,
         }
-        policy = FailoverPolicy.from_settings(get_settings())
+        if routing and routed:
+            for extra in ("extra_body", "private_key"):
+                if routed.get(extra):
+                    primary[extra] = routed[extra]
+        settings = get_settings()
+        policy = FailoverPolicy.from_settings(settings)
         # Other models are only tried when this request has a list of models it may call (the catalog primary and
         # its fallbacks). Agents that run their own fallback groups suppress routing, so they never double up.
         candidates = failover_candidates(primary, burgr_route.ranked_candidates.get(), pool if routing else [])
+        # Burgr may rank several of our own boxes ahead of the cloud models. Keep at least one cloud model reachable.
+        leading_private = 0
+        for item in candidates:
+            if not item.get("private_key"):
+                break
+            leading_private += 1
+        if 0 < leading_private < len(candidates):
+            policy = FailoverPolicy(
+                attempts_per_model=policy.attempts_per_model,
+                models_to_try=max(policy.models_to_try, leading_private + 1),
+                backoff_seconds=policy.backoff_seconds,
+                backoff_cap_seconds=policy.backoff_cap_seconds,
+                jitter=policy.jitter,
+            )
+
+        mode = (settings.llm_answer_check_mode or "off").strip().lower()
+        cfg = None
+        if check is not None and mode in ("shadow", "enforce"):
+            cfg = {"max_attempts": 3, **check, "mode": mode}
+        want_logprobs = bool(cfg and cfg.get("min_confidence"))
+
+        def label(candidate: dict) -> str:
+            return str(candidate.get("private_key") or candidate.get("model") or "")
 
         async def attempt(candidate: dict):
-            return await self._call_once(candidate, messages, reasoning_effort, max_completion_tokens)
+            return await self._call_once(candidate, messages, reasoning_effort, max_completion_tokens, want_logprobs)
 
-        try:
-            result = await run_with_failover(
-                candidates, attempt, policy=policy, label=lambda c: str(c.get("model") or ""),
-            )
-        except AllModelsFailed as failed:
-            self._record_decision(failed.attempts, ok=False, started=started)
-            if isinstance(failed.last_error, (asyncio.TimeoutError, TimeoutError)):
-                raise LLMAdapterError(
-                    "The language model provider timed out. Try another model preset in the console."
-                ) from failed.last_error
-            raise LLMAdapterError("The language model provider is currently unavailable.") from failed.last_error
+        from app.llm import answer_check
+        from app.llm.burgr_route import fingerprint, note_model_used
 
-        response, called_model = result.value
-        self._record_decision(result.attempts, ok=True, started=started)
+        all_attempts: list = []
+        start_at, made, retried, bad = 0, 0, False, None
+        while True:
+            try:
+                result = await run_with_failover(candidates[start_at:], attempt, policy=policy, label=label)
+            except AllModelsFailed as failed:
+                all_attempts.extend(failed.attempts)
+                self._record_decision(all_attempts, ok=False, started=started)
+                if bad is not None:
+                    return bad          # best effort: an earlier answer that failed its checks, marked quality.ok False
+                if isinstance(failed.last_error, (asyncio.TimeoutError, TimeoutError)):
+                    raise LLMAdapterError(
+                        "The language model provider timed out. Try another model preset in the console."
+                    ) from failed.last_error
+                raise LLMAdapterError("The language model provider is currently unavailable.") from failed.last_error
 
-        from app.llm.burgr_route import note_model_used
+            all_attempts.extend(result.attempts)
+            response, called_model, extras = result.value
+            note_model_used(called_model)
+            content = response.choices[0].message.content or ""
+            usage = None
+            raw_usage = getattr(response, "usage", None)
+            if raw_usage is not None:
+                usage = {
+                    "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
+                    "completion_tokens": getattr(raw_usage, "completion_tokens", None),
+                    "total_tokens": getattr(raw_usage, "total_tokens", None),
+                }
+            answer = {"content": content, "usage": usage, "finish_reason": extras.get("finish_reason")}
+            if cfg is None:
+                self._record_decision(all_attempts, ok=True, started=started)
+                return answer
 
-        note_model_used(called_model)
-        content = response.choices[0].message.content or ""
-
-        usage = None
-        raw_usage = getattr(response, "usage", None)
-        if raw_usage is not None:
-            usage = {
-                "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
-                "completion_tokens": getattr(raw_usage, "completion_tokens", None),
-                "total_tokens": getattr(raw_usage, "total_tokens", None),
-            }
-
-        return {"content": content, "usage": usage}
+            made += 1
+            ok, reasons = answer_check.judge(content, extras.get("finish_reason"), extras.get("avg_logprob"), cfg)
+            answer_check.record(ok, reasons, escalated=made > 1)
+            used_at = next((i for i, c in enumerate(candidates) if label(c) == result.model), start_at)
+            answer["quality"] = {"ok": ok, "reasons": reasons, "attempts": made, "mode": cfg["mode"], "model": called_model}
+            if cfg.get("report", settings.burgr_report_quality):
+                used = candidates[used_at]
+                answer_check.start_report(
+                    answer_check.report_event(
+                        fingerprint=fingerprint(messages), provider="private" if used.get("private_key") else "other",
+                        model=called_model, ok=ok, reasons=reasons, attempt=made, mode=cfg["mode"],
+                        finish_reason=extras.get("finish_reason"), avg_logprob=extras.get("avg_logprob"),
+                        latency_ms=result.attempts[-1].latency_ms if result.attempts else None,
+                    ),
+                    settings=settings,
+                )
+            if ok or cfg["mode"] != "enforce":
+                if not ok:
+                    answer["quality"]["would_escalate"] = cfg["mode"] != "enforce"
+                self._record_decision(all_attempts, ok=True, started=started)
+                return answer
+            bad = answer
+            if made >= int(cfg["max_attempts"]):
+                self._record_decision(all_attempts, ok=True, started=started)
+                return bad
+            if retried or "truncated" in reasons or "blocked" in reasons:
+                # Asking the same model again will not help: the next model in Burgr's ranking.
+                start_at, retried = used_at + 1, False
+                if start_at >= len(candidates):
+                    self._record_decision(all_attempts, ok=True, started=started)
+                    return bad
+            else:
+                start_at, retried = used_at, True          # a bad answer is often a one-off: this model, once more
 
     async def _call_once(
         self,
@@ -240,8 +313,11 @@ class LLMAdapter:
         messages: list,
         reasoning_effort: Optional[str],
         max_completion_tokens: Optional[int],
+        logprobs: bool = False,
     ):
-        """One model call for one candidate. Returns (response, the model name sent). Raises the provider's error."""
+        """One model call for one candidate. Returns (response, the model name sent, extras) where extras carries the
+        provider's finish_reason and, when asked for and offered, the average token log probability. Raises the
+        provider's error."""
         resolved_api_base = candidate.get("api_base")
         resolved_api_key = candidate.get("api_key")
         resolved_api_version = candidate.get("api_version")
@@ -269,17 +345,31 @@ class LLMAdapter:
                 kwargs["reasoning_effort"] = reasoning_effort
         elif max_completion_tokens:
             kwargs["max_tokens"] = max_completion_tokens
+        # Settings a model box needs on every call (for example thinking off for Qwen3.5), from private_models.json.
+        if isinstance(candidate.get("extra_body"), dict):
+            kwargs["extra_body"] = candidate["extra_body"]
+        if logprobs:
+            kwargs["logprobs"] = True
 
         timeout = get_settings().llm_request_timeout_seconds
         if timeout and timeout > 0:
             kwargs["timeout"] = timeout
             kwargs["request_timeout"] = timeout
 
-        try:
+        async def invoke(call_kwargs: dict):
             if timeout and timeout > 0:
-                response = await asyncio.wait_for(litellm.acompletion(**kwargs), timeout=timeout)
-            else:
-                response = await litellm.acompletion(**kwargs)
+                return await asyncio.wait_for(litellm.acompletion(**call_kwargs), timeout=timeout)
+            return await litellm.acompletion(**call_kwargs)
+
+        try:
+            try:
+                response = await invoke(kwargs)
+            except Exception as exc:
+                # This model does not offer token probabilities: ask again without (Burgr's helper does the same).
+                if not (logprobs and "logprob" in str(exc).lower()):
+                    raise
+                kwargs.pop("logprobs", None)
+                response = await invoke(kwargs)
         except asyncio.TimeoutError:
             logger.warning(
                 "llm_call_timed_out",
@@ -296,7 +386,12 @@ class LLMAdapter:
                 extra={"model": model, "api_base": resolved_api_base, "error_type": type(exc).__name__},
             )
             raise
-        return response, model
+        first = response.choices[0]
+        extras: dict = {"finish_reason": getattr(first, "finish_reason", None)}
+        tokens = getattr(getattr(first, "logprobs", None), "content", None) or []
+        if tokens:
+            extras["avg_logprob"] = sum(getattr(t, "logprob", 0.0) for t in tokens) / len(tokens)
+        return response, model, extras
 
     @staticmethod
     def _record_decision(attempts: list, *, ok: bool, started: float) -> None:
@@ -328,6 +423,8 @@ class LLMAdapter:
                     "burgr_status": burgr_status,
                     "burgr_why": last.get("why") or [],
                     "content_mode": last.get("content_mode"),
+                    "private_mode": last.get("private_mode"),
+                    "burgr_pinned": last.get("pinned"),
                     "total_ms": round((time.perf_counter() - started) * 1000.0, 1),
                 },
             )
