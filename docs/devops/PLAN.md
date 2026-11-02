@@ -1281,3 +1281,58 @@ Step 1 early (it also removes exposed keys); steps 2 to 4 before onboarding any 
 2. Legal wording for group C (see above).
 3. Reserved-capacity price and minimum size from Meridian or Microsoft.
 4. Re-check model availability and retirement dates in March 2027.
+
+---
+
+## 22. AI service boundaries: ten-developer work plan (decided 2 Nov 2026). Builds on sections 3, 20 and 21
+
+**Decision (Seth):** do the boundary clean-up now, in parallel, with **no fixed stop date**. Ten developers are available. Each slice must be **releasable on its own**, so an unfinished slice never blocks the V5 migration or cutover.
+
+### 22.1 What the code showed
+- The AI service (`services/agents`, about 84,000 lines of Python) holds all AI logic, model access, guardrails and an admin page (`/console`). It is the right place for AI. It is not a thin pass-through.
+- **API and AI service call each other in both directions.** The API calls it for summary, insight, dashboard, report, invoice (AP) and FTL features. It calls the API back for workflows, forms, repositories, users, master data and connectors.
+- **A hidden, shared-password super-user.** Each customer account gets a user `pilot@ezofis.com` ("AP Agent Pilot", role `TenantUser`) with one shared password. The code gives it **unrestricted access by matching its email address**: `WorkflowSecurityService` and `RepositoriesController` skip permission checks for it, and the Users and Repositories lists hide it. The AP flow logs in as it and puts its token into the AI request (`pilotAccessToken`); the AI service also logs in as it with its own settings (`EZOFIS_LOGIN_*`, `FILE_FETCHER_LOGIN_*`).
+- **The AI service reads product databases directly** (catalog and tenant databases) in `data_import`, `packaging_service` and `connector_store`, so two services write the same tables.
+- **Some features in the AI service are not AI:** Excel master-file import (`/api/ezDataImport`), Quantics packaging and form-sync (with a hard-coded default tenant ID), PDF generation, and saved-report CRUD. The API has overlapping modules (Reporting).
+- Master-file import and packaging are **not part of any V5-to-V6 migration code in this repo** (none exists). If the migration team plans to load V5 data through the Excel import, its URL and behaviour must stay unchanged. Ask Arun.
+
+### 22.2 Target shape
+```
+Browser -> web nginx -> API (users, data, permissions)  --\
+                    \-> AI service (chat, streaming) ----+-> model gateway (per-tenant region policy)
+AI service -> API only (service token), never product databases
+```
+1. Browser never calls a model provider.
+2. The AI service reaches product data only through the API.
+3. Calls from the AI service use **service tokens**, not a user login.
+4. Non-AI features live in the API. AI settings live in the main web app.
+
+### 22.3 Streams (ten developers)
+| Stream | People | Work | Done when |
+|---|---|---|---|
+| A. Contracts | 1 | Export the API and AI service specs to `contracts/`; CI fails on an unexpected change; generate typed clients | Changing an endpoint without updating its spec fails CI |
+| B. Service identity | 2 | Replace the pilot login with minted service tokens (22.4) | No password login anywhere in the AI service; no email-based bypass |
+| C. AI gateway | 2 | Server-side proxy to hide the browser's keys first, then the full gateway with per-tenant region policy (sections 20 and 21); move about 8 browser call sites | No `VITE_*` model keys; a `canada-only` tenant cannot reach a Global endpoint (tested) |
+| D. Data ownership | 3 | Move import, packaging, form-sync, PDF generation and saved reports into the API; stop the AI service reading product databases; keep public URLs and behaviour identical | The AI service holds no product database credentials |
+| E. Admin screen | 1 | AI settings (models, prompt packs, per-tenant models) in the main web app under roles; restrict `/console` to the internal network | The standalone console is not publicly reachable |
+| F. Tests | 1 | Characterization tests before each move; a full-stack Docker smoke test; later the non-production run | Every moved feature has a test that passed before and after |
+
+### 22.4 Stage 1: service identity (stream B)
+- **Today:** a hidden `pilot@ezofis.com` user per tenant, shared password, unrestricted by email match, hidden from lists, and a fresh login for each request.
+- **Slice 1a, API (parity, safer):** the API **mints short-lived service tokens** (same signing key, issuer and audience, so the existing sign-in scheme accepts them) with claims `svc=agents`, tenant, an optional acting user, a scope list and an ID. It stops logging in with a password. The unrestricted check moves from "email equals pilot" to "token carries `svc=agents`". The service user row stays for audit and foreign-key parity, but it can no longer sign in with a password. A switch (`ServiceAuth:Mode`) allows rollback to the old behaviour.
+- **Slice 1b, AI service:** it uses the token it is handed. For work it starts itself (mail, FTP, progress reporting) it asks the API for a token at a protected internal endpoint with a per-environment key. That endpoint is not reachable from the public domain. The `EZOFIS_LOGIN_*` and `FILE_FETCHER_LOGIN_*` settings are removed.
+- **Slice 1c, tighten:** enforce scopes on the endpoints the AI service needs, use pass-through user tokens for browser-initiated chat so actions run as the real person, and remove the service user row once audit and foreign keys allow.
+- **Tests:** a service token is accepted only with a valid signature and not after expiry; it cannot be minted without the internal key; the pilot email grants nothing once the flag is on; the agents flows work without any password.
+
+### 22.5 Rules
+1. **Tests before moves.** Pin down current behaviour, then change it.
+2. **Same URLs and behaviour** for the browser, Hangfire and any migration route.
+3. **Small pull requests** with an independent reviewer.
+4. **No stop date**, but nothing may be left half-done on `main`: each slice ships behind a switch or is complete.
+5. Verify on the non-production environment before production.
+
+### 22.6 Open items
+1. Ask Arun how V5 data will be loaded (Excel import or other tooling).
+2. Which agents-started flows (mail, FTP, WatchFox, progress reporting) run without a user, and what scopes they need.
+3. Remove the hard-coded default tenant ID from packaging.
+4. After slice 1c: remove the hidden service user row and the email-based special cases.
