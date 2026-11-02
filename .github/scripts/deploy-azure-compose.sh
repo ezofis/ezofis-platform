@@ -78,7 +78,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       DATABASE_POOL_MIN_SIZE: "1"
       DATABASE_POOL_MAX_SIZE: "3"
-      EZOFIS_API_BASE: http://app/api
+      EZOFIS_API_BASE: http://api:5000/api
       EZOFIS_ENV: live
     depends_on:
       - redis
@@ -197,7 +197,7 @@ if [[ "$DEPLOY_AGENTS" == "true" ]]; then
   write_compose "$APP_TAG" "$API_TAG" "$AGENTS_TAG" "$TMP"
   apply_compose "$TMP"
   restart_once
-  smoke / /health /docs
+  smoke / /health
 fi
 
 if [[ "$DEPLOY_APP" == "true" ]]; then

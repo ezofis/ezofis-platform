@@ -8,7 +8,7 @@ Set on the **agents** container (App Service multi-container or `docker-compose.
 
 | App Setting | Example | Purpose |
 |-------------|---------|---------|
-| `EZOFIS_API_BASE` | `http://app/api` | Internal nginx → API. Do **not** use `https://cloud.ezofis.com/api` (hairpin) or `http://api:5000`. |
+| `EZOFIS_API_BASE` | `http://api:5000/api` | Direct to the API container (no nginx hop). Do **not** use `https://cloud.ezofis.com/api` (public hairpin through the internet). |
 | `EZOFIS_LOGIN_EMAIL` | service account email | JWT for `X-Tenant-Id` calls |
 | `EZOFIS_LOGIN_PASSWORD` | (secret) | Same |
 | `EZOFIS_ENV` | `live` | Auth env (`trial` for demo stacks) |
