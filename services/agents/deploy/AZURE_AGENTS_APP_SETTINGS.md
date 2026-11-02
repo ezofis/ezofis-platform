@@ -35,6 +35,8 @@ Rollout:
 2. Search the API logs for `outside its scope`. **Each line is either a route to add to `ServiceRouteGuard` (the agents legitimately need it) or a call that should not happen.** Fix the list or the caller. Do this for at least a week of normal traffic.
 3. When there are no unexpected lines, set `ServiceAuth__ScopeEnforcement=Enforce`. Rollback is setting it back to `Log` or `Off`.
 4. Once every agents instance reads `auth_mode: service_token` and the deprecated login settings are deleted, set `ServiceAuth__AllowPilotEmailBypass=false`. From then on only the signed `svc=agents` claim grants unrestricted access; the `pilot@ezofis.com` email match no longer does.
+   - The switch turns off the email match **everywhere at once**: workflow security, repository security and the repository access check all use one shared rule. While it is on in production, the API logs a warning at start-up.
+   - After flipping it, run real work on the non-production environment first and watch for 403s or missing data; if something needed the email, add the signed claim there instead of turning the switch back on. See plan section 22.7 for the stages that follow (the system actor, then removing the user).
 | `EZOFIS_ENV` | `live` | Auth env (`trial` for demo stacks) |
 
 ## Required for AP pipeline (Catalog-driven — Phase 2)

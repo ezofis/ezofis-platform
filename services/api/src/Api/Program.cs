@@ -351,6 +351,12 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (app.Environment.IsProduction()
+    && SaaSApp.SharedKernel.Security.PilotUserBypass.IsEnabled(
+        app.Configuration[SaaSApp.SharedKernel.Security.PilotUserBypass.ConfigKey]))
+    Log.Warning("ServiceAuth:AllowPilotEmailBypass is on: a user with the pilot email is treated as unrestricted. " +
+                "Set it to false once every agent uses service tokens (see AZURE_AGENTS_APP_SETTINGS.md).");
+
 using (var authScope = app.Services.CreateScope())
 {
     var apAuth = authScope.ServiceProvider.GetRequiredService<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider>();

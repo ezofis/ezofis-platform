@@ -1525,15 +1525,10 @@ public sealed class RepositoriesController : ControllerBase
             return true;
 
         // Transitional: matching the pilot email still grants access until ServiceAuth:AllowPilotEmailBypass is false.
-        if (!_allowPilotEmailBypass)
-            return false;
-
-        var email = GetUserEmail();
-        var pilotEmail = _pilotUserOptions.Email?.Trim();
-        if (string.IsNullOrWhiteSpace(pilotEmail))
-            pilotEmail = "pilot@ezofis.com";
-        return !string.IsNullOrWhiteSpace(email)
-            && string.Equals(email.Trim(), pilotEmail, StringComparison.OrdinalIgnoreCase);
+        return SaaSApp.SharedKernel.Security.PilotUserBypass.Applies(
+            GetUserEmail(),
+            SaaSApp.SharedKernel.Security.PilotUserBypass.ResolvePilotEmail(_pilotUserOptions.Email),
+            _allowPilotEmailBypass);
     }
 
     /// <summary>Share-token viewers skip ACL. Admin and tenant pilot skip. TenantUser must pass permission.</summary>

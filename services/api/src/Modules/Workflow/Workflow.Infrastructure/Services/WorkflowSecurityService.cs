@@ -31,7 +31,8 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
         var configured = configuration?["TenantPilotUser:Email"]?.Trim();
         _pilotEmail = string.IsNullOrWhiteSpace(configured) ? DefaultPilotEmail : configured;
         // Transitional switch (default true): see ServiceAuth:AllowPilotEmailBypass.
-        _allowPilotEmailBypass = !bool.TryParse(configuration?["ServiceAuth:AllowPilotEmailBypass"], out var allow) || allow;
+        _allowPilotEmailBypass = SaaSApp.SharedKernel.Security.PilotUserBypass.IsEnabled(
+            configuration?[SaaSApp.SharedKernel.Security.PilotUserBypass.ConfigKey]);
     }
 
     public async Task EnsureDefaultWorkflowSecurityAsync(
@@ -530,9 +531,7 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
                     var email = reader.IsDBNull(1) ? null : reader.GetString(1);
                     unrestricted = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
-                        || (_allowPilotEmailBypass
-                            && !string.IsNullOrWhiteSpace(_pilotEmail)
-                            && string.Equals(email?.Trim(), _pilotEmail, StringComparison.OrdinalIgnoreCase));
+                        || SaaSApp.SharedKernel.Security.PilotUserBypass.Applies(email, _pilotEmail, _allowPilotEmailBypass);
                 }
             }
             catch (PostgresException)
