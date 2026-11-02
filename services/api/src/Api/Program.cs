@@ -78,6 +78,8 @@ builder.Services.AddScoped<IDashboardSchemaService, DashboardSchemaService>();
 builder.Services.AddScoped<IFtlCatalogService, FtlCatalogService>();
 builder.Services.Configure<TenantPilotUserOptions>(
     builder.Configuration.GetSection(TenantPilotUserOptions.SectionName));
+builder.Services.Configure<SaaSApp.Security.PlatformStaffOptions>(
+    builder.Configuration.GetSection(SaaSApp.Security.PlatformStaffOptions.SectionName));
 builder.Services.Configure<ServiceAuthOptions>(
     builder.Configuration.GetSection(ServiceAuthOptions.SectionName));
 builder.Services.AddSingleton<IServiceTokenIssuer, ServiceTokenIssuer>();
@@ -359,6 +361,10 @@ if (app.Environment.IsProduction()
 
 // Fail at start-up, not on the first service-token call, if the route contract is missing or malformed.
 Log.Information("Service route contract: {Count} routes", SaaSApp.Api.Services.ServiceRouteGuard.Validate());
+
+if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SaaSApp.Security.PlatformStaffOptions>>().Value.TenantIds.Count == 0)
+    Log.Warning("PlatformStaff:TenantIds is empty: nobody is platform staff, so /api/admin/* is unavailable to everyone. " +
+                "Set PlatformStaff__TenantIds__0 to the EZOFIS staff tenant id (see docs/operations/PLATFORM_STAFF.md).");
 
 using (var authScope = app.Services.CreateScope())
 {
