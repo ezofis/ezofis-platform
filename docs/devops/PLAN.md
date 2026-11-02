@@ -1336,3 +1336,28 @@ AI service -> API only (service token), never product databases
 2. Which agents-started flows (mail, FTP, WatchFox, progress reporting) run without a user, and what scopes they need.
 3. Remove the hard-coded default tenant ID from packaging.
 4. After slice 1c: remove the hidden service user row and the email-based special cases.
+
+### 22.7 Retiring the hidden pilot user: dependency map and stages (added 2 Nov 2026)
+Each customer account holds a hidden user `pilot@ezofis.com` ("AP Agent Pilot"). Service tokens (stage 1) remove the **need to log in** as it. Removing the **row** is a separate, larger change because the platform still uses it in several places.
+
+**What depends on the row (checked in the code)**
+| Where | What it does with the pilot user | What replaces it |
+|---|---|---|
+| `WorkflowSecurityService`, `RepositorySecurityService`, `RepositoriesController` | Unrestricted access by matching the email | The signed `svc=agents` claim (done). The email match is now **one shared switch**, `ServiceAuth:AllowPilotEmailBypass` |
+| `FtlAgentPipelineService` | Writes the AI's move comments with the pilot user's id as the author ("AI Agent") | A system actor id, and a way to show "AI Agent" for it |
+| `RunWatchFoxEnquiryJob` | Finds the pilot user by email to use as the job's actor | The system actor |
+| `TenantPilotTokenService` and provisioning | Ensures the row; its id is the `sub` of every service token | The system actor id |
+| `TenantSignupService` | Creates the row at signup | Stop creating it |
+| `UsersController` (user list) | Hides it by email | Disappears with the row; a marker for rows that remain |
+| Catalog user-tenant registry | One entry per tenant for the pilot email, so the old login could list tenants | Remove with the rows |
+| Agents' deprecated login (`EZOFIS_LOGIN_*`) | Needs the row and its password | Deleted at rollout step 5 of `AZURE_AGENTS_APP_SETTINGS.md` |
+
+No database foreign key points at the Users table (checked in the scripts and the migrations), so an audit column that holds a non-user id will not violate a constraint. But **authorship is shown by looking the id up**, so every place that displays an author must handle a system actor.
+
+**Stages**
+- **2a, done:** one shared decision for the email bypass, honoured by every service, with a start-up warning while it is on.
+- **2b, non-production:** set `AllowPilotEmailBypass=false`, run real work (an invoice run, chatbot, connector lookup, file fetch, WatchFox), and fix anything that still relied on the email. Then production.
+- **2c, design and build the system actor:** a well-known id (and a marker) so comments and audit show "EZOFIS AI Agent" with no user row. Move `FtlAgentPipelineService`, the WatchFox job and the service token's `sub` to it. Hide by the marker, not by email.
+- **2d, remove:** stop creating the row at signup and on first token. For existing tenants, an admin job that first checks what the row authored (re-pointing old records to the system actor so history still reads "AI Agent"), then deletes the row and its registry entry. Remove `TenantPilotUser` settings, the two admin "ensure pilot user" endpoints and the deprecated login code. Each step is its own pull request, tested on non-production first, with a rollback.
+
+**Do not** delete the rows before 2c: comment authorship and the WatchFox job would break.

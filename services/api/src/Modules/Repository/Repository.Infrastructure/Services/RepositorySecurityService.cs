@@ -16,6 +16,7 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IStaticRepositoryProvisioner _provisioner;
     private readonly string _pilotEmail;
+    private readonly bool _allowPilotEmailBypass;
     private Guid _privilegedCacheUserId;
     private bool? _privilegedCache;
 
@@ -28,6 +29,9 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
         _provisioner = provisioner;
         var configured = configuration?["TenantPilotUser:Email"]?.Trim();
         _pilotEmail = string.IsNullOrWhiteSpace(configured) ? DefaultPilotEmail : configured;
+        // Transitional switch (default true), the same one WorkflowSecurityService honours: ServiceAuth:AllowPilotEmailBypass.
+        _allowPilotEmailBypass = SaaSApp.SharedKernel.Security.PilotUserBypass.IsEnabled(
+            configuration?[SaaSApp.SharedKernel.Security.PilotUserBypass.ConfigKey]);
     }
 
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
@@ -969,8 +973,7 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
                 var email = reader.IsDBNull(1) ? null : reader.GetString(1);
                 privileged = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
-                    || (!string.IsNullOrWhiteSpace(_pilotEmail)
-                        && string.Equals(email?.Trim(), _pilotEmail, StringComparison.OrdinalIgnoreCase));
+                    || SaaSApp.SharedKernel.Security.PilotUserBypass.Applies(email, _pilotEmail, _allowPilotEmailBypass);
             }
         }
         catch (PostgresException)
