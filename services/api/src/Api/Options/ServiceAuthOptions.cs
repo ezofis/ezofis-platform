@@ -23,6 +23,23 @@ public sealed class ServiceAuthOptions
     /// </summary>
     public string InternalKey { get; set; } = string.Empty;
 
+    /// <summary>
+    /// What happens when a service token calls an API route the AI service does not need.
+    /// <c>Off</c>: nothing. <c>Log</c> (default): allow, but log a warning so real traffic can be reviewed.
+    /// <c>Enforce</c>: answer 403.
+    /// </summary>
+    public string ScopeEnforcement { get; set; } = ScopeLog;
+
+    public const string ScopeOff = "Off";
+    public const string ScopeLog = "Log";
+    public const string ScopeEnforce = "Enforce";
+
+    /// <summary>
+    /// Transitional: a user whose email is the pilot address is treated as unrestricted, as before. Set to false
+    /// once every agent uses service tokens, so only the signed <c>svc=agents</c> claim grants that access.
+    /// </summary>
+    public bool AllowPilotEmailBypass { get; set; } = true;
+
     public bool UseServiceTokens =>
         !string.Equals(Mode?.Trim(), ModePilot, StringComparison.OrdinalIgnoreCase);
 }

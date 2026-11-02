@@ -325,7 +325,7 @@ else
 
 // API controllers — keep default numeric enum serialization (workflow status = 1, not "active").
 // String enums (e.g. AP dashboard period) use [JsonConverter] on those types only.
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<SaaSApp.Api.Filters.ServiceTokenScopeFilter>());
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly()));
 
 // Swagger / OpenAPI

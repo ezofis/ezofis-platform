@@ -42,6 +42,7 @@ public sealed class RepositoriesController : ControllerBase
     private readonly IMediator _mediator;
     private readonly ILogger<RepositoriesController> _logger;
     private readonly TenantPilotUserOptions _pilotUserOptions;
+    private readonly bool _allowPilotEmailBypass;
 
     public RepositoriesController(
         ITenantProvider tenantProvider,
@@ -61,7 +62,8 @@ public sealed class RepositoriesController : ControllerBase
         IRepositoryAiSummaryService aiSummary,
         IMediator mediator,
         ILogger<RepositoriesController> logger,
-        IOptions<TenantPilotUserOptions> pilotUserOptions)
+        IOptions<TenantPilotUserOptions> pilotUserOptions,
+        IOptions<ServiceAuthOptions>? serviceAuth = null)
     {
         _tenantProvider = tenantProvider;
         _provisioner = provisioner;
@@ -81,6 +83,7 @@ public sealed class RepositoriesController : ControllerBase
         _mediator = mediator;
         _logger = logger;
         _pilotUserOptions = pilotUserOptions.Value;
+        _allowPilotEmailBypass = serviceAuth?.Value.AllowPilotEmailBypass ?? true;
     }
 
     /// <summary>Seed default storage providers (EZOFIS, GCP, ONEDRIVE) for current tenant.</summary>
@@ -1520,6 +1523,10 @@ public sealed class RepositoriesController : ControllerBase
         // The platform's AI service (service token, svc=agents) is unrestricted inside its tenant.
         if (User.HasClaim("svc", "agents"))
             return true;
+
+        // Transitional: matching the pilot email still grants access until ServiceAuth:AllowPilotEmailBypass is false.
+        if (!_allowPilotEmailBypass)
+            return false;
 
         var email = GetUserEmail();
         var pilotEmail = _pilotUserOptions.Email?.Trim();
