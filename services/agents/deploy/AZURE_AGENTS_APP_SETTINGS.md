@@ -9,8 +9,18 @@ Set on the **agents** container (App Service multi-container or `docker-compose.
 | App Setting | Example | Purpose |
 |-------------|---------|---------|
 | `EZOFIS_API_BASE` | `http://api:5000/api` | Direct to the API container (no nginx hop). Do **not** use `https://cloud.ezofis.com/api` (public hairpin through the internet). |
-| `EZOFIS_LOGIN_EMAIL` | service account email | JWT for `X-Tenant-Id` calls |
-| `EZOFIS_LOGIN_PASSWORD` | (secret) | Same |
+| `EZOFIS_SERVICE_KEY` | (secret) | **Preferred.** Lets the agents ask the API for a short-lived service token. Must equal the API's `ServiceAuth__InternalKey`. No user login, no shared password |
+| `EZOFIS_LOGIN_EMAIL` | service account email | **Deprecated.** Used only when `EZOFIS_SERVICE_KEY` is not set |
+| `EZOFIS_LOGIN_PASSWORD` | (secret) | **Deprecated.** Same |
+
+### Service key rollout (replaces the shared pilot login)
+1. Generate one key per environment: `openssl rand -base64 48`. Store it in Key Vault. Never commit it, and never reuse one key across environments.
+2. Set it on the **API** as `ServiceAuth__InternalKey` and on the **agents** as `EZOFIS_SERVICE_KEY` (same value). Deploy the API first.
+3. Check the API start-up log line `AP agent auth provider: TenantPilotTokenService`, and the agents' `classification_credentials_startup` log: `auth_mode` should read `service_token`.
+4. Run the admin "ensure pilot user" endpoints once: they rotate each tenant's old shared password to a random one nobody knows.
+5. When `auth_mode` has read `service_token` on every agents instance and a real invoice run has succeeded, delete `EZOFIS_LOGIN_*` and `FILE_FETCHER_LOGIN_*`.
+6. **Rotation:** change the key in Key Vault, set both sides, restart the API, then the agents. Roll back to the old behaviour with `ServiceAuth__Mode=Pilot` on the API and by unsetting `EZOFIS_SERVICE_KEY`.
+7. The token endpoint (`/api/internal/service-token`) is blocked on the public domain by nginx and is reachable only from the agents container.
 | `EZOFIS_ENV` | `live` | Auth env (`trial` for demo stacks) |
 
 ## Required for AP pipeline (Catalog-driven — Phase 2)

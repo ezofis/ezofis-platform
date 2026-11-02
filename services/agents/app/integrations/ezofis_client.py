@@ -19,6 +19,12 @@ import httpx
 
 from app.ap_skills.hana_po import hana_match_item_from_row
 from app.config import Settings, get_settings
+from app.integrations.service_auth import (
+    is_fresh,
+    jwt_expiry,
+    request_service_token,
+    service_auth_enabled,
+)
 
 logger = logging.getLogger("orchestrator.ezofis")
 
@@ -55,6 +61,9 @@ class EzofisClient:
         # One process serves every tenant. A single token field made a later
         # tenant call Core with another tenant's JWT (workflow GET 404).
         self._tokens_by_tenant: dict[str, tuple[str, str]] = {}
+        # When each cached token expires (epoch seconds). Service tokens last about an hour, so the cache
+        # must not hold one past its expiry. Tokens with no known expiry never lapse here (the old behaviour).
+        self._token_expiry: dict[str, float] = {}
 
     def _cfg(self) -> Settings:
         if self._settings is None:
@@ -63,6 +72,8 @@ class EzofisClient:
 
     def _live_enabled(self) -> bool:
         cfg = self._cfg()
+        if service_auth_enabled(cfg):
+            return True
         return bool((cfg.ezofis_login_email or "").strip() and (cfg.ezofis_login_password or "").strip())
 
     def _base(self) -> str:
@@ -497,8 +508,24 @@ class EzofisClient:
         }
 
     async def authenticate(self, *, tenant_id: Optional[str] = None) -> dict[str, str]:
-        """GET /auth/tenants then POST /auth/ezofis/login (async port of apagentv6)."""
+        """Get a token for a tenant: a service token when EZOFIS_SERVICE_KEY is set (preferred), otherwise
+        the deprecated pilot-user login (GET /auth/tenants then POST /auth/ezofis/login)."""
         cfg = self._cfg()
+        if service_auth_enabled(cfg):
+            requested_tenant = (tenant_id or "").strip()
+            if not requested_tenant:
+                raise RuntimeError("tenant_id is required when authenticating with EZOFIS_SERVICE_KEY.")
+            issued = await request_service_token(cfg, requested_tenant, base=self._base())
+            self._token = issued.token
+            self._token_type = issued.token_type
+            self._auth_tenant_id = requested_tenant
+            self._tokens_by_tenant[requested_tenant.lower()] = (issued.token, issued.token_type)
+            self._token_expiry[requested_tenant.lower()] = issued.expires_at
+            return {
+                "access_token": issued.token,
+                "token_type": issued.token_type,
+                "tenant_id": requested_tenant,
+            }
         email = (cfg.ezofis_login_email or "").strip()
         password = (cfg.ezofis_login_password or "").strip()
         if not email or not password:
@@ -576,6 +603,9 @@ class EzofisClient:
         if tenant:
             self._auth_tenant_id = tenant
             self._tokens_by_tenant[tenant.lower()] = (self._token, self._token_type)
+            expires_at = jwt_expiry(value)
+            if expires_at is not None:
+                self._token_expiry[tenant.lower()] = expires_at
 
     async def list_tenants(self) -> list[dict[str, str]]:
         """GET /auth/tenants for the configured login email. Empty when login is unset."""
@@ -618,6 +648,8 @@ class EzofisClient:
     def _cached_token(self, tenant_id: str) -> Optional[tuple[str, str]]:
         tenant = (tenant_id or "").strip().lower()
         if not tenant:
+            return None
+        if not is_fresh(self._token_expiry.get(tenant)):
             return None
         cached = self._tokens_by_tenant.get(tenant)
         if cached and cached[0]:
