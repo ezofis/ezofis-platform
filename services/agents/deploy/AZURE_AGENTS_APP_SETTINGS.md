@@ -21,6 +21,20 @@ Set on the **agents** container (App Service multi-container or `docker-compose.
 5. When `auth_mode` has read `service_token` on every agents instance and a real invoice run has succeeded, delete `EZOFIS_LOGIN_*` and `FILE_FETCHER_LOGIN_*`.
 6. **Rotation:** change the key in Key Vault, set both sides, restart the API, then the agents. Roll back to the old behaviour with `ServiceAuth__Mode=Pilot` on the API and by unsetting `EZOFIS_SERVICE_KEY`.
 7. The token endpoint (`/api/internal/service-token`) is blocked on the public domain by nginx and is reachable only from the agents container.
+
+### Limiting what a service token can do (slice 1c)
+A service token may only call the API routes the agents actually use (workflows, forms, repositories, users read-only, master data, connectors, AP progress and metadata, file download). The list is `ServiceRouteGuard` in the API. Everything else (user management, billing, tenant admin, settings) is outside its remit.
+
+`ServiceAuth__ScopeEnforcement` has three values:
+- `Off`: no check.
+- `Log` (**default**): nothing is blocked; every out-of-scope call is logged as a warning: `Service token called a route outside its scope: METHOD /path (tenant ..., mode Log, allowed, not enforced yet)`.
+- `Enforce`: out-of-scope calls get 403.
+
+Rollout:
+1. Deploy with the default `Log`. Run real work (an invoice run, a chatbot action, a connector lookup, a file fetch) on the non-production environment.
+2. Search the API logs for `outside its scope`. **Each line is either a route to add to `ServiceRouteGuard` (the agents legitimately need it) or a call that should not happen.** Fix the list or the caller. Do this for at least a week of normal traffic.
+3. When there are no unexpected lines, set `ServiceAuth__ScopeEnforcement=Enforce`. Rollback is setting it back to `Log` or `Off`.
+4. Once every agents instance reads `auth_mode: service_token` and the deprecated login settings are deleted, set `ServiceAuth__AllowPilotEmailBypass=false`. From then on only the signed `svc=agents` claim grants unrestricted access; the `pilot@ezofis.com` email match no longer does.
 | `EZOFIS_ENV` | `live` | Auth env (`trial` for demo stacks) |
 
 ## Required for AP pipeline (Catalog-driven — Phase 2)

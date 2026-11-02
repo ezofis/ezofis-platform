@@ -15,6 +15,7 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly ILogger<WorkflowSecurityService> _logger;
     private readonly string _pilotEmail;
+    private readonly bool _allowPilotEmailBypass;
     private Guid _unrestrictedCacheUserId;
     private bool? _unrestrictedCache;
 
@@ -29,6 +30,8 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
         _logger = logger;
         var configured = configuration?["TenantPilotUser:Email"]?.Trim();
         _pilotEmail = string.IsNullOrWhiteSpace(configured) ? DefaultPilotEmail : configured;
+        // Transitional switch (default true): see ServiceAuth:AllowPilotEmailBypass.
+        _allowPilotEmailBypass = !bool.TryParse(configuration?["ServiceAuth:AllowPilotEmailBypass"], out var allow) || allow;
     }
 
     public async Task EnsureDefaultWorkflowSecurityAsync(
@@ -527,7 +530,8 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
                     var email = reader.IsDBNull(1) ? null : reader.GetString(1);
                     unrestricted = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(role, "Administrator", StringComparison.OrdinalIgnoreCase)
-                        || (!string.IsNullOrWhiteSpace(_pilotEmail)
+                        || (_allowPilotEmailBypass
+                            && !string.IsNullOrWhiteSpace(_pilotEmail)
                             && string.Equals(email?.Trim(), _pilotEmail, StringComparison.OrdinalIgnoreCase));
                 }
             }
