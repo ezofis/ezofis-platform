@@ -10,6 +10,12 @@ from typing import Any, Optional
 import httpx
 
 from app.config import Settings, get_settings
+from app.integrations.service_auth import (
+    ServiceToken,
+    is_fresh,
+    request_service_token,
+    service_auth_enabled,
+)
 
 logger = logging.getLogger("orchestrator.tools.file_fetcher")
 
@@ -46,6 +52,22 @@ def _api_base(settings: Settings) -> str:
     return (settings.file_fetcher_api_base or settings.ezofis_api_base or "https://cloud.ezofis.com/api").rstrip("/")
 
 
+# One service token per tenant, reused until close to expiry (they last about an hour).
+_service_tokens: dict[str, ServiceToken] = {}
+
+
+async def _service_token_for(
+    client: httpx.AsyncClient, base: str, tenant_id: str, settings: Settings
+) -> ServiceToken:
+    key = (tenant_id or "").strip().lower()
+    cached = _service_tokens.get(key)
+    if cached is not None and is_fresh(cached.expires_at):
+        return cached
+    issued = await request_service_token(settings, tenant_id, client=client, base=base)
+    _service_tokens[key] = issued
+    return issued
+
+
 async def _login(
     client: httpx.AsyncClient,
     base: str,
@@ -59,6 +81,10 @@ async def _login(
 
     `email` / `password` from the request win over EZOFIS_LOGIN_*.
     """
+    # Preferred: a short-lived service token from the API (no password). A login passed in the request still wins.
+    if not (email or "").strip() and not password and service_auth_enabled(settings):
+        issued = await _service_token_for(client, base, tenant_id, settings)
+        return f"{issued.token_type} {issued.token}"
     email = (email or settings.ezofis_login_email or settings.file_fetcher_login_email or "").strip()
     password = password or settings.ezofis_login_password or settings.file_fetcher_login_password or ""
     if not email or not password:

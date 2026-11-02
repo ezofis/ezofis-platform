@@ -199,6 +199,10 @@ class Settings(BaseSettings):
 
     # --- Ezofis cloud API (AP skills: auth, credits, PO/vendor masters) ---
     ezofis_api_base: str = "https://cloud.ezofis.com/api"
+    # Preferred: a per-environment key that lets the agents ask the API for a short-lived service token
+    # (POST /api/internal/service-token). No user login, no shared password. Env: EZOFIS_SERVICE_KEY.
+    ezofis_service_key: Optional[str] = None
+    # DEPRECATED: password login as a pilot user. Used only when EZOFIS_SERVICE_KEY is not set.
     ezofis_login_email: Optional[str] = None
     ezofis_login_password: Optional[str] = None
     ezofis_env: str = "trial"

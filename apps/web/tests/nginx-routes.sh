@@ -19,6 +19,8 @@ check() { # path expected-codes-regex description
   if [[ "$code" =~ ^($2)$ ]]; then echo "ok    $1 -> $code ($3)"; else echo "FAIL  $1 -> $code, expected $2 ($3)"; fail=1; fi
 }
 for p in /docs /docs/ /redoc /openapi.json /metrics; do check "$p" 404 "blocked"; done
+check /api/internal/service-token 404 "internal only, blocked"
+check /api/internal/x             404 "internal only, blocked"
 check /health        "502|200" "open for smoke tests, reaches agents"
 check /chat          "502|405" "reaches agents"
 check /api/pdf/x     "502|404" "reaches agents"

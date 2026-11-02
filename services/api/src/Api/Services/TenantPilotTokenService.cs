@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services;
 /// <summary>
 /// Logs in as the tenant pilot user and caches JWT per tenant for AP Agent callbacks.
 /// </summary>
-public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
+public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider, IServiceAuthTokenProvider
 {
     private const int RefreshSkewSeconds = 120;
 
@@ -47,11 +47,24 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
         _logger = logger;
     }
 
-    public async Task<ApAgentPilotAuth?> GetAuthForTenantAsync(
+    /// <summary>For the invoice-agent payload; respects <c>ApAgent:IncludePilotAuthInPayload</c>.</summary>
+    public Task<ApAgentPilotAuth?> GetAuthForTenantAsync(
         Guid tenantId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        IssueAsync(tenantId, requirePayloadFlag: true, cancellationToken);
+
+    /// <summary>For the internal token endpoint; independent of the payload flag.</summary>
+    public Task<ApAgentPilotAuth?> IssueForTenantAsync(
+        Guid tenantId,
+        CancellationToken cancellationToken = default) =>
+        IssueAsync(tenantId, requirePayloadFlag: false, cancellationToken);
+
+    private async Task<ApAgentPilotAuth?> IssueAsync(
+        Guid tenantId,
+        bool requirePayloadFlag,
+        CancellationToken cancellationToken)
     {
-        if (!_pilotOptions.Enabled || !_apAgentOptions.IncludePilotAuthInPayload)
+        if (!_pilotOptions.Enabled || (requirePayloadFlag && !_apAgentOptions.IncludePilotAuthInPayload))
             return null;
 
         var pilotEmail = _pilotOptions.Email?.Trim();

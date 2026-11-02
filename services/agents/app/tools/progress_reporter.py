@@ -17,6 +17,7 @@ from urllib.parse import quote
 import httpx
 
 from app.config import Settings, get_settings
+from app.integrations.service_auth import service_auth_enabled
 from app.tools.file_fetcher import _api_base, _login
 
 logger = logging.getLogger("orchestrator.tools.progress_reporter")
@@ -50,7 +51,11 @@ class InstanceProgress:
         self._instance = str(instance_id or "").strip()
         self._email, self._password = _credentials(self._settings)
         self._authorization: Optional[str] = None
-        self.enabled = bool(self._tenant and self._workflow and self._instance and self._email and self._password)
+        self._use_service_token = service_auth_enabled(self._settings)
+        self.enabled = bool(
+            self._tenant and self._workflow and self._instance
+            and (self._use_service_token or (self._email and self._password))
+        )
 
     @classmethod
     def from_job(cls, job: dict[str, Any], settings: Optional[Settings] = None) -> "InstanceProgress":
@@ -78,7 +83,8 @@ class InstanceProgress:
                         try:
                             self._authorization = await _login(
                                 client, base, self._tenant, self._settings,
-                                email=self._email, password=self._password,
+                                email=None if self._use_service_token else self._email,
+                                password=None if self._use_service_token else self._password,
                             )
                         except Exception as exc:
                             # A failed login won't fix itself within this request.

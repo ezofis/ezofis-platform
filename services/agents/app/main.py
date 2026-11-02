@@ -186,6 +186,7 @@ from app.core.response_composer import ResponseComposer
 from app.data_import.models import DataImportRequest
 from app.data_import.service import run_data_import
 from app.data_import.catalog import resolve_tenant_connection_string
+from app.integrations.service_auth import service_auth_enabled
 from app.integrations.email_client import EmailClient
 from app.integrations.ezofis_client import EzofisClient
 from app.integrations.forecast_model import ForecastModelClient
@@ -450,8 +451,9 @@ async def lifespan(app: FastAPI):
             "ezofis_live_disabled",
             extra={
                 "hint": (
-                    "Set EZOFIS_LOGIN_EMAIL, EZOFIS_LOGIN_PASSWORD, and EZOFIS_API_BASE "
-                    "on agents — AP metadata will not update ezfb_*_items until then."
+                    "Set EZOFIS_SERVICE_KEY (preferred) or the deprecated EZOFIS_LOGIN_EMAIL and "
+                    "EZOFIS_LOGIN_PASSWORD, plus EZOFIS_API_BASE, on agents — AP metadata will not "
+                    "update ezfb_*_items until then."
                 ),
             },
         )
@@ -471,6 +473,10 @@ async def lifespan(app: FastAPI):
             "active_login_email": _active_email,
             "credential_source": _cred_source,
             "ezofis_live_mode": ezofis_client._live_enabled(),
+            "auth_mode": (
+                "service_token" if service_auth_enabled(settings)
+                else ("login_deprecated" if _active_email and _cred_source != "unset" else "none")
+            ),
             "note": "Confirm this log on deployment to verify EZOFIS_LOGIN_EMAIL is active.",
         },
     )

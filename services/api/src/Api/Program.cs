@@ -82,7 +82,6 @@ builder.Services.Configure<ServiceAuthOptions>(
     builder.Configuration.GetSection(ServiceAuthOptions.SectionName));
 builder.Services.AddSingleton<IServiceTokenIssuer, ServiceTokenIssuer>();
 builder.Services.AddScoped<ITenantPilotUserProvisioningService, TenantPilotUserProvisioningService>();
-builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider, TenantPilotTokenService>();
 builder.Services.Configure<TenantDefaultCreditOptions>(
     builder.Configuration.GetSection(TenantDefaultCreditOptions.SectionName));
 builder.Services.Configure<JiraOptions>(
@@ -217,6 +216,12 @@ builder.Services.AddReportingApplication();
 builder.Services.AddReportingInfrastructure(builder.Configuration);
 builder.Services.AddWorkflowApplication();
 builder.Services.AddWorkflowInfrastructure(builder.Configuration);
+// Register AFTER AddWorkflowInfrastructure: that module registers a do-nothing IApAgentPilotAuthProvider,
+// and the last registration wins. Registered earlier, this provider was silently replaced.
+builder.Services.AddScoped<TenantPilotTokenService>();
+builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider>(
+    sp => sp.GetRequiredService<TenantPilotTokenService>());
+builder.Services.AddScoped<IServiceAuthTokenProvider>(sp => sp.GetRequiredService<TenantPilotTokenService>());
 builder.Services.AddDmsInfrastructure();
 builder.Services.AddEzofisBlobStorage(builder.Configuration);
 builder.Services.AddRepositoryApplication();
@@ -345,6 +350,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+using (var authScope = app.Services.CreateScope())
+{
+    var apAuth = authScope.ServiceProvider.GetRequiredService<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider>();
+    Log.Information("AP agent auth provider: {Provider}", apAuth.GetType().Name);
+}
 
 var showDetailedErrors = app.Configuration.GetValue<bool>("Diagnostics:ShowDetailedErrors")
     || app.Environment.IsDevelopment();
