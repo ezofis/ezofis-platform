@@ -1,35 +1,90 @@
+# Dependency updates: one grouped pull request per area, minor and patch only.
+# Major versions are NOT proposed automatically: upgrade them as their own tested change
+# (see docs/operations/risks-and-upgrades.md). Known exceptions are listed under `ignore`.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /apps/mobile
     schedule: { interval: weekly }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
+    groups:
+      mobile-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /services/office-viewer
     schedule: { interval: weekly }
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 2
+    groups:
+      viewer-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: nuget
     directory: /services/api
     schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    groups:
+      api-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # MediatR 13+ changed licence; stay on 12.x until a decision is made.
+      - dependency-name: "MediatR"
+      # SixLabors.ImageSharp 3.2+ needs a paid licence key.
+      - dependency-name: "SixLabors.ImageSharp"
+        versions: [">=3.2.0"]
   - package-ecosystem: pip
     directory: /services/agents
     schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
+    groups:
+      agents-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /services/ocr
     schedule: { interval: monthly }
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 1
+    groups:
+      ocr-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /services/api
     schedule: { interval: monthly }
+    ignore:
+      # Stay on the .NET LTS line (currently 10).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /services/agents
     schedule: { interval: monthly }
+    ignore:
+      # Move the Python version on purpose, not by bot.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      actions:
+        update-types: [minor, patch]
