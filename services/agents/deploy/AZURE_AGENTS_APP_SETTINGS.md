@@ -46,6 +46,22 @@ Rollout:
    - After flipping it, run real work on the non-production environment first and watch for 403s or missing data; if something needed the email, add the signed claim there instead of turning the switch back on. See plan section 22.7 for the stages that follow (the system actor, then removing the user).
 | `EZOFIS_ENV` | `live` | Auth env (`trial` for demo stacks) |
 
+## AI gateway: failover and what Burgr may read (gateway slice 1)
+
+Every model call now goes through one path with the failover policy from Burgr's guide. All settings are optional; the defaults are the documented policy.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LLM_ATTEMPTS_PER_MODEL` | `3` | Tries per model for a temporary error (429, 408, 409, 425, 5xx, timeout, dropped connection). 400/401/403/404 are never retried |
+| `LLM_MODELS_TO_TRY` | `4` | Most models tried per call (the chosen one, then Burgr's ranked fallbacks, then the rest of the request's model list) |
+| `LLM_BACKOFF_SECONDS` / `LLM_BACKOFF_CAP_SECONDS` | `0.5` / `8` | Wait before a retry: doubles each time, capped |
+| `BURGR_TIMEOUT_SECONDS` | `1.5` | Longest we wait for Burgr's decision (was 8). After 3 failures in a row Burgr is skipped for 30 s |
+| `BURGR_CONTENT_MODE` | `full` | What Burgr may read: `full` (all messages), `system_only` (system prompt only), `none` (never call Burgr). Any other value means `none` |
+| `BURGR_NO_CONTENT_TENANTS` | empty | Comma-separated tenant ids that always get `none` (for example the Canada-only group S) |
+
+**Switch failover off:** set `LLM_ATTEMPTS_PER_MODEL=1` and `LLM_MODELS_TO_TRY=1` (one plain call, as before).
+Each call writes one log line, `llm_gateway_decision` (tenant, intent, models tried, attempts, Burgr's reasons, time). It never contains a prompt, an answer or a key. Counters: `orchestrator_llm_attempts_total`, `orchestrator_llm_failovers_total`, `orchestrator_burgr_decisions_total`.
+
 ## Required for AP pipeline (Catalog-driven — Phase 2)
 
 | App Setting | Example | Purpose |

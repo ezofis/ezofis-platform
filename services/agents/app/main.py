@@ -188,6 +188,7 @@ from app.data_import.service import run_data_import
 from app.data_import.catalog import resolve_tenant_connection_string
 from app.integrations.service_auth import service_auth_enabled
 from app.integrations.user_context import bind as bind_user_context
+from app.llm.gateway_context import bind as bind_gateway_context
 from app.integrations.email_client import EmailClient
 from app.integrations.ezofis_client import EzofisClient
 from app.integrations.forecast_model import ForecastModelClient
@@ -2857,6 +2858,11 @@ async def chat(request: Request, background_tasks: BackgroundTasks) -> ChatRespo
         payload.payload.user_token if payload.payload else None,
         require=(intent == Intent.CHATBOT and _cfg_for_user.chatbot_require_user_token),
         issuer=_cfg_for_user.ezofis_token_issuer,
+    )
+    # What the AI gateway needs to know about this request: who it is for, and what kind of work it is.
+    bind_gateway_context(
+        tenant_id=payload.payload.tenant_id if payload.payload else None,
+        intent=request.state.intent,
     )
     agent_slug = request.state.intent
 

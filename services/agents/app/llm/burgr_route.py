@@ -6,6 +6,7 @@ failure the caller keeps the catalog order.
 from __future__ import annotations
 
 import logging
+import time
 from contextvars import ContextVar
 from typing import Any, Optional
 
@@ -41,6 +42,55 @@ _mix: dict[str, Any] = {
 suppress_routing: ContextVar[bool] = ContextVar("burgr_suppress", default=False)
 # Override dicts this request is allowed to call (catalog primary + fallbacks).
 request_candidates: ContextVar[list[dict[str, Any]]] = ContextVar("burgr_candidates", default=[])
+
+# Burgr's ranked answer (its choice, then its fallbacks), as override dicts we can call, for the failover order.
+ranked_candidates: ContextVar[list[dict[str, Any]]] = ContextVar("burgr_ranked", default=[])
+
+# Circuit breaker (Burgr's guide, "When Burgr is unreachable"): after 3 failures in a row stop asking for 30 seconds,
+# so an outage adds no delay to requests. Burgr is only advice; the catalog order is always a valid answer.
+BREAKER_FAILURES = 3
+BREAKER_OPEN_SECONDS = 30.0
+_breaker: dict[str, float] = {"fails": 0.0, "open_until": 0.0}
+
+
+def breaker_is_open(now: Optional[float] = None) -> bool:
+    return (time.time() if now is None else now) < _breaker["open_until"]
+
+
+def _breaker_failure(now: Optional[float] = None) -> None:
+    _breaker["fails"] += 1
+    if _breaker["fails"] >= BREAKER_FAILURES:
+        _breaker["fails"] = 0.0
+        _breaker["open_until"] = (time.time() if now is None else now) + BREAKER_OPEN_SECONDS
+
+
+def _breaker_success() -> None:
+    _breaker["fails"] = 0.0
+
+
+def reset_breaker() -> None:
+    _breaker["fails"] = 0.0
+    _breaker["open_until"] = 0.0
+
+
+def route_prompt(messages: list[Any], mode: str) -> Optional[str]:
+    """The text Burgr may read for this request, or None to skip asking it.
+
+    "full": every message, as before. "system_only": the system prompt only (None if there is none).
+    Anything else, including "none": nothing.
+    """
+    if mode == "full":
+        text = "\n".join(str(item.get("content") or "") for item in messages if isinstance(item, dict)).strip()
+    elif mode == "system_only":
+        text = "\n".join(
+            str(item.get("content") or "")
+            for item in messages
+            if isinstance(item, dict) and item.get("role") == "system"
+        ).strip()
+    else:
+        return None
+    return text or None
+
 
 _goal: Optional[str] = None
 _last: dict[str, Any] = {}
@@ -192,8 +242,10 @@ def routing_snapshot() -> Optional[dict[str, Any]]:
     applied = bool(next((item.get("applied") for item in reversed(calls) if "applied" in item), False))
     if not burgr_model and last.get("status") == "catalog":
         note = "Burgr did not return a model. The catalog model was called."
-    elif applied and (last.get("goal") or get_goal()) in {"cost", "speed"}:
+    elif applied and (last.get("goal") or get_goal()) == "cost":
         note = "Burgr priced your catalog models. This goal called the one with the lowest price."
+    elif applied and (last.get("goal") or get_goal()) == "speed":
+        note = "Burgr ranked your catalog models by speed. This goal called its fastest pick."
     elif applied and (last.get("goal") or get_goal()) == "quality":
         note = "Burgr scored your catalog models. This goal called the one with the highest score."
     elif applied and (last.get("goal") or get_goal()) == "custom":
@@ -284,8 +336,22 @@ async def pick_candidate(
     if not key or not usable:
         return None
 
-    prompt = "\n".join(str(item.get("content") or "") for item in messages if isinstance(item, dict)).strip()
+    from app.llm import gateway_context
+
+    mode = gateway_context.content_mode(settings)
+    prompt = route_prompt(messages, mode)
     if not prompt:
+        # Policy says Burgr may not read this request (or there is nothing it may read): keep the catalog order.
+        _remember({
+            "goal": goal, "goal_label": goal_label(goal), "status": "skipped_by_policy", "content_mode": mode,
+            "burgr_model": None, "applied": False, "catalog_model": _bare(str(usable[0].get("model") or "")),
+        })
+        return None
+    if breaker_is_open():
+        _remember({
+            "goal": goal, "goal_label": goal_label(goal), "status": "breaker_open", "content_mode": mode,
+            "burgr_model": None, "applied": False, "catalog_model": _bare(str(usable[0].get("model") or "")),
+        })
         return None
     names = []
     for candidate in usable:
@@ -300,7 +366,7 @@ async def pick_candidate(
         body["tools"] = tools
     url = (settings.burgr_api_base or "https://burgr.ai").rstrip("/") + "/v1/route"
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=float(settings.burgr_timeout_seconds or 1.5)) as client:
             response = await client.post(
                 url,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -308,7 +374,9 @@ async def pick_candidate(
             )
             response.raise_for_status()
             data = response.json()
+        _breaker_success()
     except Exception as exc:
+        _breaker_failure()
         status = getattr(getattr(exc, "response", None), "status_code", None)
         logger.warning(
             "burgr_route_failed",
@@ -328,6 +396,10 @@ async def pick_candidate(
     if isinstance(data, dict):
         use_case = str(data.get("use_case_label") or data.get("use_case") or "")
     ranked = _ranked_catalog_options(data if isinstance(data, dict) else {}, usable)
+    # Keep Burgr's ranking so the gateway can fail over in Burgr's order (its `chosen`, then its `fallback` list).
+    ranked_candidates.set([
+        {k: v for k, v in row.items() if k in {"model", "api_base", "api_key", "api_version"}} for row in ranked
+    ])
     matched = _option_for_goal(ranked, goal)
     top_name = ""
     if ranked:
@@ -340,6 +412,8 @@ async def pick_candidate(
         "applied": matched is not None,
         "catalog_model": _bare(str((matched or usable[0]).get("model") or "")),
         "tools_sent": bool(tools),
+        "content_mode": mode,
+        "why": [str(reason)[:200] for reason in ((data or {}).get("why") or [])[:5]] if isinstance(data, dict) else [],
         "prompt_check": "allow" if prompt_check_enabled() else "off",
         "prompt_warnings": _prompt_warnings(data if isinstance(data, dict) else {}),
         "retires": (matched or {}).get("retires"),
@@ -480,6 +554,9 @@ def public_status() -> dict[str, Any]:
         "goals": [{"id": item, "label": GOAL_LABELS[item]} for item in GOALS],
         "mix": get_mix(),
         "prompt_check": prompt_check_enabled(),
+        "timeout_seconds": float(get_settings().burgr_timeout_seconds or 1.5),
+        "content_mode": get_settings().burgr_content_mode,
+        "breaker_open": breaker_is_open(),
         "last": last_decision(),
     }
 
