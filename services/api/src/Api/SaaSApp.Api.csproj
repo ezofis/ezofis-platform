@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The routes a service token may call. Source: contracts/service-routes.json (copied here by scripts/sync-contracts.sh; CI checks they match). -->
+    <EmbeddedResource Include="Contracts\service-routes.json" LogicalName="service-routes.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

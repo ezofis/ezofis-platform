@@ -351,6 +351,9 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Fail at start-up, not on the first service-token call, if the route contract is missing or malformed.
+Log.Information("Service route contract: {Count} routes", SaaSApp.Api.Services.ServiceRouteGuard.Validate());
+
 using (var authScope = app.Services.CreateScope())
 {
     var apAuth = authScope.ServiceProvider.GetRequiredService<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider>();
