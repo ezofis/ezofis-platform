@@ -600,6 +600,15 @@ class DocumentPayload(BaseModel):
         ),
         description="Pre-issued V6 JWT for the tenant pilot user (from workflow start payload).",
     )
+    user_token: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("user_token", "userToken", "UserToken", "token", "Token"),
+        description=(
+            "The signed-in user's bearer token (chatbot). The agents call the API as this user for the request, "
+            "so the user's permissions apply. Never stored or logged."
+        ),
+        repr=False,
+    )
     force_rerun: Optional[bool] = Field(
         default=None,
         description=(

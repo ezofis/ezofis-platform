@@ -202,6 +202,11 @@ class Settings(BaseSettings):
     # Preferred: a per-environment key that lets the agents ask the API for a short-lived service token
     # (POST /api/internal/service-token). No user login, no shared password. Env: EZOFIS_SERVICE_KEY.
     ezofis_service_key: Optional[str] = None
+    # Chatbot actions run as the signed-in user. When true (default), a chatbot request with no usable user token
+    # is refused; it never falls back to the unrestricted service identity. Env: CHATBOT_REQUIRE_USER_TOKEN.
+    chatbot_require_user_token: bool = True
+    # `iss` of tokens the platform issues; their `tid` is checked against the request's tenant.
+    ezofis_token_issuer: str = "Ezofis"
     # DEPRECATED: password login as a pilot user. Used only when EZOFIS_SERVICE_KEY is not set.
     ezofis_login_email: Optional[str] = None
     ezofis_login_password: Optional[str] = None

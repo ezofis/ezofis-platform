@@ -187,6 +187,7 @@ from app.data_import.models import DataImportRequest
 from app.data_import.service import run_data_import
 from app.data_import.catalog import resolve_tenant_connection_string
 from app.integrations.service_auth import service_auth_enabled
+from app.integrations.user_context import bind as bind_user_context
 from app.integrations.email_client import EmailClient
 from app.integrations.ezofis_client import EzofisClient
 from app.integrations.forecast_model import ForecastModelClient
@@ -2850,6 +2851,13 @@ async def chat(request: Request, background_tasks: BackgroundTasks) -> ChatRespo
                     except CatalogStoreUnavailableError:
                         custom_agent = None
     request.state.intent = custom_agent["slug"] if custom_agent else intent.value
+    # Pass-through identity: calls back into the API for this request run as the signed-in user.
+    _cfg_for_user = get_settings()
+    bind_user_context(
+        payload.payload.user_token if payload.payload else None,
+        require=(intent == Intent.CHATBOT and _cfg_for_user.chatbot_require_user_token),
+        issuer=_cfg_for_user.ezofis_token_issuer,
+    )
     agent_slug = request.state.intent
 
     catalog_store = getattr(request.app.state, "catalog_store", None)
