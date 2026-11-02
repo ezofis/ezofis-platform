@@ -81,6 +81,16 @@ How the boxes are called: the Qwen3.5 servers think by default and cut short ans
 
 To add or move a box: register it in Burgr (`burgr_probe.py`, through a relay that sends thinking off if the server thinks by default), then add one entry to `private_models.json`. The key of the entry is the one Burgr shows (`private/<slug>`).
 
+## Staff console: AI gateway controls (agents side)
+
+| Setting | Meaning |
+|---|---|
+| `GATEWAY_ADMIN_KEY` | Secret the API presents (`X-Gateway-Key`) to read recent routing decisions and change the gateway settings in the staff console. **24 characters or more**; unset or shorter means the routes answer 404 (off). Set the same value on the API as `AiGateway__AdminKey`. nginx never proxies `/internal/` to the internet |
+
+Settings staff change in the console are saved in Redis (`gateway:settings`) and applied on top of the environment settings at start-up, so they survive a restart. "Reset" in the console removes them. Only the settings listed in `app/llm/gateway_admin.py` (`EDITABLE`) can be changed there: never keys, addresses or the model catalog.
+
+Recent decisions (the last 1,000 since the process started) are kept in memory, with no prompt, answer or key.
+
 ## Required for AP pipeline (Catalog-driven — Phase 2)
 
 | App Setting | Example | Purpose |

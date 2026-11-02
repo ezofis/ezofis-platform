@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves the web container's nginx routing, using the real nginx.conf and no real upstreams.
-#  - agents internals (/docs, /redoc, /openapi.json, /metrics) are blocked with 404
+#  - agents internals (/docs, /redoc, /openapi.json, /metrics, /internal/) are blocked with 404
 #  - everything else still reaches its upstream (nginx answers 502 because api/agents are absent)
 # Needs Docker. Run from anywhere: apps/web/tests/nginx-routes.sh
 set -uo pipefail
@@ -21,6 +21,8 @@ check() { # path expected-codes-regex description
 for p in /docs /docs/ /redoc /openapi.json /metrics; do check "$p" 404 "blocked"; done
 check /api/internal/service-token 404 "internal only, blocked"
 check /api/internal/x             404 "internal only, blocked"
+check /internal/gateway/overview  404 "agents staff routes, blocked"
+check /internal/gateway/settings  404 "agents staff routes, blocked"
 check /health        "502|200" "open for smoke tests, reaches agents"
 check /chat          "502|405" "reaches agents"
 check /api/pdf/x     "502|404" "reaches agents"

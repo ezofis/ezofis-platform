@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import useStaffAccess from '@/hooks/useStaffAccess'
 import authUserStore from '@/stores/authUserStore'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 import type { Menus } from '../../types'
@@ -13,6 +14,8 @@ const Sidebar = () => {
   const sessionPermissions = session?.permissionKeys
   // Shared-link sessions: the logo rail only, no navigation.
   const isGuestShare = useIsGuestShare()
+  // EZOFIS platform staff only: the API decides, so a customer's admin never sees this entry.
+  const { isStaff } = useStaffAccess()
 
   const menus: Menus = [
     {
@@ -55,6 +58,20 @@ const Sidebar = () => {
       ],
       label: t`Modules`,
     },
+    ...(isStaff
+      ? [
+          {
+            items: [
+              {
+                icon: 'lucide:shield-check',
+                label: t`Staff console`,
+                route: '/staff',
+              },
+            ],
+            label: t`Platform`,
+          },
+        ]
+      : []),
   ]
 
   const filteredMenu = menus

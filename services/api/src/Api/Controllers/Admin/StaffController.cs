@@ -1,0 +1,27 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Security;
+
+namespace SaaSApp.Api.Controllers.Admin;
+
+/// <summary>
+/// The staff console's front door. The web app calls <c>GET api/admin/staff/me</c> to learn whether to show the staff area
+/// and which sections it has; a customer's admin gets 403. New sections (activity logs, tenants, service health) are added
+/// to <see cref="Sections"/> as they are built, behind the same <c>PlatformStaff</c> policy.
+/// </summary>
+[ApiController]
+[Route("api/admin/staff")]
+[Authorize(Policy = AuthorizationPolicies.PlatformStaff)]
+public sealed class StaffController : ControllerBase
+{
+    public sealed record StaffSection(string Id, string Title, string Description);
+
+    /// <summary>The sections that exist today. Keep this list to what actually works.</summary>
+    public static IReadOnlyList<StaffSection> Sections { get; } = new[]
+    {
+        new StaffSection("ai-gateway", "AI gateway", "Models, fallback, smart retries, governance and how requests were routed"),
+    };
+
+    [HttpGet("me")]
+    public IActionResult Me() => Ok(new { isStaff = true, sections = Sections });
+}

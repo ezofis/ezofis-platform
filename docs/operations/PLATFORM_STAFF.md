@@ -24,8 +24,16 @@ If `PlatformStaff:TenantIds` is empty, **nobody** is staff and `/api/admin/*` is
 ## Adding or removing a staff member
 Make them an admin of the staff tenant (or remove that admin role). No setting changes.
 
+## The staff console (web app)
+Platform staff get a **Staff console** entry in the sidebar (`/staff`). It appears only when `GET /api/admin/staff/me` succeeds, so a customer's admin never sees it, and every call behind it uses the same `PlatformStaff` policy. The console is one place to control and watch the platform; each section is a page that is listed by the API (`StaffController.Sections`) and registered in `apps/web/src/pages/staff/StaffPage.tsx`.
+
+Sections today:
+- **AI gateway**: overview of recent calls, settings that change without a redeploy (routing goal, fallback numbers, our own models, what Burgr may read, pinning, smart retry), and the routing decision log. Needs `AiGateway__AdminKey` on the API and `GATEWAY_ADMIN_KEY` (same value, 24+ characters) on the AI service.
+
+Planned sections (one console for activity across the whole platform, plan section 23.10 stream H): activity and error logs, tenants, service health, customer agents, billing and credits.
+
 ## What this does not cover
-- It protects `/api/admin/*`. The staff screens planned for the web app (model defaults, the model catalog, per-tenant model choice) will use the same policy (`PlatformStaff`).
+- It protects `/api/admin/*`, including the staff console routes (`/api/admin/staff/*`, `/api/admin/ai-gateway/*`).
 - `/hangfire` has its own password and `/swagger` is public by setting; both are separate decisions.
 - A test fails the build if a new controller under the admin area, or any `api/admin` route, is added without this policy.
 

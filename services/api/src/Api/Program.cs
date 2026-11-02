@@ -91,6 +91,9 @@ builder.Services.Configure<JiraOptions>(
 builder.Services.Configure<AgentsChatOptions>(
     builder.Configuration.GetSection(AgentsChatOptions.SectionName));
 builder.Services.AddHttpClient<JiraIssueClient>();
+builder.Services.Configure<AiGatewayAdminOptions>(
+    builder.Configuration.GetSection(AiGatewayAdminOptions.SectionName));
+builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
 builder.Services.AddScoped<SupportTicketEmailService>();
