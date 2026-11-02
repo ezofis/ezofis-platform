@@ -1,0 +1,315 @@
+{
+  "$comment": "The API routes the AI service may call with a service token (svc=agents). Single source of truth: the API loads its copy (services/api/src/Api/Contracts/service-routes.json, embedded in the build) and a test in the agents suite checks that every route the agents call is listed here. Change this file, then run scripts/sync-contracts.sh. Paths are matched ignoring letter case; {id} stands for exactly one path segment; the leading /api is implied. 'user_only_routes' are calls the agents make only with the signed-in user's own token (pass-through); they must never appear in 'routes'.",
+  "version": 1,
+  "routes": [
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflows/all",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflow/all",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflows/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflows/{id}/instances",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflow/{id}/instances",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "workflows/{id}/instances/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read workflows and their requests"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "form/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read a form definition"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "forms/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read a form definition"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repositories",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repositories/all",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repository/all",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repositories/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repositories/{id}/items",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "repository/{id}/items",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read repositories and their items"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "users",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read users (never create or change them: the chatbot does that as the signed-in user)"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "users/{id}",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "read users (never create or change them: the chatbot does that as the signed-in user)"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "masters/po",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "master data for invoice matching"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "masters/vendor",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "master data for invoice matching"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "masters/gl",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "master data for invoice matching"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "masters/grn",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "master data for invoice matching"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "masters/matter",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "master data for invoice matching"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "ap/invoices/history",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "invoice history for duplicate detection"
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "uploadAndIndex/files/by-path",
+      "used_by": "services/agents/app/tools/file_fetcher.py",
+      "note": "download a file by its storage path"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "connector/{id}/sap/purchase-orders/lookup",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "purchase-order lookup and match through connectors"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "connector/{id}/hana/purchase-orders",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "purchase-order lookup and match through connectors"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "connector/{id}/hana/purchase-orders/match",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "purchase-order lookup and match through connectors"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "connector/{id}/quickbooks/purchase-orders/lookup",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "purchase-order lookup and match through connectors"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "connector/{id}/sage/purchase-orders",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "purchase-order lookup and match through connectors"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "billing/credits/update",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "charge the activity credit"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "workflows/{id}/start/json",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "start a request (invoice agent)"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "workflows/instances/{id}/move-next",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "move a request to its next step (invoice agent)"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "workflows/{id}/instances/{id}/attachments",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "attach a file to a request"
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "repositories/{id}/items/upload",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "upload a file into a repository"
+    },
+    {
+      "methods": [
+        "PATCH",
+        "PUT",
+        "POST"
+      ],
+      "path": "workflows/{id}/instances/{id}/ap-agent/progress",
+      "used_by": "services/agents/app/integrations/ezofis_client.py and tools/progress_reporter.py",
+      "note": "invoice agent progress and extracted metadata"
+    },
+    {
+      "methods": [
+        "PATCH",
+        "PUT",
+        "POST"
+      ],
+      "path": "workflows/{id}/instances/{id}/ap-agent/metadata",
+      "used_by": "services/agents/app/integrations/ezofis_client.py and tools/progress_reporter.py",
+      "note": "invoice agent progress and extracted metadata"
+    },
+    {
+      "methods": [
+        "PATCH",
+        "PUT",
+        "POST"
+      ],
+      "path": "workflows/ap-agent/jobs/{id}/progress",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "invoice agent job progress"
+    }
+  ],
+  "user_only_routes": [
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "users",
+      "used_by": "services/agents/app/integrations/ezofis_client.py (create_user, chatbot)",
+      "note": "The chatbot creates a user as the person who asked. A service token must never be able to do this."
+    }
+  ]
+}

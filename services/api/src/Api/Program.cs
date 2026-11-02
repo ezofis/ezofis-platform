@@ -357,6 +357,9 @@ if (app.Environment.IsProduction()
     Log.Warning("ServiceAuth:AllowPilotEmailBypass is on: a user with the pilot email is treated as unrestricted. " +
                 "Set it to false once every agent uses service tokens (see AZURE_AGENTS_APP_SETTINGS.md).");
 
+// Fail at start-up, not on the first service-token call, if the route contract is missing or malformed.
+Log.Information("Service route contract: {Count} routes", SaaSApp.Api.Services.ServiceRouteGuard.Validate());
+
 using (var authScope = app.Services.CreateScope())
 {
     var apAuth = authScope.ServiceProvider.GetRequiredService<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider>();
