@@ -1302,9 +1302,9 @@ export default function DashboardCharts() {
                             }}
                           />
                           <Tooltip
-                            formatter={(v: any, name?: string) => [
+                            formatter={(v: any, name?: string | number) => [
                               fmtMoney(v),
-                              name || '',
+                              name == null ? '' : String(name),
                             ]}
                           />
                           <Bar
