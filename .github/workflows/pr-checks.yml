@@ -149,6 +149,9 @@ jobs:
             --exclude 'src/pages/requests/components/workflow-request/components/TableFieldRenderer.runtime.test.tsx'
       - name: Build
         run: npm run build
+      # Real nginx.conf in a container: agents internals stay blocked, other routes still proxy.
+      - name: nginx routes
+        run: bash tests/nginx-routes.sh
 
   mobile:
     name: Mobile (build)

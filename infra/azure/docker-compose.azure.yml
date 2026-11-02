@@ -40,7 +40,7 @@ services:
       # Azure App Service does not interpolate ${VAR} from App Settings.
       # Empty ${EZOFIS_LOGIN_*} / ${DATABASE_URL} would override injected secrets.
       # Login, Postgres, and blob CS come from App Settings (or env_file locally).
-      EZOFIS_API_BASE: http://app/api
+      EZOFIS_API_BASE: http://api:5000/api
       EZOFIS_ENV: live
     depends_on:
       - redis
