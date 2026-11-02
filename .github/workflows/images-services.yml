@@ -42,7 +42,7 @@ jobs:
           pip install "paddlepaddle==2.6.1" -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
           pip install "paddleocr==2.7.3" "protobuf<=3.20.2" "opencv-contrib-python==4.6.0.66"
           python download_paddle_models.py
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -70,7 +70,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
