@@ -23,12 +23,14 @@ app restart.
 """
 import asyncio
 import logging
+import time
 from typing import Optional
 
 import litellm
 
 from app.config import Settings, get_settings
 from app.llm.model_presets import preset_call_overrides
+from app.llm.failover import AllModelsFailed, FailoverPolicy, failover_candidates, run_with_failover
 
 logger = logging.getLogger("orchestrator.llm")
 
@@ -149,6 +151,7 @@ class LLMAdapter:
         Returns {"content": str, "usage": dict | None}.
         Raises LLMAdapterError on any provider failure.
         """
+        started = time.perf_counter()
         preset = preset_call_overrides(model)
         if preset:
             model = preset["model"]
@@ -160,9 +163,13 @@ class LLMAdapter:
         resolved_api_key = api_key if api_key is not None else self._api_key
         resolved_api_version = api_version if api_version is not None else self._api_version
 
+        from app.llm import burgr_route
         from app.llm.burgr_route import pick_candidate, request_candidates, suppress_routing
 
-        if not suppress_routing.get():
+        routing = not suppress_routing.get()
+        pool: list[dict] = []
+        burgr_route.ranked_candidates.set([])
+        if routing:
             current = {
                 "model": resolved_model,
                 "api_base": resolved_api_base,
@@ -182,12 +189,68 @@ class LLMAdapter:
                 if "api_version" in routed:
                     resolved_api_version = routed.get("api_version") or None
 
+        primary = {
+            "model": resolved_model,
+            "api_base": resolved_api_base,
+            "api_key": resolved_api_key,
+            "api_version": resolved_api_version,
+        }
+        policy = FailoverPolicy.from_settings(get_settings())
+        # Other models are only tried when this request has a list of models it may call (the catalog primary and
+        # its fallbacks). Agents that run their own fallback groups suppress routing, so they never double up.
+        candidates = failover_candidates(primary, burgr_route.ranked_candidates.get(), pool if routing else [])
+
+        async def attempt(candidate: dict):
+            return await self._call_once(candidate, messages, reasoning_effort, max_completion_tokens)
+
+        try:
+            result = await run_with_failover(
+                candidates, attempt, policy=policy, label=lambda c: str(c.get("model") or ""),
+            )
+        except AllModelsFailed as failed:
+            self._record_decision(failed.attempts, ok=False, started=started)
+            if isinstance(failed.last_error, (asyncio.TimeoutError, TimeoutError)):
+                raise LLMAdapterError(
+                    "The language model provider timed out. Try another model preset in the console."
+                ) from failed.last_error
+            raise LLMAdapterError("The language model provider is currently unavailable.") from failed.last_error
+
+        response, called_model = result.value
+        self._record_decision(result.attempts, ok=True, started=started)
+
+        from app.llm.burgr_route import note_model_used
+
+        note_model_used(called_model)
+        content = response.choices[0].message.content or ""
+
+        usage = None
+        raw_usage = getattr(response, "usage", None)
+        if raw_usage is not None:
+            usage = {
+                "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
+                "completion_tokens": getattr(raw_usage, "completion_tokens", None),
+                "total_tokens": getattr(raw_usage, "total_tokens", None),
+            }
+
+        return {"content": content, "usage": usage}
+
+    async def _call_once(
+        self,
+        candidate: dict,
+        messages: list,
+        reasoning_effort: Optional[str],
+        max_completion_tokens: Optional[int],
+    ):
+        """One model call for one candidate. Returns (response, the model name sent). Raises the provider's error."""
+        resolved_api_base = candidate.get("api_base")
+        resolved_api_key = candidate.get("api_key")
+        resolved_api_version = candidate.get("api_version")
         # Classic Azure (`azure/...`) keeps its prefix. A custom api_base
         # with a bare model name (no "provider/" prefix) is routed through
-        # LiteLLM's generic OpenAI-compatible client — exactly the wire
+        # LiteLLM's generic OpenAI-compatible client: exactly the wire
         # format a self-hosted server or Azure OpenAI's /openai/v1 surface
         # both speak (Bearer auth, model name in the body).
-        model = resolved_model
+        model = str(candidate.get("model") or "")
         if resolved_api_base and "/" not in model:
             model = f"openai/{model}"
 
@@ -214,22 +277,17 @@ class LLMAdapter:
 
         try:
             if timeout and timeout > 0:
-                response = await asyncio.wait_for(
-                    litellm.acompletion(**kwargs),
-                    timeout=timeout,
-                )
+                response = await asyncio.wait_for(litellm.acompletion(**kwargs), timeout=timeout)
             else:
                 response = await litellm.acompletion(**kwargs)
-        except asyncio.TimeoutError as exc:
+        except asyncio.TimeoutError:
             logger.warning(
                 "llm_call_timed_out",
                 extra={"model": model, "api_base": resolved_api_base, "timeout_seconds": timeout},
             )
-            raise LLMAdapterError(
-                "The language model provider timed out. Try another model preset in the console."
-            ) from exc
+            raise
         except Exception as exc:
-            # Log only the exception type + model — never the exception's
+            # Log only the exception type + model: never the exception's
             # str()/args, which for auth errors can echo back request
             # headers or key fragments. api_base is safe to log (never a
             # secret); api_key never is and never appears here.
@@ -237,20 +295,42 @@ class LLMAdapter:
                 "llm_call_failed",
                 extra={"model": model, "api_base": resolved_api_base, "error_type": type(exc).__name__},
             )
-            raise LLMAdapterError("The language model provider is currently unavailable.") from exc
+            raise
+        return response, model
 
-        from app.llm.burgr_route import note_model_used
+    @staticmethod
+    def _record_decision(attempts: list, *, ok: bool, started: float) -> None:
+        """One structured log line and the counters for this call. Never carries a prompt, an answer or a key."""
+        from app.control.metrics import record_llm_gateway
+        from app.llm import burgr_route, gateway_context
 
-        note_model_used(model)
-        content = response.choices[0].message.content or ""
-
-        usage = None
-        raw_usage = getattr(response, "usage", None)
-        if raw_usage is not None:
-            usage = {
-                "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
-                "completion_tokens": getattr(raw_usage, "completion_tokens", None),
-                "total_tokens": getattr(raw_usage, "total_tokens", None),
-            }
-
-        return {"content": content, "usage": usage}
+        ctx = gateway_context.current()
+        last = burgr_route.last_decision() or {}
+        models: list[str] = []
+        for item in attempts:
+            if item.model not in models:
+                models.append(item.model)
+        fell_back = bool(ok and attempts and attempts[0].model != attempts[-1].model)
+        burgr_status = last.get("status")
+        try:
+            logger.info(
+                "llm_gateway_decision",
+                extra={
+                    "tenant_id": ctx.tenant_id if ctx else None,
+                    "intent": ctx.intent if ctx else None,
+                    "ok": ok,
+                    "model_used": attempts[-1].model if (ok and attempts) else None,
+                    "models_tried": models,
+                    "attempts": len(attempts),
+                    "retries": max(0, len(attempts) - len(models)),
+                    "fell_back": fell_back,
+                    "error_types": [a.error_type for a in attempts if a.error_type],
+                    "burgr_status": burgr_status,
+                    "burgr_why": last.get("why") or [],
+                    "content_mode": last.get("content_mode"),
+                    "total_ms": round((time.perf_counter() - started) * 1000.0, 1),
+                },
+            )
+        except Exception:
+            pass
+        record_llm_gateway(attempts=attempts, fell_back=fell_back, burgr_status=burgr_status)

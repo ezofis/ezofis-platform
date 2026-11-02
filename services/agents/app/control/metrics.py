@@ -90,6 +90,26 @@ GUARDRAIL_REJECTIONS_TOTAL = Counter(
     registry=registry,
 )
 
+LLM_ATTEMPTS_TOTAL = Counter(
+    "orchestrator_llm_attempts_total",
+    "Model call attempts made by the AI gateway, by outcome (ok, retry = a temporary error, skip = moved on).",
+    ["outcome"],
+    registry=registry,
+)
+
+LLM_FAILOVERS_TOTAL = Counter(
+    "orchestrator_llm_failovers_total",
+    "Requests answered by a model other than the first one tried.",
+    registry=registry,
+)
+
+BURGR_DECISIONS_TOTAL = Counter(
+    "orchestrator_burgr_decisions_total",
+    "Burgr routing decisions, by outcome (routed, catalog, skipped_by_policy, breaker_open).",
+    ["outcome"],
+    registry=registry,
+)
+
 _UNKNOWN_INTENT = "unknown"
 
 # Only these three are genuinely GUARDRAIL rejections (Phase 4a) — mirrors
@@ -153,6 +173,19 @@ def record_guardrail_rejection(*, reason: str) -> None:
         GUARDRAIL_REJECTIONS_TOTAL.labels(reason=reason).inc()
     except Exception as exc:
         logger.warning("metrics_record_guardrail_rejection_failed", extra={"error_type": type(exc).__name__})
+
+
+def record_llm_gateway(*, attempts: list, fell_back: bool, burgr_status: Optional[str]) -> None:
+    """Count one gateway call: each attempt's outcome, whether it fell back, and what Burgr did. Never raises."""
+    try:
+        for attempt in attempts:
+            LLM_ATTEMPTS_TOTAL.labels(outcome=str(getattr(attempt, "outcome", "ok"))).inc()
+        if fell_back:
+            LLM_FAILOVERS_TOTAL.inc()
+        if burgr_status:
+            BURGR_DECISIONS_TOTAL.labels(outcome=str(burgr_status)).inc()
+    except Exception:
+        logger.warning("metrics_record_llm_gateway_failed")
 
 
 def render_latest() -> bytes:

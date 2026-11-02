@@ -167,6 +167,19 @@ class Settings(BaseSettings):
     llm_request_timeout_seconds: float = 60.0
     # Burgr only chooses which catalog model to try first. The provider
     # call still uses the catalog preset's own key. Empty key disables routing.
+    # Failover policy (Burgr guide, "Failover and retries"): tries per model for a temporary error (429, 5xx,
+    # timeout), then the next model, up to models_to_try. Set both to 1 to switch failover off.
+    # Env: LLM_ATTEMPTS_PER_MODEL, LLM_MODELS_TO_TRY, LLM_BACKOFF_SECONDS, LLM_BACKOFF_CAP_SECONDS.
+    llm_attempts_per_model: int = 3
+    llm_models_to_try: int = 4
+    llm_backoff_seconds: float = 0.5
+    llm_backoff_cap_seconds: float = 8.0
+    # How long to wait for Burgr's decision before carrying on without it (it is only advice), and how much of a
+    # request it may read: "full" (everything, as before), "system_only" (the system prompt only), or "none"
+    # (never call Burgr). BURGR_NO_CONTENT_TENANTS lists tenant ids that always get "none" (for example group S).
+    burgr_timeout_seconds: float = 1.5
+    burgr_content_mode: str = "full"
+    burgr_no_content_tenants: str = ""
     burgr_api_key: Optional[str] = None
     burgr_api_base: str = "https://burgr.ai"
     burgr_goal: str = "balanced"
