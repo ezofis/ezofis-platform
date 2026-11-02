@@ -47,9 +47,11 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             api:
               - 'services/api/**'
+              - 'contracts/**'
               - '.github/workflows/pr-checks.yml'
             agents:
               - 'services/agents/**'
+              - 'contracts/**'
               - '.github/workflows/pr-checks.yml'
             ocr:
               - 'services/ocr/**'
@@ -57,6 +59,14 @@ jobs:
             viewer:
               - 'services/office-viewer/**'
               - '.github/workflows/pr-checks.yml'
+
+  # Always runs: the copies of the shared contracts must match their source.
+  contracts:
+    name: Contracts in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-contracts.sh
 
   # Always runs: nothing with a real secret may enter the repo.
   secrets:
@@ -206,7 +216,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [secrets, api, agents, web, mobile, ocr, viewer]
+    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job passed (skipped = untouched part)
