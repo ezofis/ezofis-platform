@@ -12,6 +12,9 @@ public static class AuthorizationPolicies
     public const string TenantUser = "TenantUser";
     public const string AnyAuthenticated = "AnyAuthenticated";
 
+    /// <summary>EZOFIS platform staff only (admin of a configured staff tenant). Never a customer's own admin.</summary>
+    public const string PlatformStaff = "PlatformStaff";
+
     public static IServiceCollection AddSaaSAppAuthorizationPolicies(this IServiceCollection services, string[]? authenticationSchemes = null)
     {
         var builder = services.AddAuthorizationBuilder();
@@ -27,6 +30,10 @@ public static class AuthorizationPolicies
                     .AddAuthenticationSchemes(authenticationSchemes))
             .AddPolicy(AnyAuthenticated, policy =>
                 policy.RequireAuthenticatedUser()
+                    .AddAuthenticationSchemes(authenticationSchemes))
+            .AddPolicy(PlatformStaff, policy =>
+                policy.RequireAuthenticatedUser()
+                    .AddRequirements(new PlatformStaffRequirement())
                     .AddAuthenticationSchemes(authenticationSchemes));
         }
         else
@@ -37,8 +44,13 @@ public static class AuthorizationPolicies
             .AddPolicy(TenantUser, policy =>
                 policy.RequireAuthenticatedUser())
             .AddPolicy(AnyAuthenticated, policy =>
-                policy.RequireAuthenticatedUser());
+                policy.RequireAuthenticatedUser())
+            .AddPolicy(PlatformStaff, policy =>
+                policy.RequireAuthenticatedUser()
+                    .AddRequirements(new PlatformStaffRequirement()));
         }
+
+        services.AddSingleton<IAuthorizationHandler, PlatformStaffHandler>();
         return services;
     }
 }
