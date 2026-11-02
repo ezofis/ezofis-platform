@@ -141,7 +141,7 @@ jobs:
       any: ${{ steps.select.outputs.any }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         if: github.event_name == 'push'
         with:
