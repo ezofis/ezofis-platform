@@ -16,6 +16,8 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
     private const int RefreshSkewSeconds = 120;
 
     private readonly TenantPilotUserOptions _pilotOptions;
+    private readonly ServiceAuthOptions _serviceAuth;
+    private readonly IServiceTokenIssuer _serviceTokens;
     private readonly ApAgentOptions _apAgentOptions;
     private readonly IEzofisAuthService _authService;
     private readonly ITenantPilotUserProvisioningService _pilotProvisioning;
@@ -25,6 +27,8 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
 
     public TenantPilotTokenService(
         IOptions<TenantPilotUserOptions> pilotOptions,
+        IOptions<ServiceAuthOptions> serviceAuth,
+        IServiceTokenIssuer serviceTokens,
         IOptions<ApAgentOptions> apAgentOptions,
         IEzofisAuthService authService,
         ITenantPilotUserProvisioningService pilotProvisioning,
@@ -33,6 +37,8 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
         ILogger<TenantPilotTokenService> logger)
     {
         _pilotOptions = pilotOptions.Value;
+        _serviceAuth = serviceAuth.Value;
+        _serviceTokens = serviceTokens;
         _apAgentOptions = apAgentOptions.Value;
         _authService = authService;
         _pilotProvisioning = pilotProvisioning;
@@ -49,7 +55,9 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
             return null;
 
         var pilotEmail = _pilotOptions.Email?.Trim();
-        if (string.IsNullOrWhiteSpace(pilotEmail) || string.IsNullOrWhiteSpace(_pilotOptions.Password))
+        // Service-token mode needs no password: the API signs the token itself.
+        if (string.IsNullOrWhiteSpace(pilotEmail)
+            || (!_serviceAuth.UseServiceTokens && string.IsNullOrWhiteSpace(_pilotOptions.Password)))
             return null;
 
         var cacheKey = $"pilot-jwt:{tenantId:D}";
@@ -79,6 +87,17 @@ public sealed class TenantPilotTokenService : IApAgentPilotAuthProvider
             cancellationToken: cancellationToken);
         if (ensured == null)
             return null;
+
+        if (_serviceAuth.UseServiceTokens)
+        {
+            // No password login: mint a short-lived signed service token for this tenant.
+            var minted = _serviceTokens.Issue(tenantId, ensured.UserId, pilotEmail);
+            var serviceAuth = new ApAgentPilotAuth(ensured.UserId, pilotEmail, minted.AccessToken, minted.ExpiresInSeconds);
+            var serviceExpiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(60, minted.ExpiresInSeconds - RefreshSkewSeconds));
+            _cache.Set(cacheKey, serviceAuth, serviceExpiresAt);
+            _cache.Set($"{cacheKey}:exp", serviceExpiresAt.UtcDateTime, serviceExpiresAt);
+            return serviceAuth;
+        }
 
         var login = await _authService.LoginAsync(
             pilotEmail,

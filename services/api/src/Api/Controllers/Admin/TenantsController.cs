@@ -121,9 +121,10 @@ public sealed class TenantsController : ControllerBase
         var result = await _pilotUserProvisioning.EnsurePilotUserAsync(
             id,
             tenant.ConnectionString,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            rotatePassword: true);
         if (result == null)
-            return BadRequest(new { error = "Pilot user provisioning is disabled or TenantPilotUser:Password is not configured." });
+            return BadRequest(new { error = "Pilot user provisioning is disabled, or ServiceAuth:Mode is Pilot and TenantPilotUser:Password is not configured." });
 
         return Ok(result);
     }
@@ -146,7 +147,8 @@ public sealed class TenantsController : ControllerBase
             var ensured = await _pilotUserProvisioning.EnsurePilotUserAsync(
                 tenant.Id,
                 tenant.ConnectionString!,
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken,
+                rotatePassword: true);
             if (ensured != null)
                 results.Add(ensured);
         }

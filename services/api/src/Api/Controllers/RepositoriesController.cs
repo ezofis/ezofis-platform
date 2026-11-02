@@ -1517,6 +1517,10 @@ public sealed class RepositoriesController : ControllerBase
              string.Equals(c.Value, "Administrator", StringComparison.OrdinalIgnoreCase))))
             return true;
 
+        // The platform's AI service (service token, svc=agents) is unrestricted inside its tenant.
+        if (User.HasClaim("svc", "agents"))
+            return true;
+
         var email = GetUserEmail();
         var pilotEmail = _pilotUserOptions.Email?.Trim();
         if (string.IsNullOrWhiteSpace(pilotEmail))
