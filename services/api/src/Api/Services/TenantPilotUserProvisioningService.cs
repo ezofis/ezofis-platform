@@ -11,13 +11,16 @@ namespace SaaSApp.Api.Services;
 public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisioningService
 {
     private readonly TenantPilotUserOptions _options;
+    private readonly ServiceAuthOptions _serviceAuth;
     private readonly IUserTenantRegistry _userTenantRegistry;
 
     public TenantPilotUserProvisioningService(
         IOptions<TenantPilotUserOptions> options,
-        IUserTenantRegistry userTenantRegistry)
+        IUserTenantRegistry userTenantRegistry,
+        IOptions<ServiceAuthOptions>? serviceAuth = null)
     {
         _options = options.Value;
+        _serviceAuth = serviceAuth?.Value ?? new ServiceAuthOptions { Mode = ServiceAuthOptions.ModePilot };
         _userTenantRegistry = userTenantRegistry;
     }
 
@@ -25,7 +28,8 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
         Guid tenantId,
         string tenantConnectionString,
         string? skipIfSameEmailAs = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool rotatePassword = false)
     {
         if (!_options.Enabled)
             return null;
@@ -34,7 +38,10 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
         if (string.IsNullOrWhiteSpace(pilotEmail))
             return null;
 
-        if (string.IsNullOrWhiteSpace(_options.Password))
+        // Service-token mode: nobody signs in as this user, so it gets a random password nobody knows.
+        // Existing users keep their current password until an admin rotates it (rotatePassword).
+        var serviceMode = _serviceAuth.UseServiceTokens;
+        if (!serviceMode && string.IsNullOrWhiteSpace(_options.Password))
             return null;
 
         if (!string.IsNullOrWhiteSpace(skipIfSameEmailAs)
@@ -55,17 +62,22 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
             tenantId,
             pilotEmail,
             displayName,
-            _options.Password,
+            serviceMode ? GenerateUnusablePassword() : _options.Password,
             role,
             "EZOFIS",
             firstName: "AP Agent",
             lastName: "Pilot",
-            cancellationToken);
+            cancellationToken,
+            resetPasswordIfExists: !serviceMode || rotatePassword);
 
         await _userTenantRegistry.AddOrUpdateAsync(pilotEmail, tenantId, role, userId, cancellationToken);
 
         return new TenantPilotUserEnsureResult(userId, pilotEmail, created);
     }
+
+    /// <summary>A long random password that is never stored or shown anywhere.</summary>
+    internal static string GenerateUnusablePassword() =>
+        Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
 
     internal static async Task<(Guid UserId, bool Created)> EnsureTenantUserAsync(
         string tenantConnectionString,
@@ -77,7 +89,8 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
         string loginType,
         string? firstName,
         string? lastName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool resetPasswordIfExists = true)
     {
         var optionsBuilder = new DbContextOptionsBuilder<UsersDbContext>();
         optionsBuilder.UseNpgsql(tenantConnectionString, npgsql =>
@@ -97,10 +110,13 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
         if (existing != null)
         {
-            var hash = BCrypt.Net.BCrypt.HashPassword(password.Trim());
-            existing.SetPasswordHash(hash);
-            existing.SetLoginType(loginType);
-            await context.SaveChangesAsync(cancellationToken);
+            if (resetPasswordIfExists)
+            {
+                var hash = BCrypt.Net.BCrypt.HashPassword(password.Trim());
+                existing.SetPasswordHash(hash);
+                existing.SetLoginType(loginType);
+                await context.SaveChangesAsync(cancellationToken);
+            }
             return (existing.Id, false);
         }
 

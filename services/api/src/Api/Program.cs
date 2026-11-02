@@ -78,6 +78,9 @@ builder.Services.AddScoped<IDashboardSchemaService, DashboardSchemaService>();
 builder.Services.AddScoped<IFtlCatalogService, FtlCatalogService>();
 builder.Services.Configure<TenantPilotUserOptions>(
     builder.Configuration.GetSection(TenantPilotUserOptions.SectionName));
+builder.Services.Configure<ServiceAuthOptions>(
+    builder.Configuration.GetSection(ServiceAuthOptions.SectionName));
+builder.Services.AddSingleton<IServiceTokenIssuer, ServiceTokenIssuer>();
 builder.Services.AddScoped<ITenantPilotUserProvisioningService, TenantPilotUserProvisioningService>();
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IApAgentPilotAuthProvider, TenantPilotTokenService>();
 builder.Services.Configure<TenantDefaultCreditOptions>(

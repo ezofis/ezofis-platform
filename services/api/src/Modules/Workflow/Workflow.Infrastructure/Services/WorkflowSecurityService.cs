@@ -491,6 +491,11 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
 
     private async Task<bool> IsUnrestrictedUserAsync(Guid userId, CancellationToken cancellationToken)
     {
+        // The platform's AI service (service token, svc=agents) acts unrestricted inside the tenant, as the
+        // pilot user did. This replaces matching an email address; the email match below stays for the transition.
+        if (_currentUserProvider.IsServiceAgent && _currentUserProvider.GetUserId() == userId)
+            return true;
+
         if (userId == Guid.Empty)
             return false;
         if (_unrestrictedCache is not null && _unrestrictedCacheUserId == userId)

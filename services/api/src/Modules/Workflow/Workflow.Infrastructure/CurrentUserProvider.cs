@@ -28,4 +28,8 @@ public sealed class CurrentUserProvider : ICurrentUserProvider
 
         return userId;
     }
+
+    public bool IsServiceAgent =>
+        _httpContextAccessor.HttpContext?.User is { Identity.IsAuthenticated: true } user
+        && string.Equals(user.FindFirst("svc")?.Value, "agents", StringComparison.Ordinal);
 }

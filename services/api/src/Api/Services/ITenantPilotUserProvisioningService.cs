@@ -11,7 +11,8 @@ public interface ITenantPilotUserProvisioningService
         Guid tenantId,
         string tenantConnectionString,
         string? skipIfSameEmailAs = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool rotatePassword = false);
 }
 
 public sealed record TenantPilotUserEnsureResult(

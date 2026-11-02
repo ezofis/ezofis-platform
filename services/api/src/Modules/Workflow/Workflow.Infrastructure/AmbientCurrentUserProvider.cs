@@ -19,4 +19,6 @@ public sealed class AmbientCurrentUserProvider : ICurrentUserProvider
         _jobContext.IsActive && _jobContext.UserId.HasValue
             ? _jobContext.UserId
             : _httpUserProvider.GetUserId();
+
+    public bool IsServiceAgent => _httpUserProvider.IsServiceAgent;
 }
