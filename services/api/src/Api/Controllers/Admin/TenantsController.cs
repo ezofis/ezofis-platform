@@ -9,10 +9,13 @@ using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.Controllers.Admin;
 
-/// <summary>Admin tenant management. Create DB first, then register tenant in catalog.</summary>
+/// <summary>
+/// Platform tenant management. Create DB first, then register tenant in catalog.
+/// EZOFIS staff only: these routes act across customers, so a customer's own admin must not reach them.
+/// </summary>
 [ApiController]
 [Route("api/admin/[controller]")]
-[Authorize(Policy = AuthorizationPolicies.Admin)]
+[Authorize(Policy = AuthorizationPolicies.PlatformStaff)]
 public sealed class TenantsController : ControllerBase
 {
     private readonly IDbContextFactory<CatalogDbContext> _catalogFactory;
