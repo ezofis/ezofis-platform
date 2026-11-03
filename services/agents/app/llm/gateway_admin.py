@@ -124,6 +124,9 @@ def apply(settings_values: dict[str, Any], routing: Optional[dict[str, Any]] = N
 
 async def load_saved(redis_client: Any) -> None:
     """At start-up: apply what staff saved earlier. A Redis problem leaves the environment settings in force."""
+    from app.llm import gateway_tenants
+
+    await gateway_tenants.load_saved_policy(redis_client)
     try:
         raw = await redis_client.get(REDIS_KEY)
         if not raw:

@@ -6,6 +6,7 @@ import Title from '@/components/base/Title'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
+import TenantsSection from './tenants/TenantsSection'
 
 /**
  * The staff console: one place for EZOFIS staff to control and watch the platform. Each section is a page in this
@@ -14,6 +15,7 @@ import AiGatewaySection from './ai-gateway/AiGatewaySection'
  */
 const sectionComponents: Record<string, ComponentType> = {
   'ai-gateway': AiGatewaySection,
+  'tenants': TenantsSection,
 }
 
 const StaffPage = () => {

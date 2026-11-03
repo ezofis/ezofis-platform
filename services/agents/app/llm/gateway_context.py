@@ -57,5 +57,12 @@ def content_mode(settings: Any = None) -> str:
     ctx = _current.get()
     if ctx and ctx.tenant_id and ctx.tenant_id.lower() in _tenant_set(getattr(settings, "burgr_no_content_tenants", "")):
         return "none"
-    mode = (getattr(settings, "burgr_content_mode", "full") or "full").strip().lower()
+    from app.llm import tenant_policy
+
+    mode = (
+        tenant_policy.override(ctx.tenant_id if ctx else None, "burgr_content_mode", None)
+        or getattr(settings, "burgr_content_mode", "full")
+        or "full"
+    )
+    mode = str(mode).strip().lower()
     return mode if mode in VALID_MODES else "none"

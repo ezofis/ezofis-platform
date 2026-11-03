@@ -959,6 +959,25 @@ def _coalesce_invoice(
     return _as_invoice(merged), ungrounded
 
 
+def _invoice_answer_ok(text: str) -> tuple[bool, str]:
+    """Smart retry's check for this call: the answer must hold a JSON object with at least one of the fields that identify
+    an invoice. (A single missing field is normal, so this does not demand any one of them.)"""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return False, "not_json"
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except ValueError:
+        return False, "not_json"
+    if not isinstance(parsed, dict):
+        return False, "not_json"
+    if str(parsed.get("doc_type") or "").strip().lower() == "other":
+        return True, ""       # the model correctly said this is not an invoice: empty fields are the right answer
+    if not any(parsed.get(key) not in (None, "") for key in ("invoice_number", "vendor", "total", "invoice_total")):
+        return False, "missing_fields"
+    return True, ""
+
+
 async def _structure_with_llm(
     ctx: ApContext, ocr_text: str
 ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
@@ -995,6 +1014,7 @@ async def _structure_with_llm(
             fallbacks=job_fallback_chain(ctx.document_job) or (
                 [ctx.llm_fallback_overrides] if isinstance(ctx.llm_fallback_overrides, dict) else list(ctx.llm_fallback_overrides or [])
             ),
+            check={"validator": _invoice_answer_ok},
         )
         usage = (result or {}).get("usage")
         content = (result or {}).get("content") or ""

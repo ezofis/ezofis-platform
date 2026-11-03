@@ -225,7 +225,10 @@ class LLMAdapter:
                 jitter=policy.jitter,
             )
 
-        mode = (settings.llm_answer_check_mode or "off").strip().lower()
+        from app.llm import gateway_context, tenant_policy
+
+        ctx = gateway_context.current()
+        mode = str(tenant_policy.override(ctx.tenant_id if ctx else None, "llm_answer_check_mode", settings.llm_answer_check_mode) or "off").strip().lower()
         cfg = None
         if check is not None and mode in ("shadow", "enforce"):
             cfg = {"max_attempts": 3, **check, "mode": mode}

@@ -57,5 +57,8 @@ def mode(settings: Any, tenant_id: Optional[str]) -> str:
     """"off", "allow" or "only" for this request. An unrecognised setting means "off": never route to hardware by typo."""
     if tenant_id and tenant_id.lower() in _tenants(getattr(settings, "burgr_private_only_tenants", "")):
         return "only"
-    value = (getattr(settings, "burgr_private_models", "off") or "off").strip().lower()
+    from app.llm import tenant_policy
+
+    value = tenant_policy.override(tenant_id, "burgr_private_models", None) or getattr(settings, "burgr_private_models", "off") or "off"
+    value = str(value).strip().lower()
     return value if value in VALID_MODES else "off"

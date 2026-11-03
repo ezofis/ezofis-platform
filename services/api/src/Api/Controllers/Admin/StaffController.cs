@@ -20,6 +20,7 @@ public sealed class StaffController : ControllerBase
     public static IReadOnlyList<StaffSection> Sections { get; } = new[]
     {
         new StaffSection("ai-gateway", "AI gateway", "Models, fallback, smart retries, governance and how requests were routed"),
+        new StaffSection("tenants", "Tenants and models", "Per customer: the model and fallback route of each inference point, a Burgr sample run, and the customer's gateway policy"),
     };
 
     [HttpGet("me")]

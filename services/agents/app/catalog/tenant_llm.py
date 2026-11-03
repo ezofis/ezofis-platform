@@ -72,8 +72,12 @@ async def chat_completion_with_fallbacks(
     *,
     primary: Optional[dict[str, Any]] = None,
     fallbacks: Sequence[dict[str, Any]] = (),
+    check: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Call chat_completion on primary, then each fallback, in order.
+
+    `check` (optional) asks for Burgr's answer checks on each answer (see LLMAdapter.chat_completion). In "enforce" mode an
+    answer that fails its checks moves on to the next attempt; the best answer so far is returned if nothing passes.
 
     When Burgr is configured, the catalog attempts are reordered so the
     model it picks for this prompt is tried first. Later attempts stay
@@ -97,7 +101,7 @@ async def chat_completion_with_fallbacks(
         attempts = moved + rest
     token = suppress_routing.set(True)
     try:
-        return await _run_fallback_attempts(llm, messages, attempts)
+        return await _run_fallback_attempts(llm, messages, attempts, check=check)
     finally:
         suppress_routing.reset(token)
 
@@ -106,11 +110,15 @@ async def _run_fallback_attempts(
     llm: Any,
     messages: list[dict[str, str]],
     attempts: list[dict[str, Any]],
+    *,
+    check: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     last_exc: Optional[BaseException] = None
+    best: Optional[dict[str, Any]] = None
     for index, overrides in enumerate(attempts):
         try:
-            return await llm.chat_completion(messages, **(overrides or {}))
+            extra = {"check": check} if check else {}
+            result = await llm.chat_completion(messages, **(overrides or {}), **extra)
         except Exception as exc:
             last_exc = exc
             if index >= len(attempts) - 1:
@@ -123,6 +131,19 @@ async def _run_fallback_attempts(
                     "next_model": (attempts[index + 1] or {}).get("model") or "default",
                 },
             )
+            continue
+        quality = result.get("quality") if isinstance(result, dict) else None
+        if quality and quality.get("ok") is False and quality.get("mode") == "enforce" and index < len(attempts) - 1:
+            # The answer failed its checks: keep it as the answer of last resort and try the next model.
+            best = best or result
+            logger.warning(
+                "llm_answer_failed_checks_trying_fallback",
+                extra={"model": (overrides or {}).get("model") or "default", "reasons": quality.get("reasons")},
+            )
+            continue
+        return result
+    if best is not None:
+        return best
     if last_exc is not None:
         raise last_exc
     raise RuntimeError("LLM call failed with no exception.")
