@@ -1479,3 +1479,34 @@ Staff screens (model defaults, the model catalog, profiles, per-tenant model cho
 4. How customers' own model keys are stored and rotated (encryption, access).
 5. Limits for customer agents (files, size, number, credits).
 6. Whether group S customers use Burgr at all (option 4 means no).
+
+---
+
+## 24. Lean Azure footprint and one shared companion VM (decided 3 Nov 2026). Refines sections 10 and 19
+
+### 24.1 Decisions (Seth)
+1. **Lean footprint, like Burgr and WatchFox.** Per environment: one resource group in Canada Central holding one Postgres flexible server (B1ms, 32 GB), one App Service plan (B1) with one multi-container web app, one storage account and one Azure OpenAI account. No container registry (images are in GHCR), no Key Vault (secrets are App Settings), no VNet for the app, no managed identity, no Container Apps, no Redis cache (a container), no Application Insights. Template: `infra/azure/lean`. `ezofis-nonprod` was created from it on 3 Nov 2026; `ezofis-prod` is not created yet (production is deployed from CI, not by hand).
+2. **One shared companion VM for OCR and the Office viewer (option B).** It lives in the **prod** subscription, runs all day, and nonprod uses it lightly. Each environment has its own OCR API key, its own entry in the VM's firewall and its own entry in the viewer's frame list. Until `ezofis-prod` exists, the nonprod VM (`ezofis-nonprod-vm`, E2as_v7, 2 vCPU, 16 GB, stops nightly) serves nonprod.
+
+### 24.2 What was built and tested (nonprod)
+OCR (Tesseract and PaddleOCR) and the Office viewer (Collabora CODE 26.04.5.2.1 plus the WOPI host) run in Docker behind Caddy (`infra/vm`). Tested: a Let's Encrypt certificate; OCR 401 without or with a wrong key and 200 with either environment's key (an empty, missing or partial key never gets in, even if one key is unset); a test image read by both engines; a Word file shown in Collabora **inside a frame on an allowed site**, and blocked on a site that is not listed. Finding from that test: Collabora only lets its own address embed it, so the web apps must be listed; Caddy rewrites the `frame-ancestors` rule from `FRAME_ANCESTORS`.
+
+### 24.3 What it costs (list prices, INR, Canada Central; the real rate is Meridian's, a CSP reseller, and is not visible to us)
+| | Per month |
+|---|---|
+| nonprod stack without the VM (plan B1, Postgres B1ms with 32 GB, disk-free parts) | about 3,000 |
+| nonprod VM (E2as_v7), stopped / 8 hours on workdays / always on | about 850 more / about 3,100 more / about 10,100 more |
+| shared VM, always on: E2as_v7 (2 vCPU, 16 GB) / D4as_v7 (4 vCPU, 16 GB) | about 10,100 / about 14,900 |
+
+Sharing removes the nonprod VM, which saves about 3,000 to 3,900 a month. The B-series burstable VMs are refused for capacity on this subscription in Canada Central.
+
+### 24.4 Conditions before the shared VM carries production traffic
+1. **Real authentication in the viewer host.** Its code says "DEV ONLY": document ids are counters, `/files/<id>/pdf` has no token, and it forgets documents when it restarts. Needs random ids, a token on every route and an API that issues the tokens.
+2. **Size for production OCR.** Start at E2as_v7 and measure; D4as_v7 if requests queue (PaddleOCR handles one request at a time per worker). A nonprod load test must not slow production: tell testers, or rate-limit nonprod.
+3. **Updates are tested on nonprod first** on a throwaway copy of the VM, since there is no second VM to try them on.
+4. **Create it from the template with** `deployVm=true`, `vmAutoShutdown=false`, `vmWebAppOutboundIps` set to both web apps' outbound addresses and `vmAdminSourceIps` set to the admin IPs; then `infra/vm/deploy.sh` with both web app origins. Set each environment's key on its own web app.
+5. **Then retire** `ezofis-nonprod-vm` and point nonprod at the shared address.
+6. Replace the Debian 11 base image and the Azure Functions host in `services/ocr` (finding 5, section 10.5) as planned; none of this blocks the VM move.
+
+### 24.5 Open
+Collabora's CODE build has document and connection limits and is not meant for production; the live licence is unconfirmed. Edge acceleration for Malaysian users applies to the viewer only (OCR is called server to server); decide with the Cloudflare rollout (section 18).
