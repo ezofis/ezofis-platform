@@ -14,6 +14,8 @@ param sshPublicKey string
 param adminSourceIps array
 @description('The web app outbound addresses (az webapp show ... possibleOutboundIpAddresses). Only these may reach the OCR port. Empty means no OCR rule yet.')
 param webAppOutboundIps array
+@description('false keeps the VM running all day (the shared production VM). true stops it every evening.')
+param autoShutdown bool
 param shutdownTime string
 param shutdownTimeZone string
 param tags object
@@ -179,7 +181,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
 }
 
 // Stops the VM every evening so it costs only the disk and the IP until someone starts it again.
-resource shutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = {
+resource shutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = if (autoShutdown) {
   name: 'shutdown-computevm-${vm.name}'
   location: location
   tags: tags

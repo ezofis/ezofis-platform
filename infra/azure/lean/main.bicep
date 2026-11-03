@@ -57,6 +57,9 @@ param vmAdminSourceIps array = []
 @description('The web app outbound addresses (comma list from `az webapp show -g <rg> -n <app> --query possibleOutboundIpAddresses -o tsv`, as an array). Only these may reach the OCR port.')
 param vmWebAppOutboundIps array = []
 
+@description('false keeps the VM running all day. Use false for the shared production VM, true (default) for a nonprod test VM.')
+param vmAutoShutdown bool = true
+
 @description('When the VM stops every evening (HHmm) and in which time zone.')
 param vmShutdownTime string = '1900'
 param vmShutdownTimeZone string = 'Eastern Standard Time'
@@ -96,6 +99,7 @@ module stamp 'stamp.bicep' = {
     vmSshPublicKey: vmSshPublicKey
     vmAdminSourceIps: vmAdminSourceIps
     vmWebAppOutboundIps: vmWebAppOutboundIps
+    vmAutoShutdown: vmAutoShutdown
     vmShutdownTime: vmShutdownTime
     vmShutdownTimeZone: vmShutdownTimeZone
   }

@@ -22,6 +22,7 @@ param vmAdminUsername string = 'ezofis'
 param vmSshPublicKey string = ''
 param vmAdminSourceIps array = []
 param vmWebAppOutboundIps array = []
+param vmAutoShutdown bool = true
 param vmShutdownTime string = '1900'
 param vmShutdownTimeZone string = 'Eastern Standard Time'
 
@@ -175,6 +176,7 @@ module vm 'vm.bicep' = if (deployVm) {
     sshPublicKey: vmSshPublicKey
     adminSourceIps: vmAdminSourceIps
     webAppOutboundIps: vmWebAppOutboundIps
+    autoShutdown: vmAutoShutdown
     shutdownTime: vmShutdownTime
     shutdownTimeZone: vmShutdownTimeZone
     tags: tags
