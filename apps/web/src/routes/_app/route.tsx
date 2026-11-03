@@ -12,6 +12,7 @@ import {
   resetLandingApplied,
 } from '@/utils/landingPage'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
+import { isStaffPath } from '@/utils/staffRoutes'
 
 export const Route = createFileRoute('/_app')({
   component: RouteComponent,
@@ -44,7 +45,11 @@ export const Route = createFileRoute('/_app')({
       })
     }
 
-    if (shouldLockAppNavigation() && location.pathname !== '/') {
+    if (
+      shouldLockAppNavigation() &&
+      location.pathname !== '/' &&
+      !isStaffPath(location.pathname)
+    ) {
       throw redirect({
         replace: true,
         to: '/',

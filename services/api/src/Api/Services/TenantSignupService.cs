@@ -1,5 +1,6 @@
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.Options;
 using SaaSApp.Catalog;
@@ -345,7 +346,14 @@ public sealed class TenantSignupService : ITenantSignupService
         return builder.ConnectionString;
     }
 
-    private static async Task ApplyUsersMigrationsAsync(string tenantConnectionString, Guid tenantId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Options for applying the Users migrations to a new tenant database.
+    /// EF Core 9 and later throw <c>PendingModelChangesWarning</c> from <c>Migrate</c> when the model is not the same each time
+    /// it is built. The Users seed data (Menu, PermissionCategory) is created with <c>DateTime.UtcNow</c> in the entity constructor,
+    /// so the model always looks changed and signup of a new tenant failed after the .NET 10 / EF Core 10 upgrade.
+    /// Ignoring that one warning restores the behaviour of EF Core 8. The migrations themselves are unchanged.
+    /// </summary>
+    public static DbContextOptions<UsersDbContext> CreateUsersMigrationOptions(string tenantConnectionString)
     {
         var optionsBuilder = new DbContextOptionsBuilder<UsersDbContext>();
         optionsBuilder.UseNpgsql(tenantConnectionString, npgsql =>
@@ -356,8 +364,14 @@ public sealed class TenantSignupService : ITenantSignupService
                 maxRetryDelay: TimeSpan.FromSeconds(30),
                 errorCodesToAdd: null);
         });
+        optionsBuilder.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+        return optionsBuilder.Options;
+    }
+
+    private static async Task ApplyUsersMigrationsAsync(string tenantConnectionString, Guid tenantId, CancellationToken cancellationToken)
+    {
         var tenantProvider = new StaticTenantProvider(tenantId);
-        await using var context = new UsersDbContext(optionsBuilder.Options, tenantProvider);
+        await using var context = new UsersDbContext(CreateUsersMigrationOptions(tenantConnectionString), tenantProvider);
         await context.Database.MigrateAsync(cancellationToken);
         await UsersSchemaEnsurer.EnsureExtendedUserColumnsAsync(context, cancellationToken);
         await UsersSchemaEnsurer.EnsureGroupsTablesAsync(context, cancellationToken);
