@@ -38,6 +38,26 @@ param postgresAdminPassword string
 @description('Public IPs (office, CI) allowed through the Postgres firewall, in addition to Azure services.')
 param allowedClientIps array = []
 
+@description('Also create the optional VM for OCR and the Office viewer. It can be stopped outside test hours.')
+param deployVm bool = false
+
+@description('VM size. The burstable B-series is not available to this subscription in Canada Central, so these are the AMD v7 sizes that are: D2as_v7 (2 vCPU, 8 GB), E2as_v7 (2 vCPU, 16 GB), D4as_v7 (4 vCPU, 16 GB). They can be switched later: stop the VM, change this value, start it.')
+@allowed([ 'Standard_D2as_v7', 'Standard_E2as_v7', 'Standard_D4as_v7' ])
+param vmSku string = 'Standard_E2as_v7'
+
+@description('SSH public key for the VM administrator (a public key is not a secret).')
+param vmSshPublicKey string = ''
+
+@description('Public IPs allowed to SSH into the VM. Empty means no SSH rule.')
+param vmAdminSourceIps array = []
+
+@description('The web app outbound addresses (comma list from `az webapp show -g <rg> -n <app> --query possibleOutboundIpAddresses -o tsv`, as an array). Only these may reach the OCR port.')
+param vmWebAppOutboundIps array = []
+
+@description('When the VM stops every evening (HHmm) and in which time zone.')
+param vmShutdownTime string = '1900'
+param vmShutdownTimeZone string = 'Eastern Standard Time'
+
 var rgName = '${prefix}-${environment}-rg'
 var tags = {
   product: 'ezofis-v6'
@@ -67,6 +87,13 @@ module stamp 'stamp.bicep' = {
     postgresAdminPassword: postgresAdminPassword
     allowedClientIps: allowedClientIps
     tags: tags
+    deployVm: deployVm
+    vmSku: vmSku
+    vmSshPublicKey: vmSshPublicKey
+    vmAdminSourceIps: vmAdminSourceIps
+    vmWebAppOutboundIps: vmWebAppOutboundIps
+    vmShutdownTime: vmShutdownTime
+    vmShutdownTimeZone: vmShutdownTimeZone
   }
 }
 
@@ -75,3 +102,4 @@ output webAppHost string = stamp.outputs.webAppHost
 output postgresHost string = stamp.outputs.postgresHost
 output storageAccount string = stamp.outputs.storageAccount
 output openAiEndpoint string = stamp.outputs.openAiEndpoint
+output vmHost string = stamp.outputs.vmHost

@@ -13,6 +13,16 @@ param postgresAdminPassword string
 param allowedClientIps array
 param tags object
 
+@description('Also create the optional companion-services VM (OCR and the Office viewer).')
+param deployVm bool = false
+param vmSku string = 'Standard_E2as_v7'
+param vmAdminUsername string = 'ezofis'
+param vmSshPublicKey string = ''
+param vmAdminSourceIps array = []
+param vmWebAppOutboundIps array = []
+param vmShutdownTime string = '1900'
+param vmShutdownTimeZone string = 'Eastern Standard Time'
+
 var name = '${prefix}-${environment}'
 var storageName = toLower(replace('${prefix}${environment}sa', '-', ''))
 
@@ -150,3 +160,23 @@ output webAppHost string = app.properties.defaultHostName
 output postgresHost string = pg.properties.fullyQualifiedDomainName
 output storageAccount string = storage.name
 output openAiEndpoint string = openai.properties.endpoint
+
+// ---- Optional: companion services VM (stop it outside test hours) ----
+module vm 'vm.bicep' = if (deployVm) {
+  name: 'vm-${environment}'
+  params: {
+    prefix: prefix
+    environment: environment
+    location: location
+    vmSku: vmSku
+    adminUsername: vmAdminUsername
+    sshPublicKey: vmSshPublicKey
+    adminSourceIps: vmAdminSourceIps
+    webAppOutboundIps: vmWebAppOutboundIps
+    shutdownTime: vmShutdownTime
+    shutdownTimeZone: vmShutdownTimeZone
+    tags: tags
+  }
+}
+
+output vmHost string = vm.?outputs.vmHost ?? ''

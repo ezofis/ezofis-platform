@@ -25,5 +25,9 @@ az deployment sub what-if --location canadacentral \
 ## Create (nonprod first; production is deployed from CI, never by hand)
 Same command with `az deployment sub create` and a password you keep in your password manager. Then set the App Settings from `services/agents/deploy/AZURE_AGENTS_APP_SETTINGS.md` and `infra/azure/.env.azure.example`.
 
+## Optional VM for OCR and the Office viewer
+`deployVm=true` adds one Ubuntu 24.04 VM (Docker installed by cloud-init, SSH by key only, firewall for 80/443 from anywhere, 8443 for OCR from the web app's addresses only, SSH from your listed IPs only, nightly auto-shutdown). It can be stopped outside test hours: a stopped VM costs only its 64 GB disk (about $5.28) and its static IP (about $3.65 a month). Sizes available to this subscription in Canada Central (list prices): `Standard_D2as_v7` 2 vCPU / 8 GB about $74 a month always on; `Standard_E2as_v7` 2 vCPU / 16 GB about $97 (default); `Standard_D4as_v7` 4 vCPU / 16 GB about $147. At 8 hours on workdays: about $18, $23 and $36. The burstable B-series was refused by Azure for capacity in this region. To resize: stop the VM, change `vmSku`, redeploy, start it (disk, address and DNS name are kept).
+Pass the web app's outbound addresses so OCR can be reached: `az webapp show -g ezofis-<env>-rg -n ezofis-<env>-app --query possibleOutboundIpAddresses -o tsv` (as an array in `vmWebAppOutboundIps`).
+
 ## Watch the size
 B1 has 1.75 GB of memory for four containers. After the first real run, check the plan's memory in the portal (Metrics: Memory working set). If it stays above about 80%, change `planSku` to `B2`.
