@@ -232,6 +232,118 @@ public class AiGatewayAdminTests
         Assert.Equal((HttpMethod.Post, "settings/reset"), (client.Sent.Single().Method, client.Sent.Single().Path));
     }
 
+    // ------------------------------------------------------------------------ per customer
+
+    [Theory]
+    [InlineData("80fe800d-9074-441e-b2ae-c6971eb203bd")]
+    [InlineData("tenant_a.b-1")]
+    [InlineData("  padded  ")]
+    public void SafeSegment_AcceptsOrdinaryIds(string id) => Assert.NotNull(AiGatewayController.SafeSegment(id));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(null)]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData("a/b")]
+    [InlineData("a b")]
+    [InlineData("a?x=1")]
+    [InlineData("a%2fb")]
+    [InlineData("a\\b")]
+    [InlineData("é")]
+    public void SafeSegment_RefusesAnythingThatCouldChangeThePath(string? id) => Assert.Null(AiGatewayController.SafeSegment(id));
+
+    [Fact]
+    public void SafeSegment_RefusesAnIdLongerThan128()
+    {
+        Assert.Null(AiGatewayController.SafeSegment(new string('a', 129)));
+        Assert.NotNull(AiGatewayController.SafeSegment(new string('a', 128)));
+    }
+
+    [Fact]
+    public async Task Tenant_ForwardsTheId_AndRefusesABadOne()
+    {
+        var client = new FakeClient();
+        var controller = Controller(client);
+        await controller.Tenant("t-1", CancellationToken.None);
+        var bad = await controller.Tenant("../admin", CancellationToken.None);
+
+        Assert.Equal("tenants/t-1", client.Sent.Single().Path);
+        Assert.Equal(400, Status(bad));
+    }
+
+    [Fact]
+    public async Task Tenants_AreListed() 
+    {
+        var client = new FakeClient();
+        await Controller(client).Tenants(CancellationToken.None);
+
+        Assert.Equal((HttpMethod.Get, "tenants"), (client.Sent.Single().Method, client.Sent.Single().Path));
+    }
+
+    [Fact]
+    public async Task ASampleRun_IsPostedToTheRightCustomer_AndNeedsAnObject()
+    {
+        var client = new FakeClient();
+        using var good = JsonDocument.Parse("{\"agent_slug\":\"ap\"}");
+        using var bad = JsonDocument.Parse("\"ap\"");
+        await Controller(client).Sample("t-1", good.RootElement.Clone(), CancellationToken.None);
+        var refused = await Controller(client).Sample("t-1", bad.RootElement.Clone(), CancellationToken.None);
+
+        Assert.Equal((HttpMethod.Post, "tenants/t-1/sample"), (client.Sent.Single().Method, client.Sent.Single().Path));
+        Assert.Equal(400, Status(refused));
+    }
+
+    [Fact]
+    public async Task SettingAModel_GoesToTheRightInferencePoint_AndLogsWhoDidIt()
+    {
+        var client = new FakeClient();
+        using var doc = JsonDocument.Parse("{\"model_id\":\"m-1\"}");
+        var result = await Controller(client).SetAgentModel("t-1", "ap", doc.RootElement.Clone(), CancellationToken.None);
+
+        Assert.Equal(200, Status(result));
+        Assert.Equal((HttpMethod.Put, "tenants/t-1/agents/ap"), (client.Sent.Single().Method, client.Sent.Single().Path));
+        Assert.Contains("m-1", client.Sent.Single().Body);
+    }
+
+    [Theory]
+    [InlineData("t-1", "../x")]
+    [InlineData("a/b", "ap")]
+    [InlineData("", "ap")]
+    public async Task SettingAModel_RefusesBadIds_AndSendsNothing(string tenant, string agent)
+    {
+        var client = new FakeClient();
+        using var doc = JsonDocument.Parse("{}");
+        var result = await Controller(client).SetAgentModel(tenant, agent, doc.RootElement.Clone(), CancellationToken.None);
+
+        Assert.Equal(400, Status(result));
+        Assert.Empty(client.Sent);
+    }
+
+    [Fact]
+    public async Task TheDefaultAndThePolicy_AreWrittenToTheirOwnRoutes()
+    {
+        var client = new FakeClient();
+        using var doc = JsonDocument.Parse("{\"policy\":{\"prompt_check\":false}}");
+        await Controller(client).SetTenantDefault("t-1", doc.RootElement.Clone(), CancellationToken.None);
+        await Controller(client).SetTenantPolicy("t-1", doc.RootElement.Clone(), CancellationToken.None);
+
+        Assert.Equal(new[] { "tenants/t-1/default", "tenants/t-1/policy" }, client.Sent.Select(s => s.Path));
+        Assert.All(client.Sent, s => Assert.Equal(HttpMethod.Put, s.Method));
+    }
+
+    [Fact]
+    public async Task AValidationErrorFromTheAgents_ReachesTheScreen()
+    {
+        var client = new FakeClient { Reply = new(400, "{\"detail\":\"burgr_private_models: must be one of off, allow, only\"}") };
+        using var doc = JsonDocument.Parse("{}");
+        var result = await Controller(client).SetTenantPolicy("t-1", doc.RootElement.Clone(), CancellationToken.None);
+
+        Assert.Equal(400, Status(result));
+        Assert.Contains("must be one of", ((ContentResult)result).Content);
+    }
+
     // ------------------------------------------------------------------------- who may call it
 
     [Theory]
@@ -248,6 +360,6 @@ public class AiGatewayAdminTests
     [Fact]
     public void TheStaffConsole_ListsOnlyWhatWorks()
     {
-        Assert.Equal(new[] { "ai-gateway" }, StaffController.Sections.Select(s => s.Id));
+        Assert.Equal(new[] { "ai-gateway", "tenants" }, StaffController.Sections.Select(s => s.Id));
     }
 }

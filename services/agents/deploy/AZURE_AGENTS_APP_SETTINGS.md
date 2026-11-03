@@ -89,6 +89,10 @@ To add or move a box: register it in Burgr (`burgr_probe.py`, through a relay th
 
 Settings staff change in the console are saved in Redis (`gateway:settings`) and applied on top of the environment settings at start-up, so they survive a restart. "Reset" in the console removes them. Only the settings listed in `app/llm/gateway_admin.py` (`EDITABLE`) can be changed there: never keys, addresses or the model catalog.
 
+Per-customer gateway policy (smart retry, governance screen, what Burgr may read, our own models, pins) is saved in Redis (`gateway:tenant-policy`) and applied at the moment a model is called, on top of the global settings above. The model and fallbacks per customer and inference point are the catalog tables the Test Console already edits (`catalog_tenant_models`, `catalog_tenant_agent_models`), so a change in either place is the same change.
+
+**Invoice extraction now asks for answer checks.** The extraction call passes a check (the answer must hold a JSON object with an invoice number, vendor or total; a document the model calls `other` passes). With the default `LLM_ANSWER_CHECK_MODE=shadow` this only records failures. Switch a customer to `enforce` in the staff console to retry and move to the next configured model when an answer fails.
+
 Recent decisions (the last 1,000 since the process started) are kept in memory, with no prompt, answer or key.
 
 ## Required for AP pipeline (Catalog-driven — Phase 2)

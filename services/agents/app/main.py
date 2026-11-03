@@ -744,6 +744,9 @@ app.include_router(ftl_router)
 from app.llm.gateway_admin import router as gateway_admin_router  # noqa: E402
 
 app.include_router(gateway_admin_router)
+from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
+
+app.include_router(gateway_tenants_router)
 app.add_middleware(AuditMiddleware)
 # Added last = runs first: unauthenticated /console requests are rejected
 # before anything else. See app/control/console_auth.py.

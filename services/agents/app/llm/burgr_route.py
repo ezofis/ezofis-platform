@@ -403,8 +403,12 @@ async def pick_candidate(
     ctx = gateway_context.current()
     private = private_models.mode(settings, ctx.tenant_id if ctx else None)
     mode = gateway_context.content_mode(settings)
-    screened = prompt_check_enabled()          # a pinned call is not screened, so a screened request always asks
-    fp = fingerprint(messages, tools) if settings.burgr_pin_enabled else None
+    from app.llm import tenant_policy
+
+    tenant_id = ctx.tenant_id if ctx else None
+    screened = bool(tenant_policy.override(tenant_id, "prompt_check", prompt_check_enabled()))   # a pinned call is not screened, so a screened request always asks
+    pin_on = bool(tenant_policy.override(tenant_id, "burgr_pin_enabled", settings.burgr_pin_enabled))
+    fp = fingerprint(messages, tools) if pin_on else None
     held = _held_pin(fp) if not screened else None
     catalog_model = _bare(str(usable[0].get("model") or ""))
 
@@ -521,6 +525,86 @@ async def pick_candidate(
     return matched
 
 
+async def preview_route(messages: list[dict[str, str]], *, tenant_id: Optional[str]) -> dict[str, Any]:
+    """Ask Burgr which model it would pick for `messages` for this tenant, without calling any model.
+
+    A dry run for the staff console. It uses the same preferences the real calls use (goal, our models according to this
+    tenant's policy, exclusions, retirement buffer) but ignores pins, the breaker and the content mode, because the
+    caller passes a fixed sample with no customer data. Never returns a key or an address.
+    """
+    from app.llm import gateway_context, private_models
+
+    settings = get_settings()
+    key = (settings.burgr_api_key or "").strip()
+    if not key:
+        return {"status": "no_key", "message": "Burgr is not configured (no API key)."}
+    private = private_models.mode(settings, tenant_id)
+    usable = _merge_catalog([])
+    if not usable and private != "only":
+        return {"status": "no_models", "message": "No catalog model has an API key, so there is nothing for Burgr to choose from."}
+    names: list[str] = []
+    for candidate in usable:
+        bare = _bare(str(candidate.get("model") or "")) or _compact(str(candidate.get("slug") or ""))
+        if bare and bare not in names:
+            names.append(bare)
+    goal = get_goal()
+    preferences = build_preferences(
+        goal, get_mix(), names, prompt_check=False, private=private,
+        exclude=[x.strip() for x in (settings.burgr_exclude or "").split(",") if x.strip()],
+        retirement_buffer_days=int(settings.burgr_retirement_buffer_days or 0),
+    )
+    prompt = "\n".join(str(m.get("content") or "") for m in messages if isinstance(m, dict)).strip()
+    url = (settings.burgr_api_base or "https://burgr.ai").rstrip("/") + "/v1/route"
+    try:
+        async with httpx.AsyncClient(timeout=max(3.0, float(settings.burgr_timeout_seconds or 1.5))) as client:
+            response = await client.post(
+                url, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"prompt": prompt, "preferences": preferences},
+            )
+            response.raise_for_status()
+            data = response.json()
+    except Exception as exc:
+        return {"status": "burgr_unavailable", "message": "Burgr did not answer.", "error_type": type(exc).__name__}
+
+    previous = gateway_context.current()
+    gateway_context.bind(tenant_id=tenant_id, intent=None)      # so our own models are allowed or not by this tenant's policy
+    try:
+        ranked = _ranked_catalog_options(data if isinstance(data, dict) else {}, usable)
+    finally:
+        if previous is None:
+            gateway_context.clear()
+        else:
+            gateway_context.bind(tenant_id=previous.tenant_id, intent=previous.intent)
+
+    rows = []
+    for index, row in enumerate(ranked):
+        rows.append({
+            "role": "chosen" if index == 0 else "fallback",
+            "name": row.get("burgr_name"),
+            "model": _bare(str(row.get("model") or "")),
+            "slug": row.get("slug"),
+            "label": row.get("label"),
+            "own_model": bool(row.get("private_key")),
+            "score": row.get("burgr_score"),
+            "estimated_cost": row.get("burgr_cost"),
+            "retires": row.get("retires"),
+            "days_left": row.get("days_left"),
+            "warnings": row.get("retirement_warnings") or [],
+        })
+    offered = [data.get("chosen")] + list(data.get("fallback") or []) if isinstance(data, dict) else []
+    mapped = {r["name"] for r in rows}
+    unmapped = [str(o.get("name") or o.get("model")) for o in offered if isinstance(o, dict) and str(o.get("name") or o.get("model")) not in mapped][:5]
+    return {
+        "status": "ok",
+        "goal": goal_label(goal),
+        "private_mode": private,
+        "use_case": str((data or {}).get("use_case_label") or (data or {}).get("use_case") or "") if isinstance(data, dict) else "",
+        "why": [str(r)[:200] for r in ((data or {}).get("why") or [])[:6]] if isinstance(data, dict) else [],
+        "ranking": rows,
+        "not_callable": unmapped,
+    }
+
+
 def _prompt_warnings(data: dict[str, Any]) -> list[dict[str, Any]]:
     """Short findings from Burgr's let-through prompt check. No prompt text."""
     compliance = data.get("compliance") if isinstance(data.get("compliance"), dict) else {}
@@ -574,6 +658,8 @@ def _ranked_catalog_options(data: dict[str, Any], usable: list[dict[str, Any]]) 
             continue
         seen.add(key)
         row = {k: v for k, v in matched.items() if k in _CALL_FIELDS}
+        row["slug"] = matched.get("slug")
+        row["label"] = matched.get("label")
         row["burgr_name"] = str(item.get("name") or name)
         row["retires"] = item.get("retires") or None
         row["days_left"] = item.get("days_left")

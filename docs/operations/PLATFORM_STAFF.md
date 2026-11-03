@@ -30,6 +30,8 @@ Platform staff get a **Staff console** entry in the sidebar (`/staff`). It appea
 Sections today:
 - **AI gateway**: overview of recent calls, settings that change without a redeploy (routing goal, fallback numbers, our own models, what Burgr may read, pinning, smart retry), and the routing decision log. Needs `AiGateway__AdminKey` on the API and `GATEWAY_ADMIN_KEY` (same value, 24+ characters) on the AI service.
 
+- **Tenants and models**: pick a customer to see each inference point (the 19 built-in agents plus any custom ones), the model and fallback route it uses and where that comes from (set for that point, the customer's default, or the system default), the last call for it, and a **Try a sample with Burgr** dry run. The dry run sends a fixed generic sample (no customer data), calls no model and costs nothing; it shows Burgr's pick, the ranked fallbacks, quality, cost per call and retirement dates. **Use Burgr's pick** saves it, and you can also set the model and two fallbacks by hand, or remove a point's own model. The same screen holds the customer's **gateway policy**: smart retry (answer checks), the governance screen, what Burgr may read, our own models, and pins. Each is either "use global" or set for that customer only; the hard lists (`BURGR_NO_CONTENT_TENANTS`, `BURGR_PRIVATE_ONLY_TENANTS`) still win and the screen says so.
+
 Planned sections (one console for activity across the whole platform, plan section 23.10 stream H): activity and error logs, tenants, service health, customer agents, billing and credits.
 
 ## What this does not cover

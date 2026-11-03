@@ -118,3 +118,142 @@ export const updateGatewaySettings = async (
 
 export const resetGatewaySettings = async (): Promise<GatewayOverview> =>
   (await axiosV6.post<GatewayOverview>(`${base}/settings/reset`, {})).data
+
+// ---- per customer: inference points, models and fallbacks, Burgr dry run, policy ----
+
+export type AgentModelBody = {
+  fallback2_model_id?: null | string
+  fallback_model_id?: null | string
+  model_id: null | string
+}
+
+export type CatalogModelOption = {
+  id: string
+  label: string
+  model: string
+  region?: null | string
+  slug: string
+}
+
+export type InferencePoint = {
+  description: string
+  fallbacks: ModelRef[]
+  model: ModelRef
+  name: string
+  own_row: boolean
+  recent?: LastCall | null
+  slug: string
+  source: 'agent' | 'system' | 'tenant'
+}
+
+export type LastCall = {
+  burgr_status?: null | string
+  fell_back: boolean
+  model_used?: null | string
+  models_tried: string[]
+  ok: boolean
+  retries: number
+  total_ms?: number
+  ts: number
+}
+
+export type ModelRef = { label: string; slug: null | string }
+
+export type PolicyField = {
+  global_value: boolean | string
+  help: string
+  label: string
+  name: string
+  note?: null | string
+  tenant_value: boolean | null | string
+  type: 'bool' | 'enum'
+  values?: string[]
+}
+
+export type SampleResult = {
+  agent_slug?: string
+  error_type?: string
+  goal?: string
+  message?: string
+  not_callable?: string[]
+  private_mode?: string
+  ranking?: SampleRow[]
+  sample?: string
+  status: 'burgr_unavailable' | 'no_key' | 'no_models' | 'ok'
+  use_case?: string
+  why?: string[]
+}
+
+export type SampleRow = {
+  days_left?: null | number
+  estimated_cost?: null | number
+  label?: null | string
+  model: string
+  name: string
+  own_model: boolean
+  retires?: null | string
+  role: 'chosen' | 'fallback'
+  score?: null | number
+  slug?: null | string
+  warnings: string[]
+}
+
+export type TenantDetail = {
+  effective: { burgr_configured: boolean; goal: string; own_models: string }
+  inference_points: InferencePoint[]
+  models: CatalogModelOption[]
+  policy: PolicyField[]
+  tenant: { id: string; name: string }
+  tenant_default: { fallbacks: ModelRef[]; model: ModelRef } | null
+}
+
+export type TenantListItem = { has_policy: boolean; id: string; name: string }
+
+const tenantBase = `${base}/tenants`
+const seg = (id: string) => encodeURIComponent(id)
+
+export const getGatewayTenants = async (): Promise<{
+  tenants: TenantListItem[]
+}> => (await axiosV6.get<{ tenants: TenantListItem[] }>(tenantBase)).data
+
+export const getGatewayTenant = async (id: string): Promise<TenantDetail> =>
+  (await axiosV6.get<TenantDetail>(`${tenantBase}/${seg(id)}`)).data
+
+export const runGatewaySample = async (
+  id: string,
+  agentSlug: string,
+): Promise<SampleResult> =>
+  (
+    await axiosV6.post<SampleResult>(`${tenantBase}/${seg(id)}/sample`, {
+      agent_slug: agentSlug,
+    })
+  ).data
+
+export const setGatewayAgentModel = async (
+  id: string,
+  agentSlug: string,
+  body: AgentModelBody,
+): Promise<TenantDetail> =>
+  (
+    await axiosV6.put<TenantDetail>(
+      `${tenantBase}/${seg(id)}/agents/${seg(agentSlug)}`,
+      body,
+    )
+  ).data
+
+export const setGatewayTenantDefault = async (
+  id: string,
+  body: AgentModelBody,
+): Promise<TenantDetail> =>
+  (await axiosV6.put<TenantDetail>(`${tenantBase}/${seg(id)}/default`, body))
+    .data
+
+export const setGatewayTenantPolicy = async (
+  id: string,
+  policy: Record<string, boolean | null | string>,
+): Promise<TenantDetail> =>
+  (
+    await axiosV6.put<TenantDetail>(`${tenantBase}/${seg(id)}/policy`, {
+      policy,
+    })
+  ).data
