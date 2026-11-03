@@ -73,6 +73,11 @@ ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
     TESSERACT_CMD=/usr/bin/tesseract
 
 
+# The PaddleOCR models are downloaded here when the build context does not already carry a paddle/ folder, so the image
+# can be built from a clean checkout (the VM does this). A build context that already has them skips the download.
+COPY download_paddle_models.py .
+RUN test -d /home/site/wwwroot/paddle/det || python download_paddle_models.py
+
 COPY . .
 
 RUN test -d /home/site/wwwroot/paddle/det && \
