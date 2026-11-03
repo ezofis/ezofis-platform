@@ -16,6 +16,7 @@ import { useIsMobile } from '@/pages/mobile'
 import authUserStore from '@/stores/authUserStore'
 import useGeoStore from '@/stores/useGeoStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import { isStaffPath } from '@/utils/staffRoutes'
 import requestStore from '../../pages/requests/stores/useRequestStore'
 import NewRequest from './components/NewRequest'
 import RequestDemoForm from './components/RequestDemoForm'
@@ -75,7 +76,7 @@ const AppLayout = ({ children }: Props) => {
       if (String(configuration) === '0') {
         useSetupStore.getState().setIsSetupStarted(true)
         useSetupStore.getState().setisApSetUpCompleted(false)
-        if (pathname !== '/') {
+        if (pathname !== '/' && !isStaffPath(pathname)) {
           navigate({ replace: true, to: '/' })
         }
       }
@@ -109,7 +110,8 @@ const AppLayout = ({ children }: Props) => {
     if (
       restrictNavigationUntilApSetup &&
       !isApSetUpCompleted &&
-      pathname !== '/'
+      pathname !== '/' &&
+      !isStaffPath(pathname)
     ) {
       navigate({ replace: true, to: '/' })
     }
