@@ -1,0 +1,41 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Browsers: the Office viewer. Collabora's own paths go to Collabora, everything else to the WOPI host.
+{$VM_FQDN} {
+	encode zstd gzip
+	request_body {
+		max_size 100MB
+	}
+
+	# The web app only uses POST /upload, /wopi/files/* (token protected) and /files/<id>/pdf and /pdf-base64. The host's other
+	# routes (original, versions, status) are not used, so they are not exposed. Its document ids are plain counters, so
+	# /files/<id>/pdf is guessable: real authentication in the host is needed before production (see README).
+	@unused path_regexp unused ^/files/[^/]+/(original|versions|status)$
+	respond @unused "Forbidden" 403
+
+	@collabora path /browser/* /hosting/* /cool/* /loleaflet/* /lool/* /favicon.ico
+	reverse_proxy @collabora collabora:9980
+	reverse_proxy wopi:8080
+}
+
+# OCR: only the web app calls it, with the API key. The firewall also limits who can reach this port.
+{$VM_FQDN}:8443 {
+	request_body {
+		max_size 50MB
+	}
+
+	@authorised header X-Api-Key {$OCR_API_KEY}
+	handle @authorised {
+		reverse_proxy ocr:80 {
+			transport http {
+				response_header_timeout 300s
+				read_timeout 300s
+			}
+		}
+	}
+	handle {
+		respond "Unauthorized" 401
+	}
+}

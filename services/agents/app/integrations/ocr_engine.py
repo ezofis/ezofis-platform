@@ -480,9 +480,11 @@ class OcrEngineClient:
         else:
             form["pageno"] = str(page_selection.start)
 
+        api_key = (getattr(self._cfg(), "ocr_api_key", None) or "").strip()
+        headers = {"X-Api-Key": api_key} if api_key else None
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
-                response = await client.post(url, data=form, files=files)
+                response = await client.post(url, data=form, files=files, headers=headers)
                 response.raise_for_status()
                 content_type_hdr = response.headers.get("content-type", "")
                 body_text = response.text

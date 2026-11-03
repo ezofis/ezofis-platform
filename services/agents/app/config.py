@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     ocr_extract_url: Optional[str] = (
         "https://ez-container-app.calmsmoke-6661997a.southindia.azurecontainerapps.io/api/extract_text"
     )
+    # Sent as the X-Api-Key header on every call to the OCR service. The OCR service on the companion VM sits behind Caddy,
+    # which refuses calls without it. Empty means no header (the old public endpoint needed none).
+    ocr_api_key: Optional[str] = None
     ocr_engine: str = "paddle"
     ocr_default_model: Optional[str] = None
     ocr_fallback_model: Optional[str] = None
