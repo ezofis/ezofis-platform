@@ -1,0 +1,76 @@
+# The companion-services VM: OCR and the Office viewer (Collabora + the WOPI host), behind Caddy.
+# Deployed with infra/vm/deploy.sh. Build contexts are the sibling folders ../ocr and ../office-viewer.
+name: ezofis-companion
+
+services:
+  caddy:
+    image: caddy:2.8
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8443:8443"
+    environment:
+      VM_FQDN: ${VM_FQDN}
+      OCR_API_KEY: ${OCR_API_KEY}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      default:
+        # Containers reach the public address through Caddy, so no hairpin through the VM's public IP is needed.
+        aliases:
+          - ${VM_FQDN}
+    depends_on:
+      - collabora
+      - wopi
+      - ocr
+
+  collabora:
+    image: collabora/code:26.04.5.2.1      # the free "CODE" build: fine for nonprod, check its licence limits before production
+    restart: always
+    cap_add:
+      - MKNOD
+    environment:
+      aliasgroup1: https://${VM_FQDN}:443
+      extra_params: --o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false
+      dictionaries: en
+    expose:
+      - "9980"
+
+  wopi:
+    build: ../office-viewer
+    restart: always
+    environment:
+      PORT: "8080"
+      COLLABORA_URL: https://${VM_FQDN}
+      APP_ORIGIN: ${APP_ORIGIN}
+      REQUIRE_TOKEN: "true"
+    volumes:
+      - wopi_storage:/usr/src/app/storage
+    expose:
+      - "8080"
+
+  ocr:
+    build: ../ocr
+    restart: always
+    environment:
+      # An HTTP-only Functions app: the host still wants a storage setting. Nothing is stored there.
+      AzureWebJobsStorage: UseDevelopmentStorage=true
+      FUNCTIONS_WORKER_PROCESS_COUNT: "1"
+    mem_limit: 9g
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+volumes:
+  caddy_data:
+  caddy_config:
+  wopi_storage:

@@ -95,6 +95,15 @@ Per-customer gateway policy (smart retry, governance screen, what Burgr may read
 
 Recent decisions (the last 1,000 since the process started) are kept in memory, with no prompt, answer or key.
 
+## OCR service on the companion VM
+
+| Setting | Meaning |
+|---|---|
+| `OCR_EXTRACT_URL` | Address of the OCR service, for example `https://ezofis-<env>-vm.canadacentral.cloudapp.azure.com:8443/api/extract_text`. **Set it explicitly in every environment.** The built-in default is the public address of the old OCR container app in the old subscription; leaving it unset sends documents there |
+| `OCR_API_KEY` | Sent as the `X-Api-Key` header. The VM's Caddy refuses OCR calls without it. Unset means no header. The key is created on the VM by `infra/vm/deploy.sh` |
+
+Empty `OCR_EXTRACT_URL` means no OCR service: text PDFs and Word files are still read directly, scanned images and scanned PDFs return no text. See `infra/vm/README.md`.
+
 ## Required for AP pipeline (Catalog-driven — Phase 2)
 
 | App Setting | Example | Purpose |
