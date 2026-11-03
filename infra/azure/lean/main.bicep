@@ -41,6 +41,9 @@ param allowedClientIps array = []
 @description('Also create the optional VM for OCR and the Office viewer. It can be stopped outside test hours.')
 param deployVm bool = false
 
+@description('Set false once the real compose and App Settings are on the web app, so re-running this template cannot reset them.')
+param manageWebAppConfig bool = true
+
 @description('VM size. The burstable B-series is not available to this subscription in Canada Central, so these are the AMD v7 sizes that are: D2as_v7 (2 vCPU, 8 GB), E2as_v7 (2 vCPU, 16 GB), D4as_v7 (4 vCPU, 16 GB). They can be switched later: stop the VM, change this value, start it.')
 @allowed([ 'Standard_D2as_v7', 'Standard_E2as_v7', 'Standard_D4as_v7' ])
 param vmSku string = 'Standard_E2as_v7'
@@ -88,6 +91,7 @@ module stamp 'stamp.bicep' = {
     allowedClientIps: allowedClientIps
     tags: tags
     deployVm: deployVm
+    manageWebAppConfig: manageWebAppConfig
     vmSku: vmSku
     vmSshPublicKey: vmSshPublicKey
     vmAdminSourceIps: vmAdminSourceIps

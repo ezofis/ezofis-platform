@@ -15,6 +15,8 @@ param tags object
 
 @description('Also create the optional companion-services VM (OCR and the Office viewer).')
 param deployVm bool = false
+@description('Set false once the real compose and App Settings are on the web app, so re-running this template cannot reset them.')
+param manageWebAppConfig bool = true
 param vmSku string = 'Standard_E2as_v7'
 param vmAdminUsername string = 'ezofis'
 param vmSshPublicKey string = ''
@@ -44,7 +46,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    siteConfig: {
+    siteConfig: manageWebAppConfig ? {
       // A harmless placeholder; the deploy script switches this to the multi-container compose (app, api, agents, redis).
       linuxFxVersion: 'DOCKER|mcr.microsoft.com/appsvc/staticsite:latest'
       alwaysOn: true
@@ -54,7 +56,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
       appSettings: [
         { name: 'WEBSITES_ENABLE_APP_SERVICE_STORAGE', value: 'false' }
       ]
-    }
+    } : null
   }
 }
 
