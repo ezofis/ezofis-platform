@@ -1,0 +1,39 @@
+# The nonprod web app's multi-container stack (App Service reads this). The image tag is filled in by apply.sh.
+# All settings and secrets come from the web app's App Settings (App Service passes them to every container); none are here.
+version: '3.8'
+
+services:
+  app:
+    image: ghcr.io/ezofis/ezofis-platform/app:@@TAG@@
+    ports:
+      - "80:80"
+    restart: always
+
+  api:
+    image: ghcr.io/ezofis/ezofis-platform/api:@@TAG@@
+    restart: always
+    stop_grace_period: 30s
+    environment:
+      # TLS ends at Azure; the API listens on plain HTTP :5000 inside the app.
+      ASPNETCORE_ENVIRONMENT: Production
+      HttpsRedirection__Enabled: "false"
+      Swagger__Enabled: "true"
+      Hangfire__RunServerInApi: "true"
+      Hangfire__ServerName: nonprod-api
+
+  agents:
+    image: ghcr.io/ezofis/ezofis-platform/agents:@@TAG@@
+    restart: always
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_POOL_MIN_SIZE: "1"
+      DATABASE_POOL_MAX_SIZE: "3"
+      EZOFIS_API_BASE: http://api:5000/api
+      EZOFIS_ENV: trial
+    depends_on:
+      - redis
+
+  redis:
+    # The public ECR mirror: App Service's registry credentials break anonymous pulls from docker.io.
+    image: public.ecr.aws/docker/library/redis:7-alpine
+    restart: always
