@@ -30,6 +30,8 @@ ENV VITE_BASE_URL=$VITE_BASE_URL \
     VITE_COLLABORA_WOPI_HOST_URL=$VITE_COLLABORA_WOPI_HOST_URL \
     VITE_COLLABORA_VIEWER_URL=$VITE_COLLABORA_VIEWER_URL
 
+# The build needs more than Node's default heap (about 2 GB); it ran out of memory on CI runners.
+ENV NODE_OPTIONS=--max-old-space-size=6144
 RUN npm run build
 
 # Stage 2: Serve with NGINX SPA server

@@ -37,6 +37,11 @@ else
   rm -f /tmp/ezofis-catalog.sql
   echo "   created"
 fi
+echo "== Catalog database: the script-owned tables (credits, connector providers, API keys, shares). All re-runnable."
+for f in AddCreditMaster CreateCatalogConnectorProviders CreatePlaygroundApiKeyCatalog Create_RepositoryItemShares; do
+  echo "   $f"; psql -d ezofis_catalog_new < "$ROOT/services/api/scripts/postgres/$f.sql" >/dev/null
+done
+
 echo "== Agents database: pgvector and the base tables (the agents create their catalog tables themselves)"
 psql -d orchestrator -c "CREATE EXTENSION IF NOT EXISTS vector"
 if have_table orchestrator 'public.documents'; then

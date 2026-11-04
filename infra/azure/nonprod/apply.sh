@@ -8,7 +8,10 @@ HERE="$ROOT/infra/azure/nonprod"
 export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-ezofis}"
 SUB=ezofis-nonprod; RG=ezofis-nonprod-rg; APP=ezofis-nonprod-app; PG=ezofis-nonprod-pg
 SA=ezofisnonprodsa; AI=ezofis-nonprod-ai
-: "${TAG:?set TAG, e.g. nonprod-abc1234}"; : "${GHCR_USER:?set GHCR_USER}"; : "${GHCR_PAT:?set GHCR_PAT}"
+: "${TAG:?set TAG, e.g. nonprod-abc1234}"
+# GHCR_USER and GHCR_PAT are needed the first time only. Without them the registry settings already on the app are left as they are
+# (Azure never returns the stored token, so it cannot be copied from the app).
+GHCR_USER="${GHCR_USER:-}"; GHCR_PAT="${GHCR_PAT:-}"
 SECRETS="$HERE/.nonprod-app-secrets.txt"       # generated once, git-excluded
 PGSECRETS="$ROOT/infra/azure/lean/.nonprod-secrets.txt"
 VMSECRETS="$ROOT/infra/vm/.nonprod-vm-secrets.txt"
@@ -46,15 +49,12 @@ s = {
  # both containers and the web server read these (App Service gives every container every setting)
  "WEBSITES_ENABLE_APP_SERVICE_STORAGE": "false",
  "WEBSITES_PORT": "80",
- "DOCKER_REGISTRY_SERVER_URL": "https://ghcr.io",
- "DOCKER_REGISTRY_SERVER_USERNAME": "$GHCR_USER",
- "DOCKER_REGISTRY_SERVER_PASSWORD": "$GHCR_PAT",
  # API
  "ConnectionStrings__DefaultConnection": "Host=$H;Port=5432;Database=ezofis_catalog_new;Username=$pguser;Password=$pgpw;SSL Mode=Require;Pooling=true;Maximum Pool Size=10;Minimum Pool Size=0;Timeout=15;Command Timeout=30",
  "EzofisAuth__SigningKey": "$(val "$SECRETS" SIGNING_KEY)",
  "Hangfire__DashboardUser": "hangfire",
  "Hangfire__DashboardPassword": "$(val "$SECRETS" HANGFIRE_PASSWORD)",
- "Hangfire__SchemaName": "hangfire",
+ "Hangfire__SchemaName": "hangfire_nonprod",   # not "hangfire": the app never auto-creates the production name
  "EzofisBlobStorage__ConnectionString": "$stor",
  "ServiceAuth__InternalKey": "$(val "$SECRETS" SERVICE_KEY)",
  "AiGateway__AdminKey": "$(val "$SECRETS" GATEWAY_ADMIN_KEY)",
@@ -80,6 +80,8 @@ s = {
  # Burgr stays off here until its key is rotated
  "BURGR_CONTENT_MODE": "none",
 }
+if "$GHCR_PAT":
+    s.update({"DOCKER_REGISTRY_SERVER_URL": "https://ghcr.io", "DOCKER_REGISTRY_SERVER_USERNAME": "$GHCR_USER", "DOCKER_REGISTRY_SERVER_PASSWORD": "$GHCR_PAT"})
 json.dump([{"name": k, "value": v, "slotSetting": False} for k, v in s.items()], open(sys.argv[1], "w"))
 PY
 echo "== Applying App Settings (values not shown)"
