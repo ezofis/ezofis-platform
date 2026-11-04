@@ -12,6 +12,8 @@ endpoint never returns api_key values.
 """
 from __future__ import annotations
 
+import os
+
 from typing import Any, Optional
 
 from app.config import get_settings
@@ -96,7 +98,9 @@ MODEL_PRESETS: list[dict[str, Any]] = [
     },
 ]
 
-DEFAULT_PRESET_ID = "ezofis-gpu-box"
+# DEFAULT_LLM_PRESET picks the starting model for an environment whose models differ from production's (for example nonprod, which
+# only has the gpt-5.4 deployments). Unset keeps the original default. A choice saved from the Test Console still wins.
+DEFAULT_PRESET_ID = (os.environ.get("DEFAULT_LLM_PRESET") or "ezofis-gpu-box").strip()
 
 # Populated from catalog_models at startup (and after Catalog UI edits).
 # None => use the hardcoded MODEL_PRESETS list.

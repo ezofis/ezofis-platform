@@ -76,7 +76,7 @@ s = {
  "AZURE_EAST_US_API_BASE": "$aibase", "AZURE_EAST_US_API_KEY": "$aikey",
  "LLM_API_KEY": "$aikey",
  # Canada Central has no gpt-4.1 / 4o-mini quota; the 5.4 pair is what is deployed there
- "LLM_MODEL": "gpt-5.4-mini", "CLASSIFICATION_MODEL": "gpt-5.4-nano", "RAMCO_OCR_MODEL": "gpt-5.4-nano", "OCR_AGENT_MODEL": "gpt-5.4-nano",
+ "DEFAULT_LLM_PRESET": "gpt-5.4-mini", "LLM_MODEL": "gpt-5.4-mini", "CLASSIFICATION_MODEL": "gpt-5.4-nano", "RAMCO_OCR_MODEL": "gpt-5.4-nano", "OCR_AGENT_MODEL": "gpt-5.4-nano",
  # Burgr stays off here until its key is rotated
  "BURGR_CONTENT_MODE": "none",
 }
