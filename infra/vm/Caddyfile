@@ -16,6 +16,14 @@
 	respond @unused "Forbidden" 403
 
 	@collabora path /browser/* /hosting/* /cool/* /loleaflet/* /lool/* /favicon.ico
+	# EZOFIS branding: our own branding.js replaces Collabora's (logo, no product-name tooltip, no link out).
+	@brandjs path_regexp brandjs ^/browser/[^/]+/branding\.js$
+	handle @brandjs {
+		root * /srv/branding
+		rewrite * /branding.js
+		header Cache-Control "no-cache"
+		file_server
+	}
 	# Collabora only lets its own address show it in a frame. The web apps (one per environment) are on other addresses, so the
 	# frame-ancestors rule is rewritten to list them (FRAME_ANCESTORS, space-separated origins) plus the viewer's own address.
 	reverse_proxy @collabora collabora:9980 {

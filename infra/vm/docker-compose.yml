@@ -18,6 +18,7 @@ services:
       FRAME_ANCESTORS: ${FRAME_ANCESTORS}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./branding:/srv/branding:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
