@@ -15,11 +15,11 @@ Rule: **only Windows and the Hyper-V role are on C:. Everything we own is on D:*
 
 `01-host-setup.ps1` also sets Hyper-V's default VM and disk paths to D:, so a VM created by hand later does not land on C: either.
 
-Memory: the guest gets a fixed 20 GB of the host's 32 GB (OCR is capped at 9 GB, Collabora uses 2 to 3 GB). Windows keeps about 12 GB.
+**This host is not empty.** It already runs the V4 ECM sites (IIS on ports 80, 81 and 82, files in `D:\V4`, about 29 GB) and SQL Server. Do not touch those. Consequences: IIS holds port 80, so the guest is reached on **443, 8443 and 2222 only** (certificates are issued over 443), and the guest gets a fixed **16 GB** of the 32 GB, leaving 16 GB for Windows, SQL Server and IIS. D: is shared with V4, so heavy V4 disk use and OCR will compete for the same StandardSSD disk.
 
 ## Order of work
 1. **Azure first** (see "Firewall and DNS" below), so the guest can be reached and certificates can be issued.
-2. On the host (RDP, elevated PowerShell), copy this folder to `D:\vm\scripts` and run `01-host-setup.ps1`. It checks that D: is the data disk (it refuses the temporary disk and refuses when under 150 GB free), installs Hyper-V (**one reboot**, then run it again), and creates the private network with port forwarding for 80, 443, 8443 and SSH (public 2222).
+2. On the host (RDP, elevated PowerShell), copy this folder to `D:\vm\scripts` and run `01-host-setup.ps1`. It checks that D: is the data disk (it refuses the temporary disk and refuses when under 150 GB free), installs Hyper-V (**one reboot**, then run it again), and creates the private network with port forwarding for 443, 8443 and SSH (public 2222).
 3. Run `02-create-guest.ps1 -SshPublicKey "<contents of infra/azure/lean/.prod-vm-key.pub>"`. It downloads and checks Ubuntu 24.04, builds the disk on D:, and starts the guest. First boot installs Docker (5 to 10 minutes).
 4. From your Mac, once `cloud-init status` on the guest says `done`:
 ```bash
@@ -44,7 +44,7 @@ az network nsg rule create -g $RG --nsg-name $NSG -n ocr-from-web-apps --priorit
 # 4. A DNS name for the public IP (certificates and the viewer need it)
 az network public-ip update -g $RG -n pip-vnet-ezofis-prod-cnc-01-canadacentral-snet-canadacentral-1 --dns-name ezofis-prod-vm --subscription $S
 ```
-Ports 80 and 443 stay open to everyone: browsers use 443 for the viewer, and 80 is needed for certificate issuing.
+Port 443 stays open to everyone (browsers use it for the viewer). Port 80 belongs to IIS on this host and is not used by the guest.
 
 ## Known limits (unchanged from `infra/vm/README.md`, and now they matter more)
 - **The viewer host is dev-grade** (in-memory document list, ids are counters, `/files/<id>/pdf` has no token). On nonprod that was acceptable. **On the prod VM it needs real authentication before any customer document goes through it.** Until then, point only nonprod at this VM.

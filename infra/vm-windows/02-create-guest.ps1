@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory)] [string]$SshPublicKey,
     [string]$DataDrive = 'D',
     [string]$VmName = 'ezofis-companion',
-    [int]$MemoryGB = 20,        # of the host's 32 GB; OCR is capped at 9 GB, Collabora uses 2 to 3 GB
+    [int]$MemoryGB = 16,        # of the host's 32 GB; OCR is capped at 9 GB, Collabora uses 2 to 3 GB. SQL Server and IIS (V4) share this host
     [int]$Cpu = 4,
     [int]$DiskGB = 150,
     [string]$GuestIp = '192.168.100.10',

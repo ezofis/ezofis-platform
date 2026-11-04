@@ -60,9 +60,11 @@ if (-not (Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $HostIp -
 if (-not (Get-NetNat -Name 'ezofis-nat' -ErrorAction SilentlyContinue)) { New-NetNat -Name 'ezofis-nat' -InternalIPInterfaceAddressPrefix $NatPrefix | Out-Null }
 
 # public port on the host -> port in the guest. 2222 is for SSH from the admin IP only (the Azure firewall decides who).
-$maps = @{ 80 = 80; 443 = 443; 8443 = 8443; 2222 = 22 }
+# Port 80 is NOT forwarded: this host already runs IIS (the V4 ECM sites) and IIS holds port 80, so Windows refuses the mapping.
+# Caddy in the guest gets its certificates over port 443 (TLS-ALPN) instead, which needs no port 80.
+$maps = @{ 443 = 443; 8443 = 8443; 2222 = 22 }
 foreach ($ext in $maps.Keys) {
-    if (-not (Get-NetNatStaticMapping -NatName 'ezofis-nat' | Where-Object { $_.ExternalPort -eq $ext })) {
+    if (-not (Get-NetNatStaticMapping -NatName 'ezofis-nat' -ErrorAction SilentlyContinue | Where-Object { $_.ExternalPort -eq $ext })) {
         Add-NetNatStaticMapping -NatName 'ezofis-nat' -Protocol TCP -ExternalIPAddress '0.0.0.0' -ExternalPort $ext -InternalIPAddress $GuestIp -InternalPort $maps[$ext] | Out-Null
     }
     if (-not (Get-NetFirewallRule -DisplayName "ezofis-guest-$ext" -ErrorAction SilentlyContinue)) {
