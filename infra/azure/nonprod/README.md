@@ -22,3 +22,11 @@ Puts the real app on the lean nonprod stamp (`infra/azure/lean`). Nothing here t
 - Both old model slots (South India and East US presets) point at the one nonprod OpenAI account.
 - B1 has 1.75 GB for four containers. Check the plan's Memory working set after the first real run; above about 80% means `planSku=B2`.
 - Local secret files (`.nonprod-*`) stay on your machine; move them into the password manager.
+
+## First deployment results (3 Nov 2026, B1, tag `nonprod-b3c7f72`)
+- Cold start took about 30 minutes: the one B1 core sat at 99% CPU while the API, agents and web containers started together. After that it settles (CPU 25-60%).
+- **Memory settles at about 81%** of the B1 plan, above the 80% line in this README's own rule. It works but is slow; the fix is `planSku=B2`.
+- Verified: web and API respond; staff signup (58 s on B1) and customer signup (4.5 s); both logins (about 1.1 s); `GET /api/admin/staff/me` returns `isStaff:true` for the staff tenant and 403 for the customer; the staff AI gateway screens reach the agents; the chatbot route returns 200 through API and agents (19 s).
+- Not yet verified: a real model call (the chatbot test returned a search result, not a model answer), OCR from the web app, and a document in the viewer. The OCR firewall rule contains all 43 web app outbound addresses; port 8443 is closed to everyone else, so test OCR from the app, not a laptop.
+- The companion VM is stopped by its nightly auto-shutdown; start it before testing OCR or the viewer.
+- Chat models: Canada Central has no `gpt-4.1*` or `gpt-4o-mini` quota on this subscription, so nonprod uses `gpt-5.4-mini` and `gpt-5.4-nano`.
