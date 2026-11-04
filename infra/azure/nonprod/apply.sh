@@ -14,7 +14,7 @@ SA=ezofisnonprodsa; AI=ezofis-nonprod-ai
 GHCR_USER="${GHCR_USER:-}"; GHCR_PAT="${GHCR_PAT:-}"
 SECRETS="$HERE/.nonprod-app-secrets.txt"       # generated once, git-excluded
 PGSECRETS="$ROOT/infra/azure/lean/.nonprod-secrets.txt"
-VMSECRETS="$ROOT/infra/vm/.nonprod-vm-secrets.txt"
+VMSECRETS="$ROOT/infra/vm/.prod-vm-secrets.txt"
 
 gen() { openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-48; }
 if [ ! -f "$SECRETS" ]; then

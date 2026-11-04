@@ -25,7 +25,7 @@ env:
   # Lowercase organisation and repository names (GHCR requires it).
   IMAGE_BASE: ghcr.io/${{ github.repository }}
   NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
-  NONPROD_VIEWER: https://ezofis-nonprod-vm.canadacentral.cloudapp.azure.com
+  NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com
 
 jobs:
   approval:

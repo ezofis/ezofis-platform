@@ -2,6 +2,7 @@
 # Deploys OCR, the Office viewer and Caddy to the companion VM.
 #   infra/vm/deploy.sh <vm-env> <ssh-key> "<web-app-origin> [<web-app-origin> ...]"
 #   infra/vm/deploy.sh nonprod infra/azure/lean/.nonprod-vm-key "https://ezofis-nonprod-app.azurewebsites.net"
+#   VM_FQDN=<public name> SSH_PORT=2222 infra/vm/deploy.sh prod <ssh-key> "<nonprod origin> <prod origin>"   # the Windows host
 # <vm-env> names the VM (ezofis-<vm-env>-vm). One VM serves every environment listed in the origins: each web app origin
 # is allowed to show the viewer in a frame, and each environment has its own OCR key (nonprod and prod).
 # Needs: ssh access to ezofis@<vm> (the lean template opens SSH only to the admin IP you listed).
@@ -13,8 +14,9 @@ ENVNAME="${1:?environment (nonprod|prod)}"
 KEY="${2:?path to the ssh private key}"
 ORIGINS="${3:?space-separated web app origins, e.g. \"https://ezofis-nonprod-app.azurewebsites.net https://ezofis-prod-app.azurewebsites.net\"}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-FQDN="ezofis-${ENVNAME}-vm.canadacentral.cloudapp.azure.com"
-SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ezofis@${FQDN}")
+FQDN="${VM_FQDN:-ezofis-${ENVNAME}-vm.canadacentral.cloudapp.azure.com}"   # VM_FQDN overrides the public name (the Windows host, see infra/vm-windows)
+SSH_PORT="${SSH_PORT:-22}"                                                  # the Windows host forwards 2222 to the Linux guest
+SSH=(ssh -p "$SSH_PORT" -i "$KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ezofis@${FQDN}")
 
 echo "== Copying the sources to ${FQDN}"
 tar -C "$ROOT" --exclude='__pycache__' --exclude='node_modules' --exclude='.env' --exclude='*.pyc' \
