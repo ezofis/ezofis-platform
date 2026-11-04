@@ -28029,7 +28029,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -28219,7 +28221,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -28385,7 +28389,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "apAgent": {
@@ -28596,7 +28602,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -28766,7 +28774,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -28936,7 +28946,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -29107,7 +29119,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
@@ -29280,7 +29294,9 @@
             "slaMasterFormId": 0,
             "workflowFormSLAFieldId": "",
             "emailNotify": true,
-            "smsNotify": false
+            "smsNotify": false,
+            "mode": "standard",
+            "rules": []
           },
           "slaRules": [],
           "fileSettings": {
