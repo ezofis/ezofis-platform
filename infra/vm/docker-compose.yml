@@ -40,7 +40,9 @@ services:
       aliasgroup1: https://${VM_FQDN}:443
       # Which sites may show the viewer in a frame is set in the Caddyfile (FRAME_ANCESTORS): this container splits extra_params
       # on spaces, so it cannot take a list of sites.
-      extra_params: --o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false --o:welcome.enable=false
+      # NOTE: this 26.04 image starts coolwsd directly and ignores extra_params, so this line does nothing. The welcome dialog and
+      # the logo are handled in the Caddyfile and infra/vm/branding instead.
+      extra_params: --o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false
       dictionaries: en
     expose:
       - "9980"

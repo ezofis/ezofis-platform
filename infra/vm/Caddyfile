@@ -17,10 +17,11 @@
 
 	@collabora path /browser/* /hosting/* /cool/* /loleaflet/* /lool/* /favicon.ico
 	# EZOFIS branding: our own branding.js replaces Collabora's (logo, no product-name tooltip, no link out).
-	@brandjs path_regexp brandjs ^/browser/[^/]+/branding\.js$
-	handle @brandjs {
+	# Also: the logo files, and a do-nothing welcome script so the "Explore the new" dialog never opens.
+	@brand path_regexp brand ^/browser/[^/]+/(branding\.js|ezofis-brand\.css|ezofis-logo\.png|welcome/welcome\.js)$
+	handle @brand {
 		root * /srv/branding
-		rewrite * /branding.js
+		rewrite * /{re.brand.1}
 		header Cache-Control "no-cache"
 		file_server
 	}

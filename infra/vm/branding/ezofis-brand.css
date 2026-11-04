@@ -1,0 +1,11 @@
+/* EZOFIS branding for the viewer. Collabora's security policy only allows styles from its own address, so this is a served file. */
+.document-logo,
+html[data-theme=dark] .document-logo,
+html:not([data-theme=dark]) .document-logo {
+  background-image: url("ezofis-logo.png") !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 24px !important;
+}
+/* no hover text on the logo, no click */
+#document-header > a { pointer-events: none !important; }
