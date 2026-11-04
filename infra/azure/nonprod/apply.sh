@@ -54,7 +54,7 @@ s = {
  "EzofisAuth__SigningKey": "$(val "$SECRETS" SIGNING_KEY)",
  "Hangfire__DashboardUser": "hangfire",
  "Hangfire__DashboardPassword": "$(val "$SECRETS" HANGFIRE_PASSWORD)",
- "Hangfire__SchemaName": "hangfire",
+ "Hangfire__SchemaName": "hangfire_nonprod",   # not "hangfire": the app never auto-creates the production name
  "EzofisBlobStorage__ConnectionString": "$stor",
  "ServiceAuth__InternalKey": "$(val "$SECRETS" SERVICE_KEY)",
  "AiGateway__AdminKey": "$(val "$SECRETS" GATEWAY_ADMIN_KEY)",

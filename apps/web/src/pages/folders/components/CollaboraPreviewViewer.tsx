@@ -110,12 +110,16 @@ export default function CollaboraPreviewViewer({
         }
 
         const safeFileName = fileName || 'document.docx'
-        const { fileId } = await uploadDocumentToCollabora(blob, safeFileName)
+        const { fileId, token } = await uploadDocumentToCollabora(
+          blob,
+          safeFileName,
+        )
         if (cancelled) return
 
         setCollaboraFileId(fileId)
         const wopiSrc = buildWopiSrc(fileId)
         const url = buildViewerUrl({
+          accessToken: token,
           permission,
           ui: 'compact',
           wopiSrc,
