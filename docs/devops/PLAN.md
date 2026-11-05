@@ -372,6 +372,8 @@ New facts from the product owner that change the plan:
 | **demo** | Sales demos. Must be stable | a **tagged release**, deployed by approval | seeded demo tenant, resettable on schedule |
 | prod | Customers (pilot now, all customers later) | a tagged release, approval | real |
 
+*Superseded on 5 Nov 2026 (section 25): demo is now a tenant inside the prod web app, not a separate environment.*
+
 Demo is customer-facing. Give it production-grade monitoring and a "demo is down" alert to the sales lead, but keep it in the non-prod subscription so a demo reset can never touch production data.
 
 The existing `cloud.ezofis.com` pilot is kept running until the new demo and prod environments replace it. Tell sales before it moves, and move it during a quiet window with the demo tenant restored from the seed script.
@@ -1485,6 +1487,8 @@ Staff screens (model defaults, the model catalog, profiles, per-tenant model cho
 ## 24. Lean Azure footprint and one shared companion VM (decided 3 Nov 2026). Refines sections 10 and 19
 
 ### 24.1 Decisions (Seth)
+*Updated 5 Nov 2026 (section 25): web apps run as sidecar containers, not Docker Compose, and the nonprod VM is already deleted.*
+
 1. **Lean footprint, like Burgr and WatchFox.** Per environment: one resource group in Canada Central holding one Postgres flexible server (B1ms, 32 GB), one App Service plan (B1) with one multi-container web app, one storage account and one Azure OpenAI account. No container registry (images are in GHCR), no Key Vault (secrets are App Settings), no VNet for the app, no managed identity, no Container Apps, no Redis cache (a container), no Application Insights. Template: `infra/azure/lean`. `ezofis-nonprod` was created from it on 3 Nov 2026; `ezofis-prod` is not created yet (production is deployed from CI, not by hand).
 2. **One shared companion VM for OCR and the Office viewer (option B).** It lives in the **prod** subscription, runs all day, and nonprod uses it lightly. Each environment has its own OCR API key, its own entry in the VM's firewall and its own entry in the viewer's frame list. Until `ezofis-prod` exists, the nonprod VM (`ezofis-nonprod-vm`, E2as_v7, 2 vCPU, 16 GB, stops nightly) serves nonprod.
 
@@ -1510,3 +1514,28 @@ Sharing removes the nonprod VM, which saves about 3,000 to 3,900 a month. The B-
 
 ### 24.5 Open
 Collabora's CODE build has document and connection limits and is not meant for production; the live licence is unconfirmed. Edge acceleration for Malaysian users applies to the viewer only (OCR is called server to server); decide with the Cloudflare rollout (section 18).
+
+---
+
+## 25. Sidecars, environments and the nonprod pipeline (decided 5 Nov 2026). Supersedes parts of 12.2 and 24
+
+### 25.1 Decisions (Seth)
+1. **Sidecar containers from the start.** Azure retires the Docker Compose option of App Service on 31 Mar 2027. Nonprod already runs in sidecar mode (`linuxFxVersion=sitecontainers`): `app` (nginx) is the main container on port 80 and `api` (5000), `agents` (8000) and `redis` (6379) are sidecars reached on `127.0.0.1`. Billing is per plan instance, not per container, so this costs nothing extra (Microsoft's pricing page; sidecars are not mentioned there, so confirm on the first invoice). Prod is built the same way.
+2. **Environments.** nonprod = dev/test plus an automatically deployed staging. Prod = **one web app with a staging slot**: deploy to the slot, check it, then swap. Slots need Standard (S1) or higher.
+3. **Demo is a tenant inside the prod web app.** There is no separate demo web app or subscription entry. Guard rails needed first: reset only a fixed demo tenant id, credit and rate caps, synthetic data only, and a "demo is down" alert to the sales lead.
+4. **Nonprod plan is B2**, one instance (two instances doubled the cost and did not speed up deploys).
+5. **Viewer and OCR** are shared on the prod VM `vm-ezofis-prod-cnc-01` for both environments. The old nonprod VM is deleted.
+
+### 25.2 The one rule that caused an outage
+In sidecar mode a per-container `environmentVariables` value is read as the **name of an App Setting**. A literal value arrives empty and overrides a same-named App Setting. **All configuration goes in App Settings**, shared by every container. The `APPSETTING_` prefix is reserved. Leftover `sitecontainers` resources keep a Compose-mode app at 503, so delete them before going back to Compose. Test risky changes on a throwaway app on the same plan.
+
+### 25.3 Nonprod pipeline (built)
+- Every merge to `main` that comes from a merged PR with a green `CI gate` is built and deployed by `.github/workflows/deploy-nonprod.yml`, then smoke-tested. Direct pushes never deploy. Switch: repository variable `NONPROD_AUTODEPLOY`.
+- The deploy identity uses OIDC and can touch only `ezofis-nonprod-app` (Website Contributor). No stored Azure secret.
+- The web image serves `/version.txt` (the commit); the smoke test waits until the new commit answers, then checks the agents, the API (a real route, not the fallback page), the front page, the script bundle and the viewer.
+- Image builds use a registry cache (`:buildcache` tags). A deploy takes about 2 to 5 minutes (it was 11).
+- **Rollback:** run the workflow by hand with an old tag (tick `skip_version_check` for images older than the marker).
+- Free GitHub plan: no branch protection, so the deploy gate is the protection. Stay on the free plan for now.
+
+### 25.4 Still to do
+Prod stamp on sidecars with an S1+ slot and a swap/rollback test; demo-tenant guard rails; seeded test-tenant script; rotate the GHCR token and the keys printed in chat; Azure OpenAI quota (`gpt-5-nano` retires 11 Dec 2026); V5 quick fixes; viewer authentication and the Collabora CODE licence before customer documents; OCR port 8443 rule for the prod web apps; SMTP settings for web signup; a nonprod budget alert.
