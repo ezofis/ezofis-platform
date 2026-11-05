@@ -11,6 +11,19 @@ fail=0
 
 code() { curl -s -o /dev/null -m 30 -w '%{http_code}' "$1" 2>/dev/null || echo 000; }
 
+# Right after a restart the old containers can still answer for a while, which would make the checks pass against the old
+# version. With SMOKE_AFTER_RESTART=1 first wait (up to 3 minutes) for the app to go down, then wait for it to come back.
+if [ "${SMOKE_AFTER_RESTART:-}" = "1" ]; then
+  echo "== Waiting for the restart to take effect"
+  went_down=""
+  for i in $(seq 1 36); do
+    c=$(code "$BASE/health")
+    if [ "$c" != "200" ]; then went_down=1; echo "  app is restarting ($c)"; break; fi
+    sleep 5
+  done
+  [ -n "$went_down" ] || echo "  note: the app never went down within 3 minutes; checking it as it is"
+fi
+
 echo "== Waiting for $BASE/health"
 ok=""
 for i in $(seq 1 60); do
