@@ -39,9 +39,9 @@
 		max_size 50MB
 	}
 
-	# One key per environment (nonprod and prod share this VM). An empty or missing header never matches, even if one of the
-	# two keys is not set.
-	@authorised expression `{http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}')`
+	# One key per caller (nonprod, prod, and V5 until it retires on 27 Feb 2027; all share this VM). An empty or missing header
+	# never matches, even if one of the keys is not set.
+	@authorised expression `{http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_V5}')`
 	handle @authorised {
 		reverse_proxy ocr:80 {
 			transport http {

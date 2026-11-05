@@ -1,3 +1,10 @@
+## Access control (read this first; the rest of this file describes an older design)
+
+- `POST /upload` needs a **caller key** in the `X-Api-Key` header. Keys are set in `VIEWER_API_KEYS` as `name=key,name=key`. With no keys set, nobody can upload. The calling **server** must make this call: a key in browser code is not a secret.
+- `/upload` returns a random `fileId` and a `token`. Collabora (WOPI routes) and the user's browser (`/files/<id>/...`) present that token as `access_token`. The token is always checked.
+- A caller key also opens `/files/<id>/...` for the files it uploaded, and for no one else's.
+- The registry is saved to `storage/registry.json`, so files survive a restart. Tests: `npm test`.
+
 # WOPI host API
 
 Node.js Express WOPI host backed by Azure Blob Storage. Used by Collabora Online.
