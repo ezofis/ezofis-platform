@@ -30,3 +30,20 @@ Puts the real app on the lean nonprod stamp (`infra/azure/lean`). Nothing here t
 - Not yet verified: a real model call (the chatbot test returned a search result, not a model answer), OCR from the web app, and a document in the viewer. The OCR firewall rule contains all 43 web app outbound addresses; port 8443 is closed to everyone else, so test OCR from the app, not a laptop.
 - The companion VM is stopped by its nightly auto-shutdown; start it before testing OCR or the viewer.
 - Chat models: Canada Central has no `gpt-4.1*` or `gpt-4o-mini` quota on this subscription, so nonprod uses `gpt-5.4-mini` and `gpt-5.4-nano`.
+
+
+## Automatic deploys (staging)
+
+`.github/workflows/deploy-nonprod.yml` makes nonprod the staging environment:
+
+1. A PR is merged into `main`.
+2. **Gate:** the commit must come from a merged PR and the `CI gate` check must have passed on the PR's last commit. A direct push is never deployed.
+3. **Build:** the three images are built and pushed as `nonprod-<short sha>` (`build-images-nonprod.yml`).
+4. **Deploy:** the compose file in this folder is applied to `ezofis-nonprod-app` with that tag, and the app is restarted.
+5. **Check and smoke test:** all three images must be set to the new tag, then `smoke.sh` waits for the app and checks the web app, the API and the viewer.
+
+It changes only the containers. App Settings and secrets stay as set by `apply.sh`; run `apply.sh` when a setting changes.
+
+**Rollback:** run the workflow by hand (Actions, Deploy to nonprod, Run workflow) and enter an earlier tag, for example `nonprod-ea7b554`. The run summary of every deploy names the version that was running before it.
+
+**One-time setup:** run `setup-github-deploy.sh`. It creates a deploy identity that can only act on the nonprod web app (no password stored) and sets three repository variables. Then turn the automatic run on with `gh variable set NONPROD_AUTODEPLOY --repo ezofis/ezofis-platform --body true`. Until that variable is `true`, only manual runs deploy.

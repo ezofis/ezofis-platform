@@ -1,0 +1,164 @@
+name: Deploy to nonprod (staging)
+
+# Staging for EZOFIS V6: every merge to main is built and rolled out to the nonprod web app, then smoke-tested.
+# It can only reach the nonprod web app (the Azure login below is limited to that one app). It never touches production.
+#
+# Automatic run (push to main): deploys only when the commit came from a merged PR and the "CI gate" check passed on the PR's
+#   final commit. A direct push to main is never deployed (guard-main.yml raises an issue for it).
+# Manual run (workflow_dispatch), by someone listed in DEPLOY_APPROVERS:
+#   - leave "tag" empty to build and deploy the selected commit, or
+#   - give an existing tag (for example nonprod-ea7b554) to put that version back. This is the rollback.
+#
+# Switches and one-time setup (see infra/azure/nonprod/README.md, "Automatic deploys"):
+#   repository variable NONPROD_AUTODEPLOY = true  turns the automatic run on (any other value leaves only manual runs)
+#   repository variables AZURE_NONPROD_CLIENT_ID, AZURE_TENANT_ID, AZURE_NONPROD_SUBSCRIPTION_ID  = the deploy identity
+# App Settings and secrets are NOT changed here. They stay as set by infra/azure/nonprod/apply.sh.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/web/**'
+      - 'services/api/**'
+      - 'services/agents/**'
+      - 'infra/azure/nonprod/**'
+      - '.github/workflows/deploy-nonprod.yml'
+      - '.github/workflows/build-images-nonprod.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing image tag to deploy, for example nonprod-ea7b554 (rollback). Empty = build and deploy this commit."
+        type: string
+        default: ''
+
+# One deploy at a time. A newer merge waits for the running deploy instead of cancelling it half way.
+concurrency:
+  group: deploy-nonprod
+  cancel-in-progress: false
+
+env:
+  NONPROD_RG: ezofis-nonprod-rg
+  NONPROD_APP: ezofis-nonprod-app
+  NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
+  NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com
+
+jobs:
+  gate:
+    name: Deploy gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          APPROVERS: ${{ vars.DEPLOY_APPROVERS }}
+          AUTODEPLOY: ${{ vars.NONPROD_AUTODEPLOY }}
+        run: |
+          set -u
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if echo ",${APPROVERS// /}," | grep -qi ",$ACTOR,"; then
+              echo "OK: started by $ACTOR."; echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::Only these people may deploy: $APPROVERS (started by $ACTOR)."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          if [ "$AUTODEPLOY" != "true" ]; then
+            echo "Automatic nonprod deploys are off (repository variable NONPROD_AUTODEPLOY is not 'true'). Nothing deployed."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 1. The commit must come from a merged PR.
+          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | .[0].number // empty')
+          if [ -z "$PR" ]; then
+            echo "No merged PR found for $SHA (a direct push?). Nothing deployed."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 2. The CI gate must have passed on the PR's final commit.
+          HEAD=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          CI=$(gh api "repos/$REPO/commits/$HEAD/check-runs?per_page=100" --jq '[.check_runs[] | select(.name=="CI gate")] | sort_by(.completed_at) | last | .conclusion // empty')
+          if [ "$CI" != "success" ]; then
+            echo "::error::The CI gate on PR #$PR (commit $HEAD) is '${CI:-missing}', not success. Nothing deployed."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          echo "OK: PR #$PR, CI gate passed on $HEAD."
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build images
+    needs: gate
+    if: needs.gate.outputs.go == 'true' && inputs.tag == ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-images-nonprod.yml
+
+  deploy:
+    name: Deploy and smoke test
+    needs: [gate, build]
+    # Runs when the gate said go and the build either succeeded or was skipped (a rollback to an existing tag).
+    if: ${{ !cancelled() && !failure() && needs.gate.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Azure login (nonprod web app only)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_NONPROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then TAG="$INPUT_TAG"; else TAG="nonprod-${GITHUB_SHA::7}"; fi
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Deploying $TAG"
+      - name: Note the version that is running now (for a rollback)
+        id: before
+        run: |
+          FX=$(az webapp config show -g "$NONPROD_RG" -n "$NONPROD_APP" --query linuxFxVersion -o tsv)
+          PREV=$(echo "${FX#COMPOSE|}" | base64 -d | grep -o -E 'nonprod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
+          echo "previous=$PREV" >> "$GITHUB_OUTPUT"
+          echo "Running before this deploy: ${PREV:-unknown}"
+      - name: Roll out the new stack
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          sed "s/@@TAG@@/$TAG/g" infra/azure/nonprod/docker-compose.yml > /tmp/compose.yml
+          az webapp config container set -g "$NONPROD_RG" -n "$NONPROD_APP" \
+            --multicontainer-config-type compose --multicontainer-config-file /tmp/compose.yml -o none
+          # A restart is needed: changing the tag alone did not always switch the running containers.
+          az webapp restart -g "$NONPROD_RG" -n "$NONPROD_APP"
+      - name: Check the app is configured for this tag
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          FX=$(az webapp config show -g "$NONPROD_RG" -n "$NONPROD_APP" --query linuxFxVersion -o tsv)
+          N=$(echo "${FX#COMPOSE|}" | base64 -d | grep -c "$TAG" || true)
+          echo "Images set to $TAG: $N of 3"
+          [ "$N" -eq 3 ]
+      - name: Smoke test
+        run: bash infra/azure/nonprod/smoke.sh "$NONPROD_HOST" "$NONPROD_VIEWER"
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          PREV: ${{ steps.before.outputs.previous }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Nonprod deploy: $RESULT"
+            echo "- Deployed: \`$TAG\`  (commit ${GITHUB_SHA::7})"
+            echo "- Was running: \`${PREV:-unknown}\`"
+            echo "- Put the old version back: run this workflow by hand and enter the old tag."
+          } >> "$GITHUB_STEP_SUMMARY"
