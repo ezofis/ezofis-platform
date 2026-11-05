@@ -2,12 +2,15 @@
 # Creates the schema the platform needs on the nonprod Postgres (catalog tables for the API, base tables and pgvector for the
 # agents). Safe to re-run. Opens the Postgres firewall to this machine's address for the duration and closes it again.
 # Needs Docker and the az login for ezofis-nonprod. Reads the admin password from infra/azure/lean/.nonprod-secrets.txt.
+# For prod:  ENVIRONMENT=prod bash infra/azure/nonprod/bootstrap-db.sh   (reads .prod-secrets.txt, uses ezofis-prod)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-ezofis}"
-SUB=ezofis-nonprod; RG=ezofis-nonprod-rg; SRV=ezofis-nonprod-pg
+ENVIRONMENT="${ENVIRONMENT:-nonprod}"
+case "$ENVIRONMENT" in nonprod|prod) ;; *) echo "ENVIRONMENT must be nonprod or prod"; exit 1;; esac
+SUB=ezofis-$ENVIRONMENT; RG=ezofis-$ENVIRONMENT-rg; SRV=ezofis-$ENVIRONMENT-pg
 HOST="$SRV.postgres.database.azure.com"
-PW="$(grep '^Postgres admin password:' "$ROOT/infra/azure/lean/.nonprod-secrets.txt" | sed 's/^Postgres admin password: //')"
+PW="$(grep '^Postgres admin password:' "$ROOT/infra/azure/lean/.$ENVIRONMENT-secrets.txt" | sed 's/^Postgres admin password: //')"
 [ -n "$PW" ] || { echo "no admin password found"; exit 1; }
 
 MYIP="$(curl -s -m 10 https://api.ipify.org)"
