@@ -37,7 +37,12 @@ RUN npm run build
 # Stage 2: Serve with NGINX SPA server
 FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# nginx fills ${API_UPSTREAM} and ${AGENTS_UPSTREAM} into the template when the container starts, and only those two names
+# (NGINX_ENVSUBST_FILTER), so the other $variables in the file are left alone.
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+ENV API_UPSTREAM=api:5000 \
+    AGENTS_UPSTREAM=agents:8000 \
+    NGINX_ENVSUBST_FILTER=_UPSTREAM
 # The commit this image was built from, served at /version.txt. A deploy check reads it to confirm the new version is the one answering.
 ARG GIT_SHA=unknown
 RUN echo "$GIT_SHA" > /usr/share/nginx/html/version.txt
