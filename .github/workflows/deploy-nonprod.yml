@@ -141,8 +141,9 @@ jobs:
           sed "s/@@TAG@@/$TAG/g" infra/azure/nonprod/docker-compose.yml > /tmp/compose.yml
           az webapp config container set -g "$NONPROD_RG" -n "$NONPROD_APP" \
             --multicontainer-config-type compose --multicontainer-config-file /tmp/compose.yml -o none
-          # A restart is needed: changing the tag alone did not always switch the running containers.
-          az webapp restart -g "$NONPROD_RG" -n "$NONPROD_APP"
+          # No separate restart: changing the container settings already makes Azure start the new containers, and a second restart
+          # made them start twice (about a minute more). The version check below fails the deploy if the new version never answers.
+          # If that ever happens, put "az webapp restart -g $NONPROD_RG -n $NONPROD_APP" back here.
       - name: Check the app is configured for this tag
         env:
           TAG: ${{ steps.tag.outputs.value }}
