@@ -52,10 +52,22 @@ check() {  # name, expected, url
   echo "FAIL  $1: wanted $2, got $got  ($3)"; fail=1
 }
 
+check_body() {  # name, url, text the answer must contain (proves the right service answered, not the web app's fallback page)
+  local body n
+  for n in $(seq 1 "${SMOKE_CHECK_TRIES:-20}"); do
+    body=$(curl -s -m 30 "$2" 2>/dev/null)
+    case "$body" in *"$3"*) echo "ok    $1"; return;; esac
+    sleep "${SMOKE_INTERVAL:-15}"
+  done
+  echo "FAIL  $1: the answer from $2 did not contain $3"; fail=1
+}
+
 echo "== Checks"
 check "web app health"        200 "$BASE/health"
+check_body "agents answer /health (through nginx, over 127.0.0.1)" "$BASE/health" '"status":"ok"'
 check "web app front page"    200 "$BASE/"
-check "API health (via web)"  200 "$BASE/services/api/health"
+# /services/api/health is not an API route here: the web app's fallback page answers it with 200. Use a real API route instead.
+check_body "API answers (tenants lookup, through nginx)" "$BASE/api/auth/tenants?email=smoke-check@example.com" '"tenants"'
 
 # The front page must point at a script bundle that actually loads.
 JS=$(curl -s -m 30 "$BASE/" | grep -o '/assets/index-[^"]*\.js' | head -1)
