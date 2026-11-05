@@ -5,6 +5,17 @@ name: Build images (nonprod)
 # :latest. Applying an image to the nonprod web app is done separately (infra/azure/nonprod/apply.sh).
 # Only people listed in DEPLOY_APPROVERS can run it.
 on:
+  workflow_call:
+    inputs:
+      app:
+        type: boolean
+        default: true
+      api:
+        type: boolean
+        default: true
+      agents:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       app:
@@ -30,6 +41,9 @@ env:
 jobs:
   approval:
     name: Approver check
+    # A manual run is limited to DEPLOY_APPROVERS. When deploy-nonprod.yml calls this workflow it has already checked that
+    # the commit came from a merged PR with a green CI gate, so the check is skipped here.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -46,7 +60,7 @@ jobs:
   app:
     name: Web app image
     needs: approval
-    if: inputs.app
+    if: ${{ !cancelled() && !failure() && inputs.app }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,7 +95,7 @@ jobs:
   api:
     name: API image
     needs: approval
-    if: inputs.api
+    if: ${{ !cancelled() && !failure() && inputs.api }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,7 +120,7 @@ jobs:
   agents:
     name: Agents image
     needs: approval
-    if: inputs.agents
+    if: ${{ !cancelled() && !failure() && inputs.agents }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
