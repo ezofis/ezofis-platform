@@ -1,0 +1,71 @@
+name: Deploy to prod staging slot
+
+# Puts a prod-<sha> release on the prod web app's STAGING slot and smoke-tests it there. Users are not affected: production keeps
+# serving the old version. Going live is a separate, deliberate step (swap-prod.yml).
+# Manual run only, by someone listed in DEPLOY_APPROVERS. Needs the repository variables AZURE_PROD_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_PROD_SUBSCRIPTION_ID (set by infra/azure/prod/setup-github-deploy.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Prod image tag built by 'Build images (prod)', for example prod-ea7b554."
+        type: string
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  PROD_RG: ezofis-prod-rg
+  PROD_APP: ezofis-prod-app
+  SLOT_HOST: https://ezofis-prod-app-staging.azurewebsites.net
+  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com' }}
+
+jobs:
+  deploy:
+    name: Deploy to staging slot and smoke test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Approver check
+        env:
+          APPROVERS: ${{ vars.DEPLOY_APPROVERS }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          echo ",${APPROVERS// /}," | grep -qi ",$ACTOR," || { echo "::error::Only these people may deploy: $APPROVERS (started by $ACTOR)."; exit 1; }
+          [[ "$TAG" =~ ^prod-[0-9a-f]{7}$ ]] || { echo "::error::tag must look like prod-ea7b554."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+      - name: Write the containers to the staging slot
+        env:
+          TAG: ${{ inputs.tag }}
+          SUB: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+          RG: ${{ env.PROD_RG }}
+          APP: ${{ env.PROD_APP }}
+          SLOT: staging
+        run: bash infra/azure/nonprod/sitecontainers.sh "$TAG"
+      - name: Smoke test the staging slot
+        env:
+          EXPECT_VERSION: ${{ inputs.tag }}
+        run: |
+          export EXPECT_VERSION="${EXPECT_VERSION#prod-}"
+          bash infra/azure/nonprod/smoke.sh "$SLOT_HOST" "$PROD_VIEWER"
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ inputs.tag }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Prod staging slot: $RESULT"
+            echo "- On the staging slot: \`$TAG\`  ($SLOT_HOST)"
+            echo "- Check it by hand if you want. To go live, run **Swap prod** and type the same tag."
+          } >> "$GITHUB_STEP_SUMMARY"

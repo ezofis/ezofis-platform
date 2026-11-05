@@ -1,0 +1,83 @@
+name: Swap prod
+
+# The release step: swaps the prod staging slot with production (about a minute, no dropped requests in the spike). The same
+# workflow is the rollback: after a swap the old version sits in the staging slot, so swapping again puts it back.
+# Manual run only, by someone listed in DEPLOY_APPROVERS. Type the tag you expect to go live (a safety check against swapping
+# the wrong thing).
+on:
+  workflow_dispatch:
+    inputs:
+      expect_tag:
+        description: "Tag that is on the STAGING slot now and will go live (release), or the tag that will come back (rollback), e.g. prod-ea7b554."
+        type: string
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  PROD_RG: ezofis-prod-rg
+  PROD_APP: ezofis-prod-app
+  PROD_HOST: ${{ vars.PROD_HOST || 'https://ezofis-prod-app.azurewebsites.net' }}
+  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com' }}
+
+jobs:
+  swap:
+    name: Swap staging and production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Approver check
+        env:
+          APPROVERS: ${{ vars.DEPLOY_APPROVERS }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ inputs.expect_tag }}
+        run: |
+          echo ",${APPROVERS// /}," | grep -qi ",$ACTOR," || { echo "::error::Only these people may swap prod: $APPROVERS (started by $ACTOR)."; exit 1; }
+          [[ "$TAG" =~ ^prod-[0-9a-f]{7}$ ]] || { echo "::error::expect_tag must look like prod-ea7b554."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+      - name: Check the staging slot holds the expected tag
+        id: before
+        env:
+          SUB: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+          TAG: ${{ inputs.expect_tag }}
+        run: |
+          URL="https://management.azure.com/subscriptions/$SUB/resourceGroups/$PROD_RG/providers/Microsoft.Web/sites/$PROD_APP"
+          IMGS() { az rest --method GET --url "$1/sitecontainers?api-version=2023-12-01" --query "value[].properties.image" -o tsv; }
+          STAGING=$(IMGS "$URL/slots/staging" | grep -o -E 'prod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
+          PROD=$(IMGS "$URL" | grep -o -E 'prod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
+          echo "staging slot: $STAGING | production: $PROD"
+          echo "prod=$PROD" >> "$GITHUB_OUTPUT"
+          [ "${STAGING% }" = "$TAG" ] || { echo "::error::The staging slot holds '${STAGING% }', not $TAG. Nothing swapped."; exit 1; }
+      - name: Swap
+        env:
+          SUB: ${{ vars.AZURE_PROD_SUBSCRIPTION_ID }}
+        run: |
+          az webapp deployment slot swap -g "$PROD_RG" -n "$PROD_APP" --subscription "$SUB" --slot staging --target-slot production
+      - name: Smoke test production
+        env:
+          EXPECT_VERSION: ${{ inputs.expect_tag }}
+        run: |
+          export EXPECT_VERSION="${EXPECT_VERSION#prod-}"
+          bash infra/azure/nonprod/smoke.sh "$PROD_HOST" "$PROD_VIEWER"
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ inputs.expect_tag }}
+          WAS: ${{ steps.before.outputs.prod }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Prod swap: $RESULT"
+            echo "- Now live: \`$TAG\`"
+            echo "- Was live (now on the staging slot): \`${WAS:-unknown}\`"
+            echo "- Roll back: run **Swap prod** again with expect_tag = \`${WAS% }\`."
+          } >> "$GITHUB_STEP_SUMMARY"

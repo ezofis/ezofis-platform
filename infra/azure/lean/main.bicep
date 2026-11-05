@@ -15,8 +15,8 @@ param prefix string = 'ezofis'
 @description('Azure region for everything except where noted. Canada Central is the primary region.')
 param location string = 'canadacentral'
 
-@description('App Service plan size. B1 matches Burgr and WatchFox; the V6 pilot runs B2. Change here to resize.')
-@allowed([ 'B1', 'B2', 'B3' ])
+@description('App Service plan size. Nonprod runs B2 (no slots). Prod runs P1v3 (2 vCPU, 8 GB) because a staging slot needs Standard or higher. Change here to resize.')
+@allowed([ 'B1', 'B2', 'B3', 'S1', 'S2', 'P1v3', 'P2v3' ])
 param planSku string = 'B1'
 
 @description('Postgres compute. Standard_B1ms matches Burgr, WatchFox and the V6 pilot.')
@@ -37,6 +37,9 @@ param postgresAdminPassword string
 
 @description('Public IPs (office, CI) allowed through the Postgres firewall, in addition to Azure services.')
 param allowedClientIps array = []
+
+@description('Create a "staging" deployment slot on the web app (needs a Standard or Premium plan). Prod only.')
+param deploySlot bool = false
 
 @description('Also create the optional VM for OCR and the Office viewer. It can be stopped outside test hours.')
 param deployVm bool = false
@@ -86,6 +89,7 @@ module stamp 'stamp.bicep' = {
     environment: environment
     location: location
     planSku: planSku
+    deploySlot: deploySlot
     postgresSku: postgresSku
     postgresStorageGb: postgresStorageGb
     postgresVersion: postgresVersion

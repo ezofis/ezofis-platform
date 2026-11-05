@@ -4,6 +4,7 @@ param prefix string
 param environment string
 param location string
 param planSku string
+param deploySlot bool = false
 param postgresSku string
 param postgresStorageGb int
 param postgresVersion string
@@ -58,6 +59,27 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'WEBSITES_ENABLE_APP_SERVICE_STORAGE', value: 'false' }
       ]
     } : null
+  }
+}
+
+// ---- Staging slot (prod): a second copy of the app with its own address; swapping it with production is the release step ----
+// Only the slot's existence is managed here. Its containers and App Settings are written by the deploy workflows and apply scripts.
+resource stagingSlot 'Microsoft.Web/sites/slots@2023-12-01' = if (deploySlot) {
+  parent: app
+  name: 'staging'
+  location: location
+  kind: 'app,linux,container'
+  tags: tags
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    siteConfig: {
+      linuxFxVersion: 'sitecontainers'
+      alwaysOn: true
+      http20Enabled: true
+      minTlsVersion: '1.2'
+      ftpsState: 'Disabled'
+    }
   }
 }
 

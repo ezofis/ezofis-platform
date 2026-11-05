@@ -12,10 +12,13 @@ set -euo pipefail
 TAG="${1:?give the image tag, e.g. nonprod-abc1234}"
 SUB="${SUB:-ee22b39c-be62-4a6b-abe6-f6acd0a23efd}"; RG="${RG:-ezofis-nonprod-rg}"; APP="${APP:-ezofis-nonprod-app}"
 IMG="${IMAGE_BASE:-ghcr.io/ezofis/ezofis-platform}"
-API="https://management.azure.com/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Web/sites/$APP/sitecontainers"
+# SLOT (optional, for example "staging" on the prod app) writes the containers of that slot instead of the production site.
+SLOT="${SLOT:-}"; SLOTARG=(); SLOTPATH=""
+if [ -n "$SLOT" ]; then SLOTARG=(--slot "$SLOT"); SLOTPATH="/slots/$SLOT"; fi
+API="https://management.azure.com/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Web/sites/$APP$SLOTPATH/sitecontainers"
 VER="2023-12-01"
 
-REGUSER=$(az webapp config appsettings list -g "$RG" -n "$APP" --subscription "$SUB" --query "[?name=='DOCKER_REGISTRY_SERVER_USERNAME'].value | [0]" -o tsv)
+REGUSER=$(az webapp config appsettings list -g "$RG" -n "$APP" --subscription "$SUB" ${SLOTARG[@]+"${SLOTARG[@]}"} --query "[?name=='DOCKER_REGISTRY_SERVER_USERNAME'].value | [0]" -o tsv)
 [ -n "$REGUSER" ] || { echo "The app has no DOCKER_REGISTRY_SERVER_USERNAME setting. Run apply.sh with GHCR_USER and GHCR_PAT first." >&2; exit 1; }
 
 put() {  # name, image, isMain, targetPort, auth(ghcr|none)
@@ -36,8 +39,8 @@ put agents "$IMG/agents:$TAG" false 8000 ghcr
 put redis  "public.ecr.aws/docker/library/redis:7-alpine" false 6379 none
 
 # Make sure the app runs in sidecar mode (a one-time switch from Docker Compose; harmless when already set).
-FX=$(az webapp config show -g "$RG" -n "$APP" --subscription "$SUB" --query linuxFxVersion -o tsv)
+FX=$(az webapp config show -g "$RG" -n "$APP" --subscription "$SUB" ${SLOTARG[@]+"${SLOTARG[@]}"} --query linuxFxVersion -o tsv)
 if [ "$FX" != "sitecontainers" ]; then
   echo "== Switching the app from '${FX:0:12}...' to sidecar mode"
-  az webapp config set -g "$RG" -n "$APP" --subscription "$SUB" --linux-fx-version sitecontainers -o none
+  az webapp config set -g "$RG" -n "$APP" --subscription "$SUB" ${SLOTARG[@]+"${SLOTARG[@]}"} --linux-fx-version sitecontainers -o none
 fi
