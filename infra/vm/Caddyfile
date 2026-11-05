@@ -39,9 +39,10 @@
 		max_size 50MB
 	}
 
-	# One key per caller (nonprod, prod, and V5 until it retires on 27 Feb 2027; all share this VM). An empty or missing header
-	# never matches, even if one of the keys is not set.
-	@authorised expression `{http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_V5}')`
+	# One key per caller (nonprod, prod, and V5 until it retires on 27 Feb 2027; all share this VM). The key may come as
+	# "X-Api-Key: <key>" or as "Authorization: Bearer <key>" (the V5 function apps already send Bearer). An empty or missing
+	# header never matches, even if one of the keys is not set ("Bearer " alone is refused for the same reason).
+	@authorised expression `({http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_V5}')) || ({http.request.header.Authorization} != '' && {http.request.header.Authorization} != 'Bearer ' && ({http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_NONPROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_PROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_V5}'))`
 	handle @authorised {
 		reverse_proxy ocr:80 {
 			transport http {
