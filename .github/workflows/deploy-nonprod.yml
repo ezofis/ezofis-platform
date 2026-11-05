@@ -149,8 +149,11 @@ jobs:
           [ "$N" -eq 3 ]
       - name: Smoke test
         env:
-          SMOKE_AFTER_RESTART: "1"
-        run: bash infra/azure/nonprod/smoke.sh "$NONPROD_HOST" "$NONPROD_VIEWER"
+          EXPECT_VERSION: ${{ steps.tag.outputs.value }}
+        run: |
+          # the tag is "nonprod-<7 characters of the commit>"; the web app's /version.txt starts with those 7 characters
+          export EXPECT_VERSION="${EXPECT_VERSION#nonprod-}"
+          bash infra/azure/nonprod/smoke.sh "$NONPROD_HOST" "$NONPROD_VIEWER"
       - name: Summary
         if: always()
         env:
