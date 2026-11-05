@@ -35,6 +35,9 @@ pgpw="$(grep '^Postgres admin password:' "$PGSECRETS" | sed 's/^Postgres admin p
 pguser="$(grep '^Postgres admin login:' "$PGSECRETS" | sed 's/^Postgres admin login: //')"
 ocrkey="$(grep '^OCR_API_KEY for the nonprod web app=' "$VMSECRETS" | sed 's/^[^=]*=//')"
 ocrurl="$(grep '^OCR_EXTRACT_URL=' "$VMSECRETS" | sed 's/^OCR_EXTRACT_URL=//')"
+# The API uploads documents to the viewer with this environment's caller key (the browser never holds it).
+viewerkey="$(grep '^VIEWER_API_KEY for NONPROD' "$VMSECRETS" | sed 's/^[^=]*=//')"
+viewerurl="https://${ocrurl#https://}"; viewerurl="${viewerurl%%:8443*}"
 H="$PG.postgres.database.azure.com"
 
 echo "== Reading the storage and OpenAI keys from Azure"
@@ -71,6 +74,8 @@ s = {
  "CONSOLE_PASSWORD": "$(val "$SECRETS" CONSOLE_PASSWORD)",
  "OCR_EXTRACT_URL": "$ocrurl",
  "OCR_API_KEY": "$ocrkey",
+ "Viewer__BaseUrl": "$viewerurl",
+ "Viewer__ApiKey": "$viewerkey",
  # both old model slots point at the one nonprod OpenAI account (deployment names match the presets)
  "AZURE_SOUTH_INDIA_API_BASE": "$aibase", "AZURE_SOUTH_INDIA_API_KEY": "$aikey",
  "AZURE_EAST_US_API_BASE": "$aibase", "AZURE_EAST_US_API_KEY": "$aikey",

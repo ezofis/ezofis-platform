@@ -1,8 +1,13 @@
 import axios from 'axios'
+import authUserStore from '../../stores/authUserStore'
+import { axiosV6 } from '../axios'
 
 /**
  * Talks to the shared Collabora/WOPI host (a separate service from the V6
- * backend) — no bearer auth, no V6 base URL, no request/response encryption.
+ * backend). Uploading goes through the V6 API (`/viewer/upload`, signed in),
+ * which holds the viewer's caller key. After that the browser only ever
+ * presents the per-file `token` it got back: as `access_token` on WOPI and
+ * download calls. No request/response encryption.
  */
 const DEFAULT_COLLABORA_API_URL = 'https://collabora-2wf8.onrender.com'
 const DEFAULT_COLLABORA_VIEWER_URL =
@@ -75,7 +80,17 @@ export const uploadDocumentToCollabora = async (
   const formData = new FormData()
   formData.append('document', typedBlob, fileName)
 
-  const { data } = await collaboraAxios.post('/upload', formData)
+  const store = authUserStore.getState()
+  const tenantId =
+    store.session?.tenantId ||
+    (store.identity as { tenantId?: string } | null)?.tenantId ||
+    ''
+  const { data } = await axiosV6({
+    data: formData,
+    headers: { 'Content-Type': 'multipart/form-data', 'X-Tenant-Id': tenantId },
+    method: 'POST',
+    url: '/viewer/upload',
+  })
 
   return {
     fileId: String(data.fileId),
@@ -116,6 +131,7 @@ export const buildViewerUrl = ({
 export const downloadEditedDocument = async (
   fileId: string,
   fileType: string,
+  token: string,
 ): Promise<Blob> => {
   const isPdf = String(fileType || '').toLowerCase() === 'pdf'
 
@@ -123,6 +139,7 @@ export const downloadEditedDocument = async (
     const { data } = await collaboraAxios.get(
       `/wopi/files/${fileId}/contents`,
       {
+        params: { access_token: token },
         responseType: 'blob',
       },
     )
@@ -130,6 +147,7 @@ export const downloadEditedDocument = async (
   }
 
   const { data } = await collaboraAxios.get(`/files/${fileId}/pdf`, {
+    params: { access_token: token },
     responseType: 'blob',
   })
   return data
@@ -138,10 +156,13 @@ export const downloadEditedDocument = async (
 export const fetchUpdatedPdfBlob = async (
   fileId: string,
   minVersion: number,
+  token: string,
   attempts = 12,
 ): Promise<{ blob: Blob; version: number }> => {
   for (let i = 0; i < attempts; i++) {
-    const { data } = await collaboraAxios.get(`/files/${fileId}/pdf-base64`)
+    const { data } = await collaboraAxios.get(`/files/${fileId}/pdf-base64`, {
+      params: { access_token: token },
+    })
     if (data.version > minVersion) {
       const bytes = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0))
       return {
