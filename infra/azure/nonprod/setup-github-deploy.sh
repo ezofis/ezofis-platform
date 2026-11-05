@@ -24,14 +24,17 @@ if [ -z "$CLIENT" ]; then
 fi
 az ad sp show --id "$CLIENT" >/dev/null 2>&1 || az ad sp create --id "$CLIENT" >/dev/null
 
-if ! az ad app federated-credential list --id "$CLIENT" --query "[?name=='github-main'].name" -o tsv | grep -q github-main; then
-  az ad app federated-credential create --id "$CLIENT" --parameters "{
-    \"name\": \"github-main\",
-    \"issuer\": \"https://token.actions.githubusercontent.com\",
-    \"subject\": \"repo:$REPO:ref:refs/heads/main\",
-    \"audiences\": [\"api://AzureADTokenExchange\"]}" >/dev/null
-  echo "== Added the federated credential (main branch of $REPO only)"
+# This organization's GitHub tokens name the repository with numeric ids ("repo:<org>@<id>/<repo>@<id>:..."), so the id form
+# is what Azure must match. It still pins one repository and one branch.
+OWNER_ID=$(gh api repos/$REPO --jq .owner.id); REPO_ID=$(gh api repos/$REPO --jq .id)
+SUBJECT="repo:${REPO%%/*}@${OWNER_ID}/${REPO##*/}@${REPO_ID}:ref:refs/heads/main"
+PARAMS="{\"name\":\"github-main\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$SUBJECT\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+if az ad app federated-credential list --id "$CLIENT" --query "[?name=='github-main'].name" -o tsv | grep -q github-main; then
+  az ad app federated-credential update --id "$CLIENT" --federated-credential-id github-main --parameters "$PARAMS" >/dev/null
+else
+  az ad app federated-credential create --id "$CLIENT" --parameters "$PARAMS" >/dev/null
 fi
+echo "== Federated credential set (main branch of $REPO only)"
 
 az role assignment create --assignee "$CLIENT" --role "Website Contributor" --scope "$SCOPE" >/dev/null 2>&1 || true
 echo "== Role: Website Contributor on $APP only"
