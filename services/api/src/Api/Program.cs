@@ -94,6 +94,9 @@ builder.Services.AddHttpClient<JiraIssueClient>();
 builder.Services.Configure<AiGatewayAdminOptions>(
     builder.Configuration.GetSection(AiGatewayAdminOptions.SectionName));
 builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
+builder.Services.Configure<ViewerOptions>(
+    builder.Configuration.GetSection(ViewerOptions.SectionName));
+builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
 builder.Services.AddScoped<SupportTicketEmailService>();

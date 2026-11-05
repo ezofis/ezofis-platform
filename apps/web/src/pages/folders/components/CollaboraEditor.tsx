@@ -37,6 +37,7 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
 
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const fileIdRef = useRef<string | null>(null)
+  const tokenRef = useRef<string>('')
   const versionRef = useRef<number>(1)
 
   useEffect(() => {
@@ -54,6 +55,7 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
         if (cancelled) return
 
         fileIdRef.current = fileId
+        tokenRef.current = token
         versionRef.current = 1
         const wopiSrc = buildWopiSrc(fileId)
         const url = buildViewerUrl({
@@ -184,6 +186,7 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
               const { blob, version } = await fetchUpdatedPdfBlob(
                 fileIdRef.current,
                 versionRef.current,
+                tokenRef.current,
               )
               versionRef.current = version
               onSave(blob)
@@ -197,6 +200,7 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
               const editedBlob = await downloadEditedDocument(
                 fileIdRef.current,
                 fileType,
+                tokenRef.current,
               )
               onSave(editedBlob)
             }

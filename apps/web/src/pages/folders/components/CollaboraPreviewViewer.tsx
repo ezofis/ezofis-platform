@@ -64,6 +64,7 @@ export default function CollaboraPreviewViewer({
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [collaboraFileId, setCollaboraFileId] = useState<string | null>(null)
+  const [collaboraToken, setCollaboraToken] = useState('')
 
   // Signing state
   const [internalSigning, setInternalSigning] = useState(false)
@@ -117,6 +118,7 @@ export default function CollaboraPreviewViewer({
         if (cancelled) return
 
         setCollaboraFileId(fileId)
+        setCollaboraToken(token)
         const wopiSrc = buildWopiSrc(fileId)
         const url = buildViewerUrl({
           accessToken: token,
@@ -248,7 +250,7 @@ export default function CollaboraPreviewViewer({
       if (collaboraFileId) {
         // Attempt PDF export download from Collabora WOPI host if available
         try {
-          await downloadEditedDocument(collaboraFileId, 'pdf')
+          await downloadEditedDocument(collaboraFileId, 'pdf', collaboraToken)
         } catch {
           // Non-blocking if pdf conversion host endpoint is unavailable
         }
