@@ -81,6 +81,7 @@ jobs:
           push: true
           tags: ${{ env.IMAGE_BASE }}/app:${{ steps.tag.outputs.value }}
           build-args: |
+            GIT_SHA=${{ github.sha }}
             VITE_BASE_URL=${{ env.NONPROD_HOST }}
             VITE_V6_BASE_URL=/api
             VITE_POSTHOG_HOST=https://us.i.posthog.com

@@ -38,5 +38,8 @@ RUN npm run build
 FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+# The commit this image was built from, served at /version.txt. A deploy check reads it to confirm the new version is the one answering.
+ARG GIT_SHA=unknown
+RUN echo "$GIT_SHA" > /usr/share/nginx/html/version.txt
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

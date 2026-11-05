@@ -11,19 +11,6 @@ fail=0
 
 code() { curl -s -o /dev/null -m 30 -w '%{http_code}' "$1" 2>/dev/null || echo 000; }
 
-# Right after a restart the old containers can still answer for a while, which would make the checks pass against the old
-# version. With SMOKE_AFTER_RESTART=1 first wait (up to 3 minutes) for the app to go down, then wait for it to come back.
-if [ "${SMOKE_AFTER_RESTART:-}" = "1" ]; then
-  echo "== Waiting for the restart to take effect"
-  went_down=""
-  for i in $(seq 1 36); do
-    c=$(code "$BASE/health")
-    if [ "$c" != "200" ]; then went_down=1; echo "  app is restarting ($c)"; break; fi
-    sleep 5
-  done
-  [ -n "$went_down" ] || echo "  note: the app never went down within 3 minutes; checking it as it is"
-fi
-
 echo "== Waiting for $BASE/health"
 ok=""
 for i in $(seq 1 60); do
@@ -33,6 +20,24 @@ for i in $(seq 1 60); do
   sleep 15
 done
 [ -n "$ok" ] || { echo "FAIL  the app did not become healthy in time"; exit 1; }
+
+# Right after a restart the old containers can still answer, which would make every check below pass against the OLD version.
+# With EXPECT_VERSION set (the first 7 characters of the commit), wait until the web app's /version.txt names that commit.
+# An image built before this marker existed has no /version.txt; then the version cannot be checked and a note says so.
+if [ -n "${EXPECT_VERSION:-}" ]; then
+  echo "== Waiting for version $EXPECT_VERSION to answer"
+  matched=""
+  for i in $(seq 1 60); do
+    got=$(curl -s -m 20 -w '\n%{http_code}' "$BASE/version.txt" 2>/dev/null)
+    status=${got##*$'\n'}; body=$(echo "${got%$'\n'*}" | tr -d '[:space:]')
+    if [ "$status" = "200" ] && [ "${body:0:${#EXPECT_VERSION}}" = "$EXPECT_VERSION" ]; then matched=1; echo "ok    version $body is running"; break; fi
+    # No marker in the running image: a 404, or the single-page app's HTML page answering in its place.
+    if { [ "$status" = "404" ] || [ "${body:0:1}" = "<" ]; } && [ "$i" -ge "${SMOKE_NOMARKER_AFTER:-20}" ]; then echo "note  this image has no version marker (built before it was added); the version is not checked"; matched=1; break; fi
+    echo "  try $i: running ${body:-none} (HTTP $status), waiting for $EXPECT_VERSION"
+    sleep "${SMOKE_INTERVAL:-15}"
+  done
+  [ -n "$matched" ] || { echo "FAIL  version $EXPECT_VERSION never started answering"; exit 1; }
+fi
 
 check() {  # name, expected, url
   local got; got=$(code "$3")
