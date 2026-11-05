@@ -40,9 +40,16 @@ elif [ "${SMOKE_SKIP_VERSION:-}" = "1" ]; then
   echo "note  the version check is skipped on request"
 fi
 
+# The three services start one after another (the agents take about a minute longer than the web app), so a check that is not
+# yet right is repeated for up to 5 minutes before it counts as a failure.
 check() {  # name, expected, url
-  local got; got=$(code "$3")
-  if [ "$got" = "$2" ]; then echo "ok    $1 ($got)"; else echo "FAIL  $1: wanted $2, got $got  ($3)"; fail=1; fi
+  local got n
+  for n in $(seq 1 "${SMOKE_CHECK_TRIES:-20}"); do
+    got=$(code "$3")
+    [ "$got" = "$2" ] && { echo "ok    $1 ($got)"; return; }
+    sleep "${SMOKE_INTERVAL:-15}"
+  done
+  echo "FAIL  $1: wanted $2, got $got  ($3)"; fail=1
 }
 
 echo "== Checks"
