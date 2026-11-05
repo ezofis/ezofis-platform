@@ -79,6 +79,13 @@ s = {
  "DEFAULT_LLM_PRESET": "gpt-5.4-mini", "LLM_MODEL": "gpt-5.4-mini", "CLASSIFICATION_MODEL": "gpt-5.4-nano", "RAMCO_OCR_MODEL": "gpt-5.4-nano", "OCR_AGENT_MODEL": "gpt-5.4-nano",
  # Burgr stays off here until its key is rotated
  "BURGR_CONTENT_MODE": "none",
+ # Sidecar mode: all containers share one network and all App Settings. These replace the per-service environment of the old Compose file.
+ "API_UPSTREAM": "127.0.0.1:5000", "AGENTS_UPSTREAM": "127.0.0.1:8000",
+ "Agents__ChatUrl": "http://127.0.0.1:8000/chat", "FormMasterFileImport__PythonServiceUrl": "http://127.0.0.1:8000/api/ezDataImport",
+ "REDIS_URL": "redis://127.0.0.1:6379/0", "EZOFIS_API_BASE": "http://127.0.0.1:5000/api", "EZOFIS_ENV": "trial",
+ "DATABASE_POOL_MIN_SIZE": "1", "DATABASE_POOL_MAX_SIZE": "3",
+ "ASPNETCORE_ENVIRONMENT": "Production", "HttpsRedirection__Enabled": "false", "Swagger__Enabled": "true",
+ "Hangfire__RunServerInApi": "true", "Hangfire__ServerName": "nonprod-api",
 }
 if "$GHCR_PAT":
     s.update({"DOCKER_REGISTRY_SERVER_URL": "https://ghcr.io", "DOCKER_REGISTRY_SERVER_USERNAME": "$GHCR_USER", "DOCKER_REGISTRY_SERVER_PASSWORD": "$GHCR_PAT"})

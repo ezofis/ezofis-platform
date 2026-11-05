@@ -74,6 +74,7 @@ Azure retires the Docker Compose feature of App Service on **31 March 2027** (af
 | `agents` | sidecar | 8000 | `127.0.0.1:8000` |
 | `redis` | sidecar | 6379 | `127.0.0.1:6379` |
 
+- **Settings are App Settings only.** In sidecar mode a per-container environment value is read as the *name* of an App Setting, so a literal value arrives empty (and overrides an App Setting of the same name). Found by running a test container that printed its environment. `apply.sh` therefore sets the addresses (`API_UPSTREAM`, `AGENTS_UPSTREAM`, `REDIS_URL`, `EZOFIS_API_BASE`, the API's `Agents__ChatUrl`) as App Settings, and `sitecontainers.sh` writes no per-container environment.
 - All containers share one network, so they use `127.0.0.1` and each needs its own port. Nothing guarantees the start order (Compose's `depends_on` is ignored), so a service must cope with a sibling that is still starting.
 - `sitecontainers.sh <tag>` writes the four containers (image, port, environment). `apply.sh` and the deploy workflow both call it. The nginx addresses come from `API_UPSTREAM` and `AGENTS_UPSTREAM`; the image defaults (`api:5000`, `agents:8000`) are the Compose names, so Compose still works if it is ever needed.
 - The registry password stays an App Setting (`DOCKER_REGISTRY_SERVER_PASSWORD`); each container names it with `passwordSecret`.
