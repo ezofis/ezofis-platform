@@ -39,10 +39,10 @@ Puts the real app on the lean nonprod stamp (`infra/azure/lean`). Nothing here t
 1. A PR is merged into `main`.
 2. **Gate:** the commit must come from a merged PR and the `CI gate` check must have passed on the PR's last commit. A direct push is never deployed.
 3. **Build:** the three images are built and pushed as `nonprod-<short sha>` (`build-images-nonprod.yml`).
-4. **Deploy:** the compose file in this folder is applied to `ezofis-nonprod-app` with that tag, and the app is restarted.
+4. **Deploy:** `sitecontainers.sh` points the four containers of `ezofis-nonprod-app` at that tag (Azure starts the new ones).
 5. **Check and smoke test:** all three images must be set to the new tag, then `smoke.sh` waits for the app and checks the web app, the API and the viewer.
 
-It changes only the containers. App Settings and secrets stay as set by `apply.sh`; run `apply.sh` when a setting changes.
+It changes only the containers (see Sidecar mode below). App Settings and secrets stay as set by `apply.sh`; run `apply.sh` when a setting changes.
 
 **Rollback:** run the workflow by hand (Actions, Deploy to nonprod, Run workflow) and enter an earlier tag, for example `nonprod-ea7b554`. The run summary of every deploy names the version that was running before it.
 
@@ -61,3 +61,21 @@ It changes only the containers. App Settings and secrets stay as set by `apply.s
 - The agents image was the slowest pull (about 255 s on each instance). A layer that is identical to one already on the instance is not downloaded again, so the cache only helps when the **running** images were built with it too. The first deploy after the cache was introduced still pulled everything; later deploys should not.
 - Each instance pulls on its own. A rollout that changes the container settings and then also restarts the app starts the containers twice (the second start uses images already on the instance, about a minute).
 - To read what Azure did: Kudu, `LogFiles/<date>_<instance>_docker.log`, lines "Pulling image", "Pull Image successful, Time taken", "Started multi-container app".
+
+
+## Sidecar mode (replaces Docker Compose)
+
+Azure retires the Docker Compose feature of App Service on **31 March 2027** (after that, Compose apps are expected to fail). The nonprod web app therefore runs in **sidecar mode**:
+
+| Container | Role | Port | Reached by the others at |
+|---|---|---|---|
+| `app` (nginx and the web app) | main container, the only one that receives outside traffic | 80 | |
+| `api` | sidecar | 5000 | `127.0.0.1:5000` |
+| `agents` | sidecar | 8000 | `127.0.0.1:8000` |
+| `redis` | sidecar | 6379 | `127.0.0.1:6379` |
+
+- All containers share one network, so they use `127.0.0.1` and each needs its own port. Nothing guarantees the start order (Compose's `depends_on` is ignored), so a service must cope with a sibling that is still starting.
+- `sitecontainers.sh <tag>` writes the four containers (image, port, environment). `apply.sh` and the deploy workflow both call it. The nginx addresses come from `API_UPSTREAM` and `AGENTS_UPSTREAM`; the image defaults (`api:5000`, `agents:8000`) are the Compose names, so Compose still works if it is ever needed.
+- The registry password stays an App Setting (`DOCKER_REGISTRY_SERVER_PASSWORD`); each container names it with `passwordSecret`.
+- The sidecar mode costs nothing extra: App Service bills the plan instance, not the containers.
+- **Back to Compose** (only before 31 Mar 2027): `git show <earlier commit>:infra/azure/nonprod/docker-compose.yml`, then `az webapp config container set --multicontainer-config-type compose --multicontainer-config-file <file>`.

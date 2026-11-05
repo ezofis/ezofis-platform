@@ -87,9 +87,7 @@ PY
 echo "== Applying App Settings (values not shown)"
 az webapp config appsettings set -g $RG -n $APP --subscription $SUB --settings "@$TMP" -o none
 
-echo "== Applying the container stack, tag $TAG"
-sed "s/@@TAG@@/$TAG/g" "$HERE/docker-compose.yml" > "$TMP.compose"
-az webapp config container set -g $RG -n $APP --subscription $SUB \
-  --multicontainer-config-type compose --multicontainer-config-file "$TMP.compose" -o none
+echo "== Applying the containers (sidecar mode), tag $TAG"
+bash "$HERE/sitecontainers.sh" "$TAG"
 az webapp restart -g $RG -n $APP --subscription $SUB
 echo "== Done. Watch it come up: https://$APP.azurewebsites.net  (first start pulls three images; allow several minutes)"

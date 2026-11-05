@@ -9,6 +9,7 @@ name: Deploy to nonprod (staging)
 #   - leave "tag" empty to build and deploy the selected commit, or
 #   - give an existing tag (for example nonprod-ea7b554) to put that version back. This is the rollback.
 #
+# The nonprod app runs in SIDECAR mode: the web app (nginx) is the main container; the API, the agents and Redis are sidecars.
 # Switches and one-time setup (see infra/azure/nonprod/README.md, "Automatic deploys"):
 #   repository variable NONPROD_AUTODEPLOY = true  turns the automatic run on (any other value leaves only manual runs)
 #   repository variables AZURE_NONPROD_CLIENT_ID, AZURE_TENANT_ID, AZURE_NONPROD_SUBSCRIPTION_ID  = the deploy identity
@@ -42,6 +43,7 @@ concurrency:
 
 env:
   NONPROD_RG: ezofis-nonprod-rg
+  AZURE_SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
   NONPROD_APP: ezofis-nonprod-app
   NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
   NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com
@@ -130,26 +132,24 @@ jobs:
       - name: Note the version that is running now (for a rollback)
         id: before
         run: |
-          FX=$(az webapp config show -g "$NONPROD_RG" -n "$NONPROD_APP" --query linuxFxVersion -o tsv)
-          PREV=$(echo "${FX#COMPOSE|}" | base64 -d | grep -o -E 'nonprod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
+          PREV=$(az rest --method GET --url "https://management.azure.com/subscriptions/$AZURE_SUB/resourceGroups/$NONPROD_RG/providers/Microsoft.Web/sites/$NONPROD_APP/sitecontainers?api-version=2023-12-01" \
+            --query "value[].properties.image" -o tsv | grep -o -E 'nonprod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
           echo "previous=$PREV" >> "$GITHUB_OUTPUT"
           echo "Running before this deploy: ${PREV:-unknown}"
       - name: Roll out the new stack
         env:
           TAG: ${{ steps.tag.outputs.value }}
+          SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
         run: |
-          sed "s/@@TAG@@/$TAG/g" infra/azure/nonprod/docker-compose.yml > /tmp/compose.yml
-          az webapp config container set -g "$NONPROD_RG" -n "$NONPROD_APP" \
-            --multicontainer-config-type compose --multicontainer-config-file /tmp/compose.yml -o none
-          # No separate restart: changing the container settings already makes Azure start the new containers, and a second restart
-          # made them start twice (about a minute more). The version check below fails the deploy if the new version never answers.
-          # If that ever happens, put "az webapp restart -g $NONPROD_RG -n $NONPROD_APP" back here.
+          # The app runs in sidecar mode (Docker Compose is retired by Azure on 31 March 2027). Writing the containers makes Azure
+          # start the new ones; the version check below fails the deploy if the new version never answers.
+          bash infra/azure/nonprod/sitecontainers.sh "$TAG"
       - name: Check the app is configured for this tag
         env:
           TAG: ${{ steps.tag.outputs.value }}
         run: |
-          FX=$(az webapp config show -g "$NONPROD_RG" -n "$NONPROD_APP" --query linuxFxVersion -o tsv)
-          N=$(echo "${FX#COMPOSE|}" | base64 -d | grep -c "$TAG" || true)
+          N=$(az rest --method GET --url "https://management.azure.com/subscriptions/$AZURE_SUB/resourceGroups/$NONPROD_RG/providers/Microsoft.Web/sites/$NONPROD_APP/sitecontainers?api-version=2023-12-01" \
+            --query "value[].properties.image" -o tsv | grep -c "$TAG" || true)
           echo "Images set to $TAG: $N of 3"
           [ "$N" -eq 3 ]
       - name: Smoke test
