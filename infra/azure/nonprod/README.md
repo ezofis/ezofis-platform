@@ -47,3 +47,17 @@ It changes only the containers. App Settings and secrets stay as set by `apply.s
 **Rollback:** run the workflow by hand (Actions, Deploy to nonprod, Run workflow) and enter an earlier tag, for example `nonprod-ea7b554`. The run summary of every deploy names the version that was running before it.
 
 **One-time setup:** run `setup-github-deploy.sh`. It creates a deploy identity that can only act on the nonprod web app (no password stored) and sets three repository variables. Then turn the automatic run on with `gh variable set NONPROD_AUTODEPLOY --repo ezofis/ezofis-platform --body true`. Until that variable is `true`, only manual runs deploy.
+
+
+### How long a deploy takes, and why (measured 5 Nov 2026, B1 with 2 instances)
+
+| Phase | Before the build cache | With the cache |
+|---|---|---|
+| Gate, rollout command, tag check, smoke checks | under 30 s together | the same |
+| Build (the three images in parallel) | about 3.6 min (web is the slowest) | about 30 s when little changed |
+| Azure pulls the images and swaps the containers | about 6.7 min | see below |
+
+- The wait for the new version is Azure's work, not the pipeline's. Azure keeps the old containers serving until all three new images are pulled and started on each instance.
+- The agents image was the slowest pull (about 255 s on each instance). A layer that is identical to one already on the instance is not downloaded again, so the cache only helps when the **running** images were built with it too. The first deploy after the cache was introduced still pulled everything; later deploys should not.
+- Each instance pulls on its own. A rollout that changes the container settings and then also restarts the app starts the containers twice (the second start uses images already on the instance, about a minute).
+- To read what Azure did: Kudu, `LogFiles/<date>_<instance>_docker.log`, lines "Pulling image", "Pull Image successful, Time taken", "Started multi-container app".
