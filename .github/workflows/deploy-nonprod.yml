@@ -30,6 +30,10 @@ on:
         description: "Existing image tag to deploy, for example nonprod-ea7b554 (rollback). Empty = build and deploy this commit."
         type: string
         default: ''
+      skip_version_check:
+        description: "Tick when putting back an image built before the version marker existed (before commit 476892c)."
+        type: boolean
+        default: false
 
 # One deploy at a time. A newer merge waits for the running deploy instead of cancelling it half way.
 concurrency:
@@ -150,6 +154,7 @@ jobs:
       - name: Smoke test
         env:
           EXPECT_VERSION: ${{ steps.tag.outputs.value }}
+          SMOKE_SKIP_VERSION: ${{ inputs.skip_version_check && '1' || '' }}
         run: |
           # the tag is "nonprod-<7 characters of the commit>"; the web app's /version.txt starts with those 7 characters
           export EXPECT_VERSION="${EXPECT_VERSION#nonprod-}"

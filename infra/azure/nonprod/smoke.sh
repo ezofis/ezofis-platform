@@ -21,22 +21,23 @@ for i in $(seq 1 60); do
 done
 [ -n "$ok" ] || { echo "FAIL  the app did not become healthy in time"; exit 1; }
 
-# Right after a restart the old containers can still answer, which would make every check below pass against the OLD version.
-# With EXPECT_VERSION set (the first 7 characters of the commit), wait until the web app's /version.txt names that commit.
-# An image built before this marker existed has no /version.txt; then the version cannot be checked and a note says so.
-if [ -n "${EXPECT_VERSION:-}" ]; then
-  echo "== Waiting for version $EXPECT_VERSION to answer"
+# Right after a restart the old containers keep answering until the whole new set of images is pulled and started (several
+# minutes on a B1 plan), which would make every check below pass against the OLD version. With EXPECT_VERSION set (the first 7
+# characters of the commit), wait until the web app's /version.txt names that commit. An image built before the marker existed
+# cannot be checked this way: deploy it with SMOKE_SKIP_VERSION=1 (the "skip_version_check" box of the workflow).
+if [ -n "${EXPECT_VERSION:-}" ] && [ "${SMOKE_SKIP_VERSION:-}" != "1" ]; then
+  echo "== Waiting for version $EXPECT_VERSION to answer (up to 20 minutes)"
   matched=""
-  for i in $(seq 1 60); do
+  for i in $(seq 1 80); do
     got=$(curl -s -m 20 -w '\n%{http_code}' "$BASE/version.txt" 2>/dev/null)
     status=${got##*$'\n'}; body=$(echo "${got%$'\n'*}" | tr -d '[:space:]')
     if [ "$status" = "200" ] && [ "${body:0:${#EXPECT_VERSION}}" = "$EXPECT_VERSION" ]; then matched=1; echo "ok    version $body is running"; break; fi
-    # No marker in the running image: a 404, or the single-page app's HTML page answering in its place.
-    if { [ "$status" = "404" ] || [ "${body:0:1}" = "<" ]; } && [ "$i" -ge "${SMOKE_NOMARKER_AFTER:-20}" ]; then echo "note  this image has no version marker (built before it was added); the version is not checked"; matched=1; break; fi
-    echo "  try $i: running ${body:-none} (HTTP $status), waiting for $EXPECT_VERSION"
+    echo "  try $i: running '${body:0:12}' (HTTP $status), waiting for $EXPECT_VERSION"
     sleep "${SMOKE_INTERVAL:-15}"
   done
-  [ -n "$matched" ] || { echo "FAIL  version $EXPECT_VERSION never started answering"; exit 1; }
+  [ -n "$matched" ] || { echo "FAIL  version $EXPECT_VERSION never started answering (rolling back to an image older than the marker? use skip_version_check)"; exit 1; }
+elif [ "${SMOKE_SKIP_VERSION:-}" = "1" ]; then
+  echo "note  the version check is skipped on request"
 fi
 
 check() {  # name, expected, url
