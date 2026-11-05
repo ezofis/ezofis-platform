@@ -54,7 +54,9 @@ services:
     environment:
       PORT: "8080"
       COLLABORA_URL: https://${VM_FQDN}
-      REQUIRE_TOKEN: "true"
+      # Who may upload (caller keys, "name=key,..."; empty ones are ignored) and which sites may call this host from a browser.
+      VIEWER_API_KEYS: nonprod=${VIEWER_API_KEY_NONPROD:-},prod=${VIEWER_API_KEY_PROD:-},v5=${VIEWER_API_KEY_V5:-}
+      CORS_ORIGINS: ${FRAME_ANCESTORS}
     volumes:
       - wopi_storage:/usr/src/app/storage
     expose:

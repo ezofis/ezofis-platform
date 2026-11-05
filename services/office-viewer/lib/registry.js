@@ -2,7 +2,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 
-const STORAGE_ROOT = path.join(__dirname, "..", "storage");
+const STORAGE_ROOT = process.env.STORAGE_DIR || path.join(__dirname, "..", "storage");
 const DIRS = {
   originals: path.join(STORAGE_ROOT, "originals"),
   working: path.join(STORAGE_ROOT, "working"),
@@ -12,7 +12,6 @@ const DIRS = {
 for (const dir of Object.values(DIRS)) fs.mkdirSync(dir, { recursive: true });
 
 const entries = new Map();
-let counter = 1;
 
 /**
  * kind: "native"      - Collabora edits the uploaded file directly (docx, xlsx...)
@@ -20,36 +19,61 @@ let counter = 1;
  */
 
 const STATE_FILE = path.join(STORAGE_ROOT, "registry.json");
- 
-function persist() {
+
+/** Writes the registry to disk (a short delay collapses bursts; temp file + rename so a crash never leaves half a file). */
+let saveTimer = null;
+function writeNow() {
   const data = [...entries.values()].map((e) => {
     const { _lock, ...rest } = e;
     return rest;
   });
-  fs.writeFile(STATE_FILE, JSON.stringify({ counter, data }, null, 2), () => {});
+  const tmp = `${STATE_FILE}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ data }), { mode: 0o600 });
+    fs.renameSync(tmp, STATE_FILE);
+  } catch (err) {
+    console.error("[registry] save failed:", err.message);
+  }
 }
- 
+function save() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    writeNow();
+  }, 200);
+  saveTimer.unref?.();
+}
+function flush() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  writeNow();
+}
+
 function restore() {
   if (!fs.existsSync(STATE_FILE)) return;
   try {
-    const { counter: c, data } = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    counter = c;
-    for (const e of data) entries.set(e.id, { ...e, _lock: Promise.resolve() });
+    const { data } = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    for (const e of data) {
+      // A conversion that was running when the process stopped is not running any more.
+      entries.set(e.id, { ...e, converting: false, _lock: Promise.resolve() });
+    }
     console.log(`[registry] restored ${data.length} entries`);
   } catch (err) {
     console.error("[registry] restore failed:", err.message);
   }
 }
- 
+
 restore();
-function create({ originalName, kind }) {
-  const id = String(counter++);
+function create({ originalName, kind, owner }) {
+  // Random ids: a counter lets anyone guess the next file.
+  const id = crypto.randomUUID();
   const ext = path.extname(originalName).toLowerCase();
   const stem = path.basename(originalName, ext);
 
   const entry = {
     id,
-    token: crypto.randomUUID(),
+    owner: owner || null, // the calling system (caller key name) that uploaded it
+    token: crypto.randomBytes(32).toString("hex"),
     kind,
     displayName: originalName,
 
@@ -78,6 +102,7 @@ function create({ originalName, kind }) {
   }
 
   entries.set(id, entry);
+  save();
   return entry;
 }
 
@@ -102,6 +127,7 @@ function nextVersionPath(entry) {
 function recordVersion(entry, version, filePath) {
   entry.versions.push({ version, filePath, createdAt: new Date().toISOString() });
   entry.updatedAt = new Date().toISOString();
+  save();
 }
 
 function latestVersion(entry) {
@@ -123,4 +149,4 @@ function withLock(entry, fn) {
   return result;
 }
 
-module.exports = { DIRS, create, get, authorize, nextVersionPath, recordVersion, latestVersion, withLock };
+module.exports = { DIRS, STORAGE_ROOT, create, get, authorize, nextVersionPath, recordVersion, latestVersion, withLock, save, flush };

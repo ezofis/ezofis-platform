@@ -196,7 +196,7 @@ jobs:
       - run: python -m compileall -q services/ocr/function_app.py services/ocr/ocr.py
 
   viewer:
-    name: Office viewer (install + syntax check)
+    name: Office viewer (install, syntax check, tests)
     needs: changes
     if: needs.changes.outputs.viewer == 'true'
     runs-on: ubuntu-latest
@@ -211,7 +211,8 @@ jobs:
           cache: npm
           cache-dependency-path: services/office-viewer/package-lock.json
       - run: npm ci --omit=dev --no-audit --no-fund
-      - run: node --check server.js && node --check lib/converter.js && node --check lib/registry.js
+      - run: node --check server.js && node --check lib/converter.js && node --check lib/registry.js && node --check lib/auth.js
+      - run: npm test
 
   gate:
     name: CI gate
