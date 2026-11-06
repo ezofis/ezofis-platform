@@ -26,7 +26,7 @@ from app.global_search.schema import (
     qualified,
     row_get,
 )
-from app.global_search.sql_search import find_ezfb_tables
+from app.global_search.sql_search import _lookup_form_meta, find_ezfb_tables
 
 logger = logging.getLogger("orchestrator.global_search.records")
 
@@ -53,7 +53,7 @@ _FIELD_WORDS: dict[str, tuple[str, ...]] = {
 FILTER_FIELDS = frozenset({"due_date", "status", "vendor", "amount", "text"})
 FILTER_OPS = frozenset(
     {
-        "in_days", "within_days", "overdue", "on_or_before", "on_or_after",
+        "any", "in_days", "within_days", "overdue", "on_or_before", "on_or_after",
         "eq", "contains", "gt", "lt",
     }
 )
@@ -79,9 +79,23 @@ class FormRecord:
     status: str = ""
     amount: Optional[Decimal] = None
     due_date: Optional[date] = None
+    link: dict[str, Any] = field(default_factory=dict)
+
+    def details(self, limit: int = 10) -> dict[str, str]:
+        """A few labelled fields so the answer can speak to dates, terms, etc."""
+        out: dict[str, str] = {}
+        for label, value in self.fields.items():
+            if value in (None, "") or isinstance(value, (bytes, bytearray, dict, list)):
+                continue
+            out[str(label)] = str(value)[:80]
+            if len(out) >= limit:
+                break
+        return out
 
     def brief(self) -> dict[str, Any]:
         return {
+            "link": self.link,
+            "details": self.details(),
             "form": self.form,
             "number": self.number,
             "vendor": self.vendor,
@@ -161,7 +175,9 @@ def _pick(fields: dict[str, Any], semantic: str) -> Any:
     return None
 
 
-def build_record(form: str, record_id: str, fields: dict[str, Any]) -> FormRecord:
+def build_record(
+    form: str, record_id: str, fields: dict[str, Any], link: Optional[dict[str, Any]] = None
+) -> FormRecord:
     amount = parse_amount(_pick(fields, "amount"))
     return FormRecord(
         form=form,
@@ -172,6 +188,7 @@ def build_record(form: str, record_id: str, fields: dict[str, Any]) -> FormRecor
         status=str(_pick(fields, "status") or ""),
         amount=amount,
         due_date=parse_date(_pick(fields, "due_date")),
+        link=link or {},
     )
 
 
@@ -181,6 +198,8 @@ def _matches(rec: FormRecord, flt: RecordFilter, today: date) -> bool:
         due = rec.due_date
         if due is None:
             return False
+        if flt.op == "any":
+            return True
         if flt.op == "overdue":
             return due < today
         if flt.op in {"in_days", "within_days"}:
@@ -235,6 +254,9 @@ def summarize(
         "count": len(matched),
         "total_amount": float(sum(amounts)) if amounts else None,
     }
+    if any(f.field == "due_date" and f.op == "any" for f in filters):
+        computed["overdue"] = sum(1 for r in matched if r.due_date and r.due_date < today)
+        computed["not_yet_due"] = sum(1 for r in matched if r.due_date and r.due_date >= today)
     for flt in filters:
         if flt.field == "due_date" and flt.op in {"in_days", "within_days"}:
             try:
@@ -269,11 +291,8 @@ async def _field_labels(db: Any, token: str) -> dict[str, str]:
     return out
 
 
-async def _form_name(db: Any, token: str, cache: dict[str, dict[str, str]]) -> str:
-    from app.global_search.sql_search import _lookup_form_meta
-
-    meta = await _lookup_form_meta(db, table_name=f"ezfb_{token}_items", cache=cache)
-    return meta.get("formName") or ""
+def _col(by_lower: dict[str, str], *keys: str) -> Optional[str]:
+    return next((by_lower[k] for k in keys if k in by_lower), None)
 
 
 async def fetch_form_records(
@@ -316,7 +335,11 @@ async def fetch_form_records(
             capped = True
             rows = rows[:row_cap]
         labels = await _field_labels(db, token)
-        form_name = await _form_name(db, token, form_cache) or table
+        form_meta = await _lookup_form_meta(db, table_name=table, cache=form_cache)
+        form_name = form_meta.get("formName") or table
+        wf_col = _col(by_lower, "workflow_id", "workflowid", "wworkflowid", "iworkflowid")
+        inst_col = _col(by_lower, "instance_id", "instanceid", "winstanceid", "workflow_instance_id")
+        req_col = _col(by_lower, "request_no", "requestno", "reference_number", "referencenumber")
         forms.append(form_name)
         for row in rows:
             data = dict(row) if not isinstance(row, dict) else row
@@ -326,7 +349,11 @@ async def fetch_form_records(
                     continue
                 fields[labels.get(str(column).lower(), str(column))] = value
             rid = str(data.get("item_id") or data.get("id") or "")
-            records.append(build_record(form_name, rid, fields))
+            link: dict[str, Any] = {"formId": form_meta.get("formId") or "", "formEntryId": rid, "formName": form_name}
+            for key, col in (("workflowId", wf_col), ("instanceId", inst_col), ("requestNo", req_col)):
+                if col and data.get(col) not in (None, ""):
+                    link[key] = str(data[col])
+            records.append(build_record(form_name, rid, fields, link))
     return records, forms, capped
 
 

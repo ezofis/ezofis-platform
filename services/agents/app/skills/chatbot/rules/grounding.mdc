@@ -13,3 +13,8 @@ alwaysApply: true
 - If the data is partial (the records were capped, or a field was missing on
   some rows), say so in one sentence.
 - Plain sentences, no JSON. Keep it under about 120 words unless asked for detail.
+- Each record has `details` (its labelled fields, for example Invoice Date,
+  Terms, Status). Use them to answer questions about dates, status or terms,
+  quoting the label ("Invoice Date: 2026-10-01"). If the field the user asks
+  about is not in `details`, say it is not recorded rather than guessing.
+- Do not suggest or repeat a question the user just asked.

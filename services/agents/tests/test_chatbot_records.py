@@ -96,7 +96,8 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
         seen.update(kwargs)
         return {
             "records": [{"form": "Accounts Payable", "number": "INV-2026-6001", "vendor": "APEX INDUSTRIES",
-                         "status": "", "amount": 5203.65, "due_date": "2026-10-17"}],
+                         "status": "", "amount": 5203.65, "due_date": "2026-10-17",
+                         "link": {"workflowId": "7", "instanceId": "i9", "requestNo": "REQ-1"}}],
             "scanned": 1, "with_due_date": 1, "forms": ["Accounts Payable"], "capped": False,
             "computed": {"count": 1, "total_amount": 5203.65,
                          "due_exactly_in_days": {"days": 12, "count": 1},
@@ -120,9 +121,41 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 item is due exactly in 12 days" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    bullets = [b for b in blocks if b["type"] == "bullets"]
-    assert bullets[0]["items"][0]["label"] == "INV-2026-6001"  # web expects {label, value}
-    assert "APEX INDUSTRIES" in bullets[0]["items"][0]["value"]
+    cards = [b for b in blocks if b["type"] == "cards"]
+    assert cards[0]["items"][0]["title"] == "INV-2026-6001"
+    assert "APEX INDUSTRIES" in cards[0]["items"][0]["description"]
+    assert cards[0]["items"][0]["type"] == "ticket"  # clicking opens the workflow request
     assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
     assert body["chatbot_result"]["conversation"][0]["content"] == "how many invoices are due in 12 days?"
+
+
+def test_no_window_means_any_due_date_not_within_zero_days():
+    plan = plan_from_rules("how many invoices are due")
+    assert plan.filters == (RecordFilter("due_date", "any", ""),)
+    matched = apply_filters(RECS, plan.filters, TODAY)
+    assert len(matched) == 3  # the record without a due date is excluded
+    computed = summarize(matched, RECS, list(plan.filters), TODAY)
+    assert computed["overdue"] == 1 and computed["not_yet_due"] == 2
+    text = fallback_text({"computed": computed, "scanned": 4, "with_due_date": 3, "forms": ["AP"]}, "count", {"any"})
+    assert "3 items have a due date: 1 overdue and 2 not yet due" in text
+    assert "within the next 0" not in text
+
+
+def test_record_cards_open_the_request_and_suggestions_skip_the_question():
+    from app.chatbot.answer import record_card, record_suggestions
+
+    rec = {"number": "INV-1", "vendor": "APEX", "amount": 5.0, "due_date": "2026-11-18", "form": "AP",
+           "link": {"formId": "f1", "formEntryId": "e1", "workflowId": "7", "instanceId": "i9", "requestNo": "REQ-1"}}
+    card = record_card(rec)
+    assert card["type"] == "ticket" and card["id"] == {"workflowId": "7", "instanceId": "i9", "requestNo": "REQ-1"}
+    form_only = record_card({**rec, "link": {"formId": "f1", "formEntryId": "e1"}})
+    assert form_only["type"] == "form"
+    q = "What is the total amount due in the next 30 days?"
+    assert q not in record_suggestions({"records": [rec]}, {"within_days"}, q)
+
+
+def test_record_details_carry_labelled_fields_for_the_answer():
+    rec = _inv("INV-9", "APEX", "2026-11-01")
+    rec.fields["Invoice Date"] = "2026-10-01"
+    assert rec.brief()["details"]["Invoice Date"] == "2026-10-01"

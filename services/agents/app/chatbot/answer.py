@@ -51,13 +51,20 @@ def fallback_text(data: dict[str, Any], aggregate: str, ops: set[str]) -> str:
     elif "within_days" in ops and window:
         days = window["days"]
         text = f"{count} {_plural(count, 'item is', 'items are')} due within the next {days} days."
+    elif "any" in ops:
+        text = (
+            f"{count} {_plural(count, 'item has', 'items have')} a due date: "
+            f"{computed.get('overdue', 0)} overdue and {computed.get('not_yet_due', 0)} not yet due."
+        )
     elif "overdue" in ops:
         text = f"{count} {_plural(count, 'item is', 'items are')} overdue."
     else:
         text = f"{count} {_plural(count, 'item matches', 'items match')}."
     if aggregate == "sum" and computed.get("total_amount") is not None:
         text += f" Total amount: {_money(computed['total_amount'])}."
-    text += f" Checked {data.get('scanned', 0)} records in {forms}."
+    text += f" Checked {data.get('with_due_date', 0)} records with a due date in {forms}." if (
+        ops & {"any", "in_days", "within_days", "overdue"}
+    ) else f" Checked {data.get('scanned', 0)} records in {forms}."
     if data.get("capped"):
         text += " Only the most recent records per form were checked."
     if count == 0:
@@ -118,23 +125,43 @@ def suggestion_block(items: list[str]) -> list[dict[str, Any]]:
     return [{"type": "suggestions", "items": items}] if items else []
 
 
-def record_suggestions(data: dict[str, Any], ops: set[str]) -> list[str]:
+def record_card(rec: dict[str, Any]) -> dict[str, Any]:
+    """Same card the search results use, so a click opens the workflow request (or form entry)."""
+    link = {k: v for k, v in (rec.get("link") or {}).items() if v}
+    opens_request = bool(link.get("workflowId") and link.get("instanceId"))
+    if opens_request:
+        # The web app treats any card with a formId as a form entry; keep only request ids.
+        link = {k: link[k] for k in ("workflowId", "instanceId", "requestNo") if link.get(k)}
+    item = record_item(rec)
+    return {
+        "title": item["label"],
+        "subtitle": rec.get("form") or "",
+        "description": item["value"],
+        "type": "ticket" if opens_request else ("form" if link.get("formId") else "record"),
+        "id": link or None,
+    }
+
+
+def record_suggestions(data: dict[str, Any], ops: set[str], question: str = "") -> list[str]:
     out: list[str] = []
-    if "overdue" not in ops:
+    if not ops & {"overdue", "any"}:
         out.append("Which invoices are overdue?")
     records = data.get("records") or []
     if records and records[0].get("vendor"):
         out.append(f"Show everything from {records[0]['vendor']}")
     out.append("What is the total amount due in the next 30 days?")
-    return out
+    asked = question.strip().casefold()
+    return [s for s in out if s.casefold() != asked]
 
 
-def answer_blocks(text: str, data: dict[str, Any], ops: Optional[set[str]] = None) -> list[dict[str, Any]]:
+def answer_blocks(
+    text: str, data: dict[str, Any], ops: Optional[set[str]] = None, question: str = ""
+) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
     records = (data.get("records") or [])[:_MAX_LISTED]
     if records:
-        blocks.append({"type": "bullets", "title": "Matching items", "items": [record_item(r) for r in records]})
-    blocks.extend(suggestion_block(record_suggestions(data, ops or set())))
+        blocks.append({"type": "cards", "items": [record_card(r) for r in records]})
+    blocks.extend(suggestion_block(record_suggestions(data, ops or set(), question)))
     return blocks
 
 
