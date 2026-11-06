@@ -1711,6 +1711,66 @@ const AnswerBlock = ({
     return <p className='mb-2.5'>{block.text}</p>
   }
 
+  if (block.type === 'result_list') {
+    const rows = block.items ?? []
+    if (!rows.length) return null
+    const total = block.total ?? rows.length
+    return (
+      <div className='mt-2 mb-2.5 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)]'>
+        <div className='flex flex-col divide-y divide-[var(--border)]'>
+          {rows.map((row, index) => {
+            const isDoc = row.type === 'document'
+            const RowIcon = isDoc ? FileText : Workflow
+            return (
+              <button
+                className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
+                key={`${row.title}-${index}`}
+                type='button'
+                onClick={() => onCardClick?.(row as AskAiCard)}
+              >
+                <RowIcon
+                  className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
+                  strokeWidth={1.8}
+                />
+                <span className='min-w-0 flex-1 truncate text-[12.5px] leading-tight'>
+                  <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
+                    {row.title}
+                  </span>
+                  {row.subtitle ? (
+                    <span className='text-[var(--text3)]'>
+                      {' · '}
+                      {row.subtitle}
+                    </span>
+                  ) : null}
+                </span>
+                <ExternalLink
+                  className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
+                  strokeWidth={2}
+                />
+              </button>
+            )
+          })}
+        </div>
+        {total > rows.length ? (
+          <div className='flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--bg2)] px-2.5 py-1.5 text-[11.5px] text-[var(--text2)]'>
+            <span>{`Showing ${rows.length} of ${total}`}</span>
+            {block.viewAll && onActionClick ? (
+              <button
+                className='font-semibold text-[var(--purple)] underline-offset-2 hover:underline'
+                type='button'
+                onClick={onActionClick}
+              >
+                {`View all ${total}`}
+              </button>
+            ) : (
+              <span>Ask me to narrow it down</span>
+            )}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
   if (block.type === 'suggestions') {
     const items = block.items ?? []
     if (!items.length) return null

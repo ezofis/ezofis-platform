@@ -93,6 +93,13 @@ export type AskAiPendingAction = {
   workflowId?: string
 }
 
+export type AskAiResultRow = {
+  id?: Record<string, unknown> | string | number
+  subtitle?: string
+  title?: string
+  type?: string
+}
+
 export type AskAiTextBlock =
   | {
       text: string
@@ -111,6 +118,12 @@ export type AskAiTextBlock =
       items?: AskAiCard[]
       title?: string
       type: 'cards'
+    }
+  | {
+      items?: AskAiResultRow[]
+      total?: number
+      type: 'result_list'
+      viewAll?: boolean
     }
   | {
       items?: string[]

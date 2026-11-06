@@ -85,6 +85,7 @@ class FormRecord:
     amount: Optional[Decimal] = None
     due_date: Optional[date] = None
     link: dict[str, Any] = field(default_factory=dict)
+    status_label: str = ""
 
     def details(self, limit: int = 40) -> dict[str, str]:
         """A few labelled fields so the answer can speak to dates, terms, etc."""
@@ -100,6 +101,7 @@ class FormRecord:
     def brief(self) -> dict[str, Any]:
         return {
             "link": self.link,
+            "status_label": self.status_label,
             "details": self.details(),
             "form": self.form,
             "number": self.number,
@@ -182,6 +184,14 @@ def _pick(fields: dict[str, Any], semantic: str) -> Any:
     return None
 
 
+def _status_label(fields: dict[str, Any]) -> str:
+    """The field label the status came from (e.g. 'Contract Status')."""
+    for label, value in fields.items():
+        if value not in (None, "") and _norm(label).replace(" ", "").endswith("status"):
+            return str(label)
+    return ""
+
+
 def build_record(
     form: str, record_id: str, fields: dict[str, Any], link: Optional[dict[str, Any]] = None
 ) -> FormRecord:
@@ -196,6 +206,7 @@ def build_record(
         amount=amount,
         due_date=parse_date(_pick(fields, "due_date")),
         link=link or {},
+        status_label=_status_label(fields),
     )
 
 

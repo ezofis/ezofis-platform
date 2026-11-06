@@ -22,9 +22,11 @@ from app.chatbot.query_rewrite import (
 from app.chatbot.answer import (
     answer_blocks,
     ask_blocks,
+    browse_action,
     compose_ask_answer,
     compose_records_answer,
 )
+from app.global_search.records import RecordFilter
 from app.chatbot.focus import FocusStore, focus_from_records, resolve_followup
 from app.chatbot.question_plan import plan_question
 from app.chatbot.search_scope import classify_search_scope
@@ -310,8 +312,8 @@ class ChatbotAgent:
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,
-            action=None,
-            action_to=None,
+            action=browse_action(data.get("records") or [], question.filters),
+            action_to="Repository" if browse_action(data.get("records") or []) else None,
             action_context=None,
             usage=merge_usage(question.usage, usage),
         )
@@ -333,6 +335,8 @@ class ChatbotAgent:
         Returns None when strict and nothing was found, so keyword search runs.
         """
 
+        total_box = [0]
+
         async def records() -> list[dict]:
             try:
                 data = await self._dispatcher.dispatch(
@@ -346,7 +350,10 @@ class ChatbotAgent:
             except (ToolExecutionError, ToolNotFoundError):
                 logger.warning("chatbot_ask_records_failed")
                 return []
-            return list(data.get("records") or []) if isinstance(data, dict) else []
+            if isinstance(data, dict):
+                total_box[0] = int((data.get("computed") or {}).get("count") or 0)
+                return list(data.get("records") or [])
+            return []
 
         async def documents() -> list[dict]:
             try:
@@ -391,6 +398,7 @@ class ChatbotAgent:
                 return []
 
         recs, docs = await asyncio.gather(records(), documents())
+        total = total_box[0]
         if strict and not recs and not docs:
             return None
         reply, follow_ups, ask_usage = await compose_ask_answer(
@@ -401,12 +409,12 @@ class ChatbotAgent:
         return self._pack(
             user_text=user_text,
             reply=reply,
-            blocks=ask_blocks(reply, recs, docs, follow_ups, user_text),
+            blocks=ask_blocks(reply, recs, docs, follow_ups, user_text, total),
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,
-            action=None,
-            action_to=None,
+            action=browse_action(recs, [RecordFilter("text", "contains", text)]),
+            action_to="Repository" if browse_action(recs) else None,
             action_context=None,
             usage=merge_usage(usage, ask_usage),
         )
