@@ -318,3 +318,44 @@ def test_metadata_hides_json_blobs_and_system_timestamps():
                               "created_at_utc": "2026-11-06", "modified_at": "x",
                               "effective_date": "2022-09-02"})
     assert meta == {"Effective Date": "2022-09-02"}
+
+
+async def test_form_entries_resolve_to_their_workflow_request():
+    from app.global_search.records import resolve_request_links
+
+    rec = build_record("Accounts Payable Form", "E1", {"Invoice No": "INV-1"},
+                       {"formId": "f1", "formEntryId": "e1", "formName": "AP"})
+
+    class Db:
+        async def fetch(self, sql, *args):
+            if "information_schema.tables" in sql:
+                return [{"table_schema": "workflow", "table_name": "Inbox_abcd1234"}]
+            if "information_schema.columns" in sql:
+                return [{"column_name": c, "data_type": "text", "udt_name": "text"}
+                        for c in ("workflowId", "workflowInstanceId", "referenceNumber", "formId", "formEntryId")]
+            assert args == (["e1"],)
+            return [{"entry": "E1", "inst": "i-9", "wf": "7", "ref": "REQ-5"}]
+
+    await resolve_request_links(Db(), [rec])
+    assert rec.link["instanceId"] == "i-9" and rec.link["workflowId"] == "7" and rec.link["requestNo"] == "REQ-5"
+    from app.chatbot.answer import record_card
+    card = record_card({**rec.brief(), "number": "INV-1"})
+    assert card["type"] == "ticket" and card["id"]["workflowId"] == "7"
+
+
+async def test_document_link_takes_repository_id_from_the_row_when_present():
+    from app.global_search.records import fetch_repository_records
+
+    class Db(_RepoDb):
+        async def fetch(self, sql, *args):
+            if "information_schema.columns" in sql and args[1] == "items_bbbb2222":
+                rows = await super().fetch(sql, *args)
+                return rows + [{"column_name": "repository_id", "data_type": "text", "udt_name": "text"}]
+            if sql.startswith("SELECT * FROM") and "items_bbbb2222" in sql:
+                return [{"item_id": "i2", "name": "Active.pdf", "is_deleted": False, "repository_id": "REPO-FULL-ID",
+                         "contractstatus": "Active"}]
+            return await super().fetch(sql, *args)
+
+    recs, _f, _c = await fetch_repository_records(Db())
+    doc = next(r for r in recs if r.number == "Active.pdf")
+    assert doc.link["repositoryId"] == "REPO-FULL-ID"

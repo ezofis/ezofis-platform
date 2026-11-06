@@ -70,6 +70,7 @@ import {
   hasBrowsableAction,
   postChatbotMessage,
   resolveAskAiPageContext,
+  resolveChatbotAuth,
 } from './chatbotApi'
 import useAskAiActionStore from './stores/useAskAiActionStore'
 import useAskAIStore from './stores/useAskAIStore'
@@ -144,7 +145,37 @@ const paragraphTextFromBlocks = (blocks: TextBlock[]) =>
     .map((b) => b.text)
     .join('\n')
 
-async function fetchAskAIAnswer(
+async const HISTORY_LIMIT = 20
+
+function chatHistoryKey() {
+  const { tenantId } = resolveChatbotAuth()
+  const email = String(authUserStore.getState().session?.email || '')
+  return `askAiHistory:v1:${tenantId || '_'}:${email || '_'}`
+}
+
+/** Chat history survives closing the panel, navigating and reloading. */
+function loadChatHistory(): HistoryItem[] {
+  try {
+    const raw = window.localStorage.getItem(chatHistoryKey())
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.slice(0, HISTORY_LIMIT) : []
+  } catch {
+    return []
+  }
+}
+
+function saveChatHistory(items: HistoryItem[]) {
+  try {
+    window.localStorage.setItem(
+      chatHistoryKey(),
+      JSON.stringify(items.slice(0, HISTORY_LIMIT)),
+    )
+  } catch {
+    // Storage can be full or blocked; history then lasts for this session only.
+  }
+}
+
+function fetchAskAIAnswer(
   question: string,
   pageContext: { actionFrom: string; specificId: string },
   sessionId: string,
@@ -556,7 +587,7 @@ const AskAI = () => {
   const isRestricted = useGeoStore((state) => state.isRestricted)
   const [view, setView] = useState<ViewMode>('chat')
   const [messages, setMessages] = useState<Message[]>([])
-  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [history, setHistory] = useState<HistoryItem[]>(() => loadChatHistory())
   const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(null)
   // Stable id for this chat so the assistant keeps context between questions.
   const chatSessionRef = useRef<string>(uid())
@@ -630,6 +661,10 @@ const AskAI = () => {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, busy, view])
+
+  useEffect(() => {
+    saveChatHistory(history)
+  }, [history])
 
   const saveHistory = (
     nextMessages: Message[],
