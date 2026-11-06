@@ -18,3 +18,8 @@ alwaysApply: true
   quoting the label ("Invoice Date: 2026-10-01"). If the field the user asks
   about is not in `details`, say it is not recorded rather than guessing.
 - Do not suggest or repeat a question the user just asked.
+- `computed.status_breakdown` lists the statuses that really exist with counts.
+  Never answer "0" or "none" because a word like "pending" is not a status name:
+  if the user's word isn't in the breakdown, say so, give the breakdown, and if
+  the meaning is clear (pending/open/outstanding = not yet paid or closed) count
+  from it and state that assumption in a few words.

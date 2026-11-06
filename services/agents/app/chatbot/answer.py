@@ -41,10 +41,21 @@ def _plural(n: int, one: str, many: str) -> str:
 
 
 def fallback_text(
-    data: dict[str, Any], aggregate: str, ops: set[str], terms: Sequence[str] = ()
+    data: dict[str, Any],
+    aggregate: str,
+    ops: set[str],
+    terms: Sequence[str] = (),
+    statuses: Sequence[str] = (),
 ) -> str:
     computed = data.get("computed") or {}
     count = int(computed.get("count") or 0)
+    breakdown = computed.get("status_breakdown") or {}
+    if statuses and count == 0 and breakdown:
+        have = ", ".join(f"{name} ({n})" for name, n in breakdown.items())
+        return (
+            f'I don\'t see any with the status "{statuses[0]}". '
+            f"The statuses I can see are: {have}. Want me to filter by one of those?"
+        )
     forms = ", ".join(data.get("forms") or []) or "your workflow forms"
     if terms and not ops & {"any", "in_days", "within_days", "overdue"}:
         if count == 0:
@@ -94,8 +105,9 @@ async def compose_records_answer(
     aggregate: str,
     ops: set[str],
     terms: Sequence[str] = (),
+    statuses: Sequence[str] = (),
 ) -> tuple[str, Optional[dict]]:
-    fallback = fallback_text(data, aggregate, ops, terms)
+    fallback = fallback_text(data, aggregate, ops, terms, statuses)
     if not search_llm_enabled():
         return fallback, None
     try:
