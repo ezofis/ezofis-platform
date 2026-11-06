@@ -113,6 +113,10 @@ export type AskAiTextBlock =
       type: 'cards'
     }
   | {
+      items?: string[]
+      type: 'suggestions'
+    }
+  | {
       items?: { name: string; repositoryId: string }[]
       title?: string
       type: 'repo_picker'

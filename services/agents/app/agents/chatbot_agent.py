@@ -18,7 +18,12 @@ from app.chatbot.query_rewrite import (
     catalog_tool_name,
     detect_catalog_list,
 )
-from app.chatbot.answer import answer_blocks, compose_records_answer
+from app.chatbot.answer import (
+    answer_blocks,
+    compose_document_answer,
+    compose_records_answer,
+    document_blocks,
+)
 from app.chatbot.question_plan import plan_question
 from app.chatbot.search_scope import classify_search_scope
 from app.chatbot.search_plan import (
@@ -158,6 +163,13 @@ class ChatbotAgent:
                 user_text=user_text, tenant_id=tenant_id, question=question
             )
 
+        if question is not None and question.mode == "documents":
+            answered = await self._answer_documents(
+                user_text=user_text, tenant_id=tenant_id, question=question
+            )
+            if answered is not None:
+                return answered
+
         # Search uses this message, tenantId, and earlier messages.
         # A payload repository id does not lock the search.
         plan = await plan_document_ticket_search(
@@ -260,7 +272,58 @@ class ChatbotAgent:
         return self._pack(
             user_text=user_text,
             reply=reply,
-            blocks=answer_blocks(reply, data),
+            blocks=answer_blocks(reply, data, {f.op for f in question.filters}),
+            hits=[],
+            tenant_id=tenant_id,
+            specific_id=None,
+            action=None,
+            action_to=None,
+            action_context=None,
+            usage=merge_usage(question.usage, usage),
+        )
+
+    async def _answer_documents(
+        self, *, user_text: str, tenant_id: str, question: Any
+    ) -> Optional[dict]:
+        """Find the document by name, read its stored OCR text, answer from it.
+
+        Returns None when no document matches so the normal search (and its
+        not-found message) takes over.
+        """
+        result = await run_global_search(
+            self._dispatcher,
+            query=question.keyword,
+            tenant_id=tenant_id,
+            specific_id="",
+            limit=self._limit,
+            rag_limit=self._rag_limit,
+            tools=("search_repo_metadata", "search_repo_rag"),
+        )
+        found = []
+        for hit in result.hits:
+            if hit.type != "document" or not isinstance(hit.id, dict):
+                continue
+            found.append(
+                {
+                    "itemId": str(hit.id.get("itemId") or hit.entity_id or ""),
+                    "repositoryId": str(hit.id.get("repositoryId") or ""),
+                    "name": hit.ifileName or hit.entity_name or "",
+                }
+            )
+        if not found:
+            return None
+        try:
+            docs = await self._dispatcher.dispatch(
+                "read_documents", {"tenant_id": tenant_id, "documents": found}
+            )
+        except (ToolExecutionError, ToolNotFoundError):
+            logger.warning("chatbot_read_documents_failed")
+            return None
+        reply, usage = await compose_document_answer(self._llm, question=user_text, docs=docs)
+        return self._pack(
+            user_text=user_text,
+            reply=reply,
+            blocks=document_blocks(reply, docs),
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,

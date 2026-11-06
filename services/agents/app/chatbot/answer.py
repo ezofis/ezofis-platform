@@ -104,9 +104,91 @@ async def compose_records_answer(
     return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
 
 
-def answer_blocks(text: str, data: dict[str, Any]) -> list[dict[str, Any]]:
+def record_item(rec: dict[str, Any]) -> dict[str, str]:
+    """Web bullets are {label, value} pairs."""
+    label = str(rec.get("number") or rec.get("form") or "Record")
+    parts = [rec.get("vendor") or "", _money(rec.get("amount"))]
+    if rec.get("due_date"):
+        parts.append(f"due {rec['due_date']}")
+    return {"label": label, "value": " · ".join(p for p in parts if p) or "-"}
+
+
+def suggestion_block(items: list[str]) -> list[dict[str, Any]]:
+    items = [i for i in dict.fromkeys(items) if i][:3]
+    return [{"type": "suggestions", "items": items}] if items else []
+
+
+def record_suggestions(data: dict[str, Any], ops: set[str]) -> list[str]:
+    out: list[str] = []
+    if "overdue" not in ops:
+        out.append("Which invoices are overdue?")
+    records = data.get("records") or []
+    if records and records[0].get("vendor"):
+        out.append(f"Show everything from {records[0]['vendor']}")
+    out.append("What is the total amount due in the next 30 days?")
+    return out
+
+
+def answer_blocks(text: str, data: dict[str, Any], ops: Optional[set[str]] = None) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
     records = (data.get("records") or [])[:_MAX_LISTED]
     if records:
-        blocks.append({"type": "bullets", "title": "Matching items", "items": [record_line(r) for r in records]})
+        blocks.append({"type": "bullets", "title": "Matching items", "items": [record_item(r) for r in records]})
+    blocks.extend(suggestion_block(record_suggestions(data, ops or set())))
+    return blocks
+
+
+def documents_fallback_text(docs: list[dict[str, Any]]) -> str:
+    readable = [d for d in docs if d.get("has_text")]
+    if not readable:
+        return (
+            "I found the document but it has no stored text yet, so I cannot read it. "
+            "It may still be processing, or it may be an image without OCR."
+        )
+    names = ", ".join(d["name"] for d in readable)
+    return f"I found {names}. Ask me a specific question about it and I will answer from its text."
+
+
+async def compose_document_answer(
+    llm: LLMAdapter, *, question: str, docs: list[dict[str, Any]]
+) -> tuple[str, Optional[dict]]:
+    fallback = documents_fallback_text(docs)
+    readable = [d for d in docs if d.get("has_text")]
+    if not readable or not search_llm_enabled():
+        return fallback, None
+    try:
+        system = get_skill("chatbot").system_prompt
+    except Exception:
+        return fallback, None
+    payload = {
+        "question": question,
+        "documents": [
+            {"name": d["name"], "text": d["text"], "truncated": d["truncated"], "has_text": d["has_text"]}
+            for d in docs
+        ],
+    }
+    try:
+        result = await llm.chat_completion(
+            [
+                {"role": "system", "content": system + "\n\nWrite the answer now as plain text."},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ]
+        )
+    except Exception:
+        logger.warning("chatbot_document_answer_failed")
+        return fallback, None
+    text = str(result.get("content") or "").strip()
+    if not text or text.startswith("{") or len(text) > 2500:
+        return fallback, None
+    return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
+
+
+def document_blocks(text: str, docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
+    names = [d["name"] for d in docs if d.get("name")]
+    if names:
+        blocks.append(
+            {"type": "bullets", "title": "Sources", "items": [{"label": "Document", "value": n} for n in names]}
+        )
+    blocks.extend(suggestion_block(["Summarise it in 3 bullet points", "Which other documents mention this?"]))
     return blocks

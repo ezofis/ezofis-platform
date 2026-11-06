@@ -1701,6 +1701,25 @@ const AnswerBlock = ({
     return <p className='mb-2.5'>{block.text}</p>
   }
 
+  if (block.type === 'suggestions') {
+    const items = block.items ?? []
+    if (!items.length) return null
+    return (
+      <div className='mb-2.5 flex flex-wrap gap-1.5'>
+        {items.map((item) => (
+          <button
+            className='rounded-full border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-left text-[12px] font-medium text-[var(--purple)] transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none'
+            key={item}
+            type='button'
+            onClick={() => onRepoSelect?.(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+    )
+  }
+
   if (block.type === 'bullets') {
     if (block.title === 'Filters Applied') return null
     const bulletItems = block.items ?? []

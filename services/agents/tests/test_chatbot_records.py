@@ -120,6 +120,9 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 item is due exactly in 12 days" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    assert any("INV-2026-6001" in " ".join(b.get("items", [])) for b in blocks if b["type"] == "bullets")
+    bullets = [b for b in blocks if b["type"] == "bullets"]
+    assert bullets[0]["items"][0]["label"] == "INV-2026-6001"  # web expects {label, value}
+    assert "APEX INDUSTRIES" in bullets[0]["items"][0]["value"]
+    assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
     assert body["chatbot_result"]["conversation"][0]["content"] == "how many invoices are due in 12 days?"
