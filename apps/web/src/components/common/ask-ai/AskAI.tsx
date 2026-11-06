@@ -1759,40 +1759,32 @@ const AnswerBlock = ({
             const isDoc = row.type === 'document'
             const RowIcon = isDoc ? FileText : Workflow
             return (
-              <Tooltip
-                className='w-full'
-                content={[row.title, row.subtitle].filter(Boolean).join(' · ')}
+              <button
                 key={`${row.title}-${index}`}
-                openDelay={0}
-                position='top'
-                width={260}
+                className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
+                type='button'
+                onClick={() => onCardClick?.(row as AskAiCard)}
               >
-                <button
-                  className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
-                  type='button'
-                  onClick={() => onCardClick?.(row as AskAiCard)}
-                >
-                  <RowIcon
-                    className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
-                    strokeWidth={1.8}
-                  />
-                  <span className='line-clamp-1 block min-w-0 flex-1 text-[12.5px] leading-tight'>
-                    <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
-                      {row.title}
-                    </span>
-                    {row.subtitle ? (
-                      <span className='text-[var(--text3)]'>
-                        {' · '}
-                        {row.subtitle}
-                      </span>
-                    ) : null}
+                <RowIcon
+                  className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
+                  strokeWidth={1.8}
+                />
+                <span className='block min-w-0 flex-1 text-[12.5px] leading-tight'>
+                  <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
+                    {row.title}
                   </span>
-                  <ExternalLink
-                    className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
-                    strokeWidth={2}
-                  />
-                </button>
-              </Tooltip>
+                  {row.subtitle ? (
+                    <span className='text-[var(--text3)]'>
+                      {' · '}
+                      {row.subtitle}
+                    </span>
+                  ) : null}
+                </span>
+                <ExternalLink
+                  className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
+                  strokeWidth={2}
+                />
+              </button>
             )
           })}
         </div>
