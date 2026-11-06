@@ -633,6 +633,7 @@ async def lifespan(app: FastAPI):
         llm_adapter,
         limit=20,
         rag_limit=max(settings.search_top_n, 5),
+        redis_client=redis_client,
     )
     configure_dashboard_llm(llm_adapter)
     dashboard_store = DashboardStore(tenant_pools=tenant_pools, catalog_store=catalog_store)

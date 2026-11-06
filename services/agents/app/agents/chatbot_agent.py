@@ -24,6 +24,7 @@ from app.chatbot.answer import (
     compose_records_answer,
     document_blocks,
 )
+from app.chatbot.focus import FocusStore, focus_from_records, resolve_followup
 from app.chatbot.question_plan import plan_question
 from app.chatbot.search_scope import classify_search_scope
 from app.chatbot.search_plan import (
@@ -54,7 +55,9 @@ class ChatbotAgent:
         *,
         limit: int = 20,
         rag_limit: int = 10,
+        redis_client: Any = None,
     ):
+        self._focus = FocusStore(redis_client)
         self._dispatcher = dispatcher
         self._pending_actions = pending_action_store
         self._llm = llm_adapter
@@ -157,10 +160,12 @@ class ChatbotAgent:
                 workspace_id=workspace_id,
             )
 
-        question = await plan_question(self._llm, message=user_text, history=history)
+        focus = await self._focus.get(session_id)
+        question = await plan_question(self._llm, message=user_text, history=history, focus=focus)
+        question = resolve_followup(question, user_text, history, focus)
         if question is not None and question.mode == "records":
             return await self._answer_records(
-                user_text=user_text, tenant_id=tenant_id, question=question
+                session_id=session_id, user_text=user_text, tenant_id=tenant_id, question=question
             )
 
         if question is not None and question.mode == "documents":
@@ -240,7 +245,9 @@ class ChatbotAgent:
             usage=merge_usage(plan.usage, reply_usage),
         )
 
-    async def _answer_records(self, *, user_text: str, tenant_id: str, question: Any) -> dict:
+    async def _answer_records(
+        self, *, session_id: str, user_text: str, tenant_id: str, question: Any
+    ) -> dict:
         """Filter/count workflow and form records in code, then word the answer."""
         try:
             data = await self._dispatcher.dispatch(
@@ -273,7 +280,9 @@ class ChatbotAgent:
             data=data,
             aggregate=question.aggregate,
             ops={f.op for f in question.filters},
+            terms=[f.value for f in question.filters if f.field == "text" and f.value],
         )
+        await self._focus.set(session_id, focus_from_records(data.get("records") or []))
         return self._pack(
             user_text=user_text,
             reply=reply,

@@ -1708,7 +1708,7 @@ const AnswerBlock = ({
       <div className='mb-2.5 flex flex-wrap gap-1.5'>
         {items.map((item) => (
           <button
-            className='rounded-full border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-left text-[12px] font-medium text-[var(--purple)] transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none'
+            className='rounded-lg border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--text2)] transition-colors hover:border-[var(--primary-4)] hover:bg-[var(--primary-2)] hover:text-[var(--purple)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none'
             key={item}
             type='button'
             onClick={() => onRepoSelect?.(item)}

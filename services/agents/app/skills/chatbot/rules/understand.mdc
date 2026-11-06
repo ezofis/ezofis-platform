@@ -24,6 +24,8 @@ Reply with ONLY one JSON object (no markdown):
   did they send the invoice?", "what is the status of REQ-1?") is `records`
   with `{"field":"text","op":"contains","value":"Apex"}`. The answer is then
   written from that record's fields (invoice date, status, amount…).
+- The request may include `focus` (what the previous answer was about).
+  "they / it / that" means the focus: use `focus.text` as the text filter.
 - Resolve "they / it / that one / the invoice" from the conversation history:
   put the vendor, ticket or document the earlier turns were about into the
   filter or `keyword`. Never use a verb or question word as a value.
