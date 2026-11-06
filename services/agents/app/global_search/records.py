@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
 from app.data_import.ident import quote_ident
-from app.global_search.doc_text import document_metadata
+from app.global_search.doc_text import document_metadata, is_primary_items_table
 from app.global_search.schema import (
     fetch_columns,
     find_items_tables,
@@ -86,7 +86,7 @@ class FormRecord:
     due_date: Optional[date] = None
     link: dict[str, Any] = field(default_factory=dict)
 
-    def details(self, limit: int = 10) -> dict[str, str]:
+    def details(self, limit: int = 40) -> dict[str, str]:
         """A few labelled fields so the answer can speak to dates, terms, etc."""
         out: dict[str, str] = {}
         for label, value in self.fields.items():
@@ -412,6 +412,8 @@ async def fetch_repository_records(
     capped = False
     repo_cache: dict[str, dict[str, str]] = {}
     for schema, table in await find_items_tables(db, limit=table_limit):
+        if not is_primary_items_table(table):
+            continue
         try:
             by_lower, _types = await fetch_columns(db, schema, table)
         except Exception:

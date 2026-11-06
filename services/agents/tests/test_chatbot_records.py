@@ -270,3 +270,24 @@ def test_document_records_open_in_folders_and_due_questions_skip_documents():
                         "details": {"Contract Status": "Active"},
                         "link": {"itemId": "i2", "repositoryId": "r1", "repositoryName": "Legal Contracts"}})
     assert card["type"] == "document" and card["id"]["itemId"] == "i2"
+
+
+async def test_history_tables_are_not_records_and_late_fields_are_kept():
+    from app.global_search.doc_text import is_primary_items_table
+    from app.global_search.records import build_record
+
+    assert is_primary_items_table("items_0ec3c79f")
+    assert not is_primary_items_table("items_0ec3c79f_history")
+    fields = {f"Col{i}": f"v{i}" for i in range(15)}
+    fields["Responsible Lawyer"] = "T.SHANMUGAM"
+    assert build_record("Legal", "i1", fields).brief()["details"]["Responsible Lawyer"] == "T.SHANMUGAM"
+
+
+def test_contract_answers_do_not_get_invoice_chips():
+    from app.chatbot.answer import answer_blocks
+
+    data = {"records": [{"number": "Active.pdf", "form": "Legal Contracts", "link": {"itemId": "i2"}}]}
+    blocks = answer_blocks("Yes.", data, {"contains"}, "any active partner agreement?")
+    assert not any(b["type"] == "suggestions" for b in blocks)
+    with_ups = answer_blocks("Yes.", data, {"contains"}, "q", ["Who signed it?"])
+    assert any(b["type"] == "suggestions" and b["items"] == ["Who signed it?"] for b in with_ups)

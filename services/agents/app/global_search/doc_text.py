@@ -32,12 +32,20 @@ _HIDDEN_META = ("ocr", "content", "fulltext", "full_text", "searchtext", "formda
 _GUID_RE = re.compile(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.I)
 
 
+_PRIMARY_ITEMS_RE = re.compile(r"^items_[a-z0-9]+$", re.I)
+
+
+def is_primary_items_table(table: str) -> bool:
+    """items_<repo> holds the documents; items_<repo>_history etc. are version rows."""
+    return bool(_PRIMARY_ITEMS_RE.match(table or ""))
+
+
 def _label(column: str) -> str:
     spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", column).replace("_", " ").strip()
     return spaced.title() if spaced == spaced.lower() else spaced
 
 
-def document_metadata(row: Any, limit: int = 25) -> dict[str, str]:
+def document_metadata(row: Any, limit: int = 60) -> dict[str, str]:
     """The document's own metadata fields (Contract Type, Responsible Lawyer, ...)."""
     out: dict[str, str] = {}
     data = dict(row) if row is not None and not isinstance(row, dict) else (row or {})
@@ -139,6 +147,8 @@ async def fetch_document_texts(
         text = ""
         metadata: dict[str, str] = {}
         for schema, table in await find_items_tables_for_repository(db, repo_id):
+            if not is_primary_items_table(table):
+                continue
             try:
                 by_lower, _types = await fetch_columns(db, schema, table)
             except Exception:
