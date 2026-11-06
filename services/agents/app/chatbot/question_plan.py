@@ -54,6 +54,7 @@ _DOC_QA_RE = re.compile(
     r"\b(summari[sz]e|summary\s+of|what\s+does\s+.+\s+say|explain|key\s+terms|what(?:'s|\s+is)\s+in)\b",
     re.I,
 )
+_DUE_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|list|show)\b.*\bdue\b", re.I)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
 
@@ -75,6 +76,8 @@ def plan_from_rules(message: str) -> Optional[QuestionPlan]:
             if key in phrase:
                 filters.append(RecordFilter("due_date", op, val))
                 break
+    if not filters and _DUE_ANY_RE.search(text):
+        filters.append(RecordFilter("due_date", "any"))
     if not filters:
         if _DOC_QA_RE.search(text):
             from app.chatbot.search_scope import search_text_for_scope
@@ -179,4 +182,8 @@ async def plan_question(
     if plan.mode in {"records", "documents"}:
         return rules if (rules and plan.mode == "documents" and rules.mode == "records") else plan
     # A lookup/chat answer from the model: rules still win for clear date questions.
-    return rules or (plan if plan.mode == "chat" else None)
+    if rules:
+        return rules
+    if plan.mode == "chat" or (plan.mode == "lookup" and plan.keyword):
+        return plan
+    return None

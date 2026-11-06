@@ -172,9 +172,14 @@ class ChatbotAgent:
 
         # Search uses this message, tenantId, and earlier messages.
         # A payload repository id does not lock the search.
+        search_text = (
+            question.keyword
+            if question is not None and question.mode == "lookup" and question.keyword
+            else user_text
+        )
         plan = await plan_document_ticket_search(
             self._llm,
-            message=user_text,
+            message=search_text,
             specific_id="",
             history=history,
         )
@@ -272,7 +277,7 @@ class ChatbotAgent:
         return self._pack(
             user_text=user_text,
             reply=reply,
-            blocks=answer_blocks(reply, data, {f.op for f in question.filters}),
+            blocks=answer_blocks(reply, data, {f.op for f in question.filters}, user_text),
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,

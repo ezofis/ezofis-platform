@@ -10,7 +10,7 @@ Reply with ONLY one JSON object (no markdown):
   "mode": "records | documents | lookup | chat",
   "keyword": "",
   "aggregate": "count | list | sum",
-  "filters": [{"field": "due_date|status|vendor|amount|text", "op": "within_days|overdue|on_or_before|on_or_after|eq|contains|gt|lt", "value": ""}]
+  "filters": [{"field": "due_date|status|vendor|amount|text", "op": "any|in_days|within_days|overdue|on_or_before|on_or_after|eq|contains|gt|lt", "value": ""}]
 }
 ```
 
@@ -18,6 +18,15 @@ Reply with ONLY one JSON object (no markdown):
   counting or totalling (due dates, overdue, status, vendor, amount). Example:
   "how many invoices are due in 12 days?" → mode records, aggregate count,
   filters [{"field":"due_date","op":"within_days","value":"12"}].
+- No time window given ("how many invoices are due?") → `{"field":"due_date","op":"any"}`
+  (every record with a due date). NEVER turn a missing window into `within_days 0`.
+- A question about a named party or ticket ("is Apex sent an invoice?", "when
+  did they send the invoice?", "what is the status of REQ-1?") is `records`
+  with `{"field":"text","op":"contains","value":"Apex"}`. The answer is then
+  written from that record's fields (invoice date, status, amount…).
+- Resolve "they / it / that one / the invoice" from the conversation history:
+  put the vendor, ticket or document the earlier turns were about into the
+  filter or `keyword`. Never use a verb or question word as a value.
 - `documents` = the user wants an answer ABOUT the content of a document
   ("summarise the contract from Apex", "what does the Acme lease say about
   notice?"). `keyword` is the name or vendor that finds the document ("Apex").
