@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>EZOFIS V6 – Developer quick guide</title>
+<style>
+@page { size: A4; margin: 0; }
+:root{--navy:#14284b;--grey:#64748b;--line:#e2e8f0;--soft:#f1f5f9;--green:#16a34a;--red:#dc2626;--amber:#d97706;--blue:#2563eb}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1e293b;font-size:11.2px;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:13mm 14mm 11mm;page-break-after:always;position:relative;overflow:hidden}
+.page:last-child{page-break-after:auto}
+h1{margin:0;font-size:25px;color:var(--navy);letter-spacing:-.3px}
+h2{margin:13px 0 6px;font-size:15px;color:var(--navy)}
+.sub{color:var(--grey);font-size:12px;margin:3px 0 10px}
+.band{background:var(--navy);color:#fff;border-radius:10px;padding:10px 14px;margin:8px 0 10px;font-size:12px}
+.band b{color:#93c5fd}
+.foot{position:absolute;left:14mm;right:14mm;bottom:7mm;color:var(--grey);font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:4px}
+.flow{display:flex;align-items:stretch;margin:22px 0 6px}
+.stage{flex:1;border:2px solid var(--c);border-radius:10px;background:#fff;padding:7px 6px 8px;position:relative;text-align:center}
+.stage .n{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;font-size:12px;line-height:22px;margin:-18px auto 3px}
+.stage .t{font-weight:700;font-size:11.2px;color:var(--c)}
+.stage .d{font-size:9.8px;color:#475569;margin-top:3px}
+.stage .who{margin-top:5px;font-size:9.3px;font-weight:700;color:#fff;background:var(--c);border-radius:20px;padding:1px 6px;display:inline-block}
+.stage .time{margin-top:4px;font-size:10.2px;font-weight:700;color:var(--c)}
+.arrow{width:14px;display:flex;align-items:center;justify-content:center;color:var(--grey);font-size:15px}
+.cols{display:flex;gap:12px}.col{flex:1}
+.card{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff}
+.soft{background:var(--soft)}
+table{border-collapse:collapse;width:100%}
+th{background:var(--navy);color:#fff;text-align:left;padding:5px 7px;font-size:10.5px}
+td{padding:5px 7px;border-bottom:1px solid var(--line);vertical-align:top;font-size:10.8px}
+td.n{font-weight:700;color:var(--navy);white-space:nowrap}
+code{background:#eef2ff;color:#3730a3;padding:0 4px;border-radius:4px;font-size:10.2px}
+.chip{display:inline-block;border-radius:20px;padding:1px 8px;font-size:9.8px;font-weight:700;color:#fff;background:var(--c);margin:1px 2px 1px 0;white-space:nowrap}
+ul{margin:4px 0 4px 16px;padding:0}li{margin:3px 0}
+.do,.dont{border-radius:10px;padding:9px 12px}
+.do{background:#f0fdf4;border:1.5px solid #86efac}.dont{background:#fef2f2;border:1.5px solid #fca5a5}
+.do h3{color:var(--green)}.dont h3{color:var(--red)}
+h3{margin:0 0 5px;font-size:13px}
+.do li::marker{content:"✓  ";color:var(--green);font-weight:700}
+.dont li::marker{content:"✕  ";color:var(--red);font-weight:700}
+.do ul,.dont ul{margin-left:20px}
+.lane{display:flex;align-items:center;gap:8px;margin:5px 0}
+.lane .lb{width:70px;font-size:10px;font-weight:700;color:var(--navy);text-align:right}
+.lane .seg{border-radius:6px;color:#fff;font-size:9.6px;font-weight:700;padding:3px 8px;white-space:nowrap}
+.step{display:flex;gap:9px;margin:6px 0;align-items:flex-start}
+.step .b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;text-align:center;line-height:24px;font-size:12px}
+pre{margin:4px 0;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:7px 10px;font-size:10.2px;line-height:1.5;font-family:Menlo,Consolas,monospace;white-space:pre-wrap}
+</style></head><body>
+
+<!-- ============ PAGE 1 ============ -->
+<section class="page">
+  <h1>Developer quick guide</h1>
+  <div class="sub">EZOFIS V6 · how to build, submit and ship a change · plain language, no surprises</div>
+
+  <div class="band">
+    <b>The one thing to remember:</b> you never touch the live system. You work on a small copy of the code,
+    ask for a review, and once it is merged the <b>test system updates itself</b>.
+    Approvers decide when it goes live — you do not have to.
+  </div>
+
+  <h2>Your change, from idea to test system</h2>
+  <div class="flow">
+    <div class="stage" style="--c:#2563eb"><div class="n">1</div><div class="t">Branch</div><div class="d">Make your own copy of the code to work on</div><div class="who">You</div><div class="time">&lt; 2 days</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#0891b2"><div class="n">2</div><div class="t">Build + test</div><div class="d">Code it. Run the tests on your computer</div><div class="who">You</div><div class="time">your pace</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#7c3aed"><div class="n">3</div><div class="t">Pull request</div><div class="d">“Please review my work.” Colour labels appear</div><div class="who">You</div><div class="time">5 min</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#d97706"><div class="n">4</div><div class="t">Auto checks</div><div class="d">Robot builds and tests your change. Must be green</div><div class="who">Robot</div><div class="time">~7 min</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#db2777"><div class="n">5</div><div class="t">Review</div><div class="d">A colleague reads it and approves, or asks for fixes</div><div class="who">Reviewer</div><div class="time">same day</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#16a34a"><div class="n">6</div><div class="t">Merge</div><div class="d">Squash‑merge to <code>main</code>. Test system updates itself</div><div class="who">Reviewer + robot</div><div class="time">~3 min</div></div>
+  </div>
+
+  <h2>What happens after you merge (you can relax here)</h2>
+  <div class="card soft">
+    <div class="lane"><div class="lb">YOU</div><div class="seg" style="background:#2563eb">Merged ✔</div></div>
+    <div class="lane"><div class="lb">ROBOT</div><div class="seg" style="background:#0891b2">Test system updates (~3 min)</div></div>
+    <div class="lane"><div class="lb">APPROVERS</div><div class="seg" style="background:#d97706">Test it</div><div class="seg" style="background:#16a34a">Waiting room</div><div class="seg" style="background:#dc2626">Swap live (~2 min)</div></div>
+    <div style="margin:4px 0 0 78px;color:#64748b;font-size:10px">Going live is the approvers’ decision. See the approvers’ guide. Your job ends at a green test system.</div>
+  </div>
+
+  <h2>The colour labels on your pull request</h2>
+  <div class="card">
+    Added automatically within seconds. They tell everyone <b>where it goes</b> and <b>what is needed next</b>.
+    <table style="margin-top:5px">
+      <tr><td class="n" style="width:105px">Where to</td><td><span class="chip" style="--c:#d73a4a">into: main</span> <span class="chip" style="--c:#2da44e">into: other branch</span></td></tr>
+      <tr><td class="n">Which part</td><td><span class="chip" style="--c:#0969da">area: web</span> <span class="chip" style="--c:#1f6feb">area: mobile</span> <span class="chip" style="--c:#8250df">area: api</span> <span class="chip" style="--c:#1b7c83">area: agents</span> <span class="chip" style="--c:#9a6700">area: ocr-viewer</span> <span class="chip" style="--c:#bc4c00">area: infra</span> <span class="chip" style="--c:#6e7781">area: ci</span> <span class="chip" style="--c:#0075ca">area: docs</span></td></tr>
+      <tr><td class="n">What happens</td><td><span class="chip" style="--c:#2da44e">deploys: nonprod on merge</span> <span class="chip" style="--c:#8b949e">no deploy: docs/CI only</span> <span class="chip" style="--c:#fb8500">manual: VM deploy</span> <span class="chip" style="--c:#b60205">touches: prod setup</span></td></tr>
+      <tr><td class="n">Review state</td><td><span class="chip" style="--c:#e3b341;color:#3b2f00">review: waiting</span> <span class="chip" style="--c:#2da44e">review: approved</span> <span class="chip" style="--c:#d73a4a">review: changes requested</span></td></tr>
+    </table>
+    <div style="color:#64748b;font-size:10px;margin-top:4px">Never add or remove these by hand; the robot keeps them right.</div>
+  </div>
+  <div class="foot"><span>EZOFIS V6 · Developer quick guide</span><span>Page 1 of 3</span></div>
+</section>
+
+<!-- ============ PAGE 2 ============ -->
+<section class="page">
+  <h1>Do and don’t</h1>
+  <div class="sub">The short list. If you remember only this page, you will be fine.</div>
+
+  <div class="cols">
+    <div class="col do"><h3>DO</h3><ul>
+      <li>Work on your own branch named <code>feature/…</code>, <code>fix/…</code>, <code>chore/…</code> or <code>docs/…</code>.</li>
+      <li>Keep it <b>small</b>, under 2 days. Small changes are reviewed faster and break less.</li>
+      <li>Open the pull request <b>from your own GitHub account</b> and fill in the template, including <i>How to test</i> and <i>Rollback</i>.</li>
+      <li>Title it <code>area: short summary</code>, e.g. <code>api: add tenant filter to report query</code>.</li>
+      <li>Wait for the <b>CI gate</b> to be green before asking for review.</li>
+      <li>Run the tests for your own part before you push.</li>
+      <li>Put unfinished work <b>behind a feature flag</b>, so <code>main</code> is always safe to ship.</li>
+      <li>Make database changes <b>backward compatible</b>: old code must still work while the new one rolls out.</li>
+      <li>Changed an API? Update the file in <code>contracts/</code> <b>in the same pull request</b> and tell the team that uses it.</li>
+      <li>Use fake data such as <code>name@example.com</code>.</li>
+      <li>After merge, look at the test system once to confirm your change works there.</li>
+    </ul></div>
+    <div class="col dont"><h3>DON’T</h3><ul>
+      <li>Push straight to <code>main</code>. It raises an alarm and is never deployed.</li>
+      <li>Merge when the CI gate is red, or before a reviewer approves.</li>
+      <li>Commit passwords, keys, real customer data or real tenant IDs. A robot scans every pull request and will block it.</li>
+      <li>Point your local setup at live systems, or set the job queue schema to <code>hangfire</code>. Use <code>hangfire_local</code>.</li>
+      <li>Call write actions on <code>cloud.ezofis.com</code> from scripts or tests.</li>
+      <li>Rename or remove an API field without a one‑release warning. Adding fields is always fine.</li>
+      <li>Run <code>python -m app.evals.run</code> casually. It calls real AI models and <b>costs money</b>.</li>
+      <li>Let tests call real AI models.</li>
+      <li>Change Azure, the VM or the prod settings by hand. Ask the platform owner.</li>
+      <li>Mix tenants. Every API call belongs to exactly one tenant.</li>
+      <li>Add the colour labels by hand.</li>
+    </ul></div>
+  </div>
+
+  <h2>Which change goes where?</h2>
+  <table>
+    <tr><th style="width:150px">You changed…</th><th>What happens after merge</th></tr>
+    <tr><td class="n">Web app, API or agents</td><td>The test system updates by itself in about 3 minutes. Label: <span class="chip" style="--c:#2da44e">deploys: nonprod on merge</span></td></tr>
+    <tr><td class="n">Docs or CI only</td><td>Nothing is deployed. Label: <span class="chip" style="--c:#8b949e">no deploy: docs/CI only</span></td></tr>
+    <tr><td class="n">OCR service or document viewer</td><td>Needs a manual deploy to the shared VM by the platform owner. Label: <span class="chip" style="--c:#fb8500">manual: VM deploy</span></td></tr>
+    <tr><td class="n">Production setup (<code>infra/azure/prod</code>, prod workflows)</td><td>Extra care: ask the platform owner before opening it. Label: <span class="chip" style="--c:#b60205">touches: prod setup</span></td></tr>
+  </table>
+
+  <h2>Review checklist (what the template asks you)</h2>
+  <div class="card soft">
+    <ul style="columns:2;column-gap:20px;margin-top:2px">
+      <li>Tests added or updated, and run</li><li>Contract updated if an API changed</li><li>Safe to ship on its own, or behind a flag</li>
+      <li>Database change is backward compatible</li><li>No secrets or customer data</li><li>Docs updated if behaviour changed</li>
+    </ul>
+  </div>
+  <div class="foot"><span>EZOFIS V6 · Developer quick guide</span><span>Page 2 of 3</span></div>
+</section>
+
+<!-- ============ PAGE 3 ============ -->
+<section class="page">
+  <h1>Your first day, and when things go wrong</h1>
+  <div class="sub">Start here, then use the repo’s own guides for details</div>
+
+  <h2>Get going in five steps</h2>
+  <div class="card">
+    <div class="step"><div class="b">1</div><div><b>Get the code</b> from the <code>ezofis/ezofis-platform</code> repository and read <code>README.md</code> and <code>CONTRIBUTING.md</code> (10 minutes).</div></div>
+    <div class="step"><div class="b">2</div><div><b>Start the local stack</b> on your computer (web, API and agents reload by themselves):
+      <pre>./scripts/dev-start.ps1        # checks your settings, opens one window per part
+./scripts/dev-pull.ps1         # later: update from main safely</pre>
+      It refuses to start if any setting points at a live system. Fill in your own local settings files (they are never committed). Full list: <code>docs/development/SETUP_AND_COMMANDS.md</code>.</div></div>
+    <div class="step"><div class="b">3</div><div><b>Make your branch</b> and code your change:
+      <pre>git switch main &amp;&amp; git pull &amp;&amp; git switch -c feature/short-name</pre></div></div>
+    <div class="step"><div class="b">4</div><div><b>Run the checks for your part</b> before you push, for example <code>npm test</code> and <code>npm run type-check</code> for the web app, <code>dotnet test</code> for the API, <code>pytest</code> for agents.</div></div>
+    <div class="step"><div class="b">5</div><div><b>Open the pull request</b>, fill in the template, wait for green, ask for review. When it is merged, check the test system at <code>https://ezofis-nonprod-app.azurewebsites.net</code>.</div></div>
+  </div>
+
+  <h2>When something goes wrong</h2>
+  <table>
+    <tr><th style="width:190px">What you see</th><th>What to do</th></tr>
+    <tr><td class="n"><span class="chip" style="--c:#dc2626">CI gate is red</span></td><td>Open the failing check, read the message, fix it, push again. The robot re-runs by itself. Do not ask for review yet.</td></tr>
+    <tr><td class="n"><span class="chip" style="--c:#dc2626">Secret scan blocks you</span></td><td>You committed something that looks like a password or key. Remove it from the whole history of your branch, and tell the platform owner so the key can be replaced.</td></tr>
+    <tr><td class="n"><span class="chip" style="--c:#d97706">Test system broke after merge</span></td><td>Don’t panic: no customer is affected. Open a pull request that <b>reverts</b> yours (one click on GitHub). The test system fixes itself in about 3 minutes. Then work out the real fix at leisure.</td></tr>
+    <tr><td class="n"><span class="chip" style="--c:#d97706">Bug found on live</span></td><td>Tell the approvers. They can switch live back in about 2 minutes. You then fix it with a normal pull request.</td></tr>
+    <tr><td class="n"><span class="chip" style="--c:#7c3aed">Not sure where it goes</span></td><td>Ask first. Opening a pull request is free, and the labels will show where it lands.</td></tr>
+  </table>
+
+  <h2>How you make everything faster for everyone</h2>
+  <div class="cols">
+    <div class="col card soft"><b>Small and often</b><ul><li>Small pull requests get reviewed in minutes and are easy to undo.</li><li>Big “everything at once” changes are the main cause of late nights.</li></ul></div>
+    <div class="col card soft"><b>Say how to test it</b><ul><li>A clear <i>How to test</i> saves the approver’s time.</li><li>Include which tenant, which steps, and what they should see.</li></ul></div>
+    <div class="col card soft"><b>Keep it undoable</b><ul><li>Flag unfinished work, keep database changes compatible.</li><li>Then “undo” is always one click.</li></ul></div>
+  </div>
+
+  <h2>Who to ask</h2>
+  <ul>
+    <li><b>Reviews and approval:</b> the people in the <code>@ezofis/developers</code> group; approvers are listed on GitHub as <code>DEPLOY_APPROVERS</code>.</li>
+    <li><b>Azure, the VM, prod settings, keys:</b> the platform owner (Seth).</li>
+    <li><b>Detailed rules per part:</b> <code>apps/web/CLAUDE.md</code>, <code>apps/mobile/CLAUDE.md</code>, <code>services/*/README.md</code>, <code>docs/development/CONVENTIONS.md</code>.</li>
+  </ul>
+  <div class="foot"><span>EZOFIS V6 · Developer quick guide</span><span>Page 3 of 3</span></div>
+</section>
+</body></html>

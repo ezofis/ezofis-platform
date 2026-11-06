@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>EZOFIS V6 – How a change goes live</title>
+<style>
+@page { size: A4; margin: 0; }
+:root{--navy:#14284b;--blue:#2563eb;--green:#16a34a;--amber:#d97706;--red:#dc2626;--grey:#64748b;--line:#e2e8f0;--soft:#f1f5f9}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1e293b;font-size:11.2px;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:13mm 14mm 11mm;page-break-after:always;position:relative;overflow:hidden}
+.page:last-child{page-break-after:auto}
+h1{margin:0;font-size:25px;color:var(--navy);letter-spacing:-.3px}
+h2{margin:14px 0 6px;font-size:15px;color:var(--navy)}
+.sub{color:var(--grey);font-size:12px;margin:3px 0 10px}
+.band{background:var(--navy);color:#fff;border-radius:10px;padding:10px 14px;margin:8px 0 12px;font-size:12px}
+.band b{color:#93c5fd}
+.foot{position:absolute;left:14mm;right:14mm;bottom:7mm;color:var(--grey);font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:4px}
+/* flow */
+.flow{display:flex;align-items:stretch;gap:0;margin:8px 0}
+.stage{flex:1;border:2px solid var(--c);border-radius:10px;background:#fff;padding:7px 7px 8px;position:relative;text-align:center}
+.stage .n{width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;font-size:12px;line-height:22px;margin:-18px auto 3px}
+.stage .t{font-weight:700;font-size:11.5px;color:var(--c)}
+.stage .d{font-size:10px;color:#475569;margin-top:3px}
+.stage .who{margin-top:5px;font-size:9.5px;font-weight:700;color:#fff;background:var(--c);border-radius:20px;padding:1px 6px;display:inline-block}
+.stage .time{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--c)}
+.arrow{width:16px;display:flex;align-items:center;justify-content:center;color:var(--grey);font-size:15px}
+.env{display:flex;gap:10px;margin:10px 0}
+.env > div{flex:1;border-radius:10px;padding:8px 10px;border:1.5px dashed var(--c);}
+.env b{color:var(--c)}
+.cols{display:flex;gap:12px}
+.col{flex:1}
+.card{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff}
+.soft{background:var(--soft)}
+table{border-collapse:collapse;width:100%}
+th{background:var(--navy);color:#fff;text-align:left;padding:5px 7px;font-size:10.5px}
+td{padding:5px 7px;border-bottom:1px solid var(--line);vertical-align:top;font-size:10.8px}
+td.n{font-weight:700;color:var(--navy);white-space:nowrap}
+.pill{display:inline-block;border-radius:20px;padding:0 7px;font-size:9.5px;font-weight:700;color:#fff;background:var(--c)}
+.step{display:flex;gap:9px;margin:7px 0;align-items:flex-start}
+.step .b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;text-align:center;line-height:26px;font-size:13px}
+.step .x{flex:1}
+.step .x b{color:var(--navy)}
+code{background:#eef2ff;color:#3730a3;padding:0 4px;border-radius:4px;font-size:10.2px}
+.btn{display:inline-block;background:#1f883d;color:#fff;border-radius:5px;padding:1px 8px;font-weight:700;font-size:10px}
+.ok{color:var(--green);font-weight:700}.warn{color:var(--amber);font-weight:700}
+.compare{display:flex;gap:10px}
+.compare > div{flex:1;border-radius:10px;padding:9px 11px}
+.sw{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}
+.box{border-radius:10px;padding:8px 12px;text-align:center;min-width:150px;color:#fff;font-weight:700}
+.box small{display:block;font-weight:400;opacity:.92;font-size:10px}
+ul{margin:4px 0 4px 16px;padding:0}li{margin:2px 0}
+.bar{height:16px;border-radius:4px;color:#fff;font-size:9.5px;font-weight:700;line-height:16px;padding:0 6px;white-space:nowrap}
+.tl div.r{display:flex;align-items:center;gap:8px;margin:4px 0}
+.tl .lbl{width:150px;font-size:10.5px}
+</style></head><body>
+
+<!-- ============ PAGE 1 ============ -->
+<section class="page">
+  <h1>How a change goes live — in plain words</h1>
+  <div class="sub">EZOFIS V6 release process &nbsp;·&nbsp; for approvers &nbsp;·&nbsp; no technical knowledge needed</div>
+
+  <div class="band">
+    <b>The idea in one sentence:</b> a change is built by a developer, tested in a safe copy of the system,
+    then placed in a <b>waiting room</b> next to the live system, and finally <b>switched in with one click</b> —
+    so customers stay online, and if something is wrong we switch straight back.
+  </div>
+
+  <h2>The journey of one change (6 steps)</h2>
+  <div class="flow" style="margin-top:22px">
+    <div class="stage" style="--c:#2563eb"><div class="n">1</div><div class="t">Build</div><div class="d">Developer writes the change and asks for a review</div><div class="who">Developer</div><div class="time">hours–days</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#7c3aed"><div class="n">2</div><div class="t">Review</div><div class="d">A colleague checks it. Computer checks run by themselves</div><div class="who">Reviewer</div><div class="time">~7 min checks</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#0891b2"><div class="n">3</div><div class="t">Test copy</div><div class="d">Approved change appears on the test system (“non‑prod”) on its own</div><div class="who">Automatic</div><div class="time">~3 min</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#d97706"><div class="n">4</div><div class="t">Waiting room</div><div class="d">You tested it. Now it is placed next to the live system</div><div class="who">Approver</div><div class="time">~5 min</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#16a34a"><div class="n">5</div><div class="t">Go live</div><div class="d">One click switches the waiting room and the live system</div><div class="who">Approver</div><div class="time">~2 min</div></div>
+    <div class="arrow">›</div>
+    <div class="stage" style="--c:#dc2626"><div class="n">6</div><div class="t">Undo?</div><div class="d">If a problem appears, switch back with the same click</div><div class="who">Approver</div><div class="time">~2 min</div></div>
+  </div>
+
+  <h2>Three places, three purposes</h2>
+  <div class="env">
+    <div style="--c:#0891b2"><b>TEST (non‑prod)</b><br>A full practice copy of the system. Safe to click anything. This is where you test. No customers here.</div>
+    <div style="--c:#d97706"><b>WAITING ROOM (staging slot)</b><br>A second copy that sits <u>right next to</u> the live system. The new version waits here. Customers do not see it.</div>
+    <div style="--c:#16a34a"><b>LIVE (production)</b><br>What customers use. Only changes when an approver does the switch (step 5 of the journey).</div>
+  </div>
+
+  <h2>Who does what</h2>
+  <table>
+    <tr><th style="width:110px">Person</th><th>What they do</th><th style="width:150px">What the computer does</th></tr>
+    <tr><td class="n">Developers</td><td>Write the change and submit it as a <b>pull request</b> (a “please review my work” request).</td><td>Colour labels show where it goes and whether it is approved.</td></tr>
+    <tr><td class="n">Reviewers</td><td>Read the change, approve it or ask for fixes, then merge it.</td><td>Runs the automatic checks (about 7 minutes).</td></tr>
+    <tr><td class="n">Approvers (you)</td><td>Test on the test system. Then run <b>three buttons</b>: “Prepare copy”, “Deploy to waiting room” and “Go live”.</td><td>Copies, starts and checks the new version for you.</td></tr>
+  </table>
+
+  <h2>Why this makes us faster</h2>
+  <div class="cols">
+    <div class="col card soft"><b>Faster delivery</b><ul><li>Test copy updates itself within ~3 minutes of every approved change.</li><li>Going live takes minutes, not a night-time maintenance window.</li></ul></div>
+    <div class="col card soft"><b>Safer support</b><ul><li>A problem on live? Undo in about 2 minutes.</li><li>Small, frequent changes are easier to find and fix than big ones.</li></ul></div>
+  </div>
+  <div class="foot"><span>EZOFIS V6 · Release process for approvers</span><span>Page 1 of 3</span></div>
+</section>
+
+<!-- ============ PAGE 2 ============ -->
+<section class="page">
+  <h1>Your part, step by step</h1>
+  <div class="sub">Steps A and B and 1 to 5 are yours. The earlier stages (build, review, test copy) happen without you.</div>
+
+  <div class="card" style="border-left:6px solid #0891b2">
+    <div class="step" style="--c:#0891b2;margin-top:0"><div class="b">A</div><div class="x"><b>Test on the test system</b> <span class="pill" style="--c:#0891b2">your job</span><br>
+      Open <code>https://ezofis-nonprod-app.azurewebsites.net</code>, sign in and try the new feature the way a user would.
+      Also quickly check one or two things that used to work, to be sure nothing else broke.
+      <br><span class="ok">Looks good?</span> Go to step B. &nbsp; <span class="warn">Something wrong?</span> Tell the developer; nothing has touched live.</div></div>
+    <div class="step" style="--c:#0891b2;margin-bottom:0"><div class="b">B</div><div class="x"><b>Write down the version number</b><br>
+      Open <code>https://ezofis-nonprod-app.azurewebsites.net/version.txt</code>. Copy the <b>first 7 characters</b> (example: <code>6a48609</code>).
+      This is the exact version you tested.</div></div>
+  </div>
+
+  <div class="card" style="border-left:6px solid #d97706;margin-top:10px">
+    <div class="step" style="--c:#d97706;margin-top:0"><div class="b">1</div><div class="x"><b>Prepare the live‑ready copy</b> <span class="pill" style="--c:#d97706">button 1 · ~4 min</span><br>
+      On GitHub open <b>Actions</b> → <b>Build images (prod)</b> → <span class="btn">Run workflow</span>. Type <code>nonprod-</code> plus your 7 characters (example <code>nonprod-6a48609</code>) and run it. Wait for the green tick.</div></div>
+    <div class="step" style="--c:#d97706"><div class="b">2</div><div class="x"><b>Place it in the waiting room</b> <span class="pill" style="--c:#d97706">button 2 · ~1–5 min</span><br>
+      <b>Actions</b> → <b>Deploy to prod staging slot</b> → <span class="btn">Run workflow</span>. Type <code>prod-</code> plus the same 7 characters (example <code>prod-6a48609</code>). Wait for the green tick.
+      The computer checks by itself that the waiting room is healthy.</div></div>
+    <div class="step" style="--c:#d97706;margin-bottom:0"><div class="b">3</div><div class="x"><b>Take a last look in the waiting room</b> <span class="pill" style="--c:#d97706">your job · 5–15 min</span><br>
+      Open <code>https://ezofis-prod-app-staging.azurewebsites.net</code> and repeat the main checks from step A. This copy uses real live settings, so it is the final rehearsal.
+      Customers are not affected while you look.</div></div>
+  </div>
+
+  <div class="card" style="border-left:6px solid #16a34a;margin-top:10px">
+    <div class="step" style="--c:#16a34a;margin-top:0"><div class="b">4</div><div class="x"><b>Go live</b> <span class="pill" style="--c:#16a34a">button 3 · ~2 min</span><br>
+      <b>Actions</b> → <b>Swap prod</b> → <span class="btn">Run workflow</span>. Type the same <code>prod-…</code> version. The computer first confirms the waiting room really holds that version, then switches.
+      <b>Customers stay online during the switch.</b> A short moment of slowness (a few seconds) is possible.</div></div>
+    <div class="step" style="--c:#16a34a;margin-bottom:0"><div class="b">5</div><div class="x"><b>Check live</b> <span class="pill" style="--c:#16a34a">your job · 5 min</span><br>
+      Open <code>https://ezofis-prod-app.azurewebsites.net</code> and do a quick check. The page <code>/version.txt</code> there should now show the new version.</div></div>
+  </div>
+
+  <div class="card" style="border-left:6px solid #dc2626;margin-top:10px;background:#fef2f2">
+    <div class="step" style="--c:#dc2626;margin:0"><div class="b">↩</div><div class="x"><b>Something wrong on live? Undo it — it is the same button.</b> <span class="pill" style="--c:#dc2626">~2 min</span><br>
+      The old version is now sitting in the waiting room. Run <b>Swap prod</b> again with the <b>previous</b> version number (the run summary on GitHub names it). Live is back to the old version in about 2 minutes. Then tell the developers what you saw.</div></div>
+  </div>
+
+  <h2>Quick rules</h2>
+  <ul>
+    <li>Only people on the approver list can run these buttons (GitHub names: seth683, arasutl, Raja-ezofis). Nobody else can.</li>
+    <li>Never skip the waiting room. Its address is for you; customers never see it.</li>
+    <li>Always use the <b>same 7 characters</b> in all three buttons. If they differ, the computer refuses.</li>
+  </ul>
+  <div class="foot"><span>EZOFIS V6 · Release process for approvers</span><span>Page 2 of 3</span></div>
+</section>
+
+<!-- ============ PAGE 3 ============ -->
+<section class="page">
+  <h1>The “waiting room” idea, and how long things take</h1>
+  <div class="sub">Why this keeps the live system online and makes undo quick</div>
+
+  <h2>What the waiting room (a “slot”) really is</h2>
+  <div class="card">
+    Think of a restaurant kitchen with <b>two serving counters</b>. Customers are served at the front counter.
+    The new dish is prepared and tasted at the back counter. When it is ready, the two counters swap places.
+    Nobody queues at a closed door, and if the new dish is bad, the counters swap back.
+    <div class="sw">
+      <div class="box" style="background:#d97706">WAITING ROOM<small>new version, being checked</small></div>
+      <div style="font-size:22px;color:#64748b">⇄</div>
+      <div class="box" style="background:#16a34a">LIVE<small>customers use this</small></div>
+    </div>
+    <div style="text-align:center;color:#64748b;font-size:10.5px">Both are on the same server, so the waiting room <b>does not add a second bill</b>.</div>
+  </div>
+
+  <h2>Old way vs. this way</h2>
+  <div class="compare">
+    <div style="background:#fef2f2;border:1px solid #fecaca"><b style="color:#dc2626">Without a waiting room</b>
+      <ul><li>Stop the live system, install, start again.</li><li>Customers see downtime, often done at night.</li><li>If it breaks, repairing takes a long time while customers wait.</li></ul></div>
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0"><b style="color:#16a34a">With the waiting room</b>
+      <ul><li>The new version is started and checked <u>before</u> anyone uses it.</li><li>Live stays online; the switch takes about 2 minutes, customers barely notice.</li><li>Undo = switch back, about 2 minutes.</li></ul></div>
+  </div>
+
+  <h2>How long each stage takes (measured on our own system)</h2>
+  <div class="card tl">
+    <div class="r"><div class="lbl">Automatic checks on a change</div><div class="bar" style="background:#7c3aed;width:150px">about 6–7 min</div><span style="color:#64748b;font-size:10px">(30 seconds if only documents changed)</span></div>
+    <div class="r"><div class="lbl">Test system updates itself</div><div class="bar" style="background:#0891b2;width:90px">about 3 min</div></div>
+    <div class="r"><div class="lbl">Button 1 · prepare copy</div><div class="bar" style="background:#d97706;width:100px">about 4 min</div></div>
+    <div class="r"><div class="lbl">Button 2 · waiting room</div><div class="bar" style="background:#d97706;width:60px">1–5 min</div></div>
+    <div class="r"><div class="lbl">Button 3 · go live</div><div class="bar" style="background:#16a34a;width:55px">~2 min</div></div>
+    <div class="r"><div class="lbl">Undo (switch back)</div><div class="bar" style="background:#dc2626;width:55px">~2 min</div></div>
+    <div style="margin-top:6px;color:#475569"><b>Add your own testing time</b> (usually the longest part). From “approved change” to “live”, the computer’s part is roughly <b>15–20 minutes</b>; the rest is how long you take to test.</div>
+  </div>
+
+  <h2>What this gives the team</h2>
+  <div class="cols">
+    <div class="col card soft"><b>For development</b><ul><li>Developers see their change on the test system in ~3 minutes after approval.</li><li>Colour labels on each request show where it is going and who must act.</li><li>Many small releases instead of a few risky ones.</li></ul></div>
+    <div class="col card soft"><b>For support and customers</b><ul><li>Fixes can go live the same day, in minutes.</li><li>A bad release is undone in about 2 minutes.</li><li>No night‑time maintenance windows for normal releases.</li></ul></div>
+  </div>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>The waiting room and live use <b>the same database</b>. The developers make sure every change works with the old version too — that is what makes undo safe.</li>
+    <li>Right now “approval” means <b>you are the one allowed to run the buttons</b>; GitHub’s free plan has no separate approve button. We can add one later.</li>
+    <li>Questions or unsure? Do not run the buttons — ask Seth first. Testing on the test system never affects customers.</li>
+  </ul>
+  <div class="foot"><span>EZOFIS V6 · Release process for approvers</span><span>Page 3 of 3</span></div>
+</section>
+</body></html>

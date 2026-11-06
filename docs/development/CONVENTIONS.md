@@ -4,7 +4,7 @@ Each sub-project has its own conventions. Read its notes first: `apps/web/CLAUDE
 
 ## Repo-wide
 - **The repo is private, but treat it as if it could leak.** Use only fake data (`@example.com`) and never commit secrets.
-- A PR merged to `main` can deploy to production once cutover is done (see `SETUP_AND_COMMANDS.md`).
+- A PR merged to `main` deploys to nonprod automatically. Production is a manual release by deploy approvers (build, staging slot, swap).
 
 ## Branch flow
 Short-lived `feature/…` branches → PR into `main` → CI gate → code-owner review → deploy-approver approval → squash merge. Full rules: [`CONTRIBUTING.md`](../../CONTRIBUTING.md). Why: [ADR-0002](../decisions/0002-branching-and-releases.md).
