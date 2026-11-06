@@ -1,0 +1,46 @@
+name: PR labels
+
+# Colour-coded labels on every pull request (where it lands, which part it touches, what merging does, review state), so
+# people can spot, review and merge the right PR quickly. The rules are in .github/scripts/pr-labels.sh.
+#
+# This runs from the base branch and never checks out or runs the PR's code: it only reads the list of changed files.
+# Run it by hand (Actions > PR labels > Run workflow) to label every open PR, for example right after this workflow is added.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label the PR
+    runs-on: ubuntu-latest
+    steps:
+      # The script comes from the default branch, not from the PR.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+      - name: Label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            bash .github/scripts/pr-labels.sh "$PR_NUMBER"
+          else
+            for n in $(gh pr list --repo "$REPO" --state open --json number --jq '.[].number'); do
+              bash .github/scripts/pr-labels.sh "$n"
+            done
+          fi
