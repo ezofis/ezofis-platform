@@ -1776,7 +1776,7 @@ const AnswerBlock = ({
                     className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
                     strokeWidth={1.8}
                   />
-                  <span className='min-w-0 flex-1 truncate text-[12.5px] leading-tight'>
+                  <span className='line-clamp-1 block min-w-0 flex-1 text-[12.5px] leading-tight'>
                     <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
                       {row.title}
                     </span>
