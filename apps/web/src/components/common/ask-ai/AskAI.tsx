@@ -145,7 +145,7 @@ const paragraphTextFromBlocks = (blocks: TextBlock[]) =>
     .map((b) => b.text)
     .join('\n')
 
-async const HISTORY_LIMIT = 20
+const HISTORY_LIMIT = 20
 
 function chatHistoryKey() {
   const { tenantId } = resolveChatbotAuth()
@@ -175,7 +175,7 @@ function saveChatHistory(items: HistoryItem[]) {
   }
 }
 
-function fetchAskAIAnswer(
+async function fetchAskAIAnswer(
   question: string,
   pageContext: { actionFrom: string; specificId: string },
   sessionId: string,
