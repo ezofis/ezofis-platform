@@ -1264,7 +1264,7 @@ const AskAI = () => {
 
                     {/* Right column: top allocated for plus action, down allocated for post action */}
                     <div
-                      className='flex shrink-0 self-stretch flex-col items-center justify-between gap-2 pl-1.5'
+                      className='flex shrink-0 flex-col items-center justify-between gap-2 self-stretch pl-1.5'
                       onClick={(e) => e.stopPropagation()}
                     >
                       {/* Top: Plus Action */}
@@ -1283,7 +1283,9 @@ const AskAI = () => {
                                 : 'border-[var(--border2)] bg-[var(--bg)] text-[var(--text2)] shadow-2xs hover:border-[var(--spark1)] hover:bg-[var(--purple-light)] hover:text-[var(--purple)] active:scale-95'
                             }`}
                             type='button'
-                            onClick={() => setIsActionsMenuOpen((prev) => !prev)}
+                            onClick={() =>
+                              setIsActionsMenuOpen((prev) => !prev)
+                            }
                           >
                             <Plus
                               className={`size-4 transition-transform duration-200 ${
@@ -1298,7 +1300,7 @@ const AskAI = () => {
                           {isActionsMenuOpen && (
                             <motion.div
                               animate={{ opacity: 1, scale: 1, y: 0 }}
-                              className='absolute bottom-full right-0 mb-2 w-56 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-xl shadow-black/10 z-30'
+                              className='absolute right-0 bottom-full z-30 mb-2 w-56 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-xl shadow-black/10'
                               exit={{ opacity: 0, scale: 0.96, y: 4 }}
                               initial={{ opacity: 0, scale: 0.96, y: 4 }}
                               transition={{ duration: 0.15, ease: 'easeOut' }}
@@ -1757,32 +1759,40 @@ const AnswerBlock = ({
             const isDoc = row.type === 'document'
             const RowIcon = isDoc ? FileText : Workflow
             return (
-              <button
-                className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
+              <Tooltip
+                className='w-full'
+                content={[row.title, row.subtitle].filter(Boolean).join(' · ')}
                 key={`${row.title}-${index}`}
-                type='button'
-                onClick={() => onCardClick?.(row as AskAiCard)}
+                openDelay={0}
+                position='top'
+                width={260}
               >
-                <RowIcon
-                  className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
-                  strokeWidth={1.8}
-                />
-                <span className='min-w-0 flex-1 truncate text-[12.5px] leading-tight'>
-                  <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
-                    {row.title}
-                  </span>
-                  {row.subtitle ? (
-                    <span className='text-[var(--text3)]'>
-                      {' · '}
-                      {row.subtitle}
+                <button
+                  className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
+                  type='button'
+                  onClick={() => onCardClick?.(row as AskAiCard)}
+                >
+                  <RowIcon
+                    className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
+                    strokeWidth={1.8}
+                  />
+                  <span className='min-w-0 flex-1 truncate text-[12.5px] leading-tight'>
+                    <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
+                      {row.title}
                     </span>
-                  ) : null}
-                </span>
-                <ExternalLink
-                  className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
-                  strokeWidth={2}
-                />
-              </button>
+                    {row.subtitle ? (
+                      <span className='text-[var(--text3)]'>
+                        {' · '}
+                        {row.subtitle}
+                      </span>
+                    ) : null}
+                  </span>
+                  <ExternalLink
+                    className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
+                    strokeWidth={2}
+                  />
+                </button>
+              </Tooltip>
             )
           })}
         </div>
