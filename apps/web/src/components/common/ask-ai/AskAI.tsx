@@ -147,8 +147,9 @@ const paragraphTextFromBlocks = (blocks: TextBlock[]) =>
 async function fetchAskAIAnswer(
   question: string,
   pageContext: { actionFrom: string; specificId: string },
+  sessionId: string,
 ): Promise<AskAiAnswer> {
-  return postChatbotMessage(question, pageContext)
+  return postChatbotMessage(question, pageContext, sessionId)
 }
 
 function getCardBodyText(card: AskAiCard) {
@@ -557,6 +558,8 @@ const AskAI = () => {
   const [messages, setMessages] = useState<Message[]>([])
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(null)
+  // Stable id for this chat so the assistant keeps context between questions.
+  const chatSessionRef = useRef<string>(uid())
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [credits, setCredits] = useState(15)
@@ -637,7 +640,7 @@ const AskAI = () => {
     const lastAi = [...nextMessages].reverse().find((m) => m.role === 'ai')
     if (!firstUser || !lastAi) return
 
-    const sessionId = currentHistoryId || uid()
+    const sessionId = currentHistoryId || chatSessionRef.current
     if (!currentHistoryId) setCurrentHistoryId(sessionId)
 
     setHistory((prev) => {
@@ -671,6 +674,7 @@ const AskAI = () => {
   const clearChat = () => {
     setMessages([])
     setCurrentHistoryId(null)
+    chatSessionRef.current = uid()
     setInput('')
     setBusy(false)
     setView('chat')
@@ -687,6 +691,7 @@ const AskAI = () => {
     if (item.isWorkflow) {
       setCurrentWorkflowHistoryData(item.workflowState)
       setCurrentHistoryId(item.id)
+      chatSessionRef.current = item.id
       setIsWorkflowMode(true)
       setView('chat')
       return
@@ -696,13 +701,14 @@ const AskAI = () => {
       item.messages.map((m) => ({ ...m, isTyping: false, revealExtras: true })),
     )
     setCurrentHistoryId(item.id)
+    chatSessionRef.current = item.id
     setIsWorkflowMode(false)
     setCurrentWorkflowHistoryData(undefined)
     setView('chat')
   }
 
   const saveWorkflowHistory = (workflowState: WorkflowHistoryData) => {
-    const sessionId = currentHistoryId || uid()
+    const sessionId = currentHistoryId || chatSessionRef.current
     if (!currentHistoryId) setCurrentHistoryId(sessionId)
 
     // Keep latest workflow snapshot so reopen restores the same session
@@ -952,7 +958,11 @@ const AskAI = () => {
     try {
       // Keep loading (border loop) for at least 4s so answers are not instant
       const answer = await Promise.all([
-        fetchAskAIAnswer(text, resolvedPageContext),
+        fetchAskAIAnswer(
+          text,
+          resolvedPageContext,
+          currentHistoryId || chatSessionRef.current,
+        ),
         new Promise<void>((resolve) => {
           window.setTimeout(resolve, 4000)
         }),
