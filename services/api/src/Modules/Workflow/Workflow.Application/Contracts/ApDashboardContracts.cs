@@ -24,7 +24,14 @@ public sealed record ApDashboardRequest(
   bool IncludeInvoiceDetails = false,
   /// <summary>Invoice number (partial match). Use "all" to clear. Alias: invoiceNumber.</summary>
   string? InvoiceNo = null,
-  string? InvoiceNumber = null);
+  string? InvoiceNumber = null,
+  /// <summary>
+  /// When false the response skips the (slow) AI insights call; fetch them separately with
+  /// <c>POST api/reports/ap-dashboard/insights</c>. Defaults to true for older clients.
+  /// </summary>
+  bool IncludeInsights = true,
+  /// <summary>Bypass the short per-tenant invoice cache (the refresh button).</summary>
+  bool ForceRefresh = false);
 
 public sealed record ApDashboardFilterOptionDto(string Key, string Label);
 

@@ -24,7 +24,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { getDashboardData } from '@/api/v6/dashboard'
+import { getDashboardData, getDashboardInsights } from '@/api/v6/dashboard'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import { SkeletonCard } from '@/components/common/skeletons'
@@ -193,7 +193,12 @@ export default function DashboardCharts() {
 
   // API response storage
   const [dashboardData, setDashboardData] = React.useState<any>(null)
-  const [_isLoading, setIsLoading] = React.useState(true)
+  const [isFetching, setIsFetching] = React.useState(true)
+  // Skeletons only on the very first load; later filter changes keep the old numbers on screen.
+  const _isLoading = isFetching && !dashboardData
+  // AI insights arrive after the numbers (the language-model call is slow)
+  const [insightsList, setInsightsList] = React.useState<string[]>([])
+  const [isInsightsLoading, setIsInsightsLoading] = React.useState(true)
   // Bumped by the refresh icon to re-run the fetch with the same filters
   const [refreshKey, setRefreshKey] = React.useState(0)
 
@@ -301,8 +306,10 @@ export default function DashboardCharts() {
     let isMounted = true
 
     const fetchData = async () => {
-      setIsLoading(true)
+      setIsFetching(true)
       const payload: any = {
+        forceRefresh: refreshKey > 0,
+        includeInsights: false,
         includeInvoiceDetails: true,
       }
 
@@ -358,12 +365,18 @@ export default function DashboardCharts() {
         payload.poAmountTier = cleanPoAmount
       }
 
-      console.log('[AP Dashboard] Sending filter payload:', payload)
+      // Insights run in parallel, so a slow language model never delays the numbers.
+      setIsInsightsLoading(true)
+      const insightsPayload = { ...payload, includeInvoiceDetails: false }
+      getDashboardInsights(insightsPayload).then((r) => {
+        if (!isMounted) return
+        setInsightsList(r.data)
+        setIsInsightsLoading(false)
+      })
+
       const res = await getDashboardData(payload)
 
       if (!isMounted) return
-
-      console.log('[AP Dashboard] Received response:', res)
 
       if (res.data) {
         const rawData: any = res.data
@@ -418,7 +431,7 @@ export default function DashboardCharts() {
           variant: 'error',
         })
       }
-      setIsLoading(false)
+      setIsFetching(false)
     }
 
     fetchData()
@@ -562,8 +575,7 @@ export default function DashboardCharts() {
   }
 
   const aiInsightsList = React.useMemo(() => {
-    const list =
-      dashboardData?.aiGeneratedInsights || dashboardData?.insights || []
+    const list = insightsList
     return list.map((insight: any) => {
       if (
         typeof insight === 'object' &&
@@ -580,7 +592,7 @@ export default function DashboardCharts() {
         node: <span>{parseInsightText(textVal)}</span>,
       }
     })
-  }, [dashboardData])
+  }, [insightsList])
 
   const profitabilityKpis = React.useMemo(() => {
     return dashboardData?.profitabilityCashPosition?.kpis || []
@@ -1119,7 +1131,7 @@ export default function DashboardCharts() {
                     LIVE
                   </span>
                 </div>
-                {_isLoading ? (
+                {isInsightsLoading ? (
                   <div className='flex flex-col gap-3 py-2'>
                     {Array.from({ length: 4 }).map((_, idx) => (
                       <div className='flex items-center gap-3' key={idx}>
@@ -1951,8 +1963,6 @@ export default function DashboardCharts() {
                 </div>
               ))}
           </div>
-
-
         </div>
       ) : (
         /* ===== AP TEAM TRACK ===== */
@@ -1975,7 +1985,7 @@ export default function DashboardCharts() {
                     LIVE
                   </span>
                 </div>
-                {_isLoading ? (
+                {isInsightsLoading ? (
                   <div className='flex flex-col gap-3 py-2'>
                     {Array.from({ length: 4 }).map((_, idx) => (
                       <div className='flex items-center gap-3' key={idx}>
