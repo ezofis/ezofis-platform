@@ -20,6 +20,10 @@ Reply with ONLY one JSON object (no markdown):
   filters [{"field":"due_date","op":"within_days","value":"12"}].
 - No time window given ("how many invoices are due?") → `{"field":"due_date","op":"any"}`
   (every record with a due date). NEVER turn a missing window into `within_days 0`.
+- "pending / open / outstanding / unpaid / not paid" invoices or requests are NOT a
+  status value to match: use `{"field":"due_date","op":"any"}` (everything with a due
+  date) and let the answer explain. Only use a `status` filter when the user names
+  a status that plausibly exists ("matched", "approved", "rejected").
 - A question about a named party or ticket ("is Apex sent an invoice?", "when
   did they send the invoice?", "what is the status of REQ-1?") is `records`
   with `{"field":"text","op":"contains","value":"Apex"}`. The answer is then

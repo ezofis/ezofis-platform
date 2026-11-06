@@ -254,6 +254,11 @@ def summarize(
         "count": len(matched),
         "total_amount": float(sum(amounts)) if amounts else None,
     }
+    breakdown: dict[str, int] = {}
+    for r in all_records:
+        if r.status and (r.due_date or r.amount is not None):
+            breakdown[r.status] = breakdown.get(r.status, 0) + 1
+    computed["status_breakdown"] = dict(sorted(breakdown.items(), key=lambda kv: -kv[1])[:8])
     if any(f.field == "due_date" and f.op == "any" for f in filters):
         computed["overdue"] = sum(1 for r in matched if r.due_date and r.due_date < today)
         computed["not_yet_due"] = sum(1 for r in matched if r.due_date and r.due_date >= today)

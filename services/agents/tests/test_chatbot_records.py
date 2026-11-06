@@ -195,3 +195,20 @@ async def test_focus_store_roundtrip_and_no_redis():
     await store.set("s1", {"text": "APEX", "label": "INV-1"})
     assert (await store.get("s1"))["text"] == "APEX"
     assert await FocusStore(None).get("s1") is None
+
+
+def test_unknown_status_word_never_answers_zero_without_the_real_statuses():
+    recs = [_inv("INV-1", "A", "2026-11-18"), _inv("INV-2", "B", "2026-11-20")]
+    recs[0].status, recs[1].status = "Partially Matched", "Matched"
+    flt = [RecordFilter("status", "contains", "pending")]
+    matched = apply_filters(recs, flt, TODAY)
+    computed = summarize(matched, recs, flt, TODAY)
+    assert computed["count"] == 0
+    assert computed["status_breakdown"] == {"Partially Matched": 1, "Matched": 1}
+    text = fallback_text({"computed": computed, "scanned": 2, "forms": ["AP"]}, "count", {"contains"}, [], ["pending"])
+    assert 'status "pending"' in text and "Partially Matched (1)" in text and "Matched (1)" in text
+
+
+def test_rules_pending_means_any_due_date():
+    plan = plan_from_rules("how many invoices are pending in total?")
+    assert plan.filters == (RecordFilter("due_date", "any", ""),) and plan.aggregate == "count"

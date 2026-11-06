@@ -293,6 +293,7 @@ class ChatbotAgent:
             aggregate=question.aggregate,
             ops={f.op for f in question.filters},
             terms=[f.value for f in question.filters if f.field == "text" and f.value],
+            statuses=[f.value for f in question.filters if f.field == "status" and f.value],
         )
         await self._focus.set(session_id, focus_from_records(data.get("records") or []))
         return self._pack(

@@ -55,6 +55,7 @@ _DOC_QA_RE = re.compile(
     re.I,
 )
 _DUE_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|list|show)\b.*\bdue\b", re.I)
+_PENDING_RE = re.compile(r"\b(pending|outstanding|unpaid|not\s+paid)\b", re.I)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
 
@@ -76,7 +77,10 @@ def plan_from_rules(message: str) -> Optional[QuestionPlan]:
             if key in phrase:
                 filters.append(RecordFilter("due_date", op, val))
                 break
-    if not filters and _DUE_ANY_RE.search(text):
+    if not filters and (
+        _DUE_ANY_RE.search(text)
+        or (_PENDING_RE.search(text) and re.search(r"\binvoices?\b", text, re.I))
+    ):
         filters.append(RecordFilter("due_date", "any"))
     if not filters:
         if _DOC_QA_RE.search(text):
