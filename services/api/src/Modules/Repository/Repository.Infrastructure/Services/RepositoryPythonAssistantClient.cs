@@ -160,9 +160,10 @@ public sealed class RepositoryPythonAssistantClient : IRepositoryPythonAssistant
         if (!string.IsNullOrWhiteSpace(token))
             payload["token"] = token.Trim();
 
+        // A client chat id keeps conversation context; scope it by tenant so ids never cross tenants.
         var resolvedSessionId = string.IsNullOrWhiteSpace(sessionId)
             ? $"repo-assistant-{Guid.NewGuid():N}"
-            : sessionId.Trim();
+            : $"repo-assistant-{tenantId:N}-{sessionId.Trim()}";
 
         return new
         {
