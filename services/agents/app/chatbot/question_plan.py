@@ -29,7 +29,7 @@ from app.llm.model_presets import resolve_preset_overrides
 
 logger = logging.getLogger("orchestrator.chatbot.question_plan")
 
-_MODES = {"records", "lookup", "chat"}
+_MODES = {"records", "documents", "lookup", "chat"}
 _AGGREGATES = {"count", "list", "sum"}
 
 _JSON_CONTRACT_REMINDER = "Reply with the JSON object only."
@@ -50,6 +50,10 @@ _IN_DAYS_RE = re.compile(rf"\bdue\s+in\s+{_NUM}\s+days?\b", re.I)
 _WITHIN_RE = re.compile(rf"\b(?:due\s+)?(?:within|in\s+the\s+next|over\s+the\s+next|next)\s+{_NUM}\s+days?\b", re.I)
 _OVERDUE_RE = re.compile(r"\b(overdue|past\s+due|late)\b", re.I)
 _TODAY_RE = re.compile(r"\bdue\s+(?:today|tomorrow|this\s+week|next\s+week)\b", re.I)
+_DOC_QA_RE = re.compile(
+    r"\b(summari[sz]e|summary\s+of|what\s+does\s+.+\s+say|explain|key\s+terms|what(?:'s|\s+is)\s+in)\b",
+    re.I,
+)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
 
@@ -72,6 +76,12 @@ def plan_from_rules(message: str) -> Optional[QuestionPlan]:
                 filters.append(RecordFilter("due_date", op, val))
                 break
     if not filters:
+        if _DOC_QA_RE.search(text):
+            from app.chatbot.search_scope import search_text_for_scope
+
+            keyword = search_text_for_scope(_DOC_QA_RE.sub(" ", text), "repository")
+            if keyword:
+                return QuestionPlan(mode="documents", keyword=keyword, source="rules")
         return None
     aggregate = "count" if _COUNT_RE.search(text) else "list"
     return QuestionPlan(mode="records", aggregate=aggregate, filters=tuple(filters), source="rules")
@@ -100,13 +110,16 @@ def plan_from_model_json(data: dict[str, Any], *, usage: Optional[dict] = None) 
     if aggregate not in _AGGREGATES:
         aggregate = "list"
     filters = _parse_filters(data.get("filters"))
+    keyword = str(data.get("keyword") or "").strip()[:200]
     if mode == "records" and not filters:
+        mode = "lookup"
+    if mode == "documents" and not keyword:
         mode = "lookup"
     return QuestionPlan(
         mode=mode,
         aggregate=aggregate,
         filters=filters,
-        keyword=str(data.get("keyword") or "").strip()[:200],
+        keyword=keyword,
         source="model",
         usage=usage,
     )
@@ -163,7 +176,7 @@ async def plan_question(
     plan = plan_from_model_json(data, usage=usage) if data else None
     if plan is None:
         return rules
-    if plan.mode == "records":
-        return plan
+    if plan.mode in {"records", "documents"}:
+        return rules if (rules and plan.mode == "documents" and rules.mode == "records") else plan
     # A lookup/chat answer from the model: rules still win for clear date questions.
     return rules or (plan if plan.mode == "chat" else None)

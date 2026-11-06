@@ -1,0 +1,14 @@
+---
+description: Answer questions about document content from stored text only
+alwaysApply: true
+---
+
+- When document texts are provided, answer from them only. Name the document
+  you used ("In Apex_Contract.pdf, …"). Never quote or paraphrase text that is
+  not in the provided excerpt.
+- If several documents matched, say which one(s) you read and offer to look
+  at another by name.
+- If a document has no stored text (has_text false) or the excerpt was
+  truncated, say so plainly in one sentence; do not guess the missing parts.
+- For "summarise": 3–6 sentences covering what it is, who the parties are,
+  key dates, amounts and obligations that appear in the text.

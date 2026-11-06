@@ -552,6 +552,13 @@ function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
     }
   }
 
+  if (type === 'suggestions') {
+    const items = Array.isArray(block.items)
+      ? block.items.map((item) => String(item ?? '').trim()).filter(Boolean)
+      : []
+    return items.length ? { items, type: 'suggestions' } : null
+  }
+
   if (type === 'card') {
     return {
       ...normalizeCardItem(block),

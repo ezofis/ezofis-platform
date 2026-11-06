@@ -10,6 +10,7 @@ from app.global_search.sql_search import (
     search_tickets,
     search_workflows,
 )
+from app.global_search.doc_text import fetch_document_texts
 from app.global_search.records import RecordFilter, query_records
 from app.knowledge.hybrid_search import HybridSearch
 from app.knowledge.vector_store import VectorStore
@@ -288,5 +289,29 @@ def make_query_records_handler(tenant_pools: Any, catalog_store: Any = None):
             "capped": result.capped,
             "computed": result.computed,
         }
+
+    return handler
+
+
+READ_DOCUMENTS_SCHEMA = ToolSchema(
+    name="read_documents",
+    description="Read the stored OCR text of documents already found by search (bounded, read-only).",
+    parameters={
+        "type": "object",
+        "properties": {
+            "tenant_id": {"type": "string"},
+            "documents": {"type": "array", "items": {"type": "object"}},
+        },
+        "required": ["tenant_id", "documents"],
+    },
+)
+
+
+def make_read_documents_handler(tenant_pools: Any, catalog_store: Any = None):
+    acquire = _search_db(tenant_pools, catalog_store)
+
+    async def handler(*, tenant_id: str, documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        db = await acquire(tenant_id)
+        return await fetch_document_texts(db, [d for d in documents if isinstance(d, dict)])
 
     return handler
