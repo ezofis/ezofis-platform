@@ -31,7 +31,7 @@ class _Db:
 
     async def fetchrow(self, sql, *args):
         assert args == (ITEM.replace("-", ""),)
-        return {"body": self.text}
+        return {"item_id": ITEM, "__ocr_body": self.text}
 
 
 async def test_fetch_document_texts_reads_and_truncates():
@@ -119,3 +119,33 @@ def test_ask_fallback_is_conversational():
     text = casual_ask_fallback(recs, [{"has_text": True}], "apex")
     assert text.startswith("Yes, I found") and "due 2026-11-18" in text
     assert "couldn't find anything" in casual_ask_fallback([], [], "zzz")
+
+
+def test_document_metadata_keeps_labelled_fields_and_hides_internals():
+    from app.global_search.doc_text import document_metadata
+
+    row = {"item_id": ITEM, "repositoryId": REPO, "responsible_lawyer": "T.SHANMUGAM (L.No:9140)",
+           "ContractType": "PARTNER AGREEMENT-TIER1 PARTNER", "ocr_text": "x" * 50, "is_deleted": False,
+           "filepath": "a/b.pdf", "notes": "", "contract_number": 1000}
+    meta = document_metadata(row)
+    assert meta["Responsible Lawyer"].startswith("T.SHANMUGAM")
+    assert meta["Contract Type"] == "PARTNER AGREEMENT-TIER1 PARTNER"
+    assert meta["Contract Number"] == "1000"
+    assert not any("ocr" in k.lower() or "path" in k.lower() or k.lower().endswith("id") for k in meta)
+
+
+async def test_fetch_texts_returns_metadata_even_without_ocr_text():
+    class Db(_Db):
+        async def fetchrow(self, sql, *args):
+            return {"item_id": ITEM, "responsible_lawyer": "T.SHANMUGAM", "__ocr_body": ""}
+
+    out = await fetch_document_texts(Db(""), [{"itemId": ITEM, "repositoryId": REPO, "name": "Active.pdf"}])
+    assert out[0]["has_text"] is False
+    assert out[0]["metadata"] == {"Responsible Lawyer": "T.SHANMUGAM"}
+
+
+def test_ask_fallback_uses_metadata_when_no_text():
+    from app.chatbot.answer import casual_ask_fallback
+
+    docs = [{"name": "Active.pdf", "has_text": False, "metadata": {"Responsible Lawyer": "T.SHANMUGAM"}}]
+    assert "Responsible Lawyer: T.SHANMUGAM" in casual_ask_fallback([], docs, "Active.pdf")

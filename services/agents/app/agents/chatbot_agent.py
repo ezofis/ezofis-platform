@@ -241,6 +241,11 @@ class ChatbotAgent:
             )
         else:
             reply, reply_usage = formatted["reply"], None
+        doc_hits = [h for h in formatted["hits"] if str(h.get("type") or "") == "document"]
+        if doc_hits:
+            name = str(doc_hits[0].get("ifileName") or doc_hits[0].get("name") or "")
+            if name:
+                await self._focus.set(session_id, {"text": name, "label": name})
         blocks = formatted["text"]["blocks"]
         if reply != formatted["reply"] and blocks and blocks[0].get("type") == "paragraph":
             blocks[0]["text"] = reply
