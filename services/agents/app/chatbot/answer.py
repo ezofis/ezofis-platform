@@ -108,14 +108,14 @@ async def compose_records_answer(
     ops: set[str],
     terms: Sequence[str] = (),
     statuses: Sequence[str] = (),
-) -> tuple[str, Optional[dict]]:
+) -> tuple[str, Optional[dict], list[str]]:
     fallback = fallback_text(data, aggregate, ops, terms, statuses)
     if not search_llm_enabled():
-        return fallback, None
+        return fallback, None, []
     try:
         system = get_skill("chatbot").system_prompt
     except Exception:
-        return fallback, None
+        return fallback, None, []
     payload = {
         "question": question,
         "computed": data.get("computed"),
@@ -133,11 +133,11 @@ async def compose_records_answer(
         )
     except Exception:
         logger.warning("chatbot_records_answer_failed")
-        return fallback, None
-    text, _ups = _split_reply(str(result.get("content") or ""))
+        return fallback, None, []
+    text, ups = _split_reply(str(result.get("content") or ""))
     if not text or len(text) > 1500:
-        return fallback, None
-    return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
+        return fallback, None, []
+    return text, (result.get("usage") if isinstance(result.get("usage"), dict) else None), ups
 
 
 def record_item(rec: dict[str, Any]) -> dict[str, str]:
@@ -162,7 +162,12 @@ def record_card(rec: dict[str, Any]) -> dict[str, Any]:
         return {
             "title": rec.get("number") or item["label"],
             "subtitle": rec.get("form") or "",
-            "description": " · ".join(f"{k}: {v}" for k, v in list((rec.get("details") or {}).items())[:3]),
+            "description": " · ".join(
+                f"{k}: {v}"
+                for k, v in list(
+                    (k, v) for k, v in (rec.get("details") or {}).items() if "file" not in k.lower()
+                )[:3]
+            ),
             "type": "document",
             "id": link,
         }
@@ -193,13 +198,24 @@ def record_suggestions(data: dict[str, Any], ops: set[str], question: str = "") 
 
 
 def answer_blocks(
-    text: str, data: dict[str, Any], ops: Optional[set[str]] = None, question: str = ""
+    text: str,
+    data: dict[str, Any],
+    ops: Optional[set[str]] = None,
+    question: str = "",
+    follow_ups: Optional[list[str]] = None,
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
     records = (data.get("records") or [])[:_MAX_LISTED]
     if records:
         blocks.append({"type": "cards", "items": [record_card(r) for r in records]})
-    blocks.extend(suggestion_block(record_suggestions(data, ops or set(), question)))
+    asked = question.strip().casefold()
+    ups = [u for u in (follow_ups or []) if u.casefold() != asked]
+    invoice_like = any(
+        r.get("due_date") and not (r.get("link") or {}).get("itemId") for r in (data.get("records") or [])
+    )
+    if not ups and invoice_like:
+        ups = record_suggestions(data, ops or set(), question)
+    blocks.extend(suggestion_block(ups))
     return blocks
 
 

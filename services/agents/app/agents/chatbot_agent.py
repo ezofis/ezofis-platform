@@ -291,7 +291,7 @@ class ChatbotAgent:
                 action_to=None,
                 action_context=None,
             )
-        reply, usage = await compose_records_answer(
+        reply, usage, follow_ups = await compose_records_answer(
             self._llm,
             question=user_text,
             data=data,
@@ -304,7 +304,9 @@ class ChatbotAgent:
         return self._pack(
             user_text=user_text,
             reply=reply,
-            blocks=answer_blocks(reply, data, {f.op for f in question.filters}, user_text),
+            blocks=answer_blocks(
+                reply, data, {f.op for f in question.filters}, user_text, follow_ups
+            ),
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,
