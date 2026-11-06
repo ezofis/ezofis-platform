@@ -1,0 +1,31 @@
+---
+description: Understand the question — pick a data source and structured filters
+alwaysApply: true
+---
+
+Reply with ONLY one JSON object (no markdown):
+
+```json
+{
+  "mode": "records | lookup | chat",
+  "keyword": "",
+  "aggregate": "count | list | sum",
+  "filters": [{"field": "due_date|status|vendor|amount|text", "op": "within_days|overdue|on_or_before|on_or_after|eq|contains|gt|lt", "value": ""}]
+}
+```
+
+- `records` = a question about workflow tickets / form data that needs filtering,
+  counting or totalling (due dates, overdue, status, vendor, amount). Example:
+  "how many invoices are due in 12 days?" → mode records, aggregate count,
+  filters [{"field":"due_date","op":"within_days","value":"12"}].
+- `lookup` = the user wants to find a named thing (file name, ticket number,
+  vendor name, phrase inside a document). `keyword` is ONLY that value
+  ("Apex", "INV-2026-6001"). Never put question words in `keyword`.
+- `chat` = greeting, thanks, or a question about the assistant itself.
+- "in N days" / "within N days" / "next week" → `within_days` (today through
+  today+N). "overdue" / "past due" → `overdue`. Use today's date given in the
+  request; never guess it.
+- If earlier turns in the conversation set a filter and the new message only
+  refines it ("and from Apex?", "what about the overdue ones?"), keep the
+  earlier filters and add the new one.
+- Do not invent field values. Leave `filters` empty when nothing is filterable.

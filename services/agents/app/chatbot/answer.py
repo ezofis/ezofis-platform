@@ -1,0 +1,112 @@
+"""Compose a grounded answer from structured records.
+
+Numbers come from code (`computed`). The model only words the answer, guided
+by the `chatbot` skill pack's grounding and not-found rules. Without a model
+the deterministic text below is used, so the answer is always correct.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Optional
+
+from app.agent_skills.loader import get_skill
+from app.chatbot.search_plan import search_llm_enabled
+from app.llm.adapter import LLMAdapter
+
+logger = logging.getLogger("orchestrator.chatbot.answer")
+
+_MAX_LISTED = 15
+
+
+def _money(value: Any) -> str:
+    return f"${value:,.2f}" if isinstance(value, (int, float)) else ""
+
+
+def record_line(rec: dict[str, Any]) -> str:
+    parts = [rec.get("number") or "", rec.get("vendor") or "", _money(rec.get("amount"))]
+    if rec.get("due_date"):
+        parts.append(f"due {rec['due_date']}")
+    if rec.get("status"):
+        parts.append(str(rec["status"]))
+    return " · ".join(p for p in parts if p) or str(rec.get("form") or "Record")
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many
+
+
+def fallback_text(data: dict[str, Any], aggregate: str, ops: set[str]) -> str:
+    computed = data.get("computed") or {}
+    count = int(computed.get("count") or 0)
+    forms = ", ".join(data.get("forms") or []) or "your workflow forms"
+    exact = computed.get("due_exactly_in_days")
+    window = computed.get("due_within_days")
+    if "in_days" in ops and exact:
+        days = exact["days"]
+        text = (
+            f"{exact['count']} {_plural(exact['count'], 'item is', 'items are')} due exactly in {days} days"
+            f" ({window['count']} within the next {days} days)."
+        )
+    elif "within_days" in ops and window:
+        days = window["days"]
+        text = f"{count} {_plural(count, 'item is', 'items are')} due within the next {days} days."
+    elif "overdue" in ops:
+        text = f"{count} {_plural(count, 'item is', 'items are')} overdue."
+    else:
+        text = f"{count} {_plural(count, 'item matches', 'items match')}."
+    if aggregate == "sum" and computed.get("total_amount") is not None:
+        text += f" Total amount: {_money(computed['total_amount'])}."
+    text += f" Checked {data.get('scanned', 0)} records in {forms}."
+    if data.get("capped"):
+        text += " Only the most recent records per form were checked."
+    if count == 0:
+        text += " Try a wider date range or ask what workflows and forms are available."
+    return text
+
+
+async def compose_records_answer(
+    llm: LLMAdapter,
+    *,
+    question: str,
+    data: dict[str, Any],
+    aggregate: str,
+    ops: set[str],
+) -> tuple[str, Optional[dict]]:
+    fallback = fallback_text(data, aggregate, ops)
+    if not search_llm_enabled():
+        return fallback, None
+    try:
+        system = get_skill("chatbot").system_prompt
+    except Exception:
+        return fallback, None
+    payload = {
+        "question": question,
+        "computed": data.get("computed"),
+        "scanned": data.get("scanned"),
+        "forms": data.get("forms"),
+        "capped": data.get("capped"),
+        "records": (data.get("records") or [])[:_MAX_LISTED],
+    }
+    try:
+        result = await llm.chat_completion(
+            [
+                {"role": "system", "content": system + "\n\nWrite the answer now as plain text."},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ]
+        )
+    except Exception:
+        logger.warning("chatbot_records_answer_failed")
+        return fallback, None
+    text = str(result.get("content") or "").strip()
+    if not text or text.startswith("{") or len(text) > 1500:
+        return fallback, None
+    return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
+
+
+def answer_blocks(text: str, data: dict[str, Any]) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
+    records = (data.get("records") or [])[:_MAX_LISTED]
+    if records:
+        blocks.append({"type": "bullets", "title": "Matching items", "items": [record_line(r) for r in records]})
+    return blocks

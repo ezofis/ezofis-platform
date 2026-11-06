@@ -18,6 +18,8 @@ from app.chatbot.query_rewrite import (
     catalog_tool_name,
     detect_catalog_list,
 )
+from app.chatbot.answer import answer_blocks, compose_records_answer
+from app.chatbot.question_plan import plan_question
 from app.chatbot.search_scope import classify_search_scope
 from app.chatbot.search_plan import (
     SearchPlan,
@@ -150,6 +152,12 @@ class ChatbotAgent:
                 workspace_id=workspace_id,
             )
 
+        question = await plan_question(self._llm, message=user_text, history=history)
+        if question is not None and question.mode == "records":
+            return await self._answer_records(
+                user_text=user_text, tenant_id=tenant_id, question=question
+            )
+
         # Search uses this message, tenantId, and earlier messages.
         # A payload repository id does not lock the search.
         plan = await plan_document_ticket_search(
@@ -203,7 +211,7 @@ class ChatbotAgent:
         if reply != formatted["reply"] and blocks and blocks[0].get("type") == "paragraph":
             blocks[0]["text"] = reply
         return self._pack(
-            user_text=query,
+            user_text=user_text,
             reply=reply,
             blocks=blocks,
             hits=formatted["hits"],
@@ -213,6 +221,53 @@ class ChatbotAgent:
             action_to=formatted.get("actionTo"),
             action_context=formatted.get("actionContext"),
             usage=merge_usage(plan.usage, reply_usage),
+        )
+
+    async def _answer_records(self, *, user_text: str, tenant_id: str, question: Any) -> dict:
+        """Filter/count workflow and form records in code, then word the answer."""
+        try:
+            data = await self._dispatcher.dispatch(
+                "query_records",
+                {
+                    "tenant_id": tenant_id,
+                    "filters": [
+                        {"field": f.field, "op": f.op, "value": f.value} for f in question.filters
+                    ],
+                    "limit": 25,
+                },
+            )
+        except (ToolExecutionError, ToolNotFoundError):
+            logger.warning("chatbot_records_failed")
+            reply = "I could not read your workflow data just now. Please try again in a moment."
+            return self._pack(
+                user_text=user_text,
+                reply=reply,
+                blocks=[{"type": "paragraph", "text": reply}],
+                hits=[],
+                tenant_id=tenant_id,
+                specific_id=None,
+                action=None,
+                action_to=None,
+                action_context=None,
+            )
+        reply, usage = await compose_records_answer(
+            self._llm,
+            question=user_text,
+            data=data,
+            aggregate=question.aggregate,
+            ops={f.op for f in question.filters},
+        )
+        return self._pack(
+            user_text=user_text,
+            reply=reply,
+            blocks=answer_blocks(reply, data),
+            hits=[],
+            tenant_id=tenant_id,
+            specific_id=None,
+            action=None,
+            action_to=None,
+            action_context=None,
+            usage=merge_usage(question.usage, usage),
         )
 
     def _ask_lookup_suggestion(
