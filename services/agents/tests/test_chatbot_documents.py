@@ -68,4 +68,54 @@ def test_chatbot_endpoint_summarises_from_document_text(client):
     assert r.status_code == 200, r.text
     blocks = r.json()["chatbot_result"]["text"]["blocks"]
     assert any(b["type"] == "bullets" and b["items"][0]["value"] == "Apex_Contract.pdf" for b in blocks)
-    assert any(b["type"] == "suggestions" for b in blocks)
+
+
+def test_select_passages_keeps_the_part_that_answers_the_question():
+    from app.global_search.doc_text import select_passages
+
+    text = ("Invoice header. " * 60) + ("filler line " * 1200) + " Shipping tracking number 381461341058 " + ("tail " * 800)
+    out = select_passages(text, "what is the shipping tracking number?", max_chars=3000)
+    assert "381461341058" in out and len(out) <= 3000
+    short = "short text"
+    assert select_passages(short, "anything") == short
+
+
+def test_split_reply_json_and_plain():
+    from app.chatbot.answer import _split_reply
+
+    ans, ups = _split_reply('{"answer": "Hi there.", "follow_ups": ["Next?", "", "More?"]}')
+    assert ans == "Hi there." and ups == ["Next?", "More?"]
+    assert _split_reply("Just text.") == ("Just text.", [])
+    assert _split_reply('{"broken": ')[0] == ""
+
+
+async def test_ask_answer_uses_records_and_document_text_and_follow_ups(monkeypatch):
+    from app.chatbot import answer as ans
+
+    monkeypatch.setattr(ans, "search_llm_enabled", lambda: True)
+    seen = {}
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            import json as _j
+
+            seen["payload"] = _j.loads(messages[-1]["content"])
+            seen["system"] = messages[0]["content"]
+            return {"content": '{"answer": "It is 381461341058.", "follow_ups": ["When will it arrive?"]}', "usage": None}
+
+    docs = [{"name": "INV.pdf", "text": "Tracking 381461341058", "has_text": True}]
+    recs = [{"number": "INV-1", "vendor": "APEX", "details": {"PO Date": "2026-05-20"}}]
+    text, ups, _u = await ans.compose_ask_answer(Llm(), question="tracking number in the document?",
+                                                 records=recs, docs=docs, terms="APEX")
+    assert text == "It is 381461341058." and ups == ["When will it arrive?"]
+    assert seen["payload"]["documents"][0]["passages"].startswith("Tracking")
+    assert "colleague" in seen["system"]  # tone rule is part of the pack
+
+
+def test_ask_fallback_is_conversational():
+    from app.chatbot.answer import casual_ask_fallback
+
+    recs = [{"number": "INV-1", "vendor": "APEX", "amount": 5.0, "due_date": "2026-11-18"}]
+    text = casual_ask_fallback(recs, [{"has_text": True}], "apex")
+    assert text.startswith("Yes, I found") and "due 2026-11-18" in text
+    assert "couldn't find anything" in casual_ask_fallback([], [], "zzz")

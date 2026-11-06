@@ -84,7 +84,7 @@ def test_fallback_text_zero_is_an_answer():
                          "due_within_days": {"days": 12, "count": 0}},
             "scanned": 4, "forms": ["Accounts Payable"], "capped": False}
     text = fallback_text(data, "count", {"in_days"})
-    assert text.startswith("0 items are due exactly in 12 days")
+    assert text.startswith("0 invoices are due exactly 12 days from now")
     assert "No matches found" not in text
 
 
@@ -119,7 +119,7 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert response.status_code == 200, response.text
     body = response.json()
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
-    assert "1 item is due exactly in 12 days" in body["reply"]
+    assert "1 invoice is due exactly 12 days from now" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
     cards = [b for b in blocks if b["type"] == "cards"]
     assert cards[0]["items"][0]["title"] == "INV-2026-6001"
@@ -138,7 +138,7 @@ def test_no_window_means_any_due_date_not_within_zero_days():
     computed = summarize(matched, RECS, list(plan.filters), TODAY)
     assert computed["overdue"] == 1 and computed["not_yet_due"] == 2
     text = fallback_text({"computed": computed, "scanned": 4, "with_due_date": 3, "forms": ["AP"]}, "count", {"any"})
-    assert "3 items have a due date: 1 overdue and 2 not yet due" in text
+    assert "3 items have a due date. 1 is overdue and 2 not due yet" in text
     assert "within the next 0" not in text
 
 
@@ -183,7 +183,7 @@ def test_followup_pronoun_uses_session_focus_and_drops_invented_values():
 def test_text_match_zero_result_does_not_talk_about_date_ranges():
     data = {"computed": {"count": 0}, "scanned": 23, "forms": ["Accounts Payable Form"]}
     text = fallback_text(data, "list", {"contains"}, ["Apex"])
-    assert 'could not find a record matching "Apex"' in text and "date range" not in text
+    assert "couldn't find anything matching \"Apex\"" in text and "date range" not in text
 
 
 async def test_focus_store_roundtrip_and_no_redis():
