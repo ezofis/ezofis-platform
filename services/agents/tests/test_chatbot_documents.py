@@ -31,7 +31,7 @@ class _Db:
 
     async def fetchrow(self, sql, *args):
         assert args == (ITEM.replace("-", ""),)
-        return {"body": self.text}
+        return {"item_id": ITEM, "__ocr_body": self.text}
 
 
 async def test_fetch_document_texts_reads_and_truncates():
