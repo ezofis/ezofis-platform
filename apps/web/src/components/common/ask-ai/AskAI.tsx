@@ -73,6 +73,7 @@ import {
   resolveChatbotAuth,
 } from './chatbotApi'
 import useAskAiActionStore from './stores/useAskAiActionStore'
+import { detectWorkflowIntent } from './workflowIntent'
 import useAskAIStore from './stores/useAskAIStore'
 
 type HistoryItem = {
@@ -964,11 +965,11 @@ const AskAI = () => {
     if (credits <= 0) return
 
     const lowerText = text.toLowerCase()
-    if (
-      lowerText === 'initiate workflow' ||
-      lowerText === 'show my pending requests'
-    ) {
-      setInitialWorkflowAction(text)
+    // "start a new workflow", "raise new request", "my requests" ... open the
+    // in-chat workflow form instead of searching for those words.
+    const workflowIntent = detectWorkflowIntent(text)
+    if (workflowIntent) {
+      setInitialWorkflowAction(workflowIntent)
       setIsWorkflowMode(true)
       setInput('')
       setView('chat')
