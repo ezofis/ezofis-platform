@@ -31,7 +31,12 @@ from app.global_search.schema import (
     qualified,
     row_get,
 )
-from app.global_search.sql_search import REPO_TABLES, _lookup_form_meta, find_ezfb_tables
+from app.global_search.sql_search import (
+    REPO_TABLES,
+    _find_tables_by_prefixes,
+    _lookup_form_meta,
+    find_ezfb_tables,
+)
 
 logger = logging.getLogger("orchestrator.global_search.records")
 
@@ -453,6 +458,7 @@ async def fetch_repository_records(
         folders.append(folder)
         name_col = pick_name_column(by_lower)
         id_col = pick_id_column(by_lower) or by_lower.get("id")
+        repo_col = _col(by_lower, "wrepositoryid", "repositoryid", "repository_id")
         for row in rows:
             data = dict(row) if not isinstance(row, dict) else row
             fields = document_metadata(data, limit=60)
@@ -460,11 +466,66 @@ async def fetch_repository_records(
             if name:
                 fields = {"File": name, **fields}
             item_id = str(data.get(id_col) or "") if id_col else ""
-            link = {"itemId": item_id, "repositoryId": repo["repositoryId"], "repositoryName": folder}
+            row_repo = str(data.get(repo_col) or "") if repo_col else ""
+            link = {
+                "itemId": item_id,
+                "repositoryId": row_repo or repo["repositoryId"],
+                "repositoryName": folder,
+            }
             rec = build_record(folder, item_id, fields, link)
             rec.number = rec.number or name
             records.append(rec)
     return records, folders, capped
+
+
+async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
+    """Find the workflow request each form entry belongs to.
+
+    The Inbox_/Sent_/Completed_{workflow} tables carry formEntryId next to
+    workflowId and workflowInstanceId, so a click can open the real request
+    instead of only the form's entries list. Best effort; mutates `records`.
+    """
+    wanted = {
+        str(r.link["formEntryId"]).replace("-", "").lower(): r
+        for r in records
+        if r.link.get("formEntryId") and r.link.get("formId") and not r.link.get("instanceId")
+    }
+    if not wanted:
+        return
+    for schema, table in await _find_tables_by_prefixes(db, ("inbox_", "sent_", "completed_"), limit=60):
+        if not wanted:
+            break
+        try:
+            by_lower, _t = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        entry = _col(by_lower, "formentryid", "form_entry_id")
+        inst = _col(by_lower, "workflowinstanceid", "workflow_instance_id", "instanceid", "instance_id")
+        wf = _col(by_lower, "workflowid", "workflow_id")
+        ref = _col(by_lower, "referencenumber", "reference_number")
+        if not entry or not inst:
+            continue
+        cols = [f"CAST({quote_ident(entry)} AS text) AS entry", f"CAST({quote_ident(inst)} AS text) AS inst"]
+        cols.append(f"CAST({quote_ident(wf)} AS text) AS wf" if wf else "'' AS wf")
+        cols.append(f"CAST({quote_ident(ref)} AS text) AS ref" if ref else "'' AS ref")
+        sql = (
+            f"SELECT {', '.join(cols)} FROM {qualified(schema, table)} "
+            f"WHERE lower(replace(CAST({quote_ident(entry)} AS text), '-', '')) = ANY($1::text[])"
+        )
+        try:
+            rows = await db.fetch(sql, list(wanted))
+        except Exception:
+            continue
+        for row in rows or []:
+            key = str(row_get(row, "entry") or "").replace("-", "").lower()
+            rec = wanted.pop(key, None)
+            if rec is None:
+                continue
+            rec.link["instanceId"] = str(row_get(row, "inst") or "")
+            if row_get(row, "wf"):
+                rec.link["workflowId"] = str(row_get(row, "wf"))
+            if row_get(row, "ref") and not rec.link.get("requestNo"):
+                rec.link["requestNo"] = str(row_get(row, "ref"))
 
 
 async def query_records(
@@ -487,8 +548,10 @@ async def query_records(
         capped = capped or doc_capped
     matched = apply_filters(all_records, filters, today)
     matched.sort(key=lambda r: (r.due_date or date.max, r.number))
+    shown = matched[: max(1, limit)]
+    await resolve_request_links(db, shown)
     return RecordQueryResult(
-        records=matched[: max(1, limit)],
+        records=shown,
         scanned=len(all_records),
         with_due_date=sum(1 for r in all_records if r.due_date),
         forms=forms,
