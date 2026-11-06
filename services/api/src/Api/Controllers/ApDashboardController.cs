@@ -62,6 +62,22 @@ public sealed class ApDashboardController : ControllerBase
     return Ok(result);
   }
 
+  /// <summary>
+  /// AI insight strings for the same filters as <see cref="GetDashboard"/>. Kept separate because the
+  /// language-model call is slow: the page loads the numbers first and fills this in afterwards.
+  /// </summary>
+  [HttpPost("insights")]
+  [ProducesResponseType(typeof(ApDashboardInsightsResponse), StatusCodes.Status200OK)]
+  public async Task<IActionResult> GetInsights(
+    [FromBody] ApDashboardRequest? request,
+    CancellationToken cancellationToken = default)
+  {
+    request ??= new ApDashboardRequest();
+    var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
+    var insights = await _dashboard.GetInsightsAsync(tenantId, request, cancellationToken);
+    return Ok(new ApDashboardInsightsResponse(insights));
+  }
+
   /// <summary>Convenience GET with query-string filters (same payload as POST).</summary>
   [HttpGet]
   [ProducesResponseType(typeof(ApDashboardResult), StatusCodes.Status200OK)]
@@ -95,3 +111,6 @@ public sealed class ApDashboardController : ControllerBase
         invoiceNo),
       cancellationToken);
 }
+
+/// <summary>Response of <c>POST api/reports/ap-dashboard/insights</c>.</summary>
+public sealed record ApDashboardInsightsResponse(IReadOnlyList<string> Insights);

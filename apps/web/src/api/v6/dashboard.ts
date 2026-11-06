@@ -25,7 +25,9 @@ export type V6DashBoardItem = {
 export type V6DashboardPayload = {
   currency?: string | null
   department?: string | null
+  forceRefresh?: boolean
   fromUtc?: string | null
+  includeInsights?: boolean
   includeInvoiceDetails?: boolean
   period?: string
   poAmountTier?: string | null
@@ -66,6 +68,37 @@ export const getDashboardData = async (payload: V6DashboardPayload) => {
     response.error = getV6ApiErrorMessage(
       getAxiosErrorData(error),
       'Error Loading Dashboard',
+    )
+  }
+
+  return response
+}
+
+/** AI insight strings for the same filters. Slow, so fetched after the dashboard numbers. */
+export const getDashboardInsights = async (payload: V6DashboardPayload) => {
+  const response: { data: string[]; error: string } = { data: [], error: '' }
+
+  try {
+    const store = authUserStore.getState()
+    const tenantId = store.session?.tenantId || ''
+
+    const { data, status } = await axiosV6({
+      data: payload,
+      headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
+      method: 'POST',
+      url: `/reports/ap-dashboard/insights`,
+    })
+
+    if (status !== 200 && status !== 204) {
+      throw new Error('invalid status code')
+    }
+
+    response.data = Array.isArray(data?.insights) ? data.insights : []
+  } catch (error) {
+    console.error(error)
+    response.error = getV6ApiErrorMessage(
+      getAxiosErrorData(error),
+      'Error Loading Insights',
     )
   }
 
@@ -933,6 +966,7 @@ export const dashboardApiV6 = {
   suggestDashboardPrompt,
   getDashboardData,
   getDashboardHtml,
+  getDashboardInsights,
   getDashboardSchema,
   getDashboardShares,
   getSavedDashboardHtml,

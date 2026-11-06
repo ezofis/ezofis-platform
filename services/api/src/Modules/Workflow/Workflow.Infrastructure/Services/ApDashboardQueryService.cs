@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application;
@@ -18,15 +21,24 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
   private readonly IWorkflowRepository _workflowRepository;
   private readonly IWorkflowEzfbFormDataLoader _formDataLoader;
   private readonly IApDashboardInsightsClient _insightsClient;
+  private readonly IMemoryCache _cache;
   private readonly ILogger<ApDashboardQueryService> _logger;
+
+  /// <summary>How long the loaded invoice list is reused, so filter changes do not hit the database again.</summary>
+  internal static readonly TimeSpan InvoiceCacheTtl = TimeSpan.FromSeconds(60);
+
+  /// <summary>How long AI insights are reused for identical dashboard content.</summary>
+  internal static readonly TimeSpan InsightsCacheTtl = TimeSpan.FromMinutes(10);
 
   public ApDashboardQueryService(
     ITenantContext tenantContext,
     IWorkflowRepository workflowRepository,
     IWorkflowEzfbFormDataLoader formDataLoader,
     IApDashboardInsightsClient insightsClient,
+    IMemoryCache cache,
     ILogger<ApDashboardQueryService> logger)
   {
+    _cache = cache;
     _tenantContext = tenantContext;
     _workflowRepository = workflowRepository;
     _formDataLoader = formDataLoader;
@@ -39,12 +51,118 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
     ApDashboardRequest request,
     CancellationToken cancellationToken = default)
   {
-    var connectionString = _tenantContext.ConnectionString
-      ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+    var result = await BuildResultAsync(tenantId, request, cancellationToken);
+    if (!request.IncludeInsights)
+      return result;
 
+    var insights = await GetInsightsForResultAsync(tenantId, result, cancellationToken);
+    return result with { Insights = insights };
+  }
+
+  public async Task<IReadOnlyList<string>> GetInsightsAsync(
+    Guid tenantId,
+    ApDashboardRequest request,
+    CancellationToken cancellationToken = default)
+  {
+    // Insights only need the aggregates, not the invoice rows.
+    var result = await BuildResultAsync(
+      tenantId,
+      request with { IncludeInvoiceDetails = false, IncludeInsights = false },
+      cancellationToken);
+    return await GetInsightsForResultAsync(tenantId, result, cancellationToken);
+  }
+
+  private async Task<IReadOnlyList<string>> GetInsightsForResultAsync(
+    Guid tenantId,
+    ApDashboardResult result,
+    CancellationToken cancellationToken)
+  {
+    var key = InsightsCacheKey(tenantId, result);
+    if (_cache.TryGetValue(key, out IReadOnlyList<string>? cached) && cached is not null)
+      return cached;
+
+    var insights = await _insightsClient.GetInsightsAsync(result, cancellationToken);
+    // Do not cache failures/empty answers: the next call should try again.
+    if (insights.Count > 0)
+      _cache.Set(key, insights, InsightsCacheTtl);
+    return insights;
+  }
+
+  /// <summary>Same dashboard content gives the same key. Time-dependent range end and the insights themselves are left out.</summary>
+  internal static string InsightsCacheKey(Guid tenantId, ApDashboardResult result)
+  {
+    var normalized = result with { RangeEndUtc = default, Insights = null, Invoices = null };
+    var json = JsonSerializer.Serialize(normalized);
+    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    return $"ap-dashboard:insights:{tenantId:N}:{hash}";
+  }
+
+  private async Task<ApDashboardResult> BuildResultAsync(
+    Guid tenantId,
+    ApDashboardRequest request,
+    CancellationToken cancellationToken)
+  {
     var (rangeStart, rangeEnd) = ResolveRange(request);
     var (prevStart, prevEnd) = ResolvePreviousRange(request.Period, rangeStart, rangeEnd);
 
+    var allInvoices = await GetAllInvoicesCachedAsync(tenantId, request, cancellationToken);
+
+    // Build dropdown options from the selected period (before extra filters),
+    // so UI still shows available departments/suppliers for the day/month window.
+    // period "all" keeps every invoice, including rows with no date.
+    IReadOnlyList<ApDashboardInvoiceDto> inPeriod = request.Period == ApDashboardPeriod.All
+      ? allInvoices
+      : allInvoices
+        .Where(i => InRange(ResolvePeriodDate(i, request.Period), rangeStart, rangeEnd))
+        .ToList();
+    var filterOptions = ApDashboardFilterSupport.BuildFilterOptions(inPeriod);
+    var current = ApDashboardFilterSupport.ApplyFilters(inPeriod, request);
+    var previous = request.Period == ApDashboardPeriod.All
+      ? current
+      : ApDashboardFilterSupport.ApplyFilters(
+        allInvoices.Where(i => InRange(ResolvePeriodDate(i, request.Period), prevStart, prevEnd)).ToList(),
+        request);
+
+    var result = ApDashboardBuilder.Build(
+      request,
+      rangeStart,
+      rangeEnd,
+      prevStart,
+      prevEnd,
+      current,
+      previous,
+      filterOptions);
+
+    return result;
+  }
+
+  private async Task<IReadOnlyList<ApDashboardInvoiceDto>> GetAllInvoicesCachedAsync(
+    Guid tenantId,
+    ApDashboardRequest request,
+    CancellationToken cancellationToken)
+  {
+    var connectionString = _tenantContext.ConnectionString
+      ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+    var key = $"ap-dashboard:invoices:{tenantId:N}:{request.WorkflowId:N}";
+
+    if (request.ForceRefresh)
+      _cache.Remove(key);
+
+    if (_cache.TryGetValue(key, out List<ApDashboardInvoiceDto>? cached) && cached is not null)
+      return cached;
+
+    // Only a finished load is cached (the load uses scoped services and the caller's token).
+    var loaded = await LoadAllInvoicesAsync(tenantId, connectionString, request.WorkflowId, cancellationToken);
+    _cache.Set(key, loaded, InvoiceCacheTtl);
+    return loaded;
+  }
+
+  private async Task<List<ApDashboardInvoiceDto>> LoadAllInvoicesAsync(
+    Guid tenantId,
+    string connectionString,
+    Guid? requestedWorkflowId,
+    CancellationToken cancellationToken)
+  {
     var workflows = await _workflowRepository.ListAsync(cancellationToken);
     var workflowBySuffix = workflows.ToDictionary(
       w => w.Id.ToString("N")[..8],
@@ -66,12 +184,12 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
     foreach (var agentTable in agentTables)
     {
       var suffix = AgentTableSuffix(agentTable);
-      if (request.WorkflowId is Guid wfId
+      if (requestedWorkflowId is Guid wfId
           && !string.Equals(suffix, wfId.ToString("N")[..8], StringComparison.OrdinalIgnoreCase))
         continue;
 
       workflowBySuffix.TryGetValue(suffix, out var workflow);
-      var workflowId = workflow?.Id ?? request.WorkflowId ?? Guid.Empty;
+      var workflowId = workflow?.Id ?? requestedWorkflowId ?? Guid.Empty;
       if (workflowId == Guid.Empty)
       {
         workflowId = workflows.FirstOrDefault(w =>
@@ -96,7 +214,7 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
           agentTable);
         allInvoices.AddRange(rows);
       }
-      catch (Exception ex)
+      catch (Exception ex) when (ex is not OperationCanceledException)
       {
         _logger.LogWarning(ex, "AP dashboard skipped agent table {AgentTable}.", agentTable);
       }
@@ -108,34 +226,7 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
         tenantId,
         agentTables.Count);
 
-    // Build dropdown options from the selected period (before extra filters),
-    // so UI still shows available departments/suppliers for the day/month window.
-    // period "all" keeps every invoice, including rows with no date.
-    var inPeriod = request.Period == ApDashboardPeriod.All
-      ? allInvoices
-      : allInvoices
-        .Where(i => InRange(ResolvePeriodDate(i, request.Period), rangeStart, rangeEnd))
-        .ToList();
-    var filterOptions = ApDashboardFilterSupport.BuildFilterOptions(inPeriod);
-    var current = ApDashboardFilterSupport.ApplyFilters(inPeriod, request);
-    var previous = request.Period == ApDashboardPeriod.All
-      ? current
-      : ApDashboardFilterSupport.ApplyFilters(
-        allInvoices.Where(i => InRange(ResolvePeriodDate(i, request.Period), prevStart, prevEnd)).ToList(),
-        request);
-
-    var result = ApDashboardBuilder.Build(
-      request,
-      rangeStart,
-      rangeEnd,
-      prevStart,
-      prevEnd,
-      current,
-      previous,
-      filterOptions);
-
-    var insights = await _insightsClient.GetInsightsAsync(result, cancellationToken);
-    return result with { Insights = insights };
+    return allInvoices;
   }
 
   private async Task<List<ApDashboardInvoiceDto>> LoadAgentTableInvoicesAsync(
@@ -175,13 +266,19 @@ WHERE a.is_deleted = false;
       }
     }
 
+    // One query per table for all instances (was 3 to 5 queries per invoice).
+    var ids = list.Select(r => r.InstanceId).Distinct().ToArray();
+    var instances = await TryLoadInstancesBulkAsync(connection, suffix, ids, cancellationToken);
+    var transactions = await TryLoadLatestTransactionsBulkAsync(connection, suffix, ids, cancellationToken);
+    var hasProcessForm = await TableExistsAsync(connection, $"process_form_{suffix}", cancellationToken);
+
     var invoices = new List<ApDashboardInvoiceDto>(list.Count);
     foreach (var row in list)
     {
       var fields = ParseAgentFields(row.AgentJson);
       ApplyApFieldAliases(fields);
 
-      if (NeedsFormFallback(fields))
+      if (hasProcessForm && NeedsFormFallback(fields))
       {
         try
         {
@@ -192,53 +289,112 @@ WHERE a.is_deleted = false;
             fields,
             cancellationToken);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
           _logger.LogDebug(ex, "AP dashboard form fallback skipped for instance {InstanceId}.", row.InstanceId);
         }
       }
 
-      InstanceEnrichment enrichment;
-      try
-      {
-        enrichment = await TryLoadInstanceEnrichmentAsync(
-          connection,
-          suffix,
-          row.InstanceId,
-          cancellationToken);
-      }
-      catch (Exception ex)
-      {
-        _logger.LogDebug(ex, "AP dashboard enrichment skipped for instance {InstanceId}.", row.InstanceId);
-        enrichment = new InstanceEnrichment(null, null, null, null, null, null);
-      }
+      instances.TryGetValue(row.InstanceId, out var inst);
+      transactions.TryGetValue(row.InstanceId, out var tx);
 
       invoices.Add(MapInvoice(
         workflowId,
         workflowName,
         row.InstanceId,
-        enrichment.Reference,
+        inst?.Reference,
         fields,
-        enrichment.InstanceStatus,
-        enrichment.Review,
-        enrichment.StageType,
-        enrichment.StartedAt,
-        enrichment.CompletedAt,
+        inst?.InstanceStatus,
+        tx?.Review,
+        tx?.StageType,
+        inst?.StartedAt,
+        inst?.CompletedAt,
         row.AgentCreatedAt));
     }
 
     return invoices;
   }
 
-  private sealed record RawAgentRow(Guid InstanceId, string? AgentJson, DateTime? AgentCreatedAt);
-
-  private sealed record InstanceEnrichment(
+  private sealed record InstanceRow(
     string? Reference,
     string? InstanceStatus,
-    string? Review,
-    string? StageType,
     DateTime? StartedAt,
     DateTime? CompletedAt);
+
+  private sealed record TransactionRow(string? Review, string? StageType);
+
+  private async Task<Dictionary<Guid, InstanceRow>> TryLoadInstancesBulkAsync(
+    NpgsqlConnection connection,
+    string suffix,
+    Guid[] ids,
+    CancellationToken cancellationToken)
+  {
+    var result = new Dictionary<Guid, InstanceRow>();
+    try
+    {
+      var table = $"workflow_instances_{suffix}";
+      if (ids.Length == 0 || !await TableExistsAsync(connection, table, cancellationToken))
+        return result;
+
+      var sql = $"""
+SELECT i.id, i.reference_number, i.status, i.started_at_utc, i.completed_at_utc
+FROM workflow.{table} i
+WHERE i.id = ANY(@Ids);
+""";
+      await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
+      cmd.Parameters.AddWithValue("@Ids", ids);
+      await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+      while (await reader.ReadAsync(cancellationToken))
+      {
+        result[reader.GetGuid(0)] = new InstanceRow(
+          ReadScalarString(reader, 1),
+          MapInstanceStatus(ReadScalarString(reader, 2)),
+          reader.IsDBNull(3) ? null : reader.GetDateTime(3),
+          reader.IsDBNull(4) ? null : reader.GetDateTime(4));
+      }
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      _logger.LogDebug(ex, "AP dashboard instance enrichment skipped for suffix {Suffix}.", suffix);
+    }
+
+    return result;
+  }
+
+  private async Task<Dictionary<Guid, TransactionRow>> TryLoadLatestTransactionsBulkAsync(
+    NpgsqlConnection connection,
+    string suffix,
+    Guid[] ids,
+    CancellationToken cancellationToken)
+  {
+    var result = new Dictionary<Guid, TransactionRow>();
+    try
+    {
+      var table = $"transaction_{suffix}";
+      if (ids.Length == 0 || !await TableExistsAsync(connection, table, cancellationToken))
+        return result;
+
+      var sql = $"""
+SELECT DISTINCT ON (t.workflow_instance_id) t.workflow_instance_id, t.review, t.stage_type
+FROM workflow.{table} t
+WHERE t.is_deleted = false AND t.workflow_instance_id = ANY(@Ids)
+ORDER BY t.workflow_instance_id, t.created_at DESC, t.id DESC;
+""";
+      await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
+      cmd.Parameters.AddWithValue("@Ids", ids);
+      await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+      while (await reader.ReadAsync(cancellationToken))
+        result[reader.GetGuid(0)] = new TransactionRow(ReadScalarString(reader, 1), ReadScalarString(reader, 2));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+      _logger.LogDebug(ex, "AP dashboard transaction enrichment skipped for suffix {Suffix}.", suffix);
+    }
+
+    return result;
+  }
+
+  private sealed record RawAgentRow(Guid InstanceId, string? AgentJson, DateTime? AgentCreatedAt);
 
   private static bool NeedsFormFallback(IReadOnlyDictionary<string, string> fields) =>
     fields.Count == 0
@@ -300,63 +456,6 @@ LIMIT 1;
     var formJson = await _formDataLoader.LoadFormDataJsonAsync(formId, entryId, cancellationToken);
     MergeFormFields(fields, formJson);
     ApplyApFieldAliases(fields);
-  }
-
-  private static async Task<InstanceEnrichment> TryLoadInstanceEnrichmentAsync(
-    NpgsqlConnection connection,
-    string suffix,
-    Guid instanceId,
-    CancellationToken cancellationToken)
-  {
-    var instancesTable = $"workflow_instances_{suffix}";
-    var transactionTable = $"transaction_{suffix}";
-    string? reference = null;
-    string? instanceStatus = null;
-    DateTime? startedAt = null;
-    DateTime? completedAt = null;
-    string? review = null;
-    string? stageType = null;
-
-    if (await TableExistsAsync(connection, instancesTable, cancellationToken))
-    {
-      var sql = $"""
-SELECT i.reference_number, i.status, i.started_at_utc, i.completed_at_utc
-FROM workflow.{instancesTable} i
-WHERE i.id = @InstanceId
-LIMIT 1;
-""";
-      await using var cmd = new NpgsqlCommand(sql, connection);
-      cmd.Parameters.AddWithValue("@InstanceId", instanceId);
-      await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-      if (await reader.ReadAsync(cancellationToken))
-      {
-        reference = ReadScalarString(reader, 0);
-        instanceStatus = MapInstanceStatus(ReadScalarString(reader, 1));
-        startedAt = reader.IsDBNull(2) ? null : reader.GetDateTime(2);
-        completedAt = reader.IsDBNull(3) ? null : reader.GetDateTime(3);
-      }
-    }
-
-    if (await TableExistsAsync(connection, transactionTable, cancellationToken))
-    {
-      var sql = $"""
-SELECT t.review, t.stage_type
-FROM workflow.{transactionTable} t
-WHERE t.is_deleted = false AND t.workflow_instance_id = @InstanceId
-ORDER BY t.created_at DESC, t.id DESC
-LIMIT 1;
-""";
-      await using var cmd = new NpgsqlCommand(sql, connection);
-      cmd.Parameters.AddWithValue("@InstanceId", instanceId);
-      await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-      if (await reader.ReadAsync(cancellationToken))
-      {
-        review = ReadScalarString(reader, 0);
-        stageType = ReadScalarString(reader, 1);
-      }
-    }
-
-    return new InstanceEnrichment(reference, instanceStatus, review, stageType, startedAt, completedAt);
   }
 
   private static string? ReadScalarString(NpgsqlDataReader reader, int ordinal)
