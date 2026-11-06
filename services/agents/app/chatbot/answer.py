@@ -272,6 +272,10 @@ def casual_ask_fallback(records: list[dict[str, Any]], docs: list[dict[str, Any]
         if any(d.get("has_text") for d in docs):
             text += " I also found the document itself, so ask me about anything in it."
         return text
+    fielded = next((d for d in docs if d.get("metadata")), None)
+    if fielded:
+        sample = ", ".join(f"{k}: {v}" for k, v in list(fielded["metadata"].items())[:4])
+        return f"I found {fielded['name']}. Its details include {sample}. Ask me about any of them."
     if any(d.get("has_text") for d in docs):
         return "I found the document. Ask me what you'd like to know from its text."
     if docs:
@@ -292,7 +296,9 @@ async def compose_ask_answer(
 ) -> tuple[str, list[str], Optional[dict]]:
     """One answer from both structured records and document passages."""
     fallback = casual_ask_fallback(records, docs, terms)
-    if not search_llm_enabled() or not (records or any(d.get("has_text") for d in docs)):
+    if not search_llm_enabled() or not (
+        records or any(d.get("has_text") or d.get("metadata") for d in docs)
+    ):
         return fallback, [], None
     try:
         system = get_skill("chatbot").system_prompt
@@ -302,7 +308,13 @@ async def compose_ask_answer(
         "question": question,
         "records": records[:8],
         "documents": [
-            {"name": d["name"], "passages": d["text"], "has_text": d["has_text"]} for d in docs
+            {
+                "name": d["name"],
+                "fields": d.get("metadata") or {},
+                "passages": d["text"],
+                "has_text": d["has_text"],
+            }
+            for d in docs
         ],
     }
     try:
@@ -332,7 +344,7 @@ def ask_blocks(
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
     if records:
         blocks.append({"type": "cards", "items": [record_card(r) for r in records[:_MAX_LISTED]]})
-    names = [d["name"] for d in docs if d.get("name") and d.get("has_text")]
+    names = [d["name"] for d in docs if d.get("name") and (d.get("has_text") or d.get("metadata"))]
     if names:
         blocks.append(
             {"type": "bullets", "title": "From the document", "items": [{"label": "File", "value": n} for n in names]}

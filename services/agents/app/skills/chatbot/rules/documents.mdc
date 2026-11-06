@@ -15,3 +15,9 @@ alwaysApply: true
 - If a document has no stored text (has_text false), say so in one sentence.
 - For "summarise": 3–6 sentences: what it is, who the parties are, key dates,
   amounts and obligations that appear in the text.
+- Each document has `fields`: its own metadata (for example Contract Type,
+  Responsible Lawyer, Parties Involved, Effective Date, Contract Number). For
+  who / what / when / which questions check `fields` FIRST: a field like
+  "Responsible Lawyer" answers "who is the lawyer?" directly. Use the text
+  passages for details the fields don't hold. A document with `fields` but no
+  text is still answerable; never say it is unreadable if `fields` has the answer.

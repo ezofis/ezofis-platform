@@ -28,6 +28,39 @@ _ID_KEYS = ("item_id", "itemid", "id")
 _TEXT_KEYS = ("ocr_text", "ocrtext", "ocr", "fulltext", "full_text", "content", "searchtext")
 
 
+_HIDDEN_META = ("ocr", "content", "fulltext", "full_text", "searchtext", "formdata", "embed", "password", "token", "path")
+_GUID_RE = re.compile(r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.I)
+
+
+def _label(column: str) -> str:
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", column).replace("_", " ").strip()
+    return spaced.title() if spaced == spaced.lower() else spaced
+
+
+def document_metadata(row: Any, limit: int = 25) -> dict[str, str]:
+    """The document's own metadata fields (Contract Type, Responsible Lawyer, ...)."""
+    out: dict[str, str] = {}
+    data = dict(row) if row is not None and not isinstance(row, dict) else (row or {})
+    for column, value in data.items():
+        key = str(column).lower()
+        if (
+            key in {"item_id", "id", "is_deleted", "isdeleted", "created_by", "modified_by", "tenant_id"}
+            or key.endswith("_id")
+            or key.endswith("id") and len(key) > 2 and key[:-2] in {"item", "repository", "tenant", "workflow", "instance"}
+            or any(h in key for h in _HIDDEN_META)
+        ):
+            continue
+        if value in (None, "") or isinstance(value, (bytes, bytearray, dict, list, bool)):
+            continue
+        text = str(value).strip()
+        if not text or _GUID_RE.match(text):
+            continue
+        out[_label(str(column))] = text[:200]
+        if len(out) >= limit:
+            break
+    return out
+
+
 _WORD_RE = re.compile(r"[a-z0-9]{3,}")
 _STOP = frozenset(
     "the and for with that this from have has was were are you your what when where which who "
@@ -104,6 +137,7 @@ async def fetch_document_texts(
             continue
         compact = item_id.replace("-", "").lower()
         text = ""
+        metadata: dict[str, str] = {}
         for schema, table in await find_items_tables_for_repository(db, repo_id):
             try:
                 by_lower, _types = await fetch_columns(db, schema, table)
@@ -115,7 +149,7 @@ async def fetch_document_texts(
                 continue
             deleted = pick_deleted_column(by_lower)
             sql = (
-                f"SELECT CAST({quote_ident(text_col)} AS text) AS body FROM {qualified(schema, table)} "
+                f"SELECT *, CAST({quote_ident(text_col)} AS text) AS __ocr_body FROM {qualified(schema, table)} "
                 f"WHERE lower(replace(CAST({quote_ident(id_col)} AS text), '-', '')) = $1"
             )
             if deleted:
@@ -129,7 +163,8 @@ async def fetch_document_texts(
                 logger.warning("doc_text_read_failed", extra={"table": table})
                 continue
             if row is not None:
-                text = str(row_get(row, "body") or "").strip()
+                text = str(row_get(row, "__ocr_body") or "").strip()
+                metadata = document_metadata({k: v for k, v in dict(row).items() if k != "__ocr_body"})
                 break
         passages = [p for p in (extra_passages or {}).get(item_id, [])][:4]
         body = select_passages(text, question, max_chars=max_chars)
@@ -145,6 +180,7 @@ async def fetch_document_texts(
                 "text": body,
                 "truncated": len(text) > len(body),
                 "has_text": bool(body),
+                "metadata": metadata,
             }
         )
     return out
