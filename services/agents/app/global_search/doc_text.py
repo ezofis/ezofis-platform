@@ -61,8 +61,10 @@ def document_metadata(row: Any, limit: int = 60) -> dict[str, str]:
         if value in (None, "") or isinstance(value, (bytes, bytearray, dict, list, bool)):
             continue
         text = str(value).strip()
-        if not text or _GUID_RE.match(text):
-            continue
+        if not text or _GUID_RE.match(text) or text[0] in "{[":
+            continue  # raw JSON blobs and ids are not user-facing fields
+        if re.search(r"(utc|_at|json)$", key) or key.startswith(("created", "modified")):
+            continue  # system timestamps
         out[_label(str(column))] = text[:200]
         if len(out) >= limit:
             break

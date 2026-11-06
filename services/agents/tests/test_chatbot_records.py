@@ -121,9 +121,9 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 invoice is due exactly 12 days from now" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    cards = [b for b in blocks if b["type"] == "cards"]
+    cards = [b for b in blocks if b["type"] == "result_list"]
     assert cards[0]["items"][0]["title"] == "INV-2026-6001"
-    assert "APEX INDUSTRIES" in cards[0]["items"][0]["description"]
+    assert "APEX INDUSTRIES" in cards[0]["items"][0]["subtitle"]
     assert cards[0]["items"][0]["type"] == "ticket"  # clicking opens the workflow request
     assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
@@ -291,3 +291,30 @@ def test_contract_answers_do_not_get_invoice_chips():
     assert not any(b["type"] == "suggestions" for b in blocks)
     with_ups = answer_blocks("Yes.", data, {"contains"}, "q", ["Who signed it?"])
     assert any(b["type"] == "suggestions" and b["items"] == ["Who signed it?"] for b in with_ups)
+
+
+def test_high_volume_results_show_five_rows_and_a_view_all_link():
+    from app.chatbot.answer import answer_blocks, browse_action
+
+    recs = [{"number": f"F{i}.pdf", "form": "Legal Contracts", "status": "Active", "status_label": "Contract Status",
+             "details": {"Contract Type": "Partner"},
+             "link": {"itemId": f"i{i}", "repositoryId": "r1", "repositoryName": "Legal Contracts"}}
+            for i in range(25)]
+    data = {"records": recs, "computed": {"count": 140}}
+    blocks = answer_blocks("There are 140.", data, {"contains"}, "how many contracts?")
+    rl = next(b for b in blocks if b["type"] == "result_list")
+    assert len(rl["items"]) == 5 and rl["total"] == 140 and rl["viewAll"] is True
+    assert rl["items"][0]["subtitle"] == "Legal Contracts · Active"
+    act = browse_action(recs, [RecordFilter("text", "contains", "partner"), RecordFilter("status", "contains", "active")])
+    assert act["browse_request"]["repositoryId"] == "r1"
+    assert act["browse_request"]["filterBy"] == {"contract_status": "Active"}
+    assert act["browse_request"]["contentSearchValue"] == "partner"
+
+
+def test_metadata_hides_json_blobs_and_system_timestamps():
+    from app.global_search.doc_text import document_metadata
+
+    meta = document_metadata({"summary_json": '{"a": 1}', "SummaryJson": '{"confidence": 94}',
+                              "created_at_utc": "2026-11-06", "modified_at": "x",
+                              "effective_date": "2022-09-02"})
+    assert meta == {"Effective Date": "2022-09-02"}

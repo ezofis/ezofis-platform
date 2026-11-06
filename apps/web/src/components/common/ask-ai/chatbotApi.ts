@@ -553,6 +553,29 @@ function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
     }
   }
 
+  if (type === 'result_list') {
+    const items = Array.isArray(block.items)
+      ? block.items
+          .filter((item) => item && typeof item === 'object')
+          .map((item) => {
+            const row = item as Record<string, unknown>
+            return {
+              id: row.id as AskAiCard['id'],
+              subtitle: row.subtitle != null ? String(row.subtitle) : undefined,
+              title: String(row.title ?? ''),
+              type: row.type != null ? String(row.type) : undefined,
+            }
+          })
+      : []
+    if (!items.length) return null
+    return {
+      items,
+      total: typeof block.total === 'number' ? block.total : items.length,
+      type: 'result_list',
+      viewAll: block.viewAll === true,
+    }
+  }
+
   if (type === 'suggestions') {
     const items = Array.isArray(block.items)
       ? block.items.map((item) => String(item ?? '').trim()).filter(Boolean)

@@ -17,6 +17,7 @@ from app.llm.adapter import LLMAdapter
 logger = logging.getLogger("orchestrator.chatbot.answer")
 
 _MAX_LISTED = 15
+_SHOWN = 5  # rows shown in the chat; the rest go behind a View all link
 _ANSWER_FORMAT = (
     '\n\nAnswer now. Reply as JSON only: {"answer": "<your reply>", '
     '"follow_ups": ["<short next question>", ...]} with 0-3 follow_ups.'
@@ -185,6 +186,61 @@ def record_card(rec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def result_row(rec: dict[str, Any]) -> dict[str, Any]:
+    """One compact line: a title and a short subtitle."""
+    card = record_card(rec)
+    link = rec.get("link") or {}
+    if link.get("itemId") and not link.get("workflowId"):
+        details = rec.get("details") or {}
+        extra = rec.get("status") or next(
+            (v for k, v in details.items() if "type" in k.lower() and "file" not in k.lower()), ""
+        )
+        subtitle = " · ".join(p for p in (rec.get("form") or "", str(extra)) if p)
+    else:
+        parts = [rec.get("vendor") or "", _money(rec.get("amount"))]
+        if rec.get("due_date"):
+            parts.append(f"due {rec['due_date']}")
+        subtitle = " · ".join(p for p in parts if p)
+    return {"title": card["title"], "subtitle": subtitle, "type": card["type"], "id": card["id"]}
+
+
+def result_list_block(records: list[dict[str, Any]], total: int, can_view_all: bool) -> list[dict[str, Any]]:
+    if not records:
+        return []
+    shown = records[:_SHOWN]
+    return [
+        {
+            "type": "result_list",
+            "items": [result_row(r) for r in shown],
+            "total": max(total, len(shown)),
+            "viewAll": bool(can_view_all and total > len(shown)),
+        }
+    ]
+
+
+def browse_action(
+    records: list[dict[str, Any]], filters: Sequence[Any] = ()
+) -> Optional[dict[str, Any]]:
+    """A 'View all' link into the platform's own filtered folder view (documents in one repository)."""
+    repos = {str((r.get("link") or {}).get("repositoryId") or "") for r in records if (r.get("link") or {}).get("itemId")}
+    repos.discard("")
+    if len(repos) != 1:
+        return None
+    filter_by: dict[str, str] = {}
+    search = ""
+    for f in filters:
+        if f.field == "text" and f.value:
+            search = f.value
+        if f.field == "status" and f.value:
+            label = str(records[0].get("status_label") or "")
+            if label:
+                filter_by[label.lower().replace(" ", "_")] = str(records[0].get("status") or f.value)
+    browse: dict[str, Any] = {"repositoryId": repos.pop(), "filterBy": filter_by, "itemsPerPage": 100}
+    if search:
+        browse["contentSearchValue"] = search
+    return {"browse_request": browse}
+
+
 def record_suggestions(data: dict[str, Any], ops: set[str], question: str = "") -> list[str]:
     out: list[str] = []
     if not ops & {"overdue", "any"}:
@@ -206,8 +262,8 @@ def answer_blocks(
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
     records = (data.get("records") or [])[:_MAX_LISTED]
-    if records:
-        blocks.append({"type": "cards", "items": [record_card(r) for r in records]})
+    total = int((data.get("computed") or {}).get("count") or len(records))
+    blocks.extend(result_list_block(data.get("records") or [], total, browse_action(data.get("records") or []) is not None))
     asked = question.strip().casefold()
     ups = [u for u in (follow_ups or []) if u.casefold() != asked]
     invoice_like = any(
@@ -367,10 +423,10 @@ def ask_blocks(
     docs: list[dict[str, Any]],
     follow_ups: list[str],
     question: str,
+    total: int = 0,
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
-    if records:
-        blocks.append({"type": "cards", "items": [record_card(r) for r in records[:_MAX_LISTED]]})
+    blocks.extend(result_list_block(records, total or len(records), browse_action(records) is not None))
     names = [d["name"] for d in docs if d.get("name") and (d.get("has_text") or d.get("metadata"))]
     if names:
         blocks.append(
