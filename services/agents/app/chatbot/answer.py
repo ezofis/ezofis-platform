@@ -50,6 +50,8 @@ def fallback_text(
     computed = data.get("computed") or {}
     count = int(computed.get("count") or 0)
     breakdown = computed.get("status_breakdown") or {}
+    if statuses and count == 0 and not breakdown:
+        return "I couldn't find anything that matches that. Try the name, a number, or ask what's in a folder."
     if statuses and count == 0 and breakdown:
         have = ", ".join(f"{name} ({n})" for name, n in breakdown.items())
         return (
@@ -155,6 +157,15 @@ def suggestion_block(items: list[str]) -> list[dict[str, Any]]:
 def record_card(rec: dict[str, Any]) -> dict[str, Any]:
     """Same card the search results use, so a click opens the workflow request (or form entry)."""
     link = {k: v for k, v in (rec.get("link") or {}).items() if v}
+    if link.get("itemId") and not link.get("workflowId"):
+        item = record_item(rec)
+        return {
+            "title": rec.get("number") or item["label"],
+            "subtitle": rec.get("form") or "",
+            "description": " · ".join(f"{k}: {v}" for k, v in list((rec.get("details") or {}).items())[:3]),
+            "type": "document",
+            "id": link,
+        }
     opens_request = bool(link.get("workflowId") and link.get("instanceId"))
     if opens_request:
         # The web app treats any card with a formId as a form entry; keep only request ids.
