@@ -35,6 +35,9 @@ from app.global_search.sql_search import (
     REPO_TABLES,
     _find_tables_by_prefixes,
     _lookup_form_meta,
+    _lookup_instance_meta,
+    _lookup_workflow_id_by_suffix,
+    _table_suffix,
     find_ezfb_tables,
 )
 
@@ -478,6 +481,57 @@ async def fetch_repository_records(
     return records, folders, capped
 
 
+async def _links_from_process_form(db: Any, wanted: dict[str, FormRecord]) -> None:
+    """workflow.process_form_{workflow}: the table that ties a form entry to its instance.
+
+    The same link the API uses (ApDashboardQueryService). The workflow is the
+    table suffix; request number and workflow id come from the instance row.
+    """
+    meta_cache: dict[str, dict[str, str]] = {}
+    for schema, table in await _find_tables_by_prefixes(db, ("process_form_",), limit=60):
+        if not wanted:
+            return
+        try:
+            by_lower, _t = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        entry = _col(by_lower, "form_entry_id", "formentryid")
+        inst = _col(by_lower, "workflow_instance_id", "workflowinstanceid", "instance_id")
+        deleted = pick_deleted_column(by_lower)
+        if not entry or not inst:
+            continue
+        sql = (
+            f"SELECT CAST({quote_ident(entry)} AS text) AS entry, CAST({quote_ident(inst)} AS text) AS inst "
+            f"FROM {qualified(schema, table)} "
+            f"WHERE lower(replace(CAST({quote_ident(entry)} AS text), '-', '')) = ANY($1::text[])"
+        )
+        if deleted:
+            sql += (
+                f" AND lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
+                " NOT IN ('1', 'true', 't', 'yes', 'y')"
+            )
+        try:
+            rows = await db.fetch(sql, list(wanted))
+        except Exception:
+            continue
+        suffix = _table_suffix(table, ("process_form_",))
+        for row in rows or []:
+            key = str(row_get(row, "entry") or "").replace("-", "").lower()
+            rec = wanted.get(key)
+            instance_id = str(row_get(row, "inst") or "")
+            if rec is None or not instance_id:
+                continue
+            meta = await _lookup_instance_meta(db, suffix=suffix, process_id=instance_id, cache=meta_cache)
+            wf_id = meta.get("workflowId") or await _lookup_workflow_id_by_suffix(db, suffix)
+            rec.link["instanceId"] = instance_id
+            if wf_id:
+                rec.link["workflowId"] = wf_id
+            if meta.get("requestNo"):
+                rec.link["requestNo"] = meta["requestNo"]
+            if wf_id:
+                wanted.pop(key, None)
+
+
 async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
     """Find the workflow request each form entry belongs to.
 
@@ -492,6 +546,7 @@ async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
     }
     if not wanted:
         return
+    await _links_from_process_form(db, wanted)
     for schema, table in await _find_tables_by_prefixes(db, ("inbox_", "sent_", "completed_"), limit=60):
         if not wanted:
             break
