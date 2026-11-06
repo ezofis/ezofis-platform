@@ -1,0 +1,57 @@
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Infrastructure.Services;
+
+namespace SaaSApp.Workflow.Infrastructure.Tests;
+
+public sealed class ApDashboardNumbersTests
+{
+    private static readonly DateTime Start = new(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime End = new(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc);
+
+    private static ApDashboardInvoiceDto Invoice(decimal amount, string status) => new(
+        Guid.Empty, "AP", Guid.NewGuid(), "REF", "Acme Ltd", amount, "USD",
+        new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc), null,
+        "General", "US", status, status, "pending", null, "low", null, 2m, "INV");
+
+    private static ApDashboardResult Build(ApDashboardPeriod period, List<ApDashboardInvoiceDto> now, List<ApDashboardInvoiceDto> before) =>
+        ApDashboardBuilder.Build(
+            new ApDashboardRequest(Period: period), Start, End, Start.AddMonths(-1), Start.AddTicks(-1),
+            now, before, ApDashboardFilterSupport.BuildFilterOptions(now));
+
+    [Fact]
+    public void No_previous_data_is_not_reported_as_plus_100_percent()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth, [Invoice(500m, "pending")], []);
+        var kpi = r.Kpis.Single(k => k.Key == "total_outstanding");
+        Assert.Null(kpi.ChangePercent);
+        Assert.Equal("No prior data", kpi.ComparisonChangeLabel);
+        Assert.Equal("flat", kpi.Trend);
+    }
+
+    [Fact]
+    public void Real_change_is_still_reported()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth, [Invoice(150m, "pending")], [Invoice(100m, "pending")]);
+        Assert.Equal(50m, r.Kpis.Single(k => k.Key == "total_outstanding").ChangePercent);
+    }
+
+    [Fact]
+    public void All_time_has_no_comparison()
+    {
+        var r = Build(ApDashboardPeriod.All, [Invoice(500m, "pending")], [Invoice(500m, "pending")]);
+        Assert.All(r.Kpis, k => { Assert.Null(k.ChangePercent); Assert.Equal("All time", k.ComparisonLabel); });
+    }
+
+    [Fact]
+    public void Dpo_is_unpaid_share_of_invoiced_times_days()
+    {
+        // 25% of the invoiced amount is unpaid, window is 30 days: about 7.5 days -> 8 (rounded)
+        var dpo = ApDashboardBuilder.ComputeDpoDays(
+            [Invoice(75m, "paid"), Invoice(25m, "pending")], Start, End);
+        Assert.Equal(8m, dpo);
+    }
+
+    [Fact]
+    public void Dpo_is_null_when_nothing_was_invoiced() =>
+        Assert.Null(ApDashboardBuilder.ComputeDpoDays([], Start, End));
+}
