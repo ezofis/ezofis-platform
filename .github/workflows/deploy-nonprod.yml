@@ -81,7 +81,15 @@ jobs:
             echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # 1. The commit must come from a merged PR.
-          PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | .[0].number // empty')
+          # GitHub can take several seconds to link a squash-merge commit to its PR, so
+          # retry before treating it as a direct push (otherwise the deploy is skipped).
+          PR=""
+          for attempt in 1 2 3 4 5 6 7 8; do
+            PR=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | .[0].number // empty')
+            [ -n "$PR" ] && break
+            echo "Merged PR for $SHA not visible yet (attempt $attempt/8); waiting 10s."
+            sleep 10
+          done
           if [ -z "$PR" ]; then
             echo "No merged PR found for $SHA (a direct push?). Nothing deployed."
             echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
