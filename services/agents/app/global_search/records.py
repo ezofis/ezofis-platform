@@ -20,13 +20,18 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
 from app.data_import.ident import quote_ident
+from app.global_search.doc_text import document_metadata
 from app.global_search.schema import (
     fetch_columns,
+    find_items_tables,
+    find_table,
     pick_deleted_column,
+    pick_id_column,
+    pick_name_column,
     qualified,
     row_get,
 )
-from app.global_search.sql_search import _lookup_form_meta, find_ezfb_tables
+from app.global_search.sql_search import REPO_TABLES, _lookup_form_meta, find_ezfb_tables
 
 logger = logging.getLogger("orchestrator.global_search.records")
 
@@ -170,6 +175,8 @@ def _pick(fields: dict[str, Any], semantic: str) -> Any:
                 continue
             if semantic == "amount" and ("tax" in label or "unit" in label or "line" in label):
                 continue
+            if semantic == "status" and label.replace(" ", "").endswith(key.replace(" ", "")):
+                return value
             if re.search(rf"\b{re.escape(key)}\b", label):
                 return value
     return None
@@ -255,8 +262,9 @@ def summarize(
         "total_amount": float(sum(amounts)) if amounts else None,
     }
     breakdown: dict[str, int] = {}
-    for r in all_records:
-        if r.status and (r.due_date or r.amount is not None):
+    scope = apply_filters(all_records, [f for f in filters if f.field != "status"], today)
+    for r in scope:
+        if r.status:
             breakdown[r.status] = breakdown.get(r.status, 0) + 1
     computed["status_breakdown"] = dict(sorted(breakdown.items(), key=lambda kv: -kv[1])[:8])
     if any(f.field == "due_date" and f.op == "any" for f in filters):
@@ -362,6 +370,90 @@ async def fetch_form_records(
     return records, forms, capped
 
 
+async def _repository_meta(db: Any, prefix: str, cache: dict[str, dict[str, str]]) -> dict[str, str]:
+    """Repository id + name from the items_<first 8 of id> table name."""
+    if prefix in cache:
+        return cache[prefix]
+    empty = {"repositoryId": "", "name": ""}
+    located = await find_table(db, REPO_TABLES, prefer_schemas=("dbo", "repository", "public"))
+    if located is None:
+        cache[prefix] = empty
+        return empty
+    schema, table = located
+    try:
+        by_lower, _t = await fetch_columns(db, schema, table)
+        id_col = pick_id_column(by_lower) or by_lower.get("id")
+        name_col = pick_name_column(by_lower)
+        if not id_col or not name_col:
+            cache[prefix] = empty
+            return empty
+        row = await db.fetchrow(
+            f"SELECT CAST({quote_ident(id_col)} AS text) AS rid, CAST({quote_ident(name_col)} AS text) AS rname "
+            f"FROM {qualified(schema, table)} "
+            f"WHERE lower(replace(CAST({quote_ident(id_col)} AS text), '-', '')) LIKE $1 || '%' LIMIT 1",
+            prefix,
+        )
+    except Exception:
+        cache[prefix] = empty
+        return empty
+    meta = {"repositoryId": str(row_get(row, "rid") or ""), "name": str(row_get(row, "rname") or "")}
+    cache[prefix] = meta
+    return meta
+
+
+async def fetch_repository_records(
+    db: Any, *, table_limit: int = 40, row_cap: int = DEFAULT_ROW_CAP
+) -> tuple[list[FormRecord], list[str], bool]:
+    """Every folder's documents as records: the document's own metadata fields
+    (Contract Type, Contract Status, Responsible Lawyer, ...). Works for any
+    number of folders; each folder keeps its own field names."""
+    records: list[FormRecord] = []
+    folders: list[str] = []
+    capped = False
+    repo_cache: dict[str, dict[str, str]] = {}
+    for schema, table in await find_items_tables(db, limit=table_limit):
+        try:
+            by_lower, _types = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        deleted = pick_deleted_column(by_lower)
+        sql = f"SELECT * FROM {qualified(schema, table)}"
+        if deleted:
+            sql += (
+                f" WHERE lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
+                " NOT IN ('1', 'true', 't', 'yes', 'y')"
+            )
+        sql += f" LIMIT {int(row_cap) + 1}"
+        try:
+            rows = await db.fetch(sql)
+        except Exception:
+            logger.warning("records_items_read_failed", extra={"table": table})
+            continue
+        if not rows:
+            continue
+        if len(rows) > row_cap:
+            capped = True
+            rows = rows[:row_cap]
+        prefix = table.lower().removeprefix("items_")
+        repo = await _repository_meta(db, prefix, repo_cache)
+        folder = repo["name"] or table
+        folders.append(folder)
+        name_col = pick_name_column(by_lower)
+        id_col = pick_id_column(by_lower) or by_lower.get("id")
+        for row in rows:
+            data = dict(row) if not isinstance(row, dict) else row
+            fields = document_metadata(data, limit=60)
+            name = str(data.get(name_col) or "") if name_col else ""
+            if name:
+                fields = {"File": name, **fields}
+            item_id = str(data.get(id_col) or "") if id_col else ""
+            link = {"itemId": item_id, "repositoryId": repo["repositoryId"], "repositoryName": folder}
+            rec = build_record(folder, item_id, fields, link)
+            rec.number = rec.number or name
+            records.append(rec)
+    return records, folders, capped
+
+
 async def query_records(
     db: Any,
     *,
@@ -373,6 +465,13 @@ async def query_records(
 ) -> RecordQueryResult:
     today = today or date.today()
     all_records, forms, capped = await fetch_form_records(db, table_limit=table_limit, row_cap=row_cap)
+    # Documents (folder metadata) join in unless the question is about due dates or money,
+    # where the workflow forms are the source of truth and documents would double count.
+    if not any(f.field in {"due_date", "amount"} for f in filters):
+        doc_records, folders, doc_capped = await fetch_repository_records(db, row_cap=row_cap)
+        all_records = all_records + doc_records
+        forms = forms + [f for f in folders if f not in forms]
+        capped = capped or doc_capped
     matched = apply_filters(all_records, filters, today)
     matched.sort(key=lambda r: (r.due_date or date.max, r.number))
     return RecordQueryResult(

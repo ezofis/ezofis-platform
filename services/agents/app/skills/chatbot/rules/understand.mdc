@@ -38,6 +38,12 @@ Reply with ONLY one JSON object (no markdown):
   notice?"). `keyword` is the name or vendor that finds the document ("Apex").
   Keep the user's question out of `keyword`; the full question is answered
   from the document text afterwards.
+- `records` cover BOTH workflow/form data and the documents in every folder
+  (their metadata fields such as Contract Status, Contract Type, Responsible Lawyer).
+  "any active partner agreements?" → filters
+  `[{"field":"text","op":"contains","value":"partner agreement"},{"field":"status","op":"contains","value":"active"}]`.
+  Put the kind of thing asked for in a `text` filter and any status word the user
+  says in a `status` filter.
 - `lookup` = the user wants to find a named thing (file name, ticket number,
   vendor name, phrase inside a document). `keyword` is ONLY that value
   ("Apex", "INV-2026-6001"). Never put question words in `keyword`.

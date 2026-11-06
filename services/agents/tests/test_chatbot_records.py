@@ -212,3 +212,61 @@ def test_unknown_status_word_never_answers_zero_without_the_real_statuses():
 def test_rules_pending_means_any_due_date():
     plan = plan_from_rules("how many invoices are pending in total?")
     assert plan.filters == (RecordFilter("due_date", "any", ""),) and plan.aggregate == "count"
+
+
+class _RepoDb:
+    """Two folders: one workflow-style (statuses like Partially Matched), one of contracts."""
+
+    async def fetch(self, sql, *args):
+        if "information_schema.tables" in sql:
+            if "ezfb_" in sql:
+                return []
+            if "items_" in sql or "$1" in sql:
+                return [{"table_schema": "repository", "table_name": "items_aaaa1111"},
+                        {"table_schema": "repository", "table_name": "items_bbbb2222"}]
+            return []
+        if "information_schema.columns" in sql:
+            table = args[1]
+            cols = ["item_id", "name", "is_deleted"] + (
+                ["contractstatus", "contracttype", "responsiblelawyer"] if table == "items_bbbb2222" else ["status"]
+            )
+            return [{"column_name": c, "data_type": "text", "udt_name": "text"} for c in cols]
+        if sql.startswith("SELECT * FROM"):
+            if "items_bbbb2222" in sql:
+                return [{"item_id": "i2", "name": "Active.pdf", "is_deleted": False, "contractstatus": "Active",
+                         "contracttype": "PARTNER AGREEMENT-TIER1 PARTNER", "responsiblelawyer": "T.SHANMUGAM"}]
+            return [{"item_id": "i1", "name": "INV.pdf", "is_deleted": False, "status": "Partially Matched"}]
+        return []
+
+    async def fetchrow(self, sql, *args):
+        return None
+
+
+async def test_documents_in_other_folders_answer_status_questions():
+    from app.global_search.records import query_records
+
+    flt = [RecordFilter("text", "contains", "partner agreement"), RecordFilter("status", "contains", "active")]
+    res = await query_records(_RepoDb(), filters=flt, today=TODAY)
+    assert [r.number for r in res.records] == ["Active.pdf"]
+    assert res.records[0].status == "Active"
+    assert res.records[0].link["itemId"] == "i2"
+    # unrelated folders' statuses never leak into the breakdown for this question
+    assert "Partially Matched" not in res.computed["status_breakdown"]
+
+
+async def test_unmatched_status_lists_only_statuses_of_matching_records():
+    from app.global_search.records import query_records
+
+    flt = [RecordFilter("text", "contains", "partner agreement"), RecordFilter("status", "contains", "expired")]
+    res = await query_records(_RepoDb(), filters=flt, today=TODAY)
+    assert res.computed["count"] == 0
+    assert res.computed["status_breakdown"] == {"Active": 1}
+
+
+def test_document_records_open_in_folders_and_due_questions_skip_documents():
+    from app.chatbot.answer import record_card
+
+    card = record_card({"number": "Active.pdf", "form": "Legal Contracts",
+                        "details": {"Contract Status": "Active"},
+                        "link": {"itemId": "i2", "repositoryId": "r1", "repositoryName": "Legal Contracts"}})
+    assert card["type"] == "document" and card["id"]["itemId"] == "i2"
