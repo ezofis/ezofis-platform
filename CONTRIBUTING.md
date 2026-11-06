@@ -2,13 +2,13 @@
 
 ## Flow
 ```
-feature/short-name ──PR──► main ──(approved PR, CI gate green)──► deploy
+feature/short-name ──PR──► main ──(approved PR, CI gate green)──► nonprod (automatic) ──► prod (manual, by approvers)
 ```
 1. `git switch main && git pull && git switch -c feature/short-name` (also `fix/…`, `chore/…`, `docs/…`).
 2. Keep the branch small and short-lived (aim for under 2 days). Commit often.
 3. Open a PR **from your own GitHub account** into `main`. Fill in the template.
 4. The **CI gate** must be green. It runs only the checks for the folders you changed, plus a secret scan.
-5. A code owner of each changed folder reviews (see `.github/CODEOWNERS`). A deploy approver approves the final commit.
+5. A code owner of each changed folder reviews (see `.github/CODEOWNERS`). Going live in production is a separate, manual step by a deploy approver (see `docs/devops/release-flow-for-approvers.pdf`); a developer guide is in `docs/devops/developer-guide-visual.pdf`.
 6. Merge with **squash**. Delete the branch.
 7. Never push directly to `main`. A direct push opens an issue and is never deployed.
 
