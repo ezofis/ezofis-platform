@@ -132,6 +132,28 @@ export default function DashboardCharts() {
   const [expandedInvoiceId, setExpandedInvoiceId] = React.useState<
     string | null
   >(null)
+  // The API sends the comparison period in English; show it translated.
+  const getComparisonPeriodLabel = (raw?: string | null) => {
+    switch (raw) {
+      case 'vs yesterday':
+        return t`vs yesterday`
+      case 'vs today':
+        return t`vs today`
+      case 'vs last week':
+        return t`vs last week`
+      case 'vs prior month':
+      case 'vs last month':
+        return t`vs last month`
+      case 'vs last quarter':
+        return t`vs last quarter`
+      case 'vs last year':
+        return t`vs last year`
+      case 'vs prior period':
+        return t`vs prior period`
+      default:
+        return ''
+    }
+  }
   const getKpiConfig = (key: string) => {
     switch (key) {
       case 'total_outstanding':
@@ -973,9 +995,14 @@ export default function DashboardCharts() {
                 const trendVal =
                   kpi.changePercent !== null && kpi.changePercent !== undefined
                     ? `${kpi.changePercent > 0 ? '+' : ''}${kpi.changePercent}%`
-                    : kpi.trend === 'flat'
-                      ? t`Flat`
-                      : kpi.trend
+                    : kpi.comparisonChangeLabel === 'All time'
+                      ? t`All time`
+                      : kpi.comparisonChangeLabel === 'No prior data'
+                        ? t`No prior data`
+                        : t`Flat`
+                const vsLabel = getComparisonPeriodLabel(
+                  kpi.comparisonPeriodLabel,
+                )
 
                 return (
                   <div
@@ -1005,9 +1032,11 @@ export default function DashboardCharts() {
                       >
                         {trendVal}
                       </span>
-                      <span className='font-inter font-normal text-text-muted'>
-                        vs last month
-                      </span>
+                      {vsLabel && (
+                        <span className='font-inter font-normal text-text-muted'>
+                          {vsLabel}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )

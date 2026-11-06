@@ -16,7 +16,7 @@ internal static class ApDashboardBuilder
     ApDashboardFilterOptionsDto filterOptions)
   {
     var periodLabel = BuildPeriodLabel(request.Period, rangeStartUtc, rangeEndUtc);
-    var header = BuildHeader(currentInvoices, request, periodLabel);
+    var header = BuildHeader(currentInvoices, request, periodLabel, rangeStartUtc, rangeEndUtc);
     var kpis = BuildKpis(request.Period, currentInvoices, previousInvoices);
     var riskRadar = BuildSupplierRiskRadar(currentInvoices);
     var profitVsAp = BuildProfitVsAp(currentInvoices);
@@ -59,7 +59,9 @@ internal static class ApDashboardBuilder
   private static ApDashboardHeaderDto BuildHeader(
     IReadOnlyList<ApDashboardInvoiceDto> invoices,
     ApDashboardRequest request,
-    string periodLabel)
+    string periodLabel,
+    DateTime rangeStartUtc,
+    DateTime rangeEndUtc)
   {
     var outstanding = invoices
       .Where(i => !IsPaid(i.PaymentStatus))
@@ -71,13 +73,7 @@ internal static class ApDashboardBuilder
 
     var open = invoices.Count(i => !IsPaid(i.PaymentStatus));
 
-    var dpo = invoices
-      .Where(i => i.InvoiceDate.HasValue && i.ProcessingDays.HasValue)
-      .Select(i => (double)i.ProcessingDays!.Value)
-      .DefaultIfEmpty(0)
-      .Average();
-
-    var dpoRounded = (decimal)Math.Round(dpo, 0);
+    var dpoRounded = ComputeDpoDays(invoices, rangeStartUtc, rangeEndUtc);
     var context = BuildContextLabel(request, periodLabel);
 
     return new ApDashboardHeaderDto(
@@ -86,9 +82,45 @@ internal static class ApDashboardBuilder
       overdue,
       FormatMoney(overdue),
       open,
-      dpoRounded,
-      $"{dpoRounded:0}d",
+      dpoRounded ?? 0m,
+      dpoRounded is null ? "—" : $"{dpoRounded:0}d",
       context);
+  }
+
+  /// <summary>
+  /// Days payable outstanding: unpaid AP / invoiced amount x days in the window.
+  /// Null when nothing was invoiced. (It used to repeat the average processing time.)
+  /// </summary>
+  internal static decimal? ComputeDpoDays(
+    IReadOnlyList<ApDashboardInvoiceDto> invoices,
+    DateTime rangeStartUtc,
+    DateTime rangeEndUtc)
+  {
+    var invoiced = invoices.Sum(i => i.Amount);
+    if (invoiced <= 0)
+      return null;
+
+    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).Sum(i => i.Amount);
+
+    DateTime from;
+    DateTime to;
+    var dated = invoices.Where(i => i.InvoiceDate.HasValue).Select(i => i.InvoiceDate!.Value).ToList();
+    if (rangeStartUtc.Year <= 1 || rangeEndUtc.Year >= 9999)
+    {
+      // "All time": use the span the invoices actually cover.
+      if (dated.Count == 0)
+        return null;
+      from = dated.Min();
+      to = dated.Max();
+    }
+    else
+    {
+      from = rangeStartUtc;
+      to = rangeEndUtc < DateTime.UtcNow ? rangeEndUtc : DateTime.UtcNow;
+    }
+
+    var days = Math.Max(1d, (to - from).TotalDays);
+    return Math.Round(outstanding / invoiced * (decimal)days, 0);
   }
 
   private static string BuildContextLabel(ApDashboardRequest request, string periodLabel)
@@ -222,7 +254,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardInvoiceDto> previous)
   {
     var vsLabel = ComparisonPeriodSuffix(period);
-    return
+    IReadOnlyList<ApDashboardKpiDto> kpis =
     [
       BuildKpi("total_outstanding", "Total Outstanding", vsLabel, current, previous,
         i => !IsPaid(i.PaymentStatus), i => i.Amount),
@@ -236,6 +268,20 @@ internal static class ApDashboardBuilder
         i => string.Equals(i.PaymentStatus, "overdue", StringComparison.OrdinalIgnoreCase), i => i.Amount),
       BuildAvgProcessingKpi(vsLabel, current, previous)
     ];
+
+    // "All time" has no earlier window to compare with.
+    return period == ApDashboardPeriod.All
+      ? kpis.Select(k => k with
+      {
+        ChangePercent = null,
+        Trend = "flat",
+        ComparisonLabel = "All time",
+        PreviousValue = null,
+        ChangeDirection = "flat",
+        ComparisonChangeLabel = "All time",
+        ComparisonPeriodLabel = string.Empty
+      }).ToList()
+      : kpis;
   }
 
   private static ApDashboardKpiDto BuildKpi(
@@ -692,9 +738,9 @@ internal static class ApDashboardBuilder
     if (previous == 0 && current == 0)
       return 0;
 
-    // No baseline in previous period but activity now → treat as full increase.
+    // Nothing to compare with: no percentage (was a misleading +100%).
     if (previous == 0)
-      return 100m;
+      return null;
 
     return Math.Round((current - previous) * 100m / previous, 1);
   }
@@ -706,11 +752,7 @@ internal static class ApDashboardBuilder
     bool invertGood)
   {
     if (change is null)
-      return current > previous
-        ? (invertGood ? "down" : "up")
-        : current < previous
-          ? (invertGood ? "up" : "down")
-          : "flat";
+      return "flat";
 
     if (change == 0)
       return "flat";
@@ -729,6 +771,12 @@ internal static class ApDashboardBuilder
       string vsLabel)
   {
     var periodLabel = vsLabel;
+
+    if (changePercent is null && previous == 0 && current != 0)
+    {
+      const string noBaseline = "No prior data";
+      return ("flat", noBaseline, periodLabel, noBaseline);
+    }
 
     if ((previous == 0 && current == 0) || changePercent is null or 0)
     {
