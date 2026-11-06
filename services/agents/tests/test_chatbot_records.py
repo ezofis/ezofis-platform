@@ -359,3 +359,30 @@ async def test_document_link_takes_repository_id_from_the_row_when_present():
     recs, _f, _c = await fetch_repository_records(Db())
     doc = next(r for r in recs if r.number == "Active.pdf")
     assert doc.link["repositoryId"] == "REPO-FULL-ID"
+
+
+async def test_form_entry_resolves_through_process_form_table():
+    from app.global_search.records import resolve_request_links
+
+    rec = build_record("Accounts Payable Form", "E1", {"Invoice No": "INV-1"},
+                       {"formId": "f1", "formEntryId": "e1", "formName": "AP"})
+
+    class Db:
+        async def fetch(self, sql, *args):
+            if "information_schema.tables" in sql:
+                if "process_form_" in sql:
+                    return [{"table_schema": "workflow", "table_name": "process_form_abcd1234"}]
+                if "inbox_" in sql:
+                    return []
+                return []  # no instance/workflow tables in this fake
+            if "information_schema.columns" in sql:
+                return [{"column_name": c, "data_type": "text", "udt_name": "text"}
+                        for c in ("w_form_id", "form_entry_id", "workflow_instance_id", "is_deleted")]
+            assert "process_form_abcd1234" in sql and args == (["e1"],)
+            return [{"entry": "E1", "inst": "inst-9"}]
+
+        async def fetchrow(self, sql, *args):
+            return {"workflow_id": "wf-7"}
+
+    await resolve_request_links(Db(), [rec])
+    assert rec.link["instanceId"] == "inst-9"
