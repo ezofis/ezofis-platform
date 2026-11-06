@@ -273,7 +273,13 @@ def format_search_blocks(
                     }
                 )
         else:
-            reply = f'No matches found for "{query}".' if query.strip() else "No matches."
+            reply = (
+                f'No matches found for "{query}". I searched documents (names, fields and text) '
+                "and workflow tickets. Try another spelling, a file or ticket number, "
+                "or ask what repositories and workflows are available."
+                if query.strip()
+                else "No matches."
+            )
             blocks = [
                 {
                     "type": "paragraph",

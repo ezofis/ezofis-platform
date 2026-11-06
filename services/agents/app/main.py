@@ -239,6 +239,8 @@ from app.tools.global_search_tools import (
     SEARCH_REPO_RAG_SCHEMA,
     SEARCH_REPOSITORIES_SCHEMA,
     SEARCH_TICKETS_SCHEMA,
+    QUERY_RECORDS_SCHEMA,
+    make_query_records_handler,
     SEARCH_WORKFLOWS_SCHEMA,
     make_search_comments_handler,
     make_search_forms_handler,
@@ -531,6 +533,7 @@ async def lifespan(app: FastAPI):
     dispatcher.register_tool(SEARCH_FORMS_SCHEMA, make_search_forms_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(SEARCH_COMMENTS_SCHEMA, make_search_comments_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(SEARCH_TICKETS_SCHEMA, make_search_tickets_handler(tenant_pools, catalog_store))
+    dispatcher.register_tool(QUERY_RECORDS_SCHEMA, make_query_records_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(
         SEARCH_REPO_RAG_SCHEMA,
         make_search_repo_rag_handler(hybrid_search, vector_store, tenant_pools, catalog_store),

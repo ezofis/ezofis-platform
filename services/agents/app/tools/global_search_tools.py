@@ -10,6 +10,7 @@ from app.global_search.sql_search import (
     search_tickets,
     search_workflows,
 )
+from app.global_search.records import RecordFilter, query_records
 from app.knowledge.hybrid_search import HybridSearch
 from app.knowledge.vector_store import VectorStore
 from app.models.tool_schema import ToolSchema
@@ -241,5 +242,51 @@ def make_search_repo_rag_handler(
             db = None
         hits = await drop_deleted_document_hits(db, hits)
         return [h.model_dump() for h in hits]
+
+    return handler
+
+
+QUERY_RECORDS_SCHEMA = ToolSchema(
+    name="query_records",
+    description=(
+        "Filter, count and total workflow / form records (for example invoices by due date, "
+        "status, vendor, amount). Read-only; the numbers are computed in code."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "tenant_id": {"type": "string"},
+            "filters": {"type": "array", "items": {"type": "object"}},
+            "today": {"type": "string"},
+            "limit": {"type": "integer"},
+        },
+        "required": ["tenant_id"],
+    },
+)
+
+
+def make_query_records_handler(tenant_pools: Any, catalog_store: Any = None):
+    acquire = _search_db(tenant_pools, catalog_store)
+
+    async def handler(
+        *, tenant_id: str, filters: Optional[list[dict[str, Any]]] = None, today: str = "", limit: int = 25
+    ) -> dict[str, Any]:
+        from app.global_search.records import parse_date
+
+        db = await acquire(tenant_id)
+        parsed = [
+            RecordFilter(str(f.get("field", "")), str(f.get("op", "")), str(f.get("value", "")))
+            for f in (filters or [])
+            if isinstance(f, dict)
+        ]
+        result = await query_records(db, filters=parsed, today=parse_date(today), limit=limit)
+        return {
+            "records": [r.brief() for r in result.records],
+            "scanned": result.scanned,
+            "with_due_date": result.with_due_date,
+            "forms": result.forms,
+            "capped": result.capped,
+            "computed": result.computed,
+        }
 
     return handler

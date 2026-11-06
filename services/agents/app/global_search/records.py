@@ -1,0 +1,354 @@
+"""Structured workflow/form records for questions that filter, count or total.
+
+Keyword search (sql_search.py) finds text. It cannot answer "how many invoices
+are due in 12 days?". This module reads the tenant's form tables
+(`ezfb_*_items`: Accounts Payable invoices, requests, any workflow form),
+labels the columns with the form's own field names, then filters and
+aggregates in code. The model never writes SQL and never does the arithmetic.
+
+Generic on purpose: nothing here knows about invoices. A field is found by
+the words in its label ("Due Date", "Supplier", "Invoice Amount"), so any
+agent can reuse `query_records` for any form.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any, Iterable, Optional
+
+from app.data_import.ident import quote_ident
+from app.global_search.schema import (
+    fetch_columns,
+    pick_deleted_column,
+    qualified,
+    row_get,
+)
+from app.global_search.sql_search import find_ezfb_tables
+
+logger = logging.getLogger("orchestrator.global_search.records")
+
+DEFAULT_TABLE_LIMIT = 12
+DEFAULT_ROW_CAP = 500
+
+_EZFB_RE = re.compile(r"^ezfb_(.+)_items$", re.I)
+_SYSTEM_COLUMNS = frozenset(
+    {
+        "item_id", "id", "created_at", "modified_at", "created_by", "modified_by",
+        "is_deleted", "isdeleted", "today_task", "is_marked", "tenant_id", "tenantid",
+    }
+)
+
+# Words that identify a semantic field in a column / form label.
+_FIELD_WORDS: dict[str, tuple[str, ...]] = {
+    "due_date": ("due date", "duedate", "due_date", "payment due", "due on", "due"),
+    "amount": ("invoice amount", "total amount", "grand total", "amount", "total"),
+    "vendor": ("supplier name", "vendor name", "supplier", "vendor", "customer name", "customer"),
+    "status": ("status", "stage", "state"),
+    "number": ("invoice no", "invoice number", "request no", "reference number", "reference_number", "po number"),
+}
+
+FILTER_FIELDS = frozenset({"due_date", "status", "vendor", "amount", "text"})
+FILTER_OPS = frozenset(
+    {
+        "in_days", "within_days", "overdue", "on_or_before", "on_or_after",
+        "eq", "contains", "gt", "lt",
+    }
+)
+
+
+@dataclass(frozen=True)
+class RecordFilter:
+    field: str
+    op: str
+    value: str = ""
+
+    def valid(self) -> bool:
+        return self.field in FILTER_FIELDS and self.op in FILTER_OPS
+
+
+@dataclass
+class FormRecord:
+    form: str
+    record_id: str
+    fields: dict[str, Any]
+    number: str = ""
+    vendor: str = ""
+    status: str = ""
+    amount: Optional[Decimal] = None
+    due_date: Optional[date] = None
+
+    def brief(self) -> dict[str, Any]:
+        return {
+            "form": self.form,
+            "number": self.number,
+            "vendor": self.vendor,
+            "status": self.status,
+            "amount": float(self.amount) if self.amount is not None else None,
+            "due_date": self.due_date.isoformat() if self.due_date else None,
+        }
+
+
+@dataclass
+class RecordQueryResult:
+    records: list[FormRecord] = field(default_factory=list)
+    scanned: int = 0
+    with_due_date: int = 0
+    forms: list[str] = field(default_factory=list)
+    capped: bool = False
+    computed: dict[str, Any] = field(default_factory=dict)
+    filters: list[RecordFilter] = field(default_factory=list)
+
+
+def parse_date(value: Any) -> Optional[date]:
+    """Dates arrive as date, datetime or free text in form columns."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text or len(text) > 40:
+        return None
+    try:
+        from dateutil import parser as _dp
+
+        return _dp.parse(text, dayfirst=False, fuzzy=False).date()
+    except Exception:
+        return None
+
+
+def parse_amount(value: Any) -> Optional[Decimal]:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float, Decimal)):
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            return None
+    cleaned = re.sub(r"[^0-9.\-]", "", str(value).replace(",", ""))
+    if cleaned in {"", "-", "."}:
+        return None
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return None
+
+
+def _norm(label: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (label or "").lower()).strip()
+
+
+def _pick(fields: dict[str, Any], semantic: str) -> Any:
+    """Value of the best-matching labelled field; earlier words win."""
+    normed = {_norm(k): v for k, v in fields.items()}
+    for word in _FIELD_WORDS[semantic]:
+        key = _norm(word)
+        if key in normed and normed[key] not in (None, ""):
+            return normed[key]
+    for word in _FIELD_WORDS[semantic]:
+        key = _norm(word)
+        for label, value in normed.items():
+            if value in (None, ""):
+                continue
+            if semantic == "amount" and ("tax" in label or "unit" in label or "line" in label):
+                continue
+            if re.search(rf"\b{re.escape(key)}\b", label):
+                return value
+    return None
+
+
+def build_record(form: str, record_id: str, fields: dict[str, Any]) -> FormRecord:
+    amount = parse_amount(_pick(fields, "amount"))
+    return FormRecord(
+        form=form,
+        record_id=record_id,
+        fields=fields,
+        number=str(_pick(fields, "number") or ""),
+        vendor=str(_pick(fields, "vendor") or ""),
+        status=str(_pick(fields, "status") or ""),
+        amount=amount,
+        due_date=parse_date(_pick(fields, "due_date")),
+    )
+
+
+def _matches(rec: FormRecord, flt: RecordFilter, today: date) -> bool:
+    value = (flt.value or "").strip()
+    if flt.field == "due_date":
+        due = rec.due_date
+        if due is None:
+            return False
+        if flt.op == "overdue":
+            return due < today
+        if flt.op in {"in_days", "within_days"}:
+            try:
+                days = int(value)
+            except ValueError:
+                return False
+            if flt.op == "in_days":
+                return due == today + timedelta(days=days)
+            return today <= due <= today + timedelta(days=days)
+        bound = parse_date(value)
+        if bound is None:
+            return False
+        if flt.op == "on_or_before":
+            return due <= bound
+        if flt.op == "on_or_after":
+            return due >= bound
+        if flt.op == "eq":
+            return due == bound
+        return False
+    if flt.field == "amount":
+        amount = rec.amount
+        target = parse_amount(value)
+        if amount is None or target is None:
+            return False
+        return {"gt": amount > target, "lt": amount < target, "eq": amount == target}.get(flt.op, False)
+    haystack = {
+        "status": rec.status,
+        "vendor": rec.vendor,
+        "text": " ".join(str(v) for v in rec.fields.values() if v not in (None, "")),
+    }[flt.field].casefold()
+    needle = value.casefold()
+    if not needle:
+        return True
+    return needle in haystack if flt.op in {"contains", "eq"} else False
+
+
+def apply_filters(
+    records: Iterable[FormRecord], filters: Iterable[RecordFilter], today: date
+) -> list[FormRecord]:
+    active = [f for f in filters if f.valid()]
+    return [r for r in records if all(_matches(r, f, today) for f in active)]
+
+
+def summarize(
+    matched: list[FormRecord], all_records: list[FormRecord], filters: list[RecordFilter], today: date
+) -> dict[str, Any]:
+    """Exact numbers the answer must quote. Computed here, never by the model."""
+    amounts = [r.amount for r in matched if r.amount is not None]
+    computed: dict[str, Any] = {
+        "today": today.isoformat(),
+        "count": len(matched),
+        "total_amount": float(sum(amounts)) if amounts else None,
+    }
+    for flt in filters:
+        if flt.field == "due_date" and flt.op in {"in_days", "within_days"}:
+            try:
+                days = int(flt.value)
+            except ValueError:
+                continue
+            exact = [r for r in all_records if r.due_date == today + timedelta(days=days)]
+            window = [r for r in all_records if r.due_date and today <= r.due_date <= today + timedelta(days=days)]
+            computed["due_exactly_in_days"] = {"days": days, "count": len(exact)}
+            computed["due_within_days"] = {"days": days, "count": len(window)}
+    return computed
+
+
+async def _field_labels(db: Any, token: str) -> dict[str, str]:
+    """column name -> the label the form designer gave the field. Best effort."""
+    compact = token.replace("-", "").lower()
+    try:
+        rows = await db.fetch(
+            'SELECT "columnName" AS col, name AS label FROM dbo."wFormControl" '
+            "WHERE lower(replace(CAST(\"wFormId\" AS text), '-', '')) LIKE $1 || '%' "
+            'AND COALESCE("isDeleted", false) = false',
+            compact,
+        )
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for row in rows or []:
+        col = str(row_get(row, "col") or "").strip()
+        label = str(row_get(row, "label") or "").strip()
+        if col and label:
+            out[col.lower()] = label
+    return out
+
+
+async def _form_name(db: Any, token: str, cache: dict[str, dict[str, str]]) -> str:
+    from app.global_search.sql_search import _lookup_form_meta
+
+    meta = await _lookup_form_meta(db, table_name=f"ezfb_{token}_items", cache=cache)
+    return meta.get("formName") or ""
+
+
+async def fetch_form_records(
+    db: Any,
+    *,
+    table_limit: int = DEFAULT_TABLE_LIMIT,
+    row_cap: int = DEFAULT_ROW_CAP,
+) -> tuple[list[FormRecord], list[str], bool]:
+    """Read every workflow form table the tenant has, newest first, capped."""
+    records: list[FormRecord] = []
+    forms: list[str] = []
+    capped = False
+    form_cache: dict[str, dict[str, str]] = {}
+    for schema, table in await find_ezfb_tables(db, limit=table_limit):
+        match = _EZFB_RE.match(table)
+        token = match.group(1) if match else table
+        try:
+            by_lower, _types = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        deleted = pick_deleted_column(by_lower)
+        order_col = by_lower.get("created_at") or by_lower.get("modified_at")
+        sql = f"SELECT * FROM {qualified(schema, table)}"
+        if deleted:
+            sql += (
+                f" WHERE lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
+                " NOT IN ('1', 'true', 't', 'yes', 'y')"
+            )
+        if order_col:
+            sql += f" ORDER BY {quote_ident(order_col)} DESC"
+        sql += f" LIMIT {int(row_cap) + 1}"
+        try:
+            rows = await db.fetch(sql)
+        except Exception:
+            logger.warning("records_table_read_failed", extra={"table": table})
+            continue
+        if not rows:
+            continue
+        if len(rows) > row_cap:
+            capped = True
+            rows = rows[:row_cap]
+        labels = await _field_labels(db, token)
+        form_name = await _form_name(db, token, form_cache) or table
+        forms.append(form_name)
+        for row in rows:
+            data = dict(row) if not isinstance(row, dict) else row
+            fields: dict[str, Any] = {}
+            for column, value in data.items():
+                if str(column).lower() in _SYSTEM_COLUMNS:
+                    continue
+                fields[labels.get(str(column).lower(), str(column))] = value
+            rid = str(data.get("item_id") or data.get("id") or "")
+            records.append(build_record(form_name, rid, fields))
+    return records, forms, capped
+
+
+async def query_records(
+    db: Any,
+    *,
+    filters: list[RecordFilter],
+    today: Optional[date] = None,
+    limit: int = 25,
+    table_limit: int = DEFAULT_TABLE_LIMIT,
+    row_cap: int = DEFAULT_ROW_CAP,
+) -> RecordQueryResult:
+    today = today or date.today()
+    all_records, forms, capped = await fetch_form_records(db, table_limit=table_limit, row_cap=row_cap)
+    matched = apply_filters(all_records, filters, today)
+    matched.sort(key=lambda r: (r.due_date or date.max, r.number))
+    return RecordQueryResult(
+        records=matched[: max(1, limit)],
+        scanned=len(all_records),
+        with_due_date=sum(1 for r in all_records if r.due_date),
+        forms=forms,
+        capped=capped,
+        computed=summarize(matched, all_records, filters, today),
+        filters=list(filters),
+    )
