@@ -11,12 +11,16 @@ import logging
 from typing import Any, Optional, Sequence
 
 from app.agent_skills.loader import get_skill
-from app.chatbot.search_plan import search_llm_enabled
+from app.chatbot.search_plan import _parse_json_object, search_llm_enabled
 from app.llm.adapter import LLMAdapter
 
 logger = logging.getLogger("orchestrator.chatbot.answer")
 
 _MAX_LISTED = 15
+_ANSWER_FORMAT = (
+    '\n\nAnswer now. Reply as JSON only: {"answer": "<your reply>", '
+    '"follow_ups": ["<short next question>", ...]} with 0-3 follow_ups.'
+)
 
 
 def _money(value: Any) -> str:
@@ -45,35 +49,36 @@ def fallback_text(
     if terms and not ops & {"any", "in_days", "within_days", "overdue"}:
         if count == 0:
             return (
-                f'I could not find a record matching "{terms[0]}" in {forms}. '
+                f'I couldn\'t find anything matching "{terms[0]}". '
                 "Try the vendor name, an invoice number or a request number."
             )
-        return f'{count} {_plural(count, "record matches", "records match")} "{terms[0]}" in {forms}.'
+        return f'I found {count} {_plural(count, "match", "matches")} for "{terms[0]}".'
     exact = computed.get("due_exactly_in_days")
     window = computed.get("due_within_days")
     if "in_days" in ops and exact:
         days = exact["days"]
         text = (
-            f"{exact['count']} {_plural(exact['count'], 'item is', 'items are')} due exactly in {days} days"
-            f" ({window['count']} within the next {days} days)."
+            f"{exact['count']} {_plural(exact['count'], 'invoice is', 'invoices are')} due exactly {days} days from now"
+            f", and {window['count']} in the next {days} days overall."
         )
     elif "within_days" in ops and window:
         days = window["days"]
-        text = f"{count} {_plural(count, 'item is', 'items are')} due within the next {days} days."
+        text = (
+            f"Nothing is due in the next {days} days." if count == 0
+            else f"{count} {_plural(count, 'item is', 'items are')} due in the next {days} days."
+        )
     elif "any" in ops:
         text = (
-            f"{count} {_plural(count, 'item has', 'items have')} a due date: "
-            f"{computed.get('overdue', 0)} overdue and {computed.get('not_yet_due', 0)} not yet due."
+            f"{count} {_plural(count, 'item has', 'items have')} a due date. "
+            f"{computed.get('overdue', 0)} {_plural(computed.get('overdue', 0), 'is', 'are')} overdue "
+            f"and {computed.get('not_yet_due', 0)} not due yet."
         )
     elif "overdue" in ops:
-        text = f"{count} {_plural(count, 'item is', 'items are')} overdue."
+        text = "Nothing is overdue." if count == 0 else f"{count} {_plural(count, 'item is', 'items are')} overdue."
     else:
         text = f"{count} {_plural(count, 'item matches', 'items match')}."
     if aggregate == "sum" and computed.get("total_amount") is not None:
         text += f" Total amount: {_money(computed['total_amount'])}."
-    text += f" Checked {data.get('with_due_date', 0)} records with a due date in {forms}." if (
-        ops & {"any", "in_days", "within_days", "overdue"}
-    ) else f" Checked {data.get('scanned', 0)} records in {forms}."
     if data.get("capped"):
         text += " Only the most recent records per form were checked."
     if count == 0:
@@ -108,15 +113,15 @@ async def compose_records_answer(
     try:
         result = await llm.chat_completion(
             [
-                {"role": "system", "content": system + "\n\nWrite the answer now as plain text."},
+                {"role": "system", "content": system + _ANSWER_FORMAT},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ]
         )
     except Exception:
         logger.warning("chatbot_records_answer_failed")
         return fallback, None
-    text = str(result.get("content") or "").strip()
-    if not text or text.startswith("{") or len(text) > 1500:
+    text, _ups = _split_reply(str(result.get("content") or ""))
+    if not text or len(text) > 1500:
         return fallback, None
     return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
 
@@ -207,15 +212,15 @@ async def compose_document_answer(
     try:
         result = await llm.chat_completion(
             [
-                {"role": "system", "content": system + "\n\nWrite the answer now as plain text."},
+                {"role": "system", "content": system + _ANSWER_FORMAT},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ]
         )
     except Exception:
         logger.warning("chatbot_document_answer_failed")
         return fallback, None
-    text = str(result.get("content") or "").strip()
-    if not text or text.startswith("{") or len(text) > 2500:
+    text, _ups = _split_reply(str(result.get("content") or ""))
+    if not text or len(text) > 2500:
         return fallback, None
     return text, result.get("usage") if isinstance(result.get("usage"), dict) else None
 
@@ -228,4 +233,99 @@ def document_blocks(text: str, docs: list[dict[str, Any]]) -> list[dict[str, Any
             {"type": "bullets", "title": "Sources", "items": [{"label": "Document", "value": n} for n in names]}
         )
     blocks.extend(suggestion_block(["Summarise it in 3 bullet points", "Which other documents mention this?"]))
+    return blocks
+
+
+def _split_reply(raw: str) -> tuple[str, list[str]]:
+    """Model reply -> (answer, follow_ups). Plain text is accepted as the answer."""
+    text = (raw or "").strip()
+    if not text:
+        return "", []
+    data = _parse_json_object(text) if text.startswith(("{", "`")) or '"answer"' in text else None
+    if isinstance(data, dict) and data.get("answer"):
+        ups = [str(u).strip() for u in (data.get("follow_ups") or []) if str(u).strip()]
+        return str(data["answer"]).strip(), ups[:3]
+    return ("" if text.startswith("{") else text), []
+
+
+def casual_ask_fallback(records: list[dict[str, Any]], docs: list[dict[str, Any]], terms: str) -> str:
+    if records:
+        first = records[0]
+        who = first.get("vendor") or terms
+        extra = f" (and {len(records) - 1} more)" if len(records) > 1 else ""
+        bits = [first.get("number") or "a record", _money(first.get("amount"))]
+        text = f"Yes, I found {' for '.join(b for b in bits if b)} from {who}{extra}."
+        if first.get("due_date"):
+            text += f" It's due {first['due_date']}."
+        if any(d.get("has_text") for d in docs):
+            text += " I also found the document itself, so ask me about anything in it."
+        return text
+    if any(d.get("has_text") for d in docs):
+        return "I found the document. Ask me what you'd like to know from its text."
+    if docs:
+        return "I found the document, but it doesn't have any readable text stored yet."
+    return (
+        f'I couldn\'t find anything for "{terms}". Try the vendor name, an invoice number '
+        "or a request number, or ask me what's in a repository."
+    )
+
+
+async def compose_ask_answer(
+    llm: LLMAdapter,
+    *,
+    question: str,
+    records: list[dict[str, Any]],
+    docs: list[dict[str, Any]],
+    terms: str,
+) -> tuple[str, list[str], Optional[dict]]:
+    """One answer from both structured records and document passages."""
+    fallback = casual_ask_fallback(records, docs, terms)
+    if not search_llm_enabled() or not (records or any(d.get("has_text") for d in docs)):
+        return fallback, [], None
+    try:
+        system = get_skill("chatbot").system_prompt
+    except Exception:
+        return fallback, [], None
+    payload = {
+        "question": question,
+        "records": records[:8],
+        "documents": [
+            {"name": d["name"], "passages": d["text"], "has_text": d["has_text"]} for d in docs
+        ],
+    }
+    try:
+        result = await llm.chat_completion(
+            [
+                {"role": "system", "content": system + _ANSWER_FORMAT},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ]
+        )
+    except Exception:
+        logger.warning("chatbot_ask_answer_failed")
+        return fallback, [], None
+    answer, ups = _split_reply(str(result.get("content") or ""))
+    if not answer or len(answer) > 2500:
+        return fallback, [], None
+    usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
+    return answer, ups, usage
+
+
+def ask_blocks(
+    text: str,
+    records: list[dict[str, Any]],
+    docs: list[dict[str, Any]],
+    follow_ups: list[str],
+    question: str,
+) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = [{"type": "paragraph", "text": text}]
+    if records:
+        blocks.append({"type": "cards", "items": [record_card(r) for r in records[:_MAX_LISTED]]})
+    names = [d["name"] for d in docs if d.get("name") and d.get("has_text")]
+    if names:
+        blocks.append(
+            {"type": "bullets", "title": "From the document", "items": [{"label": "File", "value": n} for n in names]}
+        )
+    asked = question.strip().casefold()
+    ups = [u for u in follow_ups if u.casefold() != asked]
+    blocks.extend(suggestion_block(ups))
     return blocks

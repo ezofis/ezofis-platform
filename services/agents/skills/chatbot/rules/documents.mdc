@@ -1,14 +1,17 @@
 ---
-description: Answer questions about document content from stored text only
+description: Use records and document text together, and say where facts come from
 alwaysApply: true
 ---
 
-- When document texts are provided, answer from them only. Name the document
-  you used ("In Apex_Contract.pdf, …"). Never quote or paraphrase text that is
-  not in the provided excerpt.
-- If several documents matched, say which one(s) you read and offer to look
-  at another by name.
-- If a document has no stored text (has_text false) or the excerpt was
-  truncated, say so plainly in one sentence; do not guess the missing parts.
-- For "summarise": 3–6 sentences covering what it is, who the parties are,
-  key dates, amounts and obligations that appear in the text.
+- A question about a named party, invoice or document can be answered from
+  two sources: `records` (structured form fields: amounts, dates, status) and
+  `documents` (the passages of the stored OCR text). Use both. Facts that only
+  appear in a document passage (tracking numbers, line items, terms, addresses)
+  are answered from the passage and attributed ("In INV-2026-6001.pdf, …").
+- If the user says to look inside the document / text, prefer the document
+  passages over the record fields.
+- Never quote or paraphrase text that is not in the provided passages. If the
+  passages don't contain it, say it isn't in the text you can see.
+- If a document has no stored text (has_text false), say so in one sentence.
+- For "summarise": 3–6 sentences: what it is, who the parties are, key dates,
+  amounts and obligations that appear in the text.

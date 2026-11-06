@@ -536,7 +536,7 @@ async def lifespan(app: FastAPI):
     dispatcher.register_tool(SEARCH_COMMENTS_SCHEMA, make_search_comments_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(SEARCH_TICKETS_SCHEMA, make_search_tickets_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(QUERY_RECORDS_SCHEMA, make_query_records_handler(tenant_pools, catalog_store))
-    dispatcher.register_tool(READ_DOCUMENTS_SCHEMA, make_read_documents_handler(tenant_pools, catalog_store))
+    dispatcher.register_tool(READ_DOCUMENTS_SCHEMA, make_read_documents_handler(tenant_pools, catalog_store, hybrid_search, vector_store))
     dispatcher.register_tool(
         SEARCH_REPO_RAG_SCHEMA,
         make_search_repo_rag_handler(hybrid_search, vector_store, tenant_pools, catalog_store),

@@ -1,6 +1,7 @@
 """Chatbot agent — search + confirm-gated NL/structured actions (Phases 4–5)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Optional
 
@@ -20,9 +21,9 @@ from app.chatbot.query_rewrite import (
 )
 from app.chatbot.answer import (
     answer_blocks,
-    compose_document_answer,
+    ask_blocks,
+    compose_ask_answer,
     compose_records_answer,
-    document_blocks,
 )
 from app.chatbot.focus import FocusStore, focus_from_records, resolve_followup
 from app.chatbot.question_plan import plan_question
@@ -163,17 +164,28 @@ class ChatbotAgent:
         focus = await self._focus.get(session_id)
         question = await plan_question(self._llm, message=user_text, history=history, focus=focus)
         question = resolve_followup(question, user_text, history, focus)
+        ask_text = ""
         if question is not None and question.mode == "records":
-            return await self._answer_records(
-                session_id=session_id, user_text=user_text, tenant_id=tenant_id, question=question
-            )
-
-        if question is not None and question.mode == "documents":
-            answered = await self._answer_documents(
-                user_text=user_text, tenant_id=tenant_id, question=question
+            texts = [f.value for f in question.filters if f.field == "text" and f.value]
+            if texts and all(f.field == "text" for f in question.filters):
+                ask_text = texts[0]
+        elif question is not None and question.mode == "documents":
+            ask_text = question.keyword
+        if ask_text:
+            answered = await self._answer_ask(
+                session_id=session_id,
+                user_text=user_text,
+                tenant_id=tenant_id,
+                text=ask_text,
+                usage=question.usage,
+                strict=question.mode == "documents",
             )
             if answered is not None:
                 return answered
+        if question is not None and question.mode == "records" and not ask_text:
+            return await self._answer_records(
+                session_id=session_id, user_text=user_text, tenant_id=tenant_id, question=question
+            )
 
         # Search uses this message, tenantId, and earlier messages.
         # A payload repository id does not lock the search.
@@ -296,55 +308,99 @@ class ChatbotAgent:
             usage=merge_usage(question.usage, usage),
         )
 
-    async def _answer_documents(
-        self, *, user_text: str, tenant_id: str, question: Any
+    async def _answer_ask(
+        self,
+        *,
+        session_id: str,
+        user_text: str,
+        tenant_id: str,
+        text: str,
+        usage: Optional[dict],
+        strict: bool,
     ) -> Optional[dict]:
-        """Find the document by name, read its stored OCR text, answer from it.
+        """Answer about a named party/document from records AND stored document text.
 
-        Returns None when no document matches so the normal search (and its
-        not-found message) takes over.
+        Structured form fields answer amounts/dates/status; the OCR text (read
+        through the vector index and the stored text) answers everything else.
+        Returns None when strict and nothing was found, so keyword search runs.
         """
-        result = await run_global_search(
-            self._dispatcher,
-            query=question.keyword,
-            tenant_id=tenant_id,
-            specific_id="",
-            limit=self._limit,
-            rag_limit=self._rag_limit,
-            tools=("search_repo_metadata", "search_repo_rag"),
+
+        async def records() -> list[dict]:
+            try:
+                data = await self._dispatcher.dispatch(
+                    "query_records",
+                    {
+                        "tenant_id": tenant_id,
+                        "filters": [{"field": "text", "op": "contains", "value": text}],
+                        "limit": 8,
+                    },
+                )
+            except (ToolExecutionError, ToolNotFoundError):
+                logger.warning("chatbot_ask_records_failed")
+                return []
+            return list(data.get("records") or []) if isinstance(data, dict) else []
+
+        async def documents() -> list[dict]:
+            try:
+                found_hits = await run_global_search(
+                    self._dispatcher,
+                    query=text,
+                    tenant_id=tenant_id,
+                    specific_id="",
+                    limit=self._limit,
+                    rag_limit=self._rag_limit,
+                    tools=("search_repo_metadata", "search_repo_rag"),
+                )
+            except ValueError:
+                return []
+            found, seen = [], set()
+            for hit in found_hits.hits:
+                if hit.type != "document" or not isinstance(hit.id, dict):
+                    continue
+                item_id = str(hit.id.get("itemId") or hit.entity_id or "")
+                if not item_id or item_id in seen:
+                    continue
+                seen.add(item_id)
+                found.append(
+                    {
+                        "itemId": item_id,
+                        "repositoryId": str(hit.id.get("repositoryId") or ""),
+                        "name": hit.ifileName or hit.entity_name or "",
+                    }
+                )
+            if not found:
+                return []
+            try:
+                return list(
+                    await self._dispatcher.dispatch(
+                        "read_documents",
+                        {"tenant_id": tenant_id, "documents": found, "question": user_text},
+                    )
+                    or []
+                )
+            except (ToolExecutionError, ToolNotFoundError):
+                logger.warning("chatbot_read_documents_failed")
+                return []
+
+        recs, docs = await asyncio.gather(records(), documents())
+        if strict and not recs and not docs:
+            return None
+        reply, follow_ups, ask_usage = await compose_ask_answer(
+            self._llm, question=user_text, records=recs, docs=docs, terms=text
         )
-        found = []
-        for hit in result.hits:
-            if hit.type != "document" or not isinstance(hit.id, dict):
-                continue
-            found.append(
-                {
-                    "itemId": str(hit.id.get("itemId") or hit.entity_id or ""),
-                    "repositoryId": str(hit.id.get("repositoryId") or ""),
-                    "name": hit.ifileName or hit.entity_name or "",
-                }
-            )
-        if not found:
-            return None
-        try:
-            docs = await self._dispatcher.dispatch(
-                "read_documents", {"tenant_id": tenant_id, "documents": found}
-            )
-        except (ToolExecutionError, ToolNotFoundError):
-            logger.warning("chatbot_read_documents_failed")
-            return None
-        reply, usage = await compose_document_answer(self._llm, question=user_text, docs=docs)
+        focus = focus_from_records(recs) or {"text": text, "label": text}
+        await self._focus.set(session_id, focus)
         return self._pack(
             user_text=user_text,
             reply=reply,
-            blocks=document_blocks(reply, docs),
+            blocks=ask_blocks(reply, recs, docs, follow_ups, user_text),
             hits=[],
             tenant_id=tenant_id,
             specific_id=None,
             action=None,
             action_to=None,
             action_context=None,
-            usage=merge_usage(question.usage, usage),
+            usage=merge_usage(usage, ask_usage),
         )
 
     def _ask_lookup_suggestion(

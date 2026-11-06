@@ -19,7 +19,7 @@ from app.global_search.records import RecordFilter
 logger = logging.getLogger("orchestrator.chatbot.focus")
 
 _TTL_SECONDS = 3600
-_PRONOUN_RE = re.compile(r"\b(they|them|their|it|its|that|those|this|these|he|she|his|her)\b", re.I)
+_PRONOUN_RE = re.compile(r"\b(they|them|their|it|its|that|those|this|these|he|she|his|her|the\s+(?:invoice|document|file|pdf))\b", re.I)
 
 
 class FocusStore:
