@@ -1715,7 +1715,7 @@ const AnswerBlock = ({
     const items = block.items ?? []
     if (!items.length) return null
     return (
-      <div className='mb-2.5 flex flex-wrap gap-1.5'>
+      <div className='mt-3 mb-2.5 flex flex-wrap gap-2'>
         {items.map((item) => (
           <button
             className='rounded-lg border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--text2)] transition-colors hover:border-[var(--primary-4)] hover:bg-[var(--primary-2)] hover:text-[var(--purple)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none'
