@@ -142,6 +142,7 @@ async def plan_question(
     message: str,
     history: Optional[list[dict[str, str]]] = None,
     today: Optional[date] = None,
+    focus: Optional[dict[str, str]] = None,
 ) -> Optional[QuestionPlan]:
     """Model plan guided by the chatbot skill pack; rules if it is unavailable.
 
@@ -161,6 +162,7 @@ async def plan_question(
         "today": today.isoformat(),
         "message": message,
         "history": _history_snippet(history),
+        "focus": focus,
     }
     overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
     try:

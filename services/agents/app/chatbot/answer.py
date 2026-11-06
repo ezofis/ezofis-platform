@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from app.agent_skills.loader import get_skill
 from app.chatbot.search_plan import search_llm_enabled
@@ -36,10 +36,19 @@ def _plural(n: int, one: str, many: str) -> str:
     return one if n == 1 else many
 
 
-def fallback_text(data: dict[str, Any], aggregate: str, ops: set[str]) -> str:
+def fallback_text(
+    data: dict[str, Any], aggregate: str, ops: set[str], terms: Sequence[str] = ()
+) -> str:
     computed = data.get("computed") or {}
     count = int(computed.get("count") or 0)
     forms = ", ".join(data.get("forms") or []) or "your workflow forms"
+    if terms and not ops & {"any", "in_days", "within_days", "overdue"}:
+        if count == 0:
+            return (
+                f'I could not find a record matching "{terms[0]}" in {forms}. '
+                "Try the vendor name, an invoice number or a request number."
+            )
+        return f'{count} {_plural(count, "record matches", "records match")} "{terms[0]}" in {forms}.'
     exact = computed.get("due_exactly_in_days")
     window = computed.get("due_within_days")
     if "in_days" in ops and exact:
@@ -79,8 +88,9 @@ async def compose_records_answer(
     data: dict[str, Any],
     aggregate: str,
     ops: set[str],
+    terms: Sequence[str] = (),
 ) -> tuple[str, Optional[dict]]:
-    fallback = fallback_text(data, aggregate, ops)
+    fallback = fallback_text(data, aggregate, ops, terms)
     if not search_llm_enabled():
         return fallback, None
     try:

@@ -159,3 +159,39 @@ def test_record_details_carry_labelled_fields_for_the_answer():
     rec = _inv("INV-9", "APEX", "2026-11-01")
     rec.fields["Invoice Date"] = "2026-10-01"
     assert rec.brief()["details"]["Invoice Date"] == "2026-10-01"
+
+
+def test_followup_pronoun_uses_session_focus_and_drops_invented_values():
+    from app.chatbot.focus import focus_from_records, resolve_followup
+    from app.chatbot.question_plan import QuestionPlan
+
+    focus = focus_from_records([{"number": "INV-2026-6001", "vendor": "APEX INDUSTRIAL COMPONENTS LTD"}])
+    assert focus["text"] == "APEX INDUSTRIAL COMPONENTS LTD"
+    # model invented a filter value from nowhere -> replaced by the focus
+    bad = QuestionPlan("records", "list", (RecordFilter("text", "contains", "zzz"),), source="model")
+    plan = resolve_followup(bad, "when did they sent?", [], focus)
+    assert plan.filters == (RecordFilter("text", "contains", "APEX INDUSTRIAL COMPONENTS LTD"),)
+    # no plan at all (model off) + pronoun -> focus
+    assert resolve_followup(None, "when did they send it?", [], focus).source == "focus"
+    # an explicit target in the message wins; chat is left alone; no focus -> unchanged
+    own = QuestionPlan("records", "list", (RecordFilter("text", "contains", "Acme"),), source="model")
+    assert resolve_followup(own, "when did they ship Acme?", [], focus) is own
+    assert resolve_followup(None, "when did they send it?", [], None) is None
+    assert focus_from_records([{"vendor": "A"}, {"vendor": "B"}]) is None
+
+
+def test_text_match_zero_result_does_not_talk_about_date_ranges():
+    data = {"computed": {"count": 0}, "scanned": 23, "forms": ["Accounts Payable Form"]}
+    text = fallback_text(data, "list", {"contains"}, ["Apex"])
+    assert 'could not find a record matching "Apex"' in text and "date range" not in text
+
+
+async def test_focus_store_roundtrip_and_no_redis():
+    import fakeredis.aioredis
+
+    from app.chatbot.focus import FocusStore
+
+    store = FocusStore(fakeredis.aioredis.FakeRedis(decode_responses=True))
+    await store.set("s1", {"text": "APEX", "label": "INV-1"})
+    assert (await store.get("s1"))["text"] == "APEX"
+    assert await FocusStore(None).get("s1") is None
