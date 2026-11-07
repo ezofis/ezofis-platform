@@ -46,7 +46,7 @@ env:
   AZURE_SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
   NONPROD_APP: ezofis-nonprod-app
   NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
-  NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com
+  NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443
 
 jobs:
   gate:

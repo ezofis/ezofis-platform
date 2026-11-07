@@ -8,7 +8,7 @@ services:
     restart: always
     ports:
       - "80:80"
-      - "443:443"
+      - "9443:9443"      # the Windows host forwards its 9443 here (port 443 now belongs to IIS)
       - "8443:8443"
     environment:
       VM_FQDN: ${VM_FQDN}
@@ -38,7 +38,7 @@ services:
     cap_add:
       - MKNOD
     environment:
-      aliasgroup1: https://${VM_FQDN}:443
+      aliasgroup1: https://${VM_FQDN}:9443
       # Which sites may show the viewer in a frame is set in the Caddyfile (FRAME_ANCESTORS): this container splits extra_params
       # on spaces, so it cannot take a list of sites.
       # NOTE: this 26.04 image starts coolwsd directly and ignores extra_params, so this line does nothing. The welcome dialog and
@@ -53,7 +53,7 @@ services:
     restart: always
     environment:
       PORT: "8080"
-      COLLABORA_URL: https://${VM_FQDN}
+      COLLABORA_URL: https://${VM_FQDN}:9443
       # Who may upload (caller keys, "name=key,..."; empty ones are ignored) and which sites may call this host from a browser.
       VIEWER_API_KEYS: nonprod=${VIEWER_API_KEY_NONPROD:-},prod=${VIEWER_API_KEY_PROD:-},v5=${VIEWER_API_KEY_V5:-}
       CORS_ORIGINS: ${FRAME_ANCESTORS}

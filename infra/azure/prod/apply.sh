@@ -40,7 +40,7 @@ ocrkey="$(grep '^OCR_API_KEY for the prod web app=' "$VMSECRETS" | sed 's/^[^=]*
 ocrurl="$(grep '^OCR_EXTRACT_URL=' "$VMSECRETS" | sed 's/^OCR_EXTRACT_URL=//')"
 # The API uploads documents to the viewer with this environment's caller key (the browser never holds it).
 viewerkey="$(grep '^VIEWER_API_KEY for PROD' "$VMSECRETS" | sed 's/^[^=]*=//')"
-viewerurl="https://${ocrurl#https://}"; viewerurl="${viewerurl%%:8443*}"
+viewerurl="https://${ocrurl#https://}"; viewerurl="${viewerurl%%:8443*}:9443"   # the viewer is on 9443 (443 belongs to IIS on the host)
 H="$PG.postgres.database.azure.com"
 
 echo "== Reading the storage and OpenAI keys from Azure"

@@ -3,7 +3,7 @@
 }
 
 # Browsers: the Office viewer. Collabora's own paths go to Collabora, everything else to the WOPI host.
-{$VM_FQDN} {
+{$VM_FQDN}:9443 {
 	encode zstd gzip
 	request_body {
 		max_size 100MB
