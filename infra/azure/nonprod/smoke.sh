@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test for the nonprod environment. It sends only read requests, signs in as nobody and needs no secrets.
-#   infra/azure/nonprod/smoke.sh https://ezofis-nonprod-app.azurewebsites.net [https://ezofis-vm.canadacentral.cloudapp.azure.com]
+#   infra/azure/nonprod/smoke.sh https://ezofis-nonprod-app.azurewebsites.net [https://ezofis-vm.canadacentral.cloudapp.azure.com:9443]
 # Waits up to ~15 minutes for the app to come back after a deploy (three images are pulled on a B1 plan), then runs the checks.
 # Exit code 0 = every check passed, 1 = at least one failed.
 set -u

@@ -4,9 +4,9 @@ One small VM (created by `infra/azure/lean`, `deployVm=true`) runs three things 
 
 | Container | What | Reached by |
 |---|---|---|
-| `caddy` | HTTPS certificates and routing | the internet (80, 443, 8443) |
-| `collabora` | Collabora Online (CODE build) | browsers, through Caddy on 443 |
-| `wopi` | the WOPI host (`services/office-viewer`) | browsers, through Caddy on 443 |
+| `caddy` | HTTPS certificates and routing | the internet (9443, 8443) |
+| `collabora` | Collabora Online (CODE build) | browsers, through Caddy on 9443 |
+| `wopi` | the WOPI host (`services/office-viewer`) | browsers, through Caddy on 9443 |
 | `ocr` | `services/ocr` (Tesseract and PaddleOCR) | the web app and the agents only, on 8443, with an API key |
 
 ## Deploy

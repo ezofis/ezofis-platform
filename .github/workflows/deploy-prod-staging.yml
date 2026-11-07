@@ -20,7 +20,7 @@ env:
   PROD_RG: ezofis-prod-rg
   PROD_APP: ezofis-prod-app
   SLOT_HOST: https://ezofis-prod-app-staging.azurewebsites.net
-  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com' }}
+  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com:9443' }}
 
 jobs:
   deploy:

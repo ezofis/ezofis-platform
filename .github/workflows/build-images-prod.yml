@@ -17,7 +17,7 @@ env:
   IMAGE_BASE: ghcr.io/${{ github.repository }}
   # Variables, not constants: set PROD_HOST and PROD_VIEWER (repository variables) when the prod web address and viewer are final.
   PROD_HOST: ${{ vars.PROD_HOST || 'https://ezofis-prod-app.azurewebsites.net' }}
-  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com' }}
+  PROD_VIEWER: ${{ vars.PROD_VIEWER || 'https://ezofis-vm.canadacentral.cloudapp.azure.com:9443' }}
 
 jobs:
   build:

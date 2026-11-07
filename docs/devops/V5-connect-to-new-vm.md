@@ -2,7 +2,7 @@
 
 Valid until the V5 retirement on 27 Feb 2027. Contains no secrets: the two keys are handed over separately (password manager).
 
-**VM address:** `https://ezofis-vm.canadacentral.cloudapp.azure.com`
+**VM address:** `https://ezofis-vm.canadacentral.cloudapp.azure.com:9443` (viewer; port 443 now belongs to IIS)
 
 ## 1. OCR (for the two function apps: TrialFetchvalues and ezSummery)
 
@@ -35,7 +35,7 @@ The viewer needs a login now. **The browser must not call `/upload` itself.** Th
 
 ### Step A: upload from the V5 server
 ```
-POST https://ezofis-vm.canadacentral.cloudapp.azure.com/upload
+POST https://ezofis-vm.canadacentral.cloudapp.azure.com:9443/upload
 X-Api-Key: <V5 viewer key>          <- from the V5 server only, never in browser code
 Content-Type: multipart/form-data   field name: document   (keep the file extension, e.g. invoice.docx)
 ```
@@ -43,8 +43,8 @@ Reply (JSON): `{ "fileId": "...", "token": "...", "mode": "native" | "editable" 
 
 ### Step B: open it in the browser (iframe)
 ```
-https://ezofis-vm.canadacentral.cloudapp.azure.com/browser/dist/cool.html
-  ?WOPISrc=<URL-encoded: https://ezofis-vm.canadacentral.cloudapp.azure.com/wopi/files/{fileId}>
+https://ezofis-vm.canadacentral.cloudapp.azure.com:9443/browser/dist/cool.html
+  ?WOPISrc=<URL-encoded: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443/wopi/files/{fileId}>
   &access_token={token}
   &ui=compact            (or classic)
   &permission=readonly   (or edit)
