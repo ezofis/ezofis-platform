@@ -1,4 +1,3 @@
-/* eslint-disable prettier/prettier */
 import { useEffect } from 'react'
 import { posthog } from '@/lib/posthog'
 import { router } from '@/lib/tanstack-router/router'
@@ -10,7 +9,7 @@ export function PostHogPageView() {
       if (!path) return
 
       posthog.capture('$pageview', {
-        $current_url: window.location.href,
+        $current_url: window.location.origin + path,
         path,
       })
     }

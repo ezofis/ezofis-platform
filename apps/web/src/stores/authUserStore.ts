@@ -1,9 +1,9 @@
-import posthog from 'posthog-js'
 // src/stores/authUserStore.ts
 import { create } from 'zustand'
 import type { User } from '@/schemas/user'
 import { resetUserSessionFetchGate } from '@/api/v6/auth'
 import { clearClassicRuntimeCookie, isV6Identity } from '@/lib/classic-gateway'
+import { identifyUser } from '@/lib/posthog'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { getFromLocalStorage, setToLocalStorage } from '@/utils/local-storage'
 
@@ -227,11 +227,7 @@ const authUserStore = create<Store>()((set) => {
         : null
 
       if (nextSession?.id) {
-        posthog.identify(nextSession.id, {
-          email: nextSession.email,
-          name: nextSession.firstName,
-          tenantId: nextSession.tenantId,
-        })
+        identifyUser(nextSession.id, nextSession.tenantId)
       }
       if (nextSession && 'configuration' in nextSession) {
         const isCompleted = String(nextSession.configuration) !== '0'
