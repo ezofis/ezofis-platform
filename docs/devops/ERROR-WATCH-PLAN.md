@@ -11,7 +11,9 @@ Goal: find platform problems on **prod and nonprod** before users notice, put ea
 | GitHub plan | Free for now. Automatic fixing waits for the Team plan, because branch protection is not enforced on a private repo on the free plan. Mitigation already in place: a direct push to `main` is never deployed (`guard-main.yml`), and prod is manual. |
 | "Major" | The **Alert-first** lane: alert people, and a person decides before anyone starts a fix. |
 | "Normal and critical" | The **Auto** lane (later automatic; for now the same brief, started by hand). |
-| Email | A dedicated sender mailbox (SMTP or Google sign-in) for this project. Recipients come from the catalogue's routing rules. |
+| Email | Sent through OAuth from a dedicated mailbox. **Which mailbox is not decided yet** (needed before Phase 1 emails). Recipients come from the routing file. |
+| Who is told | A plain file, `contracts/errors/routing.yaml` (area to developers, lane to approvers). It changes often, so it is edited by PR. |
+| Application Insights | Wanted on **both nonprod and prod**. Checked 2026-11-09: none exists yet in either subscription (no Application Insights, no Log Analytics workspace), so Phase 0 creates one per environment. |
 | PostHog | One account for nonprod and prod, **US cloud**, `env` tag on every event. Client data is masked (see below). |
 
 ## 1. Error catalogue
@@ -38,7 +40,7 @@ Goal: find platform problems on **prod and nonprod** before users notice, put ea
 **Daily digest** (morning, to approvers and developers): new, recurring and open problems per environment, PRs waiting for approval, anything quiet for a day. Sent once a day (a claim key stops duplicates).
 
 Routing lives in one file (`contracts/errors/routing.yaml`): area to developers, lane to approvers (deploy approvers: seth683, arasutl, Raja-ezofis).
-Sender: a dedicated mailbox for this project (for example `alerts@ezofis.com`), Google SMTP with an app password or OAuth; the secret is a GitHub Actions secret.
+Sender: a dedicated mailbox for this project, using OAuth (mailbox to be chosen); the credential is a GitHub Actions secret.
 
 ## 4. PostHog, with client data masked (US cloud)
 - Real project key for nonprod and prod builds (now `phc_disabled_placeholder`), `env` property on every event.
@@ -59,7 +61,7 @@ Copy WatchFox's rules, adapted: work on a `claude/triage-<code>-<short>` branch;
 - **Phase 4 (later):** automatic start for the Auto lane, after the Team plan and the agent identity decision.
 
 ## Open items
-1. Sender mailbox for alerts.
-2. Developer-to-area list and which approver covers which area.
-3. Confirm Application Insights is connected on nonprod and prod.
-4. PostHog project key, and the data processing agreement.
+1. Which mailbox sends the alerts (OAuth).
+2. First version of `contracts/errors/routing.yaml` (developers per area, approver per area).
+3. Create Application Insights (workspace-based) in nonprod and prod, set the connection string on the API and agents, and check the API's Serilog sink sends to it.
+4. PostHog project key (given by the owner, set as a build variable, never committed) and the data processing agreement, before replay goes live in prod.
