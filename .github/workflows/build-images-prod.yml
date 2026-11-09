@@ -71,7 +71,8 @@ jobs:
             VITE_BASE_URL=${{ env.PROD_HOST }}
             VITE_V6_BASE_URL=/api
             VITE_POSTHOG_HOST=https://us.i.posthog.com
-            VITE_POSTHOG_KEY=phc_disabled_placeholder
+            VITE_POSTHOG_KEY=${{ vars.POSTHOG_PROJECT_KEY_PROD || 'phc_disabled_placeholder' }}
+            VITE_POSTHOG_ENV=prod
             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '154003149422-r47sovs0tdd345o5d8hj8hceq5og53eg.apps.googleusercontent.com' }}
             VITE_MSAL_CLIENT_ID_DEFAULT=${{ vars.VITE_MSAL_CLIENT_ID_DEFAULT || '315d2d09-9633-419e-8e85-18b747eb5be5' }}
             VITE_COLLABORA_API_URL=${{ env.PROD_VIEWER }}
