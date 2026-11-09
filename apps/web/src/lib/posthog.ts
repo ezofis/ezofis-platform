@@ -33,7 +33,7 @@ if (typeof window !== 'undefined' && !posthog.__loaded) {
     debug: false,
     defaults: '2026-05-30',
     disable_session_recording: !posthogEnabled,
-    enable_heatmaps: false,
+    enable_heatmaps: true, // click positions only: element text and attributes are masked below
     mask_all_element_attributes: true,
     mask_all_text: true,
     // Switched off completely without a key: no requests, no recording.
