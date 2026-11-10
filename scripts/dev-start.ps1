@@ -94,7 +94,7 @@ function Test-Api {
         $Problems.Add("appsettings.Development.json: Hangfire.SchemaName is 'hangfire', production's job queue. Use 'hangfire_local' or remove it.")
     }
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-        $Problems.Add("dotnet is not installed. Install the .NET 8 SDK.")
+        $Problems.Add("dotnet is not installed. Install the .NET 10 SDK.")
     }
 }
 
@@ -168,11 +168,11 @@ if ($Only -contains 'api') {
     Write-Host "API      -> http://localhost:5000/swagger  (check the log shows: Hangfire storage schema: hangfire_local)"
 }
 if ($Only -contains 'agents') {
-    Start-InWindow 'EZOFIS agents' (Join-Path $Root 'agents') 'docker compose up; docker compose stop'
+    Start-InWindow 'EZOFIS agents' (Join-Path $Root 'services/agents') 'docker compose up; docker compose stop'
     Write-Host "Agents   -> http://localhost:8010/health"
 }
 if ($Only -contains 'app') {
-    $appFolder = Join-Path $Root 'app'
+    $appFolder = Join-Path $Root 'apps/web'
     $appCommand = 'npm run dev'
     if (-not (Test-Path -LiteralPath (Join-Path $appFolder 'node_modules'))) { $appCommand = 'npm ci; npm run dev' }
     Start-InWindow 'EZOFIS web app' $appFolder $appCommand

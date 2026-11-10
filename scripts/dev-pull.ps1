@@ -99,7 +99,7 @@ if ($changed -contains 'apps/web/package-lock.json') {
     }
     else {
         Write-Host "Web app packages changed: running npm ci..." -ForegroundColor Cyan
-        Push-Location (Join-Path $Root 'app')
+        Push-Location (Join-Path $Root 'apps/web')
         try {
             & npm ci --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
@@ -112,7 +112,7 @@ if ($changed -contains 'apps/web/package-lock.json') {
 
 if ($changed | Where-Object { $_ -eq 'services/agents/requirements.txt' -or $_ -eq 'services/agents/Dockerfile' }) {
     Write-Host "Agents packages changed: rebuilding the agents container..." -ForegroundColor Cyan
-    Push-Location (Join-Path $Root 'agents')
+    Push-Location (Join-Path $Root 'services/agents')
     try {
         & docker compose up -d --build app
         if ($LASTEXITCODE -ne 0) { throw "docker compose up --build failed" }
