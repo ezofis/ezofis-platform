@@ -67,4 +67,5 @@ jobs:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.ERRORWATCH_POSTHOG_KEY }}
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+          ERROR_WATCH_DIAGNOSE: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
         run: python scripts/error-watch/error_watch.py run $DRY

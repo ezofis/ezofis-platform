@@ -259,13 +259,32 @@ def posthog_query(minutes: int) -> str:
     )
 
 
-def fetch_posthog_rows(host: str, project_id: str, api_key: str, minutes: int) -> list[dict]:
-    body = json.dumps({"query": {"kind": "HogQLQuery", "query": posthog_query(minutes)}}).encode()
+def posthog_run(host: str, project_id: str, api_key: str, hogql: str) -> list:
+    body = json.dumps({"query": {"kind": "HogQLQuery", "query": hogql}}).encode()
     req = urllib.request.Request(f"{host}/api/projects/{urllib.parse.quote(project_id)}/query/", data=body,
                                  headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (fixed PostHog host)
-        results = json.loads(r.read()).get("results", [])
+        return json.loads(r.read()).get("results", [])
+
+
+def fetch_posthog_rows(host: str, project_id: str, api_key: str, minutes: int) -> list[dict]:
+    results = posthog_run(host, project_id, api_key, posthog_query(minutes))
     return [dict(zip(POSTHOG_COLUMNS, row)) for row in results]
+
+
+def posthog_diagnose(host: str, project_id: str, api_key: str, minutes: int) -> str:
+    """Dry-run aid when no error events are found: event names and counts, and the newest $exception time.
+    Event names and times only; no properties, ids or message text."""
+    try:
+        counts = posthog_run(host, project_id, api_key,
+                             f"SELECT event, count() FROM events WHERE timestamp > now() - INTERVAL {int(minutes)} MINUTE "
+                             "GROUP BY event ORDER BY count() DESC LIMIT 15")
+        newest = posthog_run(host, project_id, api_key, "SELECT max(timestamp), count() FROM events WHERE event = '$exception'")
+        now = posthog_run(host, project_id, api_key, "SELECT now()")
+        return (f"PostHog diagnose: events in window by name: {[(r[0], r[1]) for r in counts]}; "
+                f"all-time $exception (newest, total): {newest[0] if newest else None}; server now: {now[0][0] if now else None}")
+    except Exception as e:
+        return f"PostHog diagnose failed ({type(e).__name__})"
 
 
 def _first_type(row: dict) -> str:
@@ -347,6 +366,8 @@ def run_posthog(targets: dict, entries: list[dict]) -> list[Finding]:
         print(f"::warning::PostHog query failed ({type(e).__name__}); error events skipped this run")
         return []
     print(posthog_summary(rows))
+    if not rows and os.environ.get("ERROR_WATCH_DIAGNOSE"):
+        print(posthog_diagnose(host, project, key, cfg.get("window_minutes", 70)))
     return posthog_findings(rows, entries, cfg.get("thresholds", {}), project, host)
 
 
