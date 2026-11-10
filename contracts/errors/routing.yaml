@@ -39,6 +39,8 @@ also_notify:
   VIEW-002: [arun]
   OCR-001:  [arun]
   DEP-001:  [arun]
+  CI-001:   [arun]
+  UNCLASSIFIED: [arun]
 
 # Daily digest goes to these people (morning, one email).
 digest: [seth683, arasutl, Raja-ezofis]

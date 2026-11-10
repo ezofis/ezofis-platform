@@ -108,9 +108,9 @@ def test_also_notify_adds_people_for_that_code_only():
     catalog, routing, _ = cfg()
     entries = {e["code"]: e for e in catalog["entries"]}
     arun = routing["people"]["arun"]["email"]
-    for code in ("API-001", "WEB-001", "AUTH-001", "VIEW-001", "VIEW-002", "OCR-001", "DEP-001"):
+    for code in ("API-001", "WEB-001", "AUTH-001", "VIEW-001", "VIEW-002", "OCR-001", "DEP-001", "CI-001", "UNCLASSIFIED"):
         assert arun in ew.recipients(entries[code], routing), code
-    for code in ("API-002", "WEB-010", "DB-001", "AGENT-001", "CI-001"):
+    for code in ("API-002", "WEB-010", "DB-001", "AGENT-001"):
         assert arun not in ew.recipients(entries[code], routing), code
 
 
