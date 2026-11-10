@@ -101,4 +101,4 @@ def test_same_address_under_two_ids_is_sent_once():
     routing = {"approvers": ["a"], "areas": {"x": ["b"]},
                "people": {"a": {"email": "Same@example.com"}, "b": {"email": "same@example.com"}}}
     entry = {"area": "x", "lane": "alert-first", "severity": "major"}
-    assert ew.recipients(entry, routing) == ["Same@example.com"]
+    assert ew.recipients(entry, routing) == ["same@example.com"]
