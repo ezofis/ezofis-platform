@@ -28,6 +28,15 @@ Edit `contracts/errors/routing.yaml` by PR: real email addresses for each person
 2. Run it again with dry run **off**. If everything is healthy nothing is emailed. To see one real email, temporarily change a URL in `contracts/errors/targets.yaml` to a bad host on a branch and run it from that branch.
 3. Set the repository variable `ERROR_WATCH_ENABLED` to `true`. The hourly schedule then runs by itself.
 
+## 5. PostHog errors (browser, later API and agents)
+Without this the watcher still runs its probes; it just skips errors reported to PostHog.
+1. PostHog (US cloud) → your avatar → **Personal API keys** → create a key named `error-watch`, scope **Query: read** only (nothing else), the project set to the EZOFIS project.
+2. GitHub secret `ERRORWATCH_POSTHOG_KEY` = that key (`gh secret set ERRORWATCH_POSTHOG_KEY`, paste when asked). Never paste it in chat or an issue.
+3. GitHub repository variable `POSTHOG_PROJECT_ID` = the number in the PostHog project's address (`us.posthog.com/project/<number>/…`). It is not a secret.
+4. Run **Error watch** with dry run on and read the log line `N problem(s) found`. If PostHog returns nothing but errors exist, send me the (redacted) log: the first run is where field names are confirmed.
+
+A web error alerts only when it hits **3 or more sessions within an hour** (`contracts/errors/targets.yaml`, `posthog.thresholds`); API and agents errors alert on the first event. A PostHog problem issue is never closed by the watcher: a person closes it when fixed, and a recurrence opens a new one.
+
 ## Notes
 - The watcher is read-only: it issues GET requests (the same ones as `infra/azure/nonprod/smoke.sh`), opens and closes GitHub issues labelled `error-watch`, and sends mail. It deploys, merges and changes nothing in Azure.
 - A problem must fail twice, 15 seconds apart, before it counts.

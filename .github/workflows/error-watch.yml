@@ -64,5 +64,7 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.ERRORWATCH_GOOGLE_REFRESH_TOKEN }}
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.ERRORWATCH_POSTHOG_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
         run: python scripts/error-watch/error_watch.py run $DRY
