@@ -1,26 +1,33 @@
 # Who is told about what. Edit by PR; this file changes often.
 # GitHub logins are not email addresses: each person lists the address that should receive alerts.
-# ADDRESSES BELOW ARE PLACEHOLDERS (@example.com). Replace them with real addresses before the watcher is switched on.
+# Business addresses only. Never put personal addresses or secrets here.
 version: 1
 
 sender: notifications@ezofis.com   # Google Workspace mailbox that sends (Gmail API, OAuth). Never receives.
 
 people:
-  seth683:       { name: Seth,   email: seth@example.com }
-  arasutl:       { name: Arasu,  email: arasutl@example.com }
-  Raja-ezofis:   { name: Raja,   email: raja@example.com }
+  seth683:     { name: Seth,       email: seth@ezofis.com }
+  arasutl:     { name: Arasu,      email: arasu@ezofis.com }
+  Raja-ezofis: { name: Raja,       email: raja@ezofis.com }
+  aravinthan:  { name: Aravinthan, email: aravinthan.s@ezofis.com }
+  mydeen:      { name: Mydeen,     email: mydeen.raahina@ezofis.com }
+  vinoth:      { name: Vinoth,     email: vinoth.siva@ezofis.com }
+  muthu:       { name: Muthu,      email: muthu.perumal@ezofis.com }
+  arun:        { name: Arun,       email: arun@ezofis.com }
 
 # Approvers decide Alert-first problems. They are also copied on every critical problem.
 approvers: [seth683, arasutl, Raja-ezofis]
 
-# Developers per area get the alert for problems in that area. Empty list = approvers only.
+# Developers per area get the alert for problems in that area (people alert-first or critical problems also go to the approvers).
+# Teams as given by the owner on 2026-11-10: Core API, Agent, UI (app), Mobile.
 areas:
-  web:      [seth683]
-  api:      [seth683]
-  agents:   [seth683]
-  viewer:   [seth683]
+  api:      [aravinthan, arasutl]          # Core API
+  agents:   [mydeen, arasutl]              # Agent
+  web:      [vinoth, muthu, Raja-ezofis]   # UI (app)
+  mobile:   [aravinthan, arun]             # Mobile
+  auth:     [aravinthan, arasutl]          # sign-in lives in the Core API
+  viewer:   [seth683]                      # VM, viewer, OCR and deploys have no dev team yet: Seth
   ocr:      [seth683]
-  auth:     [seth683]
   platform: [seth683]
 
 # Daily digest goes to these people (morning, one email).

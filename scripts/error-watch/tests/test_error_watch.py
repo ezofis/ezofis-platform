@@ -95,3 +95,10 @@ def test_agents_alert_is_dropped_when_the_whole_app_is_down(monkeypatch):
     monkeypatch.setattr(ew, "check_ocr_up", lambda *a: None)
     got = ew.run_checks(targets, None)
     assert [f.code for f in got] == ["WEB-001"]
+
+
+def test_same_address_under_two_ids_is_sent_once():
+    routing = {"approvers": ["a"], "areas": {"x": ["b"]},
+               "people": {"a": {"email": "Same@example.com"}, "b": {"email": "same@example.com"}}}
+    entry = {"area": "x", "lane": "alert-first", "severity": "major"}
+    assert ew.recipients(entry, routing) == ["Same@example.com"]

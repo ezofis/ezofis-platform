@@ -293,9 +293,10 @@ def recipients(entry: dict, routing: dict) -> list[str]:
         who += routing["approvers"]
     seen, out = set(), []
     for w in who:
-        if w not in seen:
-            seen.add(w)
-            out.append(routing["people"][w]["email"])
+        email = routing["people"][w]["email"]
+        if email.lower() not in seen:  # the same person can be listed under two ids
+            seen.add(email.lower())
+            out.append(email)
     return out
 
 
