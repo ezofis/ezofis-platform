@@ -11,7 +11,7 @@ Goal: find platform problems on **prod and nonprod** before users notice, put ea
 | GitHub plan | Free for now. Automatic fixing waits for the Team plan, because branch protection is not enforced on a private repo on the free plan. Mitigation already in place: a direct push to `main` is never deployed (`guard-main.yml`), and prod is manual. |
 | "Major" | The **Alert-first** lane: alert people, and a person decides before anyone starts a fix. |
 | "Normal and critical" | The **Auto** lane (later automatic; for now the same brief, started by hand). |
-| Email | Sent through OAuth from a dedicated mailbox. **Which mailbox is not decided yet** (needed before Phase 1 emails). Recipients come from the routing file. |
+| Email | Sent through the Gmail API with OAuth from the Google Workspace mailbox **`notifications@ezofis.com`** (decided 2026-11-10). Send-only. Recipients come from the routing file. Setup: `docs/devops/ERROR-WATCH-SETUP.md`. |
 | Who is told | A plain file, `contracts/errors/routing.yaml` (area to developers, lane to approvers). It changes often, so it is edited by PR. |
 | Application Insights | **Optional, skipped for now to keep Azure cost down** (none exists in either subscription as of 2026-11-09). Server errors are captured by PostHog server-side exception capture (API and agents) plus a small incident table in the platform's own database, as WatchFox does. Add Application Insights later only if log search is missing. |
 | PostHog | One account for nonprod and prod, **US cloud**, `env` tag on every event. Client data is masked (see below). |
@@ -40,7 +40,7 @@ Goal: find platform problems on **prod and nonprod** before users notice, put ea
 **Daily digest** (morning, to approvers and developers): new, recurring and open problems per environment, PRs waiting for approval, anything quiet for a day. Sent once a day (a claim key stops duplicates).
 
 Routing lives in one file (`contracts/errors/routing.yaml`): area to developers, lane to approvers (deploy approvers: seth683, arasutl, Raja-ezofis).
-Sender: a dedicated mailbox for this project, using OAuth (mailbox to be chosen); the credential is a GitHub Actions secret.
+Sender: `notifications@ezofis.com` (Google Workspace), Gmail API with OAuth; the three credentials are GitHub Actions secrets (`ERRORWATCH_GOOGLE_*`).
 
 ## 4. PostHog, with client data masked (US cloud)
 - Real project key for nonprod and prod builds (now `phc_disabled_placeholder`), `env` property on every event.
@@ -67,8 +67,11 @@ Copy WatchFox's rules, adapted: work on a `claude/triage-<code>-<short>` branch;
 - **Phase 3:** PostHog signals into the same queue (proactive).
 - **Phase 4 (later):** automatic start for the Auto lane, after the Team plan and the agent identity decision.
 
+## Built so far (branch feature/error-watch-phase1)
+Catalogue, routing and targets files in `contracts/errors/`; `scripts/error-watch/error_watch.py` (probes, one issue per problem, alert email, recovery close); `.github/workflows/error-watch.yml` (hourly, off until `ERROR_WATCH_ENABLED=true`). Probes: web, API route, agents, viewer, viewer certificate expiry, OCR, failed deploy/release workflows. Not built yet: daily digest, PostHog signals, server-side error capture (API/agents), `TRIAGE.md`.
+
 ## Open items
-1. Which mailbox sends the alerts (OAuth).
+1. ~~Which mailbox sends the alerts~~ Decided: `notifications@ezofis.com`. Still to do: create the Google OAuth credentials and set the three secrets.
 2. First version of `contracts/errors/routing.yaml` (developers per area, approver per area).
 3. Server-side error capture without Azure monitoring: PostHog exception capture in the API and agents, and an incident table in the catalog database that the watcher can read.
 4. PostHog project key (given by the owner, set as a build variable, never committed) and the data processing agreement, before replay goes live in prod.
