@@ -100,5 +100,22 @@ def test_agents_alert_is_dropped_when_the_whole_app_is_down(monkeypatch):
 def test_same_address_under_two_ids_is_sent_once():
     routing = {"approvers": ["a"], "areas": {"x": ["b"]},
                "people": {"a": {"email": "Same@example.com"}, "b": {"email": "same@example.com"}}}
-    entry = {"area": "x", "lane": "alert-first", "severity": "major"}
+    entry = {"code": "X-1", "area": "x", "lane": "alert-first", "severity": "major"}
     assert ew.recipients(entry, routing) == ["same@example.com"]
+
+
+def test_also_notify_adds_people_for_that_code_only():
+    catalog, routing, _ = cfg()
+    entries = {e["code"]: e for e in catalog["entries"]}
+    arun = routing["people"]["arun"]["email"]
+    for code in ("API-001", "WEB-001", "AUTH-001", "VIEW-001", "VIEW-002", "OCR-001", "DEP-001"):
+        assert arun in ew.recipients(entries[code], routing), code
+    for code in ("API-002", "WEB-010", "DB-001", "AGENT-001", "CI-001"):
+        assert arun not in ew.recipients(entries[code], routing), code
+
+
+def test_validate_catches_bad_also_notify():
+    catalog, routing, targets = cfg()
+    routing["also_notify"]["NOPE-999"] = ["ghost"]
+    text = "\n".join(ew.validate(catalog, routing, targets))
+    assert "unknown code NOPE-999" in text and "ghost" in text

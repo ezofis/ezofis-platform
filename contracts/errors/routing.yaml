@@ -30,6 +30,16 @@ areas:
   ocr:      [seth683]
   platform: [seth683]
 
+# Extra people for one specific problem code, on top of its area and the approvers.
+also_notify:
+  API-001:  [arun]
+  WEB-001:  [arun]
+  AUTH-001: [arun]
+  VIEW-001: [arun]
+  VIEW-002: [arun]
+  OCR-001:  [arun]
+  DEP-001:  [arun]
+
 # Daily digest goes to these people (morning, one email).
 digest: [seth683, arasutl, Raja-ezofis]
 

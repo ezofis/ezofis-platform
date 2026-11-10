@@ -57,6 +57,13 @@ def validate(catalog: dict, routing: dict, targets: dict) -> list[str]:
         for who in devs:
             if who not in people:
                 problems.append(f"routing: area {area} lists {who}, who is not under people")
+    codes = {e.get("code") for e in catalog.get("entries", [])}
+    for code, names in routing.get("also_notify", {}).items():
+        if code not in codes:
+            problems.append(f"routing: also_notify names unknown code {code}")
+        for who in names:
+            if who not in people:
+                problems.append(f"routing: also_notify {code} lists {who}, who is not under people")
     seen: set[str] = set()
     for e in catalog.get("entries", []):
         code = e.get("code", "?")
@@ -291,6 +298,7 @@ def recipients(entry: dict, routing: dict) -> list[str]:
     who = list(routing["areas"].get(entry["area"], []))
     if entry["lane"] == "alert-first" or entry["severity"] == "critical":
         who += routing["approvers"]
+    who += routing.get("also_notify", {}).get(entry["code"], [])
     seen, out = set(), []
     for w in who:
         email = routing["people"][w]["email"]
