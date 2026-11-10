@@ -1,5 +1,6 @@
 import posthog from 'posthog-js'
 import { env } from '../env'
+import { sanitizeEvent } from './error-sanitizer'
 
 /**
  * PostHog is used for platform errors and user actions, never for client data.
@@ -28,6 +29,7 @@ if (typeof window !== 'undefined' && !posthog.__loaded) {
   posthog.init(key ?? 'phc_disabled_placeholder', {
     api_host: host,
     autocapture: posthogEnabled ? { capture_copied_text: false } : false,
+    before_send: sanitizeEvent, // drops error messages and query strings before anything leaves the browser
     capture_exceptions: posthogEnabled,
     capture_pageview: false, // PostHogPageView sends pageviews without query strings
     debug: false,
@@ -47,7 +49,8 @@ if (typeof window !== 'undefined' && !posthog.__loaded) {
       recordHeaders: false,
     },
     loaded: (ph) => {
-      ph.register({ env: env.VITE_POSTHOG_ENV || 'unknown' })
+      ph.register({ env: env.VITE_POSTHOG_ENV || 'unknown', source: 'web' })
+      registerRelease(ph)
     },
   })
 }
@@ -71,6 +74,21 @@ export function identifyUser(userId: string, tenantId?: string | number) {
     String(userId),
     tenantId === undefined ? undefined : { tenantId: String(tenantId) },
   )
+}
+
+/** Tag events with the commit this build came from (the same value the deploy check reads at /version.txt). */
+function registerRelease(ph: {
+  register: (props: Record<string, unknown>) => void
+}) {
+  if (!posthogEnabled) return
+  fetch('/version.txt', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((t) => {
+      const sha = t.trim()
+      if (/^[0-9a-f]{7,40}$/.test(sha))
+        ph.register({ release: sha.slice(0, 7) })
+    })
+    .catch(() => {})
 }
 
 export { posthog }
