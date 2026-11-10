@@ -11,6 +11,7 @@
   4. Looks at which files changed and:
      - apps/web/package-lock.json: runs `npm ci` if the web app isn't running, otherwise tells you to
        stop it first (npm ci can't replace files a running dev server holds open on Windows)
+     - apps/mobile/package-lock.json: same as the web app, for the mobile app (port 5173)
      - services/agents/requirements.txt or services/agents/Dockerfile: rebuilds the agents container
      - services/api/**/*.csproj: dotnet watch restarts by itself; tells you to restart it if it shows errors
      - services/api/scripts/postgres or schema-ensuring code: warns, because the first request
@@ -99,7 +100,24 @@ if ($changed -contains 'apps/web/package-lock.json') {
     }
     else {
         Write-Host "Web app packages changed: running npm ci..." -ForegroundColor Cyan
-        Push-Location (Join-Path $Root 'app')
+        Push-Location (Join-Path $Root 'apps/web')
+        try {
+            & npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+}
+
+if ($changed -contains 'apps/mobile/package-lock.json' -and (Test-Path -LiteralPath (Join-Path $Root 'apps/mobile/node_modules'))) {
+    if (Test-PortListening 5173) {
+        $todo.Add("Mobile app packages changed: close the 'EZOFIS mobile app' window, run 'npm ci' in apps/mobile/, then run ./scripts/dev-start.ps1 -Only mobile.")
+    }
+    else {
+        Write-Host "Mobile app packages changed: running npm ci..." -ForegroundColor Cyan
+        Push-Location (Join-Path $Root 'apps/mobile')
         try {
             & npm ci --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
@@ -112,7 +130,7 @@ if ($changed -contains 'apps/web/package-lock.json') {
 
 if ($changed | Where-Object { $_ -eq 'services/agents/requirements.txt' -or $_ -eq 'services/agents/Dockerfile' }) {
     Write-Host "Agents packages changed: rebuilding the agents container..." -ForegroundColor Cyan
-    Push-Location (Join-Path $Root 'agents')
+    Push-Location (Join-Path $Root 'services/agents')
     try {
         & docker compose up -d --build app
         if ($LASTEXITCODE -ne 0) { throw "docker compose up --build failed" }

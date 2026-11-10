@@ -38,8 +38,9 @@ cd services/api/src/Api && dotnet run               # /swagger, /health
 cd services/agents && docker compose up -d          # :8010
 cd services/agents && pytest
 
-# Mobile
-cd apps/mobile && npm install && npm run dev
+# Mobile (local API: copy apps/mobile/.env.example to apps/mobile/.env.development.local)
+cd apps/mobile && npm install && npm run dev    # http://localhost:5173
+./scripts/dev-start.ps1 -Only api,mobile
 ```
 More details: @docs/development/SETUP_AND_COMMANDS.md
 
