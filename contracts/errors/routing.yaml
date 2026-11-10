@@ -41,6 +41,11 @@ also_notify:
   DEP-001:  [arun]
   CI-001:   [arun]
   UNCLASSIFIED: [arun]
+  DB-001:   [arun]
+
+# People taken off one specific problem code, even if their area or the approvers list would include them.
+skip_notify:
+  DB-001: [seth683]
 
 # Daily digest goes to these people (morning, one email).
 digest: [seth683, arasutl, Raja-ezofis]

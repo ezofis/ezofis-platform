@@ -108,9 +108,9 @@ def test_also_notify_adds_people_for_that_code_only():
     catalog, routing, _ = cfg()
     entries = {e["code"]: e for e in catalog["entries"]}
     arun = routing["people"]["arun"]["email"]
-    for code in ("API-001", "WEB-001", "AUTH-001", "VIEW-001", "VIEW-002", "OCR-001", "DEP-001", "CI-001", "UNCLASSIFIED"):
+    for code in ("API-001", "WEB-001", "AUTH-001", "VIEW-001", "VIEW-002", "OCR-001", "DEP-001", "CI-001", "UNCLASSIFIED", "DB-001"):
         assert arun in ew.recipients(entries[code], routing), code
-    for code in ("API-002", "WEB-010", "DB-001", "AGENT-001"):
+    for code in ("API-002", "WEB-010", "AGENT-001"):
         assert arun not in ew.recipients(entries[code], routing), code
 
 
@@ -119,3 +119,18 @@ def test_validate_catches_bad_also_notify():
     routing["also_notify"]["NOPE-999"] = ["ghost"]
     text = "\n".join(ew.validate(catalog, routing, targets))
     assert "unknown code NOPE-999" in text and "ghost" in text
+
+
+def test_skip_notify_removes_a_person_from_one_code_only():
+    catalog, routing, _ = cfg()
+    entries = {e["code"]: e for e in catalog["entries"]}
+    seth = routing["people"]["seth683"]["email"]
+    assert seth not in ew.recipients(entries["DB-001"], routing)
+    assert seth in ew.recipients(entries["API-001"], routing)  # still an approver elsewhere
+
+
+def test_validate_catches_bad_skip_notify():
+    catalog, routing, targets = cfg()
+    routing["skip_notify"]["NOPE-1"] = ["ghost"]
+    text = "\n".join(ew.validate(catalog, routing, targets))
+    assert "skip_notify names unknown code NOPE-1" in text and "ghost" in text
