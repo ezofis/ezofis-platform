@@ -158,6 +158,9 @@ jobs:
             --exclude 'src/pages/requests/components/workflow-request/components/TableFieldRenderer.ocr.test.tsx' \
             --exclude 'src/pages/requests/components/workflow-request/components/TableFieldRenderer.runtime.test.tsx'
       - name: Build
+        env:
+          # Same heap as the Dockerfile; the default (about 2 GB) runs out on the full build.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build
       # Real nginx.conf in a container: agents internals stay blocked, other routes still proxy.
       - name: nginx routes
