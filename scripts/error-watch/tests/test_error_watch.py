@@ -134,3 +134,78 @@ def test_validate_catches_bad_skip_notify():
     routing["skip_notify"]["NOPE-1"] = ["ghost"]
     text = "\n".join(ew.validate(catalog, routing, targets))
     assert "skip_notify names unknown code NOPE-1" in text and "ghost" in text
+
+
+# ---- PostHog errors ----
+
+def row(**kw):
+    base = dict(env="prod", source="web", error_type=None, exception_types='["TypeError"]', route="/requests/:id",
+                frame="a.js:10", release="abc1234", session="s1", correlation=None, tenant="t1", issue_id="iss-1",
+                ts="2026-11-10T10:00:00Z")
+    base.update(kw)
+    return base
+
+
+def pf(rows, entries=None):
+    catalog, _, targets = cfg()
+    return ew.posthog_findings(rows, entries or catalog["entries"], targets["posthog"]["thresholds"], "42", "https://us.posthog.com")
+
+
+def test_one_session_of_web_errors_does_not_alert_but_three_do():
+    assert pf([row(), row()]) == []
+    got = pf([row(session="s1"), row(session="s2"), row(session="s3", tenant="t2")])
+    assert len(got) == 1 and got[0].code == "UNCLASSIFIED" and got[0].env == "prod"
+    assert got[0].extra["sessions"] == 3 and got[0].extra["tenants"] == 2
+    assert got[0].extra["replay"] == "https://us.posthog.com/project/42/replay/s1"
+    assert got[0].extra["posthog_issue"].endswith("/error_tracking/iss-1")
+
+
+def test_server_errors_alert_on_the_first_event():
+    got = pf([row(source="api", error_type="NpgsqlException", session=None, correlation="c-9")])
+    assert len(got) == 1 and got[0].extra["replay"] == "" and got[0].extra["correlation"] == "c-9"
+
+
+def test_unknown_and_local_environments_never_alert():
+    assert pf([row(env="local", source="api"), row(env=None, source="api")]) == []
+
+
+def test_each_environment_and_route_is_its_own_problem():
+    rows = [row(source="api", route="/a"), row(source="api", route="/b"), row(source="api", route="/a", env="nonprod")]
+    assert len(pf(rows)) == 3
+
+
+def test_match_rules_pick_the_code_and_fall_back_to_unclassified():
+    catalog, _, _ = cfg()
+    entries = [dict(e) for e in catalog["entries"]]
+    api2 = next(e for e in entries if e["code"] == "API-002")
+    api2["match"] = [{"source": "api", "type": "Npgsql", "route": "^/api/forms"}]
+    assert ew.match_entry(entries, "api", "NpgsqlException", "/api/forms/:id")["code"] == "API-002"
+    assert ew.match_entry(entries, "api", "NpgsqlException", "/api/other")["code"] == "UNCLASSIFIED"
+    assert ew.match_entry(entries, "web", "NpgsqlException", "/api/forms/:id")["code"] == "UNCLASSIFIED"
+
+
+def test_validate_rejects_bad_match_rules():
+    catalog, routing, targets = cfg()
+    catalog["entries"][1]["match"] = [{"colour": "red"}, {"type": "("}]
+    text = "\n".join(ew.validate(catalog, routing, targets))
+    assert "unknown keys" in text and "not a valid pattern" in text
+
+
+def test_exception_types_can_arrive_as_a_list_or_a_json_string():
+    assert ew._first_type({"exception_types": ["A", "B"]}) == "A"
+    assert ew._first_type({"exception_types": '["C"]'}) == "C"
+    assert ew._first_type({}) == "Error"
+
+
+def test_posthog_email_has_replay_and_no_message_text():
+    catalog, _, _ = cfg()
+    entry = next(e for e in catalog["entries"] if e["code"] == "UNCLASSIFIED")
+    f = pf([row(session="s1"), row(session="s2"), row(session="s3")])[0]
+    subject, body = ew.render_email(entry, f, "https://github.com/x/y/issues/9", "x/y", 9)
+    assert "Session replay: https://us.posthog.com/project/42/replay/s1" in body
+    assert "3 sessions" in body and "[prod]" in subject
+
+
+def test_query_asks_only_for_the_safe_fields():
+    q = ew.posthog_query(70)
+    assert "INTERVAL 70 MINUTE" in q and "$exception_values" not in q and "$exception_message" not in q and "email" not in q

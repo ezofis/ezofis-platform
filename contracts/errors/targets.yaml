@@ -18,3 +18,12 @@ watched_workflows:
   - Deploy to nonprod (staging)
   - Deploy to prod staging slot
   - Swap prod
+# Errors reported to PostHog by the web app (and later the API and agents). Needs the repo variable POSTHOG_PROJECT_ID and the
+# secret ERRORWATCH_POSTHOG_KEY (a read-only personal API key). Without them this source is skipped.
+posthog:
+  app_host: https://us.posthog.com
+  window_minutes: 70
+  thresholds:
+    web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in an hour does
+    api:    { min_events: 1 }
+    agents: { min_events: 1 }

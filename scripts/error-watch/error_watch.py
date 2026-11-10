@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import collections
 import datetime as dt
 import hashlib
 import json
 import os
+import re
 import socket
 import ssl
 import subprocess
@@ -79,6 +81,16 @@ def validate(catalog: dict, routing: dict, targets: dict) -> list[str]:
             problems.append(f"catalog: {code} has severity {e.get('severity')!r}")
         if e.get("area") not in areas:
             problems.append(f"catalog: {code} has area {e.get('area')!r} which is not in routing.yaml")
+        for rule in e.get("match", []) or []:
+            if not set(rule) <= {"source", "type", "route"} or not rule:
+                problems.append(f"catalog: {code} has a match rule with unknown keys {sorted(rule)}")
+                continue
+            for key in ("type", "route"):
+                if key in rule:
+                    try:
+                        re.compile(rule[key])
+                    except re.error:
+                        problems.append(f"catalog: {code} match {key} is not a valid pattern")
         if e.get("check") and e["check"] not in KNOWN_CHECKS:
             problems.append(f"catalog: {code} names unknown check {e['check']!r}")
         for k in ("title", "meaning", "check_first"):
@@ -231,6 +243,101 @@ def run_checks(targets: dict, repo: str | None) -> list[Finding]:
     return [f for f in findings if not (f.code == "AGENT-001" and f.env in down)]
 
 
+# ----------------------------------------------------------------------------- PostHog errors (web, API, agents)
+
+POSTHOG_COLUMNS = ["env", "source", "error_type", "exception_types", "route", "frame", "release", "session",
+                   "correlation", "tenant", "issue_id", "ts"]
+
+
+def posthog_query(minutes: int) -> str:
+    return (
+        "SELECT properties.env, properties.source, properties.error_type, properties.$exception_types, "
+        "properties.error_route, properties.error_frame, properties.release, properties.$session_id, "
+        "properties.correlation_id, properties.tenant_id, properties.$exception_issue_id, timestamp "
+        f"FROM events WHERE event = '$exception' AND timestamp > now() - INTERVAL {int(minutes)} MINUTE "
+        "ORDER BY timestamp DESC LIMIT 2000"
+    )
+
+
+def fetch_posthog_rows(host: str, project_id: str, api_key: str, minutes: int) -> list[dict]:
+    body = json.dumps({"query": {"kind": "HogQLQuery", "query": posthog_query(minutes)}}).encode()
+    req = urllib.request.Request(f"{host}/api/projects/{urllib.parse.quote(project_id)}/query/", data=body,
+                                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (fixed PostHog host)
+        results = json.loads(r.read()).get("results", [])
+    return [dict(zip(POSTHOG_COLUMNS, row)) for row in results]
+
+
+def _first_type(row: dict) -> str:
+    if row.get("error_type"):
+        return str(row["error_type"])
+    raw = row.get("exception_types")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = [raw]
+    return str(raw[0]) if raw else "Error"
+
+
+def match_entry(entries: list[dict], source: str, etype: str, route: str) -> dict:
+    """First catalogue entry whose match rule fits. No rule fits: UNCLASSIFIED."""
+    for e in entries:
+        for rule in e.get("match", []) or []:
+            if "source" in rule and rule["source"] != source:
+                continue
+            if "type" in rule and not re.search(rule["type"], etype):
+                continue
+            if "route" in rule and not re.search(rule["route"], route):
+                continue
+            return e
+    return next(e for e in entries if e["code"] == "UNCLASSIFIED")
+
+
+def posthog_findings(rows: list[dict], entries: list[dict], thresholds: dict, project_id: str, app_host: str) -> list[Finding]:
+    """Group error events by (env, source, type, route, frame); one finding per group that passes its threshold."""
+    groups: dict[tuple, list[dict]] = collections.defaultdict(list)
+    for row in rows:
+        env = row.get("env") or "unknown"
+        if env not in ("prod", "nonprod"):
+            continue  # unknown or local sources never raise an alert
+        key = (env, row.get("source") or "unknown", _first_type(row), row.get("route") or "/", row.get("frame") or "")
+        groups[key].append(row)
+    out: list[Finding] = []
+    for (env, source, etype, route, frame), items in groups.items():
+        sessions = {i["session"] for i in items if i.get("session")}
+        tenants = {i["tenant"] for i in items if i.get("tenant")}
+        need = thresholds.get(source, {})
+        if len(sessions) < need.get("min_sessions", 0) or len(items) < need.get("min_events", 1):
+            continue
+        entry = match_entry(entries, source, etype, route)
+        latest = items[0]  # rows arrive newest first
+        replay = (f"{app_host}/project/{project_id}/replay/{latest['session']}" if latest.get("session") else "")
+        issue = (f"{app_host}/project/{project_id}/error_tracking/{latest['issue_id']}" if latest.get("issue_id") else "")
+        detail = (f"{len(items)} events, {len(sessions)} sessions, {len(tenants)} tenants; {source} {etype} at {route}"
+                  f"{' (' + frame + ')' if frame else ''}; release {latest.get('release') or 'unknown'}")
+        out.append(Finding(entry["code"], env, f"{source}:{etype}@{route}", detail,
+                           {"source": "posthog", "replay": replay, "posthog_issue": issue,
+                            "events": len(items), "sessions": len(sessions), "tenants": len(tenants),
+                            "correlation": latest.get("correlation") or ""}))
+    return out
+
+
+def run_posthog(targets: dict, entries: list[dict]) -> list[Finding]:
+    key, project = os.environ.get("POSTHOG_PERSONAL_API_KEY"), os.environ.get("POSTHOG_PROJECT_ID")
+    cfg = targets.get("posthog", {})
+    if not (key and project and cfg):
+        print("PostHog source skipped: POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID not set")
+        return []
+    host = cfg.get("app_host", "https://us.posthog.com")
+    try:
+        rows = fetch_posthog_rows(host, project, key, cfg.get("window_minutes", 70))
+    except Exception as e:  # a PostHog outage must not stop the probes
+        print(f"::warning::PostHog query failed ({type(e).__name__}); error events skipped this run")
+        return []
+    return posthog_findings(rows, entries, cfg.get("thresholds", {}), project, host)
+
+
 # ----------------------------------------------------------------------------- GitHub issues (gh CLI)
 
 def gh(args: list[str], stdin: str | None = None) -> str:
@@ -289,7 +396,7 @@ def issue_body(entry: dict, f: Finding, now: dt.datetime) -> str:
          else "Auto lane: a developer picks this up (later Claude, with review)."),
         "",
         "This issue closes by itself when the probe passes again. Opened by `scripts/error-watch`.",
-        marker("fp", f.fingerprint), marker("source", "probe"), marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")),
+        marker("fp", f.fingerprint), marker("source", f.extra.get("source", "probe")), marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")),
     ])
 
 
@@ -318,6 +425,19 @@ def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int
               if number else "Open the issue and follow TRIAGE.md.")
     lane_line = ("ALERT-FIRST: a person decides before anyone starts a fix. Do not start a fix until an approver says so."
                  if entry["lane"] == "alert-first" else "Auto lane: a developer can pick this up now.")
+    x = f.extra
+    if x.get("source") == "posthog":
+        affected = (f"{x['events']} events in the last hour from {x['sessions']} sessions and {x['tenants']} tenants "
+                    "(opaque ids only).")
+        replay_text = "\n   ".join(filter(None, [
+            f"Session replay: {x['replay']}" if x.get("replay") else "No browser session for this error (server side).",
+            f"PostHog error group: {x['posthog_issue']}" if x.get("posthog_issue") else "",
+            f"Correlation id (find it in the service logs): {x['correlation']}" if x.get("correlation") else "",
+        ]))
+    else:
+        affected = ("Everyone in " + f.env + " until this is fixed." if f.env in ("prod", "nonprod") and entry["severity"] == "critical"
+                    else "See the check description above. This probe does not identify tenants.")
+        replay_text = "Not applicable to this kind of problem (a probe, not a user session)."
     body = f"""{entry['title']}
 Environment: {f.env}    Code: {f.code}    Severity: {entry['severity']}    Area: {entry['area']}
 
@@ -328,14 +448,14 @@ Environment: {f.env}    Code: {f.code}    Severity: {entry['severity']}    Area:
    Seen by the watcher at {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC. It repeated on a second try 15 seconds later.
 
 2. WHO IS AFFECTED
-   {"Everyone in " + f.env + " until this is fixed." if f.env in ("prod", "nonprod") and entry['severity'] == 'critical' else "See the check description above. This probe does not identify tenants."}
+   {affected}
 
 3. TRIAGE
    {lane_line}
    Check first: {entry['check_first']}
 
 4. SESSION REPLAY
-   Not applicable to this kind of problem (a probe, not a user session). Browser errors will carry a PostHog link in a later phase.
+   {replay_text}
 
 5. PICK-UP PACK
    Issue: {issue_url}
@@ -390,7 +510,7 @@ def run(dry: bool) -> int:
         return 2
     entries = {e["code"]: e for e in catalog["entries"]}
     repo = os.environ.get("GITHUB_REPOSITORY")
-    findings = run_checks(targets, repo)
+    findings = run_checks(targets, repo) + run_posthog(targets, catalog["entries"])
     now = dt.datetime.now(dt.timezone.utc)
     print(f"{len(findings)} problem(s) found")
     for f in findings:

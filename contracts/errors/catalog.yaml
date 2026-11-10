@@ -5,6 +5,9 @@
 # severity: critical | major | minor
 # area must exist in routing.yaml. check: the watcher check that raises it (blank = raised by code or a person).
 # Add a new entry whenever an UNCLASSIFIED problem shows up; keep codes stable once used.
+# match: optional list of rules for errors reported to PostHog. A rule may have source (web|api|agents), type (regex on the
+# exception type) and route (regex on the route template). The first entry with a matching rule wins; no match is UNCLASSIFIED.
+# Example:  match: [{ source: api, type: "NpgsqlException", route: "^/api/forms" }]
 version: 1
 entries:
   - code: WEB-001
