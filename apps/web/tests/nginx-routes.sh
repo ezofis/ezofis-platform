@@ -30,6 +30,7 @@ check /health        "502|200" "open for smoke tests, reaches agents"
 check /chat          "502|405" "reaches agents"
 check /api/pdf/x     "502|404" "reaches agents"
 check /api/ezDataImport "502|405" "reaches agents"
+check /api/report-agent-v2/x "502|404" "reaches agents"
 check /api/workflows "502"     "reaches api"
 check /swagger       "502"     "reaches api"
 [[ $fail -eq 0 ]] && echo "nginx routes OK" || { echo "nginx routes FAILED"; exit 1; }
