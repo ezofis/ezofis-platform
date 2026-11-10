@@ -1,0 +1,68 @@
+name: Error watch
+
+# Probes prod, nonprod and the shared VM, opens one GitHub issue per problem and emails the people in
+# contracts/errors/routing.yaml. Read-only against the apps; it deploys and merges nothing.
+# Scheduled runs happen only when the repository variable ERROR_WATCH_ENABLED is "true" (off until the
+# Gmail secrets and routing addresses are in place). Plan: docs/devops/ERROR-WATCH-PLAN.md.
+#
+# Minutes: a scheduled run takes about one billed minute. Hourly is about 720 minutes a month of the 2,000 free
+# private-repo minutes. Do not make it more frequent without checking the budget.
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Probe and print only: no issues, no email"
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - "contracts/errors/**"
+      - "scripts/error-watch/**"
+      - ".github/workflows/error-watch.yml"
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+concurrency:
+  group: error-watch
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Catalogue and watcher tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2 pytest==8.3.3
+      - run: python scripts/error-watch/error_watch.py validate
+      - run: pytest scripts/error-watch/tests -q
+
+  watch:
+    name: Probe and alert
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.ERROR_WATCH_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - name: Run the watcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GOOGLE_CLIENT_ID: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.ERRORWATCH_GOOGLE_REFRESH_TOKEN }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+        run: python scripts/error-watch/error_watch.py run $DRY
