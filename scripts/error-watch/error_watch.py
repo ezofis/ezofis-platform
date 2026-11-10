@@ -323,6 +323,17 @@ def posthog_findings(rows: list[dict], entries: list[dict], thresholds: dict, pr
     return out
 
 
+def posthog_summary(rows: list[dict]) -> str:
+    """One log line for dry runs: how many events were read and which fields came back filled.
+    Shows the newest event's non-identifier fields only (never ids, messages or emails)."""
+    if not rows:
+        return "PostHog: 0 error events in the window"
+    filled = ", ".join(f"{c}={sum(1 for r in rows if r.get(c) not in (None, '', []))}" for c in POSTHOG_COLUMNS)
+    shown = ("env", "source", "error_type", "exception_types", "route", "frame", "release", "ts")
+    newest = ", ".join(f"{c}={rows[0].get(c)!r}" for c in shown)
+    return f"PostHog: {len(rows)} error events; filled fields: {filled}\n  newest: {newest}"
+
+
 def run_posthog(targets: dict, entries: list[dict]) -> list[Finding]:
     key, project = os.environ.get("POSTHOG_PERSONAL_API_KEY"), os.environ.get("POSTHOG_PROJECT_ID")
     cfg = targets.get("posthog", {})
@@ -335,6 +346,7 @@ def run_posthog(targets: dict, entries: list[dict]) -> list[Finding]:
     except Exception as e:  # a PostHog outage must not stop the probes
         print(f"::warning::PostHog query failed ({type(e).__name__}); error events skipped this run")
         return []
+    print(posthog_summary(rows))
     return posthog_findings(rows, entries, cfg.get("thresholds", {}), project, host)
 
 

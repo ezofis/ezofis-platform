@@ -209,3 +209,10 @@ def test_posthog_email_has_replay_and_no_message_text():
 def test_query_asks_only_for_the_safe_fields():
     q = ew.posthog_query(70)
     assert "INTERVAL 70 MINUTE" in q and "$exception_values" not in q and "$exception_message" not in q and "email" not in q
+
+
+def test_summary_counts_filled_fields_and_hides_ids():
+    out = ew.posthog_summary([row(frame=None), row(session="secret-session", tenant="secret-tenant")])
+    assert "2 error events" in out and "frame=1" in out and "env=2" in out
+    assert "secret-session" not in out and "secret-tenant" not in out
+    assert ew.posthog_summary([]) == "PostHog: 0 error events in the window"
