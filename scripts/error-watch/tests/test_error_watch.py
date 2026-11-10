@@ -216,3 +216,12 @@ def test_summary_counts_filled_fields_and_hides_ids():
     assert "2 error events" in out and "frame=1" in out and "env=2" in out
     assert "secret-session" not in out and "secret-tenant" not in out
     assert ew.posthog_summary([]) == "PostHog: 0 error events in the window"
+
+
+def test_diagnose_reports_names_and_counts_only(monkeypatch):
+    answers = iter([[["$pageview", 7], ["$exception", 0]], [["2026-11-10T23:47:00Z", 4]], [["2026-11-10T23:50:00Z"]]])
+    monkeypatch.setattr(ew, "posthog_run", lambda *a: next(answers))
+    out = ew.posthog_diagnose("h", "1", "k", 70)
+    assert "$pageview" in out and "23:47" in out and "server now" in out
+    monkeypatch.setattr(ew, "posthog_run", lambda *a: (_ for _ in ()).throw(OSError("boom")))
+    assert ew.posthog_diagnose("h", "1", "k", 70) == "PostHog diagnose failed (OSError)"
