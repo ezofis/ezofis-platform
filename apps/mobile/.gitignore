@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-single/
 *.apk
+*.aab
 apk-shell/__pycache__/
 # test signing key for apk-shell (generate locally; never commit keys)
 apk-shell/*.pem
@@ -16,3 +17,7 @@ ios/App/build/
 ios/App/App/public/
 tests/e2e/shots/
 __pycache__/
+# local settings (copy .env.example to .env.development.local)
+.env
+.env.local
+.env.*.local
