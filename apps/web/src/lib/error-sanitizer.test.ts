@@ -5,6 +5,7 @@ import {
   sanitizeEvent,
   stripQueryAndHash,
   templatePath,
+  topFrame,
 } from './error-sanitizer'
 
 const make = (event: string, properties: Record<string, unknown>, extra = {}) =>
@@ -76,5 +77,41 @@ describe('error sanitizer', () => {
     expect(templatePath('/page/2')).toBe('/page/2')
     expect(templatePath('/x/987654')).toBe('/x/:id')
     expect(stripQueryAndHash('/a?b#c')).toBe('/a')
+  })
+})
+
+describe('error frame', () => {
+  const item = (frames: Record<string, unknown>[]) => [
+    { stacktrace: { frames }, type: 'TypeError' },
+  ]
+  it('uses the last app-code frame as file:line, without path or query', () => {
+    const list = item([
+      {
+        filename: 'https://x.test/assets/vendor.js?v=2',
+        in_app: false,
+        lineno: 9,
+      },
+      {
+        filename: 'https://x.test/assets/Page-ab12.js?v=1',
+        in_app: true,
+        lineno: 42,
+      },
+      { filename: 'https://x.test/assets/vendor.js', in_app: false, lineno: 3 },
+    ])
+    expect(topFrame(list)).toBe('Page-ab12.js:42')
+  })
+  it('falls back to the last frame, and to nothing when there are none', () => {
+    expect(topFrame(item([{ filename: '/a/b.js', lineno: 7 }]))).toBe('b.js:7')
+    expect(topFrame(item([]))).toBeNull()
+    expect(topFrame(undefined)).toBeNull()
+  })
+  it('sets error_frame on the event', () => {
+    const e = make('$exception', {
+      $current_url: 'https://x.test/a',
+      $exception_list: item([
+        { filename: 'https://x.test/assets/a.js', lineno: 5 },
+      ]),
+    })
+    expect((sanitizeEvent(e)!.properties as any).error_frame).toBe('a.js:5')
   })
 })
