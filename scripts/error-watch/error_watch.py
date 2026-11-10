@@ -57,6 +57,14 @@ def validate(catalog: dict, routing: dict, targets: dict) -> list[str]:
         for who in devs:
             if who not in people:
                 problems.append(f"routing: area {area} lists {who}, who is not under people")
+    codes = {e.get("code") for e in catalog.get("entries", [])}
+    for section in ("also_notify", "skip_notify"):
+        for code, names in routing.get(section, {}).items():
+            if code not in codes:
+                problems.append(f"routing: {section} names unknown code {code}")
+            for who in names:
+                if who not in people:
+                    problems.append(f"routing: {section} {code} lists {who}, who is not under people")
     seen: set[str] = set()
     for e in catalog.get("entries", []):
         code = e.get("code", "?")
@@ -291,11 +299,15 @@ def recipients(entry: dict, routing: dict) -> list[str]:
     who = list(routing["areas"].get(entry["area"], []))
     if entry["lane"] == "alert-first" or entry["severity"] == "critical":
         who += routing["approvers"]
+    who += routing.get("also_notify", {}).get(entry["code"], [])
+    skip = set(routing.get("skip_notify", {}).get(entry["code"], []))
+    who = [w for w in who if w not in skip]
     seen, out = set(), []
     for w in who:
-        if w not in seen:
-            seen.add(w)
-            out.append(routing["people"][w]["email"])
+        email = routing["people"][w]["email"]
+        if email.lower() not in seen:  # the same person can be listed under two ids
+            seen.add(email.lower())
+            out.append(email)
     return out
 
 
