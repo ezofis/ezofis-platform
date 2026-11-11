@@ -1,6 +1,6 @@
 # PostgreSQL major version upgrade plan
 
-Status: **plan only. Nothing has been upgraded.** Written 2026-11-10 from read-only `az` queries.
+Status: **done on 2026-11-11.** Nonprod and prod are both on PostgreSQL 18.6, back on B1ms. Written 2026-11-10 from read-only `az` queries; results are in section 11.
 No secrets, connection strings or passwords are in this file.
 
 ## 1. Finding
@@ -152,3 +152,24 @@ Every step marked **[approval]** needs Seth's explicit yes for that exact step i
 - Microsoft Learn, Major version upgrades: https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-major-version-upgrade
 - Microsoft Learn, Extensions by name: https://learn.microsoft.com/en-us/azure/postgresql/extensions/concepts-extensions-versions
 - Azure CLI: `az postgres flexible-server upgrade -h` (supports `--version` and `--validate-only`), `backup create`, `restore`.
+
+## 11. Outcome (2026-11-11, UTC)
+
+| | Nonprod | Prod |
+|---|---|---|
+| Validation (`--validate-only`, 21 checks) | passed | passed |
+| Restore target (PITR) | 02:08 | 02:56:28 |
+| Scale B1ms to B2ms | about 6 min | about 6 min |
+| Upgrade 16 to 18.6 | 02:16:46 to 02:31:59 (about 15 min) | 03:02:55 to 03:18:14 (about 15 min) |
+| App down | 02:16 to about 02:33 | 03:02 to about 03:19 (about 17 min) |
+| Scale back to B1ms | about 6 min | 03:23 to 03:29 |
+| Smoke route | 200 | 200 |
+
+What differed from the plan:
+- No soak: prod was upgraded about an hour after nonprod, on the owner's explicit instruction. Nonprod checks were smoke route, sign-in, Hangfire and agents health done by hand.
+- On-demand backup is not available on Burstable, so point-in-time restore was the safety net.
+- `ANALYZE` in each database was left to a person with database logins; tick here when done: [ ] nonprod [ ] prod.
+- Prod sign-in, Hangfire and agents health were checked by hand; the staging slot was started but not tested on its own.
+- Infra default set to 18 in a separate PR (`infra/azure/lean/main.bicep`).
+
+Watch for 24 hours: error-watch alerts, CPU and memory. PITR backups are kept 7 days.
