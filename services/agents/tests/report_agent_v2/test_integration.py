@@ -213,7 +213,7 @@ async def test_authentication_is_required(world, make_client):
     client = await make_client()
     r = await client.post("/api/report-agent-v2/definitions", json={})
     assert r.status_code == 401
-    bad = {"Authorization": "Bearer " + make_token(world.owner, world.tenant_a, key="wrong-key-0123456789-0123456789-xx"),
+    bad = {"Authorization": "Bearer " + make_token(world.owner, world.tenant_a, key="wrong-key-" * 8),
            "X-Tenant-Id": str(world.tenant_a)}
     assert (await client.get("/api/report-agent-v2/sources/workflows", headers=bad)).status_code == 401
 
