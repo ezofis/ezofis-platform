@@ -46,6 +46,8 @@ export function sanitizeEvent(
         }
       }
     }
+    const frame = topFrame(list)
+    if (frame) props.error_frame = frame
     // Older event shapes carry the message in these fields.
     delete props.$exception_message
     delete props.$exception_values
@@ -65,6 +67,20 @@ export function stripQueryAndHash(value: string): string {
 export function templatePath(path: string): string {
   return stripQueryAndHash(path).replace(ID_SEGMENT, '/:id')
 }
+/** `file.js:LINE` of the frame that threw (the last one, preferring app code). Used to tell crashes on one page apart. */
+export function topFrame(list: ExceptionItem[] | undefined): string | null {
+  const frames = (list?.[0]?.stacktrace?.frames ?? []).filter(
+    (f) => typeof f.filename === 'string' && f.filename !== '',
+  )
+  const pick =
+    [...frames].reverse().find((f) => f.in_app === true) ??
+    frames[frames.length - 1]
+  if (!pick) return null
+  const file = stripQueryAndHash(String(pick.filename)).split('/').pop() ?? ''
+  if (!file) return null
+  return typeof pick.lineno === 'number' ? `${file}:${pick.lineno}` : file
+}
+
 function cleanUrls(bag: Record<string, unknown> | undefined) {
   if (!bag) return
   for (const key of URL_KEYS) {
