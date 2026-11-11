@@ -654,24 +654,41 @@ def watcher_health(times: list[dt.datetime], now: dt.datetime, window_hours: int
             "ok": len(times) >= expected - 1 and longest <= every_hours + 1.5}
 
 
+def _when(ts) -> str:
+    """'11-11 09:12' from a PostHog timestamp string (ISO or space separated)."""
+    return str(ts).replace("T", " ")[5:16]
+
+
 def digest_error_lines(rows: list[dict], entries: list[dict]) -> list[str]:
-    """Counts of reported errors by environment and catalogue code, plus the busiest routes. No ids, no messages."""
-    by_code: dict[tuple, int] = collections.Counter()
-    by_route: dict[tuple, int] = collections.Counter()
+    """Reported errors by environment and catalogue code: how many, when, the busiest places, and what each code means.
+    Counts and route templates only: no ids, no messages."""
+    titles = {e["code"]: e for e in entries}
+    groups: dict[tuple, dict] = {}
     other = 0
     for row in rows:
         env = row.get("env") or "unknown"
         if env not in ("prod", "nonprod"):
             other += 1
             continue
-        source, route = row.get("source") or "unknown", row.get("route") or "/"
-        code = match_entry(entries, source, _first_type(row), route)["code"]
-        by_code[(env, code)] += 1
-        by_route[(env, source, _first_type(row), route)] += 1
-    lines = [f"  {env:<8} {code:<13} {n} events" for (env, code), n in sorted(by_code.items())]
-    top = by_route.most_common(5)
-    if top:
-        lines += ["", "  Busiest places:"] + [f"  {env:<8} {source} {etype} at {route}: {n}" for (env, source, etype, route), n in top]
+        source, route, etype = row.get("source") or "unknown", row.get("route") or "/", _first_type(row)
+        code = match_entry(entries, source, etype, route)["code"]
+        g = groups.setdefault((env, code), {"n": 0, "ts": [], "places": collections.Counter()})
+        g["n"] += 1
+        if row.get("ts"):
+            g["ts"].append(str(row["ts"]))
+        g["places"][(source, etype, route)] += 1
+    lines: list[str] = []
+    for (env, code), g in sorted(groups.items()):
+        span = f", {_when(min(g['ts']))} to {_when(max(g['ts']))} UTC" if g["ts"] else ""
+        lines.append(f"  {env}  {code}  {titles[code]['title']}: {g['n']} events{span}")
+        top = g["places"].most_common(3)
+        lines += [f"      {n} x {source} {etype} at {route}" for (source, etype, route), n in top]
+        if len(g["places"]) > len(top):
+            lines.append(f"      and {len(g['places']) - len(top)} more place(s)")
+    codes = sorted({code for _, code in groups})
+    if codes:
+        lines += ["", "  What these mean:"]
+        lines += [f"  {c}: {titles[c]['meaning']} Check first: {titles[c]['check_first']}" for c in codes]
     if other:
         lines.append(f"  ({other} events from local or unknown sources are ignored)")
     return lines or ["  none"]
@@ -686,10 +703,11 @@ def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows:
         problems.append("watcher missed runs")
     subject = f"[EZOFIS] Daily digest {now:%Y-%m-%d}: " + (", ".join(problems) if problems else "all clear")
     last = f"{health['last']:%Y-%m-%d %H:%M} UTC" if health["last"] else "none in this period"
-    watch_line = (f"{health['ran']} of {health['expected']} scheduled runs happened; last run {last}; "
-                  f"longest stretch with no check: {health['longest_gap_hours']:.1f} hours.")
+    watch_line = (f"{health['ran']} runs in the last {DIGEST_WINDOW_HOURS} hours ({health['expected']} are due on the 3-hour schedule); "
+                  f"last run {last}; longest stretch with no check: {health['longest_gap_hours']:.1f} hours.")
     if not health["ok"]:
-        watch_line += "\n  ATTENTION: GitHub skipped scheduled runs, so errors in the gaps may not have been alerted."
+        watch_line += ("\n  ATTENTION: there was a stretch with no check (GitHub can skip scheduled runs), "
+                       "so errors in that stretch may not have been alerted.")
     if rows is None:
         err_lines = ["  PostHog was not read (key or project id missing, or the query failed)."]
     else:
