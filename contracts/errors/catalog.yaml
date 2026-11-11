@@ -115,6 +115,8 @@ entries:
     check_first: Open the error group in PostHog; replay shows the steps before it.
     severity: minor
     lane: auto
+    match:
+      - source: web
   - code: UNCLASSIFIED
     area: platform
     title: Unknown problem

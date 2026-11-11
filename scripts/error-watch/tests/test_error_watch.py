@@ -162,7 +162,7 @@ def pf(rows, entries=None):
 def test_one_session_of_web_errors_does_not_alert_but_three_do():
     assert pf([row(), row()]) == []
     got = pf([row(session="s1"), row(session="s2"), row(session="s3", tenant="t2")])
-    assert len(got) == 1 and got[0].code == "UNCLASSIFIED" and got[0].env == "prod"
+    assert len(got) == 1 and got[0].code == "WEB-010" and got[0].env == "prod"
     assert got[0].extra["sessions"] == 3 and got[0].extra["tenants"] == 2
     assert got[0].extra["replay"] == "https://us.posthog.com/project/42/replay/s1"
     assert got[0].extra["posthog_issue"].endswith("/error_tracking/iss-1")
@@ -189,7 +189,7 @@ def test_match_rules_pick_the_code_and_fall_back_to_unclassified():
     api2["match"] = [{"source": "api", "type": "Npgsql", "route": "^/api/forms"}]
     assert ew.match_entry(entries, "api", "NpgsqlException", "/api/forms/:id")["code"] == "API-002"
     assert ew.match_entry(entries, "api", "NpgsqlException", "/api/other")["code"] == "UNCLASSIFIED"
-    assert ew.match_entry(entries, "web", "NpgsqlException", "/api/forms/:id")["code"] == "UNCLASSIFIED"
+    assert ew.match_entry(entries, "agents", "NpgsqlException", "/api/forms/:id")["code"] == "UNCLASSIFIED"
 
 
 def test_validate_rejects_bad_match_rules():
@@ -281,6 +281,7 @@ def test_digest_counts_errors_without_ids_or_messages():
     subject, body = ew.render_digest(NOW, ew.watcher_health(_runs(2, 5, 8, 11, 14, 17, 20, 23), NOW), [], rows,
                                      catalog["entries"], [], "ezofis/ezofis-platform")
     assert "all clear" in subject and "prod" in body and "API-002" in body and "1 events from local or unknown" in body
+    assert "PostgresException at /api/auth/tenants" in body and "What these mean" in body and "Unhandled server error" in body
     assert "secret-correlation" not in body and "t-secret" not in body and "s1" not in body
 
 
@@ -295,3 +296,18 @@ def test_digest_subject_says_when_something_is_wrong():
 def test_digest_recipients_are_the_digest_list():
     _, routing, _ = cfg()
     assert set(routing["digest"]) <= set(routing["people"])
+
+
+def test_web_errors_are_web_010_not_unclassified():
+    catalog, _, _ = cfg()
+    assert ew.match_entry(catalog["entries"], "web", "TypeError", "/sign-in")["code"] == "WEB-010"
+    assert ew.match_entry(catalog["entries"], "web", "Error", "/requests")["code"] == "WEB-010"
+    assert ew.match_entry(catalog["entries"], "mobile", "Error", "/")["code"] == "UNCLASSIFIED"
+
+
+def test_digest_shows_when_and_busiest_places():
+    catalog, _, _ = cfg()
+    rows = [{"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications", "ts": "2026-11-11T09:12:33+00:00"},
+            {"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications", "ts": "2026-11-11T04:10:01+00:00"}]
+    text = "\n".join(ew.digest_error_lines(rows, catalog["entries"]))
+    assert "2 events, 11-11 04:10 to 11-11 09:12 UTC" in text and "2 x api NpgsqlException at /api/notifications" in text
