@@ -341,7 +341,15 @@ def posthog_findings(rows: list[dict], entries: list[dict], thresholds: dict, pr
         out.append(Finding(entry["code"], env, f"{source}:{etype}@{route}", detail,
                            {"source": "posthog", "replay": replay, "posthog_issue": issue,
                             "events": len(items), "sessions": len(sessions), "tenants": len(tenants),
-                            "correlation": latest.get("correlation") or ""}))
+                            "correlation": latest.get("correlation") or "",
+                            "etype": etype, "route": route, "frame": frame, "src": source,
+                            "release": latest.get("release") or "",
+                            "first_seen": min((str(i["ts"]) for i in items if i.get("ts")), default=""),
+                            "last_seen": max((str(i["ts"]) for i in items if i.get("ts")), default=""),
+                            "tenant_ids": sorted(tenants)[:5],
+                            "correlations": list(dict.fromkeys(i["correlation"] for i in items if i.get("correlation")))[:3],
+                            "replays": [f"{app_host}/project/{project_id}/replay/{sid}"
+                                        for sid in list(dict.fromkeys(i["session"] for i in items if i.get("session")))[:3]]}))
     return out
 
 
@@ -454,7 +462,8 @@ def recipients(entry: dict, routing: dict) -> list[str]:
     return out
 
 
-def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int | None, recurring: bool = False) -> tuple[str, str]:
+def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int | None, recurring: bool = False,
+                 notified: list[str] | None = None) -> tuple[str, str]:
     sev = entry["severity"].upper()
     subject = f"[EZOFIS][{f.env}][{sev}] {f.code} {entry['title']}" + (" (still failing)" if recurring else "")
     prompt = (f"Read issue {number} in {repo} and the {entry['code']} entry in contracts/errors/catalog.yaml: failing test first, "
@@ -463,13 +472,30 @@ def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int
     lane_line = ("ALERT-FIRST: a person decides before anyone starts a fix. Do not start a fix until an approver says so."
                  if entry["lane"] == "alert-first" else "Auto lane: a developer can pick this up now.")
     x = f.extra
+    told = ("\n   Also told: " + ", ".join(notified)) if notified else ""
+    facts, seen_line = "", (f"Seen by the watcher at {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC. "
+                            "It repeated on a second try 15 seconds later.")
     if x.get("source") == "posthog":
-        affected = (f"{x['events']} events in the last hour from {x['sessions']} sessions and {x['tenants']} tenants "
-                    "(opaque ids only).")
+        shown = lambda ts: str(ts).replace("T", " ")[:16]  # noqa: E731
+        facts = "\n   ".join(filter(None, [
+            f"Error type: {x['etype']}    Source: {x['src']}    Route: {x['route']}",
+            f"Code location: {x['frame']}" if x.get("frame") else "Code location: not captured",
+            f"Release: {x['release'] or 'unknown'}    First seen {shown(x['first_seen'])} UTC, last seen {shown(x['last_seen'])} UTC",
+        ]))
+        facts = "\n   " + facts
+        seen_line = f"Found by the watcher at {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC from the error events reported to PostHog."
+        affected_lines = [f"{x['events']} events from {x['sessions']} sessions and {x['tenants']} tenants in the last 3 hours."]
+        if x.get("tenant_ids"):
+            more = " and more" if x["tenants"] > len(x["tenant_ids"]) else ""
+            affected_lines.append("Tenant ids (opaque, for support lookups): " + ", ".join(x["tenant_ids"]) + more)
+        affected = "\n   ".join(affected_lines)
+        replays = x.get("replays") or ([x["replay"]] if x.get("replay") else [])
         replay_text = "\n   ".join(filter(None, [
-            f"Session replay: {x['replay']}" if x.get("replay") else "No browser session for this error (server side).",
+            ("Session replays (newest first):\n     " + "\n     ".join(replays)) if replays
+            else "No browser session for this error (server side). The correlation ids below find it in the service logs.",
             f"PostHog error group: {x['posthog_issue']}" if x.get("posthog_issue") else "",
-            f"Correlation id (find it in the service logs): {x['correlation']}" if x.get("correlation") else "",
+            ("Correlation ids (search the service logs): " + ", ".join(x["correlations"])) if x.get("correlations")
+            else (f"Correlation id (search the service logs): {x['correlation']}" if x.get("correlation") else ""),
         ]))
     else:
         affected = ("Everyone in " + f.env + " until this is fixed." if f.env in ("prod", "nonprod") and entry["severity"] == "critical"
@@ -481,15 +507,15 @@ Environment: {f.env}    Code: {f.code}    Severity: {entry['severity']}    Area:
 1. WHAT AND WHERE
    {entry['meaning']}
    Probe target: {f.target}
-   Evidence: {f.detail}
-   Seen by the watcher at {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC. It repeated on a second try 15 seconds later.
+   Evidence: {f.detail}{facts}
+   {seen_line}
 
 2. WHO IS AFFECTED
    {affected}
 
 3. TRIAGE
    {lane_line}
-   Check first: {entry['check_first']}
+   Check first: {entry['check_first']}{told}
 
 4. SESSION REPLAY
    {replay_text}
@@ -498,7 +524,7 @@ Environment: {f.env}    Code: {f.code}    Severity: {entry['severity']}    Area:
    Issue: {issue_url}
    Prompt for Claude: "{prompt}"
 
-This email only contains what is needed to act: no client data. Reply to the issue, not to this address.
+This email carries what is needed to check and fix: opaque tenant and correlation ids, never client names, error messages or personal data. Reply to the issue, not to this address.
 """
     return subject, body
 
@@ -589,7 +615,8 @@ def run(dry: bool) -> int:
 
 def notify(entry, f, url, repo, number, routing, creds, recurring) -> None:
     to = recipients(entry, routing)
-    subject, body = render_email(entry, f, url, repo, number, recurring)
+    names = {p["email"].lower(): p["name"] for p in routing["people"].values()}
+    subject, body = render_email(entry, f, url, repo, number, recurring, [names.get(e.lower(), e) for e in to])
     if not creds:
         print(f"email skipped (no Gmail secrets): would go to {len(to)} people: {subject}")
         return
@@ -682,9 +709,11 @@ def maintenance_label(env: str, ts, windows: list[dict]) -> str | None:
 
 
 def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[dict] | None = None,
-                       replay_base: str = "") -> list[str]:
-    """Reported errors by environment and catalogue code: how many, when, the busiest places (and how many fell inside a planned
-    maintenance window), a session replay link, and what each code means. Counts and route templates only: no ids, no messages."""
+                       ph_base: str = "", owners: dict[str, str] | None = None) -> list[str]:
+    """Reported errors by environment and catalogue code, with what a developer or support person needs: how many, when, release,
+    who owns the area, the busiest places with their code location, how many fell inside a planned maintenance window, affected
+    tenants (opaque ids), correlation ids, and PostHog links (error group and session replay). No messages, no client data.
+    `ph_base` is e.g. https://us.posthog.com/project/722825."""
     titles = {e["code"]: e for e in entries}
     groups: dict[tuple, dict] = {}
     other = 0
@@ -696,29 +725,55 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
         source, route, etype = row.get("source") or "unknown", row.get("route") or "/", _first_type(row)
         code = match_entry(entries, source, etype, route)["code"]
         g = groups.setdefault((env, code), {"n": 0, "ts": [], "places": collections.Counter(), "maint": collections.Counter(),
-                                            "labels": {}, "replay": ""})
+                                            "labels": {}, "frames": {}, "replay": "", "issue": "", "tenants": set(),
+                                            "sessions": set(), "releases": collections.Counter(), "corr": []})
         g["n"] += 1
         if row.get("ts"):
             g["ts"].append(str(row["ts"]))
         place = (source, etype, route)
         g["places"][place] += 1
+        if row.get("frame"):
+            g["frames"].setdefault(place, row["frame"])
         label = maintenance_label(env, row.get("ts"), maintenance or [])
         if label:
             g["maint"][place] += 1
             g["labels"][place] = label
-        if replay_base and not g["replay"] and row.get("session"):   # rows arrive newest first
-            g["replay"] = f"{replay_base}{row['session']}"
+        if row.get("tenant"):
+            g["tenants"].add(row["tenant"])
+        if row.get("session"):
+            g["sessions"].add(row["session"])
+        if row.get("release"):
+            g["releases"][row["release"]] += 1
+        if row.get("correlation") and row["correlation"] not in g["corr"] and len(g["corr"]) < 3:
+            g["corr"].append(row["correlation"])
+        if ph_base and not g["replay"] and row.get("session"):   # rows arrive newest first
+            g["replay"] = f"{ph_base}/replay/{row['session']}"
+        if ph_base and not g["issue"] and row.get("issue_id"):
+            g["issue"] = f"{ph_base}/error_tracking/{row['issue_id']}"
     lines: list[str] = []
     for (env, code), g in sorted(groups.items()):
+        entry = titles[code]
         span = f", {_when(min(g['ts']))} to {_when(max(g['ts']))} UTC" if g["ts"] else ""
-        lines.append(f"  {env}  {code}  {titles[code]['title']}: {g['n']} events{span}")
+        lines.append(f"  {env}  {code}  {entry['title']}: {g['n']} events{span}")
+        who = f"  Owner: {owners[code]}." if owners and owners.get(code) else ""
+        rel = f" Release: {g['releases'].most_common(1)[0][0]}." if g["releases"] else ""
+        lines.append(f"      {entry['severity'].capitalize()}, {entry['lane']} lane.{who}{rel} "
+                     f"{len(g['sessions'])} sessions, {len(g['tenants'])} tenants.")
         top = g["places"].most_common(3)
         for place, n in top:
             source, etype, route = place
+            frame = f" [{g['frames'][place]}]" if place in g["frames"] else ""
             note = f"  ({g['maint'][place]} of {n} during planned maintenance: {g['labels'][place]})" if g["maint"][place] else ""
-            lines.append(f"      {n} x {source} {etype} at {route}{note}")
+            lines.append(f"      {n} x {source} {etype} at {route}{frame}{note}")
         if len(g["places"]) > len(top):
             lines.append(f"      and {len(g['places']) - len(top)} more place(s)")
+        if g["tenants"]:
+            more = " and more" if len(g["tenants"]) > 5 else ""
+            lines.append("      Tenant ids (opaque, for support): " + ", ".join(sorted(g["tenants"])[:5]) + more)
+        if g["corr"]:
+            lines.append("      Correlation ids (search the service logs): " + ", ".join(g["corr"]))
+        if g["issue"]:
+            lines.append(f"      PostHog error group: {g['issue']}")
         if g["replay"]:
             lines.append(f"      Latest session replay: {g['replay']}")
     codes = sorted({code for _, code in groups})
@@ -732,7 +787,7 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
 
 def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows: list[dict] | None, entries: list[dict],
                   issues: list[dict], repo: str, maintenance: list[dict] | None = None,
-                  replay_base: str = "") -> tuple[str, str]:
+                  ph_base: str = "", owners: dict[str, str] | None = None) -> tuple[str, str]:
     problems = []
     if findings:
         problems.append(f"{len(findings)} problem(s) now")
@@ -748,7 +803,7 @@ def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows:
     if rows is None:
         err_lines = ["  PostHog was not read (key or project id missing, or the query failed)."]
     else:
-        err_lines = digest_error_lines(rows, entries, maintenance, replay_base)
+        err_lines = digest_error_lines(rows, entries, maintenance, ph_base, owners)
         if len(rows) >= 2000:
             err_lines.append("  (2000 events is the most this digest reads; there may be more)")
     now_lines = [f"  {f.code} {f.env}: {f.detail}" for f in findings] or ["  All probes pass: web, API, agents, viewer, OCR."]
@@ -767,7 +822,7 @@ def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows:
 4. IS THE WATCHER RUNNING
   {watch_line}
 
-Alerts for new problems arrive as separate emails. This digest is only the summary. Counts only: no client data.
+Alerts for new problems arrive as separate emails. Ids shown are opaque tenant and correlation ids for support lookups: never client names, error messages or personal data.
 Watcher runs: https://github.com/{repo}/actions/workflows/error-watch.yml
 """
     return subject, body
@@ -795,9 +850,11 @@ def run_digest(dry: bool, to: str | None) -> int:
     issues = gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", "50",
                       "--json", "number,title,url"]) or []
     health = watcher_health(watcher_run_times(repo, now - dt.timedelta(hours=DIGEST_WINDOW_HOURS)), now)
-    replay_base = f"{cfg.get('app_host', 'https://us.posthog.com')}/project/{project}/replay/" if (key and project and cfg) else ""
+    people = routing["people"]
+    ph_base = f"{cfg.get('app_host', 'https://us.posthog.com')}/project/{project}" if (key and project and cfg) else ""
+    owners = {e["code"]: ", ".join(people[w]["name"] for w in routing["areas"].get(e["area"], [])) for e in catalog["entries"]}
     subject, body = render_digest(now, health, findings, rows, catalog["entries"], issues, repo,
-                                  targets.get("maintenance", []), replay_base)
+                                  targets.get("maintenance", []), ph_base, owners)
     people = routing["people"]
     if to:
         known = {p["email"].lower() for p in people.values()}
