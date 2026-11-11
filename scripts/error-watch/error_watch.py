@@ -621,6 +621,141 @@ def send_test(to: str, code: str) -> int:
     return 0
 
 
+# ----------------------------------------------------------------------------- daily digest
+
+DIGEST_WINDOW_HOURS = 24
+WATCH_EVERY_HOURS = 3
+
+
+def watcher_run_times(repo: str, since: dt.datetime) -> list[dt.datetime]:
+    """Start times of the scheduled watcher runs that finished successfully since `since`."""
+    out = gh_json(["api", "-X", "GET", f"repos/{repo}/actions/workflows/error-watch.yml/runs", "-f", "event=schedule",
+                   "-f", "per_page=100", "-f", f"created=>={since:%Y-%m-%dT%H:%M:%SZ}"]) or {}
+    times = [dt.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+             for r in out.get("workflow_runs", []) if r.get("conclusion") == "success"]
+    return sorted(times)
+
+
+def watcher_health(times: list[dt.datetime], now: dt.datetime, window_hours: int = DIGEST_WINDOW_HOURS,
+                   every_hours: int = WATCH_EVERY_HOURS) -> dict:
+    """How many scheduled runs happened against how many were due, and the longest stretch nobody was checking."""
+    start = now - dt.timedelta(hours=window_hours)
+    points = [start, *times, now]
+    longest = max((b - a) for a, b in zip(points, points[1:])).total_seconds() / 3600
+    expected = window_hours // every_hours
+    return {"ran": len(times), "expected": expected, "last": times[-1] if times else None, "longest_gap_hours": longest,
+            "ok": len(times) >= expected - 1 and longest <= every_hours + 1.5}
+
+
+def digest_error_lines(rows: list[dict], entries: list[dict]) -> list[str]:
+    """Counts of reported errors by environment and catalogue code, plus the busiest routes. No ids, no messages."""
+    by_code: dict[tuple, int] = collections.Counter()
+    by_route: dict[tuple, int] = collections.Counter()
+    other = 0
+    for row in rows:
+        env = row.get("env") or "unknown"
+        if env not in ("prod", "nonprod"):
+            other += 1
+            continue
+        source, route = row.get("source") or "unknown", row.get("route") or "/"
+        code = match_entry(entries, source, _first_type(row), route)["code"]
+        by_code[(env, code)] += 1
+        by_route[(env, source, _first_type(row), route)] += 1
+    lines = [f"  {env:<8} {code:<13} {n} events" for (env, code), n in sorted(by_code.items())]
+    top = by_route.most_common(5)
+    if top:
+        lines += ["", "  Busiest places:"] + [f"  {env:<8} {source} {etype} at {route}: {n}" for (env, source, etype, route), n in top]
+    if other:
+        lines.append(f"  ({other} events from local or unknown sources are ignored)")
+    return lines or ["  none"]
+
+
+def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows: list[dict] | None, entries: list[dict],
+                  issues: list[dict], repo: str) -> tuple[str, str]:
+    problems = []
+    if findings:
+        problems.append(f"{len(findings)} problem(s) now")
+    if not health["ok"]:
+        problems.append("watcher missed runs")
+    subject = f"[EZOFIS] Daily digest {now:%Y-%m-%d}: " + (", ".join(problems) if problems else "all clear")
+    last = f"{health['last']:%Y-%m-%d %H:%M} UTC" if health["last"] else "none in this period"
+    watch_line = (f"{health['ran']} of {health['expected']} scheduled runs happened; last run {last}; "
+                  f"longest stretch with no check: {health['longest_gap_hours']:.1f} hours.")
+    if not health["ok"]:
+        watch_line += "\n  ATTENTION: GitHub skipped scheduled runs, so errors in the gaps may not have been alerted."
+    if rows is None:
+        err_lines = ["  PostHog was not read (key or project id missing, or the query failed)."]
+    else:
+        err_lines = digest_error_lines(rows, entries)
+        if len(rows) >= 2000:
+            err_lines.append("  (2000 events is the most this digest reads; there may be more)")
+    now_lines = [f"  {f.code} {f.env}: {f.detail}" for f in findings] or ["  All probes pass: web, API, agents, viewer, OCR."]
+    issue_lines = [f"  #{i['number']} {i['title']}  {i['url']}" for i in issues] or ["  none"]
+    body = f"""EZOFIS daily digest for {now:%A %d %B %Y}, covering the last {DIGEST_WINDOW_HOURS} hours.
+
+1. RIGHT NOW
+{chr(10).join(now_lines)}
+
+2. ERRORS REPORTED IN THE LAST {DIGEST_WINDOW_HOURS} HOURS (web, API, agents; PostHog)
+{chr(10).join(err_lines)}
+
+3. OPEN ERROR-WATCH ISSUES
+{chr(10).join(issue_lines)}
+
+4. IS THE WATCHER RUNNING
+  {watch_line}
+
+Alerts for new problems arrive as separate emails. This digest is only the summary. Counts only: no client data.
+Watcher runs: https://github.com/{repo}/actions/workflows/error-watch.yml
+"""
+    return subject, body
+
+
+def run_digest(dry: bool, to: str | None) -> int:
+    catalog, routing, targets = load_yaml("catalog.yaml"), load_yaml("routing.yaml"), load_yaml("targets.yaml")
+    problems = validate(catalog, routing, targets)
+    if problems:
+        print("\n".join(problems))
+        return 2
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not repo:
+        print("GITHUB_REPOSITORY is not set")
+        return 2
+    now = dt.datetime.now(dt.timezone.utc)
+    findings = run_checks(targets, repo)
+    rows = None
+    key, project, cfg = os.environ.get("POSTHOG_PERSONAL_API_KEY"), os.environ.get("POSTHOG_PROJECT_ID"), targets.get("posthog", {})
+    if key and project and cfg:
+        try:
+            rows = fetch_posthog_rows(cfg.get("app_host", "https://us.posthog.com"), project, key, DIGEST_WINDOW_HOURS * 60)
+        except Exception as e:  # the digest must still go out without PostHog
+            print(f"::warning::PostHog query failed ({type(e).__name__}); digest sent without error counts")
+    issues = gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", "50",
+                      "--json", "number,title,url"]) or []
+    health = watcher_health(watcher_run_times(repo, now - dt.timedelta(hours=DIGEST_WINDOW_HOURS)), now)
+    subject, body = render_digest(now, health, findings, rows, catalog["entries"], issues, repo)
+    people = routing["people"]
+    if to:
+        known = {p["email"].lower() for p in people.values()}
+        if to.lower() not in known:
+            print(f"refused: {to} is not listed in routing.yaml")
+            return 2
+        recipients_ = [to]
+        subject = "[TEST] " + subject
+    else:
+        recipients_ = list(dict.fromkeys(people[w]["email"] for w in routing.get("digest", [])))
+    if dry:
+        print(f"dry run: would send to {len(recipients_)} people\nSubject: {subject}\n\n{body}")
+        return 0
+    creds = gmail_creds()
+    if not creds:
+        print("Gmail secrets are not set")
+        return 2
+    send_email(routing["sender"], recipients_, subject, body, creds)
+    print(f"digest sent to {len(recipients_)} people: {subject}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -630,6 +765,9 @@ def main(argv: list[str]) -> int:
     t.add_argument("--code", default="VIEW-001")
     r = sub.add_parser("run")
     r.add_argument("--dry-run", action="store_true")
+    d = sub.add_parser("digest")
+    d.add_argument("--dry-run", action="store_true")
+    d.add_argument("--to", default=None, help="send ONLY to this address (must be in routing.yaml), subject marked [TEST]")
     a = ap.parse_args(argv)
     if a.cmd == "validate":
         problems = validate(load_yaml("catalog.yaml"), load_yaml("routing.yaml"), load_yaml("targets.yaml"))
@@ -637,6 +775,8 @@ def main(argv: list[str]) -> int:
         return 2 if problems else 0
     if a.cmd == "send-test":
         return send_test(a.to, a.code)
+    if a.cmd == "digest":
+        return run_digest(a.dry_run, a.to)
     return run(a.dry_run)
 
 

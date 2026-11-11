@@ -247,3 +247,51 @@ def test_send_test_goes_to_one_listed_address_only(monkeypatch):
     assert len(sent) == 1 and sent[0][0] == [me] and sent[0][1].startswith("[TEST] ") and "NOBODY ELSE" in sent[0][2]
     assert ew.send_test("stranger@example.com", "VIEW-001") == 2 and len(sent) == 1
     assert ew.send_test(me, "NOPE-1") == 2 and len(sent) == 1
+
+
+# ----------------------------------------------------------------------------- daily digest
+
+NOW = dt.datetime(2026, 11, 12, 12, 17, tzinfo=dt.timezone.utc)
+
+
+def _runs(*hours_ago):
+    return sorted(NOW - dt.timedelta(hours=h) for h in hours_ago)
+
+
+def test_watcher_health_ok_when_every_three_hours():
+    h = ew.watcher_health(_runs(2, 5, 8, 11, 14, 17, 20, 23), NOW)
+    assert h["ran"] == 8 and h["expected"] == 8 and h["ok"]
+
+
+def test_watcher_health_flags_a_long_gap():
+    h = ew.watcher_health(_runs(2, 14, 17, 20, 23), NOW)   # nothing between 2 and 14 hours ago
+    assert not h["ok"] and h["longest_gap_hours"] >= 12
+
+
+def test_watcher_health_flags_no_runs_at_all():
+    h = ew.watcher_health([], NOW)
+    assert not h["ok"] and h["last"] is None
+
+
+def test_digest_counts_errors_without_ids_or_messages():
+    catalog, _, _ = cfg()
+    rows = [{"env": "prod", "source": "api", "error_type": "PostgresException", "route": "/api/auth/tenants", "session": "s1",
+             "correlation": "secret-correlation", "tenant": "t-secret"},
+            {"env": "local", "source": "web", "error_type": "Error", "route": "/"}]
+    subject, body = ew.render_digest(NOW, ew.watcher_health(_runs(2, 5, 8, 11, 14, 17, 20, 23), NOW), [], rows,
+                                     catalog["entries"], [], "ezofis/ezofis-platform")
+    assert "all clear" in subject and "prod" in body and "API-002" in body and "1 events from local or unknown" in body
+    assert "secret-correlation" not in body and "t-secret" not in body and "s1" not in body
+
+
+def test_digest_subject_says_when_something_is_wrong():
+    catalog, _, _ = cfg()
+    f = ew.Finding("API-001", "prod", "u", "did not answer")
+    subject, body = ew.render_digest(NOW, ew.watcher_health([], NOW), [f], None, catalog["entries"], [], "ezofis/ezofis-platform")
+    assert "1 problem(s) now" in subject and "watcher missed runs" in subject
+    assert "ATTENTION" in body and "PostHog was not read" in body
+
+
+def test_digest_recipients_are_the_digest_list():
+    _, routing, _ = cfg()
+    assert set(routing["digest"]) <= set(routing["people"])
