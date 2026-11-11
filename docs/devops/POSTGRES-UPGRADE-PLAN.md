@@ -92,7 +92,7 @@ Every step marked **[approval]** needs Seth's explicit yes for that exact step i
 
 ### Phase B: nonprod upgrade
 4. Announce a short window; pause merges to `main` so nonprod does not redeploy mid-upgrade.
-5. Create an on-demand backup: `az postgres flexible-server backup create` (name it `pre-pg18-nonprod`) and record the time as the PITR target **[approval]**.
+5. **Safety net:** Azure refuses on-demand backups on Burstable servers (`CustomerOnDemandBackupCannotBePerformedOnBurstableServer`), so `backup create` does not work here. Rely on the automatic backups plus point-in-time restore and the implicit pre-upgrade backup; record the current UTC time as the PITR target.
 6. Scale nonprod to B2ms (or larger) for the duration **[approval]**.
 7. Stop the nonprod web app (`az webapp stop`) so nothing holds connections or runs Hangfire jobs **[approval]**.
 8. Run `az postgres flexible-server upgrade --version 18` on `ezofis-nonprod-pg` **[approval]**.
@@ -104,7 +104,7 @@ Every step marked **[approval]** needs Seth's explicit yes for that exact step i
 ### Phase C: prod upgrade (separate go-ahead, maintenance window)
 13. Seth sets the window (suggest outside Canadian and Indian business hours, 60 minutes) and notifies users.
 14. Confirm no deploy is in flight and the prod build is the one that passed nonprod.
-15. Backup: `az postgres flexible-server backup create` (`pre-pg18-prod`), note the PITR time **[approval]**.
+15. Safety net: same as nonprod step 5 (no on-demand backup on Burstable); note the UTC time as the PITR target.
 16. Scale to B2ms **[approval]**.
 17. Stop `ezofis-prod-app` production and `staging` slot **[approval]**; this is the user-visible downtime.
 18. Upgrade `ezofis-prod-pg` to 18 **[approval]**.
@@ -125,6 +125,8 @@ Every step marked **[approval]** needs Seth's explicit yes for that exact step i
 - [ ] Error-watch alerts: no new error class appears in the next 3-hour run.
 
 ## 8. Expected downtime
+
+**Measured on nonprod, 2026-11-11:** the `upgrade --version 18` command took about 15 minutes (02:16:46 to 02:31:59 UTC) on B2ms with 9 databases. The CLI needs `--yes` when run without a terminal; scaling to B2ms took about 6 minutes. `--validate-only` takes about 10-15 minutes per server and all 21 checks passed on both nonprod and prod.
 
 - Microsoft says duration depends on size, number of objects and extensions. These databases are small (about 5 GB or less used on 32 GB), but there are many tenant databases on nonprod (9) and the shared server (about 50).
 - Plan on **10-30 minutes of full database downtime** for each server (service stop, implicit backup, `pg_upgrade`, restart), plus a restart for each scale operation. This is an estimate, not a Microsoft figure; **nonprod's measured time is the figure to use for prod.**
