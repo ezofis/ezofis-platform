@@ -1,5 +1,7 @@
 name: Error watch daily digest
 
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && 'Daily digest (manual dry run)' || 'Daily digest (dispatched)') || 'Daily digest' }}
+
 # One morning email to the people listed under `digest:` in contracts/errors/routing.yaml: the probes now, the errors reported
 # in the last 24 hours, open error-watch issues, and whether the 3-hourly watcher actually ran (GitHub can skip scheduled runs).
 # Runs only when the repository variable ERROR_WATCH_ENABLED is "true". About one billed minute a day.
@@ -7,7 +9,7 @@ name: Error watch daily digest
 
 on:
   schedule:
-    - cron: "17 12 * * *"   # 12:17 UTC: early morning US Eastern, evening India
+    - cron: "30 0 * * *"   # 00:30 UTC = 06:00 India time. Also started from Azure (infra/azure/watch-trigger), which is more reliable
   workflow_dispatch:
     inputs:
       dry_run:

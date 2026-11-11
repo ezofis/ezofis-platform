@@ -1,9 +1,15 @@
 name: Error watch
 
+# Titles the digest uses to tell real runs from manual dry runs and test emails.
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.test_email_to != '' && 'Error watch (test email)' || (inputs.dry_run && 'Error watch (manual dry run)' || 'Error watch (dispatched)')) || 'Error watch' }}
+
 # Probes prod, nonprod and the shared VM, opens one GitHub issue per problem and emails the people in
 # contracts/errors/routing.yaml. Read-only against the apps; it deploys and merges nothing.
 # Scheduled runs happen only when the repository variable ERROR_WATCH_ENABLED is "true" (off until the
 # Gmail secrets and routing addresses are in place). Plan: docs/devops/ERROR-WATCH-PLAN.md.
+#
+# Two triggers: GitHub's cron below (it can skip runs) and an Azure timer that dispatches this workflow with dry_run=false
+# (infra/azure/watch-trigger). Overlapping runs are harmless: issues and emails are de-duplicated by fingerprint.
 #
 # Minutes: a scheduled run takes about one billed minute. Every 3 hours is about 240 minutes a month of the 2,000 free
 # private-repo minutes. Do not make it more frequent without checking the budget.

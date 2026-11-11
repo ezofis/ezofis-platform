@@ -628,11 +628,18 @@ WATCH_EVERY_HOURS = 3
 
 
 def watcher_run_times(repo: str, since: dt.datetime) -> list[dt.datetime]:
-    """Start times of the scheduled watcher runs that finished successfully since `since`."""
-    out = gh_json(["api", "-X", "GET", f"repos/{repo}/actions/workflows/error-watch.yml/runs", "-f", "event=schedule",
+    """Start times of real watcher runs that finished successfully since `since`: GitHub-scheduled or dispatched by the Azure
+    timer. Manual dry runs and test emails (told apart by the run title) and pull-request runs do not count."""
+    out = gh_json(["api", "-X", "GET", f"repos/{repo}/actions/workflows/error-watch.yml/runs",
                    "-f", "per_page=100", "-f", f"created=>={since:%Y-%m-%dT%H:%M:%SZ}"]) or {}
-    times = [dt.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-             for r in out.get("workflow_runs", []) if r.get("conclusion") == "success"]
+    times = []
+    for r in out.get("workflow_runs", []):
+        title = (r.get("display_title") or "").lower()
+        if r.get("conclusion") != "success" or r.get("event") not in ("schedule", "workflow_dispatch"):
+            continue
+        if "dry run" in title or "test email" in title:
+            continue
+        times.append(dt.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc))
     return sorted(times)
 
 
