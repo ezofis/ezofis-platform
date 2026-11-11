@@ -22,8 +22,8 @@ watched_workflows:
 # secret ERRORWATCH_POSTHOG_KEY (a read-only personal API key). Without them this source is skipped.
 posthog:
   app_host: https://us.posthog.com
-  window_minutes: 70
+  window_minutes: 190   # a little more than the 3-hour schedule, so no hour is missed
   thresholds:
-    web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in an hour does
+    web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in one window does
     api:    { min_events: 1 }
     agents: { min_events: 1 }
