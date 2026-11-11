@@ -25,8 +25,8 @@ param postgresSku string = 'Standard_B1ms'
 @description('Postgres storage in GB.')
 param postgresStorageGb int = 32
 
-@description('Postgres major version. Burgr and WatchFox run 16; the agents compose uses pgvector on 16.')
-param postgresVersion string = '16'
+@description('Postgres major version. Nonprod was upgraded in place from 16 to 18 on 2026-11-11 and prod is being upgraded to 18; keep this at 18 so a redeploy never tries to downgrade. See docs/devops/POSTGRES-UPGRADE-PLAN.md.')
+param postgresVersion string = '18'
 
 @description('Postgres administrator login.')
 param postgresAdminLogin string = 'ezofisadmin'

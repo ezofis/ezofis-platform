@@ -3,15 +3,15 @@ import '@/styles/index.css'
 import '@/lib/tanstack-router/types'
 import { MsalProvider } from '@azure/msal-react'
 import { DirectionProvider, MantineProvider } from '@mantine/core'
+import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
 // import '@/lib/react-scan/scan'
 import { GoogleOAuthProvider } from '@react-oauth/google'
-import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
-import { posthog } from '@/lib/posthog'
 import { StrictMode } from 'react'
-import '@/lib/web-vitals/report'
 import ReactDOM from 'react-dom/client'
+import '@/lib/web-vitals/report'
 import Toasts from '@/components/base/toast/Toasts'
 import theme from '@/lib/mantine/theme'
+import { posthog } from '@/lib/posthog'
 import TanstackQueryProvider from '@/lib/tanstack-query/Provider.tsx'
 import TanstackRouterProvider from '@/lib/tanstack-router/Provider.tsx'
 import { ThemeSync } from '@/lib/theme'
@@ -22,13 +22,23 @@ import LingUiProvider from './lib/lingui/LingUiProvider'
 const googleClientId = import.meta.env?.VITE_GOOGLE_CLIENT_ID as string
 const microsoftClientId = import.meta.env?.VITE_MSAL_CLIENT_ID_DEFAULT as string
 
-function PostHogErrorFallback({ error }: { error?: any }) {
+// Last-resort screen, outside every provider, so plain HTML. It never shows the error text: the error is reported to
+// PostHog (without its message) and the people who fix it see it there.
+function PostHogErrorFallback() {
   return (
-    <div className='p-6 text-center text-error-main' role='alert'>
-      <h2 className='text-lg font-bold'>An unhandled application error occurred.</h2>
-      <pre className='mt-2 overflow-auto rounded bg-surface-secondary p-4 text-left text-xs'>
-        {error instanceof Error ? error.message : String(error ?? 'Unknown error')}
-      </pre>
+    <div className='p-6 text-center' role='alert'>
+      <h2 className='text-lg font-bold'>Something went wrong.</h2>
+      <p className='mt-2'>
+        An unexpected error occurred. Please reload the page. If it keeps
+        happening, tell your administrator.
+      </p>
+      <button
+        className='mt-4 rounded border px-4 py-2'
+        type='button'
+        onClick={() => window.location.reload()}
+      >
+        Reload page
+      </button>
     </div>
   )
 }
@@ -62,7 +72,10 @@ if (rootElement && !rootElement.innerHTML) {
           <GoogleOAuthProvider clientId={googleClientId}>
             <MsalProvider instance={msalInstance}>
               <LingUiProvider>
-                <DirectionProvider detectDirection={false} initialDirection='ltr'>
+                <DirectionProvider
+                  detectDirection={false}
+                  initialDirection='ltr'
+                >
                   <ForceLtrDirection />
                   <MantineProvider
                     cssVariablesResolver={cssVariablesResolver}

@@ -1,0 +1,29 @@
+# What the watcher probes. Read-only GET requests only (the same ones infra/azure/nonprod/smoke.sh makes).
+version: 1
+envs:
+  nonprod:
+    web: https://ezofis-nonprod-app.azurewebsites.net
+  prod:
+    web: https://ezofis-prod-app.azurewebsites.net
+# One VM serves the viewer and OCR for both environments, so problems there are labelled env "shared".
+shared:
+  viewer: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443
+  ocr_host: ezofis-vm.canadacentral.cloudapp.azure.com
+  ocr_port: 8443
+cert_warn_days: 21
+# Workflows whose failure on main raises DEP-001 (names as shown in GitHub Actions).
+watched_workflows:
+  - Build images (nonprod)
+  - Build images (prod)
+  - Deploy to nonprod (staging)
+  - Deploy to prod staging slot
+  - Swap prod
+# Errors reported to PostHog by the web app (and later the API and agents). Needs the repo variable POSTHOG_PROJECT_ID and the
+# secret ERRORWATCH_POSTHOG_KEY (a read-only personal API key). Without them this source is skipped.
+posthog:
+  app_host: https://us.posthog.com
+  window_minutes: 190   # a little more than the 3-hour schedule, so no hour is missed
+  thresholds:
+    web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in one window does
+    api:    { min_events: 1 }
+    agents: { min_events: 1 }

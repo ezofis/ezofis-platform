@@ -1,0 +1,125 @@
+# Error catalogue: one entry per known failure. Code format AREA-NNN.
+# lane: "auto" (a developer, later Claude, may fix it) or "alert-first" (people decide before anyone starts a fix).
+# The lane follows what the fix would touch, not how bad the error is:
+#   alert-first = sign-in, billing and plans, tenant isolation, database migrations, infrastructure, .github, security and privacy, or a broad outage.
+# severity: critical | major | minor
+# area must exist in routing.yaml. check: the watcher check that raises it (blank = raised by code or a person).
+# Add a new entry whenever an UNCLASSIFIED problem shows up; keep codes stable once used.
+# match: optional list of rules for errors reported to PostHog. A rule may have source (web|api|agents), type (regex on the
+# exception type) and route (regex on the route template). The first entry with a matching rule wins; no match is UNCLASSIFIED.
+# Example:  match: [{ source: api, type: "NpgsqlException", route: "^/api/forms" }]
+version: 1
+entries:
+  - code: WEB-001
+    area: web
+    title: Web app is not answering
+    meaning: The web app's /health address did not return 200.
+    user_message: The site is not loading. We are looking into it.
+    check_first: Azure App Service state, last deploy, container logs of the app container.
+    severity: critical
+    lane: alert-first
+    check: web_health
+  - code: API-001
+    area: api
+    title: API is not answering
+    meaning: A real API route (tenant lookup) did not return the expected answer through nginx.
+    user_message: Something went wrong on our side. Please try again in a few minutes.
+    check_first: API container logs, database connectivity, last deploy and app settings.
+    severity: critical
+    lane: alert-first
+    check: api_route
+  - code: API-002
+    area: api
+    title: Unhandled server error (5xx)
+    meaning: The API hit an unhandled exception. The API error handler reported it to PostHog (type, route, method names; no message).
+    user_message: Something went wrong on our side. Reference {correlationId}.
+    check_first: Open the PostHog issue from the email, then search the API logs for the correlation id.
+    severity: major
+    lane: auto
+    match:
+      - source: api
+  - code: AGENT-001
+    area: agents
+    title: Agents service is not healthy
+    meaning: /health did not report {"status":"ok"} for the agents service.
+    user_message: The AI assistant is not available right now.
+    check_first: Agents container logs, LLM provider keys, Redis.
+    severity: major
+    lane: auto
+    check: agents_health
+  - code: VIEW-001
+    area: viewer
+    title: Document viewer is not answering
+    meaning: The viewer on the VM (port 9443) did not serve its page. Documents cannot open.
+    user_message: Documents cannot be opened for editing right now.
+    check_first: VM is running, Windows NAT mapping 9443, NSG rule viewer-9443, Caddy and Collabora containers (infra/vm/README.md).
+    severity: major
+    lane: alert-first
+    check: viewer_up
+  - code: VIEW-002
+    area: viewer
+    title: Viewer certificate expires soon
+    meaning: The TLS certificate for the viewer has fewer than 21 days left. Renewal needs a DNS challenge now that IIS owns port 443.
+    user_message: ""
+    check_first: Renew the certificate (see infra/vm/README.md), then confirm the new expiry.
+    severity: major
+    lane: alert-first
+    check: viewer_cert
+  - code: OCR-001
+    area: ocr
+    title: OCR service is not answering
+    meaning: The OCR endpoint on the VM (port 8443) did not answer.
+    user_message: Document scanning is delayed.
+    check_first: VM, NAT mapping 8443, NSG rule ocr-8443-keyed, OCR container.
+    severity: major
+    lane: alert-first
+    check: ocr_up
+  - code: DEP-001
+    area: platform
+    title: Deploy or release workflow failed
+    meaning: A build, deploy or swap workflow run failed on main.
+    user_message: ""
+    check_first: Open the failed run, read the first failing step. Prod is unaffected until a swap succeeds.
+    severity: major
+    lane: auto
+    check: workflow_failed
+  - code: CI-001
+    area: platform
+    title: CI gate failing on main
+    meaning: The CI gate failed on the latest commit of main.
+    user_message: ""
+    check_first: Open the failed run; fix forward with a small PR or revert the commit.
+    severity: major
+    lane: auto
+  - code: AUTH-001
+    area: auth
+    title: Sign-in is failing
+    meaning: Users cannot sign in (spike of failed sign-ins or token errors).
+    user_message: We could not sign you in. Please try again.
+    check_first: Signing key app setting, identity provider settings, recent auth changes.
+    severity: critical
+    lane: alert-first
+  - code: DB-001
+    area: platform
+    title: Database connection problems
+    meaning: Errors connecting to or querying PostgreSQL.
+    user_message: Something went wrong on our side. Please try again in a few minutes.
+    check_first: Database server state, connection limits, firewall, recent schema changes.
+    severity: critical
+    lane: alert-first
+  - code: WEB-010
+    area: web
+    title: Browser error in the web app
+    meaning: A JavaScript exception was reported from a user's browser (PostHog error tracking).
+    user_message: ""
+    check_first: Open the error group in PostHog; replay shows the steps before it.
+    severity: minor
+    lane: auto
+  - code: UNCLASSIFIED
+    area: platform
+    title: Unknown problem
+    meaning: A problem the catalogue does not know yet. The fix is a new catalogue entry plus a test.
+    user_message: ""
+    check_first: Work out the cause, then add an entry here.
+    severity: minor
+    lane: auto
