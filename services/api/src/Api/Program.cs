@@ -9,6 +9,7 @@ using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Options;
 using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Jira;
+using SaaSApp.Api.Services.MobilePush;
 using SaaSApp.Api.Swagger;
 using SaaSApp.Billing.Application;
 using SaaSApp.Billing.Infrastructure;
@@ -67,6 +68,7 @@ builder.Services.AddMultiTenancy();
 builder.Services.AddCatalog(builder.Configuration);
 builder.Services.AddScoped<IPlaygroundApiKeyService, PlaygroundApiKeyService>();
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
+builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
@@ -76,6 +78,8 @@ builder.Services.AddScoped<IUserCreationDraftService, UserCreationDraftService>(
 builder.Services.AddScoped<IReportBuilderDraftService, ReportBuilderDraftService>();
 builder.Services.AddScoped<IDashboardSchemaService, DashboardSchemaService>();
 builder.Services.AddScoped<IFtlCatalogService, FtlCatalogService>();
+builder.Services.AddHttpClient<IPiiRedactedFileService, PiiRedactedFileService>(client =>
+    client.Timeout = TimeSpan.FromMinutes(3));
 builder.Services.Configure<TenantPilotUserOptions>(
     builder.Configuration.GetSection(TenantPilotUserOptions.SectionName));
 builder.Services.Configure<SaaSApp.Security.PlatformStaffOptions>(
@@ -97,6 +101,11 @@ builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
 builder.Services.Configure<ViewerOptions>(
     builder.Configuration.GetSection(ViewerOptions.SectionName));
 builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();
+// Phone push for new inbox requests (EZOFIS mobile app): device tokens, Firebase sender, recurring inbox check.
+builder.Services.Configure<MobilePushOptions>(builder.Configuration.GetSection(MobilePushOptions.SectionName));
+builder.Services.AddScoped<MobilePushDeviceStore>();
+builder.Services.AddHttpClient<FcmSender>();
+builder.Services.AddScoped<RunMobilePushPollJob>();
 builder.Services.Configure<SaaSApp.Api.ErrorCapture.ErrorCaptureOptions>(
     builder.Configuration.GetSection(SaaSApp.Api.ErrorCapture.ErrorCaptureOptions.SectionName));
 builder.Services.AddHttpClient(SaaSApp.Api.ErrorCapture.PostHogErrorReporter.HttpClientName);
@@ -360,7 +369,9 @@ builder.Services.AddCors(options =>
     {
         policy.AllowAnyOrigin()
             .AllowAnyMethod()
-            .AllowAnyHeader();
+            .AllowAnyHeader()
+            // The viewer skips its own masking when the file was redacted on the server.
+            .WithExposedHeaders("X-Pii-Redacted");
     });
 });
 
@@ -507,6 +518,25 @@ if (hangfireEnabled)
     catch (Exception ex)
     {
         Log.Warning(ex, "Hangfire storage could not be reached. API will start without the email-ingest recurring job.");
+    }
+
+    try
+    {
+        if (app.Configuration.GetValue("MobilePush:Enabled", false))
+        {
+            var cron = app.Configuration.GetValue("MobilePush:Cron", "* * * * *") ?? "* * * * *";
+            RecurringJob.AddOrUpdate<RunMobilePushPollJob>("mobile-push-poll", job => job.Execute(), cron);
+            Log.Information("Registered Hangfire mobile-push-poll cron={Cron}", cron);
+        }
+        else
+        {
+            RecurringJob.RemoveIfExists("mobile-push-poll");
+            Log.Information("Mobile push disabled (MobilePush:Enabled=false)");
+        }
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "Hangfire storage could not be reached. API will start without the mobile-push recurring job.");
     }
 }
 

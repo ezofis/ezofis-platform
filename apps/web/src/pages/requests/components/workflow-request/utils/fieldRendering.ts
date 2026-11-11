@@ -38,7 +38,9 @@ import {
 } from '@/pages/form-builder/helpers/tableColumnDefaults'
 import { getSessionTableUser } from '@/pages/form-builder/helpers/tableColumnUser'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
+import { parseFlexibleDate } from '@/utils/parseDate'
 import {
+  getDateFieldDefault,
   getFileNameWithoutExtension,
   isFilenameField,
   sortIndexingFields,
@@ -192,8 +194,8 @@ export const normalizeScannedValue = (
     return Number.isFinite(n) ? n : undefined
   }
   if (fieldType === 'DATE' || fieldType === 'DATE_TIME') {
-    const parsed = dayjs(text)
-    if (!parsed.isValid()) return undefined
+    const parsed = parseFlexibleDate(text)
+    if (!parsed) return undefined
     return fieldType === 'DATE_TIME'
       ? parsed.format('YYYY-MM-DD HH:mm')
       : parsed.format('YYYY-MM-DD')
@@ -214,7 +216,13 @@ export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
       const specific = field?.settings?.specific || {}
       const fieldType = resolveRuntimeFieldType(field)
 
-      if (fieldType === 'NUMBER') {
+      if (fieldType === 'TEXT_BUILDER') {
+        // Default Content from the builder (HTML, or plain text from older forms).
+        const raw = specific.defaultValue
+        if (typeof raw === 'string' && raw.trim() !== '') {
+          model[field.id] = raw
+        }
+      } else if (fieldType === 'NUMBER') {
         const raw = specific.customDefaultValue
         if (
           !fillsFromElsewhere(field) &&
@@ -1938,6 +1946,14 @@ export const selectOptionStoredValue = (
 // (purely presentational blocks).
 export const PRESENTATIONAL_TYPES = new Set(['HEADING', 'LABEL', 'DIVIDER'])
 
+// True when a section's visible fields include anything other than dividers.
+// A section left with only dividers (everything else hidden) has nothing to
+// show and should not be rendered.
+export const hasNonDividerField = (visibleFields: any[]): boolean =>
+  (visibleFields || []).some(
+    (field) => resolveRuntimeFieldType(field) !== 'DIVIDER',
+  )
+
 // Field types this MVP renderer knows how to map to an existing base input.
 // Anything outside this set falls back to a "not yet supported" placeholder
 // rather than silently dropping the field.
@@ -2052,6 +2068,14 @@ const ocrItemName = (raw?: string): string => {
   if (comma <= 0) return trimmed
   return trimmed.slice(0, comma).trim()
 }
+
+// The TYPE half of an OCR "Name,TYPE" item name, e.g. "DATE".
+const ocrItemType = (raw?: string): string => {
+  const comma = (raw || '').indexOf(',')
+  return comma > 0 ? raw!.slice(comma + 1).trim().toUpperCase() : ''
+}
+
+const OCR_DATE_TYPES = new Set(['DATE', 'DATE_TIME'])
 
 // Finds the form field whose label matches a repository field's name (same
 // convention the OCR mapping relies on: forms built off a repository use
@@ -2251,6 +2275,24 @@ export const applyFilenamePreFillToFormModel = (
     changed = true
   }
   return changed ? next : formModel
+}
+
+// Fills empty Year / Month repository fields with today's year and month
+// (see getDateFieldDefault), mirrored onto the matching form field.
+export const applyDateFieldDefaultsToFormModel = (
+  formModel: Record<string, any>,
+  descriptors: RepoFieldDescriptor[],
+): Record<string, any> => {
+  let next = formModel
+  for (const descriptor of descriptors) {
+    if (!isValueEmpty(getRepoFieldValue(descriptor, next))) continue
+    const value = getDateFieldDefault(descriptor.repoField)
+    if (!value) continue
+    if (next === formModel) next = { ...formModel }
+    next[descriptor.fieldId] = value
+    if (descriptor.matchedFieldId) next[descriptor.matchedFieldId] = value
+  }
+  return next
 }
 
 export const stringifyFieldValue = (value: any): string => {
@@ -2495,14 +2537,6 @@ export const fillRepoMetadataFromTableRow = (
   return next
 }
 
-const NUMERIC_REPO_TYPES = new Set([
-  'NUMBER',
-  'COUNTER',
-  'CURRENCY_AMOUNT',
-  'INTEGER',
-  'DECIMAL',
-])
-
 // Repository metadata for a file picked in a table row, plus the names of the
 // mandatory repository fields that are still empty. Values come from the
 // row's matching columns, the form's matching top-level fields, and the file
@@ -2537,20 +2571,8 @@ export const getTableRowRepoMetadata = (
   for (const descriptor of descriptors) {
     const name = descriptor.repoField.name!
     if (extra?.[name]?.trim()) metadata[name] = extra[name].trim()
-    // Year / Month repository fields default to today's year and month
-    // (the month as a number for numeric fields, else its name).
     if (!metadata[name]) {
-      const key = normalizeName(name)
-      const now = new Date()
-      if (key === 'year') {
-        metadata[name] = String(now.getFullYear())
-      } else if (key === 'month') {
-        metadata[name] = NUMERIC_REPO_TYPES.has(
-          descriptor.repoField.dataType || '',
-        )
-          ? String(now.getMonth() + 1)
-          : now.toLocaleString('en-US', { month: 'long' })
-      }
+      metadata[name] = getDateFieldDefault(descriptor.repoField)
     }
     if (
       !metadata[name] &&
@@ -2584,9 +2606,21 @@ export const mapOcrFieldsToModel = (
   for (const item of ocrFieldList) {
     const name = ocrItemName(item?.name)
     if (!name || !item.value) continue
-    patch[syntheticFieldId(name)] = item.value
     const matchedFieldId = findFormFieldIdByName(panels, name)
-    if (matchedFieldId) patch[matchedFieldId] = item.value
+    const matchedField = matchedFieldId
+      ? findFormFieldById(panels, matchedFieldId)
+      : undefined
+    // OCR often returns dates as printed ("15/10/2026") or junk ("Net 30");
+    // store them as YYYY-MM-DD, or leave the field empty if unreadable.
+    const fieldType =
+      ocrItemType(item.name) ||
+      (matchedField ? resolveRuntimeFieldType(matchedField) : '')
+    const value = OCR_DATE_TYPES.has(fieldType)
+      ? normalizeScannedValue(fieldType, item.value)
+      : item.value
+    if (value === undefined) continue
+    patch[syntheticFieldId(name)] = String(value)
+    if (matchedFieldId) patch[matchedFieldId] = String(value)
   }
 
   return patch
@@ -2609,6 +2643,11 @@ export const isFieldFilled = (field: any, value: any): boolean => {
 
   if (fieldType === 'FILE_UPLOAD' || fieldType === 'IMAGE_UPLOAD') {
     return Boolean(value?.fileId || value?.itemId || value?.fileName)
+  }
+  // Text that isn't a date ("Net 30") shows as an empty date box, so it
+  // can't count as filled either.
+  if (fieldType === 'DATE' || fieldType === 'DATE_TIME') {
+    return parseFlexibleDate(value) !== null
   }
   if (fieldType === 'MULTI_SELECT') {
     return normalizeStoredMultiSelectValue(value).length > 0

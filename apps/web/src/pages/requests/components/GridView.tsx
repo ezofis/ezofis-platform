@@ -37,6 +37,7 @@ import {
   getCompletedOutcome,
 } from '@/pages/requests/utils/inboxItemDisplay'
 import { isAccountsPayableWorkflow } from '@/pages/requests/utils/workflow.utils'
+import { getWorkflowAiInsightText } from '@/pages/requests/utils/workflowAiInsight'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
@@ -921,6 +922,8 @@ interface GridRowItemProps {
   isSelected: boolean
   row: any
   activeTab?: string
+  /** `workflow` is still loading: the card shows a title placeholder. */
+  isWorkflowLoading?: boolean
   /** False hides the hover checkbox (rows can't be selected). */
   selectable?: boolean
   workflow?: WorkflowOption | null
@@ -934,6 +937,7 @@ export const GridRowItem = memo(
     hasSelectionActive,
     index,
     isSelected,
+    isWorkflowLoading = false,
     row,
     selectable = true,
     toggleRowSelection,
@@ -980,6 +984,7 @@ export const GridRowItem = memo(
     if (!isAccountsPayableWorkflow(workflow)) {
       return (
         <GenericGridCard
+          isTitleLoading={isWorkflowLoading}
           row={row}
           workflow={workflow ?? null}
           onRowClick={onRowClick}
@@ -1023,6 +1028,7 @@ export const GridRowItem = memo(
         agentData?.ai_insect ||
         row?.qualifyAgentResponse?.qualifier_result?.['AI Insight'] ||
         row?.qualifyAgentResponse?.qualifier_result?.['Ai Insight'] ||
+        getWorkflowAiInsightText(row) ||
         '',
     ).trim()
     const aiInsight = rawAiInsight

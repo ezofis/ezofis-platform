@@ -139,6 +139,8 @@ from app.classification_skills.contract import (
     with_contract as with_classification_contract,
 )
 from app.ftl.api import router as ftl_router
+from app.pii_fields.api import router as pii_fields_router
+from app.pii_redact.api import router as pii_redact_router
 from app.agents.ramco_ocr_agent import RamcoOcrAgent
 from app.agents.ftp_agent import FtpAgent
 from app.agents.global_search_agent import GlobalSearchAgent
@@ -146,6 +148,7 @@ from app.agents.chatbot_agent import ChatbotAgent
 from app.agents.dashboard_agent import DashboardAgent
 from app.agents.report_agent import ReportAgent
 from app.report_agent import ReportAgentService
+from app import report_agent_v2
 from app.models.report_agent import (
     GeneratePromptRequest,
     GeneratePromptResponse,
@@ -162,6 +165,7 @@ from app.models.report_agent import (
 from app.config import get_settings
 from app.dashboard.llm import configure_dashboard_llm
 from app.dashboard.store import DashboardStore, DashboardStoreUnavailableError
+from app.control import agent_request_log
 from app.control.audit import AuditMiddleware, configure_app_logging
 from app.control.audit_store import AuditStore
 from app.control.console_auth import ConsoleAuthMiddleware
@@ -352,13 +356,14 @@ async def lifespan(app: FastAPI):
         max_size=settings.database_pool_max_size,
     )
     tenant_pools = ApTenantDbPools(
-        settings.database_url,
+        settings.ap_tenant_db_base_url.strip() or settings.database_url,
         fallback_pool=db_pool,
         create_pool=asyncpg.create_pool,
         prefix=settings.ap_tenant_db_prefix,
         min_size=0,
         max_size=settings.database_pool_max_size,
     )
+    agent_request_log.configure(agent_request_log.AgentRequestLogWriter(tenant_pools))
     try:
         from app.ap_skills.tenant_db import ensure_ap_schema
 
@@ -731,7 +736,15 @@ async def lifespan(app: FastAPI):
     app.state.form_sync_agent = form_sync_agent
     app.state.ftl_quote_estimator_agent = ftl_quote_estimator_agent
 
+    # Mounted sub-apps don't get their own lifespan, so open the v2 pools here. It plans
+    # with the same LLM adapter + tenant "report" model selection as report_agent_service.
+    if _report_agent_v2_app is not None:
+        await report_agent_v2.startup(_report_agent_v2_app, llm_adapter, catalog_store)
+
     yield
+
+    if _report_agent_v2_app is not None:
+        await report_agent_v2.shutdown(_report_agent_v2_app)
 
     try:
         from app.agent_packs import set_catalog_store
@@ -740,6 +753,7 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
     await redis_client.aclose()
+    agent_request_log.configure(None)
     await tenant_pools.close()
     if catalog_pool is not None:
         await catalog_pool.close()
@@ -754,6 +768,8 @@ app.include_router(gateway_admin_router)
 from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
 
 app.include_router(gateway_tenants_router)
+app.include_router(pii_fields_router)
+app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)
 # Added last = runs first: unauthenticated /console requests are rejected
 # before anything else. See app/control/console_auth.py.
@@ -762,6 +778,11 @@ app.add_middleware(ConsoleAuthMiddleware)
 # other static asset dropped in app/static/. Same-origin, so the console
 # page's fetch() calls to /chat etc. need no CORS setup either.
 app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+# Report Agent v2 (prompt -> saved report spec -> live run) at /api/report-agent-v2/*.
+# A separate sub-app with its own JWT/tenant middleware; nothing else routes through it.
+_report_agent_v2_app = report_agent_v2.build_mounted_app()
+if _report_agent_v2_app is not None:
+    app.mount(report_agent_v2.MOUNT_PATH, _report_agent_v2_app, name="report_agent_v2")
 
 
 @app.get("/health")
@@ -2687,9 +2708,34 @@ _CHAT_MULTIPART_SCHEMA = {
     },
 )
 async def chat(request: Request, background_tasks: BackgroundTasks) -> ChatResponse | HTMLResponse:
+    # One ai.agent_request_logs row per /chat request (see app/control/agent_request_log.py).
+    run, token = agent_request_log.start("chat", correlation_id=getattr(request.state, "correlation_id", None))
+    status, error_type = "Success", None
+    try:
+        return await _chat(request, background_tasks)
+    except Exception as exc:
+        status, error_type = agent_request_log.status_for_exception(exc)
+        raise
+    finally:
+        agent_request_log.finish(run, token, status=status, error_type=error_type,
+                                 agent_name=getattr(request.state, "intent", None))
+
+
+async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResponse | HTMLResponse:
     started_at = time.perf_counter()
     parsed = await parse_chat_request(request)
     payload = parsed.chat
+    doc = payload.payload
+    if doc is not None:
+        agent_request_log.annotate(
+            tenant_id=doc.tenant_id,
+            skill_id=",".join(doc.skills) if doc.skills else None,
+            workflow_id=doc.workflow_id,
+            instance_id=doc.instance_id,
+            form_entry_id=doc.form_entry_id,
+            repository_id=doc.repository_id,
+            repository_item_id=doc.repository_item_id,
+        )
 
     context_manager: ContextManager = request.app.state.context_manager
     intent_router: IntentRouter = request.app.state.intent_router

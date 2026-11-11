@@ -1,8 +1,16 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useCallback, useMemo, useState } from 'react'
+import { animate, motion } from 'motion/react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import type { ReportSpec } from '@/api/v6/reportAgent'
+import type { ExcelExportHeader } from '@/components/base/data-table/actions/excelReport'
 import type { Row } from '@/components/base/data-table/types'
 import type {
   FilterDefinition,
@@ -17,20 +25,30 @@ import DataTable from '@/components/base/data-table/DataTable'
 import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
+import Modal from '@/components/base/Modal'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
 import PageEmptyState from '@/components/common/PageEmptyState'
+import {
+  BRANDING_STORAGE_KEYS,
+  readBrandingSession,
+} from '@/lib/branding/session'
 import { DocumentDetailsView } from '@/pages/folders/components/DocumentDetailsView'
 import {
   useReportAgentDataQuery,
   useReportBuilderDataQuery,
 } from '@/pages/report-builder/hooks/useReportBuilderApi'
-import { isHiddenReportColumn } from '@/pages/report-builder/utils/hiddenColumns'
+import { DEFAULT_REPORT_DOMAIN } from '@/pages/report-builder/utils/agentReport'
+import {
+  isHiddenReportColumn,
+  isIdColumn,
+} from '@/pages/report-builder/utils/hiddenColumns'
 import { resolveFieldStatus } from '@/pages/report-builder/utils/resolveFieldStatus'
 import Request from '@/pages/requests/components/request/Request'
 import useInlineRequestOverview from '@/pages/requests/hooks/useInlineRequestOverview'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import {
   detectFieldType,
@@ -49,6 +67,7 @@ import JsonValueTable, {
   parseJsonValue,
 } from './JsonValueTable'
 import StatusPill from './StatusPill'
+import UserActivityModal from './UserActivityModal'
 
 interface OverviewColumn {
   id: string
@@ -90,6 +109,26 @@ const FILE_NAME_NAMES = [
 const normalizeName = (value: string | undefined) =>
   (value ?? '').toLowerCase().replace(/[\s_\-.#]/g, '')
 
+// Columns a report's totals are split by (normalized names).
+// Filters shown inline (one row); the rest are added from the "+" picker.
+const MAX_INLINE_FILTERS = 4
+// A column with more distinct values than this isn't a quick filter.
+const MAX_INLINE_FILTER_OPTIONS = 25
+
+const BREAKDOWN_COLUMN_NAMES = ['agent', 'skill', 'activity', 'activitytype']
+
+const toNumber = (value: unknown) => {
+  const num = Number(String(value ?? '').replace(/[^0-9.-]/g, ''))
+  return Number.isFinite(num) ? num : 0
+}
+
+// Small totals (AI cost in USD, e.g. 0.000223) keep their digits instead of
+// rounding to 0.
+const formatTotal = (value: number) =>
+  value.toLocaleString(undefined, {
+    maximumFractionDigits: value !== 0 && Math.abs(value) < 1 ? 6 : 2,
+  })
+
 // View, download and print only; editing and workflow actions stay on the
 // Folders page.
 const READ_ONLY_FILE_PERMISSIONS = {
@@ -115,6 +154,10 @@ const isRequestNumberColumn = (col: OverviewColumn) =>
   normalizeName(col.id) === 'id' ||
   /^(req|request)(no|num|number)$/.test(normalizeName(col.label))
 
+/** A default report's Source column: a request's workflow or a repository file's folder. */
+const isSourceColumn = (col: OverviewColumn) =>
+  normalizeName(col.label) === 'source'
+
 // DataTable rows need their own `id`/`name`, which would overwrite report
 // columns keyed `id` (Req No) or `name`; those cells read an alias instead.
 const RESERVED_ROW_KEYS = new Set(['id', 'name'])
@@ -135,6 +178,20 @@ const toLocalDay = (value: string) => {
   return date ? dayjs(date).format('YYYY-MM-DD') : value
 }
 
+/** Counts up from 0 to `value` when shown (the pop-up's total). */
+const CountUp = ({ value }: { value: number }) => {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    const controls = animate(0, value, {
+      duration: 0.8,
+      ease: 'easeOut',
+      onUpdate: (latest) => setShown(latest),
+    })
+    return () => controls.stop()
+  }, [value])
+  return <>{formatTotal(Math.round(shown))}</>
+}
+
 const OverviewTab = ({ report, toolbarActions }: Props) => {
   const { t } = useLingui()
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
@@ -143,6 +200,19 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
 
   const isAgentReport = Boolean(report.agentConfig)
   const isFolderReport = report.sourceType === 'Folder'
+  const isDefaultReport = report.domain === DEFAULT_REPORT_DOMAIN
+  // User Login and Security Activity: a user's row opens their logins / events.
+  const isLoginReport =
+    isDefaultReport &&
+    (report.agentConfig?.reportSpec as unknown as ReportSpec | undefined)
+      ?.agentSpec?.template === 'user_login_security'
+  const [activityEmail, setActivityEmail] = useState<string | null>(null)
+  // Pending Workflow Requests shows one workflow at a time (Accounts Payable
+  // first); the Workflow filter picks another.
+  const isPendingReport =
+    isDefaultReport &&
+    (report.agentConfig?.reportSpec as unknown as ReportSpec | undefined)
+      ?.agentSpec?.template === 'pending_workflow_requests'
   const legacyQuery = useReportBuilderDataQuery(
     isAgentReport ? null : report.id,
   )
@@ -155,8 +225,11 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
   const runError = (isAgentReport ? agentQuery.error : legacyQuery.error)
     ?.message
 
+  // Agent reports: Refresh also brings the saved report's default columns up to date.
   const refresh = () =>
-    void (isAgentReport ? agentQuery.refetch() : legacyQuery.refetch())
+    void (isAgentReport
+      ? agentQuery.refreshWithDefaults()
+      : legacyQuery.refetch())
 
   // Highlights sent on the run response win over the ones saved with the report.
   const fieldSettings = useMemo(
@@ -168,8 +241,14 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
     const columns = runResult?.columns ?? []
     return (
       columns
-        // Internal identifier columns are fetched but never displayed.
-        .filter((col) => !isHiddenReportColumn(col.key, col.label))
+        // Internal identifier columns are fetched but never displayed. Default
+        // reports span every workflow/folder, so their Workflow / Repository
+        // column is real data there, not the report's own source name.
+        .filter((col) =>
+          report.domain === DEFAULT_REPORT_DOMAIN
+            ? !isIdColumn(col.key, col.label)
+            : !isHiddenReportColumn(col.key, col.label),
+        )
         .map((col) => {
           const fieldId = isAgentReport
             ? col.key
@@ -179,7 +258,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
           return { id: fieldId, label: col.label }
         })
     )
-  }, [runResult, isAgentReport, report.fields, fieldSettings])
+  }, [runResult, isAgentReport, report.fields, report.domain, fieldSettings])
 
   // Hidden workflow/instance id columns of the run, used to open a row's
   // request from its Req No cell.
@@ -247,12 +326,12 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
         WORKFLOW_ID_NAMES,
         linkColumns.workflow,
       )
-      if (isFolderReport) {
-        mapped[FILE_ITEM_ID_KEY] = read(row, ITEM_ID_NAMES, linkColumns.item)
-        mapped[FILE_REPOSITORY_ID_KEY] =
-          read(row, REPOSITORY_ID_NAMES, linkColumns.repository) ||
-          reportRepositoryId
-      }
+      // Folder reports link every file; other reports (e.g. AI credits) link
+      // the rows that carry a file's item and repository ids.
+      mapped[FILE_ITEM_ID_KEY] = read(row, ITEM_ID_NAMES, linkColumns.item)
+      mapped[FILE_REPOSITORY_ID_KEY] =
+        read(row, REPOSITORY_ID_NAMES, linkColumns.repository) ||
+        (isFolderReport ? reportRepositoryId : '')
       return mapped
     })
   }, [
@@ -349,13 +428,31 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
           size: 180,
           accessorFn: (row: Row) => row[key],
           renderCell: (row: Row) => {
+            // A highlighted link cell (file name, Req No) keeps its link,
+            // inside the highlight color.
+            const status =
+              setting?.colType === 'status'
+                ? resolveFieldStatus(
+                    setting,
+                    row as unknown as Record<string, string>,
+                  )
+                : null
+            const highlighted = (content: ReactNode) =>
+              status ? (
+                <StatusPill color={status.color} label={status.label}>
+                  {content}
+                </StatusPill>
+              ) : (
+                content
+              )
             if (
-              isFolderReport &&
-              isFileNameColumn(col) &&
+              (isFolderReport
+                ? isFileNameColumn(col)
+                : isRequestNumberColumn(col) && !row[INSTANCE_ID_KEY]) &&
               row[FILE_ITEM_ID_KEY] &&
               row[FILE_REPOSITORY_ID_KEY]
             ) {
-              return (
+              return highlighted(
                 <button
                   className='cursor-pointer truncate font-medium text-primary-10 underline-offset-2 transition-colors hover:text-primary-11 hover:underline active:opacity-70'
                   type='button'
@@ -368,7 +465,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
                   }
                 >
                   {(row[key] as string) || '-'}
-                </button>
+                </button>,
               )
             }
             if (
@@ -379,7 +476,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
             ) {
               const isOpening =
                 requestOverview.loadingInstanceId === row[INSTANCE_ID_KEY]
-              return (
+              return highlighted(
                 <button
                   className='inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary-10 underline-offset-2 transition-colors hover:text-primary-11 hover:underline active:opacity-70 disabled:cursor-wait'
                   disabled={Boolean(requestOverview.loadingInstanceId)}
@@ -393,7 +490,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
                       name='lucide:loader-2'
                     />
                   )}
-                </button>
+                </button>,
               )
             }
             const json = parseJsonValue(row[key])
@@ -406,10 +503,6 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
               )
             }
             if (setting?.colType === 'status') {
-              const status = resolveFieldStatus(
-                setting,
-                row as unknown as Record<string, string>,
-              )
               return status ? (
                 <StatusPill color={status.color} label={status.label} />
               ) : (
@@ -417,6 +510,33 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
               )
             }
             const value = row[key] as string
+            if (isLoginReport && normalizeName(col.label) === 'user' && value) {
+              return (
+                <button
+                  className='cursor-pointer truncate font-medium text-primary-10 underline-offset-2 transition-colors hover:text-primary-11 hover:underline active:opacity-70'
+                  type='button'
+                  onClick={() => setActivityEmail(String(value))}
+                >
+                  {value}
+                </button>
+              )
+            }
+            // Source names a workflow (request rows) or a folder (repository
+            // files: OCR, intelligent upload, AI summary); the icon tells which.
+            if (isDefaultReport && isSourceColumn(col)) {
+              const isFile = Boolean(row[FILE_REPOSITORY_ID_KEY])
+              if (isFile || row[WORKFLOW_ID_KEY]) {
+                return (
+                  <span className='inline-flex min-w-0 items-center gap-1.5'>
+                    <Icon
+                      className='size-3.5 shrink-0 text-gray-9'
+                      name={isFile ? 'lucide:folder' : 'lucide:workflow'}
+                    />
+                    <span className='truncate'>{value || '-'}</span>
+                  </span>
+                )
+              }
+            }
             if (isDate && value) return formatReportDate(value)
             return value ?? '-'
           },
@@ -429,6 +549,8 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
       openRequest,
       requestOverview.loadingInstanceId,
       isFolderReport,
+      isDefaultReport,
+      isLoginReport,
     ],
   )
 
@@ -515,10 +637,33 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
     })
   }, [previewColumns, columnTypes, sourceRows, valueForColumn, t])
 
-  // Manual reports have no default/other split, so all their filters stay inline.
+  // One row of inline filters: the first few columns with a short list of
+  // values (Workflow, Status, Stage...). Columns with near-unique values
+  // (Request No), dates and numbers go behind the "+" picker with the rest.
+  // Manual reports have no default/other split, so any column may be inline.
+  const inlineFilterIds = useMemo(() => {
+    const candidates = allFilterDefinitions.filter(
+      (def) =>
+        def.options.length > 0 &&
+        (!defaultColumnKeys || defaultColumnKeys.has(def.id)),
+    )
+    const isShortList = (def: FilterDefinition) =>
+      !isDateColumnType(def.dataType) &&
+      !isNumberColumnType(def.dataType) &&
+      def.options.length <= MAX_INLINE_FILTER_OPTIONS
+    return new Set(
+      [
+        ...candidates.filter(isShortList),
+        ...candidates.filter((def) => !isShortList(def)),
+      ]
+        .slice(0, MAX_INLINE_FILTERS)
+        .map((def) => def.id),
+    )
+  }, [allFilterDefinitions, defaultColumnKeys])
+
   const isInlineFilter = useCallback(
-    (id: string) => !defaultColumnKeys || defaultColumnKeys.has(id),
-    [defaultColumnKeys],
+    (id: string) => inlineFilterIds.has(id),
+    [inlineFilterIds],
   )
 
   const filterDefinitions = useMemo(
@@ -554,6 +699,25 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
     [allFilterDefinitions, isInlineFilter],
   )
 
+  // Pending Workflow Requests: with no workflow picked, Accounts Payable (or
+  // the first workflow when there is none), so the report never lists all.
+  const filters = useMemo(() => {
+    if (!isPendingReport) return activeFilters
+    const workflow = allFilterDefinitions.find(
+      (def) => normalizeName(def.label) === 'workflow',
+    )
+    if (
+      !workflow ||
+      workflow.options.length === 0 ||
+      activeFilters[workflow.id]
+    )
+      return activeFilters
+    const preferred =
+      workflow.options.find((o) => /payable/i.test(o.label)) ??
+      workflow.options[0]
+    return { ...activeFilters, [workflow.id]: preferred.value }
+  }, [isPendingReport, activeFilters, allFilterDefinitions])
+
   const filteredRows = useMemo(() => {
     return sourceRows.filter((row) => {
       // 1. Search Query via TableSearch (Target selected column or search across all)
@@ -579,7 +743,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
 
       // 2. Active Column Filters
       for (const col of previewColumns) {
-        const rawFilterValue = activeFilters[col.id]
+        const rawFilterValue = filters[col.id]
         if (!rawFilterValue) continue
 
         const rowVal = valueForColumn(col, row)
@@ -613,12 +777,173 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
     sourceRows,
     search,
     selectedColumnId,
-    activeFilters,
+    filters,
     previewColumns,
     valueForColumn,
     displayValueForColumn,
     columnTypes,
   ])
+
+  // Excel export heading: logo, report name, period, who / when, filters.
+  const exportHeader = useCallback((): ExcelExportHeader => {
+    const day = (value: unknown) => {
+      const parsed = dayjs(String(value ?? ''))
+      return parsed.isValid() ? parsed : null
+    }
+    const show = (value: dayjs.Dayjs) => value.format('DD-MM-YYYY')
+    const optionLabel = (id: string, value: string) =>
+      allFilterDefinitions
+        .find((def) => def.id === id)
+        ?.options.find((option) => option.value === value)?.label ?? value
+
+    // Period: a date filter the user picked, else the default report's
+    // window, else the dates the rows span.
+    let period = ''
+    const dateColumns = previewColumns.filter((col) =>
+      isDateColumnType(columnTypes[col.id]),
+    )
+    for (const col of dateColumns) {
+      const value = filters[col.id]
+      if (!value) continue
+      const custom = value.startsWith('custom:')
+        ? value.replace('custom:', '').split('_').map(day)
+        : null
+      const range =
+        custom?.[0] && custom[1]
+          ? `${show(custom[0])} to ${show(custom[1])}`
+          : optionLabel(col.id, value)
+      period = `${range} (${col.label})`
+      break
+    }
+    if (!period && runResult?.windowDays && runResult.asOfDate) {
+      const until = day(runResult.asOfDate)
+      if (until)
+        period = `${show(until.subtract(runResult.windowDays - 1, 'day'))} to ${show(until)}`
+    }
+    if (!period && dateColumns.length > 0) {
+      const col =
+        dateColumns.find((c) => normalizeName(c.label) === 'createdat') ??
+        dateColumns[0]
+      const days = filteredRows
+        .map((row) => day(valueForColumn(col, row)))
+        .filter((d): d is dayjs.Dayjs => Boolean(d))
+        .sort((a, b) => a.valueOf() - b.valueOf())
+      if (days.length > 0)
+        period = `${show(days[0])} to ${show(days[days.length - 1])} (${col.label})`
+    }
+
+    const applied = previewColumns
+      .filter(
+        (col) => filters[col.id] && !isDateColumnType(columnTypes[col.id]),
+      )
+      .map(
+        (col) =>
+          `${col.label}: ${parseFilterValues(filters[col.id])
+            .map((value) => optionLabel(col.id, value))
+            .join(', ')}`,
+      )
+    if (search) applied.push(t`Search: ${search}`)
+
+    const { session } = authUserStore.getState()
+    const name =
+      session?.name ||
+      [session?.firstName, session?.lastName].filter(Boolean).join(' ')
+    const email = session?.email ?? ''
+    const source =
+      report.sourceType === 'Folder'
+        ? report.agentConfig?.repositoryName
+        : report.agentConfig?.workflowName
+    const brand = readBrandingSession(BRANDING_STORAGE_KEYS.brandName)
+
+    return {
+      details: [
+        { label: t`Report`, value: report.name || '' },
+        {
+          label: t`Source`,
+          value: isDefaultReport
+            ? t`Default report`
+            : [report.sourceType, source].filter(Boolean).join(' · '),
+        },
+        { label: t`Period`, value: period || t`All records` },
+        {
+          label: t`Generated by`,
+          value:
+            name && email && name !== email
+              ? `${name} (${email})`
+              : name || email,
+        },
+        { label: t`Generated on`, value: dayjs().format('DD-MM-YYYY hh:mm A') },
+        { label: t`Filters`, value: applied.join('; ') || t`None` },
+        { label: t`Rows`, value: String(filteredRows.length) },
+      ],
+      logo: readBrandingSession(BRANDING_STORAGE_KEYS.logo) || '/full.png',
+      subtitle: brand || undefined,
+      title: report.name || t`Report`,
+    }
+  }, [
+    allFilterDefinitions,
+    columnTypes,
+    filteredRows,
+    filters,
+    isDefaultReport,
+    previewColumns,
+    report,
+    runResult,
+    search,
+    t,
+    valueForColumn,
+  ])
+
+  // Totals of the columns the run marks "Sum" (e.g. Credits), over the
+  // filtered rows so they follow the search and filters.
+  const columnTotals = useMemo(() => {
+    const sumKeys = new Set(
+      (runResult?.columns ?? [])
+        .filter((col) => col.calc === 'Sum')
+        .flatMap((col) => [col.key, col.label]),
+    )
+    return previewColumns
+      .filter((col) => sumKeys.has(col.id) || sumKeys.has(col.label))
+      .map((col) => ({
+        id: col.id,
+        label: col.label,
+        total: filteredRows.reduce(
+          (sum, row) => sum + toNumber(row[col.id]),
+          0,
+        ),
+      }))
+  }, [runResult, previewColumns, filteredRows])
+
+  // The last summed column (e.g. Credits) split by a Skill / Activity column,
+  // when the report has one.
+  const totalsBreakdown = useMemo(() => {
+    const measure = columnTotals[columnTotals.length - 1]
+    const by = previewColumns.find((col) =>
+      BREAKDOWN_COLUMN_NAMES.includes(normalizeName(col.label)),
+    )
+    if (!measure || !by) return null
+    const sums = new Map<string, number>()
+    filteredRows.forEach((row) => {
+      const name = String(row[by.id] || '-')
+      sums.set(name, (sums.get(name) ?? 0) + toNumber(row[measure.id]))
+    })
+    return {
+      by: by.label,
+      items: [...sums.entries()]
+        .map(([name, total]) => ({ name, total }))
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+      measure: measure.label,
+    }
+  }, [columnTotals, previewColumns, filteredRows])
+
+  // A default report with one total (AI Credit Consumption: Credits) shows it
+  // in the toolbar instead of a Totals row.
+  const totalsInToolbar = isDefaultReport && columnTotals.length === 1
+  // The toolbar total opens its split (e.g. Credits by Agent) in a pop-up.
+  const [showBreakdown, setShowBreakdown] = useState(false)
+  const canShowBreakdown = Boolean(
+    totalsInToolbar && totalsBreakdown && totalsBreakdown.items.length > 0,
+  )
 
   const paginatedRows = useMemo(() => {
     if (pageSize === 0) return filteredRows
@@ -730,7 +1055,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
         )}
       >
         <CustomFilter
-          activeFilters={activeFilters}
+          activeFilters={filters}
           customSearchComponent={<TableSearch table={table as any} />}
           filters={filterDefinitions}
           moreFilters={moreFilterGroups}
@@ -753,9 +1078,122 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
                 onClick={refresh}
               />
               <TableExport
+                excelHeader={isAgentReport ? exportHeader : undefined}
                 fileName={report.name || 'report'}
                 table={renderTable as any}
               />
+              {totalsInToolbar &&
+                filteredRows.length > 0 &&
+                columnTotals.map(({ label, total }) => (
+                  <button
+                    disabled={!canShowBreakdown}
+                    key={label}
+                    type='button'
+                    className={cn(
+                      'inline-flex h-9 items-center gap-2 rounded-lg border border-primary-4 bg-gradient-to-r from-primary-1 to-primary-2 px-3 shadow-xs',
+                      canShowBreakdown
+                        ? 'cursor-pointer transition-colors hover:border-primary-6 active:opacity-80'
+                        : 'cursor-default',
+                    )}
+                    title={
+                      canShowBreakdown && totalsBreakdown
+                        ? t`${totalsBreakdown.measure} by ${totalsBreakdown.by}`
+                        : undefined
+                    }
+                    onClick={() => setShowBreakdown(true)}
+                  >
+                    <span className='text-13 font-bold text-primary-11'>
+                      {t`Total ${label}`}
+                    </span>
+                    <span className='text-15 font-bold text-primary-11'>
+                      {formatTotal(total)}
+                    </span>
+                    {canShowBreakdown && (
+                      <Icon
+                        className='size-3.5 text-primary-10'
+                        name='lucide:chevron-down'
+                      />
+                    )}
+                  </button>
+                ))}
+              {canShowBreakdown && totalsBreakdown && (
+                <Modal
+                  opened={showBreakdown}
+                  width={440}
+                  onClose={() => setShowBreakdown(false)}
+                >
+                  <div className='p-5'>
+                    <div className='flex items-start gap-3'>
+                      <div className='flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-2 text-primary-11'>
+                        <Icon className='size-5' name='lucide:coins' />
+                      </div>
+                      <div className='min-w-0 flex-1'>
+                        <h3 className='text-15 font-semibold text-gray-13'>
+                          {t`${totalsBreakdown.measure} by ${totalsBreakdown.by}`}
+                        </h3>
+                        <p className='mt-0.5 text-13 text-gray-11'>
+                          {t`Total ${totalsBreakdown.measure}`}{' '}
+                          <span className='font-semibold text-gray-13'>
+                            <CountUp value={columnTotals[0]?.total ?? 0} />
+                          </span>
+                        </p>
+                      </div>
+                      <IconButton
+                        ariaLabel={t`Close`}
+                        color='gray'
+                        icon='lucide:x'
+                        size='sm'
+                        variant='ghost'
+                        onClick={() => setShowBreakdown(false)}
+                      />
+                    </div>
+                    <ul className='ez-scrollbar mt-4 flex max-h-96 flex-col gap-3 overflow-y-auto pr-1'>
+                      {totalsBreakdown.items.map(({ name, total }, index) => {
+                        const grand = columnTotals[0]?.total || 0
+                        const share = grand > 0 ? (total / grand) * 100 : 0
+                        // Rows slide in one after another; each bar then grows to its share.
+                        const delay = 0.05 * index
+                        return (
+                          <motion.li
+                            animate={{ opacity: 1, y: 0 }}
+                            initial={{ opacity: 0, y: 8 }}
+                            key={name}
+                            transition={{
+                              delay,
+                              duration: 0.25,
+                              ease: 'easeOut',
+                            }}
+                          >
+                            <div className='flex items-center justify-between gap-3 text-13'>
+                              <span className='truncate text-gray-12'>
+                                {name}
+                              </span>
+                              <span className='shrink-0 text-gray-11'>
+                                <span className='font-semibold text-gray-13'>
+                                  {formatTotal(total)}
+                                </span>{' '}
+                                ({share.toFixed(share >= 10 ? 0 : 1)}%)
+                              </span>
+                            </div>
+                            <div className='mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-3'>
+                              <motion.div
+                                animate={{ width: `${Math.max(share, 2)}%` }}
+                                className='h-full rounded-full bg-primary-9'
+                                initial={{ width: 0 }}
+                                transition={{
+                                  delay: delay + 0.15,
+                                  duration: 0.6,
+                                  ease: 'easeOut',
+                                }}
+                              />
+                            </div>
+                          </motion.li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                </Modal>
+              )}
               {toolbarActions}
             </div>
           }
@@ -769,6 +1207,62 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
             setPage(1)
           }}
         />
+
+        {columnTotals.length > 0 &&
+          filteredRows.length > 0 &&
+          (!totalsInToolbar ||
+            (totalsBreakdown && totalsBreakdown.items.length > 1)) && (
+            // Label column + chips column, so both rows' chips start at the same edge.
+            <div className='grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 rounded-lg border border-[var(--border-default)] bg-surface p-2.5 shadow-xs'>
+              {/* A toolbar total (Total Credits) is not repeated here. */}
+              {!totalsInToolbar && (
+                <>
+                  <span className='text-12 text-gray-11'>{t`Totals:`}</span>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    {columnTotals.map(({ label, total }) => (
+                      <span
+                        className='inline-flex items-center gap-1.5 rounded-full bg-primary-1 px-3 py-1 text-13 text-primary-11'
+                        key={label}
+                      >
+                        {t`Total ${label}`}
+                        <span className='font-semibold'>
+                          {formatTotal(total)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              {totalsBreakdown && totalsBreakdown.items.length > 1 && (
+                <>
+                  <span className='text-12 text-gray-11'>
+                    {t`${totalsBreakdown.measure} by ${totalsBreakdown.by}:`}
+                  </span>
+                  <div className='flex flex-wrap items-center gap-2 text-12 text-gray-11'>
+                    {totalsBreakdown.items.map(({ name, total }) => (
+                      <span
+                        className='inline-flex items-center gap-1 rounded-full border border-gray-4 px-2.5 py-0.5'
+                        key={name}
+                      >
+                        {name}
+                        <span className='font-semibold text-gray-13'>
+                          {formatTotal(total)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+        {isLoginReport && (
+          <UserActivityModal
+            email={activityEmail}
+            reportId={report.id}
+            onClose={() => setActivityEmail(null)}
+          />
+        )}
 
         <div className='min-h-0 flex-1 overflow-hidden rounded-xl border border-gray-3'>
           <DataTable

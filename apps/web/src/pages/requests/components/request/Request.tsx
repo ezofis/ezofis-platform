@@ -10,12 +10,12 @@ import Tooltip from '@/components/base/Tooltip'
 // Import your custom animation components
 import { AnimateFadeIn } from '@/components/common/animations'
 import {
-  isSubWorkflowEnabled,
-  toLinkedProcessSummary,
+  hasSubWorkflowSetup,
   useLinkSubProcess,
   useMainProcess,
   useSubProcesses,
 } from '@/features/sub-workflow'
+import useLatestWorkflow from '@/features/sub-workflow/hooks/useLatestWorkflow'
 import useSubWorkflowInitiator from '@/features/sub-workflow/hooks/useSubWorkflowInitiator'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
@@ -1336,7 +1336,11 @@ const Request = ({
     return isAgentStage && !hasDecision
   }, [processingProcesses, selectedItem, rawWorkflowData])
 
-  const { data: request, isLoading } = useRequestDetail(
+  const {
+    data: request,
+    dataUpdatedAt: requestUpdatedAt,
+    isLoading,
+  } = useRequestDetail(
     resolvedWorkflowId,
     selectedItem?.processId,
     selectedItem?.transactionId,
@@ -1494,6 +1498,13 @@ const Request = ({
     request?.qualifyAgentResponse || selectedItem?.qualifyAgentResponse
   const hasAgentData =
     agentDataList.length > 0 || !!qualifyResponse?.qualifier_result
+  // Workflow AI insight (summary + next action) generated for the step this request is on.
+  const workflowAiInsight = selectedItem?.aiInsight || request?.aiInsight
+  const hasWorkflowAiInsight = Boolean(
+    workflowAiInsight?.summary || workflowAiInsight?.nextAction,
+  )
+  // True while a form file upload is in progress: actions wait until it finishes.
+  const [isFormUploading, setIsFormUploading] = useState(false)
 
   const currentAgentData = useMemo(() => {
     // For Generic Workflows where AI Insights comes from Qualify Agent Response
@@ -1683,8 +1694,11 @@ const Request = ({
     if (!onDocumentGenerateNode && !documentGenerated) return
 
     let cancelled = false
+    // Agents post their comments alongside the generated file.
     const refresh = () => {
-      if (!cancelled) void refetchGenericAttachments()
+      if (cancelled) return
+      void refetchGenericAttachments()
+      void refetchGenericComments()
     }
     refresh()
 
@@ -1710,6 +1724,7 @@ const Request = ({
     isGenericWorkflow,
     onDocumentGenerateNode,
     refetchGenericAttachments,
+    refetchGenericComments,
     resolvedWorkflowId,
   ])
 
@@ -1752,11 +1767,42 @@ const Request = ({
 
   // Regenerated quote PDFs replace the old ones: reload the attachments.
   useEffect(() => {
-    const refresh = () => void refetchGenericAttachments()
+    const refresh = () => {
+      void refetchGenericAttachments()
+      void refetchGenericComments()
+    }
     window.addEventListener(REQUEST_ATTACHMENTS_CHANGED_EVENT, refresh)
     return () =>
       window.removeEventListener(REQUEST_ATTACHMENTS_CHANGED_EVENT, refresh)
-  }, [refetchGenericAttachments])
+  }, [refetchGenericAttachments, refetchGenericComments])
+
+  // Agents post their comments with (or just after) their result, which
+  // reaches this page through the detail poll, the Hangfire job poll or a
+  // store update. Whenever any of that changes, reload the comments 3s later
+  // so they show without closing and reopening the request.
+  const agentDataSignature = [
+    requestUpdatedAt,
+    request?.stage,
+    request?.transactionId,
+    selectedItem?.stage || selectedItem?.currentStage,
+    selectedItem?.transactionId,
+    agentDataList.length,
+    currentAgentData ? Object.keys(currentAgentData).length : 0,
+    jobStatuses?.[`job-${apAgentJobId}`]?.isCompleted ? 1 : 0,
+  ].join('|')
+  useEffect(() => {
+    if (!isGenericWorkflow || !resolvedWorkflowId || !genericInstanceId) return
+    const timerId = window.setTimeout(() => {
+      void refetchGenericComments()
+    }, 3000)
+    return () => window.clearTimeout(timerId)
+  }, [
+    agentDataSignature,
+    genericInstanceId,
+    isGenericWorkflow,
+    refetchGenericComments,
+    resolvedWorkflowId,
+  ])
 
   // Agent nodes auto-route from their decision — do not surface their
   // QUALIFY / DISQUALIFY / MATCHED edges as clickable header buttons.
@@ -2117,23 +2163,18 @@ const Request = ({
 
   // Workflow Initiator on the current step: "Initiate - <child>" opens the
   // child's new-request form in place of this request and links the result.
-  // Sub-workflow UI is localhost-only until its API is ready.
-  const subWorkflowEnabled = isSubWorkflowEnabled()
+  const { data: latestWorkflow } = useLatestWorkflow(resolvedWorkflowId, true)
   const subWorkflow = useSubWorkflowInitiator(
-    overviewWorkflowData || rawWorkflowData,
+    latestWorkflow,
     currentActivityId,
     {
-      enabled:
-        subWorkflowEnabled &&
-        !hideActions &&
-        canActOnRequest &&
-        !!currentActivityId,
+      enabled: !hideActions && canActOnRequest && !!currentActivityId,
     },
   )
   const linkSubProcess = useLinkSubProcess()
   const [isInitiatingSubWorkflow, setIsInitiatingSubWorkflow] = useState(false)
   // Sub Process tab count, and the parent link when this request is a child.
-  const showSubProcesses = subWorkflowEnabled && isGenericWorkflow
+  const showSubProcesses = isGenericWorkflow
   const linkedProcessId = showSubProcesses ? genericInstanceId : undefined
   const { data: subProcesses } = useSubProcesses(
     resolvedWorkflowId,
@@ -2143,6 +2184,16 @@ const Request = ({
     resolvedWorkflowId,
     linkedProcessId,
   )
+  // The tab shows only when the workflow is set up for sub-workflows, even
+  // while this request has no children yet.
+  const showSubProcessTab =
+    showSubProcesses && hasSubWorkflowSetup(latestWorkflow)
+
+  useEffect(() => {
+    if (rightView === 'subProcess' && latestWorkflow && !showSubProcessTab) {
+      setRightView('overview')
+    }
+  }, [latestWorkflow, rightView, showSubProcessTab])
 
   const resolvedRequestNo = useMemo(() => {
     let raw = ''
@@ -2459,6 +2510,14 @@ const Request = ({
   //    stage's mandatory fields.
   // Returns false (and toasts) on the first failure.
   const validateBeforeAction = (): boolean => {
+    if (isFormUploading) {
+      showToast({
+        message: t`A file is still uploading. Please wait for it to finish.`,
+        variant: 'error',
+      })
+      return false
+    }
+
     if (isGenericWorkflow && genericFormPanels.length > 0) {
       const allFieldIds: string[] = []
       genericFormPanels.forEach((panel: any) =>
@@ -3241,20 +3300,6 @@ const Request = ({
                 subProcessId: processId,
                 subWorkflowId: subWorkflow.subWorkflowId,
               },
-              {
-                child: toLinkedProcessSummary({
-                  processId,
-                  requestNo,
-                  workflowId: subWorkflow.subWorkflowId,
-                  workflowName: subWorkflow.childName,
-                }),
-                parent: toLinkedProcessSummary({
-                  processId: parentProcessId,
-                  requestNo: resolvedRequestNo,
-                  workflowId: resolvedWorkflowId,
-                  workflowName: rawWorkflowData?.name,
-                }),
-              },
             ])
             const childLabel = requestNo || subWorkflow.childName
             showToast({
@@ -3282,7 +3327,8 @@ const Request = ({
           assigneeLabel={assigneeLabel}
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
-          enableAIInsights={hasAgentData}
+          enableAIInsights={hasAgentData || hasWorkflowAiInsight}
+          workflowInsight={workflowAiInsight}
           hideActions={hideActions}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
@@ -3303,6 +3349,22 @@ const Request = ({
             // Quote edited after its PDF was generated: moving the request
             // on would send the stale PDF. Reject / Disqualify stay open.
             const actionLabel = String(a.label || a.value || '').toLowerCase()
+            if (isFormUploading) {
+              return {
+                ...a,
+                disabled: true,
+                renderWrapper: (btn: React.ReactNode) => (
+                  <Tooltip
+                    content={t`A file is still uploading. Please wait for it to finish.`}
+                    position='bottom'
+                    width={240}
+                  >
+                    {btn}
+                  </Tooltip>
+                ),
+                onClick: undefined,
+              }
+            }
             if (
               quoteRegenerationPending &&
               !actionLabel.includes('reject') &&
@@ -3431,8 +3493,9 @@ const Request = ({
             selectedItem?.transactionCreatedAt || request?.transactionCreatedAt
           }
           subProcessCount={
-            showSubProcesses ? (subProcesses?.length ?? 0) : undefined
+            showSubProcessTab ? (subProcesses?.length ?? 0) : undefined
           }
+          subProcesses={showSubProcessTab ? subProcesses : undefined}
           ticketUserId={
             selectedItem?.userId ||
             request?.userId ||
@@ -3486,6 +3549,7 @@ const Request = ({
                 onFieldsChange={handleGenericFieldsChange}
                 onSignatureToggle={setSignatureConfirmed}
                 onStagesChange={setWorkflowStages}
+                onUploadingChange={setIsFormUploading}
               />
             ) : (
               <Overview

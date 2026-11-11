@@ -11,18 +11,23 @@ import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import { isSubWorkflowEnabled } from '@/features/sub-workflow/featureFlag'
 import {
   getNodeToolType,
   NODE_TOOL_TYPE,
 } from '@/pages/workflows/utils/nodeToolTypes'
+import {
+  isEndNode,
+  isSlaEscalationTarget,
+} from '@/pages/workflows/utils/slaSettings'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
+import SLAConfiguration from './common/SLAConfiguration'
 import ChecklistTab from './manual-user/ChecklistTab'
 import GeneralTab from './manual-user/GeneralTab'
 import SecurityTab from './manual-user/SecurityTab'
+import type { PanelOption } from './manual-user/securityPanels'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
 
 const PDF_TEMPLATE_PLACEHOLDER = `{
@@ -54,6 +59,7 @@ export default function ManualUserSettingsPanel({
   const { setNodes } = useReactFlow()
   const liveNodes = useNodes()
   const formId = useWorkflowStore((state) => state.form)
+  const showSlaErrors = useWorkflowStore((state) => state.showSlaErrors)
 
   const { data: userResponse } = useQuery({
     queryFn: getUsers,
@@ -101,9 +107,12 @@ export default function ManualUserSettingsPanel({
   // Options for form fields, used by document generation, mandatory fields,
   // dynamic-user routing, and per-user access rules.
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
+  // Form panels (sections) and their fields, so Security rules can pick a whole panel.
+  const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
   useEffect(() => {
     if (!formId) {
       setFieldOptions([])
+      setPanelOptions([])
       return
     }
     let cancelled = false
@@ -117,7 +126,9 @@ export default function ManualUserSettingsPanel({
             : response.formJson
         const panels = [...(form.panels || []), ...(form.secondaryPanels || [])]
         const options: Option[] = []
-        panels.forEach((panel: any) => {
+        const panelList: PanelOption[] = []
+        panels.forEach((panel: any, panelIndex: number) => {
+          const fieldIds: string[] = []
           ;(panel?.fields || []).forEach((field: any) => {
             if (field.type === 'DIVIDER') return
             // Keyed by field.id to match how the Requests overview reads
@@ -127,9 +138,20 @@ export default function ManualUserSettingsPanel({
               id: String(field.id),
               name: field.label || field.type,
             })
+            fieldIds.push(String(field.id))
           })
+          if (fieldIds.length > 0) {
+            panelList.push({
+              fieldIds,
+              id: String(panel?.id ?? `panel_${panelIndex}`),
+              name: panel?.settings?.title || `Section ${panelIndex + 1}`,
+            })
+          }
         })
-        if (!cancelled) setFieldOptions(options)
+        if (!cancelled) {
+          setFieldOptions(options)
+          setPanelOptions(panelList)
+        }
       } catch {
         // ignore - field pickers just stay empty
       }
@@ -162,6 +184,22 @@ export default function ManualUserSettingsPanel({
         .map((n) => ({
           id: n.id,
           name: String((n.data as any)?.label || 'Manual User'),
+        })),
+    [liveNodes, currentNode?.id],
+  )
+
+  // Other stages on the canvas a block SLA can escalate to; END closes the ticket.
+  const slaStageOptions: Option[] = useMemo(
+    () =>
+      liveNodes
+        .filter(
+          (n) => n.id !== currentNode?.id && isSlaEscalationTarget(n.data),
+        )
+        .map((n) => ({
+          id: n.id,
+          name: isEndNode(n.data)
+            ? `${String((n.data as any)?.label || 'End')} (closes the ticket)`
+            : String((n.data as any)?.label || 'Manual User'),
         })),
     [liveNodes, currentNode?.id],
   )
@@ -338,6 +376,7 @@ export default function ManualUserSettingsPanel({
             assignedUsers={selectedUsers}
             fieldOptions={fieldOptions}
             nodeData={mergedNodeData}
+            panelOptions={panelOptions}
             updateNodeData={updateNodeData}
             userOptions={userOptions}
           />
@@ -353,29 +392,46 @@ export default function ManualUserSettingsPanel({
           <ChecklistTab nodeData={nodeData} updateNodeData={updateNodeData} />
         </SettingsSection>
 
-        {isSubWorkflowEnabled() && (
-          <SettingsSection
-            icon='lucide:git-branch-plus'
-            title='Sub Workflow'
-            variant='premium'
-            isOpen={
-              openSections.subWorkflow ?? Boolean(nodeData.workflowInitiator)
+        <SettingsSection
+          icon='lucide:timer'
+          isOpen={(openSections.sla ?? false) || showSlaErrors}
+          title='SLA'
+          variant='premium'
+          onToggle={() => toggleSection('sla')}
+        >
+          <SLAConfiguration
+            key={currentNode?.id}
+            scope='block'
+            showErrors={showSlaErrors}
+            value={nodeData.SlaSettings ?? null}
+            workflowStages={slaStageOptions}
+            onChange={(value) =>
+              updateNodeData('SlaSettings', value ?? undefined)
             }
-            onToggle={() =>
-              setOpenSections((prev) => ({
-                ...prev,
-                subWorkflow: !(
-                  prev.subWorkflow ?? Boolean(nodeData.workflowInitiator)
-                ),
-              }))
-            }
-          >
-            <WorkflowInitiatorTab
-              nodeData={nodeData}
-              updateNodeData={updateNodeData}
-            />
-          </SettingsSection>
-        )}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:git-branch-plus'
+          title='Sub Workflow'
+          variant='premium'
+          isOpen={
+            openSections.subWorkflow ?? Boolean(nodeData.workflowInitiator)
+          }
+          onToggle={() =>
+            setOpenSections((prev) => ({
+              ...prev,
+              subWorkflow: !(
+                prev.subWorkflow ?? Boolean(nodeData.workflowInitiator)
+              ),
+            }))
+          }
+        >
+          <WorkflowInitiatorTab
+            nodeData={nodeData}
+            updateNodeData={updateNodeData}
+          />
+        </SettingsSection>
 
         {getNodeToolType(nodeData) === NODE_TOOL_TYPE.MANUAL_USER && (
           <SettingsSection

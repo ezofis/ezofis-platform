@@ -26,7 +26,9 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IQuanticsFormSyncJobClient _quanticsFormSync;
     private readonly IWorkflowEndSyncService _endSync;
+    private readonly IWorkflowInsightQueue _insightQueue;
     private readonly IWorkflowConditionRouter _conditionRouter;
+    private readonly IWorkflowConnectorRunner _connectorRunner;
     private readonly ILogger<MoveToNextStepCommandHandler> _logger;
 
     public MoveToNextStepCommandHandler(
@@ -47,7 +49,9 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IApAgentJobProgressService apAgentJobProgress,
         IQuanticsFormSyncJobClient quanticsFormSync,
         IWorkflowEndSyncService endSync,
+        IWorkflowInsightQueue insightQueue,
         IWorkflowConditionRouter conditionRouter,
+        IWorkflowConnectorRunner connectorRunner,
         ILogger<MoveToNextStepCommandHandler> logger)
     {
         _repository = repository;
@@ -67,7 +71,9 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         _apAgentJobProgress = apAgentJobProgress;
         _quanticsFormSync = quanticsFormSync;
         _endSync = endSync;
+        _insightQueue = insightQueue;
         _conditionRouter = conditionRouter;
+        _connectorRunner = connectorRunner;
         _logger = logger;
     }
 
@@ -582,7 +588,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             }
         }
 
-        // Quantics packaging: on completion, sync the ticket form to the master form
+        // Packaging requisition (Quantics, Amlion): on completion, sync the ticket form to the master form
         // via the Python form_sync chat intent (background job; never fails the move).
         if (isCompleted && QuanticsPackaging.IsThisWorkflow(instance.WorkflowId, instance.TenantId))
         {
@@ -598,13 +604,13 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                         formEntryId),
                     cancellationToken);
                 _logger.LogInformation(
-                    "Enqueued Quantics form sync job {JobId} for completed instance {InstanceId}.",
+                    "Enqueued packaging form sync job {JobId} for completed instance {InstanceId}.",
                     syncJobId,
                     instance.Id);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Quantics form sync enqueue failed for instance {InstanceId}.", instance.Id);
+                _logger.LogError(ex, "Packaging form sync enqueue failed for instance {InstanceId}.", instance.Id);
             }
         }
 
@@ -621,6 +627,41 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             if (routed != null)
                 return routed;
         }
+
+        // Connector block: the API starts the connected workflow, links it as a sub-process and moves
+        // on by itself without waiting for the child. Return where the ticket ended up.
+        if (!isCompleted
+            && nextDefinitionStep != null
+            && WorkflowStepTransitionHelper.IsConnectorStep(nextDefinitionStep))
+        {
+            var ran = await _connectorRunner.TryRunAsync(
+                instance.Id,
+                request.ConditionDepth,
+                cancellationToken);
+            if (ran != null)
+                return ran;
+        }
+        else if (!isCompleted && nextDefinitionStep != null)
+        {
+            // The edge also fans out to connector blocks (Start -> A, B, C); the ticket moved to a different
+            // branch, so start those connected workflows here.
+            await _connectorRunner.StartFanOutAsync(
+                instance.Id,
+                targetDefinitionStep,
+                request.Review,
+                nextDefinitionStep.Id,
+                cancellationToken);
+        }
+
+        // AI insight for the next step owner (shown on their inbox item only; nothing is shown once the
+        // workflow is completed). Generated in the background, never blocks or fails the move.
+        if (!isCompleted)
+            _insightQueue.Enqueue(new WorkflowInsightGenerateRequest(
+                instance.TenantId,
+                userId,
+                instance.WorkflowId,
+                instance.Id,
+                WorkflowInsightTrigger.StepChange));
 
         return new MoveToNextStepCommandResult(
             true,

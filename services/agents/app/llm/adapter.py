@@ -29,10 +29,15 @@ from typing import Optional
 import litellm
 
 from app.config import Settings, get_settings
+from app.control import agent_request_log
 from app.llm.model_presets import preset_call_overrides
 from app.llm.failover import AllModelsFailed, FailoverPolicy, failover_candidates, run_with_failover
 
 logger = logging.getLogger("orchestrator.llm")
+
+
+def _elapsed_ms(started: float) -> int:
+    return int((time.perf_counter() - started) * 1000)
 
 
 class LLMAdapterError(Exception):
@@ -364,6 +369,8 @@ class LLMAdapter:
                 return await asyncio.wait_for(litellm.acompletion(**call_kwargs), timeout=timeout)
             return await litellm.acompletion(**call_kwargs)
 
+        # Every model call (each gateway attempt) is logged to ai.agent_request_logs for the AI usage report.
+        call_started = time.perf_counter()
         try:
             try:
                 response = await invoke(kwargs)
@@ -374,6 +381,10 @@ class LLMAdapter:
                 kwargs.pop("logprobs", None)
                 response = await invoke(kwargs)
         except asyncio.TimeoutError:
+            agent_request_log.record_llm_failure(
+                timed_out=True, model=model, api_base=resolved_api_base,
+                duration_ms=_elapsed_ms(call_started), error_type="TimeoutError",
+            )
             logger.warning(
                 "llm_call_timed_out",
                 extra={"model": model, "api_base": resolved_api_base, "timeout_seconds": timeout},
@@ -384,11 +395,27 @@ class LLMAdapter:
             # str()/args, which for auth errors can echo back request
             # headers or key fragments. api_base is safe to log (never a
             # secret); api_key never is and never appears here.
+            agent_request_log.record_llm_failure(
+                model=model, api_base=resolved_api_base,
+                duration_ms=_elapsed_ms(call_started), error_type=type(exc).__name__,
+            )
             logger.warning(
                 "llm_call_failed",
                 extra={"model": model, "api_base": resolved_api_base, "error_type": type(exc).__name__},
             )
             raise
+        raw_usage = getattr(response, "usage", None)
+        agent_request_log.record_llm_call(
+            model,
+            api_base=resolved_api_base,
+            usage=None if raw_usage is None else {
+                "prompt_tokens": getattr(raw_usage, "prompt_tokens", None),
+                "completion_tokens": getattr(raw_usage, "completion_tokens", None),
+                "total_tokens": getattr(raw_usage, "total_tokens", None),
+            },
+            response=response,
+            duration_ms=_elapsed_ms(call_started),
+        )
         first = response.choices[0]
         extras: dict = {"finish_reason": getattr(first, "finish_reason", None)}
         tokens = getattr(getattr(first, "logprobs", None), "content", None) or []

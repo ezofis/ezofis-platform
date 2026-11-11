@@ -12,11 +12,14 @@ import {
 } from '@/pages/form-builder/helpers/tableColumnFiles'
 import { getTableFieldErrors } from '@/pages/form-builder/helpers/runtimeValidation'
 import { uploadInstanceAttachment } from '@/pages/requests/utils/instanceAttachmentUpload'
+import { getStartStageHiddenFieldIds } from '@/pages/requests/utils/workflow.utils'
+import authUserStore from '@/stores/authUserStore'
 import type { AttachmentEntry } from '../components/AttachmentsPanel'
 import type { LocalComment } from '../components/CommentsPanel'
 import { buildStartWorkflowPayload } from '../utils/buildStartWorkflowPayload'
 import { resolveFormLayout } from '../utils/formLayout'
 import {
+  applyDateFieldDefaultsToFormModel,
   applyFilenamePreFillToFormModel,
   buildInitialFormModel,
   buildRepoFieldDescriptors,
@@ -375,15 +378,19 @@ export const useWorkflowForm = (
   )
 
   // Same as folder / inbox indexing: fill empty Filename from the uploaded
-  // file (without extension) so a mandatory filename field is ready in the
-  // repository-field list instead of sitting blank at the bottom.
+  // file (without extension) and empty Year / Month with today's, so those
+  // mandatory fields are ready in the repository-field list instead of
+  // sitting blank at the bottom.
   useEffect(() => {
     if (!pendingUploadFileName || repoFieldDescriptors.length === 0) return
     setFormModel((prev) => {
-      const patched = applyFilenamePreFillToFormModel(
-        prev,
+      const patched = applyDateFieldDefaultsToFormModel(
+        applyFilenamePreFillToFormModel(
+          prev,
+          repoFieldDescriptors,
+          pendingUploadFileName,
+        ),
         repoFieldDescriptors,
-        pendingUploadFileName,
       )
       if (patched === prev) return prev
       return applyCalculatedFields(panels, patched, formRules)
@@ -727,13 +734,16 @@ export const useWorkflowForm = (
     if (!hasPendingFiles()) return
     if (decidedForCurrentBatchRef.current) return
 
-    // Don't decide until Filename has been seeded from the upload — otherwise
-    // a mandatory filename field looks empty and jumps the user to the
-    // indexing list even though we already know the value.
-    const withFilename = applyFilenamePreFillToFormModel(
-      formModel,
+    // Don't decide until Filename / Year / Month have been seeded — otherwise
+    // a mandatory one looks empty and jumps the user to the indexing list
+    // even though we already know the value.
+    const withFilename = applyDateFieldDefaultsToFormModel(
+      applyFilenamePreFillToFormModel(
+        formModel,
+        repoFieldDescriptors,
+        pendingUploadFileName,
+      ),
       repoFieldDescriptors,
-      pendingUploadFileName,
     )
     if (withFilename !== formModel) {
       setFormModel(applyCalculatedFields(panels, withFilename))
@@ -826,11 +836,32 @@ export const useWorkflowForm = (
       return { error: errorMsg, success: false }
     }
 
+    // Fields (or whole panels) the start stage hides from this user are not
+    // shown, so they must never block the submit.
+    const stageHidden = getStartStageHiddenFieldIds(
+      workflow,
+      panels,
+      String(authUserStore.getState().session?.id || ''),
+    )
+    // A mandatory repository field is reported under its own `__repo__` id as
+    // well as the id of the form field it maps to. When the start stage hides
+    // that form field (e.g. "Selected Supplier" on a later Sourcing stage),
+    // the repo entry must not block the submit either.
+    const stageHiddenRepoIds = new Set(
+      repoFieldDescriptors
+        .filter(
+          (d) => d.matchedFieldId && stageHidden.has(String(d.matchedFieldId)),
+        )
+        .map((d) => d.fieldId),
+    )
     const missingList = getMissingMandatoryFieldsList(
       repoFieldDescriptors,
       panels,
       formModel,
       { formRules, hasUploadedFile },
+    ).filter(
+      (m) =>
+        !stageHidden.has(String(m.id)) && !stageHiddenRepoIds.has(String(m.id)),
     )
     if (missingList.length > 0) {
       // A repo field and the form field it maps to share one label — count
@@ -850,7 +881,15 @@ export const useWorkflowForm = (
     // Table columns have rules beyond "required" (content rules, ranges, date /
     // time / currency / file limits, conditional mandatory). They are shown
     // inline after a submit attempt, so they must also stop the submit.
-    const tableErrors = getTableFieldErrors(panels, formModel, { formRules })
+    const visiblePanels = panels.map((panel: any) => ({
+      ...panel,
+      fields: (panel.fields || []).filter(
+        (f: any) => !stageHidden.has(String(f.id)),
+      ),
+    }))
+    const tableErrors = getTableFieldErrors(visiblePanels, formModel, {
+      formRules,
+    })
     if (tableErrors.length > 0) {
       const errorMsg = `Please correct: ${tableErrors.join(' | ')}`
       setSubmitError(errorMsg)

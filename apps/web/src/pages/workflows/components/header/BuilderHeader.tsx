@@ -7,19 +7,14 @@ import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
-import { isSubWorkflowMock } from '@/features/sub-workflow/api/subWorkflowApi'
-import { isSubWorkflowEnabled } from '@/features/sub-workflow/featureFlag'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
-import {
-  getNodeToolType,
-  NODE_TOOL_TYPE,
-} from '../../utils/nodeToolTypes'
+import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
+import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
 import { validateWorkflowSettings } from '../../utils/validateWorkflowSettings'
 import {
-  getConnectorSaveBlock,
   getWorkflowConnectorErrors,
   getWorkflowInitiatorErrors,
 } from '../../utils/workflowConnector'
@@ -82,11 +77,28 @@ const BuilderHeader = () => {
       return
     }
 
+    // Workflow and block SLAs must be complete; open where the problem is.
+    const slaError = getWorkflowSlaError(getNodes() as any, state.slaSettings)
+    if (slaError) {
+      const target = slaError.nodeId
+        ? getNodes().find((n) => n.id === slaError.nodeId)
+        : null
+      if (target) state.selectNode(target)
+      else state.openSettings()
+      useWorkflowStore.getState().setShowSlaErrors(true)
+      showToast({
+        message: slaError.message,
+        toastTitle: 'SLA',
+        variant: 'default',
+      })
+      return
+    }
+
     const isPublished = String(currentStatus).toLowerCase() === 'published'
 
     // Published Workflow Connector / Initiator steps must point at another
     // workflow.
-    if (isPublished && isSubWorkflowEnabled()) {
+    if (isPublished) {
       const selfId = workflowId === 'new' ? state.workflowId : workflowId
       const connectorErrors = getWorkflowConnectorErrors(getNodes(), selfId)
       const initiatorErrors = getWorkflowInitiatorErrors(getNodes(), selfId)
@@ -100,21 +112,6 @@ const BuilderHeader = () => {
         })
         return
       }
-    }
-
-    // The save API rejects WORKFLOW_CONNECTOR blocks until the sub-workflow
-    // backend is live, so don't send them (applies to drafts too).
-    const connectorBlock = getConnectorSaveBlock(
-      getNodes(),
-      !isSubWorkflowMock(),
-    )
-    if (connectorBlock) {
-      showToast({
-        message: connectorBlock,
-        toastTitle: 'Workflow Connector',
-        variant: 'error',
-      })
-      return
     }
 
     state.setWorkflowStatus(isPublished ? 'published' : 'draft')
@@ -159,8 +156,13 @@ const BuilderHeader = () => {
       const { data, error } = response
 
       if (error) {
+        // The V6 API returns `{ error }` (e.g. SLA validation messages).
+        const errorText =
+          typeof error === 'object' && error !== null
+            ? String((error as any).error ?? JSON.stringify(error))
+            : error
         showToast({
-          message: `Failed to ${isPublished ? 'publish' : 'save'} workflow: ${error}`,
+          message: `Failed to ${isPublished ? 'publish' : 'save'} workflow: ${errorText}`,
           variant: 'error',
         })
       } else {
@@ -175,6 +177,28 @@ const BuilderHeader = () => {
         })
         const newId = data?.id || (typeof data === 'string' ? data : null)
         const finalWorkflowId = String(newId || workflowId)
+
+        // Re-read the saved workflow and confirm every SLA came back as sent.
+        if (finalWorkflowId && finalWorkflowId !== 'new') {
+          void workflowsApiV6
+            .getWorkflowById(finalWorkflowId)
+            .then(({ data: saved }) => {
+              const raw = (saved as any)?.workflowJson
+              if (!raw) return
+              const savedJson = typeof raw === 'string' ? JSON.parse(raw) : raw
+              const mismatched = diffSlaSettings(exportedJson, savedJson)
+              if (mismatched.length > 0) {
+                console.warn('SLA settings not persisted as sent:', mismatched)
+                showToast({
+                  message:
+                    'The workflow saved, but some SLA settings did not persist. Reopen the workflow to check them.',
+                  toastTitle: 'SLA',
+                  variant: 'error',
+                })
+              }
+            })
+            .catch((err) => console.warn('SLA verification failed:', err))
+        }
 
         // Automatically link Gmail email-ingest mailbox if workflow contains a Gmail trigger node
         if (finalWorkflowId && finalWorkflowId !== 'new') {

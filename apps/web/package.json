@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 3000",
-    "build": "npm run extract && npm run compile && vite build && tsc",
+    "build": "npm run extract && npm run compile && node --max-old-space-size=4096 node_modules/vite/bin/vite.js build && tsc",
     "serve": "vite preview",
     "test": "vitest run",
     "type-check": "tsc -b",
@@ -77,6 +77,7 @@
     "docx-preview": "^0.4.1",
     "embla-carousel": "^8.6.0",
     "embla-carousel-react": "^8.6.0",
+    "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",
     "immer": "^11.2.9",
     "jotai": "^2.20.3",

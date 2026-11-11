@@ -48,6 +48,7 @@ import {
   uploadInstanceAttachment,
 } from '@/pages/requests/utils/instanceAttachmentUpload'
 import {
+  applyDateFieldDefaults,
   applyFilenamePreFill,
   getFolderStructureFields,
   type RepositoryFieldSchema,
@@ -75,6 +76,7 @@ import AgentSummaryBoxes, {
   formatAgentDisplayLabel,
   type AgentBlock,
   getAgentResponseTabs,
+  isShownInRequestPage,
 } from './AgentSummaryBoxes'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
 import AttachmentSplitView from './AttachmentSplitView'
@@ -120,10 +122,6 @@ const overlayIndexingMetadata = (
   return next
 }
 
-/** Workflow block setting "Show agent on request page"; unset means shown. */
-const isShownInRequestPage = (block: AgentBlock) =>
-  block.settings?.showInRequestPage !== false
-
 interface Props {
   // Fetched once at the Request level (so the header's attachment count and
   // this view's file-field display and Attachments panel all agree on the
@@ -151,6 +149,8 @@ interface Props {
     view: 'overview' | 'history' | 'attachments' | 'comments' | 'subProcess',
   ) => void
   onAttachmentsChanged?: () => void
+  /** Called with true while a form file upload (OCR / indexing) is in progress. */
+  onUploadingChange?: (uploading: boolean) => void
   onChecklistToggle?: (id: string, checked: boolean) => void
   onCommentsChanged?: () => Promise<void>
   onFieldChange: (fieldId: string, value: any) => void
@@ -1022,6 +1022,7 @@ const GenericRequestOverview = ({
   onFieldsChange,
   onSignatureToggle,
   onStagesChange,
+  onUploadingChange,
 }: Props) => {
   const { t } = useLingui()
   const kanbanMissingFieldIds = requestStore(
@@ -1339,6 +1340,13 @@ const GenericRequestOverview = ({
   const [folderFields, setFolderFields] = useState<RepositoryFieldSchema[]>([])
   const returnToFieldIdRef = useRef<string | null>(null)
 
+  // Let the request header hold its action buttons while a file is still uploading.
+  const isUploadBusy = isUploading || preparePhase !== null
+  useEffect(() => {
+    onUploadingChange?.(isUploadBusy)
+    return () => onUploadingChange?.(false)
+  }, [isUploadBusy, onUploadingChange])
+
   useEffect(() => {
     if (pendingUpload?.fieldId) {
       returnToFieldIdRef.current = String(pendingUpload.fieldId)
@@ -1423,10 +1431,13 @@ const GenericRequestOverview = ({
           { ...formModel, ...ocrPatch },
           file.name,
         )
-        const seeded = applyFilenamePreFill(
-          overlayIndexingMetadata(folderFields, baseMetadata, formMeta),
+        const seeded = applyDateFieldDefaults(
+          applyFilenamePreFill(
+            overlayIndexingMetadata(folderFields, baseMetadata, formMeta),
+            folderFields,
+            file.name,
+          ),
           folderFields,
-          file.name,
         )
 
         if (folderFields.length === 0) {

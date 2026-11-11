@@ -104,6 +104,11 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IUserEmailLookup, UserEmailLookup>();
         services.AddScoped<IWorkflowLegacyMailboxQueryService, WorkflowLegacyMailboxQueryService>();
         services.AddScoped<IWorkflowInstanceHistoryService, WorkflowInstanceHistoryService>();
+        services.AddSingleton<WorkflowInsightQueue>();
+        services.AddSingleton<IWorkflowInsightQueue>(sp => sp.GetRequiredService<WorkflowInsightQueue>());
+        services.AddHostedService<WorkflowInsightWorker>();
+        services.AddHttpClient(nameof(WorkflowInsightService), client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.AddScoped<IWorkflowInsightService, WorkflowInsightService>();
         services.AddScoped<IWorkflowProcessAddonService, WorkflowProcessAddonService>();
         services.AddScoped<WorkflowDelegationMailService>();
         services.Configure<TwilioSmsOptions>(configuration.GetSection(TwilioSmsOptions.SectionName));
@@ -166,7 +171,12 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         {
             client.Timeout = TimeSpan.FromMinutes(2);
         });
+        services.AddSingleton<WatchFoxWatchStore>();
         services.AddScoped<IWatchFoxWebhookService, WatchFoxWebhookService>();
+        services.AddSingleton<WorkflowEmailWebhookStore>();
+        services.AddScoped<IWorkflowEmailSettingsService, WorkflowEmailSettingsService>();
+        services.AddScoped<WorkflowEmailDispatcher>();
+        services.AddScoped<IWorkflowEmailWebhookService, WorkflowEmailWebhookService>();
         services.AddScoped<RunWatchFoxInvoiceJob>();
         services.AddScoped<RunWatchFoxEnquiryJob>();
         services.AddHttpClient(nameof(ApAgentPythonPipelineService), client =>
@@ -201,7 +211,9 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<RunQuanticsFormSyncJob>();
         services.AddScoped<IWorkflowEndSyncService, WorkflowEndSyncService>();
         services.AddScoped<IWorkflowConditionRouter, WorkflowConditionRouter>();
+        services.AddScoped<IWorkflowConnectorRunner, WorkflowConnectorRunner>();
         services.AddScoped<IWorkflowDelegationService, WorkflowDelegationService>();
+        services.AddScoped<IWorkflowSubProcessService, WorkflowSubProcessService>();
 
         services.AddHttpClient(nameof(FieldMappingService), client =>
         {
