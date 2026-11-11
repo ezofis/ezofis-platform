@@ -5,18 +5,22 @@ name: Error watch
 # Scheduled runs happen only when the repository variable ERROR_WATCH_ENABLED is "true" (off until the
 # Gmail secrets and routing addresses are in place). Plan: docs/devops/ERROR-WATCH-PLAN.md.
 #
-# Minutes: a scheduled run takes about one billed minute. Hourly is about 720 minutes a month of the 2,000 free
+# Minutes: a scheduled run takes about one billed minute. Every 3 hours is about 240 minutes a month of the 2,000 free
 # private-repo minutes. Do not make it more frequent without checking the budget.
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 */3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Probe and print only: no issues, no email"
         type: boolean
         default: true
+      test_email_to:
+        description: "Send ONE sample alert to this address only (must be in routing.yaml) and stop. Leave empty for a normal run"
+        type: string
+        default: ""
   pull_request:
     paths:
       - "contracts/errors/**"
@@ -57,7 +61,17 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyyaml==6.0.2
+      - name: Send one test email
+        if: github.event_name == 'workflow_dispatch' && inputs.test_email_to != ''
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GOOGLE_CLIENT_ID: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.ERRORWATCH_GOOGLE_REFRESH_TOKEN }}
+          TEST_TO: ${{ inputs.test_email_to }}
+        run: python scripts/error-watch/error_watch.py send-test --to "$TEST_TO"
       - name: Run the watcher
+        if: github.event_name != 'workflow_dispatch' || inputs.test_email_to == ''
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

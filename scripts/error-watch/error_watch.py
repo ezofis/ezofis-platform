@@ -454,8 +454,9 @@ def recipients(entry: dict, routing: dict) -> list[str]:
 def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int | None, recurring: bool = False) -> tuple[str, str]:
     sev = entry["severity"].upper()
     subject = f"[EZOFIS][{f.env}][{sev}] {f.code} {entry['title']}" + (" (still failing)" if recurring else "")
-    prompt = (f"Read issue {number} in {repo} and follow TRIAGE.md: failing test first, smallest fix, run the tests, open a draft PR."
-              if number else "Open the issue and follow TRIAGE.md.")
+    prompt = (f"Read issue {number} in {repo} and the {entry['code']} entry in contracts/errors/catalog.yaml: failing test first, "
+              "smallest fix, run the tests, open a draft PR."
+              if number else f"Open the issue and read the {entry['code']} entry in contracts/errors/catalog.yaml.")
     lane_line = ("ALERT-FIRST: a person decides before anyone starts a fix. Do not start a fix until an approver says so."
                  if entry["lane"] == "alert-first" else "Auto lane: a developer can pick this up now.")
     x = f.extra
@@ -596,10 +597,37 @@ def notify(entry, f, url, repo, number, routing, creds, recurring) -> None:
         print(f"::warning::email failed ({type(e).__name__}); the issue is still open")
 
 
+def send_test(to: str, code: str) -> int:
+    """Send one sample alert to ONE address, to prove the Gmail sender and the layout. No issue is opened, nobody else is mailed.
+    The address must be someone listed in routing.yaml."""
+    catalog, routing = load_yaml("catalog.yaml"), load_yaml("routing.yaml")
+    known = {p["email"].lower() for p in routing["people"].values()}
+    if to.lower() not in known:
+        print(f"refused: {to} is not listed in routing.yaml")
+        return 2
+    entry = next((e for e in catalog["entries"] if e["code"] == code), None)
+    if entry is None:
+        print(f"unknown code {code}")
+        return 2
+    creds = gmail_creds()
+    if not creds:
+        print("Gmail secrets are not set")
+        return 2
+    f = Finding(code, "nonprod", "TEST", "This is a TEST of the error watch. Nothing is wrong.")
+    repo = os.environ.get("GITHUB_REPOSITORY", "ezofis/ezofis-platform")
+    subject, body = render_email(entry, f, f"https://github.com/{repo}/actions/workflows/error-watch.yml", repo, None)
+    send_email(routing["sender"], [to], "[TEST] " + subject, "THIS IS A TEST. NOBODY ELSE WAS EMAILED.\n\n" + body, creds)
+    print(f"test email sent to one address: [TEST] {subject}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate")
+    t = sub.add_parser("send-test")
+    t.add_argument("--to", required=True)
+    t.add_argument("--code", default="VIEW-001")
     r = sub.add_parser("run")
     r.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
@@ -607,6 +635,8 @@ def main(argv: list[str]) -> int:
         problems = validate(load_yaml("catalog.yaml"), load_yaml("routing.yaml"), load_yaml("targets.yaml"))
         print("\n".join(problems) if problems else "catalogue, routing and targets are valid")
         return 2 if problems else 0
+    if a.cmd == "send-test":
+        return send_test(a.to, a.code)
     return run(a.dry_run)
 
 

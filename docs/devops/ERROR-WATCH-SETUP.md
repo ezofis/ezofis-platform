@@ -26,7 +26,7 @@ Edit `contracts/errors/routing.yaml` by PR: real email addresses for each person
 ## 4. Try it, then switch it on
 1. Merge the PR. Actions → **Error watch** → Run workflow with **dry run on** (prints what it would do, sends nothing).
 2. Run it again with dry run **off**. If everything is healthy nothing is emailed. To see one real email, temporarily change a URL in `contracts/errors/targets.yaml` to a bad host on a branch and run it from that branch.
-3. Set the repository variable `ERROR_WATCH_ENABLED` to `true`. The hourly schedule then runs by itself.
+3. Set the repository variable `ERROR_WATCH_ENABLED` to `true`. The schedule (every 3 hours) then runs by itself.
 
 ## 5. PostHog errors (browser, later API and agents)
 Without this the watcher still runs its probes; it just skips errors reported to PostHog.
@@ -41,5 +41,5 @@ A web error alerts only when it hits **3 or more sessions within an hour** (`con
 - The watcher is read-only: it issues GET requests (the same ones as `infra/azure/nonprod/smoke.sh`), opens and closes GitHub issues labelled `error-watch`, and sends mail. It deploys, merges and changes nothing in Azure.
 - A problem must fail twice, 15 seconds apart, before it counts.
 - An unresolved problem is emailed again after 24 hours at most (`limits.realert_hours`). It closes itself when the probe passes.
-- Cost: hourly is about 720 billed minutes a month of the 2,000 free private-repo Actions minutes. Check the budget before making it more frequent.
+- Cost: every 3 hours is about 240 billed minutes a month (hourly would be about 720) of the 2,000 free private-repo Actions minutes. Check the budget before making it more frequent.
 - Mail comes from the mailbox's own Gmail quota (about 2,000 a day for Workspace), far above what this sends.

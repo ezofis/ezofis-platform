@@ -225,3 +225,17 @@ def test_diagnose_reports_names_and_counts_only(monkeypatch):
     assert "$pageview" in out and "23:47" in out and "server now" in out
     monkeypatch.setattr(ew, "posthog_run", lambda *a: (_ for _ in ()).throw(OSError("boom")))
     assert ew.posthog_diagnose("h", "1", "k", 70) == "PostHog diagnose failed (OSError)"
+
+
+def test_send_test_goes_to_one_listed_address_only(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ew, "send_email", lambda sender, to, subject, body, creds: sent.append((to, subject, body)))
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "a")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "b")
+    monkeypatch.setenv("GOOGLE_REFRESH_TOKEN", "c")
+    _, routing, _ = cfg()
+    me = routing["people"]["seth683"]["email"]
+    assert ew.send_test(me, "VIEW-001") == 0
+    assert len(sent) == 1 and sent[0][0] == [me] and sent[0][1].startswith("[TEST] ") and "NOBODY ELSE" in sent[0][2]
+    assert ew.send_test("stranger@example.com", "VIEW-001") == 2 and len(sent) == 1
+    assert ew.send_test(me, "NOPE-1") == 2 and len(sent) == 1
