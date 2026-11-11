@@ -31,11 +31,13 @@ entries:
   - code: API-002
     area: api
     title: Unhandled server error (5xx)
-    meaning: The API returned an unhandled exception. Needs a catalogue entry for the exact cause.
+    meaning: The API hit an unhandled exception. The API error handler reported it to PostHog (type, route, method names; no message).
     user_message: Something went wrong on our side. Reference {correlationId}.
-    check_first: Find the correlation id in the incident record, then the stack trace.
+    check_first: Open the PostHog issue from the email, then search the API logs for the correlation id.
     severity: major
     lane: auto
+    match:
+      - source: api
   - code: AGENT-001
     area: agents
     title: Agents service is not healthy
