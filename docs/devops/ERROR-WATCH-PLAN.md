@@ -68,7 +68,7 @@ Copy WatchFox's rules, adapted: work on a `claude/triage-<code>-<short>` branch;
 - **Phase 4 (later):** automatic start for the Auto lane, after the Team plan and the agent identity decision.
 
 ## Built so far (branch feature/error-watch-phase1)
-Catalogue, routing and targets files in `contracts/errors/`; `scripts/error-watch/error_watch.py` (probes, one issue per problem, alert email, recovery close); `.github/workflows/error-watch.yml` (hourly, off until `ERROR_WATCH_ENABLED=true`). Probes: web, API route, agents, viewer, viewer certificate expiry, OCR, failed deploy/release workflows. Not built yet: daily digest, PostHog signals, server-side error capture (API/agents), `TRIAGE.md`.
+Catalogue, routing and targets files in `contracts/errors/`; `scripts/error-watch/error_watch.py` (probes, one issue per problem, alert email, recovery close); `.github/workflows/error-watch.yml` (every 3 hours, off until `ERROR_WATCH_ENABLED=true`). Probes: web, API route, agents, viewer, viewer certificate expiry, OCR, failed deploy/release workflows. Not built yet: daily digest, PostHog signals, server-side error capture (API/agents), `TRIAGE.md`.
 
 ## Open items
 1. ~~Which mailbox sends the alerts~~ Decided: `notifications@ezofis.com`. Still to do: create the Google OAuth credentials and set the three secrets.

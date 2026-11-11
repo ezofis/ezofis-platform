@@ -454,8 +454,9 @@ def recipients(entry: dict, routing: dict) -> list[str]:
 def render_email(entry: dict, f: Finding, issue_url: str, repo: str, number: int | None, recurring: bool = False) -> tuple[str, str]:
     sev = entry["severity"].upper()
     subject = f"[EZOFIS][{f.env}][{sev}] {f.code} {entry['title']}" + (" (still failing)" if recurring else "")
-    prompt = (f"Read issue {number} in {repo} and follow TRIAGE.md: failing test first, smallest fix, run the tests, open a draft PR."
-              if number else "Open the issue and follow TRIAGE.md.")
+    prompt = (f"Read issue {number} in {repo} and the {entry['code']} entry in contracts/errors/catalog.yaml: failing test first, "
+              "smallest fix, run the tests, open a draft PR."
+              if number else f"Open the issue and read the {entry['code']} entry in contracts/errors/catalog.yaml.")
     lane_line = ("ALERT-FIRST: a person decides before anyone starts a fix. Do not start a fix until an approver says so."
                  if entry["lane"] == "alert-first" else "Auto lane: a developer can pick this up now.")
     x = f.extra

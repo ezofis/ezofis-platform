@@ -5,12 +5,12 @@ name: Error watch
 # Scheduled runs happen only when the repository variable ERROR_WATCH_ENABLED is "true" (off until the
 # Gmail secrets and routing addresses are in place). Plan: docs/devops/ERROR-WATCH-PLAN.md.
 #
-# Minutes: a scheduled run takes about one billed minute. Hourly is about 720 minutes a month of the 2,000 free
+# Minutes: a scheduled run takes about one billed minute. Every 3 hours is about 240 minutes a month of the 2,000 free
 # private-repo minutes. Do not make it more frequent without checking the budget.
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 */3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
