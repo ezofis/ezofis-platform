@@ -97,6 +97,13 @@ builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
 builder.Services.Configure<ViewerOptions>(
     builder.Configuration.GetSection(ViewerOptions.SectionName));
 builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();
+builder.Services.Configure<SaaSApp.Api.ErrorCapture.ErrorCaptureOptions>(
+    builder.Configuration.GetSection(SaaSApp.Api.ErrorCapture.ErrorCaptureOptions.SectionName));
+builder.Services.AddHttpClient(SaaSApp.Api.ErrorCapture.PostHogErrorReporter.HttpClientName);
+builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>();
+builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
+    sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
 builder.Services.AddScoped<SupportTicketEmailService>();
@@ -408,6 +415,8 @@ app.UseSecureHeaders();
 
 // Correlation ID (must run early)
 app.UseCorrelationId();
+// Unhandled errors: report to PostHog (no message text) and answer with a generic body. Needs the correlation id above.
+app.UseMiddleware<ExceptionCaptureMiddleware>();
 app.UseMiddleware<RequestPerformanceLoggingMiddleware>();
 
 app.UseCors();

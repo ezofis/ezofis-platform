@@ -37,6 +37,20 @@ Without this the watcher still runs its probes; it just skips errors reported to
 
 A web error alerts only when it hits **3 or more sessions within an hour** (`contracts/errors/targets.yaml`, `posthog.thresholds`); API and agents errors alert on the first event. A PostHog problem issue is never closed by the watcher: a person closes it when fixed, and a recurrence opens a new one.
 
+## 6. API errors (server side)
+The API now reports unhandled exceptions to the same PostHog project (middleware `ExceptionCaptureMiddleware`). It does nothing until these **App Service settings** exist on each API web app (Azure portal → the web app → Environment variables, or `az webapp config appsettings set`):
+
+| Setting | Value |
+|---|---|
+| `POSTHOG__KEY` | the public PostHog project key (the same `phc_…` key the web app uses; write-only) |
+| `POSTHOG__ENV` | `nonprod` on `ezofis-nonprod-app`, `prod` on `ezofis-prod-app`. Any other value is ignored by the watcher |
+| `POSTHOG__HOST` | optional; defaults to `https://us.i.posthog.com` |
+| `POSTHOG__RELEASE` | optional; the 7-character commit of the build, shown in the alert |
+
+Set it on nonprod first, then on the prod **staging slot** as well as the production slot, so a swap keeps reporting. What is sent: exception type, method names, the route template, status, correlation id, and opaque tenant and user codes. Never the message, a request body, a query string or an email. If PostHog is slow or down, requests are not affected (events are queued and sent in the background; a full queue drops the oldest).
+
+What users see after an unhandled fault: `{ "error": "Something went wrong", "code": "API-002", "correlationId": "…" }` with status 500, instead of an empty 500. Responses that controllers already build (400, 404 and so on) are unchanged. Alerts arrive as code `API-002` to the Core API team.
+
 ## Notes
 - The watcher is read-only: it issues GET requests (the same ones as `infra/azure/nonprod/smoke.sh`), opens and closes GitHub issues labelled `error-watch`, and sends mail. It deploys, merges and changes nothing in Azure.
 - A problem must fail twice, 15 seconds apart, before it counts.
