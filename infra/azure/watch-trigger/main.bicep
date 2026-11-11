@@ -65,8 +65,8 @@ resource timers 'Microsoft.Logic/workflows@2019-05-01' = [for j in jobs: {
               ref: ref
               inputs: { dry_run: 'false' }
             }
+            retryPolicy: { type: 'exponential', count: 4, interval: 'PT30S' }
           }
-          retryPolicy: { type: 'exponential', count: 4, interval: 'PT30S' }
         }
       }
     }
