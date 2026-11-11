@@ -311,3 +311,22 @@ def test_digest_shows_when_and_busiest_places():
             {"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications", "ts": "2026-11-11T04:10:01+00:00"}]
     text = "\n".join(ew.digest_error_lines(rows, catalog["entries"]))
     assert "2 events, 11-11 04:10 to 11-11 09:12 UTC" in text and "2 x api NpgsqlException at /api/notifications" in text
+
+
+def test_digest_labels_errors_inside_a_maintenance_window_and_links_replay():
+    catalog, _, targets = cfg()
+    rows = [{"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications",
+             "ts": "2026-11-11T03:10:00+00:00", "session": "sess-b"},
+            {"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications",
+             "ts": "2026-11-11T08:00:00+00:00", "session": "sess-a"}]
+    text = "\n".join(ew.digest_error_lines(rows, catalog["entries"], targets["maintenance"], "https://us.posthog.com/project/1/replay/"))
+    assert "1 of 2 during planned maintenance: PostgreSQL 16 to 18 upgrade and scale-back" in text
+    assert "Latest session replay: https://us.posthog.com/project/1/replay/sess-b" in text
+
+
+def test_maintenance_window_matches_only_its_own_env_and_time():
+    _, _, targets = cfg()
+    w = targets["maintenance"]
+    assert ew.maintenance_label("prod", "2026-11-11T03:10:00+00:00", w)
+    assert ew.maintenance_label("nonprod", "2026-11-11T03:10:00+00:00", w) is None
+    assert ew.maintenance_label("prod", "2026-11-12T03:10:00+00:00", w) is None

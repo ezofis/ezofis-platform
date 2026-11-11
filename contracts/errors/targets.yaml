@@ -27,3 +27,9 @@ posthog:
     web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in one window does
     api:    { min_events: 1 }
     agents: { min_events: 1 }
+
+# Planned maintenance windows (UTC). The daily digest labels errors that fell inside one, so a planned database upgrade is not
+# mistaken for a fault. Add a window before planned work; old windows can stay (they only match their own times).
+maintenance:
+  - { env: nonprod, start: "2026-11-11T02:00:00Z", end: "2026-11-11T02:50:00Z", label: "PostgreSQL 16 to 18 upgrade" }
+  - { env: prod,    start: "2026-11-11T02:50:00Z", end: "2026-11-11T03:35:00Z", label: "PostgreSQL 16 to 18 upgrade and scale-back" }

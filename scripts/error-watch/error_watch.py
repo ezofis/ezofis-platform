@@ -55,6 +55,9 @@ def validate(catalog: dict, routing: dict, targets: dict) -> list[str]:
     for who in routing.get("approvers", []) + routing.get("digest", []):
         if who not in people:
             problems.append(f"routing: {who} is listed but not defined under people")
+    for w in targets.get("maintenance", []) or []:
+        if not {"env", "start", "end", "label"} <= set(w) or _parse_ts(w.get("start")) is None or _parse_ts(w.get("end")) is None:
+            problems.append(f"targets: maintenance window needs env, start, end (UTC, ISO) and label: {w}")
     for area, devs in areas.items():
         for who in devs:
             if who not in people:
@@ -659,9 +662,29 @@ def _when(ts) -> str:
     return str(ts).replace("T", " ")[5:16]
 
 
-def digest_error_lines(rows: list[dict], entries: list[dict]) -> list[str]:
-    """Reported errors by environment and catalogue code: how many, when, the busiest places, and what each code means.
-    Counts and route templates only: no ids, no messages."""
+def _parse_ts(ts) -> dt.datetime | None:
+    try:
+        when = dt.datetime.fromisoformat(str(ts).replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+
+
+def maintenance_label(env: str, ts, windows: list[dict]) -> str | None:
+    """Label of the planned maintenance window (targets.yaml) this event fell inside, if any."""
+    when = _parse_ts(ts)
+    if when is None:
+        return None
+    for w in windows or []:
+        if w["env"] == env and _parse_ts(w["start"]) <= when <= _parse_ts(w["end"]):
+            return w["label"]
+    return None
+
+
+def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[dict] | None = None,
+                       replay_base: str = "") -> list[str]:
+    """Reported errors by environment and catalogue code: how many, when, the busiest places (and how many fell inside a planned
+    maintenance window), a session replay link, and what each code means. Counts and route templates only: no ids, no messages."""
     titles = {e["code"]: e for e in entries}
     groups: dict[tuple, dict] = {}
     other = 0
@@ -672,19 +695,32 @@ def digest_error_lines(rows: list[dict], entries: list[dict]) -> list[str]:
             continue
         source, route, etype = row.get("source") or "unknown", row.get("route") or "/", _first_type(row)
         code = match_entry(entries, source, etype, route)["code"]
-        g = groups.setdefault((env, code), {"n": 0, "ts": [], "places": collections.Counter()})
+        g = groups.setdefault((env, code), {"n": 0, "ts": [], "places": collections.Counter(), "maint": collections.Counter(),
+                                            "labels": {}, "replay": ""})
         g["n"] += 1
         if row.get("ts"):
             g["ts"].append(str(row["ts"]))
-        g["places"][(source, etype, route)] += 1
+        place = (source, etype, route)
+        g["places"][place] += 1
+        label = maintenance_label(env, row.get("ts"), maintenance or [])
+        if label:
+            g["maint"][place] += 1
+            g["labels"][place] = label
+        if replay_base and not g["replay"] and row.get("session"):   # rows arrive newest first
+            g["replay"] = f"{replay_base}{row['session']}"
     lines: list[str] = []
     for (env, code), g in sorted(groups.items()):
         span = f", {_when(min(g['ts']))} to {_when(max(g['ts']))} UTC" if g["ts"] else ""
         lines.append(f"  {env}  {code}  {titles[code]['title']}: {g['n']} events{span}")
         top = g["places"].most_common(3)
-        lines += [f"      {n} x {source} {etype} at {route}" for (source, etype, route), n in top]
+        for place, n in top:
+            source, etype, route = place
+            note = f"  ({g['maint'][place]} of {n} during planned maintenance: {g['labels'][place]})" if g["maint"][place] else ""
+            lines.append(f"      {n} x {source} {etype} at {route}{note}")
         if len(g["places"]) > len(top):
             lines.append(f"      and {len(g['places']) - len(top)} more place(s)")
+        if g["replay"]:
+            lines.append(f"      Latest session replay: {g['replay']}")
     codes = sorted({code for _, code in groups})
     if codes:
         lines += ["", "  What these mean:"]
@@ -695,7 +731,8 @@ def digest_error_lines(rows: list[dict], entries: list[dict]) -> list[str]:
 
 
 def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows: list[dict] | None, entries: list[dict],
-                  issues: list[dict], repo: str) -> tuple[str, str]:
+                  issues: list[dict], repo: str, maintenance: list[dict] | None = None,
+                  replay_base: str = "") -> tuple[str, str]:
     problems = []
     if findings:
         problems.append(f"{len(findings)} problem(s) now")
@@ -711,7 +748,7 @@ def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows:
     if rows is None:
         err_lines = ["  PostHog was not read (key or project id missing, or the query failed)."]
     else:
-        err_lines = digest_error_lines(rows, entries)
+        err_lines = digest_error_lines(rows, entries, maintenance, replay_base)
         if len(rows) >= 2000:
             err_lines.append("  (2000 events is the most this digest reads; there may be more)")
     now_lines = [f"  {f.code} {f.env}: {f.detail}" for f in findings] or ["  All probes pass: web, API, agents, viewer, OCR."]
@@ -758,7 +795,9 @@ def run_digest(dry: bool, to: str | None) -> int:
     issues = gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", "50",
                       "--json", "number,title,url"]) or []
     health = watcher_health(watcher_run_times(repo, now - dt.timedelta(hours=DIGEST_WINDOW_HOURS)), now)
-    subject, body = render_digest(now, health, findings, rows, catalog["entries"], issues, repo)
+    replay_base = f"{cfg.get('app_host', 'https://us.posthog.com')}/project/{project}/replay/" if (key and project and cfg) else ""
+    subject, body = render_digest(now, health, findings, rows, catalog["entries"], issues, repo,
+                                  targets.get("maintenance", []), replay_base)
     people = routing["people"]
     if to:
         known = {p["email"].lower() for p in people.values()}
