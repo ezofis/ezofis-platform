@@ -210,7 +210,7 @@ def test_posthog_email_has_replay_and_no_message_text():
     entry = next(e for e in catalog["entries"] if e["code"] == "UNCLASSIFIED")
     f = pf([row(session="s1"), row(session="s2"), row(session="s3")])[0]
     subject, body = ew.render_email(entry, f, "https://github.com/x/y/issues/9", "x/y", 9)
-    assert "Session replay: https://us.posthog.com/project/42/replay/s1" in body
+    assert "https://us.posthog.com/project/42/replay/s1" in body and "Session replays (newest first)" in body
     assert "3 sessions" in body and "[prod]" in subject
 
 
@@ -273,16 +273,17 @@ def test_watcher_health_flags_no_runs_at_all():
     assert not h["ok"] and h["last"] is None
 
 
-def test_digest_counts_errors_without_ids_or_messages():
+def test_digest_never_shows_error_messages_and_ignores_local_events():
     catalog, _, _ = cfg()
     rows = [{"env": "prod", "source": "api", "error_type": "PostgresException", "route": "/api/auth/tenants", "session": "s1",
-             "correlation": "secret-correlation", "tenant": "t-secret"},
+             "correlation": "corr-x", "tenant": "t-x", "message": "SECRET MESSAGE", "exception_values": "SECRET VALUE"},
             {"env": "local", "source": "web", "error_type": "Error", "route": "/"}]
     subject, body = ew.render_digest(NOW, ew.watcher_health(_runs(2, 5, 8, 11, 14, 17, 20, 23), NOW), [], rows,
                                      catalog["entries"], [], "ezofis/ezofis-platform")
     assert "all clear" in subject and "prod" in body and "API-002" in body and "1 events from local or unknown" in body
     assert "PostgresException at /api/auth/tenants" in body and "What these mean" in body and "Unhandled server error" in body
-    assert "secret-correlation" not in body and "t-secret" not in body and "s1" not in body
+    assert "corr-x" in body and "t-x" in body                     # ids are shown on purpose, for support lookups
+    assert "SECRET MESSAGE" not in body and "SECRET VALUE" not in body and "s1" not in body
 
 
 def test_digest_subject_says_when_something_is_wrong():
@@ -311,3 +312,49 @@ def test_digest_shows_when_and_busiest_places():
             {"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications", "ts": "2026-11-11T04:10:01+00:00"}]
     text = "\n".join(ew.digest_error_lines(rows, catalog["entries"]))
     assert "2 events, 11-11 04:10 to 11-11 09:12 UTC" in text and "2 x api NpgsqlException at /api/notifications" in text
+
+
+def test_digest_labels_errors_inside_a_maintenance_window_and_links_replay():
+    catalog, _, targets = cfg()
+    rows = [{"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications",
+             "ts": "2026-11-11T03:10:00+00:00", "session": "sess-b"},
+            {"env": "prod", "source": "api", "error_type": "NpgsqlException", "route": "/api/notifications",
+             "ts": "2026-11-11T08:00:00+00:00", "session": "sess-a"}]
+    text = "\n".join(ew.digest_error_lines(rows, catalog["entries"], targets["maintenance"], "https://us.posthog.com/project/1"))
+    assert "1 of 2 during planned maintenance: PostgreSQL 16 to 18 upgrade and scale-back" in text
+    assert "Latest session replay: https://us.posthog.com/project/1/replay/sess-b" in text
+
+
+def test_maintenance_window_matches_only_its_own_env_and_time():
+    _, _, targets = cfg()
+    w = targets["maintenance"]
+    assert ew.maintenance_label("prod", "2026-11-11T03:10:00+00:00", w)
+    assert ew.maintenance_label("nonprod", "2026-11-11T03:10:00+00:00", w) is None
+    assert ew.maintenance_label("prod", "2026-11-12T03:10:00+00:00", w) is None
+
+
+def test_digest_gives_support_the_details():
+    catalog, _, _ = cfg()
+    rows = [{"env": "nonprod", "source": "api", "error_type": "PostgresException", "route": "/api/x", "frame": "Repo.cs:42",
+             "ts": "2026-11-11T08:00:00+00:00", "session": "s1", "tenant": "tenant-1", "correlation": "corr-1", "release": "nonprod-abc1234",
+             "issue_id": "iss-9"}]
+    text = "\n".join(ew.digest_error_lines(rows, catalog["entries"], [], "https://us.posthog.com/project/1", {"API-002": "Aravinthan, Arasu"}))
+    for needle in ("Owner: Aravinthan, Arasu", "Release: nonprod-abc1234", "1 sessions, 1 tenants", "[Repo.cs:42]", "tenant-1", "corr-1",
+                   "/project/1/error_tracking/iss-9", "/project/1/replay/s1", "Major, auto lane"):
+        assert needle in text, needle
+
+
+def test_alert_email_for_a_posthog_error_has_everything_for_support():
+    catalog, _, _ = cfg()
+    entry = next(e for e in catalog["entries"] if e["code"] == "API-002")
+    rows = [{"env": "prod", "source": "api", "error_type": "PostgresException", "route": "/api/x", "frame": "Repo.cs:42",
+             "ts": "2026-11-11T08:00:00+00:00", "session": "s1", "tenant": "tenant-1", "correlation": "corr-1", "release": "prod-abc1234",
+             "issue_id": "iss-9"},
+            {"env": "prod", "source": "api", "error_type": "PostgresException", "route": "/api/x", "frame": "Repo.cs:42",
+             "ts": "2026-11-11T07:00:00+00:00", "session": "s2", "tenant": "tenant-2", "correlation": "corr-2", "release": "prod-abc1234"}]
+    f = ew.posthog_findings(rows, catalog["entries"], {"api": {"min_events": 1}}, "1", "https://us.posthog.com")[0]
+    _, body = ew.render_email(entry, f, "https://github.com/x/y/issues/9", "x/y", 9, False, ["Aravinthan", "Arasu"])
+    for needle in ("Error type: PostgresException", "Route: /api/x", "Code location: Repo.cs:42", "Release: prod-abc1234",
+                   "First seen 2026-11-11 07:00 UTC, last seen 2026-11-11 08:00 UTC", "tenant-1", "tenant-2", "corr-1", "corr-2",
+                   "/replay/s1", "/replay/s2", "/error_tracking/iss-9", "Also told: Aravinthan, Arasu"):
+        assert needle in body, needle
