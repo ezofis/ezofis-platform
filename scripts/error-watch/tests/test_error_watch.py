@@ -35,8 +35,16 @@ def test_alert_first_and_critical_reach_approvers():
     approvers = {routing["people"][a]["email"] for a in routing["approvers"]}
     assert approvers <= set(ew.recipients(entries["VIEW-001"], routing))     # alert-first
     assert approvers <= set(ew.recipients(entries["WEB-001"], routing))      # critical
-    minor = entries["WEB-010"]                                                # auto + minor: area developers only
-    assert set(ew.recipients(minor, routing)) == {routing["people"][d]["email"] for d in routing["areas"]["web"]}
+    minor = entries["WEB-010"]                                                # auto + minor: area developers + also_notify, no approvers
+    expected = {routing["people"][d]["email"] for d in routing["areas"]["web"] + routing["also_notify"].get("WEB-010", [])}
+    assert set(ew.recipients(minor, routing)) == expected
+
+
+def test_new_recipients_get_every_code():
+    catalog, routing, _ = cfg()
+    wanted = {"mohamed.bilal@ezofis.com", "santhanamari.m@ezofis.com", "mohamed.muthahar@ezofis.com"}
+    for entry in catalog["entries"]:
+        assert wanted <= set(ew.recipients(entry, routing)), entry["code"]
 
 
 def test_no_duplicate_recipients():
