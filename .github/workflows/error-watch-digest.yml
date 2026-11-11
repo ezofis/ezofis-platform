@@ -1,0 +1,61 @@
+name: Error watch daily digest
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && 'Daily digest (manual dry run)' || 'Daily digest (dispatched)') || 'Daily digest' }}
+
+# One morning email to the people listed under `digest:` in contracts/errors/routing.yaml: the probes now, the errors reported
+# in the last 24 hours, open error-watch issues, and whether the 3-hourly watcher actually ran (GitHub can skip scheduled runs).
+# Runs only when the repository variable ERROR_WATCH_ENABLED is "true". About one billed minute a day.
+# Manual run: tick dry_run to print it only, or give test_email_to to send it to ONE address (must be in routing.yaml).
+
+on:
+  schedule:
+    - cron: "30 0 * * *"   # 00:30 UTC = 06:00 India time. Also started from Azure (infra/azure/watch-trigger), which is more reliable
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the digest only: no email"
+        type: boolean
+        default: true
+      test_email_to:
+        description: "Send the digest to this ONE address only (must be in routing.yaml). Leave empty for the normal recipients"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  issues: read
+  actions: read
+
+concurrency:
+  group: error-watch-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    name: Send the digest
+    if: github.event_name == 'workflow_dispatch' || vars.ERROR_WATCH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - name: Build and send the digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GOOGLE_CLIENT_ID: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.ERRORWATCH_GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.ERRORWATCH_GOOGLE_REFRESH_TOKEN }}
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.ERRORWATCH_POSTHOG_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+          TEST_TO: ${{ github.event_name == 'workflow_dispatch' && inputs.test_email_to || '' }}
+        run: |
+          if [ -n "$TEST_TO" ]; then
+            python scripts/error-watch/error_watch.py digest $DRY --to "$TEST_TO"
+          else
+            python scripts/error-watch/error_watch.py digest $DRY
+          fi
