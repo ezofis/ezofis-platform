@@ -8,8 +8,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.dry_run && 'Da
 # Manual run: tick dry_run to print it only, or give test_email_to to send it to ONE address (must be in routing.yaml).
 
 on:
-  schedule:
-    - cron: "30 0 * * *"   # 00:30 UTC = 06:00 India time. Also started from Azure (infra/azure/watch-trigger), which is more reliable
+  # No GitHub cron here on purpose: GitHub's scheduler ran this late (07:32 instead of 00:30) AFTER the Azure timer had already sent it,
+  # so everyone got two digests. The only trigger is the Azure timer ezofis-errorwatch-digest (infra/azure/watch-trigger), 00:30 UTC = 06:00 India.
   workflow_dispatch:
     inputs:
       dry_run:
