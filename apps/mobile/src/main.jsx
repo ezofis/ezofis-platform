@@ -18,6 +18,8 @@ if (Capacitor.isNativePlatform()) {
   StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
   if (Capacitor.getPlatform() === 'android') StatusBar.setBackgroundColor({ color: '#643094' }).catch(() => {});
   CapApp.addListener('backButton', ({ canGoBack }) => {
+    // an open side menu (or sheet) can take the back press first
+    if (!window.dispatchEvent(new CustomEvent('ezofis-back', { cancelable: true }))) return;
     const root = ['#/app/home', '#/welcome'].includes(window.location.hash);
     if (canGoBack && !root) window.history.back(); else CapApp.exitApp();
   });

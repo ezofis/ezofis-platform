@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { StoreProvider, useStore } from './store.jsx';
 import { SESSION_EXPIRED } from './api.js';
-import { BottomNav, Rail, Toast } from './ui.jsx';
+import { MENU_ROOTS, MenuCtx, Rail, SideMenu, Toast } from './ui.jsx';
 import { Splash, Loader, Welcome, Login, Passcode } from './screens/Onboarding.jsx';
 import Home from './screens/Home.jsx';
+import Assistant from './screens/Assistant.jsx';
 import { Inbox, EditRequest, Done } from './screens/Workflow.jsx';
 import { Folders, FileView, Upload, Review, EditMeta } from './screens/Folders.jsx';
 import { Notifications, Settings } from './screens/More.jsx';
@@ -17,14 +18,46 @@ import { ToSign, SignDoc } from './screens/DocActions.jsx';
 function ByMode({ live: Live, sample: Sample }) { const { live } = useStore(); return live ? <Live /> : <Sample />; }
 import LiveWatcher from './LiveWatcher.jsx';
 
-const ROOTS = ['/app/home', '/app/inbox', '/app/folders', '/app/settings'];
+// Swiping right opens the side menu on top-level pages; not when the swipe starts in something that
+// scrolls sideways (chip rows, folder strips), so those keep working.
+function scrollsSideways(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+  }
+  return false;
+}
 
 function Shell({ children }) {
   const loc = useLocation();
   const main = useRef(null);
-  // Bottom tabs only on the four root screens (and the inbox list); detail screens are full-screen on phones.
-  const isRoot = ROOTS.includes(loc.pathname);
+  const isRoot = MENU_ROOTS.includes(loc.pathname);
   const nav = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = useCallback(() => setMenuOpen(true), []);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const menu = useMemo(() => ({ isOpen: menuOpen, open: openMenu, close: closeMenu }), [menuOpen, openMenu, closeMenu]);
+  useEffect(() => { setMenuOpen(false); }, [loc.pathname]);
+  // Android back button closes the menu instead of leaving the screen or the app (see main.jsx)
+  useEffect(() => {
+    const onBack = (e) => { if (menuOpen) { e.preventDefault(); setMenuOpen(false); } };
+    window.addEventListener('ezofis-back', onBack);
+    return () => window.removeEventListener('ezofis-back', onBack);
+  }, [menuOpen]);
+  const touch = useRef(null);
+  const onTouchStart = (e) => {
+    const t = e.touches[0];
+    const phone = window.innerWidth < 768;
+    touch.current = phone && (menuOpen || (isRoot && !scrollsSideways(e.target))) ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchMove = (e) => {
+    if (!touch.current) return;
+    const t = e.touches[0];
+    const dx = t.clientX - touch.current.x;
+    const dy = Math.abs(t.clientY - touch.current.y);
+    if (dy > 40) { touch.current = null; return; }
+    if (!menuOpen && dx > 70) { touch.current = null; setMenuOpen(true); }
+    else if (menuOpen && dx < -70) { touch.current = null; setMenuOpen(false); }
+  };
   const { syncSession, showToast } = useStore();
   useEffect(() => { if (main.current) main.current.scrollTop = 0; }, [loc.pathname]);
   useEffect(() => { syncSession(); }, [syncSession]);
@@ -35,13 +68,15 @@ function Shell({ children }) {
     return () => window.removeEventListener(SESSION_EXPIRED, onExpired);
   }, [nav, syncSession, showToast]);
   return (
-    <div className="shell">
-      <Rail />
-      <main className="main" ref={main}>{children}</main>
-      {isRoot ? <BottomNav /> : null}
-      <Toast />
-      <LiveWatcher />
-    </div>
+    <MenuCtx.Provider value={menu}>
+      <div className="shell" onTouchStart={onTouchStart} onTouchMove={onTouchMove}>
+        <Rail />
+        <main className="main" ref={main}>{children}</main>
+        <SideMenu open={menuOpen} onClose={closeMenu} />
+        <Toast />
+        <LiveWatcher />
+      </div>
+    </MenuCtx.Provider>
   );
 }
 
@@ -49,7 +84,8 @@ function AppRoutes() {
   return (
     <Shell>
       <Routes>
-        <Route path="home" element={<Home />} />
+        <Route path="home" element={<Assistant />} />
+        <Route path="dashboard" element={<Home />} />
         <Route path="inbox" element={<Inbox />} />
         <Route path="inbox/:id" element={<Inbox />} />
         <Route path="inbox/:id/edit" element={<EditRequest />} />

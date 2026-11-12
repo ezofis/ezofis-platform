@@ -1,0 +1,139 @@
+name: Mobile iOS launch check
+
+# Builds apps/mobile for the iOS Simulator (Release, unsigned) and launches it on the newest
+# iPhone and iPad simulators, the way App Review's automated launch check does. If the app
+# crashes or quits within 30 seconds, the job fails and attaches the crash report and log.
+# No Apple keys, no signing, nothing is uploaded to Apple.
+#
+# Why: App Review rejected iOS 6.0.0 (102) because "the app crashed after the initial
+# launch", with no crash report. macOS runners cost 10x Linux minutes on private repos, so
+# this runs only when the native iOS side can change, or when started by hand.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/mobile/ios/**'
+      - 'apps/mobile/capacitor.config.json'
+      - 'apps/mobile/package.json'
+      - 'apps/mobile/package-lock.json'
+      - '.github/workflows/mobile-ios-launch.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-launch-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launch:
+    name: iOS launch (simulator)
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      BUNDLE_ID: com.ezofis.ezofismobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Build the web app and sync iOS
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx cap sync ios
+
+      # Release, like the store build, but for the simulator and without signing.
+      - name: Build for the iOS Simulator
+        run: |
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO | tail -n 40
+          test -d "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/App.app"
+
+      - name: Launch on the newest iPhone and iPad
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/App.app"
+          OUT="$RUNNER_TEMP/ios-launch"
+          mkdir -p "$OUT"
+          # Newest available iOS runtime, and the newest iPhone and iPad it supports.
+          xcrun simctl list runtimes -j > "$OUT/runtimes.json"
+          xcrun simctl list devicetypes -j > "$OUT/devicetypes.json"
+          # The runtime lists device types in no useful order; newer models need a newer minimum iOS,
+          # so pick the iPhone and iPad with the highest minRuntimeVersion. (Written to a file first:
+          # macOS bash 3.2 can't parse a heredoc inside $( ) or <( ).)
+          cat > "$OUT/pick.py" <<'PY'
+          import json, sys
+          rts = [r for r in json.load(open(sys.argv[1]))['runtimes'] if r.get('platform') == 'iOS' and r.get('isAvailable')]
+          rt = max(rts, key=lambda r: [int(x) for x in r['version'].split('.')])
+          supported = set(t['identifier'] for t in rt.get('supportedDeviceTypes', []))
+          types = [t for t in json.load(open(sys.argv[2]))['devicetypes'] if t['identifier'] in supported]
+          def pick(fam):
+              fam_types = [t for t in types if t.get('productFamily') == fam]
+              return max(fam_types, key=lambda t: (t.get('minRuntimeVersion', 0), t['identifier']))['identifier']
+          print(rt['identifier'], pick('iPhone'), pick('iPad'))
+          PY
+          set -- $(python3 "$OUT/pick.py" "$OUT/runtimes.json" "$OUT/devicetypes.json")
+          RUNTIME=$1; IPHONE=$2; IPAD=$3
+          [ -n "$IPAD" ] || { echo "::error::Could not pick a runtime, iPhone and iPad"; exit 1; }
+          echo "Runtime: $RUNTIME"
+          failed=0
+          for TYPE in "$IPHONE" "$IPAD"; do
+            NAME="launch-$(basename "$TYPE")"
+            UDID=$(xcrun simctl create "$NAME" "$TYPE" "$RUNTIME")
+            echo "::group::$TYPE ($UDID)"
+            xcrun simctl boot "$UDID"
+            xcrun simctl bootstatus "$UDID" -b > /dev/null
+            xcrun simctl install "$UDID" "$APP"
+            START=$(date -u +"%Y-%m-%d %H:%M:%S")
+            xcrun simctl launch "$UDID" "$BUNDLE_ID"
+            sleep 30
+            xcrun simctl spawn "$UDID" log show --style compact --start "$START" \
+              --predicate 'process == "App" OR (process == "SpringBoard" AND eventMessage CONTAINS "ezofis")' \
+              > "$OUT/$NAME.log" 2>&1 || true
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BUNDLE_ID"; then
+              echo "Still running after 30 s on $TYPE"
+            else
+              echo "::error::The app is not running 30 s after launch on $TYPE (crashed or quit). See the crash report and log below and in the artifact."
+              failed=1
+            fi
+            tail -n 60 "$OUT/$NAME.log"
+            echo "::endgroup::"
+            xcrun simctl shutdown "$UDID" || true
+          done
+          # Simulator crashes are written on the host.
+          for f in ~/Library/Logs/DiagnosticReports/App-*.ips ~/Library/Logs/DiagnosticReports/App_*.ips; do
+            [ -f "$f" ] || continue
+            cp "$f" "$OUT/"
+            echo "::group::Crash report $(basename "$f")"
+            head -n 120 "$f"
+            echo "::endgroup::"
+            failed=1
+          done
+          exit $failed
+
+      - name: Keep the logs and crash reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-launch-logs
+          path: ${{ runner.temp }}/ios-launch
+          if-no-files-found: ignore
+          retention-days: 14

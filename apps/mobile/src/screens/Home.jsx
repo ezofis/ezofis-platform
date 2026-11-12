@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { Icon, Sheet, Sparkle } from '../ui.jsx';
+import { Icon, Sheet, Sparkle, MenuButton } from '../ui.jsx';
 import { USER, WORKFLOWS } from '../data.js';
 import markWhite from '../assets/mark-white.png';
 import { wfApi, toCard, agentInsight, ageDays, prettyName } from '../wf.js';
@@ -11,7 +11,7 @@ import { AskAiCard, AskAiSheet, useAskAiNew } from './AskAi.jsx';
 import { SUGGESTIONS } from '../assistant.js';
 import { ToSignCard, usePendingSigns } from './DocActions.jsx';
 
-const AI_HINTS = {
+export const AI_HINTS = {
   'What needs my approval today?': ['approv', 'today', 'pending', 'waiting', 'how many', 'inbox', 'open'],
   'Summarise overdue items': ['overdue', 'late', 'due', 'delay'],
   'Which suppliers have open invoices?': ['supplier', 'vendor', 'invoice'],
@@ -19,7 +19,7 @@ const AI_HINTS = {
   'What did the AI agents flag?': ['flag', 'agent', 'duplicate', 'exception', 'mismatch', 'risk', 'issue', 'problem'],
 };
 
-const AI_ANSWERS = {
+export const AI_ANSWERS = {
   'What needs my approval today?': (reqs) => reqs.length ? `You have ${reqs.length} open requests. ${reqs.filter((r) => r.status === 'Overdue').length} is overdue (DOC-0218). INV-2026-3101 is fully matched to PO-31001 and is the quickest to clear.` : 'Your inbox is clear. Nothing needs your approval right now.',
   'Summarise overdue items': (reqs) => { const o = reqs.filter((r) => r.status === 'Overdue'); return o.length ? o.map((r) => `${r.id}: ${r.title} (${r.due})`).join('\n') : 'Nothing is overdue.'; },
   'Which suppliers have open invoices?': () => 'Nexus Industrial Solutions Ltd — 1 open invoice, CAD 1,582.00, matched to PO-31001.',
@@ -44,6 +44,7 @@ function SampleHome() {
     <div className="screen">
       <div className="hero home-hero">
         <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <MenuButton className="on-hero" />
           <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{USER.initial}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>
@@ -170,6 +171,7 @@ function LiveHome() {
     <div className="screen">
       <div className="hero home-hero">
         <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <MenuButton className="on-hero" />
           <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{(name || '?')[0].toUpperCase()}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>

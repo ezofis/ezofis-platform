@@ -25,7 +25,7 @@ async def main():
         async def slow(route):
             await asyncio.sleep(2.5); await handler(route)
         await pg.route('**/Workflows/inbox/all-workflows**', slow)
-        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(900)
+        await pg.goto(URL+'#/app/dashboard'); await pg.wait_for_timeout(900)
         anim=await pg.evaluate("(()=>{const e=document.querySelector('.update-card.loading .upd-shimmer'); return !!e && getComputedStyle(e).animationName})()")
         print('#6 loading card:', await pg.locator('.update-card.loading').count() == 1, 'Checking your inbox' in await text(pg), anim)
         await pg.screenshot(path=OUT+'r9-home-loading.png')
@@ -66,9 +66,11 @@ async def main():
         await pg.screenshot(path=OUT+'r9-filtered.png')
         # 1 no folders: Folders menu + upload hidden
         orig=list(M.REPOS); M.REPOS.clear()
-        await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1300)
-        tabs=[await x.inner_text() for x in await pg.locator('.bottomnav .tab').all()]
-        print('#1 no folders — tabs:', [x.strip() for x in tabs], '| scan hidden:', await pg.locator('.qa:has-text("Scan")').count() == 0)
+        await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1300)
+        await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
+        items=[' '.join((await x.inner_text()).split()) for x in await pg.locator('.drawer-item').all()]
+        print('#1 no folders — menu:', items, '| no Folders:', not any(i.startswith('Folders') for i in items), '| scan hidden:', await pg.locator('.qa:has-text("Scan")').count() == 0)
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
         await pg.set_viewport_size({'width': 1024, 'height': 760}); await pg.wait_for_timeout(400)
         print('#1 rail:', await pg.locator('.rail-fab').count() == 0, 'Folders' not in await pg.inner_text('.rail'))
         M.REPOS.extend(orig)

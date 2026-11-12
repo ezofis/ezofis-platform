@@ -13,6 +13,7 @@ npm run dev                       # browser on :5173; with .env.development.loca
 npm run build                     # dist/ for Capacitor → npx cap sync android|ios
 SINGLE=1 npx vite build           # dist-single/index.html (one file) for the test APK and previews
 tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python), no live server
+                                  # one-time setup: see tests/e2e/requirements.txt (venv in .venv/)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
@@ -35,7 +36,8 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
 - `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
 - `src/screens/`:
-  - `Home.jsx`: Home (LiveHome / SampleHome);
+  - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, four first actions, message box → `/app/ask`, sample answers when not signed in);
+  - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: updates card, quick actions, figures);
   - `LiveWorkflow.jsx`: inbox list, ticket detail, actions;
   - `NewRequest.jsx`: new request;
   - `FileViewer.jsx` + `OfficeViewers.jsx`: in-app viewers for pdf, image, eml, msg, docx, xlsx, pptx;
@@ -61,12 +63,12 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - **Uploads:** max 20 MB per file (`MAX_FILE_MB`).
 - **Hidden fields:** never show OCR text or tenant / instance / storage / repository IDs (`isTechnicalKey` / `isTechnicalLabel`).
 - **Action buttons and tabs** are data-driven from the workflow JSON: rules `proceedAction` / `buttonColor` and `requestTabs` / `nodeIds`. Don't hard-code per-workflow labels.
-- **Auto-refresh** must not reset forms or open tickets. It only refreshes `/app/home`, `/app/inbox` and `/app/notifications`; elsewhere it marks the data stale.
+- **Auto-refresh** must not reset forms or open tickets. It only refreshes `/app/home`, `/app/dashboard`, `/app/inbox` and `/app/notifications`; elsewhere it marks the data stale.
 
 ## UI conventions
 - **Theme:** purple `#643094` / `#8300E6`, teal `#0A7C89`. Fonts: Poppins for body text, `var(--head)` for headings. Tokens are in `src/styles.css`.
 - **Layout:**
-  - Phones: bottom tabs.
+  - Phones: side menu (`SideMenu` in `ui.jsx`): ☰ on the top-level pages (`MENU_ROOTS`) or swipe right; detail pages keep Back. No bottom tabs.
   - 768 px and up: navigation rail.
   - 960 px and up: split view.
   - Test at 320, 390 and 1024 px wide.

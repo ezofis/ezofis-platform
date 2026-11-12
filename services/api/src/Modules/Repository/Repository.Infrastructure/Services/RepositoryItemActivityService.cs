@@ -670,17 +670,10 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
         await connection.OpenAsync(cancellationToken);
 
         var columns = await RepositoryItemTableColumns.LoadAsync(connection, repo.ItemsTableName, cancellationToken);
-        var selectCols = new List<string> { "CreatedAtUtc" };
-        foreach (var col in new[] { "Source", "OcrScore", "AiStatus", "MatchedStatus", "WorkflowInstanceId", "CreatedBy" })
-        {
-            if (RepositoryItemTableColumns.Has(columns, col))
-                selectCols.Add(col);
-        }
+        var (selectCols, selectList) = BuildTimelineFieldsSelect(columns);
 
-        // Alias back to the logical PascalCase name -- map[selectCols[i]] below reads by that
-        // same literal string, and RepositoryItemTimelineDeriver.Derive expects those keys.
         var sql = $"""
-            SELECT {string.Join(", ", selectCols.Select(c => $"{RepositorySqlHelper.ColumnRef(c)} AS \"{c}\""))}
+            SELECT {selectList}
             FROM {table}
             WHERE id = @ItemId AND repository_id = @RepositoryId AND tenant_id = @TenantId AND is_deleted = false;
             """;
@@ -698,6 +691,30 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
             map[selectCols[i]] = reader.IsDBNull(i) ? null : reader.GetValue(i);
 
         return map;
+    }
+
+    /// <summary>
+    /// The columns the ticket timeline reads from an items table: CreatedAtUtc plus the optional ones the
+    /// table actually has. Returns the logical names (the keys RepositoryItemTimelineDeriver.Derive reads)
+    /// and the SELECT list, which aliases each column back to that logical name.
+    /// </summary>
+    internal static (IReadOnlyList<string> LogicalNames, string SelectList) BuildTimelineFieldsSelect(HashSet<string> columns)
+    {
+        var selectCols = new List<string> { "CreatedAtUtc" };
+        var selectExprs = new List<string> { $"{RepositorySqlHelper.ColumnRef("CreatedAtUtc")} AS \"CreatedAtUtc\"" };
+        foreach (var col in new[] { "Source", "OcrScore", "AiStatus", "MatchedStatus", "WorkflowInstanceId", "CreatedBy" })
+        {
+            // The column list matches case-insensitively, but a quoted name in SQL is exact-case: select the
+            // table's real spelling (e.g. a custom "source" field), not the logical name (issue #168).
+            if (!RepositoryItemTableColumns.TryGetCanonicalName(columns, col, out var actual))
+                continue;
+            selectCols.Add(col);
+            selectExprs.Add($"\"{actual.Replace("\"", "\"\"")}\" AS \"{col}\"");
+        }
+
+        // Alias back to the logical PascalCase name -- map[selectCols[i]] reads by that
+        // same literal string, and RepositoryItemTimelineDeriver.Derive expects those keys.
+        return (selectCols, string.Join(", ", selectExprs));
     }
 
     private static async Task<(

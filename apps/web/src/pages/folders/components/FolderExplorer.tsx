@@ -8,6 +8,8 @@ import uploadAndIndexApi, {
 } from '@/api/v6/uploadAndIndex'
 import showToast from '@/components/base/toast/showToast'
 import useAskAiActionStore from '@/components/common/ask-ai/stores/useAskAiActionStore'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
+import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import type { AppView, FileItem } from '../types/folderTypes'
 import { encodeRepositoryNodeId, folderApi } from '../api/folderApi'
 import { useHasDocumentApprovalWorkflow } from '../hooks/useDocumentApprovalWorkflow'
@@ -569,6 +571,38 @@ export function FolderExplorer() {
       return
     }
 
+    // Ask AI upload: open Upload (with index) or Intelligent Upload with the chat's file.
+    if (pendingAskAiAction.openUpload) {
+      const mode = pendingAskAiAction.openUpload
+      const folderName = pendingAskAiAction.uploadFolderName?.trim() || ''
+      clearPending()
+      applyingAskAiRef.current = false
+      const files = useChatUploadStore.getState().takeFiles()
+      if (!files.length) {
+        useChatUploadStore.getState().setActive(false)
+        showToast({
+          message: t`Please attach the file again in Ask AI.`,
+          variant: 'error',
+        })
+        return
+      }
+      if (folderName) {
+        const folderNode = findNodeByTitle(tree, folderName)
+        if (folderNode) selectFolder(folderNode)
+      }
+      folderBeforeUploadRef.current = activeFolder
+      if (mode === 'intelligent') {
+        intelligentOpenedFromUploadRef.current = false
+        setPendingIntelligentFiles(files)
+        setAppView('intelligentUpload')
+      } else {
+        setPendingStagedFileId(undefined)
+        setPendingUploadFiles(files)
+        setAppView('Upload')
+      }
+      return
+    }
+
     const fromAskAi = Boolean(pendingAskAiAction.ephemeral)
     if (fromAskAi) {
       markFolderExplorerAskAiQuery()
@@ -584,6 +618,10 @@ export function FolderExplorer() {
         repoId || undefined,
         pendingAskAiAction.itemName,
       )
+      // Ask AI "summarise it": go straight to that file's AI Summary screen.
+      if (pendingAskAiAction.openView) {
+        handleFileAction(openItemId, pendingAskAiAction.openView)
+      }
     }
 
     clearPending()
@@ -591,6 +629,7 @@ export function FolderExplorer() {
   }, [
     changeViewMode,
     clearPending,
+    handleFileAction,
     loading,
     loadingPage,
     openDetailsFile,
@@ -852,7 +891,14 @@ export function FolderExplorer() {
           setPendingIntelligentFiles(files)
           setAppView('intelligentUpload')
         }}
-        onSuccess={refreshData}
+        onSuccess={async () => {
+          await refreshData()
+          notifyChatUploadDone(
+            String(
+              pendingRepositoryData?.name || selectedRepository?.name || '',
+            ),
+          )
+        }}
       />
     )
   }
@@ -875,6 +921,9 @@ export function FolderExplorer() {
           )
         }}
         onDone={async (targetRepositoryId?: string) => {
+          notifyChatUploadDone(
+            candidateRepos.find((r) => r.id === targetRepositoryId)?.name || '',
+          )
           console.log(
             '[FolderExplorer] onDone triggered with targetRepositoryId:',
             targetRepositoryId,
@@ -944,13 +993,20 @@ export function FolderExplorer() {
       selectedFile,
       getSelectedFileRow(selectedFile),
     )
-    const currentFileName = getSelectedFileRow(selectedFile)?.fileName
+    const currentFileName =
+      getSelectedFileRow(selectedFile)?.fileName ||
+      (detailsDocument?.id === selectedFile
+        ? detailsDocument?.fileName
+        : undefined)
     return (
       <AiSummaryView
         currentFileName={currentFileName}
         itemId={selectedFile}
         repositoryId={String(
-          selectedRepository?.id ||
+          (detailsDocument?.id === selectedFile
+            ? detailsDocument?.repositoryId
+            : '') ||
+            selectedRepository?.id ||
             getRepositoryIdFromFolder(activeFolder) ||
             '',
         )}
@@ -1182,4 +1238,30 @@ export function FolderExplorer() {
       </div>
     </div>
   )
+}
+
+/** Folder node (by its title) in the loaded tree, for Ask AI uploads into a named folder. */
+function findNodeByTitle(nodes: unknown[], title: string): string {
+  const wanted = title.trim().toLowerCase()
+  for (const raw of nodes) {
+    const node = raw as { children?: unknown[]; id?: unknown; title?: unknown }
+    if (
+      String(node?.title ?? '')
+        .trim()
+        .toLowerCase() === wanted
+    ) {
+      return String(node.id ?? '')
+    }
+    const found = findNodeByTitle(node?.children ?? [], title)
+    if (found) return found
+  }
+  return ''
+}
+
+/** Tell Ask AI that the upload it opened is saved. */
+function notifyChatUploadDone(repositoryName: string) {
+  const chatUpload = useChatUploadStore.getState()
+  if (!chatUpload.active) return
+  chatUpload.setActive(false)
+  useChatReportStore.getState().emit('upload_done', { repositoryName })
 }

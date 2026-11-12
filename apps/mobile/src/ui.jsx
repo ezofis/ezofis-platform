@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useStore, actionKind } from './store.jsx';
+import { USER } from './data.js';
 import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
 
 const P = {
-  back: 'M15 18l-6-6 6-6', chevR: 'M9 6l6 6-6 6', chevD: 'M6 9l6 6 6-6', close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 18l-6-6 6-6', menu: 'M4 7h16M4 12h16M4 17h10', chevR: 'M9 6l6 6-6 6', chevD: 'M6 9l6 6 6-6', close: 'M6 6l12 12M18 6L6 18',
   home: 'M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
   inbox: 'M3 13l3-8h12l3 8v6a1 1 0 01-1 1H4a1 1 0 01-1-1zM3 13h5l1.5 2.5h5L16 13h5',
   folder: 'M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z',
@@ -62,15 +63,37 @@ export function useMedia(query) {
 export const useWide = () => useMedia('(min-width: 768px)');
 export const useSplit = () => useMedia('(min-width: 960px)');
 
+// Side menu (phones): opened from ☰ on top-level pages or by swiping right. Tablets keep the rail.
+export const MenuCtx = createContext(null);
+export const useMenu = () => useContext(MenuCtx);
+export const MENU_ROOTS = ['/app/home', '/app/dashboard', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask'];
+
+// Same name the Settings card shows: profile name, else the email's name part, else the sample user.
+export function displayName(me, session) {
+  if (me && me.displayName) return me.displayName;
+  if (session && session.email) return session.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  return USER.name;
+}
+
+export function MenuButton({ className = '' }) {
+  const menu = useMenu();
+  if (!menu) return null;
+  return <button type="button" className={'circle-btn menu-btn ' + className} aria-label="Open menu" aria-expanded={menu.isOpen} onClick={menu.open}><Icon name="menu" size={20} stroke={2.2} /></button>;
+}
+
 export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
   const nav = useNavigate();
+  const loc = useLocation();
+  // On top-level pages phones show ☰ instead of Back (the back button stays for tablets, which have the rail)
+  const atRoot = !!useMenu() && MENU_ROOTS.includes(loc.pathname);
   // back="/path" goes there; back (true) goes to the previous screen, or Home when the app was opened on this one
   const goBack = onBack || (() => (typeof back === 'string' ? nav(back) : window.history.state && window.history.state.idx > 0 ? nav(-1) : nav('/app/home')));
   return (
     <header className={'topbar ' + tone}>
+      {atRoot ? <MenuButton /> : null}
       {back !== false && back !== undefined ? (
-        <button type="button" className="circle-btn" aria-label="Back" onClick={goBack}><Icon name="back" size={20} stroke={2.2} /></button>
-      ) : <span className="topbar-spacer" />}
+        <button type="button" className={'circle-btn' + (atRoot ? ' wide-only' : '')} aria-label="Back" onClick={goBack}><Icon name="back" size={20} stroke={2.2} /></button>
+      ) : <span className={'topbar-spacer' + (atRoot ? ' wide-only' : '')} />}
       <div className="topbar-title">
         <div className="t">{title}</div>
         {sub ? <div className="s">{sub}</div> : null}
@@ -91,30 +114,59 @@ export function IconBtn({ name, label, onClick, badge, dot, color }) {
 }
 
 const TABS = [
-  { to: '/app/home', icon: 'home', label: 'Home' },
+  { to: '/app/home', icon: 'chat', label: 'Assistant' },
+  { to: '/app/dashboard', icon: 'grid', label: 'Dashboard' },
   { to: '/app/inbox', icon: 'inbox', label: 'Inbox' },
   { to: '/app/folders', icon: 'folder', label: 'Folders' },
   { to: '/app/settings', icon: 'settings', label: 'Settings' },
 ];
 
-export function BottomNav() {
+export function SideMenu({ open, onClose }) {
   const nav = useNavigate();
   const loc = useLocation();
-  const { requests, live, inboxCount, hasFolders } = useStore();
-  const n = live ? inboxCount || 0 : requests.length;
-  const tabs = TABS.filter((t) => hasFolders || t.icon !== 'folder');
+  const { live, session, me, requests, inboxCount, unread, hasFolders } = useStore();
+  useEffect(() => {
+    if (!open) return undefined;
+    const k = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [open, onClose]);
+  const go = (to) => { onClose(); if (loc.pathname !== to) nav(to); };
+  const name = displayName(me, session);
+  const inbox = live ? inboxCount || 0 : requests.length;
+  const items = [
+    { to: '/app/home', icon: 'chat', label: 'Assistant' },
+    { to: '/app/dashboard', icon: 'grid', label: 'Dashboard' },
+    { to: '/app/inbox', icon: 'inbox', label: 'Inbox', badge: inbox },
+    { to: '/app/new', icon: 'plus', label: 'New request' },
+    hasFolders ? { to: '/app/folders', icon: 'folder', label: 'Folders' } : null,
+    live ? { to: '/app/sign', icon: 'edit', label: 'To sign' } : null,
+    { to: '/app/notifications', icon: 'bell', label: 'Notifications', badge: unread },
+  ].filter(Boolean);
+  const item = (t) => {
+    const active = loc.pathname === t.to || (t.to !== '/app/home' && loc.pathname.startsWith(t.to + '/'));
+    return (
+      <button key={t.to} type="button" className={'drawer-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => go(t.to)}>
+        <Icon name={t.icon} size={22} stroke={active ? 2.2 : 1.8} /><span className="grow">{t.label}</span>
+        {t.badge ? <span className="badge">{t.badge > 99 ? '99+' : t.badge}</span> : null}
+      </button>
+    );
+  };
   return (
-    <nav className="bottomnav" aria-label="Main" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-      {tabs.map((t) => {
-        const active = loc.pathname.startsWith(t.to);
-        return (
-          <button key={t.to} type="button" className={'tab' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => nav(t.to)}>
-            <span className="tab-ic"><Icon name={t.icon} size={24} stroke={active ? 2.2 : 1.8} />{t.icon === 'inbox' && n ? <span className="badge">{n > 99 ? '99+' : n}</span> : null}</span>
-            <span className="tab-l">{t.label}</span>
-          </button>
-        );
-      })}
-    </nav>
+    <div className={'drawer-wrap' + (open ? ' open' : '')} aria-hidden={!open}>
+      <div className="drawer-dim" onClick={onClose} />
+      <nav className="drawer" aria-label="Menu" inert={open ? undefined : ''}>
+        <div className="drawer-head">
+          <span className="drawer-ava" aria-hidden="true">{(name[0] || 'E').toUpperCase()}</span>
+          <div style={{ minWidth: 0 }}>
+            <div className="drawer-name">{name}</div>
+            <div className="drawer-sub">{session ? session.tenantName || session.email : 'Sample data'}</div>
+          </div>
+        </div>
+        <div className="drawer-list">{items.map(item)}</div>
+        <div className="drawer-foot">{item({ to: '/app/settings', icon: 'settings', label: 'Settings' })}</div>
+      </nav>
+    </div>
   );
 }
 
@@ -122,7 +174,7 @@ export function Rail() {
   const nav = useNavigate();
   const loc = useLocation();
   const { requests, unread, live, inboxCount, hasFolders } = useStore();
-  const items = [...TABS.slice(0, 3).filter((t) => hasFolders || t.icon !== 'folder'), ...(live ? [{ to: '/app/ask', icon: 'chat', label: 'Ask AI' }] : []), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[3]];
+  const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
   return (
     <nav className="rail" aria-label="Main">
       <img src={markColor} alt="EZOFIS" className="rail-logo" />

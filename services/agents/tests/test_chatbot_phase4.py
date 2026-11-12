@@ -139,17 +139,23 @@ def test_chatbot_nl_start_workflow_proposes(client, monkeypatch):
 
 
 def test_chatbot_nl_upload_proposes_and_confirm(client, monkeypatch):
+    """Quick upload: the chat proposes the upload, and Confirm uploads the attached file."""
     blob = base64.b64encode(b"%PDF mock").decode("ascii")
+    dispatcher = client.app.state.dispatcher
 
-    async def fake_chat(messages, **kwargs):
-        return {
-            "content": (
-                '{"tool":"chatbot_upload_repository_file",'
-                f'"arguments":{{"repository_id":"{REPO_ID}"}},'
-                '"clarification":null}'
-            ),
-            "usage": None,
-        }
+    async def no_workflows(**kwargs):
+        return []
+
+    async def repositories(**kwargs):
+        return [
+            {
+                "type": "repository",
+                "entity_type": "repository",
+                "entity_id": REPO_ID,
+                "name": "Accounts Payable",
+                "id": {"repositoryId": REPO_ID, "repositoryName": "Accounts Payable"},
+            }
+        ]
 
     async def fake_upload(**kwargs):
         return {
@@ -160,7 +166,8 @@ def test_chatbot_nl_upload_proposes_and_confirm(client, monkeypatch):
             "repositoryId": kwargs.get("repository_id"),
         }
 
-    monkeypatch.setattr(client.app.state.llm_adapter, "chat_completion", fake_chat)
+    dispatcher._implementations["search_workflows"] = no_workflows
+    dispatcher._implementations["search_repositories"] = repositories
     monkeypatch.setattr(client.app.state.ezofis_client, "upload_repository_file", fake_upload)
 
     propose = client.post(
@@ -168,16 +175,9 @@ def test_chatbot_nl_upload_proposes_and_confirm(client, monkeypatch):
         json={
             "session_id": "s-cb-nl-upload",
             "intent": "chatbot",
-            "message": "upload this to that repo",
+            "message": "quick upload this to the Accounts Payable repository",
             "payload": {
                 "tenantId": TENANT,
-                "recentHits": [
-                    {
-                        "type": "repository",
-                        "name": "Accounts Payable",
-                        "id": {"repositoryId": REPO_ID, "repositoryName": "Accounts Payable"},
-                    }
-                ],
                 "uploadFile": {
                     "file_name": "mock.pdf",
                     "content_base64": blob,

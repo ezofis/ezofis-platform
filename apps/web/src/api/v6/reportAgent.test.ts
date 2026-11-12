@@ -10,7 +10,6 @@ import {
 
 vi.mock('../axios', () => ({
   axiosV6: vi.fn(),
-  getV6ApiBaseUrl: () => 'https://v6.example.com/api',
 }))
 
 vi.mock('@/stores/authUserStore', () => ({
@@ -20,7 +19,7 @@ vi.mock('@/stores/authUserStore', () => ({
 }))
 
 const axiosMock = vi.mocked(axiosV6) as unknown as ReturnType<typeof vi.fn>
-const BASE = 'https://v6.example.com/api/report-agent-v2'
+const BASE = '/report-agent-v2'
 const WF_ID = 'b05ed64d-7c94-4ecd-a5b0-caa5839757f9'
 
 const agentSpec = {

@@ -7,10 +7,12 @@ import type {
   AskAiBrowseFilterGroup,
   AskAiBrowseRequest,
   AskAiCard,
+  AskAiDraftAction,
   AskAiField,
   AskAiFilterBy,
   AskAiPageContext,
   AskAiTextBlock,
+  AskAiUploadFile,
 } from './types'
 
 export const CHATBOT_API_BASE = (
@@ -22,13 +24,33 @@ export const CHATBOT_API_BASE = (
 export const CHATBOT_ENDPOINT = `${CHATBOT_API_BASE}/repositories/assistant/chatbot`
 export const SEARCH_ENDPOINT = `${CHATBOT_API_BASE}/repositories/assistant/search`
 
+export type ChatbotConfirmOutcome = {
+  expired?: boolean
+  ok: boolean
+  result?: Record<string, unknown>
+  /** HTTP status (0 = network) when the confirm or the action failed. */
+  status?: number
+}
+
+/** Same wording as the agents' own refusal (app/chatbot/safety.py). */
+const SECURITY_REFUSAL_TEXT =
+  "I can't help with that. I never share passwords, keys, system settings or another company's data. I can help you find your documents and requests, or answer questions about them."
+
 export type ChatbotRequestBody = {
   actionFrom: string
-  sessionId?: string
+  /** Event from a screen the chat opened (report_ready, report_saved, ...). */
+  clientEvent?: string
   message: string
+  /** The Report Builder's draft while the chat guides a report. */
+  reportDraft?: Record<string, unknown>
+  /** manual: ask before each step; auto: the chat runs the steps itself. */
+  runMode?: 'auto' | 'manual'
+  /** Same id for every message of one chat, so the bot keeps history and the active file. */
+  sessionId?: string
   specificId: string | null
   tenantId: string
   token: string
+  uploadFile?: AskAiUploadFile
 }
 
 /** Resolve tenant + bearer token from store / localStorage / JWT claims. */
@@ -261,6 +283,57 @@ export function browseFilterByToUiFiltersAndSearch(
   }
 }
 
+/**
+ * Run an action the user confirmed. Uses fetch (not axiosV6) so a failure here
+ * never logs the user out.
+ */
+export async function confirmChatbotAction(
+  actionId: string,
+  sessionId: string,
+): Promise<ChatbotConfirmOutcome> {
+  const { accessToken, tenantId } = resolveChatbotAuth()
+  if (!accessToken || !tenantId) return { ok: false }
+  try {
+    const response = await fetch(
+      `${CHATBOT_API_BASE}/repositories/assistant/actions/${encodeURIComponent(actionId)}/confirm`,
+      {
+        body: JSON.stringify({ sessionId }),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': accessToken.startsWith('Bearer ')
+            ? accessToken
+            : `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Tenant-Id': tenantId,
+        },
+        method: 'POST',
+      },
+    )
+    if (response.status === 404) {
+      // Only the agents' own answer means expired; a bare 404 is a missing route.
+      const body = await response.text().catch(() => '')
+      return /no pending action/i.test(body)
+        ? { expired: true, ok: false }
+        : { ok: false }
+    }
+    if (!response.ok) return { ok: false, status: response.status }
+    const data = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null
+    const result =
+      data?.result && typeof data.result === 'object'
+        ? (data.result as Record<string, unknown>)
+        : {}
+    // Agents report "executed" even when EZOFIS refused; the tool result says.
+    const actionStatus =
+      Number(result.status_code ?? result.statusCode ?? 0) || undefined
+    return { ok: result.ok !== false, result, status: actionStatus }
+  } catch {
+    return { ok: false, status: 0 }
+  }
+}
+
 export function hasBrowsableAction(answer: AskAiAnswer | null | undefined) {
   if (!answer?.actionTo) return false
   const target = String(answer.actionTo).toLowerCase()
@@ -286,10 +359,6 @@ export function hasBrowsableAction(answer: AskAiAnswer | null | undefined) {
   return Boolean(workflowId) || Object.keys(filters).length > 0
 }
 
-/**
- * Normalize cloud.ezofis.com chatbot payloads into the
- * shape Ask AI UI already renders (paragraph / bullets / cards + browse filters).
- */
 export function normalizeChatbotAnswer(raw: unknown): AskAiAnswer | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const data = raw as Record<string, unknown>
@@ -346,13 +415,29 @@ export function normalizeChatbotAnswer(raw: unknown): AskAiAnswer | null {
         ? (data.actionContext as AskAiAnswer['actionContext'])
         : undefined,
     actionTo: data.actionTo != null ? String(data.actionTo) : undefined,
+    // Auto mode: the drafted action runs without the Confirm click.
+    autoConfirm: data.autoConfirm === true ? true : undefined,
     conversationId:
       data.conversationId != null
         ? String(data.conversationId)
         : data.conversation_id != null
           ? String(data.conversation_id)
           : undefined,
+    dashboardCommand: normalizeDashboardCommand(data.dashboardCommand),
+    openView: normalizeOpenView(data.openView),
+    pendingAction: normalizePendingAction(data, actionRaw, blocks),
+    reportBuilder:
+      data.reportBuilder &&
+      typeof data.reportBuilder === 'object' &&
+      !Array.isArray(data.reportBuilder)
+        ? (data.reportBuilder as AskAiAnswer['reportBuilder'])
+        : undefined,
+    runMode:
+      data.runMode === 'auto' || data.runMode === 'manual'
+        ? data.runMode
+        : undefined,
     text: { blocks },
+    uploadCommand: normalizeUploadCommand(data.uploadCommand),
   }
 }
 
@@ -522,6 +607,112 @@ function normalizeCloudFilterKey(key: string): string | null {
   return trimmed
 }
 
+/**
+ * Normalize cloud.ezofis.com chatbot payloads into the
+ * shape Ask AI UI already renders (paragraph / bullets / cards + browse filters).
+ */
+/** A step for the open Dashboard Designer; only the known commands pass. */
+function normalizeDashboardCommand(
+  raw: unknown,
+): AskAiAnswer['dashboardCommand'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const command = raw as Record<string, unknown>
+  const type = String(command.type ?? '')
+  const known = ['apply', 'back', 'cancel', 'regenerate', 'save', 'set_widgets']
+  if (!known.includes(type)) return undefined
+  const ids = (value: unknown) =>
+    Array.isArray(value) ? value.map((id) => String(id)) : undefined
+  return {
+    back: command.back === true ? true : undefined,
+    disable: ids(command.disable),
+    enable: ids(command.enable),
+    type: type as NonNullable<AskAiAnswer['dashboardCommand']>['type'],
+  }
+}
+
+/** Screen the chat asks the app to open (only views the app knows). */
+function normalizeOpenView(raw: unknown): AskAiAnswer['openView'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const view = raw as Record<string, unknown>
+  const text = (key: string) => String(view[key] ?? '').trim()
+  if (view.view === 'aiSummary') {
+    if (!text('itemId') || !text('repositoryId')) return undefined
+    return {
+      itemId: text('itemId'),
+      itemName: text('itemName') || undefined,
+      repositoryId: text('repositoryId'),
+      view: 'aiSummary',
+    }
+  }
+  if (view.view === 'ticket') {
+    if (!text('workflowId') || !text('instanceId')) return undefined
+    return {
+      instanceId: text('instanceId'),
+      view: 'ticket',
+      workflowId: text('workflowId'),
+    }
+  }
+  if (view.view === 'newRequest') {
+    if (!text('workflowId')) return undefined
+    return {
+      view: 'newRequest',
+      workflowId: text('workflowId'),
+      workflowName: text('workflowName') || undefined,
+    }
+  }
+  if (view.view === 'upload') {
+    const mode = text('mode')
+    if (mode !== 'index' && mode !== 'intelligent') return undefined
+    if (mode === 'index' && !text('repositoryId')) return undefined
+    return {
+      folderName: text('folderName') || undefined,
+      mode,
+      repositoryId: text('repositoryId'),
+      repositoryName: text('repositoryName') || undefined,
+      view: 'upload',
+    }
+  }
+  if (view.view === 'reportBuilder' || view.view === 'dashboard') {
+    const sourceKind = text('sourceKind')
+    if (sourceKind !== 'workflow' && sourceKind !== 'repository')
+      return undefined
+    if (!text('sourceId') || !text('prompt')) return undefined
+    return {
+      prompt: text('prompt'),
+      sourceId: text('sourceId'),
+      sourceKind,
+      sourceName: text('sourceName'),
+      view: view.view,
+    }
+  }
+  return undefined
+}
+
+/** A drafted action waiting for Confirm (agents `pending_action` + confirm card). */
+function normalizePendingAction(
+  data: Record<string, unknown>,
+  actionRaw: Record<string, unknown> | undefined,
+  blocks: AskAiTextBlock[],
+): AskAiDraftAction | undefined {
+  const pending =
+    data.pending_action && typeof data.pending_action === 'object'
+      ? (data.pending_action as Record<string, unknown>)
+      : undefined
+  const confirm =
+    actionRaw?.confirm_request && typeof actionRaw.confirm_request === 'object'
+      ? (actionRaw.confirm_request as Record<string, unknown>)
+      : undefined
+  if (!pending || pending.status !== 'pending_confirmation') return undefined
+  const actionId = String(pending.action_id ?? confirm?.actionId ?? '').trim()
+  if (!actionId) return undefined
+  const card = blocks.find((b) => b.type === 'card')
+  return {
+    actionId,
+    title: String(card?.type === 'card' ? card.title || '' : '').trim(),
+    tool: String(pending.tool_name ?? confirm?.tool ?? '').trim(),
+  }
+}
+
 function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const block = raw as Record<string, unknown>
@@ -531,6 +722,51 @@ function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
     return {
       text: String(block.text ?? ''),
       type: 'paragraph',
+    }
+  }
+
+  if (type === 'choices') {
+    const items = Array.isArray(block.items)
+      ? block.items
+          .map((item) =>
+            String((item as { label?: unknown })?.label ?? '').trim(),
+          )
+          .filter(Boolean)
+          .map((label) => ({ label }))
+      : []
+    if (!items.length) return null
+    // A yes/no question (Start? / Submit? / Save?): shown as the Yes / No prompt.
+    return block.kind === 'confirm' && items.length === 2
+      ? { items, kind: 'confirm', type: 'choices' }
+      : { items, type: 'choices' }
+  }
+
+  if (type === 'repo_picker') {
+    const items = Array.isArray(block.items)
+      ? block.items
+          .map((item) => item as { name?: unknown; repositoryId?: unknown })
+          .map((item) => ({
+            name: String(item?.name ?? '').trim(),
+            repositoryId: String(item?.repositoryId ?? '').trim(),
+          }))
+          .filter((item) => item.name)
+      : []
+    return items.length
+      ? {
+          items,
+          title: block.title != null ? String(block.title) : undefined,
+          type: 'repo_picker',
+        }
+      : null
+  }
+
+  if (type === 'link') {
+    const url = String(block.url ?? '').trim()
+    if (!url) return null
+    return {
+      label: block.label != null ? String(block.label) : undefined,
+      type: 'link',
+      url,
     }
   }
 
@@ -551,36 +787,6 @@ function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
       type: 'bullets',
       variant: block.variant != null ? String(block.variant) : undefined,
     }
-  }
-
-  if (type === 'result_list') {
-    const items = Array.isArray(block.items)
-      ? block.items
-          .filter((item) => item && typeof item === 'object')
-          .map((item) => {
-            const row = item as Record<string, unknown>
-            return {
-              id: row.id as AskAiCard['id'],
-              subtitle: row.subtitle != null ? String(row.subtitle) : undefined,
-              title: String(row.title ?? ''),
-              type: row.type != null ? String(row.type) : undefined,
-            }
-          })
-      : []
-    if (!items.length) return null
-    return {
-      items,
-      total: typeof block.total === 'number' ? block.total : items.length,
-      type: 'result_list',
-      viewAll: block.viewAll === true,
-    }
-  }
-
-  if (type === 'suggestions') {
-    const items = Array.isArray(block.items)
-      ? block.items.map((item) => String(item ?? '').trim()).filter(Boolean)
-      : []
-    return items.length ? { items, type: 'suggestions' } : null
   }
 
   if (type === 'card') {
@@ -604,6 +810,44 @@ function normalizeTextBlock(raw: unknown): AskAiTextBlock | null {
   return null
 }
 
+/** A step for the open upload screen; only the known commands pass. */
+function normalizeUploadCommand(raw: unknown): AskAiAnswer['uploadCommand'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const command = raw as Record<string, unknown>
+  const type = String(command.type ?? '')
+  if (
+    type !== 'cancel' &&
+    type !== 'index' &&
+    type !== 'proceed' &&
+    type !== 'set_fields' &&
+    type !== 'submit'
+  ) {
+    return undefined
+  }
+  const values =
+    command.values &&
+    typeof command.values === 'object' &&
+    !Array.isArray(command.values)
+      ? Object.fromEntries(
+          Object.entries(command.values as Record<string, unknown>).map(
+            ([k, v]) => [k, String(v ?? '')],
+          ),
+        )
+      : undefined
+  const then =
+    command.then === 'submit' || command.then === 'index'
+      ? command.then
+      : undefined
+  return {
+    repositoryId: command.repositoryId
+      ? String(command.repositoryId)
+      : undefined,
+    then,
+    type,
+    values,
+  }
+}
+
 export const DEFAULT_CHATBOT_FALLBACK_ANSWER: AskAiAnswer = {
   text: {
     blocks: [
@@ -619,6 +863,14 @@ export async function postChatbotMessage(
   message: string,
   pageContext: AskAiPageContext,
   sessionId?: string,
+  uploadFile?: AskAiUploadFile,
+  extra?: {
+    clientEvent?: string
+    reportDraft?: Record<string, unknown>
+    runMode?: 'auto' | 'manual'
+    /** Esc while the bot is thinking stops the request. */
+    signal?: AbortSignal
+  },
 ): Promise<AskAiAnswer> {
   try {
     let { accessToken, tenantId } = resolveChatbotAuth()
@@ -666,13 +918,17 @@ export async function postChatbotMessage(
     const specificId = String(pageContext.specificId || '').trim()
     const body: ChatbotRequestBody = {
       actionFrom: pageContext.actionFrom ?? '',
+      clientEvent: extra?.clientEvent,
       message,
+      reportDraft: extra?.reportDraft,
+      runMode: extra?.runMode,
       sessionId: sessionId || undefined,
       specificId: specificId || null,
       tenantId,
       token: accessToken.startsWith('Bearer ')
         ? accessToken
         : `Bearer ${accessToken}`,
+      uploadFile,
     }
 
     const response = await fetch(CHATBOT_ENDPOINT, {
@@ -684,7 +940,20 @@ export async function postChatbotMessage(
         'X-Tenant-Id': tenantId,
       },
       method: 'POST',
+      signal: extra?.signal,
     })
+
+    if (response.status === 400) {
+      // The agents' own filter blocked the message (e.g. prompt injection): refuse politely.
+      const detail = await response.text().catch(() => '')
+      if (/content filter/i.test(detail)) {
+        return {
+          text: {
+            blocks: [{ text: SECURITY_REFUSAL_TEXT, type: 'paragraph' }],
+          },
+        }
+      }
+    }
 
     if (!response.ok || response.status !== 200) {
       return DEFAULT_CHATBOT_FALLBACK_ANSWER

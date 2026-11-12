@@ -176,7 +176,7 @@ def test_chatbot_search_blocks_and_hits(client):
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["reply"] == "Found 1 document."
+    assert body["reply"].startswith("I found HR_01.pdf in Human Resources.")
     result = body["chatbot_result"]
     assert len(result["hits"]) == 1
     types = {h["type"] for h in result["hits"]}
@@ -198,7 +198,7 @@ def test_chatbot_search_blocks_and_hits(client):
     assert "Search" in labels
     assert "Description" in labels
     cards_item = cards["items"][0]
-    assert cards_item["subtitle"] == "Description · Field Hit"
+    assert "subtitle" not in cards_item, "match labels are hidden in the chatbot"
     filter_by = result["action"]["browse_request"]["filterBy"]
     assert "search" not in filter_by
     assert "query" not in filter_by
@@ -243,7 +243,7 @@ def test_chatbot_query_alias_and_specific_id(client):
     assert "query" not in body["chatbot_result"]
     assert body["chatbot_result"]["specificId"] in (None, "")
     assert body["chatbot_result"]["hits"] == []
-    assert "No matches" in body["reply"]
+    assert body["reply"].startswith("I couldn't find EMP10245.")
     assert seen.get("specific_id") in (None, "")
 
 
@@ -290,21 +290,24 @@ def test_chatbot_filter_shows_repository_name_not_id(client):
         },
     )
     assert response.status_code == 200, response.text
-    blocks = response.json()["chatbot_result"]["text"]["blocks"]
-    filters = next(b for b in blocks if b.get("title") == "Filters Tried")
-    labels = {item["label"]: item["value"] for item in filters["items"]}
-    assert "Repository" not in labels
-    assert repo_id not in str(filters)
+    body = response.json()
+    blocks = body["chatbot_result"]["text"]["blocks"]
+    # The reply never shows the repository's id (no technical ids in the chat).
+    assert repo_id not in body["reply"]
+    assert repo_id not in str(blocks)
     assert response.json()["chatbot_result"]["specificId"] in (None, "")
 
 
 def test_chatbot_search_includes_comments_and_tickets(client):
+    """Comments and tickets are both searched; only the top hit is shown."""
     dispatcher = client.app.state.dispatcher
+    called: list[str] = []
 
     async def empty(**kwargs):
         return []
 
     async def fake_comments(**kwargs):
+        called.append("search_comments")
         return [
             SearchHit(
                 type="comment",
@@ -327,6 +330,7 @@ def test_chatbot_search_includes_comments_and_tickets(client):
         ]
 
     async def fake_tickets(**kwargs):
+        called.append("search_tickets")
         return [
             SearchHit(
                 type="ticket",
@@ -370,16 +374,12 @@ def test_chatbot_search_includes_comments_and_tickets(client):
     )
     assert response.status_code == 200, response.text
     result = response.json()["chatbot_result"]
-    types = {h["type"] for h in result["hits"]}
-    assert "comment" in types
-    assert "ticket" in types
+    assert sorted(called) == ["search_comments", "search_tickets"]
+    assert [h["type"] for h in result["hits"]] == ["comment"]
     cards = next(b for b in result["text"]["blocks"] if b["type"] == "cards")
-    card_types = {c.get("type") for c in cards["items"]}
-    assert "comment" in card_types
-    assert "ticket" in card_types
-    ticket = next(h for h in result["hits"] if h["type"] == "ticket")
-    assert ticket["id"]["stage"] == "Finance Review"
-    assert ticket["id"]["requestNo"] == "REQ-9001"
+    assert [c.get("type") for c in cards["items"]] == ["comment"]
+    assert result["activeDocument"]["type"] == "comment"
+    assert result["activeDocument"]["requestNo"] == "REQ-9001"
 
 
 def test_intent_gate_classifier_unit():

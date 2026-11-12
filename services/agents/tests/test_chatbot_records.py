@@ -121,11 +121,11 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 invoice is due exactly 12 days from now" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    cards = [b for b in blocks if b["type"] == "result_list"]
+    cards = [b for b in blocks if b["type"] == "cards"]
     assert cards[0]["items"][0]["title"] == "INV-2026-6001"
-    assert "APEX INDUSTRIES" in cards[0]["items"][0]["subtitle"]
+    assert "APEX INDUSTRIES" in cards[0]["items"][0]["description"]
     assert cards[0]["items"][0]["type"] == "ticket"  # clicking opens the workflow request
-    assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
+    assert any(b["type"] == "choices" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
     assert body["chatbot_result"]["conversation"][0]["content"] == "how many invoices are due in 12 days?"
 
