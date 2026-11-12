@@ -17,12 +17,20 @@ async def main():
         status=' '.join((await pg.inner_text('.asst-status')).split())
         print('LANDING greeting:', bool(re.search(r'Good (morning|afternoon|evening), ', t)), '| status:', status)
         print('LANDING counts from the API:', bool(re.search(r'\d+ requests are waiting for you, 2 new today\.', status)), '| to sign line:', 'to sign' in status)
-        print('LANDING actions:', await pg.locator('.asst-act').all_inner_texts())
+        print('LANDING actions hidden by default:', await pg.locator('.asst-act').count() == 0, '| + collapsed:', await pg.get_attribute('.asst-plus', 'aria-expanded') == 'false')
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300)
+        print('LANDING + shows actions:', await pg.locator('.asst-act').all_inner_texts(), '| expanded:', await pg.get_attribute('.asst-plus', 'aria-expanded') == 'true')
+        await pg.screenshot(path=OUT+'landing-actions.png')
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300); a1=await pg.locator('.asst-act').count() == 0
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300); a2=await pg.locator('.asst-act').count() == 0
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300); await pg.mouse.click(195, 300); await pg.wait_for_timeout(300); a3=await pg.locator('.asst-act').count() == 0
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300); await pg.click('.asst-composer input'); await pg.wait_for_timeout(300); a4=await pg.locator('.asst-act').count() == 0
+        print('LANDING actions close on + / Escape / tap outside / typing:', a1, a2, a3, a4)
         print('LANDING no bottom tabs / no dashboard figures:', await pg.locator('.bottomnav').count() == 0, 'Quick actions' not in t, '| no h-scroll:', await no_hscroll(pg))
         await pg.screenshot(path=OUT+'landing.png')
         # first-level actions
         for label, want in (('Review my pending requests', '#/app/inbox'), ('Find a document', '#/app/ask'), ('Start a new request', '#/app/new')):
-            await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700); await pg.click(f'.asst-act:has-text("{label}")'); await pg.wait_for_timeout(700)
+            await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700); await pg.click('.asst-plus'); await pg.wait_for_timeout(300); await pg.click(f'.asst-act:has-text("{label}")'); await pg.wait_for_timeout(700)
             print(f'ACTION {label}:', pg.url.endswith(want))
         # the message box hands the question to the full chat
         await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700)
