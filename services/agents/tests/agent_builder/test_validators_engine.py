@@ -311,13 +311,38 @@ def test_sum_by_and_count(engine):
 
 def test_has_rule(engine):
     es = ExpressionSchema({"output": "map"})
-    data = {"output": {"flags": [{"rule": "RT-014", "text": "x"}], "decision": "qualify"}}
-    c = engine.compile('has_rule(output, "RT-014")', es)
-    assert engine.evaluate(c, data).value is True
-    assert engine.evaluate(engine.compile('has_rule(output, "RT-999")', es), data).value is False
+    data = {"output": {"warnings": [{"rule": "RT-014", "msg": "x"}], "decision": "qualify"}}
+
+    def has(out, rid):
+        c = engine.compile(f'has_rule(output, "{rid}")', es)
+        return engine.evaluate(c, {"output": out}).value
+
+    assert has(data["output"], "RT-014") is True
+    assert has(data["output"], "RT-999") is False
     ctx = EvalContext(rule_ids={"RT-014"})
     r = engine.evaluate(engine.compile('has_rule(output, "RT-999")', es), data, ctx)
     assert r.is_error and "unknown rule id" in r.error.message
+
+
+def test_has_rule_looks_only_at_named_fields(engine):
+    es = ExpressionSchema({"output": "map"})
+
+    def has(out, rid="RT-014"):
+        return engine.evaluate(engine.compile(f'has_rule(output, "{rid}")', es), {"output": out}).value
+
+    # counted: rule_ids and warnings[].rule, at the top and nested at any depth
+    assert has({"rule_ids": ["RT-014", "X"]}) is True
+    assert has({"rule_ids": [" RT-014 "]}) is True  # surrounding whitespace trimmed
+    assert has({"lines": [{"n": 1, "rule_ids": ["RT-014"]}]}) is True
+    assert has({"detail": {"warnings": [{"rule": "RT-014"}]}}) is True
+    # NOT counted: the same string anywhere else
+    assert has({"notes": "RT-014"}) is False
+    assert has({"flags": [{"rule": "RT-014", "text": "x"}]}) is False  # a list that is not called `warnings`
+    assert has({"warnings": ["RT-014"]}) is False  # warnings items must be objects with a `rule`
+    assert has({"warnings": [{"code": "RT-014"}]}) is False
+    assert has({"rule_ids": "RT-014"}) is False  # must be a list
+    assert has({"rule_ids": [["RT-014"]]}) is False  # no extra nesting inside the list
+    assert has({"description": "RT-014", "id": "RT-014", "rule": "RT-014"}) is False
 
 
 # --------------------------------------------------------- tenant isolation

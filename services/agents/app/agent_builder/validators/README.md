@@ -47,7 +47,7 @@ Variables: `output` (whole output) and each top-level output property by name (`
 - `severity: warn` is recorded and shown, never blocks.
 - `applies_to`: informational output path for results; `rule_id`: rule-book id shown in feedback (defaults to the validator `id`).
 - Money: `money(x)` converts dollars (int or double) to integer cents, half up, exactly (`money(0.285) == 29`). Compare cents, never doubles. `round2_div(a, b)` is half-up integer division, e.g. HST: `money(hst) == round2_div(money(subtotal) * 13, 100)`.
-- `sum_by(list, "qty", "price")` = integer cents of `qty * money(price)`; `sum_by(list, "f")` = numeric sum (double); `count(list)`; `lookup("table", key)`; `has_rule(output, "RT-014")` (output cites that id anywhere). Built-ins: `size`, `in`, `all/exists/filter/map`, `matches`, `has`.
+- `sum_by(list, "qty", "price")` = integer cents of `qty * money(price)`; `sum_by(list, "f")` = numeric sum (double); `count(list)`; `lookup("table", key)`; `has_rule(output, "RT-014")` (true only when the output cites that id in a `rule_ids` list or a `warnings[].rule` field, at any depth; the same string in any other field does not count). Built-ins: `size`, `in`, `all/exists/filter/map`, `matches`, `has`.
 - JSON numbers: `375` and `375.0` both match `in [0, 375, 450]`. Do not mix int and double in arithmetic (`1 / 2.0` is a type error in CEL); wrap with `money()`.
 
 ## Limits

@@ -14,7 +14,8 @@ arithmetic.
     sum_by(list, qty, price) sum of qty * money(price) -> integer cents
     count(list)              number of items
     lookup(table, key)       value of an exact row; error when the row is absent
-    has_rule(output, id)     does the output cite the rule id anywhere
+    has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
+                             `warnings[].rule` field, at any depth (no other string counts)
 """
 from __future__ import annotations
 
@@ -134,12 +135,24 @@ def _norm_key(key: Any) -> Any:
 
 
 def _find_rule(node: Any, rule_id: str, depth: int = 0) -> bool:
+    """Does the output CITE the rule id? Only two named places count, at any depth:
+    a ``rule_ids`` list of strings, and ``warnings`` items with a ``rule`` field. A string that
+    merely equals the id elsewhere (a description, a code, a name) is not a citation."""
     if depth > 50:
         return False
     node = _plain(node)
-    if isinstance(node, str):
-        return node.strip() == rule_id
     if isinstance(node, Mapping):
+        ids = _plain(node.get("rule_ids"))
+        if isinstance(ids, (list, tuple)) and any(isinstance(_plain(i), str) and _plain(i).strip() == rule_id for i in ids):
+            return True
+        warns = _plain(node.get("warnings"))
+        if isinstance(warns, (list, tuple)):
+            for w in warns:
+                w = _plain(w)
+                if isinstance(w, Mapping):
+                    r = _plain(w.get("rule"))
+                    if isinstance(r, str) and r.strip() == rule_id:
+                        return True
         return any(_find_rule(v, rule_id, depth + 1) for v in node.values())
     if isinstance(node, (list, tuple)):
         return any(_find_rule(v, rule_id, depth + 1) for v in node)
