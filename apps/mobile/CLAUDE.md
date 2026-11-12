@@ -13,6 +13,7 @@ npm run dev                       # browser on :5173; with .env.development.loca
 npm run build                     # dist/ for Capacitor → npx cap sync android|ios
 SINGLE=1 npx vite build           # dist-single/index.html (one file) for the test APK and previews
 tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python), no live server
+                                  # one-time setup: see tests/e2e/requirements.txt (venv in .venv/)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
