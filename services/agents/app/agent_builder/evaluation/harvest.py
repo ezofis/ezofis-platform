@@ -50,6 +50,32 @@ def assign_split(case_id: str, holdout_fraction: float, seed: int = 0) -> str:
     return "holdout" if h < holdout_fraction else "dev"
 
 
+def _h(seed: int, case_id: str) -> str:
+    return hashlib.sha256(f"{seed}:{case_id}".encode()).hexdigest()
+
+
+def assign_splits(strata: dict[str, str], fraction: float, seed: int = 0, existing: Optional[dict[str, str]] = None, reassign: bool = False) -> dict[str, str]:
+    """Deterministic dev/holdout assignment, STRATIFIED: ``strata`` maps case id -> stratum key (kind + label + tags). Inside each
+    stratum the cases are ordered by a seeded hash and the first ``round(fraction * n)`` go to the holdout, so every stratum is
+    represented in both splits in proportion. An ``existing`` assignment is kept unless ``reassign``; cases new to it are
+    assigned one by one with :func:`assign_split` (stable as the set grows)."""
+    existing = {} if reassign or not existing else dict(existing)
+    out = {cid: existing[cid] for cid in strata if cid in existing}
+    if reassign or not out:
+        groups: dict[str, list[str]] = collections.defaultdict(list)
+        for cid, key in strata.items():
+            groups[key].append(cid)
+        for key, ids in sorted(groups.items()):
+            ids.sort(key=lambda c: _h(seed, c))
+            k = int(round(fraction * len(ids)))
+            for i, cid in enumerate(ids):
+                out[cid] = "holdout" if i < k else "dev"
+    else:
+        for cid in strata:
+            out.setdefault(cid, assign_split(cid, fraction, seed))
+    return out
+
+
 # ------------------------------------------------------------ estimate parsing
 # Layouts seen in issued "Sales Estimate" PDFs: (A) numbered rows "1 CODE" with qty/price on the next line (newer);
 # (B) unnumbered rows with the code at the start of the line (older, may include a discount); (C) a Discount column,
@@ -135,12 +161,18 @@ def _dump(path: str, obj: Any) -> None:
 
 
 def harvest(root: str, out: str, *, samples: str = "FTL DISTRIBUTION SAMPLES", enquiry_dir: str = "INCOMING ENQUIRY (RFP EMAIL)",
-            quote_dir: str = "SALES QUOTE ESTIMATE FOR AN RFP", holdout_fraction: float = 0.0, seed: int = 0) -> dict[str, Any]:
+            quote_dir: str = "SALES QUOTE ESTIMATE FOR AN RFP", holdout_fraction: float = 0.0, seed: int = 0, reassign: bool = False) -> dict[str, Any]:
     enq = os.path.join(root, samples, enquiry_dir)
     quo = os.path.join(root, samples, quote_dir)
     os.makedirs(os.path.join(out, "qualifier"), exist_ok=True)
     os.makedirs(os.path.join(out, "quote"), exist_ok=True)
-    manifest: dict[str, list] = {"qualifier": [], "quote": []}
+    manifest: dict[str, Any] = {"qualifier": [], "quote": []}
+    pending: list[tuple[str, str, dict[str, Any], str]] = []  # (kind, path, case, stratum)
+    previous: dict[str, str] = {}
+    mp = os.path.join(out, "manifest.json")
+    if os.path.exists(mp):
+        with open(mp, encoding="utf-8") as fh:
+            previous = (json.load(fh).get("splits") or {})
 
     raw_q: dict[str, list] = collections.defaultdict(list)
     for r in _load_json(os.path.join(root, "FTL-Qualifier", "data", "runs.json")):
@@ -165,12 +197,12 @@ def harvest(root: str, out: str, *, samples: str = "FTL DISTRIBUTION SAMPLES", e
             p = os.path.join(dirpath, fn)
             n += 1
             cid = f"ftl-q-{n:03d}"
-            case = {"case_id": cid, "set": "ftl-qualifier", "split": assign_split(cid, holdout_fraction, seed), "inputs": {"files": [p]},
+            case = {"case_id": cid, "set": "ftl-qualifier", "split": "dev", "inputs": {"files": [p]},
                     "input_hash": sha(p), "expected_accepted": {"decision": label} if label else None, "expected_raw": raw_q.get(fn) or None,
                     "tags": [top.lower().replace(" ", "-") if top != "." else "root", os.path.splitext(fn)[1].lstrip(".")],
                     "provenance": {"accepted_source": f"folder:{top}" if label else None,
                                    "raw_source": "FTL-Qualifier/data/runs.json" if raw_q.get(fn) else None}}
-            _dump(os.path.join(out, "qualifier", cid + ".json"), case)
+            pending.append(("qualifier", os.path.join(out, "qualifier", cid + ".json"), case, "qualifier|" + "|".join(sorted(case["tags"]))))
             manifest["qualifier"].append({"case_id": cid, "file": fn, "label": label, "raw_runs": len(raw_q.get(fn) or [])})
 
     groups: dict[str, dict[str, list]] = collections.defaultdict(lambda: {"eml": [], "pdf": []})
@@ -187,18 +219,24 @@ def harvest(root: str, out: str, *, samples: str = "FTL DISTRIBUTION SAMPLES", e
         raws: list = []
         for p in g["eml"]:
             raws += raw_quote.get(os.path.basename(p), [])
-        case = {"case_id": cid, "set": "ftl-quote", "split": assign_split(cid, holdout_fraction, seed), "project_key": key,
+        case = {"case_id": cid, "set": "ftl-quote", "split": "dev", "project_key": key,
                 "inputs": {"files": g["eml"]}, "input_hashes": [sha(p) for p in g["eml"]],
                 "expected_accepted": {"estimates": est} if est else None, "expected_raw": raws or None,
                 "tags": ["multi-estimate"] if len(est) > 1 else [],
                 "provenance": {"accepted_source": "issued estimate PDFs (parsed with pdftotext; needs human spot-check)",
                                "raw_source": "FTL-Quote-Estimator/data/quotes.json" if raws else None}}
-        _dump(os.path.join(out, "quote", cid + ".json"), case)
+        pending.append(("quote", os.path.join(out, "quote", cid + ".json"), case, "quote|" + ("estimates" if est else "no-estimate") + "|" + "|".join(sorted(case["tags"]))))
         manifest["quote"].append({"case_id": cid, "project": key, "emls": len(g["eml"]), "estimate_pdfs": len(g["pdf"]), "parsed_estimates": len(est),
                                   "needs_ocr": sum(1 for e in est_all if e.get("needs_ocr")), "parsed_lines": sum(len(e["lines"]) for e in est),
                                   "reconciling_estimates": sum(1 for e in est if reconciles(e)),
                                   "estimates_with_total": sum(1 for e in est if e.get("total") is not None), "raw_runs": len(raws)})
-    _dump(os.path.join(out, "manifest.json"), manifest)
+    splits = assign_splits({c["case_id"]: st for _k, _p, c, st in pending}, holdout_fraction, seed, previous, reassign)
+    for _k, path, case, _st in pending:
+        case["split"] = splits[case["case_id"]]
+        _dump(path, case)
+    manifest["splits"] = dict(sorted(splits.items()))
+    manifest["split_settings"] = {"holdout_fraction": holdout_fraction, "seed": seed, "stratified_by": "kind, label and tags", "reassigned": reassign}
+    _dump(mp, manifest)
     return manifest
 
 
@@ -219,8 +257,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("out", help="output cases directory (keep it OUTSIDE the repository)")
     ap.add_argument("--holdout-fraction", type=float, default=0.0, help="share of cases assigned to the sealed holdout (default 0: all dev)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--reassign", action="store_true", help="recompute the dev/holdout assignment (otherwise an existing one in manifest.json is kept)")
     a = ap.parse_args(argv)
-    for line in summarise(harvest(a.root, a.out, holdout_fraction=a.holdout_fraction, seed=a.seed)):
+    for line in summarise(harvest(a.root, a.out, holdout_fraction=a.holdout_fraction, seed=a.seed, reassign=a.reassign)):
         print(line)
     print("written to", a.out)
     return 0

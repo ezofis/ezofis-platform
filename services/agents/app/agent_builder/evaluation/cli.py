@@ -137,7 +137,16 @@ async def _run(args: argparse.Namespace) -> int:
         repo = AgentBuilderRepository(pool, args.tenant)
         version_id = args.agent_version or (await repo.import_definition(definition.to_dict(), note="evaluation CLI"))["id"]  # type: ignore[union-attr]
 
-        runner = AgentRunner(repo, TenantDefaultResolver(preset_id=args.preset), validator_factory=cel_validator_factory())
+        if args.fake_script:
+            from app.agent_builder.evaluation.fakes import ScriptByCaseClient
+            from app.agent_builder.runner import ModelConfig, ResolvedModel, StaticModelResolver
+
+            with open(args.fake_script, encoding="utf-8") as fh:
+                fake = ScriptByCaseClient(json.load(fh))
+            resolved = ResolvedModel(label="fake-script", primary=ModelConfig(model="fake-model"))
+            runner = AgentRunner(repo, StaticModelResolver(resolved), client_factory=lambda _r: fake, validator_factory=cel_validator_factory())
+        else:
+            runner = AgentRunner(repo, TenantDefaultResolver(preset_id=args.preset), validator_factory=cel_validator_factory())
 
         def progress(done: int, total: int, row) -> None:
             print(f"  [{done}/{total}] {row.case_id} #{row.repeat}: {row.status}" + (f" critical={'pass' if row.critical else 'FAIL'}" if row.critical is not None else ""), file=sys.stderr)
@@ -256,7 +265,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--agent-version", metavar="ID", help="run this stored version instead of importing --definition")
     p.add_argument("--database-url")
     p.add_argument("--tenant", required=True)
-    p.add_argument("--preset", help="model preset id (needs its API key in the environment); default: the tenant default")
+    p.add_argument("--preset", help="model preset id, e.g. the GPT-5.4 nano preset (API key from the environment); recorded in every run as model_ref; default: the tenant default")
+    p.add_argument("--fake-script", metavar="FILE", help="offline run: JSON {case_id: [scripted turns]} instead of a model")
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--temperature", type=float, help="override the definition's temperature for this evaluation")
     p.add_argument("--seed", type=int, help="fixed seed (where the model supports it)")

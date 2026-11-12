@@ -9,6 +9,7 @@
 * `test_resources_parsers.py`, `test_resources_embedder.py`, `test_resources_import.py` – resources package (parsers, chunker, embedder, rule-book and price-book extraction). No database, synthetic fixtures built in `resource_fixtures.py`.
 * `test_resources_ingest_db.py` – ingestion pipeline on real Postgres (revisions, supersede, failure rollback, pinning, cascade delete). Skips without the DB URL.
 * `test_resources_e2e_pg.py` – import an Excel rule book and price book (+ a docx manual) with the fake embedder, then run a toy agent with `lookup` / `has_rule` validators (real CEL engine, scripted model). Skips without the DB URL.
+* `test_eval_scoring.py`, `test_eval_cases_harvest.py`, `test_eval_runner.py`, `test_eval_report_baseline_cli.py` – the evaluation runner (`app/agent_builder/evaluation/`, see its README): scorers, loader/harvest/dev inputs, runner with the scripted model and real CEL engine, golden-file reports, baseline, CLI. `test_eval_runner_pg.py` and one CLI test need the DB. Synthetic data only (`eval_data.py`, `eval_support.py`).
 * `test_provision.py` – backfill helper; one test of it needs the DB, the rest do not.
 
 The DB tests (the `test_store_*` files plus one in `test_provision.py`) need a real PostgreSQL
