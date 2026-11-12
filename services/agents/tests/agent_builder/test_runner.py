@@ -171,11 +171,11 @@ async def test_tool_timeout_is_reported_to_the_model(monkeypatch):
     assert "timed out" in fake.requests[1].messages[-1]["content"]
 
 
-async def test_token_budget_enforced_without_fabricating():
+async def test_token_budget_overrun_goes_to_review():
     repo, vid = await setup(definition(params={"token_budget": 150}, tools=["submit_output", "calculate"]))
     runner, fake = make_runner(repo, [tool_turn(("calculate", {"expression": "1"}), tokens=(100, 60)), submit(GOOD)])
     env = await runner.run_version(vid, INPUTS)
-    assert env["status"] == "failed" and "token_budget_exceeded" in env["error"] and env["output"] is None
+    assert env["status"] == "review" and env["outcome"] == "NEEDS_REVIEW" and env["review"]["reason"] == "token_budget_exceeded" and env["output"] is None
     assert fake.calls == 1 and env["usage"]["tokens_in"] == 100
 
 

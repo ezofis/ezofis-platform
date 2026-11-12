@@ -243,7 +243,9 @@ class AgentRunner:
         while True:
             used = usage["in"] + usage["out"]
             if p.token_budget and used >= p.token_budget:
-                raise RunFailure("token_budget_exceeded", f"token budget {p.token_budget} used up ({used}) before an output was accepted")
+                raise _Done("review", outcome=review_outcome, error=_j({
+                    "reason": "token_budget_exceeded", "repairs": repairs, "errors": last_errors[:10] or [
+                        {"id": "token_budget", "message": f"token budget {p.token_budget} used up ({used}) before an output was accepted"}]})[:1900])
             calls += 1
             if calls > cap:  # defensive; the counters below already bound the loop
                 raise RunFailure("round_limit", "model call limit reached")
