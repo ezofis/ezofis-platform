@@ -4,7 +4,7 @@ import type {
   ReportVisibility,
 } from '@/pages/report-builder/types'
 import authUserStore from '@/stores/authUserStore'
-import { axiosV6, getV6ApiBaseUrl } from '../axios'
+import { axiosV6 } from '../axios'
 import { getV6ApiErrorMessage } from './auth'
 
 /**
@@ -13,12 +13,16 @@ import { getV6ApiErrorMessage } from './auth'
  * (edits are re-run without the LLM), then it is saved explicitly. Saved
  * reports run by id. In production nginx routes this path to the agents
  * container; locally set VITE_REPORT_AGENT_V2_URL to the agents service.
+ *
+ * Without that setting the path stays relative: axiosV6 adds its own baseURL
+ * (VITE_V6_BASE_URL). Prefixing the base here as well doubled it when the base
+ * is relative, e.g. "/api" on dev.ezofis.com gave /api/api/report-agent-v2.
  */
 const reportAgentBase = () =>
-  (
-    import.meta.env?.VITE_REPORT_AGENT_V2_URL ||
-    `${getV6ApiBaseUrl().replace(/\/+$/, '')}/report-agent-v2`
-  ).replace(/\/+$/, '')
+  (import.meta.env?.VITE_REPORT_AGENT_V2_URL || '/report-agent-v2').replace(
+    /\/+$/,
+    '',
+  )
 
 const getTenantHeaders = () => {
   const store = authUserStore.getState()
