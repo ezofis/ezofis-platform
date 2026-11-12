@@ -10,7 +10,6 @@ import {
 
 vi.mock('../axios', () => ({
   axiosV6: vi.fn(),
-  getV6ApiBaseUrl: () => 'https://v6.example.com/api',
 }))
 
 vi.mock('@/stores/authUserStore', () => ({
@@ -20,7 +19,8 @@ vi.mock('@/stores/authUserStore', () => ({
 }))
 
 const axiosMock = vi.mocked(axiosV6) as unknown as ReturnType<typeof vi.fn>
-const BASE = 'https://v6.example.com/api/report-agent-v2'
+// Relative: axiosV6 prefixes its baseURL (VITE_V6_BASE_URL).
+const BASE = '/report-agent-v2'
 const WF_ID = 'b05ed64d-7c94-4ecd-a5b0-caa5839757f9'
 
 const agentSpec = {
@@ -188,6 +188,33 @@ describe('Report Agent v2 API', () => {
     axiosMock.mockResolvedValue({ data: { error: 'Report not found.' } })
     const missing = await getReportAiReport('nope')
     expect(missing.notFound).toBe(true)
+  })
+
+  it('reaches /api/report-agent-v2 once, whether the V6 base is relative or absolute', async () => {
+    const { default: realAxios } =
+      await vi.importActual<typeof import('axios')>('axios')
+    axiosMock.mockResolvedValue({ data: { items: [] } })
+    await listReportAiReports()
+    const { url } = lastCall() as { url: string }
+    // nonprod/prod builds use VITE_V6_BASE_URL=/api; local setups use an absolute URL.
+    expect(realAxios.getUri({ baseURL: '/api', url })).toBe(
+      '/api/report-agent-v2/reports',
+    )
+    expect(
+      realAxios.getUri({ baseURL: 'https://dev.ezofis.com/api', url }),
+    ).toBe('https://dev.ezofis.com/api/report-agent-v2/reports')
+  })
+
+  it('uses VITE_REPORT_AGENT_V2_URL as is when set', async () => {
+    vi.stubEnv(
+      'VITE_REPORT_AGENT_V2_URL',
+      'http://localhost:8010/api/report-agent-v2/',
+    )
+    axiosMock.mockResolvedValue({ data: { items: [] } })
+    await listReportAiReports()
+    expect(lastCall().url).toBe(
+      'http://localhost:8010/api/report-agent-v2/reports',
+    )
   })
 
   it('runs an old AI builder report on the V6 API', async () => {
