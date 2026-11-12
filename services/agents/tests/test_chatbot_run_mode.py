@@ -143,10 +143,21 @@ def test_manual_workflow_still_confirms(monkeypatch):
 def test_auto_upload_proceeds_and_indexes(monkeypatch):
     agent, _ = _start(monkeypatch, {"upload_flow": {"step": "open", "file_name": "inv.pdf"}})
     classified = _event(agent, "upload_classified",
-                        {"fileName": "inv.pdf", "repositoryName": "Invoices", "documentType": "Invoice"},
+                        {"fileName": "inv.pdf", "repositoryName": "Invoices", "documentType": "Invoice",
+                         "suggestions": [
+                             {"repositoryId": "r-1", "repositoryName": "Invoices", "confidence": 92},
+                             {"repositoryId": "r-2", "repositoryName": "Accounts Payable", "confidence": 71},
+                         ]},
                         run_mode="auto")
-    # The fake tenant has one repository, so it goes there without asking.
-    assert classified["chatbot_result"]["uploadCommand"]["type"] == "proceed"
+    # Auto mode still asks where the file goes: the suggested and the relevant repository.
+    assert "uploadCommand" not in classified["chatbot_result"]
+    assert "Suggested: Invoices (92% match)" in classified["reply"]
+    assert "Relevant: Accounts Payable (71% match)" in classified["reply"]
+    labels = [i["label"] for b in classified["chatbot_result"]["text"]["blocks"] if b.get("type") == "choices"
+              for i in b["items"]]
+    assert labels[:2] == ["Invoices", "Accounts Payable"]
+    picked = _turn(agent, "Accounts Payable", [], run_mode="auto")
+    assert picked["chatbot_result"]["uploadCommand"] == {"type": "proceed", "repositoryId": "r-2"}
     ready = _event(agent, "upload_fields_ready",
                    {"fileName": "inv.pdf", "repositoryName": "Invoices",
                     "fields": [{"key": "v", "label": "Vendor", "value": "APEX", "required": True}]},
@@ -207,3 +218,40 @@ def test_auto_confirm_only_for_safe_actions(monkeypatch):
     assert _turn(agent, "x", [])["chatbot_result"]["autoConfirm"] is True
     monkeypatch.setattr(agent, "_handle_turn", fake_turn("chatbot_create_user"))
     assert "autoConfirm" not in _turn(agent, "x", [])["chatbot_result"]
+
+
+def test_manual_upload_shows_suggested_and_relevant(monkeypatch):
+    agent, _ = _start(monkeypatch, {"upload_flow": {"step": "open", "file_name": "inv.pdf"}})
+    classified = _event(agent, "upload_classified",
+                        {"fileName": "inv.pdf", "repositoryName": "Invoices",
+                         "suggestions": [
+                             {"repositoryId": "r-1", "repositoryName": "Invoices", "confidence": 92},
+                             {"repositoryId": "r-2", "repositoryName": "Accounts Payable", "confidence": 71},
+                         ]})
+    assert "uploadCommand" not in classified["chatbot_result"]
+    picked = _turn(agent, "yes", [])
+    assert picked["chatbot_result"]["uploadCommand"] == {"type": "proceed", "repositoryId": "r-1"}
+
+
+def test_catalog_sources_lists_each_name_once():
+    from app.agents.chatbot_agent import _catalog_sources
+
+    hits = [
+        {"type": "repository", "id": {"repositoryId": "a"}, "name": "Legal Contracts"},
+        {"type": "repository", "id": {"repositoryId": "b"}, "name": "Legal  contracts"},
+        {"type": "repository", "id": {"repositoryId": "c"}, "name": "HR Records"},
+    ]
+    assert [s["name"] for s in _catalog_sources(hits)] == ["Legal Contracts", "HR Records"]
+
+
+def test_file_request_and_bare_name_are_searches():
+    from app.agents.chatbot_agent import _file_search_query, _is_bare_name
+
+    assert _file_search_query("i need a file with Laptop Hardware Accessories Bundle", has_attachment=False) \
+        == "Laptop Hardware Accessories Bundle"
+    assert _file_search_query("find the document about APEX", has_attachment=False) == "APEX"
+    assert _file_search_query("i need a file with X", has_attachment=True) == ""
+    assert _is_bare_name("Laptop Hardware Accessories Bundle")
+    assert not _is_bare_name("upload this to Accounts Payable")
+    assert not _is_bare_name("start the AP workflow")
+    assert not _is_bare_name("hello there")

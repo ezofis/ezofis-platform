@@ -56,6 +56,9 @@ from app.chatbot.upload_flow import (
     find_repository,
     folder_from_text,
     is_cancel,
+    classified_options,
+    classified_question,
+    pick_classified,
     repository_question,
     type_question,
     wants_upload,
@@ -188,6 +191,43 @@ _WORKFLOW_KIND_RE = re.compile(r"\bworkflows?\b", re.I)
 _REPOSITORY_KIND_RE = re.compile(r"\b(repository|repositories|repo|repos|folder|folders)\b", re.I)
 
 
+# "i need a file with Laptop Bundle", "find the document about APEX": a file search.
+_FILE_REQUEST_RE = re.compile(
+    r"\b(?:need|want|find|get|show|give|looking for|look for|search(?: for)?|open|fetch|where(?:'s| is| are))\b"
+    r".*?\b(?:files?|documents?|docs?|pdfs?|attachments?|records?)\b\s+"
+    r"(?:with|about|named|called|containing|contains|for|on|of|regarding|mentioning|related to|"
+    r"that (?:has|have|contains?|mentions?|says?))\s+(.+)$",
+    re.I,
+)
+# Words that really mean upload, a workflow or another action (then the router decides).
+_ACTION_WORDS_RE = re.compile(
+    r"\b(upload|uplod|upalod|attach|store|save|put|workflow|ticket|start|create|add|user|dashboard|"
+    r"report|repository|repo|folder|insight|summar\w*|how many|count|hi|hello|hey|thanks|thank you)\b",
+    re.I,
+)
+
+
+def _file_search_query(text: str, *, has_attachment: bool) -> str:
+    """The value to look for when the message asks for a file ("i need a file with X").
+    '' when it is something else, or a file is attached."""
+    if has_attachment:
+        return ""
+    match = _FILE_REQUEST_RE.search(" ".join((text or "").split()))
+    return match.group(1).strip(" \"'“”‘’.?!") if match else ""
+
+
+def _is_bare_name(text: str) -> bool:
+    """A short name on its own, no question and no action word (a title or product name)."""
+    raw = " ".join((text or "").split()).strip(" .!")
+    words = raw.split()
+    return (
+        2 <= len(words) <= 8
+        and "?" not in raw
+        and not _ACTION_WORDS_RE.search(raw)
+        and any(ch.isalpha() for ch in raw)
+    )
+
+
 def _source_kind_from_text(text: str) -> str:
     wf = bool(_WORKFLOW_KIND_RE.search(text or ""))
     repo = bool(_REPOSITORY_KIND_RE.search(text or ""))
@@ -197,14 +237,20 @@ def _source_kind_from_text(text: str) -> str:
 
 
 def _catalog_sources(hits: list[dict]) -> list[dict]:
-    """Workflows and repositories as {kind, id, name}, each once."""
+    """Workflows and repositories as {kind, id, name}, each once (one per name, too, so a
+    list never shows the same name twice)."""
     out: list[dict] = []
     seen: set[tuple[str, str]] = set()
     for hit in hits:
         source = find_source([hit], "", str(hit.get("name") or hit.get("entity_name") or ""))
-        if source and (source["kind"], source["id"]) not in seen and source["kind"] in ("workflow", "repository"):
-            seen.add((source["kind"], source["id"]))
-            out.append(source)
+        if not source or source["kind"] not in ("workflow", "repository"):
+            continue
+        by_id = (source["kind"], "id:" + source["id"].lower())
+        by_name = (source["kind"], "name:" + " ".join(source["name"].lower().split()))
+        if by_id in seen or by_name in seen:
+            continue
+        seen.update({by_id, by_name})
+        out.append(source)
     return out
 
 
@@ -980,6 +1026,24 @@ class ChatbotAgent:
                 else "",
             )
             if decision is not None:
+                attached = bool(upload_file and upload_file.get("content_base64"))
+                wanted = _file_search_query(user_text, has_attachment=attached)
+                if wanted and decision.route != "search":
+                    # "i need a file with X": always a file search, never upload or workflow.
+                    decision = replace(decision, route="search", search_query=wanted)
+                elif (
+                    not attached
+                    and decision.route in ("clarify", "action", "upload")
+                    and not decision.start_workflow
+                    and _is_bare_name(user_text)
+                    # A workflow or repository name ("Accounts Payable") keeps the router's question.
+                    and not _match_sources(
+                        fix_typos(user_text), _catalog_sources(await self._catalog_hits(tenant_id))
+                    )
+                ):
+                    # A name on its own and no file: look for it, don't ask about uploads.
+                    query = " ".join(user_text.split()).strip(" .!")
+                    decision = replace(decision, route="search", search_query=query)
                 logger.info(
                     "chatbot_route",
                     extra={"route": decision.route, "tenant_id": tenant_id, "source": "model"},
@@ -3091,6 +3155,8 @@ class ChatbotAgent:
             "file_name": str(upload.get("file_name") or "the file"),
             "ai_pick": wants_ai_to_pick(user_text),
         }
+        # The user named the repository in this request (not one remembered from earlier).
+        flow["named_repository"] = bool(flow["repository"])
         if not flow["repository"]:
             # Named earlier in the chat ("I want to upload to Accounts Payable"): don't ask again.
             flow["repository"] = self._remembered_source(ctx, repos, "repository", only_one=False)
@@ -3225,19 +3291,37 @@ class ChatbotAgent:
             reply = "I don't see a file yet. Please attach it (+ → Attach a file) and send it here."
             return self._reply(user_text, reply, ctx, usage=None)
         if step == "classified":
+            options = [o for o in flow.get("options") or [] if isinstance(o, dict) and o.get("name")]
+            picked = pick_classified(user_text, options)
+            if picked:
+                await self._remember_source(ctx, {"id": picked["id"], "name": picked["name"], "kind": "repository"})
+                command: dict = {"type": "proceed"}
+                if picked.get("id"):
+                    command["repositoryId"] = picked["id"]
+                return await self._upload_command(
+                    {**flow, "suggested": picked["name"]}, user_text, ctx, command,
+                    f"Proceeding to indexing in {picked['name']}…",
+                )
             if wants_other_repository(user_text):
                 repos = await self._repositories(ctx.tenant_id)
                 await self._set_upload_flow(ctx, {**flow, "step": "classified_pick"})
                 reply, blocks = repository_question(repos)
                 return self._blocks_reply(user_text, reply, blocks, ctx, None)
-            if is_yes(user_text):
+            repos = await self._repositories(ctx.tenant_id)
+            other = find_repository(user_text, repos)
+            if other:
+                await self._remember_source(ctx, {**other, "kind": "repository"})
                 return await self._upload_command(
-                    flow, user_text, ctx, {"type": "proceed"},
-                    f"Proceeding to indexing in {flow.get('suggested') or 'the suggested repository'}…",
+                    {**flow, "suggested": other["name"]}, user_text, ctx,
+                    {"type": "proceed", "repositoryId": other["id"]},
+                    f"Proceeding to indexing in {other['name']}…",
                 )
             if not short:
                 return None
-            return self._reply(user_text, "Please choose Proceed, Choose another repository or Cancel.", ctx, usage=None)
+            names = " or ".join(o["name"] for o in options) or "the suggested repository"
+            return self._reply(
+                user_text, f"Please choose {names}, Choose another repository, or Cancel.", ctx, usage=None
+            )
         if step == "classified_pick":
             repos = await self._repositories(ctx.tenant_id)
             repo = find_repository(user_text, repos)
@@ -3354,33 +3438,27 @@ class ChatbotAgent:
             suggested = str(event.get("repositoryName") or "").strip()
             doc = str(event.get("documentType") or "").strip()
             read_as = f" as {doc}" if doc else ""
-            # The user already named a repository (or there is only one): go there, don't ask.
+            # The user named the repository in this upload request: go there, don't ask.
             chosen = flow.get("repository") if isinstance(flow.get("repository"), dict) else None
-            if not chosen:
-                chosen = self._remembered_source(ctx, await self._repositories(ctx.tenant_id), "repository")
+            if not flow.get("named_repository", True):
+                chosen = None
             if chosen and chosen.get("id"):
                 return await self._upload_command(
                     {**flow, "suggested": chosen["name"]}, user_text, ctx,
                     {"type": "proceed", "repositoryId": chosen["id"]},
                     f"The AI read {file_name}{read_as}. Proceeding to indexing in {chosen['name']}…",
                 )
-            if not suggested:
+            options = classified_options(event, suggested)
+            if not options:
                 await self._set_upload_flow(ctx, {**flow, "step": "classified_pick"})
                 repos = await self._repositories(ctx.tenant_id)
                 reply, blocks = repository_question(repos, f"The AI read {file_name}{read_as} but couldn't pick a repository.")
                 return self._blocks_reply(user_text, reply, blocks, ctx, None)
-            await self._set_upload_flow(ctx, {**flow, "step": "classified", "suggested": suggested})
-            if ctx.auto:
-                return await self._upload_command(
-                    {**flow, "suggested": suggested}, user_text, ctx, {"type": "proceed"},
-                    f"The AI read {file_name}{read_as} and picked the {suggested} repository. "
-                    "Proceeding to indexing there…",
-                )
-            reply = f"The AI read {file_name}{read_as} and suggests the {suggested} repository. Shall I proceed to indexing there?"
-            blocks = [
-                {"type": "paragraph", "text": reply},
-                {"type": "choices", "items": [{"label": "Proceed"}, {"label": "Choose another repository"}, {"label": "Cancel"}]},
-            ]
+            # Always ask, in Auto mode too: show the suggested and the relevant repository.
+            await self._set_upload_flow(
+                ctx, {**flow, "step": "classified", "suggested": options[0]["name"], "options": options}
+            )
+            reply, blocks = classified_question(file_name, read_as, options)
             return self._blocks_reply(user_text, reply, blocks, ctx, None)
         if name == "upload_fields_ready":
             fields = [f for f in event.get("fields") or [] if isinstance(f, dict) and f.get("key")][:60]

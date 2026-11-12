@@ -150,6 +150,75 @@ def wants_other_repository(text: str) -> bool:
     return bool(_OTHER_REPO_RE.search(text or ""))
 
 
+# --- Intelligent Upload's two best matches: suggested and relevant ---------------------------
+
+_SUGGESTED_RE = re.compile(r"\b(suggested|first|top|best|1st)\b", re.I)
+_RELEVANT_RE = re.compile(r"\b(relevant|second|2nd|other one|next)\b", re.I)
+
+
+def classified_options(event: dict, fallback_name: str = "") -> list[dict]:
+    """The screen's two best matches as [{id, name, confidence}]: suggested, then relevant."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    for item in event.get("suggestions") or []:
+        if not isinstance(item, dict):
+            continue
+        repo_id = str(item.get("repositoryId") or "").strip()
+        name = str(item.get("repositoryName") or "").strip()
+        if not repo_id or not name or repo_id.lower() in seen or name.lower() in {o["name"].lower() for o in out}:
+            continue
+        seen.add(repo_id.lower())
+        try:
+            confidence = max(0, min(100, int(round(float(item.get("confidence") or 0)))))
+        except (TypeError, ValueError):
+            confidence = 0
+        out.append({"id": repo_id, "name": name, "confidence": confidence})
+        if len(out) == 2:
+            break
+    if not out and fallback_name:
+        out.append({"id": "", "name": fallback_name, "confidence": 0})
+    return out
+
+
+def classified_question(file_name: str, read_as: str, options: list[dict]) -> tuple[str, list[dict]]:
+    """Ask which of the two matches to use (always asked, in Auto mode too)."""
+    def line(label: str, option: dict) -> str:
+        match = f" ({option['confidence']}% match)" if option.get("confidence") else ""
+        return f"{label}: {option['name']}{match}"
+
+    lines = [line("Suggested", options[0])]
+    if len(options) > 1:
+        lines.append(line("Relevant", options[1]))
+    ask = "Which repository should I use?" if len(options) > 1 else "Shall I use it?"
+    head = f"The AI read {file_name}{read_as}."
+    reply = f"{head} {'. '.join(lines)}. {ask}"
+    blocks: list[dict] = [
+        {"type": "paragraph", "text": head},
+        {"type": "paragraph", "text": "\n".join(lines)},
+        {"type": "paragraph", "text": ask},
+        {
+            "type": "choices",
+            "items": [{"label": o["name"]} for o in options]
+            + [{"label": "Choose another repository"}, {"label": "Cancel"}],
+        },
+    ]
+    return reply, blocks
+
+
+def pick_classified(text: str, options: list[dict]) -> Optional[dict]:
+    """Which of the two matches the answer means: by name, "suggested"/"relevant", or yes."""
+    if not options:
+        return None
+    named = find_repository(text, options)
+    if named:
+        return named
+    if len(options) > 1 and _RELEVANT_RE.search(text or ""):
+        return options[1]
+    if _SUGGESTED_RE.search(text or "") or is_yes(text):
+        return options[0]
+    return None
+
+
 def fields_summary(
     file_name: str,
     fields: list[dict],
