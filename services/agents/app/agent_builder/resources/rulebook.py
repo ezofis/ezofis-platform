@@ -16,7 +16,7 @@ from typing import Any, Optional
 from app.agent_builder.resources.models import ParseResult, TableData, Warn
 from app.agent_builder.resources.textutil import cell_text, norm_header, text_value
 
-DEFAULT_ID_COLUMNS = ("rule_id", "trigger_id", "issue_id", "source_id", "id", "rule_no", "rule_number", "rule_key", "ref", "reference")
+DEFAULT_ID_COLUMNS = ("rule_id", "trigger_id", "issue_id", "source_id", "test_id", "id", "rule_no", "rule_number", "rule_key", "ref", "reference")
 WHEN_COLUMNS = ("when", "condition", "trigger", "trigger_spec_says", "if", "spec_says", "description", "rule", "rule_text", "text", "issue", "scenario")
 THEN_COLUMNS = ("then", "action", "agent_action", "agent_response", "response", "outcome", "result", "decision", "safe_interim_rule", "required_resolution")
 CATEGORY_COLUMNS = ("category", "type", "group", "area", "topic", "family")

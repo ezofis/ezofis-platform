@@ -29,6 +29,8 @@ class TableImportConfig:
     alias_columns: list[str] = field(default_factory=list)
     price_columns: Optional[list[str]] = None  # None: auto-detect by header
     table: Optional[str] = None  # sheet/table name to use; None: all tables that have the key columns
+    column_aliases: dict[str, str] = field(default_factory=dict)  # original header -> extra field name (``Price CAD`` -> ``price``)
+    snake_aliases: bool = True  # every column also under its snake_case identifier (``Price CAD`` -> ``price_cad``)
 
 
 @dataclass
@@ -59,6 +61,42 @@ def key_str(v: Any) -> str:
 def _is_price_header(h: str) -> bool:
     n = norm_header(h)
     return any(p in n.split("_") or p in n for p in PRICE_HINTS)
+
+
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def column_alias_map(header: list[str], cfg: TableImportConfig) -> tuple[list[tuple[str, str]], list[str]]:
+    """``[(field name in the row, alias)]``. Naming rules: the original header is always kept as is; the default alias is the
+    snake_case identifier of the header (lower case, every run of non-letters/digits becomes ``_``: ``Price CAD`` ->
+    ``price_cad``, ``Width (in)`` -> ``width_in``), skipped when it equals the header; ``column_aliases`` adds more
+    (``{"Price CAD": "price"}``). Each alias is also given to the ``<column>_cents`` field (``price_cad_cents``,
+    ``price_cents``). An alias that equals another column's header or alias is skipped (returned as a message)."""
+    taken = set(header)
+    out: list[tuple[str, str]] = []
+    problems: list[str] = []
+
+    def add(src: str, alias: str, label: str) -> None:
+        if not alias or alias == src:
+            return
+        if alias in taken:
+            problems.append(f"{label} '{alias}' for column '{src}' clashes with another column or alias; skipped.")
+            return
+        taken.add(alias)
+        out.append((src, alias))
+        out.append((f"{src}_cents", f"{alias}_cents"))
+
+    extra = {norm_header(k): v for k, v in cfg.column_aliases.items()}
+    for h in header:
+        if cfg.snake_aliases:
+            add(h, norm_header(h), "default alias")
+        custom = extra.get(norm_header(h))
+        if custom:
+            if not _IDENT.match(custom):
+                problems.append(f"column alias '{custom}' for '{h}' is not an identifier; skipped.")
+            else:
+                add(h, custom, "column alias")
+    return out, problems
 
 
 def _detect_key(tables: list[TableData]) -> Optional[str]:
@@ -113,6 +151,16 @@ def build_lookup(parsed: ParseResult, config: Optional[TableImportConfig] = None
             pset = {i for i in (t.column_index(c) for c in cfg.price_columns) if i is not None}
         else:
             pset = {i for i in vidx if i not in kidx and _is_price_header(t.header[i])}
+        amap, alias_problems = column_alias_map(t.header, cfg)
+        for msg in alias_problems:
+            out.warnings.append(Warn("column_alias_skipped", f"Table '{t.name}': {msg}", sheet=t.name))
+        def with_aliases(d: dict[str, Any], amap: list[tuple[str, str]] = amap) -> dict[str, Any]:
+            out_d = dict(d)
+            for src, alias in amap:
+                if src in d:
+                    out_d[alias] = d[src]
+            return out_d
+
         out.used_tables.append(ti)
         for r, num in zip(t.rows, t.row_numbers):
             out.rows_read += 1
@@ -155,7 +203,7 @@ def build_lookup(parsed: ParseResult, config: Optional[TableImportConfig] = None
                 out.warnings.append(Warn("duplicate_key", f"Key '{' / '.join(kvals)}' at row {num} of '{t.name}' repeats row {first[1]} of '{first[0]}'; both kept, the first wins on lookup.", sheet=t.name, row=num, page=t.page))
             else:
                 seen_keys[kt] = (t.name, num)
-            primary.append({"key": kvals, "data": data})
+            primary.append({"key": kvals, "data": with_aliases(data)})
             for ai in aidx:
                 for alias in (a.strip() for a in _ALIAS_SPLIT.split(cell_text(r[ai]))):
                     if not alias or alias.upper() == kvals[0].upper():
@@ -165,7 +213,7 @@ def build_lookup(parsed: ParseResult, config: Optional[TableImportConfig] = None
                     adata[keys[0]] = alias
                     adata["_alias_of"] = " / ".join(kvals)
                     adata["_alias_column"] = t.header[ai]
-                    aliases.append({"key": akey, "data": adata})
+                    aliases.append({"key": akey, "data": with_aliases(adata)})
     canonical = {"\x1f".join(p["key"]).upper() for p in primary}
     for a in aliases:
         kt = "\x1f".join(a["key"]).upper()

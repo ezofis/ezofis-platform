@@ -73,6 +73,24 @@ python -m app.agent_builder.resources report --tenant demo --agent toy-quote [--
 An end-to-end example (Excel rule book and price book -> toy agent with `lookup` and `has_rule` validators) is
 `tests/agent_builder/test_resources_e2e_pg.py`.
 
+### Rule-book precedence (several rule books)
+When a definition lists several rule-book resources (`rulebooks:` first, then `resources:` of kind `rulebook`), their ORDER is the
+precedence: the first book that has a rule id wins. This is how a separate "written overrides" document takes precedence over the
+main rule book. `get_rule` returns the winner with `source` (`<resource> r<revision>`) and `overrides` (later books that also
+define the id); asking for a later book explicitly (`rulebook=`) adds `overridden_by`. `search_rules` lists each id once (the
+winner; shadowed copies are skipped unless a single book is requested). The prompt's rule-book summary says "precedence n of m" and
+marks `(overrides X)` / `(OVERRIDDEN by Y: do not use this one)`. Rule ids compare case-insensitively in search and summary; `get_rule`
+matches the exact key. Nothing in the code knows about specific books or customers.
+
+### Column names in price books / tables
+Every column is stored under its original header (`Price CAD`) and under its snake_case identifier (lower case, each run of
+non-letters/digits becomes `_`: `Price CAD` -> `price_cad`, `Width (in)` -> `width_in`), so a validator can write
+`lookup("price_book", code).price_cad` or `["Price CAD"]`. `--column-alias "Price CAD=price"` (repeatable) adds more names
+(identifiers only). Parsed price columns also get an exact integer `<column>_cents` (`Price CAD_cents`, `price_cad_cents`, `price_cents`).
+An alias that clashes with another column or alias is skipped with a `column_alias_skipped` warning; the original header always stays.
+Alias (old code) rows show the alias value under the key column and its aliases and carry `_alias_of`.
+Default rule-id column names: `rule_id, trigger_id, issue_id, source_id, test_id, id, rule_no, rule_number, rule_key, ref, reference`.
+
 ## Plugging the engine in
 
 ```python

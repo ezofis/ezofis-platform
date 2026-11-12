@@ -207,3 +207,38 @@ async def test_no_embedder_gives_text_search_only(rrepo, agent, pool):
     c = await rrepo.counts(r.resource["id"])
     assert c["chunks"] == 1 and c["chunks_embedded"] == 0
     assert await pool.fetchval("SELECT count(*) FROM agents.resource_chunk WHERE text_search @@ to_tsquery('english','alpha')") == 1
+
+
+async def test_rule_book_precedence_follows_definition_order_on_real_data(rrepo, agent, emb):
+    import json as _json
+
+    from app.agent_builder.definition import definition_from_dict
+    from app.agent_builder.tools import ToolContext, registry_for
+    from tests.agent_builder.runner_support import definition
+
+    main = make_xlsx({"Rules": [["rule_id", "Condition", "Agent Action", "Severity"], ["R-1", "alpha base", "base action", "Review"], ["R-2", "alpha main only", "main only", "Info"]]})
+    ovr = make_xlsx({"Rules": [["rule_id", "Condition", "Agent Action", "Severity"], ["R-1", "alpha written override", "override action", "Block"], ["R-9", "alpha new", "new", "Info"]]})
+    await _ingest(rrepo, emb, agent, "main-book", main, "m.xlsx", kind="rulebook")
+    await _ingest(rrepo, emb, agent, "written-overrides", ovr, "o.xlsx", kind="rulebook")
+    repo = rrepo.base
+    books = {n: await repo.get_active_rulebook(agent["id"], n) for n in ("written-overrides", "main-book")}  # definition order
+    d = definition_from_dict(definition(tools=["submit_output", "get_rule", "search_rules"]))
+    ctx = ToolContext(repo=repo, agent_id=agent["id"], definition=d, output_schema=d.output.json_schema, rulebooks=books)
+    reg = registry_for(["get_rule", "search_rules"])
+    got = (await reg.execute("get_rule", _json.dumps({"rule_key": "R-1"}), ctx)).content
+    assert (got["then"], got["severity"], got["source"], got["overrides"]) == ("override action", "block", "written-overrides r1", ["main-book r1"])
+    assert (await reg.execute("get_rule", _json.dumps({"rule_key": "R-2"}), ctx)).content["source"] == "main-book r1"
+    res = (await reg.execute("search_rules", _json.dumps({"query": "alpha", "top_k": 10}), ctx)).content
+    assert sorted(r["rule_key"] for r in res["rules"]) == ["R-1", "R-2", "R-9"]
+    # reversed definition order: the main book wins
+    ctx.rulebooks = {n: books[n] for n in ("main-book", "written-overrides")}
+    assert (await reg.execute("get_rule", _json.dumps({"rule_key": "R-1"}), ctx)).content["then"] == "base action"
+
+
+async def test_column_aliases_and_test_id_through_the_pipeline(rrepo, agent, emb):
+    cfg = TableImportConfig(key_columns=["Product Code"], column_aliases={"Price CAD": "price"})
+    await _ingest(rrepo, emb, agent, "pb", make_xlsx({"P": [["Product Code", "Price CAD"], ["A-1", "$12.34"]]}), "p.xlsx", kind="table", table=cfg)
+    row = (await rrepo.base.lookup(agent["id"], "pb", "a-1"))["row"]
+    assert row["Price CAD"] == row["price_cad"] == row["price"] == 12.34 and row["price_cents"] == row["price_cad_cents"] == 1234
+    r = await _ingest(rrepo, emb, agent, "train", make_xlsx({"Training Examples": [["Test ID", "Scenario"], ["T-1", "s"]]}), "t.xlsx", kind="rulebook")
+    assert r.ok and (await rrepo.base.get_rule((await rrepo.base.get_active_rulebook(agent["id"], "train"))["id"], "T-1"))["when_text"] == "s"

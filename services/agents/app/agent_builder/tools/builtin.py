@@ -99,40 +99,96 @@ def _rulebook(ctx: ToolContext, name: Any) -> list[dict[str, Any]]:
     return list(ctx.rulebooks.values())
 
 
+def source_label(rb: dict[str, Any]) -> str:
+    return f"{rb['name']} r{rb['revision']}"
+
+
 def _rule_view(row: dict[str, Any], rb: dict[str, Any]) -> dict[str, Any]:
     return {
-        "rulebook": rb["name"], "revision": rb["revision"], "rule_key": row["rule_key"], "category": row.get("category"),
-        "when": row.get("when_text"), "then": row.get("then_text"), "severity": row.get("severity"),
+        "rulebook": rb["name"], "revision": rb["revision"], "source": source_label(rb), "rule_key": row["rule_key"],
+        "category": row.get("category"), "when": row.get("when_text"), "then": row.get("then_text"), "severity": row.get("severity"),
     }
+
+
+def _norm_key(key: str) -> str:
+    return str(key).strip().upper()
+
+
+async def _rows_by_book(ctx: ToolContext) -> list[tuple[dict[str, Any], dict[str, dict[str, Any]]]]:
+    """All rule books in the DEFINITION'S ORDER (= precedence: the first book that has a rule id wins), each with its
+    rows keyed by normalised rule key."""
+    if not ctx.rulebooks:
+        raise ToolError("this agent has no rulebooks")
+    out = []
+    for rb in ctx.rulebooks.values():
+        out.append((rb, {_norm_key(r["rule_key"]): r for r in await ctx.repo.list_rulebook_rows(rb["id"])}))
+    return out
+
+
+def _precedence_notes(view: dict[str, Any], key: str, books: list[tuple[dict[str, Any], dict[str, dict[str, Any]]]], index: int) -> dict[str, Any]:
+    """``overrides``: later books that also define this id (this one wins). ``overridden_by``: earlier books that define
+    it (this one, picked explicitly, loses)."""
+    later = [source_label(rb) for rb, rows in books[index + 1:] if key in rows]
+    earlier = [source_label(rb) for rb, rows in books[:index] if key in rows]
+    if later:
+        view["overrides"] = later
+    if earlier:
+        view["overridden_by"] = earlier
+    return view
 
 
 async def search_rules(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     q = _tokens(args["query"])
     top_k = int(args.get("top_k", 5))
+    books = await _rows_by_book(ctx)
+    if args.get("rulebook"):
+        _rulebook(ctx, args["rulebook"])  # validates the name
     scored = []
-    for rb in _rulebook(ctx, args.get("rulebook")):
-        for row in await ctx.repo.list_rulebook_rows(rb["id"]):
+    seen: set[str] = set()
+    for idx, (rb, rows) in enumerate(books):
+        explicit = bool(args.get("rulebook"))
+        if explicit and rb["name"] != args["rulebook"]:
+            continue
+        for k, row in sorted(rows.items(), key=lambda kv: kv[1]["seq"]):
             if row.get("status", "active") != "active":
                 continue
+            if not explicit:
+                if k in seen:  # shadowed by an earlier book: reported on the winner's `overrides`
+                    continue
+                seen.add(k)
             if args.get("severity") and row.get("severity") != args["severity"]:
                 continue
-            hay = " ".join(str(row.get(k) or "") for k in ("rule_key", "category", "when_text", "then_text"))
+            hay = " ".join(str(row.get(c) or "") for c in ("rule_key", "category", "when_text", "then_text"))
             score = len(q & _tokens(hay))
             if row["rule_key"].lower() in args["query"].lower():
                 score += 10  # an exact rule id in the query wins
             if score:
-                scored.append((-score, rb["name"], row["seq"], _rule_view(row, rb)))
+                scored.append((-score, idx, row["seq"], _precedence_notes(_rule_view(row, rb), k, books, idx)))
     scored.sort(key=lambda t: t[:3])
     return {"rules": [t[3] for t in scored[:top_k]], "total_matches": len(scored)}
 
 
 async def get_rule(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Exact rule by id. Without ``rulebook`` the books are tried in the definition's order and the first that has the id
+    wins; the result says which source it came from and which later books it overrides."""
     key = args["rule_key"]
-    for rb in _rulebook(ctx, args.get("rulebook")):
+    _rulebook(ctx, args.get("rulebook"))  # validates the name / that rule books exist
+    names = list(ctx.rulebooks)
+    books = [(rb, None) for rb in ctx.rulebooks.values()]
+    for idx, (rb, _) in enumerate(books):
+        if args.get("rulebook") and rb["name"] != args["rulebook"]:
+            continue
         row = await ctx.repo.get_rule(rb["id"], key)
         if row:
-            return _rule_view(row, rb) | {"extra": row.get("extra") or {}}
-    raise ToolError(f"no rule {key!r}")
+            view = _rule_view(row, rb) | {"extra": row.get("extra") or {}}
+            later = [source_label(o) for o, _ in books[idx + 1:] if await ctx.repo.get_rule(o["id"], key)]
+            earlier = [source_label(o) for o, _ in books[:idx] if await ctx.repo.get_rule(o["id"], key)]
+            if later:
+                view["overrides"] = later
+            if earlier:
+                view["overridden_by"] = earlier
+            return view
+    raise ToolError(f"no rule {key!r} in rule books {names}")
 
 
 # ------------------------------------------------------------------- lookup

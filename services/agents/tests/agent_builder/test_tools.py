@@ -225,3 +225,57 @@ async def test_registry_exposes_only_enabled_tools_with_schemas():
     assert reg.names() == ["submit_output", "calculate"]
     for spec in reg.specs():
         assert spec["type"] == "function" and spec["function"]["parameters"]["type"] == "object" and spec["function"]["description"]
+
+
+# ------------------------------------------------------- rule book precedence
+def precedence_ctx(order=("overrides", "main")):
+    repo = MemoryRepo()
+    main = repo.add_rulebook("agent-1", "main", [
+        {"rule_key": "R-1", "category": "x", "when_text": "alpha base condition", "then_text": "base action", "severity": "review"},
+        {"rule_key": "R-2", "category": "x", "when_text": "alpha only in main", "then_text": "main only", "severity": "info"},
+    ], revision=2)
+    ovr = repo.add_rulebook("agent-1", "overrides", [
+        {"rule_key": "R-1", "category": "x", "when_text": "alpha written override", "then_text": "override action", "severity": "block"},
+        {"rule_key": "R-9", "category": "x", "when_text": "alpha new rule", "then_text": "new", "severity": "info"},
+    ], revision=1)
+    books = {"main": main, "overrides": ovr}
+    return make_ctx(repo, rulebooks={n: books[n] for n in order})
+
+
+async def test_get_rule_first_listed_book_wins_and_reports_source():
+    ctx = precedence_ctx()
+    got = (await call(ctx, "get_rule", {"rule_key": "R-1"})).content
+    assert got["then"] == "override action" and got["source"] == "overrides r1" and got["overrides"] == ["main r2"]
+    assert "overridden_by" not in got
+    only_main = (await call(ctx, "get_rule", {"rule_key": "R-2"})).content
+    assert only_main["source"] == "main r2" and "overrides" not in only_main and "overridden_by" not in only_main
+
+
+async def test_get_rule_explicit_later_book_reports_overridden_by():
+    got = (await call(precedence_ctx(), "get_rule", {"rule_key": "R-1", "rulebook": "main"})).content
+    assert got["then"] == "base action" and got["overridden_by"] == ["overrides r1"]
+
+
+async def test_order_reversed_changes_the_winner():
+    got = (await call(precedence_ctx(order=("main", "overrides")), "get_rule", {"rule_key": "R-1"})).content
+    assert got["source"] == "main r2" and got["overrides"] == ["overrides r1"]
+
+
+async def test_search_rules_dedupes_by_precedence_and_labels_sources():
+    res = (await call(precedence_ctx(), "search_rules", {"query": "alpha", "top_k": 10})).content
+    by = {r["rule_key"].upper(): r for r in res["rules"]}
+    assert sorted(by) == ["R-1", "R-2", "R-9"] and res["total_matches"] == 3  # the shadowed main R-1 is not listed twice
+    assert by["R-1"]["source"] == "overrides r1" and by["R-1"]["overrides"] == ["main r2"] and by["R-1"]["then"] == "override action"
+    assert by["R-2"]["source"] == "main r2"
+    explicit = (await call(precedence_ctx(), "search_rules", {"query": "alpha", "rulebook": "main", "top_k": 10})).content["rules"]
+    assert {r["rule_key"]: r.get("overridden_by") for r in explicit} == {"R-1": ["overrides r1"], "R-2": None}
+
+
+def test_prompt_lists_precedence_and_marks_shadowed_rules():
+    from app.agent_builder.runner.prompt import build_system_prompt
+
+    ctx = precedence_ctx()
+    rows = {n: [{"rule_key": r["rule_key"], "status": "active", "severity": "info"} for r in ctx.repo.rulebook_rows[rb["id"]]] for n, rb in ctx.rulebooks.items()}
+    text = build_system_prompt(ctx.definition, ctx.rulebooks, rows, ctx.output_schema)
+    assert "precedence order" in text and "precedence 1 of 2" in text
+    assert "R-1 [info] (overrides main)" in text and "R-1 [info] (OVERRIDDEN by overrides" in text

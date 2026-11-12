@@ -66,7 +66,8 @@ def test_table_import_numbers_aliases_duplicates():
 def test_table_import_auto_key_and_value_columns():
     ti = build_lookup(parse_xlsx(make_xlsx({"Prices": PRICE_ROWS})), TableImportConfig(value_columns=["Price CAD"]))
     assert ti.key_columns == ["Product Code"] and "auto" in ti.key_source
-    assert set(ti.rows[0]["data"]) - {"_table", "_row", "_raw"} == {"Product Code", "Price CAD", "Price CAD_cents"}
+    assert set(ti.rows[0]["data"]) - {"_table", "_row", "_raw"} == {
+        "Product Code", "Price CAD", "Price CAD_cents", "product_code", "price_cad", "price_cad_cents"}
 
 
 def test_table_missing_key_column_and_sheet_filter():
@@ -113,3 +114,35 @@ def test_stored_text_keeps_inner_spacing():
     assert build_lookup(p, TableImportConfig(key_columns=["Code"], table="P")).rows[0]["data"]["Description"] == "keep  two  spaces"
     r = extract_rules(p).rows[0]
     assert (r["when_text"], r["extra"]["note"]) == ("a  b", "c  d")
+
+
+def test_snake_case_and_custom_column_aliases_and_cents():
+    x = make_xlsx({"P": [["Product Code", "Width (in)", "Price CAD", "Old Code"], ["A1", 42, "$1,000.50", "O-1"]]})
+    cfg = TableImportConfig(key_columns=["Product Code"], alias_columns=["Old Code"], column_aliases={"Price CAD": "price"})
+    ti = build_lookup(parse_xlsx(x), cfg)
+    d = ti.rows[0]["data"]
+    assert d["Price CAD"] == d["price_cad"] == d["price"] == 1000.5
+    assert d["Price CAD_cents"] == d["price_cad_cents"] == d["price_cents"] == 100050
+    assert d["width_in"] == 42 and d["product_code"] == "A1" and d["old_code"] == "O-1"
+    alias_row = ti.rows[1]["data"]  # the old code is a key: the key column (and its alias) show the alias value
+    assert alias_row["Product Code"] == alias_row["product_code"] == "O-1" and alias_row["_alias_of"] == "A1"
+
+
+def test_alias_clash_and_bad_alias_are_skipped_with_warning():
+    x = make_xlsx({"P": [["Code", "Price", "price"], ["A", "1", "2"]]})
+    ti = build_lookup(parse_xlsx(x), TableImportConfig(key_columns=["Code"], column_aliases={"Code": "not valid!"}))
+    assert {"column_alias_skipped"} <= set(_codes(ti.warnings))
+    d = ti.rows[0]["data"]
+    assert d["Price"] == "1" or d["Price"] == 1  # original headers untouched
+    assert d["code"] == "A"
+
+
+def test_snake_aliases_can_be_disabled():
+    ti = build_lookup(parse_xlsx(make_xlsx({"P": [["Product Code", "V"], ["A", "x"]]})), TableImportConfig(key_columns=["Product Code"], snake_aliases=False))
+    assert "product_code" not in ti.rows[0]["data"]
+
+
+def test_test_id_is_a_default_rule_id_column():
+    x = make_xlsx({"Training Examples": [["Test ID", "Scenario", "Must Not Do"], ["T-001", "s1", "m1"], ["T-002", "s2", "m2"]]})
+    ri = extract_rules(parse_xlsx(x))
+    assert [r["rule_key"] for r in ri.rows] == ["T-001", "T-002"] and ri.rows[0]["extra"]["Must Not Do"] == "m1"

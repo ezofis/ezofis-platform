@@ -66,13 +66,23 @@ def build_system_prompt(
 
     if rulebooks:
         lines = []
-        for name, rb in rulebooks.items():
+        names = list(rulebooks)
+        keys = {n: {str(r["rule_key"]).strip().upper() for r in rulebook_rows.get(n, []) if r.get("status", "active") == "active"} for n in names}
+        for i, (name, rb) in enumerate(rulebooks.items()):
             rows = [r for r in rulebook_rows.get(name, []) if r.get("status", "active") == "active"]
-            lines.append(f"### {name} (revision {rb['revision']}, {len(rows)} rules)")
-            lines += [f"- {r['rule_key']}" + (f" [{r['severity']}]" if r.get("severity") else "") + (f": {r['category']}" if r.get("category") else "") for r in rows[:200]]
+            lines.append(f"### {name} (revision {rb['revision']}, {len(rows)} rules" + (f", precedence {i + 1} of {len(names)}" if len(names) > 1 else "") + ")")
+            for r in rows[:200]:
+                k = str(r["rule_key"]).strip().upper()
+                over = [n for n in names[i + 1:] if k in keys[n]]
+                under = [n for n in names[:i] if k in keys[n]]
+                note = (f" (overrides {', '.join(over)})" if over else "") + (f" (OVERRIDDEN by {', '.join(under)}: do not use this one)" if under else "")
+                lines.append(f"- {r['rule_key']}" + (f" [{r['severity']}]" if r.get("severity") else "") + (f": {r['category']}" if r.get("category") else "") + note)
             if rb.get("authority_order"):
                 lines.append("Authority order (higher wins on conflict): " + " > ".join(map(str, rb["authority_order"])))
-        parts.append("## Rule books (use search_rules / get_rule for the full text; cite rule ids)\n" + "\n".join(lines))
+        head = "## Rule books (use search_rules / get_rule for the full text; cite rule ids)"
+        if len(names) > 1:
+            head += "\nThe rule books are listed in precedence order: when the same rule id is in several, the EARLIER book wins."
+        parts.append(head + "\n" + "\n".join(lines))
 
     res = [f"- {r.name} ({r.kind})" for r in definition.resources]
     if res:

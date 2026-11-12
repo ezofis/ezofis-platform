@@ -49,6 +49,8 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--value-col", action="append", default=None, help="table: only keep these columns (plus the key)")
     i.add_argument("--alias-col", action="append", default=[], help="table: column of old codes; each becomes an extra key")
     i.add_argument("--price-col", action="append", default=None, help="table: columns to parse as numbers (default: auto by header)")
+    i.add_argument("--column-alias", action="append", default=[], metavar="HEADER=name",
+                   help="table: extra field name for a column (repeatable), e.g. \"Price CAD=price\"; every column also gets its snake_case alias")
     i.add_argument("--sheet", default=None, help="table: only this sheet/table")
     i.add_argument("--rule-id-col", action="append", default=None, help="rulebook: column name(s) that hold the rule id")
     i.add_argument("--rule-key", action="append", default=[], metavar="TABLE=COL1,COL2",
@@ -73,7 +75,13 @@ def _options(a: argparse.Namespace) -> IngestOptions:
         if not cols:
             raise SystemExit(f"--rule-key must look like 'Sheet=Col1,Col2', got '{spec}'")
         rules.key_columns_by_table[table.strip()] = [c.strip() for c in cols.split(",") if c.strip()]
-    tbl = TableImportConfig(key_columns=a.key_col, value_columns=a.value_col, alias_columns=a.alias_col, price_columns=a.price_col, table=a.sheet)
+    aliases: dict[str, str] = {}
+    for spec in a.column_alias:
+        head, _, name = spec.partition("=")
+        if not head.strip() or not name.strip():
+            raise SystemExit(f"--column-alias must look like 'Header=name', got '{spec}'")
+        aliases[head.strip()] = name.strip()
+    tbl = TableImportConfig(column_aliases=aliases, key_columns=a.key_col, value_columns=a.value_col, alias_columns=a.alias_col, price_columns=a.price_col, table=a.sheet)
     return IngestOptions(kind=a.kind, chunk_words=a.chunk_words, overlap_words=a.overlap_words, rules=rules, table=tbl, created_by="cli")
 
 
