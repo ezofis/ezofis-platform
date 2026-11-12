@@ -53,6 +53,10 @@ updates:
       # SixLabors.ImageSharp 3.2+ needs a paid licence key.
       - dependency-name: "SixLabors.ImageSharp"
         versions: [">=3.2.0"]
+      # PDFsharp 6.5.0 refuses to open PDFs without a valid licence (PdfSharpLicenseException), which
+      # broke document signing; stay on 6.2.0 until a licence decision is made.
+      - dependency-name: "PDFsharp"
+        versions: [">6.2.0"]
   - package-ecosystem: pip
     directory: /services/agents
     schedule: { interval: weekly }
