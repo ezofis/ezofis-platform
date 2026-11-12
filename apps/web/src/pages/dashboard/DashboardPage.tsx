@@ -91,9 +91,30 @@ const DashboardPage = () => {
   useEffect(() => {
     if (!chatRequest || sourceOptions.length === 0) return
     const wanted = `${chatRequest.kind}:${chatRequest.sourceId}`.toLowerCase()
-    const option = sourceOptions.find(
-      (opt) => opt.selectId.toLowerCase() === wanted,
-    )
+    const sameName = (opt: DashboardSourceOption) =>
+      opt.label.trim().toLowerCase().replace(/\s+/g, ' ') ===
+      (chatRequest.sourceName || '').trim().toLowerCase().replace(/\s+/g, ' ')
+    // By id first; the chat's id can differ from this list's, so then by name.
+    const option =
+      sourceOptions.find((opt) => opt.selectId.toLowerCase() === wanted) ||
+      (chatRequest.sourceName
+        ? sourceOptions.find(
+            (opt) => opt.kind === chatRequest.kind && sameName(opt),
+          ) || sourceOptions.find(sameName)
+        : undefined)
+    if (
+      option &&
+      (option.kind !== chatRequest.kind ||
+        option.value.toLowerCase() !== chatRequest.sourceId.toLowerCase())
+    ) {
+      // Found by name: point the request at this list's id, so the Designer takes it.
+      setChatRequest({
+        ...chatRequest,
+        kind: option.kind,
+        sourceId: option.value,
+      })
+      return
+    }
     const tellChat = (reason: 'fixed' | 'missing', sourceName: string) => {
       if (!useDashboardStore.getState().chatGuided) return
       useDashboardStore.getState().setChatGuided(false)
@@ -103,7 +124,7 @@ const DashboardPage = () => {
     }
     if (!option) {
       setChatRequest(null)
-      tellChat('missing', t`that source`)
+      tellChat('missing', chatRequest.sourceName || t`that source`)
       return
     }
     setSelectedSourceId(option.selectId)
