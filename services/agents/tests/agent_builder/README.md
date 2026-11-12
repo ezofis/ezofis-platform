@@ -4,6 +4,8 @@
 * `test_store_*.py` – migration runner (versioned files, checksums, locking, pgvector), repository, immutability guard, publish/rollback, resources.
 * `test_runner.py`, `test_tools.py`, `test_model_client.py` – runner, tools, OpenAI client and resolver with a scripted model and an in-memory repository (`runner_support.py`). No database, no real model.
 * `test_runner_pg.py` – runner and real tools against PostgreSQL (tenant scoping, idempotency, pinned revisions, tsvector search, CLI). Skips without the DB URL.
+* `test_validators_engine.py`, `test_validators_static.py` – the CEL engine, static publish checks, computed fields (no database).
+* `test_validators_e2e.py` – runner + REAL CEL engine + scripted model on the in-memory repository: repair loop, review, errored validators, publish check, computed field, tenant isolation (`toy_quote.py` is the toy agent). `test_validators_e2e_pg.py` repeats them on PostgreSQL (real lookup rows, `publish_version(check=...)`).
 * `test_provision.py` – backfill helper; one test of it needs the DB, the rest do not.
 
 The DB tests (the `test_store_*` files plus one in `test_provision.py`) need a real PostgreSQL
@@ -30,5 +32,4 @@ python -m app.agent_builder.runner app/agent_builder/definition/examples/toy-sum
   --database-url "$AGENT_BUILDER_TEST_DATABASE_URL" --tenant demo --fake-script script.json
 ```
 
-Running the tests without the global `tests/conftest.py` (which imports the whole app and needs every service dependency) works with
-`pytest --confcutdir=tests/agent_builder tests/agent_builder`.
+The global `tests/conftest.py` imports the app and fakeredis lazily (inside its `client` fixture), so `pytest tests/agent_builder` works in a bare environment (needs `pytest`, `pytest-asyncio`, `jsonschema`, `pyyaml`, `pydantic`, `pydantic-settings`, `asyncpg`, `cel-expr-python`, `openai`) without `--noconftest`.
