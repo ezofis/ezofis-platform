@@ -261,12 +261,19 @@ public sealed class UsersController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>List user groups in the current tenant. Admin only.</summary>
+    /// <summary>
+    /// List user groups in the current tenant (id, name, description, member count; no member lists).
+    /// Any signed-in tenant user, like <see cref="List"/>; external portal/share guests are refused.
+    /// Group members stay Admin-only (<see cref="GetGroupById"/>).
+    /// </summary>
     [HttpGet("groups")]
-    [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(ListGroupsQueryResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListGroups(CancellationToken cancellationToken)
     {
+        // Portal/share guests must not enumerate the tenant's groups (same rule as the users list).
+        if (User.IsInRole(SaaSApp.Users.Domain.Entities.User.RoleExternalUser))
+            return Forbid();
+
         var result = await _mediator.Send(new ListGroupsQuery(), cancellationToken);
         return Ok(result);
     }
