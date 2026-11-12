@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys OCR, the Office viewer and Caddy to the companion VM.
 #   infra/vm/deploy.sh <vm-env> <ssh-key> "<web-app-origin> [<web-app-origin> ...]"
-#   infra/vm/deploy.sh nonprod infra/azure/lean/.nonprod-vm-key "https://ezofis-nonprod-app.azurewebsites.net"
+#   infra/vm/deploy.sh nonprod infra/azure/lean/.nonprod-vm-key "https://dev.ezofis.com https://ezofis-nonprod-app.azurewebsites.net"
 #   VM_FQDN=<public name> SSH_PORT=2222 infra/vm/deploy.sh prod <ssh-key> "<nonprod origin> <prod origin>"   # the Windows host
 # <vm-env> names the VM (ezofis-<vm-env>-vm). One VM serves every environment listed in the origins: each web app origin
 # is allowed to show the viewer in a frame, and each environment has its own OCR key (nonprod and prod).
@@ -12,7 +12,7 @@ set -euo pipefail
 
 ENVNAME="${1:?environment (nonprod|prod)}"
 KEY="${2:?path to the ssh private key}"
-ORIGINS="${3:?space-separated web app origins, e.g. \"https://ezofis-nonprod-app.azurewebsites.net https://ezofis-prod-app.azurewebsites.net\"}"
+ORIGINS="${3:?space-separated web app origins, e.g. \"https://dev.ezofis.com https://ezofis-nonprod-app.azurewebsites.net https://ezofis-prod-app.azurewebsites.net\"}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FQDN="${VM_FQDN:-ezofis-${ENVNAME}-vm.canadacentral.cloudapp.azure.com}"   # VM_FQDN overrides the public name (the Windows host, see infra/vm-windows)
 SSH_PORT="${SSH_PORT:-22}"                                                  # the Windows host forwards 2222 to the Linux guest

@@ -11,7 +11,7 @@ One small VM (created by `infra/azure/lean`, `deployVm=true`) runs three things 
 
 ## Deploy
 ```bash
-infra/vm/deploy.sh nonprod infra/azure/lean/.nonprod-vm-key "https://ezofis-nonprod-app.azurewebsites.net"
+infra/vm/deploy.sh nonprod infra/azure/lean/.nonprod-vm-key "https://dev.ezofis.com https://ezofis-nonprod-app.azurewebsites.net"
 ```
 The third argument lists every web app that may show the viewer in a frame (space-separated origins). The first run builds the images on the VM (the OCR image is large; allow 15 to 25 minutes) and creates `/opt/ezofis/vm/.env` with **two** OCR API keys, one per environment (nonprod and prod). Later runs keep them (an old single key becomes the nonprod key). The address and keys are copied to `infra/vm/.<env>-vm-secrets.txt` (git-excluded): move them to your password manager, then delete the file.
 
