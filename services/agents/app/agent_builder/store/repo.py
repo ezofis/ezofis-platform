@@ -207,12 +207,22 @@ class AgentBuilderRepository:
         return _row(rec)  # type: ignore[return-value]
 
     async def publish_version(self, version_id: str) -> dict[str, Any]:
-        """draft -> published (immutable from now on); becomes the agent's current version."""
+        """draft -> published (immutable from now on) and the agent's current version.
+
+        The previously published version of the same agent is retired in the same
+        transaction (its row and definition are kept for roll-backs), so an agent
+        has exactly one published version."""
         v = await self.get_version(version_id)
         if v["state"] != "draft":
             raise ImmutableVersionError(f"version {v['number']} is already {v['state']}")
         async with self._pool.acquire() as conn:
             async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agents.version:{v['agent_id']}")
+                await conn.execute(
+                    "UPDATE agents.agent_version SET state = 'retired', retired_at = now() "
+                    "WHERE agent_id = $1::uuid AND state = 'published'",
+                    v["agent_id"],
+                )
                 rec = await conn.fetchrow(
                     "UPDATE agents.agent_version SET state = 'published', published_at = now() WHERE id = $1::uuid RETURNING *",
                     version_id,
@@ -221,6 +231,59 @@ class AgentBuilderRepository:
                     "UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now() WHERE id = $2::uuid",
                     version_id, v["agent_id"],
                 )
+        return _row(rec)  # type: ignore[return-value]
+
+    async def rollback_to_version(
+        self, agent_id: str, version_number: int, *, created_by: Optional[str] = None, note: Optional[str] = None
+    ) -> dict[str, Any]:
+        """Roll back by publishing a NEW version (next number) that copies the
+        definition of an earlier, retired version. The current version is retired,
+        retired rows stay frozen and the history stays linear. The new version's
+        ``meta`` records ``rolled_back_from``."""
+        await self.get_agent(agent_id)
+        async with self._pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agents.version:{agent_id}")
+                src = await conn.fetchrow(
+                    "SELECT * FROM agents.agent_version WHERE agent_id = $1::uuid AND number = $2", agent_id, version_number
+                )
+                if src is None:
+                    raise NotFoundError(f"version {version_number} of agent {agent_id} not found")
+                if src["state"] == "draft":
+                    raise ValueError("cannot roll back to a draft; publish it instead")
+                if src["state"] == "published":
+                    raise ValueError(f"version {version_number} is already the published version")
+                number = await conn.fetchval(
+                    "SELECT COALESCE(MAX(number), 0) + 1 FROM agents.agent_version WHERE agent_id = $1::uuid", agent_id
+                )
+                definition = json.loads(src["definition"]) if isinstance(src["definition"], str) else dict(src["definition"])
+                definition["version"] = number
+                await conn.execute(
+                    "UPDATE agents.agent_version SET state = 'retired', retired_at = now() "
+                    "WHERE agent_id = $1::uuid AND state = 'published'",
+                    agent_id,
+                )
+                rec = await conn.fetchrow(
+                    "INSERT INTO agents.agent_version (agent_id, number, state, definition, content_hash, note, meta, created_by, published_at) "
+                    "VALUES ($1::uuid,$2,'published',$3::jsonb,$4,$5,$6::jsonb,$7,now()) RETURNING *",
+                    agent_id, number, _j(definition), src["content_hash"],
+                    note or f"rollback to version {version_number}", _j({"rolled_back_from": version_number}), created_by,
+                )
+                await conn.execute(
+                    "UPDATE agents.agent SET current_version_id = $1, status = 'active', updated_at = now() WHERE id = $2::uuid",
+                    rec["id"], agent_id,
+                )
+                # keep numbers increasing in publish order: move an open draft above the new version
+                draft = await conn.fetchrow(
+                    "SELECT id, definition FROM agents.agent_version WHERE agent_id = $1::uuid AND state = 'draft'", agent_id
+                )
+                if draft is not None:
+                    d = json.loads(draft["definition"]) if isinstance(draft["definition"], str) else dict(draft["definition"])
+                    d["version"] = number + 1
+                    await conn.execute(
+                        "UPDATE agents.agent_version SET number = $2, definition = $3::jsonb WHERE id = $1",
+                        draft["id"], number + 1, _j(d),
+                    )
         return _row(rec)  # type: ignore[return-value]
 
     async def retire_version(self, version_id: str) -> dict[str, Any]:
@@ -286,6 +349,8 @@ class AgentBuilderRepository:
         effective_from: Optional[datetime] = None,
         meta: Optional[dict[str, Any]] = None,
         created_by: Optional[str] = None,
+        embedding_model: Optional[str] = None,
+        embedding_dim: Optional[int] = None,
     ) -> dict[str, Any]:
         """New revision of resource ``name``, status 'pending'. The previous active
         revision stays active until ``activate_resource`` (after a successful parse)."""
@@ -299,10 +364,10 @@ class AgentBuilderRepository:
                 )
                 rec = await conn.fetchrow(
                     "INSERT INTO agents.resource (tenant_id, agent_id, name, kind, source_file_ref, revision, "
-                    "effective_from, status, content_hash, meta, created_by) "
-                    "VALUES ($1,$2::uuid,$3,$4,$5,$6,$7,'pending',$8,$9::jsonb,$10) RETURNING *",
+                    "effective_from, status, content_hash, meta, created_by, embedding_model, embedding_dim) "
+                    "VALUES ($1,$2::uuid,$3,$4,$5,$6,$7,'pending',$8,$9::jsonb,$10,$11,$12) RETURNING *",
                     self.tenant_id, agent_id, name, kind, source_file_ref, rev, effective_from,
-                    content_hash, _j(meta or {}), created_by,
+                    content_hash, _j(meta or {}), created_by, embedding_model, embedding_dim,
                 )
         return _row(rec)  # type: ignore[return-value]
 
@@ -315,6 +380,9 @@ class AgentBuilderRepository:
             raise ValueError("a resource can only be activated after it was parsed")
         async with self._pool.acquire() as conn:
             async with conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext($1))", f"agents.resource:{r['agent_id']}:{r['name']}"
+                )
                 await conn.execute(
                     "UPDATE agents.resource SET status = 'superseded' "
                     "WHERE agent_id = $1::uuid AND name = $2 AND status = 'active' AND id <> $3::uuid",
@@ -357,7 +425,7 @@ class AgentBuilderRepository:
 
     async def add_chunks(self, resource_id: str, chunks: list[dict[str, Any]]) -> int:
         """chunks: ``[{text, page?, section?, meta?, embedding?: list[float]}]`` (embedding needs pgvector)."""
-        await self.get_resource(resource_id)
+        res = await self.get_resource(resource_id)
         has_vec = await self._pool.fetchval(
             "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='agents' "
             "AND table_name='resource_chunk' AND column_name='embedding')"
@@ -369,6 +437,8 @@ class AgentBuilderRepository:
                 )
                 for i, c in enumerate(chunks):
                     emb = c.get("embedding")
+                    if emb is not None and res.get("embedding_dim") and len(emb) != res["embedding_dim"]:
+                        raise ValueError(f"embedding has {len(emb)} dimensions, resource expects {res['embedding_dim']}")
                     if emb is not None and not has_vec:
                         raise RuntimeError("pgvector is not installed in this tenant database; cannot store embeddings")
                     if emb is not None:

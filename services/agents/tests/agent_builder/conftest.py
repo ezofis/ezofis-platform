@@ -28,7 +28,7 @@ async def pool():
     p = await asyncpg.create_pool(DB_URL, min_size=1, max_size=4)
     try:
         await p.execute("DROP SCHEMA IF EXISTS agents CASCADE")
-        await ensure_schema(p)
+        await ensure_schema(p, force=True)
         yield p
     finally:
         await p.close()

@@ -1,18 +1,19 @@
--- Agent Builder (generic, data-defined agents) -- Phase 1 / WP1.
+-- Agent Builder (generic, data-defined agents) -- core schema, migration 0001.
 -- Target: TENANT database (ezofis_Tenant_*), schema "agents".
 -- Independent of the hard-coded FTL agents and of every existing table.
 --
--- Idempotent: safe to run any number of times. Applied
---   * at runtime by app.agent_builder.store.schema.ensure_schema(pool)
---     (same lazy "ensure schema" practice as ensure_ap_schema), and
---   * by hand:  psql "$TENANT_DATABASE_URL" -f db/migrations/0014_create_agent_builder_tables.sql
+-- Applied by app.agent_builder.store.schema.TenantAgentsSchema (versioned,
+-- checksummed, advisory-locked; one transaction per file) and by
+-- scripts/apply_tenant_agents_schema.py. NEVER EDIT an applied file: add
+-- 0002_..., 0003_... instead (a changed checksum makes ensure() fail loudly).
+-- Each statement is idempotent anyway, so a manual re-run is harmless.
 --
--- NOTE: this file is executed as ONE multi-statement script (it contains
--- $$ function bodies), so do not split it on ';'.
+-- The file is executed as ONE multi-statement script (it contains $$ function
+-- bodies), so do not split it on ';'. pgvector objects live in pgvector.sql.
 --
--- Every table that is a tenant root carries tenant_id (the tenant DB already
--- isolates tenants; the column is defence in depth and keeps the shared
--- fallback database safe). Child tables are scoped through their parent.
+-- Every tenant-root table carries tenant_id (the tenant DB already isolates
+-- tenants; the column is defence in depth). Child tables are scoped through
+-- their parent.
 
 CREATE SCHEMA IF NOT EXISTS agents;
 
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS agents.agent_version (
     definition   JSONB NOT NULL,
     content_hash TEXT  NOT NULL,
     note         TEXT,
+    meta         JSONB NOT NULL DEFAULT '{}'::jsonb,   -- e.g. {"rolled_back_from": 3}
     created_by   TEXT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     published_at TIMESTAMPTZ,
@@ -57,6 +59,10 @@ CREATE TABLE IF NOT EXISTS agents.agent_version (
 -- at most one editable draft per agent
 CREATE UNIQUE INDEX IF NOT EXISTS agent_version_one_draft_idx
     ON agents.agent_version (agent_id) WHERE state = 'draft';
+
+-- exactly one published (live) version per agent; older ones are retired
+CREATE UNIQUE INDEX IF NOT EXISTS agent_version_one_published_idx
+    ON agents.agent_version (agent_id) WHERE state = 'published';
 
 DO $$
 BEGIN
@@ -97,6 +103,7 @@ BEGIN
        AND NEW.definition   = OLD.definition
        AND NEW.content_hash = OLD.content_hash
        AND NEW.note         IS NOT DISTINCT FROM OLD.note
+       AND NEW.meta         = OLD.meta
        AND NEW.created_by   IS NOT DISTINCT FROM OLD.created_by
        AND NEW.created_at   = OLD.created_at
        AND NEW.published_at IS NOT DISTINCT FROM OLD.published_at THEN
@@ -132,6 +139,8 @@ CREATE TABLE IF NOT EXISTS agents.resource (
     parsed_state    TEXT NOT NULL DEFAULT 'pending'
                     CHECK (parsed_state IN ('pending', 'parsed', 'failed')),
     parse_error     TEXT,
+    embedding_model TEXT,   -- model that produced this resource's chunk embeddings
+    embedding_dim   INT,
     meta            JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_by      TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -139,12 +148,15 @@ CREATE TABLE IF NOT EXISTS agents.resource (
 );
 
 -- exactly one active revision per (agent, resource name)
+ALTER TABLE agents.resource ADD COLUMN IF NOT EXISTS embedding_model TEXT;
+ALTER TABLE agents.resource ADD COLUMN IF NOT EXISTS embedding_dim INT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS resource_one_active_idx
     ON agents.resource (agent_id, name) WHERE status = 'active';
 
 -- --------------------------------------------------------- resource_chunk
--- RAG index. The embedding column is added only when pgvector is available
--- (existing service convention: VECTOR(1536), cosine, hnsw).
+-- RAG index. The embedding column + hnsw index are added by pgvector.sql
+-- whenever pgvector is available (VECTOR(1536), cosine, hnsw: service convention).
 CREATE TABLE IF NOT EXISTS agents.resource_chunk (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     resource_id UUID NOT NULL REFERENCES agents.resource(id) ON DELETE CASCADE,
@@ -158,20 +170,6 @@ CREATE TABLE IF NOT EXISTS agents.resource_chunk (
 );
 CREATE INDEX IF NOT EXISTS resource_chunk_text_search_idx
     ON agents.resource_chunk USING gin (text_search);
-
-DO $$
-BEGIN
-    BEGIN
-        CREATE EXTENSION IF NOT EXISTS vector;
-    EXCEPTION WHEN OTHERS THEN
-        RAISE NOTICE 'pgvector not available (%); agents.resource_chunk.embedding not created', SQLERRM;
-    END;
-    IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector') THEN
-        ALTER TABLE agents.resource_chunk ADD COLUMN IF NOT EXISTS embedding vector(1536);
-        CREATE INDEX IF NOT EXISTS resource_chunk_embedding_idx
-            ON agents.resource_chunk USING hnsw (embedding vector_cosine_ops);
-    END IF;
-END $$;
 
 -- ------------------------------------------------------------- rulebook
 -- Derived data: produced by ingesting a rule-book resource (design 17.12).

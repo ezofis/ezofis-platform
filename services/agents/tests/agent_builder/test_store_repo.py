@@ -112,6 +112,7 @@ async def test_published_version_cannot_be_modified_by_repo(repo):
         "UPDATE agents.agent_version SET content_hash = 'x' WHERE id = $1::uuid",
         "UPDATE agents.agent_version SET number = 99 WHERE id = $1::uuid",
         "UPDATE agents.agent_version SET note = 'sneaky' WHERE id = $1::uuid",
+        "UPDATE agents.agent_version SET meta = '{\"x\": 1}'::jsonb WHERE id = $1::uuid",
         "UPDATE agents.agent_version SET state = 'draft' WHERE id = $1::uuid",
         "UPDATE agents.agent_version SET published_at = now() WHERE id = $1::uuid",
         "DELETE FROM agents.agent_version WHERE id = $1::uuid",
@@ -372,3 +373,41 @@ async def test_number_series_stub(repo, other_repo):
 def test_repo_requires_tenant(pool):
     with pytest.raises(ValueError):
         AgentBuilderRepository(pool, "  ")
+
+
+# ------------------------------------------- one active revision per (agent, name)
+async def test_db_enforces_one_active_resource_per_agent_and_name(pool, repo):
+    a = await repo.create_agent(name="A")
+    other = await repo.create_agent(name="B")
+    ins = (
+        "INSERT INTO agents.resource (tenant_id, agent_id, name, revision, status) "
+        "VALUES ('tenant-a', $1::uuid, $2, $3, $4)"
+    )
+    await pool.execute(ins, a["id"], "price-book", 1, "active")
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await pool.execute(ins, a["id"], "price-book", 2, "active")
+    await pool.execute(ins, a["id"], "price-book", 2, "superseded")   # many superseded: fine
+    await pool.execute(ins, a["id"], "price-book", 3, "pending")      # many pending: fine
+    await pool.execute(ins, a["id"], "other-name", 1, "active")       # other name: fine
+    await pool.execute(ins, other["id"], "price-book", 1, "active")   # other agent: fine
+
+
+async def test_concurrent_activation_leaves_exactly_one_active(pool, repo):
+    import asyncio
+
+    a = await repo.create_agent(name="A")
+    ids = []
+    for _ in range(4):
+        r = await repo.create_resource(a["id"], name="rb")
+        await repo.set_resource_parsed(r["id"], ok=True)
+        ids.append(r["id"])
+    await asyncio.gather(*(repo.activate_resource(i) for i in ids))
+    assert await pool.fetchval("SELECT count(*) FROM agents.resource WHERE agent_id=$1::uuid AND status='active'", a["id"]) == 1
+
+
+async def test_resource_embedding_metadata_and_dim_check(pool, repo):
+    a = await repo.create_agent(name="A")
+    r = await repo.create_resource(a["id"], name="doc", embedding_model="text-embedding-3-small", embedding_dim=1536)
+    assert r["embedding_model"] == "text-embedding-3-small" and r["embedding_dim"] == 1536
+    with pytest.raises(ValueError):
+        await repo.add_chunks(r["id"], [{"text": "x", "embedding": [0.1, 0.2]}])
