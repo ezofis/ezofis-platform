@@ -25,15 +25,18 @@ async def main():
         trunc=await pg.evaluate("(()=>{const e=[...document.querySelectorAll('.repo-n')].find(x=>x.textContent.startsWith('Human')); return !!e && e.scrollWidth>e.clientWidth && getComputedStyle(e).textOverflow==='ellipsis'})()")
         print('#2 long name truncated:', trunc, '| no description:', 'Supplier invoices and POs' not in t and 'Long description' not in t, '| #3 no storage:', 'EZOFIS Storage' not in t)
         await pg.screenshot(path=OUT+'fix-folders.png')
-        # 4 back buttons on top-level pages
+        # 4 top-level pages: ☰ side menu on phones instead of Back; the menu reaches the other pages; detail pages keep Back
         for u in ('#/app/folders', '#/app/inbox', '#/app/settings'):
             await pg.goto(URL+u); await pg.wait_for_timeout(700)
-            has=await pg.locator('.topbar button[aria-label="Back"]').count()
-            box=await pg.locator('.topbar button[aria-label="Back"]').first.bounding_box() if has else None
-            print('#4 back on', u, has == 1, bool(box and box['x'] < 40))
-        print('#4 opened directly → back goes Home:', await pg.click('.topbar button[aria-label="Back"]') or (await pg.wait_for_timeout(500)) or pg.url.endswith('#/app/home'))
-        await pg.click('.bottomnav .tab:has-text("Inbox")'); await pg.wait_for_timeout(500); await pg.click('.bottomnav .tab:has-text("Folders")'); await pg.wait_for_timeout(500)
-        await pg.click('.topbar button[aria-label="Back"]'); await pg.wait_for_timeout(500); print('#4 back returns to previous screen:', pg.url.endswith('#/app/inbox'))
+            mb=await pg.locator('.topbar .menu-btn').count()
+            box=await pg.locator('.topbar .menu-btn').first.bounding_box() if mb else None
+            print('#4 menu on', u, mb == 1, bool(box and box['x'] < 40), '| no back:', not await pg.locator('.topbar button[aria-label="Back"]').first.is_visible())
+        await pg.click('.topbar .menu-btn'); await pg.wait_for_timeout(400); await pg.click('.drawer-item:has-text("Inbox")'); await pg.wait_for_timeout(500)
+        print('#4 menu → Inbox:', pg.url.endswith('#/app/inbox'), '| menu closed:', await pg.locator('.drawer-wrap.open').count() == 0)
+        await pg.click('.topbar .menu-btn'); await pg.wait_for_timeout(400); await pg.click('.drawer-item:has-text("Folders")'); await pg.wait_for_timeout(500)
+        print('#4 menu → Folders:', pg.url.endswith('#/app/folders'))
+        await pg.goto(URL+'#/app/folders/r/repo-ap'); await pg.wait_for_timeout(800)
+        await pg.click('.topbar button[aria-label="Back"]'); await pg.wait_for_timeout(500); print('#4 detail page Back returns to Folders:', pg.url.endswith('#/app/folders'))
         # 5 no To review tab; 1 last folder lists files (server: isLeafLevel only after every level is picked)
         await pg.goto(URL+'#/app/folders/r/repo-ap'); await pg.wait_for_timeout(1000)
         tabs=[await x.inner_text() for x in await pg.locator('[role=tab]').all()]
