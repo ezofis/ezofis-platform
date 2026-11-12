@@ -1929,12 +1929,11 @@ class EzofisClient:
             return {"ok": False, "error": "user_token is required"}
         try:
             headers = await self._auth_headers(tenant_id, user_token=user_token)
-            base = f"{self._base()}/repositories/{repo_id}/items"
             body: dict[str, Any] = {"page": 1, "pageSize": 1}
             matched: list[str] = []
             async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
                 if supplier:
-                    fields = await client.get(f"{base}/filter-fields", headers=headers)
+                    fields = await client.get(f"{self._base()}/repositories/{repo_id}/items/filter-fields", headers=headers)
                     if fields.status_code != 200:
                         return {"ok": False, "status_code": fields.status_code}
                     names = [
@@ -1948,7 +1947,7 @@ class EzofisClient:
                     if not field:
                         return {"ok": True, "total": 0, "no_supplier_field": True}
                     facets = await client.get(
-                        f"{base}/facets/{field}", params={"limit": 500}, headers=headers
+                        f"{self._base()}/repositories/{repo_id}/items/facets/{field}", params={"limit": 500}, headers=headers
                     )
                     if facets.status_code != 200:
                         return {"ok": False, "status_code": facets.status_code}
@@ -1965,7 +1964,7 @@ class EzofisClient:
                     body["dateFrom"] = date_from
                 if date_to:
                     body["dateTo"] = date_to
-                response = await client.post(f"{base}/query", json=body, headers=headers)
+                response = await client.post(f"{self._base()}/repositories/{repo_id}/items/query", json=body, headers=headers)
             if response.status_code != 200:
                 return {"ok": False, "status_code": response.status_code}
             total = int((response.json() or {}).get("totalCount") or 0)

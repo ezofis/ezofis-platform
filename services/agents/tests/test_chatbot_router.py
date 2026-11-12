@@ -284,7 +284,7 @@ def test_count_reads_ticket_counts_as_the_user(monkeypatch):
     agent, _store = _agent(llm, dispatcher)
 
     out = _turn(agent, "how many tickets in AP", [], user_token="Bearer user-token")
-    assert out["reply"].startswith("Accounts Payable: 3 in your inbox, 2 sent, 10 completed")
+    assert out["reply"].startswith("Accounts Payable has 15 tickets you can see (Inbox 3, Sent 2, Completed 10)")
     assert "Approval 4" in out["reply"] and "Payment" not in out["reply"]
     call = next(p for name, p in dispatcher.calls if name == "chatbot_ticket_counts")
     assert call == {
@@ -326,26 +326,25 @@ def test_insight_opens_the_ticket(monkeypatch):
 
 def test_report_asks_then_opens_the_report_builder(monkeypatch):
     monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
-    llm = ScriptedLLM([_route("report"), _route("report")])
+    llm = ScriptedLLM([_route("report")] * 3)
     agent, _store = _agent(llm, FakeDispatcher())
 
     first = _turn(agent, "generate a report", [])
-    assert first["reply"] == "Which workflow should the report use?"
+    assert first["reply"] == "Should the report use a workflow or a repository?"
     assert "openView" not in first["chatbot_result"]
 
-    llm.builder_plan = {
-        "ready": True,
-        "source_kind": "workflow",
-        "source_name": "Accounts Payable",
-        "prompt": "Show all Accounts Payable requests from last month with vendor and amount.",
-    }
-    second = _turn(agent, "accounts payable, last month", first["chatbot_result"]["conversation"])
-    assert second["chatbot_result"]["openView"] == {
+    # The fake tenant has one workflow, so choosing "Workflow" picks it and asks what to show.
+    second = _turn(agent, "Workflow", first["chatbot_result"]["conversation"])
+    assert second["reply"].startswith("What should the report for Accounts Payable show?")
+    assert "openView" not in second["chatbot_result"]
+
+    third = _turn(agent, "accounts payable, last month", second["chatbot_result"]["conversation"])
+    assert third["chatbot_result"]["openView"] == {
         "view": "reportBuilder",
         "sourceKind": "workflow",
         "sourceId": AP_WORKFLOW_ID,
         "sourceName": "Accounts Payable",
-        "prompt": "Show all Accounts Payable requests from last month with vendor and amount.",
+        "prompt": "accounts payable, last month",
     }
 
 
@@ -361,8 +360,9 @@ def test_dashboard_with_unknown_source_asks_again(monkeypatch):
     agent, _store = _agent(llm, FakeDispatcher())
 
     out = _turn(agent, "make a dashboard for payroll", [])
+    # Nothing opens yet: the chat first asks what the dashboard is built from.
     assert "openView" not in out["chatbot_result"]
-    assert out["reply"].startswith('I couldn\'t find "Payroll".')
+    assert out["reply"] == "Should the dashboard use a workflow or a repository?"
 
 
 def test_payload_active_document_wins(monkeypatch):

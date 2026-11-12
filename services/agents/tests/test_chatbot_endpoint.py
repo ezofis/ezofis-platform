@@ -243,7 +243,7 @@ def test_chatbot_query_alias_and_specific_id(client):
     assert "query" not in body["chatbot_result"]
     assert body["chatbot_result"]["specificId"] in (None, "")
     assert body["chatbot_result"]["hits"] == []
-    assert "No matches" in body["reply"]
+    assert body["reply"].startswith("I couldn't find EMP10245.")
     assert seen.get("specific_id") in (None, "")
 
 
@@ -290,11 +290,11 @@ def test_chatbot_filter_shows_repository_name_not_id(client):
         },
     )
     assert response.status_code == 200, response.text
-    blocks = response.json()["chatbot_result"]["text"]["blocks"]
-    filters = next(b for b in blocks if b.get("title") == "Filters Tried")
-    labels = {item["label"]: item["value"] for item in filters["items"]}
-    assert "Repository" not in labels
-    assert repo_id not in str(filters)
+    body = response.json()
+    blocks = body["chatbot_result"]["text"]["blocks"]
+    # The reply never shows the repository's id (no technical ids in the chat).
+    assert repo_id not in body["reply"]
+    assert repo_id not in str(blocks)
     assert response.json()["chatbot_result"]["specificId"] in (None, "")
 
 
