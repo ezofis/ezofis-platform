@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from app.agent_builder.resources.models import ParseResult, TableData, Warn
-from app.agent_builder.resources.textutil import cell_text, norm_header
+from app.agent_builder.resources.textutil import cell_text, norm_header, text_value
 
 DEFAULT_ID_COLUMNS = ("rule_id", "trigger_id", "issue_id", "source_id", "id", "rule_no", "rule_number", "rule_key", "ref", "reference")
 WHEN_COLUMNS = ("when", "condition", "trigger", "trigger_spec_says", "if", "spec_says", "description", "rule", "rule_text", "text", "issue", "scenario")
@@ -144,17 +144,20 @@ def extract_rules(parsed: ParseResult, config: Optional[RuleImportConfig] = None
             for ci, (h, v) in enumerate(zip(t.header, r)):
                 if ci in used:
                     continue
-                txt = cell_text(v)
+                txt = text_value(v)
                 if txt != "":
-                    extra[h] = v if isinstance(v, (int, float)) and not isinstance(v, bool) else txt
+                    extra[h] = v if isinstance(v, (int, float, bool)) else txt
             raw_sev = cell_text(r[sev_i]) if sev_i is not None else ""
             if raw_sev:
                 extra["severity_raw"] = raw_sev
+            raw_status = cell_text(r[stat_i]) if stat_i is not None else ""
+            if raw_status and raw_status != raw_status.lower():
+                extra["status_raw"] = raw_status  # `status` is stored lower-case; keep the original spelling
             row = {
                 "rule_key": key,
-                "category": (cell_text(r[cat_i]) if cat_i is not None else "") or t.name,
-                "when_text": (cell_text(r[when_i]) if when_i is not None else "") or None,
-                "then_text": (cell_text(r[then_i]) if then_i is not None else "") or None,
+                "category": (text_value(r[cat_i]) if cat_i is not None else "") or t.name,
+                "when_text": (text_value(r[when_i]) if when_i is not None else "") or None,
+                "then_text": (text_value(r[then_i]) if then_i is not None else "") or None,
                 "severity": map_severity(raw_sev) if raw_sev else "info",
                 "status": (cell_text(r[stat_i]).lower() if stat_i is not None else "") or "active",
                 "extra": extra,
