@@ -664,6 +664,10 @@ class AgentBuilderRepository:
             )
         )
 
+    async def find_test_set(self, agent_id: str, name: str) -> Optional[dict[str, Any]]:
+        return _row(await self._pool.fetchrow(
+            "SELECT * FROM agents.test_set WHERE agent_id = $1::uuid AND name = $2 AND tenant_id = $3", agent_id, name, self.tenant_id))
+
     async def get_test_set(self, test_set_id: str) -> dict[str, Any]:
         rec = await self._pool.fetchrow(
             "SELECT * FROM agents.test_set WHERE id = $1::uuid AND tenant_id = $2", test_set_id, self.tenant_id
@@ -800,16 +804,30 @@ class AgentBuilderRepository:
         return _rows(await self._pool.fetch("SELECT * FROM agents.run_step WHERE run_id = $1::uuid ORDER BY seq", run_id))
 
     # ---------------------------------------------------------------- evals
-    async def create_eval_run(self, agent_version_id: str, test_set_id: str, *, repeat_n: int = 1) -> dict[str, Any]:
+    async def create_eval_run(
+        self, agent_version_id: str, test_set_id: str, *, repeat_n: int = 1, summary: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
+        """``summary`` is the initial JSON (the evaluation runner records its settings and holdout opens there)."""
         await self.get_version(agent_version_id)
         await self.get_test_set(test_set_id)
         return _row(  # type: ignore[return-value]
             await self._pool.fetchrow(
-                "INSERT INTO agents.eval_run (tenant_id, agent_version_id, test_set_id, repeat_n) "
-                "VALUES ($1,$2::uuid,$3::uuid,$4) RETURNING *",
-                self.tenant_id, agent_version_id, test_set_id, repeat_n,
+                "INSERT INTO agents.eval_run (tenant_id, agent_version_id, test_set_id, repeat_n, summary) "
+                "VALUES ($1,$2::uuid,$3::uuid,$4,$5::jsonb) RETURNING *",
+                self.tenant_id, agent_version_id, test_set_id, repeat_n, _j(summary or {}),
             )
         )
+
+    async def get_eval_run(self, eval_run_id: str) -> dict[str, Any]:
+        rec = await self._pool.fetchrow("SELECT * FROM agents.eval_run WHERE id = $1::uuid AND tenant_id = $2", eval_run_id, self.tenant_id)
+        if rec is None:
+            raise NotFoundError(f"eval run {eval_run_id} not found")
+        return _row(rec)  # type: ignore[return-value]
+
+    async def list_eval_runs(self, test_set_id: str) -> list[dict[str, Any]]:
+        await self.get_test_set(test_set_id)
+        return _rows(await self._pool.fetch(
+            "SELECT * FROM agents.eval_run WHERE test_set_id = $1::uuid AND tenant_id = $2 ORDER BY started_at, id", test_set_id, self.tenant_id))
 
     async def add_eval_result(
         self,
