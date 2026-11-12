@@ -14,7 +14,7 @@ A validator implementation:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Literal, Optional, Protocol, Union, runtime_checkable
+from typing import Any, Awaitable, Callable, Collection, Literal, Optional, Protocol, Union, runtime_checkable
 
 
 @dataclass
@@ -34,6 +34,10 @@ class ValidationContext:
     inputs: dict[str, Any] = field(default_factory=dict)
     # exact lookup for tool-backed checks; tenant-scoped, returns {"revision", "row"} or None
     lookup: Optional[Callable[[str, Any], Awaitable[Optional[dict[str, Any]]]]] = None
+    # additive, filled by the runner for engines that need them
+    tenant_id: Optional[str] = None
+    rule_ids: Optional[Collection[str]] = None  # rule_keys of the agent's rule books (None = not known)
+    tables: Optional[Collection[str]] = None  # lookup tables available to the run (None = not known)
 
 
 @runtime_checkable
@@ -41,6 +45,20 @@ class Validator(Protocol):
     def validate(
         self, output: dict[str, Any], context: ValidationContext
     ) -> Union[list[ValidationIssue], Awaitable[list[ValidationIssue]]]: ...
+
+
+@dataclass
+class FinalizeResult:
+    output: dict[str, Any]
+    issues: list[ValidationIssue] = field(default_factory=list)  # errors reject the output like validator errors
+
+
+@runtime_checkable
+class OutputFinalizer(Protocol):
+    """Optional second step of a validator: runs on an output that PASSED validation and returns the
+    output to store (the platform fills ``computed`` fields here, never the model). May be sync or async."""
+
+    def finalize(self, output: dict[str, Any], context: ValidationContext) -> Union[FinalizeResult, Awaitable[FinalizeResult]]: ...
 
 
 class NullValidator:

@@ -49,7 +49,20 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     if errors:
         return {"accepted": False, "errors": [i.to_dict() for i in errors], "warnings": [i.to_dict() for i in warns],
                 "instruction": "Fix every error and call submit_output again with the corrected full output."}
-    ctx.accepted_output = output
+    final = output
+    fin = getattr(ctx.validator, "finalize", None)
+    if fin is not None:  # platform-computed fields are filled AFTER validation, before the result is stored
+        res = fin(output, ctx.validation_context())
+        if inspect.isawaitable(res):
+            res = await res
+        final = res.output
+        f_errors = [i for i in res.issues if i.severity == "error"]
+        if f_errors:
+            ctx.events[-1]["response"] = {"accepted": False, "issues": [i.to_dict() for i in [*issues, *res.issues]]}
+            return {"accepted": False, "errors": [i.to_dict() for i in f_errors], "warnings": [i.to_dict() for i in warns],
+                    "instruction": "Fix every error and call submit_output again with the corrected full output."}
+        ctx.events[-1]["response"]["computed"] = [k for k in final if final.get(k) != output.get(k)]
+    ctx.accepted_output = final
     ctx.warnings = [{"rule": i.id, "level": "warn", "msg": i.message, "path": i.path} for i in warns]
     return {"accepted": True, "warnings": [i.to_dict() for i in warns]}
 

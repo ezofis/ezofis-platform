@@ -216,7 +216,8 @@ class AgentRunner:
         if not isinstance(docs, dict):
             raise RunFailure("bad_input", "inputs.documents must be a mapping of document id to prepared document")
         ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
-                          tables=tables, output_schema=schema, validator=validator)
+                          tables=tables, output_schema=schema, validator=validator,
+                          rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if r.get("status", "active") == "active"))
         return ctx, registry_for(definition.tools), rows
 
     # ------------------------------------------------------------------- loop

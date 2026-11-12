@@ -14,12 +14,13 @@ import json
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Iterable, Optional, Union
+from typing import Any, Awaitable, Callable, Iterable, Optional, Union
 
 import asyncpg
 
 from app.agent_builder.definition import (
     AgentDefinition,
+    DefinitionError,
     dump_definition,
     load_definition,
 )
@@ -206,8 +207,14 @@ class AgentBuilderRepository:
                     )
         return _row(rec)  # type: ignore[return-value]
 
-    async def publish_version(self, version_id: str) -> dict[str, Any]:
+    async def publish_version(
+        self, version_id: str, *, check: Optional[Callable[[Any, dict[str, Any]], Awaitable[list[Any]]]] = None
+    ) -> dict[str, Any]:
         """draft -> published (immutable from now on) and the agent's current version.
+
+        ``check`` is an optional async hook ``(repo, version_row) -> list of issues`` (for example
+        ``validators.adapter.publish_check``). When it returns issues, nothing is changed and
+        ``DefinitionError`` is raised with them (readable, with paths).
 
         The previously published version of the same agent is retired in the same
         transaction (its row and definition are kept for roll-backs), so an agent
@@ -215,6 +222,10 @@ class AgentBuilderRepository:
         v = await self.get_version(version_id)
         if v["state"] != "draft":
             raise ImmutableVersionError(f"version {v['number']} is already {v['state']}")
+        if check is not None:
+            issues = await check(self, v)
+            if issues:
+                raise DefinitionError(list(issues))
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agents.version:{v['agent_id']}")
@@ -318,9 +329,11 @@ class AgentBuilderRepository:
         created_by: Optional[str] = None,
         publish: bool = False,
         note: Optional[str] = None,
+        check: Optional[Callable[[Any, dict[str, Any]], Awaitable[list[Any]]]] = None,
     ) -> dict[str, Any]:
         """Parse a YAML/JSON definition, create the agent if the slug is new, and
-        store it as the agent's draft version (optionally publishing it).
+        store it as the agent's draft version (optionally publishing it; ``check`` is the
+        ``publish_version`` hook: when it reports issues the draft stays saved, nothing is published).
         Raises ``DefinitionError`` with readable messages when invalid."""
         d = load_definition(text_or_dict, fmt)  # type: ignore[arg-type]
         agent = await self.find_agent_by_slug(d.agent)
@@ -330,7 +343,7 @@ class AgentBuilderRepository:
             )
         version = await self.save_draft(agent["id"], d, created_by=created_by, note=note)
         if publish:
-            version = await self.publish_version(version["id"])
+            version = await self.publish_version(version["id"], check=check)
         return version
 
     async def export_definition(self, version_id: str, fmt: str = "yaml") -> str:

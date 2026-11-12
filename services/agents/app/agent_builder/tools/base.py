@@ -31,6 +31,7 @@ class ToolContext:
     tables: dict[str, Optional[int]] = field(default_factory=dict)  # lookup table name -> pinned revision (None = active)
     output_schema: dict[str, Any] = field(default_factory=lambda: {"type": "object"})
     validator: Optional[Validator] = None
+    rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
     # filled by tools
     accepted_output: Optional[dict[str, Any]] = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
@@ -42,7 +43,10 @@ class ToolContext:
                 return None
             return await self.repo.lookup(self.agent_id, table, key, revision=self.tables[table])
 
-        return ValidationContext(agent=self.definition.agent, inputs=self.inputs, lookup=_lookup)
+        return ValidationContext(
+            agent=self.definition.agent, inputs=self.inputs, lookup=_lookup,
+            tenant_id=getattr(self.repo, "tenant_id", None), rule_ids=self.rule_ids, tables=frozenset(self.tables),
+        )
 
 
 Handler = Callable[[dict[str, Any], ToolContext], Awaitable[dict[str, Any]]]

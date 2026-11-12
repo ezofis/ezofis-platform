@@ -29,6 +29,7 @@ async def _amain(args: argparse.Namespace) -> int:
     from app.agent_builder.runner import AgentRunner, FakeModelClient, StaticModelResolver, TenantDefaultResolver
     from app.agent_builder.runner.model import ModelConfig, ResolvedModel
     from app.agent_builder.store import AgentBuilderRepository, ensure_schema
+    from app.agent_builder.validators.adapter import cel_validator_factory
 
     url = args.database_url or os.environ.get("AGENT_BUILDER_DATABASE_URL", "")
     if not url:
@@ -48,9 +49,9 @@ async def _amain(args: argparse.Namespace) -> int:
                 script = json.load(fh)
             fake = FakeModelClient(script)
             resolved = ResolvedModel(label="fake-script", primary=ModelConfig(model="fake-model"))
-            runner = AgentRunner(repo, StaticModelResolver(resolved), client_factory=lambda _r: fake)
+            runner = AgentRunner(repo, StaticModelResolver(resolved), client_factory=lambda _r: fake, validator_factory=cel_validator_factory())
         else:
-            runner = AgentRunner(repo, TenantDefaultResolver(preset_id=args.preset))
+            runner = AgentRunner(repo, TenantDefaultResolver(preset_id=args.preset), validator_factory=cel_validator_factory())
         env = await runner.run_version(
             version["id"], inputs, instance_id=args.instance, activity_id=args.activity, attempt=args.attempt,
         )
