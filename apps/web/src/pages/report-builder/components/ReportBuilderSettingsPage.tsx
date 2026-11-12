@@ -55,7 +55,7 @@ const ReportBuilderSettingsPage = ({ onBack }: Props) => {
     report: Report,
     step?: ReportBuilderStep,
   ) => {
-    const { data, error } = await getAnyReportById(report.id)
+    const { data, error } = await getAnyReportById(report.id, report.isAiReport)
     if (error || !data) {
       showToast({
         message: error || t`Failed to load report`,

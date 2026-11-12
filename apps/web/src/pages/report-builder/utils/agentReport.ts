@@ -462,12 +462,6 @@ const aiReportDomain = (item: ReportAiListItem) =>
   AGENT_TYPE_DOMAIN[item.reportType] ||
   'AI report'
 
-/** True when an AI report's domain is only its generic scope label. */
-export const hasGenericAiDomain = (report: Report) =>
-  Boolean(report.isAiReport) &&
-  (Object.values(AGENT_TYPE_DOMAIN).includes(report.domain) ||
-    report.domain === 'AI report')
-
 // Case-insensitive: the backend may echo 'published'/'PUBLISHED'.
 const toReportStatus = (status: string | null | undefined): ReportStatus =>
   String(status || '').toLowerCase() === 'published' ? 'Published' : 'Draft'
