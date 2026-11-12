@@ -8,6 +8,9 @@ HERE="$ROOT/infra/azure/nonprod"
 export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.azure-ezofis}"
 SUB=ezofis-nonprod; RG=ezofis-nonprod-rg; APP=ezofis-nonprod-app; PG=ezofis-nonprod-pg
 SA=ezofisnonprodsa; AI=ezofis-nonprod-ai
+# The address people use for nonprod (custom domain). https://$APP.azurewebsites.net keeps working too; this one goes
+# into links in emails, webhook addresses outside services call, and the connector return page.
+PUBLIC_HOST="${PUBLIC_HOST:-https://dev.ezofis.com}"
 : "${TAG:?set TAG, e.g. nonprod-abc1234}"
 # GHCR_USER and GHCR_PAT are needed the first time only. Without them the registry settings already on the app are left as they are
 # (Azure never returns the stored token, so it cannot be copied from the app).
@@ -62,8 +65,13 @@ s = {
  "ServiceAuth__InternalKey": "$(val "$SECRETS" SERVICE_KEY)",
  "AiGateway__AdminKey": "$(val "$SECRETS" GATEWAY_ADMIN_KEY)",
  "PlatformStaff__TenantIds__0": "$(val "$SECRETS" STAFF_TENANT_ID)",
- "RepositoryShare__FrontendBaseUrl": "https://$APP.azurewebsites.net",
- "RepositorySignRequest__FrontendBaseUrl": "https://$APP.azurewebsites.net",
+ # Public addresses: links in "shared with you" / "please sign" emails, where WatchFox and mail webhooks post (the code
+ # defaults are production's, cloud.ezofis.com), and the fallback page after a connector sign-in.
+ "RepositoryShare__FrontendBaseUrl": "$PUBLIC_HOST",
+ "RepositorySignRequest__FrontendBaseUrl": "$PUBLIC_HOST",
+ "WatchFox__WebhookUrl": "$PUBLIC_HOST/api/email-ingest/watchfox",
+ "EmailIngest__WorkflowWebhookUrl": "$PUBLIC_HOST/api/email-ingest/webhook",
+ "ConnectorOAuth__DefaultSuccessRedirectUrl": "$PUBLIC_HOST/",
  # agents
  "DATABASE_URL": "postgresql://$pguser:$pgpw@$H:5432/orchestrator?sslmode=require",
  "CATALOG_DATABASE_URL": "postgresql://$pguser:$pgpw@$H:5432/ezofis_catalog_new?sslmode=require",
@@ -102,4 +110,4 @@ az webapp config appsettings set -g $RG -n $APP --subscription $SUB --settings "
 echo "== Applying the containers (sidecar mode), tag $TAG"
 bash "$HERE/sitecontainers.sh" "$TAG"
 az webapp restart -g $RG -n $APP --subscription $SUB
-echo "== Done. Watch it come up: https://$APP.azurewebsites.net  (first start pulls three images; allow several minutes)"
+echo "== Done. Watch it come up: $PUBLIC_HOST (also https://$APP.azurewebsites.net)  (first start pulls three images; allow several minutes)"

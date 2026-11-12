@@ -24,7 +24,7 @@ Rule: **only Windows and the Hyper-V role are on C:. Everything we own is on D:*
 4. From your Mac, once `cloud-init status` on the guest says `done`:
 ```bash
 VM_FQDN=<public name of the VM> SSH_PORT=2222 infra/vm/deploy.sh prod infra/azure/lean/.prod-vm-key \
-  "https://ezofis-nonprod-app.azurewebsites.net https://<prod web app>.azurewebsites.net"
+  "https://dev.ezofis.com https://ezofis-nonprod-app.azurewebsites.net https://<prod web app>.azurewebsites.net"
 ```
    The first run builds the OCR image (15 to 25 minutes), creates two OCR keys (one per environment), and writes the address and keys to `infra/vm/.prod-vm-secrets.txt` (git-excluded: move them to your password manager).
 5. Point nonprod at it: `OCR_EXTRACT_URL` and `OCR_API_KEY` in the web app's settings, and rebuild the web image with the new viewer address (`NONPROD_VIEWER` in `.github/workflows/build-images-nonprod.yml`). Retire the nonprod VM only after this works.
