@@ -1,0 +1,367 @@
+"""The generic agent runner (design section 5).
+
+One ``AgentRunner.run_version`` call = one run:
+
+  resolve model -> create run (idempotent) -> preflight (tools, schema, validators,
+  rule books, tables) -> prompt -> bounded tool loop -> submit_output
+  (schema + validators, repair rounds) -> finish -> result envelope.
+
+Guarantees:
+* the run row and every step are tenant-scoped through the repository;
+* a model/infrastructure failure ends in ``failed`` and a validator failure that
+  survives the allowed repairs ends in ``review``; neither ever carries an
+  invented output;
+* the envelope is always rebuilt from the stored run, so a repeated call with the
+  same idempotency key returns exactly what the first call returned.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import time
+import uuid
+from typing import Any, Callable, Optional
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+
+from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory
+from app.agent_builder.definition import AgentDefinition, definition_from_dict
+from app.agent_builder.runner.model import (
+    ModelClient,
+    ModelError,
+    ModelRequest,
+    ModelResolver,
+    ModelResponse,
+    ResolvedModel,
+    ToolChoice,
+    redact,
+)
+from app.agent_builder.runner.openai_client import client_for
+from app.agent_builder.runner.prompt import build_system_prompt, build_user_message
+from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolRegistry, ToolResult, registry_for
+
+logger = logging.getLogger("orchestrator.agent_builder")
+
+DEFAULT_TOOL_TIMEOUT_S = 30.0
+NUDGE = "You have not finished. Use your tools if you need more information, otherwise call submit_output now with the complete output."
+
+
+class RunFailure(Exception):
+    """The run cannot (continue to) produce an output: bad definition wiring, missing resource, exhausted
+    budget... Ends ``failed``; nothing is invented."""
+
+    def __init__(self, kind: str, message: str):
+        super().__init__(message)
+        self.kind = kind
+
+
+class _Done(Exception):
+    def __init__(self, status: str, *, outcome: Optional[str] = None, output: Optional[dict] = None, error: Optional[str] = None):
+        self.status, self.outcome, self.output, self.error = status, outcome, output, error
+
+
+def _j(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+class AgentRunner:
+    def __init__(
+        self,
+        repo: Any,
+        resolver: ModelResolver,
+        *,
+        client_factory: Callable[[ResolvedModel], ModelClient] = client_for,
+        validator_factory: Optional[ValidatorFactory] = None,
+        tool_timeout_s: float = DEFAULT_TOOL_TIMEOUT_S,
+    ):
+        self.repo = repo
+        self._resolver = resolver
+        self._client_factory = client_factory
+        self._validator_factory = validator_factory
+        self._tool_timeout = tool_timeout_s
+
+    # ------------------------------------------------------------ entry points
+    async def run_agent(self, slug: str, inputs: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        """Run the agent's currently PUBLISHED version."""
+        agent = await self.repo.find_agent_by_slug(slug)
+        if agent is None or not agent.get("current_version_id"):
+            raise LookupError(f"agent {slug!r} has no published version")
+        return await self.run_version(agent["current_version_id"], inputs, **kw)
+
+    async def run_version(
+        self,
+        version_id: str,
+        inputs: dict[str, Any],
+        *,
+        workflow_id: Optional[str] = None,
+        instance_id: Optional[str] = None,
+        activity_id: Optional[str] = None,
+        attempt: int = 1,
+        correlation_id: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> dict[str, Any]:
+        version = await self.repo.get_version(version_id)
+        agent = await self.repo.get_agent(version["agent_id"])
+        definition = definition_from_dict(version["definition"])
+        correlation_id = correlation_id or uuid.uuid4().hex
+        if idempotency_key is None and instance_id and activity_id:
+            idempotency_key = f"{instance_id}:{activity_id}:{attempt}"
+
+        resolved: Optional[ResolvedModel] = None
+        resolution_error: Optional[str] = None
+        try:
+            resolved = await self._resolver.resolve(self.repo.tenant_id, definition.agent, definition.model.source)
+        except ModelError as exc:
+            resolution_error = f"{exc.kind}: {exc}"[:500]
+
+        params = definition.model.params
+        run, created = await self.repo.create_run(
+            version_id, workflow_id=workflow_id, instance_id=instance_id, activity_id=activity_id, attempt=attempt,
+            correlation_id=correlation_id, idempotency_key=idempotency_key, model_ref=resolved.label if resolved else None,
+            input_refs={
+                "input_sha256": hashlib.sha256(_j(inputs).encode()).hexdigest(), "input_keys": sorted(inputs),
+                "documents": sorted((inputs.get("documents") or {}).keys()),
+                "model_params": {"temperature": params.temperature, "seed": params.seed, "max_tokens": params.max_tokens,
+                                 "max_tool_rounds": params.max_tool_rounds, "timeout_s": params.timeout_s, "token_budget": params.token_budget},
+            },
+        )
+        if not created:  # idempotent repeat: return what is stored, do no work
+            return await self._envelope(run["id"], version["number"], agent["slug"])
+
+        t0 = time.monotonic()
+        usage = {"in": 0, "out": 0}
+        revisions: dict[str, Any] = {}
+        try:
+            if resolution_error or resolved is None:
+                raise RunFailure("model_resolution", resolution_error or "no model resolved")
+            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions)
+            raise AssertionError("unreachable")  # pragma: no cover
+        except _Done as d:
+            status, outcome, output, error = d.status, d.outcome, d.output, d.error
+        except RunFailure as exc:
+            status, outcome, output, error = "failed", None, None, f"{exc.kind}: {exc}"
+        except ModelError as exc:
+            status, outcome, output, error = "failed", None, None, f"{exc.kind}: {exc}"
+        except Exception as exc:  # noqa: BLE001 - never leave a run 'running'
+            logger.exception("agent_builder_run_crashed", extra={"run_id": run["id"]})
+            status, outcome, output, error = "failed", None, None, f"internal_error: {type(exc).__name__}"
+        await self.repo.finish_run(
+            run["id"], status=status, outcome=outcome, output=output, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
+            latency_ms=int((time.monotonic() - t0) * 1000), resource_revisions=revisions,
+        )
+        return await self._envelope(run["id"], version["number"], agent["slug"])
+
+    # -------------------------------------------------------------- preflight
+    async def _preflight(self, aid: str, definition: AgentDefinition, inputs: dict[str, Any], revisions: dict[str, Any]) -> tuple[ToolContext, ToolRegistry, dict[str, list]]:
+        bad = [t for t in definition.tools if t not in IMPLEMENTED]
+        if bad:
+            raise RunFailure("unsupported_tool", f"tool(s) {bad} are not implemented by this runner yet")
+        schema = definition.output.json_schema
+        if schema is None:
+            if definition.output.schema_ref:
+                raise RunFailure("output_schema", f"output.schema_ref {definition.output.schema_ref!r} cannot be resolved yet; use an inline json_schema")
+            schema = {"type": "object"}
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as exc:
+            raise RunFailure("output_schema", f"output schema is not a valid JSON Schema: {exc.message[:200]}") from None
+
+        validator: Validator
+        if definition.validators:
+            if self._validator_factory is None:
+                raise RunFailure("validators_unavailable", "the definition has validators but no validator engine is configured; refusing to run unchecked")
+            try:
+                validator = self._validator_factory(definition)
+            except Exception as exc:  # noqa: BLE001
+                raise RunFailure("validators_unavailable", f"validator engine failed to load: {type(exc).__name__}: {str(exc)[:200]}") from None
+        else:
+            validator = NullValidator()
+
+        rulebooks: dict[str, dict] = {}
+        tables: dict[str, Optional[int]] = {}
+        rows: dict[str, list] = {}
+        rb_refs = [(r.name, r.revision) for r in definition.rulebooks] + [(r.name, r.revision) for r in definition.resources if r.kind == "rulebook"]
+        for name, rev in rb_refs:
+            rb = await self.repo.get_active_rulebook(aid, name) if rev == "latest-active" else await self.repo.get_rulebook_revision(aid, name, rev)
+            if rb is None:
+                raise RunFailure("resource_missing", f"rule book {name!r} (revision {rev}) does not exist")
+            rulebooks[name] = rb
+            rows[name] = await self.repo.list_rulebook_rows(rb["id"])
+        revisions["rulebooks"] = {n: rb["revision"] for n, rb in rulebooks.items()}
+        res_revs: dict[str, Any] = {}
+        for r in definition.resources:
+            if r.kind == "rulebook":
+                continue
+            pin = None if r.revision == "latest-active" else r.revision
+            if r.kind in ("table", "catalog"):
+                info = await self.repo.get_lookup_table(aid, r.name, pin)
+                if info is not None:
+                    tables[r.name] = pin
+                    res_revs[r.name] = info["revision"]
+                    continue
+            res = None
+            if pin is None:
+                res = await self.repo.get_active_resource(aid, r.name)
+            else:
+                res = next((x for x in await self.repo.list_resources(aid, include_superseded=True) if x["name"] == r.name and x["revision"] == pin), None)
+            if res is None:
+                raise RunFailure("resource_missing", f"resource {r.name!r} (revision {r.revision}) does not exist")
+            res_revs[r.name] = res["revision"]
+        revisions["resources"] = res_revs
+
+        docs = inputs.get("documents") or {}
+        if not isinstance(docs, dict):
+            raise RunFailure("bad_input", "inputs.documents must be a mapping of document id to prepared document")
+        ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
+                          tables=tables, output_schema=schema, validator=validator)
+        return ctx, registry_for(definition.tools), rows
+
+    # ------------------------------------------------------------------- loop
+    async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
+                       usage: dict[str, int], revisions: dict[str, Any]) -> None:
+        ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
+        p = definition.model.params
+        client = self._client_factory(resolved)
+        secrets = [resolved.primary.api_key, *[f.api_key for f in resolved.fallbacks]]
+
+        system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
+        user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        if any(notes.values()):
+            await self.repo.add_run_step(run_id, kind="tool_call", request={"event": "input_notes"}, response=notes)
+
+        max_repairs = definition.on_failure.max_repairs
+        review_outcome = definition.on_failure.outcome.upper()
+        tool_rounds = repairs = calls = 0
+        sent = 0
+        last_errors: list[dict[str, Any]] = []
+        cap = (p.max_tool_rounds + max_repairs + 3) * 2
+
+        while True:
+            used = usage["in"] + usage["out"]
+            if p.token_budget and used >= p.token_budget:
+                raise RunFailure("token_budget_exceeded", f"token budget {p.token_budget} used up ({used}) before an output was accepted")
+            calls += 1
+            if calls > cap:  # defensive; the counters below already bound the loop
+                raise RunFailure("round_limit", "model call limit reached")
+            forced = tool_rounds >= p.max_tool_rounds
+            if forced:
+                tools, choice = registry.specs(["submit_output"]), ToolChoice("tool", "submit_output")
+            else:
+                tools, choice = registry.specs(), ToolChoice("auto")
+            req = ModelRequest(messages=messages, tools=tools, tool_choice=choice, temperature=p.temperature, seed=p.seed,
+                               max_tokens=p.max_tokens, timeout_s=p.timeout_s)
+            t0 = time.monotonic()
+            try:
+                resp: ModelResponse = await asyncio.wait_for(client.complete(req), timeout=p.timeout_s)
+            except asyncio.TimeoutError:
+                raise ModelError(f"model call exceeded the {p.timeout_s}s timeout", kind="model_timeout") from None
+            except ModelError as exc:
+                raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable) from None
+            ms = int((time.monotonic() - t0) * 1000)
+            usage["in"] += resp.usage.prompt_tokens
+            usage["out"] += resp.usage.completion_tokens
+            await self.repo.add_run_step(
+                run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
+                request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced,
+                         "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s}},
+                response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
+                          "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
+                          "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint},
+            )
+            messages.append(resp.assistant_message())
+            sent = len(messages)
+
+            if not resp.tool_calls:
+                if forced:
+                    raise RunFailure("no_output", "the model did not call submit_output on the final forced round")
+                tool_rounds += 1
+                messages.append({"role": "user", "content": NUDGE})
+                continue
+
+            used_tool = False
+            for tc in resp.tool_calls:
+                if forced and tc.name != "submit_output":
+                    result = ToolResult(False, {"error": "only submit_output is allowed now"}, 0, "only submit_output is allowed now")
+                else:
+                    result = await registry.execute(tc.name, tc.arguments, ctx, timeout_cap_s=self._tool_timeout)
+                await self.repo.add_run_step(
+                    run_id, kind="tool_call", ms=result.ms,
+                    request={"name": tc.name, "arguments": _safe_json(tc.arguments)},
+                    response={"ok": result.ok, **result.content},
+                )
+                for ev in ctx.events:
+                    await self.repo.add_run_step(run_id, kind=ev["kind"], response=ev["response"])
+                ctx.events.clear()
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": _j(result.content)})
+
+                if tc.name == "submit_output":
+                    if ctx.accepted_output is not None:
+                        raise _Done("succeeded", outcome=self._route(definition, ctx.accepted_output), output=ctx.accepted_output)
+                    repairs += 1
+                    last_errors = result.content.get("errors") or [{"id": "tool_error", "message": result.error or "submit_output failed"}]
+                    await self.repo.add_run_step(run_id, kind="repair", request={"round": repairs, "max_repairs": max_repairs,
+                                                 "submitted": _safe_json(tc.arguments)}, response={"errors": last_errors})
+                    if repairs > max_repairs:
+                        raise _Done("review", outcome=review_outcome, error=_j({"reason": definition.on_failure.reason, "repairs": repairs - 1, "errors": last_errors[:10]})[:1900])
+                else:
+                    used_tool = True
+            if used_tool:
+                tool_rounds += 1
+
+    @staticmethod
+    def _route(definition: AgentDefinition, output: dict[str, Any]) -> Optional[str]:
+        r = definition.output.routing
+        if not r:
+            return None
+        val = output.get(r.field)
+        return r.map.get(str(val), str(val).upper() if val is not None else None)
+
+    # --------------------------------------------------------------- envelope
+    async def _envelope(self, run_id: str, version_number: int, agent_slug: str) -> dict[str, Any]:
+        run = await self.repo.get_run(run_id)
+        steps = await self.repo.list_run_steps(run_id)
+        status = run["status"]
+        output = run["output"] if status == "succeeded" else None
+        warnings: list[dict[str, Any]] = []
+        review = None
+        if status == "succeeded":
+            vals = [s for s in steps if s["kind"] == "validator" and (s["response"] or {}).get("accepted")]
+            if vals:
+                warnings = [{"rule": i["id"], "level": "warn", "msg": i["message"], "path": i.get("path", "")}
+                            for i in vals[-1]["response"].get("issues", []) if i.get("severity") == "warn"]
+        elif status == "review":
+            info = _safe_json(run["error"] or "{}")
+            errors = info.get("errors", []) if isinstance(info, dict) else []
+            warnings = [{"rule": e.get("id"), "level": "block", "msg": e.get("message"), "path": e.get("path", "")} for e in errors]
+            rejected = next((s["request"].get("submitted") for s in reversed(steps) if s["kind"] == "repair"), None)
+            review = {"reason": info.get("reason") if isinstance(info, dict) else None, "repairs": info.get("repairs") if isinstance(info, dict) else None,
+                      "errors": errors, "rejected_output": (rejected or {}).get("output") if isinstance(rejected, dict) else None,
+                      "note": "rejected_output FAILED validation and is shown for the reviewer only; it is not an accepted result"}
+        mc = [s for s in steps if s["kind"] == "model_call"]
+        dropped = sorted({d for s in mc for d in (s["response"] or {}).get("dropped_params", [])})
+        out = output or {}
+        return {
+            "run_id": run["id"], "agent": agent_slug, "agent_version": version_number, "status": status, "outcome": run["outcome"],
+            "output": output,
+            "summary": out.get("summary") if isinstance(out.get("summary"), str) else None,
+            "insight": out["insight"][:120] if isinstance(out.get("insight"), str) else None,
+            "warnings": warnings,
+            "usage": {"tokens_in": run["tokens_in"], "tokens_out": run["tokens_out"], "latency_ms": run["latency_ms"] or 0,
+                      "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name"))},
+            "correlation_id": run["correlation_id"], "model_ref": run["model_ref"],
+            "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped},
+            "error": run["error"] if status == "failed" else None,
+            "review": review,
+        }
+
+
+def _safe_json(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return {"raw": str(text)[:2000]}

@@ -45,6 +45,10 @@ fakeredis==2.24.1
 # asyncpg / pgvector client — wired up in Phase 2 (RAG + Search)
 asyncpg==0.29.0
 
+# Agent Builder (app/agent_builder): JSON Schema validation of tool arguments and agent output.
+# Already installed transitively by litellm; pinned so the dependency is explicit.
+jsonschema>=4.23,<5
+
 # Eval harness (Phase 5c) — case files are YAML; see app/evals/.
 PyYAML==6.0.2
 

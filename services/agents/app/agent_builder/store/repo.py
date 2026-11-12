@@ -516,6 +516,14 @@ class AgentBuilderRepository:
             )
         )
 
+    async def get_rulebook_revision(self, agent_id: str, name: str, revision: int) -> Optional[dict[str, Any]]:
+        return _row(
+            await self._pool.fetchrow(
+                "SELECT * FROM agents.rulebook WHERE agent_id = $1::uuid AND name = $2 AND revision = $3 AND tenant_id = $4",
+                agent_id, name, revision, self.tenant_id,
+            )
+        )
+
     async def list_rulebook_rows(self, rulebook_id: str) -> list[dict[str, Any]]:
         return _rows(
             await self._pool.fetch(
@@ -533,6 +541,28 @@ class AgentBuilderRepository:
                 rulebook_id, rule_key, self.tenant_id,
             )
         )
+
+    async def search_chunks(
+        self, agent_id: str, query: str, *, resource_names: Optional[list[str]] = None, top_k: int = 5
+    ) -> list[dict[str, Any]]:
+        """Keyword (tsvector) search over the chunks of the agent's ACTIVE resources. Any query
+        word may match (OR); ``score`` is ``ts_rank`` normalised to 0..1, best first.
+        Rows: ``{resource, revision, seq, page, section, text, score}``.
+        Vector search is a later addition; this never needs pgvector."""
+        if not query or not query.strip():
+            return []
+        top_k = max(1, min(int(top_k), 50))
+        recs = await self._pool.fetch(
+            "SELECT r.name AS resource, r.revision, c.seq, c.page, c.section, c.text, "
+            "ts_rank(c.text_search, q.query, 32) AS score "
+            "FROM agents.resource_chunk c JOIN agents.resource r ON r.id = c.resource_id, "
+            "to_tsquery('english', replace(plainto_tsquery('english', $3)::text, '&', '|')) AS q(query) "
+            "WHERE r.agent_id = $1::uuid AND r.tenant_id = $2 AND r.status = 'active' "
+            "AND c.text_search @@ q.query AND ($4::text[] IS NULL OR r.name = ANY($4::text[])) "
+            "ORDER BY score DESC, r.name, c.seq LIMIT $5",
+            agent_id, self.tenant_id, query, resource_names, top_k,
+        )
+        return [{**_row(r), "score": float(r["score"])} for r in recs]  # type: ignore[arg-type]
 
     # -------------------------------------------------------------- lookups
     async def create_lookup_table(
@@ -578,15 +608,32 @@ class AgentBuilderRepository:
                     )
         return _row(lt)  # type: ignore[return-value]
 
-    async def lookup(self, agent_id: str, table: str, key: Union[Any, list[Any]]) -> Optional[dict[str, Any]]:
-        """Exact lookup in the ACTIVE revision. Returns ``{revision, row}`` or None.
-        Key matching is case-insensitive and trims whitespace."""
+    async def get_lookup_table(self, agent_id: str, name: str, revision: Optional[int] = None) -> Optional[dict[str, Any]]:
+        """The ACTIVE revision of a lookup table, or a pinned ``revision``."""
+        if revision is None:
+            rec = await self._pool.fetchrow(
+                "SELECT * FROM agents.lookup_table WHERE agent_id = $1::uuid AND name = $2 AND status = 'active' AND tenant_id = $3",
+                agent_id, name, self.tenant_id,
+            )
+        else:
+            rec = await self._pool.fetchrow(
+                "SELECT * FROM agents.lookup_table WHERE agent_id = $1::uuid AND name = $2 AND revision = $3 AND tenant_id = $4",
+                agent_id, name, revision, self.tenant_id,
+            )
+        return _row(rec)
+
+    async def lookup(
+        self, agent_id: str, table: str, key: Union[Any, list[Any]], *, revision: Optional[int] = None
+    ) -> Optional[dict[str, Any]]:
+        """Exact lookup in the ACTIVE revision (or a pinned ``revision``). Returns
+        ``{revision, row}`` or None. Key matching is case-insensitive and trims whitespace."""
         keys = key if isinstance(key, (list, tuple)) else [key]
         rec = await self._pool.fetchrow(
             "SELECT t.revision, r.data FROM agents.lookup_table t JOIN agents.lookup_row r ON r.lookup_table_id = t.id "
-            "WHERE t.agent_id = $1::uuid AND t.name = $2 AND t.status = 'active' AND t.tenant_id = $3 AND r.key_text = $4 "
+            "WHERE t.agent_id = $1::uuid AND t.name = $2 AND t.tenant_id = $3 AND r.key_text = $4 "
+            "AND (CASE WHEN $5::int IS NULL THEN t.status = 'active' ELSE t.revision = $5::int END) "
             "ORDER BY r.seq LIMIT 1",
-            agent_id, table, self.tenant_id, _key_text(keys),
+            agent_id, table, self.tenant_id, _key_text(keys), revision,
         )
         if rec is None:
             return None
