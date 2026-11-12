@@ -77,19 +77,22 @@ jobs:
           xcrun simctl list runtimes -j > "$OUT/runtimes.json"
           xcrun simctl list devicetypes -j > "$OUT/devicetypes.json"
           # The runtime lists device types in no useful order; newer models need a newer minimum iOS,
-          # so pick the iPhone and iPad with the highest minRuntimeVersion.
-          read -r RUNTIME IPHONE IPAD < <(python3 - "$OUT/runtimes.json" "$OUT/devicetypes.json" <<'PY'
+          # so pick the iPhone and iPad with the highest minRuntimeVersion. (Written to a file first:
+          # macOS bash 3.2 can't parse a heredoc inside $( ) or <( ).)
+          cat > "$OUT/pick.py" <<'PY'
           import json, sys
           rts = [r for r in json.load(open(sys.argv[1]))['runtimes'] if r.get('platform') == 'iOS' and r.get('isAvailable')]
           rt = max(rts, key=lambda r: [int(x) for x in r['version'].split('.')])
-          supported = {t['identifier'] for t in rt.get('supportedDeviceTypes', [])}
+          supported = set(t['identifier'] for t in rt.get('supportedDeviceTypes', []))
           types = [t for t in json.load(open(sys.argv[2]))['devicetypes'] if t['identifier'] in supported]
           def pick(fam):
               fam_types = [t for t in types if t.get('productFamily') == fam]
               return max(fam_types, key=lambda t: (t.get('minRuntimeVersion', 0), t['identifier']))['identifier']
           print(rt['identifier'], pick('iPhone'), pick('iPad'))
           PY
-          )
+          set -- $(python3 "$OUT/pick.py" "$OUT/runtimes.json" "$OUT/devicetypes.json")
+          RUNTIME=$1; IPHONE=$2; IPAD=$3
+          [ -n "$IPAD" ] || { echo "::error::Could not pick a runtime, iPhone and iPad"; exit 1; }
           echo "Runtime: $RUNTIME"
           failed=0
           for TYPE in "$IPHONE" "$IPAD"; do
