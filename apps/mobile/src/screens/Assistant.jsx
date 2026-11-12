@@ -30,6 +30,14 @@ export default function Assistant() {
   const [inbox, setInbox] = useState(null);
   const [q, setQ] = useState('');
   const [sample, setSample] = useState(null);
+  // The four first actions start hidden, like ChatGPT / Claude: + next to the message box shows them.
+  const [showActs, setShowActs] = useState(false);
+  useEffect(() => {
+    if (!showActs) return undefined;
+    const k = (e) => { if (e.key === 'Escape') setShowActs(false); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [showActs]);
   const signs = usePendingSigns(0);
 
   useEffect(() => {
@@ -72,16 +80,22 @@ export default function Assistant() {
           <h1 className="asst-hello">{greeting()}, {first}</h1>
           {lines ? <p className="asst-status" aria-live="polite">{lines.map((l, i) => <span key={i}>{l}</span>)}</p> : <p className="asst-status muted">Checking what's waiting…</p>}
         </div>
-        <div className="asst-actions">
-          {actions.map((a) => (
-            <button key={a.label} type="button" className="asst-act" onClick={a.go}>
-              <Icon name={a.icon} size={20} /><span>{a.label}</span>
-            </button>
-          ))}
-        </div>
+        {showActs ? (
+          <div className="asst-actions" id="asst-actions" role="menu" aria-label="Quick actions">
+            {actions.map((a) => (
+              <button key={a.label} type="button" role="menuitem" className="asst-act" onClick={() => { setShowActs(false); a.go(); }}>
+                <Icon name={a.icon} size={20} /><span>{a.label}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
+      {showActs ? <div className="asst-scrim" onClick={() => setShowActs(false)} aria-hidden="true" /> : null}
       <form className="asst-composer" onSubmit={send}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask EZOFIS anything…" aria-label="Ask EZOFIS anything" enterKeyHint="send" />
+        <button type="button" className={'asst-plus' + (showActs ? ' open' : '')} aria-label={showActs ? 'Hide quick actions' : 'Show quick actions'} aria-expanded={showActs} aria-controls="asst-actions" onClick={() => setShowActs((v) => !v)}>
+          <Icon name="plus" size={22} stroke={2.2} />
+        </button>
+        <input onFocus={() => setShowActs(false)} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask EZOFIS anything…" aria-label="Ask EZOFIS anything" enterKeyHint="send" />
         <button type="submit" className="asst-send" aria-label="Send" disabled={!q.trim()}><Icon name="send" size={18} color="#fff" /></button>
       </form>
       {!live ? <AskAiSheet open={sample !== null} initial={sample} onClose={() => setSample(null)} answers={sampleAnswers} hints={AI_HINTS} footnote="Sample data. Sign in to ask about your own requests." /> : null}
