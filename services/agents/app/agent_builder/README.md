@@ -5,9 +5,11 @@ hard-coded agents (`app/ftl`, ...) or on routes and tables outside the `agents` 
 
 ```
 definition/   YAML/JSON -> AgentDefinition (pydantic), loader with readable errors, content hash
-store/        tenant-DB schema (versioned SQL in db/tenant/agents/), AgentBuilderRepository (tenant-scoped)
+store/        tenant-DB schema (versioned SQL in db/tenant/agents/), AgentBuilderRepository (tenant-scoped),
+              resources_repo.py (transactional ingestion store)
 runner/       AgentRunner: model client, prompt, tool loop, repair loop, run trace, result envelope
 tools/        submit_output, calculate, lookup, search_rules, get_rule, load_skill, load_rule, read_document, search_memory
+resources/    ingestion of files into resources: parsers (pdf/docx/xlsx), chunker, embedder, rule-book and price-book import
 validators/   CEL engine (cel-expr-python), static publish checks, computed fields, adapter for the runner
 contracts.py  the seam between runner/tools and the validator engine (Validator, ValidationContext, ...)
 ```
@@ -34,6 +36,42 @@ contracts.py  the seam between runner/tools and the validator engine (Validator,
 
 A definition that has validators but no engine configured, or whose validators do not compile, is **refused**
 (`failed`, `validators_unavailable`, before any model call): rules are never silently skipped.
+
+## Resources (rule books, price books, documents)
+
+`resources/ingest.py: ingest_resource(repo, embedder, agent_id=, name=, data=, filename=, options=IngestOptions(kind=...))`
+turns an uploaded file into a new **revision** of a named resource, in one transaction (`ResourcesRepository.activate_ingested`):
+
+* `kind="document"`: parsed, chunked (page/section kept), embedded (pgvector, optional) -> `resource_chunk`; read by `search_memory`.
+* `kind="rulebook"`: rule rows (rule id, category, when/then, severity, status) from an Excel/Word/PDF table -> `agents.rulebook`
+  and `rulebook_row`; the rule ids are what `get_rule`, `search_rules` and the validators' `has_rule` see.
+* `kind="table"`: a price book or other reference table -> `agents.lookup_table` / `lookup_row` (key column auto-detected or
+  configured, alias columns such as old codes become extra keys, price columns parsed to numbers: `"$1,234.50"` -> `1234.5`).
+  Rows keep their original column names, so a validator reads a price as `lookup("price_book", code)["Price CAD"]` (dollars,
+  compared with `money(...)`); tables you build with integer cents work the same.
+
+One active revision per agent and name: a successful import supersedes the previous one (its chunks and rows are kept for replays);
+a failed import is stored as `failed` and the previous revision stays active. `search_memory` and `lookup` only use the
+active (or pinned) revision. The runner records the used revisions in `run.resource_revisions`. A definition refers to them by name:
+`rulebooks: [{name: qual}]` and `resources: [{name: price_book, kind: table}, {name: manual, kind: document}]`.
+
+CLI (needs the tenant database; `--embedder fake` needs no model, `none` skips embeddings):
+
+```bash
+cd services/agents
+export AGENT_BUILDER_DATABASE_URL=postgresql://...      # or --dsn
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote --create-agent \
+  --name price_book --kind table --key-col "Product Code" --alias-col "Old Code" --embedder fake prices.xlsx
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote \
+  --name qual --kind rulebook --rule-id-col "Rule ID" --embedder fake rules.xlsx
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote --name manual --kind document --embedder fake manual.docx
+python -m app.agent_builder.resources report --tenant demo --agent toy-quote [--name price_book] [--json]
+```
+
+`import` prints the report (rows read/kept, warnings such as duplicate or missing ids and unparsed numbers). Further options:
+`--value-col`, `--price-col`, `--sheet`, `--rule-key TABLE=COL1,COL2`, `--chunk-words`, `--overlap-words`, `--json`.
+An end-to-end example (Excel rule book and price book -> toy agent with `lookup` and `has_rule` validators) is
+`tests/agent_builder/test_resources_e2e_pg.py`.
 
 ## Plugging the engine in
 
