@@ -128,6 +128,7 @@ class Validator(_Strict):
     expect: str = Field(min_length=1)
     message: str = ""
     applies_to: Optional[str] = None
+    rule_id: Optional[str] = None  # rule-book id this check enforces; defaults to ``id``
 
 
 class OnFailure(_Strict):
