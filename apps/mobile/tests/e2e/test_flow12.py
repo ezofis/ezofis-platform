@@ -29,6 +29,6 @@ async def main():
         await pg.goto(URL+'#/app/new/'+M.EXP); await pg.wait_for_timeout(1500)
         M.STATE['inbox'].insert(0, M.exp_row(6, 'EXP-2026-96', 0, '12.00', 'Cab'))
         await pg.wait_for_timeout(3000); print('still on form:', pg.url.endswith('/app/new/'+M.EXP))
-        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(1500); print('home after stale refresh total:', (await pg.inner_text('.update-card'))[:60].replace('\n',' | '))
+        await pg.goto(URL+'#/app/dashboard'); await pg.wait_for_timeout(1500); print('home after stale refresh total:', (await pg.inner_text('.update-card'))[:60].replace('\n',' | '))
         print('errors', errs); await b.close()
 asyncio.run(main())

@@ -14,7 +14,7 @@ async def main():
         b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)}); localStorage.setItem('ezofis.pollMs','2000')")
-        await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1500)  # pollMs is read when the app loads
+        await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1500)  # pollMs is read when the app loads
         print('BELL unread on Home:', await pg.get_attribute('button[aria-label^="Notifications,"]', 'aria-label'))
         await pg.goto(URL+'#/app/notifications'); await pg.wait_for_timeout(1200)
         t=await pg.inner_text('.main')
@@ -32,7 +32,7 @@ async def main():
         print('TAP marks read + opens ticket:', [c[1] for c in calls('PATCH', '/notifications/')], '/app/inbox/' in pg.url, 'EXP-2026-92' in await pg.inner_text('.main'))
         # a new notification arrives on the server while the app is open → toast with the server text
         M.STATE['notifications'].insert(0, M.notif(1290, 'EXP-2026-95', 0))
-        await pg.goto(URL+'#/app/home')
+        await pg.goto(URL+'#/app/dashboard')
         toast=''
         for _ in range(40):  # the watcher checks every 2 s here; the toast shows for about 3.6 s
             await pg.wait_for_timeout(250)

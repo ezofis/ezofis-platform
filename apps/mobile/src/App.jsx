@@ -5,6 +5,7 @@ import { SESSION_EXPIRED } from './api.js';
 import { MENU_ROOTS, MenuCtx, Rail, SideMenu, Toast } from './ui.jsx';
 import { Splash, Loader, Welcome, Login, Passcode } from './screens/Onboarding.jsx';
 import Home from './screens/Home.jsx';
+import Assistant from './screens/Assistant.jsx';
 import { Inbox, EditRequest, Done } from './screens/Workflow.jsx';
 import { Folders, FileView, Upload, Review, EditMeta } from './screens/Folders.jsx';
 import { Notifications, Settings } from './screens/More.jsx';
@@ -83,7 +84,8 @@ function AppRoutes() {
   return (
     <Shell>
       <Routes>
-        <Route path="home" element={<Home />} />
+        <Route path="home" element={<Assistant />} />
+        <Route path="dashboard" element={<Home />} />
         <Route path="inbox" element={<Inbox />} />
         <Route path="inbox/:id" element={<Inbox />} />
         <Route path="inbox/:id/edit" element={<EditRequest />} />
