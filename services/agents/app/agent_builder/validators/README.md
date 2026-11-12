@@ -16,7 +16,9 @@ tester.py        rule tester (one validator against one stored output)
 integration.py   hooks for the definition loader / publish and the runner
 ```
 
-## For the runner (import these)
+## For the runner
+
+The runner is wired through `adapter.py` (`cel_validator_factory()`, `publish_check`); see `../README.md`. The lower-level API:
 
 ```python
 from app.agent_builder.validators.integration import compile_definition_validators, get_default_engine
