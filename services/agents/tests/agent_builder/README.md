@@ -6,6 +6,9 @@
 * `test_runner_pg.py` – runner and real tools against PostgreSQL (tenant scoping, idempotency, pinned revisions, tsvector search, CLI). Skips without the DB URL.
 * `test_validators_engine.py`, `test_validators_static.py` – the CEL engine, static publish checks, computed fields (no database).
 * `test_validators_e2e.py` – runner + REAL CEL engine + scripted model on the in-memory repository: repair loop, review, errored validators, publish check, computed field, tenant isolation (`toy_quote.py` is the toy agent). `test_validators_e2e_pg.py` repeats them on PostgreSQL (real lookup rows, `publish_version(check=...)`).
+* `test_resources_parsers.py`, `test_resources_embedder.py`, `test_resources_import.py` – resources package (parsers, chunker, embedder, rule-book and price-book extraction). No database, synthetic fixtures built in `resource_fixtures.py`.
+* `test_resources_ingest_db.py` – ingestion pipeline on real Postgres (revisions, supersede, failure rollback, pinning, cascade delete). Skips without the DB URL.
+* `test_resources_e2e_pg.py` – import an Excel rule book and price book (+ a docx manual) with the fake embedder, then run a toy agent with `lookup` / `has_rule` validators (real CEL engine, scripted model). Skips without the DB URL.
 * `test_provision.py` – backfill helper; one test of it needs the DB, the rest do not.
 
 The DB tests (the `test_store_*` files plus one in `test_provision.py`) need a real PostgreSQL
@@ -32,4 +35,4 @@ python -m app.agent_builder.runner app/agent_builder/definition/examples/toy-sum
   --database-url "$AGENT_BUILDER_TEST_DATABASE_URL" --tenant demo --fake-script script.json
 ```
 
-The global `tests/conftest.py` imports the app and fakeredis lazily (inside its `client` fixture), so `pytest tests/agent_builder` works in a bare environment (needs `pytest`, `pytest-asyncio`, `jsonschema`, `pyyaml`, `pydantic`, `pydantic-settings`, `asyncpg`, `cel-expr-python`, `openai`) without `--noconftest`.
+The global `tests/conftest.py` imports the app and fakeredis lazily (inside its `client` fixture), so `pytest tests/agent_builder` works in a bare environment (needs `pytest`, `pytest-asyncio`, `jsonschema`, `pyyaml`, `pydantic`, `pydantic-settings`, `asyncpg`, `cel-expr-python`, `openai`, plus `openpyxl`, `python-docx`, `pymupdf`, `litellm` for the resources tests) without `--noconftest`.
