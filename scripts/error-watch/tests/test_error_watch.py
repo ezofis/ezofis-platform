@@ -358,3 +358,49 @@ def test_alert_email_for_a_posthog_error_has_everything_for_support():
                    "First seen 2026-11-11 07:00 UTC, last seen 2026-11-11 08:00 UTC", "tenant-1", "tenant-2", "corr-1", "corr-2",
                    "/replay/s1", "/replay/s2", "/error_tracking/iss-9", "Also told: Aravinthan, Arasu"):
         assert needle in body, needle
+
+
+def _queue(codes):
+    catalog, routing, _ = cfg()
+    entries = {e["code"]: e for e in catalog["entries"]}
+    q = [(entries[c], ew.Finding(c, "nonprod", f"target-{i}", "detail"), f"https://github.com/x/y/issues/{i}", i, False)
+         for i, c in enumerate(codes, 1)]
+    return q, routing
+
+
+def test_grouped_alerts_send_one_email_to_people_with_the_same_set(monkeypatch):
+    q, routing = _queue(["API-002", "API-002", "API-002"])
+    sent = []
+    monkeypatch.setattr(ew, "send_email", lambda sender, to, subject, body, creds: sent.append((tuple(to), subject, body)))
+    ew.notify_grouped(q, "x/y", routing, {"k": "v"})
+    assert len(sent) == 1                                     # three problems, one email
+    to, subject, body = sent[0]
+    assert "3 problems found" in subject and "[nonprod]" in subject and "[MAJOR]" in subject
+    assert body.count("PROBLEM ") == 3 and "target-1" in body and "target-3" in body
+
+
+def test_grouped_alerts_do_not_show_a_person_problems_not_meant_for_them(monkeypatch):
+    q, routing = _queue(["API-002", "WEB-010"])
+    sent = []
+    monkeypatch.setattr(ew, "send_email", lambda sender, to, subject, body, creds: sent.append((set(to), subject)))
+    ew.notify_grouped(q, "x/y", routing, {"k": "v"})
+    api_only = {routing["people"][p]["email"] for p in routing["areas"]["api"]} - {
+        routing["people"][p]["email"] for p in routing["areas"]["web"]}
+    for to, subject in sent:                                   # anyone only on the API list never gets a mixed email with web-only items
+        if to & api_only:
+            assert "WEB-010" not in subject
+    everyone = set().union(*(t for t, _ in sent))
+    assert everyone == {e for entry, *_ in q for e in ew.recipients(entry, routing)}
+
+
+def test_single_problem_keeps_the_original_email(monkeypatch):
+    q, routing = _queue(["API-002"])
+    sent = []
+    monkeypatch.setattr(ew, "send_email", lambda sender, to, subject, body, creds: sent.append(subject))
+    ew.notify_grouped(q, "x/y", routing, {"k": "v"})
+    assert sent == ["[EZOFIS][nonprod][MAJOR] API-002 " + q[0][0]["title"]]
+
+
+def test_digest_workflow_has_no_github_cron():
+    text = (Path(__file__).resolve().parents[3] / ".github/workflows/error-watch-digest.yml").read_text()
+    assert "cron:" not in text and "workflow_dispatch" in text

@@ -588,6 +588,7 @@ def run(dry: bool) -> int:
     if not creds:
         print("Gmail secrets are not set: issues are updated, no email is sent")
     current = {f.fingerprint for f in findings}
+    queue: list[tuple] = []  # (entry, finding, issue url, issue number, recurring): sent as ONE email per recipient group below
 
     for f in findings:
         entry = entries[f.code]
@@ -597,20 +598,74 @@ def run(dry: bool) -> int:
                       "--label", f"{LABEL},env: {f.env},lane: {entry['lane']}"]).strip()
             number = int(out.rsplit("/", 1)[-1])
             print(f"opened issue {number} for {f.code} {f.env}")
-            notify(entry, f, out, repo, number, routing, creds, False)
+            queue.append((entry, f, out, number, False))
         elif realert_due(existing["body"] or "", routing["limits"]["realert_hours"], now):
             new_body = (existing["body"] or "").replace(f"<!-- alerted:{read_marker(existing['body'] or '', 'alerted')} -->",
                                                         marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")))
             gh(["issue", "edit", str(existing["number"]), "--repo", repo, "--body", new_body])
             gh(["issue", "comment", str(existing["number"]), "--repo", repo, "--body", f"Still failing at {now:%Y-%m-%d %H:%M} UTC. {f.detail}"])
-            notify(entry, f, existing["url"], repo, existing["number"], routing, creds, True)
+            queue.append((entry, f, existing["url"], existing["number"], True))
 
     for fp, issue in opened.items():
         if fp not in current and read_marker(issue["body"] or "", "source") == "probe":
             gh(["issue", "comment", str(issue["number"]), "--repo", repo, "--body", f"Probe passes again at {now:%Y-%m-%d %H:%M} UTC. Closing."])
             gh(["issue", "close", str(issue["number"]), "--repo", repo])
             print(f"closed issue {issue['number']} (recovered)")
+    notify_grouped(queue, repo, routing, creds)
     return 0
+
+
+SEVERITY_ORDER = ["critical", "major", "minor"]
+
+
+def render_grouped(items: list[tuple], repo: str, notified: list[str]) -> tuple[str, str]:
+    """One email for several problems found in the same run: a summary list first, then each problem in full."""
+    items = sorted(items, key=lambda i: (SEVERITY_ORDER.index(i[0]["severity"]) if i[0]["severity"] in SEVERITY_ORDER else 9, i[1].env, i[1].code))
+    worst = items[0][0]["severity"].upper()
+    envs = ", ".join(sorted({i[1].env for i in items}))
+    subject = f"[EZOFIS][{envs}][{worst}] {len(items)} problems found by the watcher"
+    lines = []
+    for entry, f, _url, number, recurring in items:
+        x = f.extra
+        size = f" ({x['events']} events, {x['sessions']} sessions, {x['tenants']} tenants)" if x.get("source") == "posthog" else ""
+        lines.append(f"  {entry['severity'].upper():8} {f.env:8} {f.code:10} {f.target}{size}" + (" - still failing" if recurring else "")
+                     + (f" - issue {number}" if number else ""))
+    parts = [f"The watcher found {len(items)} problems at {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC. Summary, then the full detail of each.\n"
+             + "\n".join(lines)]
+    for n, (entry, f, url, number, recurring) in enumerate(items, 1):
+        _, body = render_email(entry, f, url, repo, number, recurring, notified)
+        parts.append(f"{'=' * 70}\nPROBLEM {n} OF {len(items)}\n{'=' * 70}\n{body}")
+    return subject, "\n".join(parts)
+
+
+def notify_grouped(queue: list[tuple], repo: str, routing: dict, creds) -> None:
+    """Each person gets ONE email per run listing the problems meant for them. People who get the same set share one message."""
+    if not queue:
+        return
+    names = {p["email"].lower(): p["name"] for p in routing["people"].values()}
+    wanted: dict[str, list[int]] = {}
+    for idx, (entry, *_rest) in enumerate(queue):
+        for email in recipients(entry, routing):
+            wanted.setdefault(email, []).append(idx)
+    groups: dict[tuple, list[str]] = {}
+    for email, idxs in wanted.items():
+        groups.setdefault(tuple(idxs), []).append(email)
+    for idxs, to in groups.items():
+        items = [queue[i] for i in idxs]
+        told = [names.get(e.lower(), e) for e in to]
+        if len(items) == 1:
+            entry, f, url, number, recurring = items[0]
+            subject, body = render_email(entry, f, url, repo, number, recurring, told)
+        else:
+            subject, body = render_grouped(items, repo, told)
+        if not creds:
+            print(f"email skipped (no Gmail secrets): would go to {len(to)} people: {subject}")
+            continue
+        try:
+            send_email(routing["sender"], to, subject, body, creds)
+            print(f"email sent to {len(to)} people: {subject}")
+        except Exception as e:  # never let a mail failure stop the watcher
+            print(f"::warning::email failed ({type(e).__name__}); the issues are still open")
 
 
 def notify(entry, f, url, repo, number, routing, creds, recurring) -> None:
