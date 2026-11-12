@@ -66,7 +66,7 @@ export const useSplit = () => useMedia('(min-width: 960px)');
 // Side menu (phones): opened from ☰ on top-level pages or by swiping right. Tablets keep the rail.
 export const MenuCtx = createContext(null);
 export const useMenu = () => useContext(MenuCtx);
-export const MENU_ROOTS = ['/app/home', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask'];
+export const MENU_ROOTS = ['/app/home', '/app/dashboard', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask'];
 
 // Same name the Settings card shows: profile name, else the email's name part, else the sample user.
 export function displayName(me, session) {
@@ -114,7 +114,8 @@ export function IconBtn({ name, label, onClick, badge, dot, color }) {
 }
 
 const TABS = [
-  { to: '/app/home', icon: 'home', label: 'Home' },
+  { to: '/app/home', icon: 'chat', label: 'Assistant' },
+  { to: '/app/dashboard', icon: 'grid', label: 'Dashboard' },
   { to: '/app/inbox', icon: 'inbox', label: 'Inbox' },
   { to: '/app/folders', icon: 'folder', label: 'Folders' },
   { to: '/app/settings', icon: 'settings', label: 'Settings' },
@@ -134,8 +135,8 @@ export function SideMenu({ open, onClose }) {
   const name = displayName(me, session);
   const inbox = live ? inboxCount || 0 : requests.length;
   const items = [
-    { to: '/app/home', icon: 'home', label: 'Home' },
-    live ? { to: '/app/ask', icon: 'chat', label: 'Ask EZOFIS AI' } : null,
+    { to: '/app/home', icon: 'chat', label: 'Assistant' },
+    { to: '/app/dashboard', icon: 'grid', label: 'Dashboard' },
     { to: '/app/inbox', icon: 'inbox', label: 'Inbox', badge: inbox },
     { to: '/app/new', icon: 'plus', label: 'New request' },
     hasFolders ? { to: '/app/folders', icon: 'folder', label: 'Folders' } : null,
@@ -173,7 +174,7 @@ export function Rail() {
   const nav = useNavigate();
   const loc = useLocation();
   const { requests, unread, live, inboxCount, hasFolders } = useStore();
-  const items = [...TABS.slice(0, 3).filter((t) => hasFolders || t.icon !== 'folder'), ...(live ? [{ to: '/app/ask', icon: 'chat', label: 'Ask AI' }] : []), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[3]];
+  const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
   return (
     <nav className="rail" aria-label="Main">
       <img src={markColor} alt="EZOFIS" className="rail-logo" />

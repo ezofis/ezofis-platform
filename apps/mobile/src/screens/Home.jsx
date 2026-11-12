@@ -11,7 +11,7 @@ import { AskAiCard, AskAiSheet, useAskAiNew } from './AskAi.jsx';
 import { SUGGESTIONS } from '../assistant.js';
 import { ToSignCard, usePendingSigns } from './DocActions.jsx';
 
-const AI_HINTS = {
+export const AI_HINTS = {
   'What needs my approval today?': ['approv', 'today', 'pending', 'waiting', 'how many', 'inbox', 'open'],
   'Summarise overdue items': ['overdue', 'late', 'due', 'delay'],
   'Which suppliers have open invoices?': ['supplier', 'vendor', 'invoice'],
@@ -19,7 +19,7 @@ const AI_HINTS = {
   'What did the AI agents flag?': ['flag', 'agent', 'duplicate', 'exception', 'mismatch', 'risk', 'issue', 'problem'],
 };
 
-const AI_ANSWERS = {
+export const AI_ANSWERS = {
   'What needs my approval today?': (reqs) => reqs.length ? `You have ${reqs.length} open requests. ${reqs.filter((r) => r.status === 'Overdue').length} is overdue (DOC-0218). INV-2026-3101 is fully matched to PO-31001 and is the quickest to clear.` : 'Your inbox is clear. Nothing needs your approval right now.',
   'Summarise overdue items': (reqs) => { const o = reqs.filter((r) => r.status === 'Overdue'); return o.length ? o.map((r) => `${r.id}: ${r.title} (${r.due})`).join('\n') : 'Nothing is overdue.'; },
   'Which suppliers have open invoices?': () => 'Nexus Industrial Solutions Ltd — 1 open invoice, CAD 1,582.00, matched to PO-31001.',

@@ -18,7 +18,7 @@ const FG_MS = testMs || 45000, BG_MS = testMs || 120000;
 const AUTO = 'ezofis.autoRefresh';
 export const autoRefreshOn = () => { try { return localStorage.getItem(AUTO) !== 'off'; } catch (e) { return true; } };
 export const setAutoRefresh = (on) => { try { localStorage.setItem(AUTO, on ? 'on' : 'off'); } catch (e) { /* ignore */ } window.dispatchEvent(new Event('ezofis-autorefresh')); };
-const refreshable = (p) => p === '/app/home' || p === '/app/inbox' || p === '/app/notifications';
+const refreshable = (p) => p === '/app/home' || p === '/app/dashboard' || p === '/app/inbox' || p === '/app/notifications';
 const keyOf = (r) => `${r.workflowInstanceId}|${r.transactionId || r.activityId || ''}`;
 // Is the user looking at the app? Android's in-app WebView doesn't always set document.hidden when the app goes to the
 // background, so the Capacitor app state decides on the phone.

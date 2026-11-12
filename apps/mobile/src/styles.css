@@ -906,3 +906,21 @@ b.hl { color: var(--deep); background: linear-gradient(transparent 62%, rgba(92,
 .notif-row { display: flex; align-items: stretch; gap: 6px; }
 .notif-row .card.read { border: 1px solid var(--line); box-shadow: none; }
 .notif-row .notif-del { flex: none; align-self: center; }
+
+/* ---------- assistant landing (design B · Minimal) ---------- */
+.asst { height: 100%; min-height: 0; }
+.asst-body { flex: 1; display: flex; flex-direction: column; padding: 0 var(--gutter); width: 100%; max-width: 640px; margin: 0 auto; }
+.asst-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 0 28px; }
+.asst-logo { width: 56px; height: 56px; border-radius: 18px; background: var(--grad-cta); display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(131,0,230,.25); margin-bottom: 16px; }
+.asst-hello { font-family: var(--head); font-size: 26px; line-height: 1.2; font-weight: 700; color: var(--ink); margin: 0; }
+.asst-status { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: var(--muted); display: flex; flex-direction: column; }
+.asst-actions { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.asst-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 16px; border: 1px solid var(--line2); border-radius: 16px; background: #fff; color: var(--ink); font: inherit; font-size: 15px; font-weight: 500; text-align: left; }
+.asst-act svg { color: var(--deep); flex: none; }
+.asst-act:active { background: var(--tint-p); }
+.asst-composer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin: 0 auto; width: 100%; max-width: 640px; padding: 10px var(--gutter) calc(var(--sab) + 12px); background: #fff; border-top: 1px solid var(--line); }
+.asst-composer input { flex: 1; min-width: 0; height: 48px; border: 1.5px solid var(--line2); border-radius: 24px; padding: 0 18px; font: inherit; font-size: 15px; color: var(--ink); background: #fff; }
+.asst-composer input:focus { outline: none; border-color: var(--purple); }
+.asst-send { flex: none; width: 46px; height: 46px; border: 0; border-radius: 999px; background: var(--grad-cta); display: flex; align-items: center; justify-content: center; }
+.asst-send:disabled { opacity: .45; }
+@media (max-height: 640px) { .asst-hero { padding: 12px 0 16px; } .asst-logo { width: 46px; height: 46px; margin-bottom: 10px; } .asst-hello { font-size: 22px; } }

@@ -36,7 +36,8 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
 - `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
 - `src/screens/`:
-  - `Home.jsx`: Home (LiveHome / SampleHome);
+  - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, four first actions, message box → `/app/ask`, sample answers when not signed in);
+  - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: updates card, quick actions, figures);
   - `LiveWorkflow.jsx`: inbox list, ticket detail, actions;
   - `NewRequest.jsx`: new request;
   - `FileViewer.jsx` + `OfficeViewers.jsx`: in-app viewers for pdf, image, eml, msg, docx, xlsx, pptx;
@@ -62,7 +63,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - **Uploads:** max 20 MB per file (`MAX_FILE_MB`).
 - **Hidden fields:** never show OCR text or tenant / instance / storage / repository IDs (`isTechnicalKey` / `isTechnicalLabel`).
 - **Action buttons and tabs** are data-driven from the workflow JSON: rules `proceedAction` / `buttonColor` and `requestTabs` / `nodeIds`. Don't hard-code per-workflow labels.
-- **Auto-refresh** must not reset forms or open tickets. It only refreshes `/app/home`, `/app/inbox` and `/app/notifications`; elsewhere it marks the data stale.
+- **Auto-refresh** must not reset forms or open tickets. It only refreshes `/app/home`, `/app/dashboard`, `/app/inbox` and `/app/notifications`; elsewhere it marks the data stale.
 
 ## UI conventions
 - **Theme:** purple `#643094` / `#8300E6`, teal `#0A7C89`. Fonts: Poppins for body text, `var(--head)` for headings. Tokens are in `src/styles.css`.

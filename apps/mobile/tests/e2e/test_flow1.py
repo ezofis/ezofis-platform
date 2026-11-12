@@ -25,7 +25,7 @@ async def main():
         b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
-        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(900)
+        await pg.goto(URL+'#/app/dashboard'); await pg.wait_for_timeout(900)
         t=await pg.inner_text('.main'); print('HOME:', 'STUDENT LAWYER' in t.upper(), '44 requests waiting' in t, 'No AI exceptions in Expense' in t, 'Open by workflow' in t)
         await pg.screenshot(path=OUT+'live-home.png', full_page=True)
         # 1 inbox all workflows

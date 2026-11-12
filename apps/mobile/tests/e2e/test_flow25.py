@@ -1,0 +1,45 @@
+import os
+import asyncio, json, sys, re
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wfmock as M
+from test_flow1 import handler, SESSION, URL, OUT
+from playwright.async_api import async_playwright
+# Assistant landing (design "B · Minimal") and the side menu, signed in against the mock (no live calls).
+def chats(): return M.STATE.get('chat', [])
+async def no_hscroll(pg): return await pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
+        await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1500)
+        t=await pg.inner_text('.asst')
+        status=' '.join((await pg.inner_text('.asst-status')).split())
+        print('LANDING greeting:', bool(re.search(r'Good (morning|afternoon|evening), ', t)), '| status:', status)
+        print('LANDING counts from the API:', bool(re.search(r'\d+ requests are waiting for you, 2 new today\.', status)), '| to sign line:', 'to sign' in status)
+        print('LANDING actions:', await pg.locator('.asst-act').all_inner_texts())
+        print('LANDING no bottom tabs / no dashboard figures:', await pg.locator('.bottomnav').count() == 0, 'Quick actions' not in t, '| no h-scroll:', await no_hscroll(pg))
+        await pg.screenshot(path=OUT+'landing.png')
+        # first-level actions
+        for label, want in (('Review my pending requests', '#/app/inbox'), ('Find a document', '#/app/ask'), ('Start a new request', '#/app/new')):
+            await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700); await pg.click(f'.asst-act:has-text("{label}")'); await pg.wait_for_timeout(700)
+            print(f'ACTION {label}:', pg.url.endswith(want))
+        # the message box hands the question to the full chat
+        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700)
+        print('ASK send disabled when empty:', await pg.locator('.asst-send').is_disabled())
+        n0=len(chats()); await pg.fill('.asst-composer input', 'show invoices from vertex'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(1500)
+        print('ASK opens the chat:', '#/app/ask' in pg.url, '| question sent once:', len(chats()) == n0 + 1 and chats()[-1].get('message') == 'show invoices from vertex')
+        # menu: Assistant + Dashboard; Dashboard keeps the figures
+        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700); await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
+        items=[' '.join((await x.inner_text()).split()) for x in await pg.locator('.drawer-item').all()]
+        print('MENU:', items)
+        print('MENU has Assistant + Dashboard, no Ask AI entry:', items[0] == 'Assistant' and items[1] == 'Dashboard' and not any('Ask' in i for i in items))
+        await pg.click('.drawer-item:has-text("Dashboard")'); await pg.wait_for_timeout(1200)
+        print('DASHBOARD old home:', pg.url.endswith('#/app/dashboard'), await pg.locator('.update-card').count() == 1)
+        # small phone and tablet
+        await pg.set_viewport_size({'width': 320, 'height': 568}); await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(800)
+        print('320 composer visible:', await pg.locator('.asst-composer').is_visible(), '| no h-scroll:', await no_hscroll(pg))
+        await pg.set_viewport_size({'width': 1024, 'height': 768}); await pg.wait_for_timeout(400)
+        print('1024 rail:', [' '.join(x.split()) for x in await pg.locator('.rail-item').all_inner_texts()][:2], '| no ☰:', not await pg.locator('.menu-btn').first.is_visible())
+        print('errors', errs); await b.close()
+asyncio.run(main())

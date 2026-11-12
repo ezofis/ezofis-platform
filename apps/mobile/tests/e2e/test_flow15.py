@@ -19,7 +19,7 @@ async def main():
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         # Home + Folders entry points
-        await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1000)
+        await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1000)
         print('HOME to-sign:', '2 documents to sign' in await text(pg))
         await pg.goto(URL+'#/app/folders'); await pg.wait_for_timeout(1000); t=await text(pg)
         print('FOLDERS to-sign + shared:', '2 documents to sign' in t, 'SHARED WITH ME' in t.upper(), 'Vertex Holdings' in t)
