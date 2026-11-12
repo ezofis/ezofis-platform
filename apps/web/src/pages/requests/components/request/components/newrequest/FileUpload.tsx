@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import workflowsApiV6 from '@/api/v6/workflows'
 import sample1 from '@/assets/Sample Invoices/inv-1.pdf'
@@ -24,6 +24,8 @@ import sample9 from '@/assets/Sample Invoices/inv-9.pdf'
 import sample9Img from '@/assets/Sample Invoices/inv-9.png'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
+import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import useTheme from '@/hooks/useTheme'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -57,6 +59,17 @@ type SampleDocument = {
 }
 
 type SampleTagColor = 'green' | 'orange' | 'red' | 'blue'
+
+/** Tell Ask AI how the request it started went. */
+function notifyChatRequest(
+  name: 'request_submit_failed' | 'request_submitted',
+  draft: Record<string, unknown>,
+) {
+  const chatUpload = useChatUploadStore.getState()
+  if (!chatUpload.active) return
+  if (name === 'request_submitted') chatUpload.setActive(false)
+  useChatReportStore.getState().emit(name, draft)
+}
 
 const TAG_COLOR_STYLES: Record<
   SampleTagColor,
@@ -892,14 +905,26 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
 
       setUploadStatus('success')
       setUploadProgressText(null)
+      notifyChatRequest('request_submitted', {
+        processId: lastStubItem?.processId || '',
+        requestNo: lastStubItem?.requestNo || '',
+        workflowId: String(rawWorkflow?.id || ''),
+        workflowName: String(rawWorkflow?.name || ''),
+      })
 
       // Transition straight to detail overview for the last created request
       if (lastStubItem && selectedWorkflowStub) {
         requestStore
           .getState()
-          .openRequest(lastStubItem, selectedWorkflowStub, 'Overview', undefined, {
-            isAutoOpened: true,
-          })
+          .openRequest(
+            lastStubItem,
+            selectedWorkflowStub,
+            'Overview',
+            undefined,
+            {
+              isAutoOpened: true,
+            },
+          )
       }
 
       // Trigger list refresh
@@ -913,6 +938,10 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
       setUploadStatus('error')
       setUploadProgressText(null)
       setSelectedSampleName(null)
+      notifyChatRequest('request_submit_failed', {
+        error: err.message || '',
+        workflowName: String(rawWorkflow?.name || ''),
+      })
       showToast({
         message: err.message || t`Error starting workflow`,
         variant: 'error',
@@ -920,6 +949,23 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     }
     resetInput(invoiceInputRef)
   }
+
+  // Ask AI started this request with an attached file: process it as if dropped here.
+  // Runs again each time the chat starts a request (startedAt), also when this screen is
+  // already open, so a second "start it with this file" is not ignored.
+  const chatStartedAt = useChatUploadStore((state) => state.startedAt)
+  const chatStartedRef = useRef(0)
+  useEffect(() => {
+    if (!rawWorkflow?.id || !chatStartedAt) return
+    if (chatStartedRef.current === chatStartedAt) return
+    const chatUpload = useChatUploadStore.getState()
+    if (!chatUpload.active) return
+    const files = chatUpload.takeFiles()
+    if (!files.length) return
+    chatStartedRef.current = chatStartedAt
+    void handleInvoiceFiles(files)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawWorkflow?.id, chatStartedAt])
 
   const handleSampleSelect = async (doc: SampleDocument) => {
     try {

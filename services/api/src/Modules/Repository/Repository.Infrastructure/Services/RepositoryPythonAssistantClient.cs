@@ -55,7 +55,8 @@ public sealed class RepositoryPythonAssistantClient : IRepositoryPythonAssistant
             specificId: request.SpecificId,
             actionFrom: request.ActionFrom,
             token: null,
-            sessionId: null);
+            sessionId: null,
+            uploadFile: null);
         return PostChatAsync(body, "search", cancellationToken);
     }
 
@@ -75,8 +76,50 @@ public sealed class RepositoryPythonAssistantClient : IRepositoryPythonAssistant
             specificId: request.SpecificId,
             actionFrom: request.ActionFrom,
             token: request.Token,
-            sessionId: request.SessionId);
+            sessionId: request.SessionId,
+            uploadFile: request.UploadFile,
+            reportDraft: request.ReportDraft,
+            clientEvent: request.ClientEvent,
+            runMode: request.RunMode);
         return PostChatAsync(body, "chatbot", cancellationToken);
+    }
+
+    public async Task<RepositoryPythonProxyResult> ConfirmActionAsync(
+        string actionId,
+        string sessionId,
+        string? userAuthorization,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_options.Enabled)
+            throw new InvalidOperationException("Repository Python assistant is disabled.");
+
+        var chatUrl = ResolveChatUrl();
+        if (string.IsNullOrWhiteSpace(chatUrl))
+            throw new InvalidOperationException("Agents:ChatUrl is not configured for repository assistant.");
+
+        // Agents serve /chat and /actions/{id}/confirm from the same base.
+        var baseUrl = chatUrl.TrimEnd('/');
+        if (baseUrl.EndsWith("/chat", StringComparison.OrdinalIgnoreCase))
+            baseUrl = baseUrl[..^"/chat".Length];
+        var url = $"{baseUrl}/actions/{Uri.EscapeDataString(actionId)}/confirm"
+            + $"?session_id={Uri.EscapeDataString(sessionId)}";
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient(nameof(RepositoryPythonAssistantClient));
+            using var message = new HttpRequestMessage(HttpMethod.Post, url);
+            if (!string.IsNullOrWhiteSpace(userAuthorization))
+                message.Headers.TryAddWithoutValidation("X-User-Authorization", userAuthorization.Trim());
+            using var response = await client.SendAsync(message, cancellationToken);
+            var content = await response.Content.ReadAsStringAsync(cancellationToken);
+            var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/json";
+            return new RepositoryPythonProxyResult((int)response.StatusCode, contentType, content);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Repository assistant confirm call failed.");
+            throw new InvalidOperationException($"Repository Python confirm service is unavailable: {ex.Message}", ex);
+        }
     }
 
     private async Task<RepositoryPythonProxyResult> PostChatAsync(
@@ -145,7 +188,11 @@ public sealed class RepositoryPythonAssistantClient : IRepositoryPythonAssistant
         Guid? specificId,
         string? actionFrom,
         string? token,
-        string? sessionId)
+        string? sessionId,
+        RepositoryAssistantUploadFile? uploadFile,
+        System.Text.Json.JsonElement? reportDraft = null,
+        string? clientEvent = null,
+        string? runMode = null)
     {
         var payload = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -159,6 +206,33 @@ public sealed class RepositoryPythonAssistantClient : IRepositoryPythonAssistant
 
         if (!string.IsNullOrWhiteSpace(token))
             payload["token"] = token.Trim();
+
+        if (uploadFile is not null
+            && !string.IsNullOrWhiteSpace(uploadFile.FileName)
+            && !string.IsNullOrWhiteSpace(uploadFile.ContentBase64))
+        {
+            // Agents read these snake_case keys (file_name, content_base64, content_type).
+            payload["upload_file"] = new Dictionary<string, string?>
+            {
+                ["file_name"] = uploadFile.FileName.Trim(),
+                ["content_base64"] = uploadFile.ContentBase64.Trim(),
+                ["content_type"] = string.IsNullOrWhiteSpace(uploadFile.ContentType)
+                    ? "application/octet-stream"
+                    : uploadFile.ContentType.Trim()
+            };
+        }
+
+        if (reportDraft is { ValueKind: System.Text.Json.JsonValueKind.Object } draft)
+            payload["report_draft"] = draft;
+
+        if (!string.IsNullOrWhiteSpace(clientEvent))
+            payload["client_event"] = clientEvent.Trim()[..Math.Min(clientEvent.Trim().Length, 40)];
+
+        // Only the two known values reach agents; anything else means manual.
+        if (string.Equals(runMode?.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+            payload["run_mode"] = "auto";
+        else if (string.Equals(runMode?.Trim(), "manual", StringComparison.OrdinalIgnoreCase))
+            payload["run_mode"] = "manual";
 
         // A client chat id keeps conversation context; scope it by tenant so ids never cross tenants.
         var resolvedSessionId = string.IsNullOrWhiteSpace(sessionId)

@@ -39,6 +39,8 @@ import InputTextarea from '@/components/base/inputs/InputTextarea'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
+import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import { UPLOAD_GUIDE } from '@/constants/pageGuides'
 import {
@@ -3581,6 +3583,63 @@ export default function Upload({
     },
     [indexEntry, queue, repositoryFields, t, validateMandatoryFieldsFor],
   )
+
+  // Ask AI guides this screen: share the filled fields, then set fields / index / cancel.
+  const chatUploadActive = useChatUploadStore((state) => state.active)
+  const chatCommand = useChatUploadStore((state) => state.command)
+  const chatReportedRef = useRef('')
+  const chatEntry = queue.length === 1 ? queue[0] : null
+  useEffect(() => {
+    if (!chatUploadActive || !chatEntry) return
+    const marker = `${chatEntry.id}:${chatEntry.status}`
+    if (chatReportedRef.current === marker) return
+    if (chatEntry.status === 'ready') {
+      chatReportedRef.current = marker
+      useChatReportStore.getState().emit('upload_fields_ready', {
+        fields: repositoryFields
+          .filter((field) => !field.isReadOnly)
+          .map((field) => ({
+            key: getFieldKey(field),
+            label: field.name,
+            required: Boolean(field.isMandatory),
+            value: String(chatEntry.fieldValues?.[getFieldKey(field)] ?? ''),
+          })),
+        fileName: chatEntry.fileName,
+        repositoryName: String(
+          (repositoryData as { name?: string } | null | undefined)?.name || '',
+        ),
+      })
+    } else if (chatEntry.status === 'error') {
+      chatReportedRef.current = marker
+      useChatReportStore.getState().emit('upload_index_failed', {
+        error: chatEntry.errorMessage || '',
+        fileName: chatEntry.fileName,
+      })
+    }
+  }, [chatEntry, chatUploadActive, repositoryData, repositoryFields])
+  useEffect(() => {
+    if (!chatCommand || !chatEntry) return
+    const store = useChatUploadStore.getState()
+    if (chatCommand.type === 'set_fields' && chatCommand.values) {
+      store.clearCommand()
+      const values = chatCommand.values
+      updateEntry(chatEntry.id, (entry) => ({
+        fieldValues: { ...entry.fieldValues, ...values },
+      }))
+      // Auto mode: index once the new values are in (next render).
+      if (chatCommand.then === 'index') {
+        window.setTimeout(() => store.sendCommand({ type: 'index' }), 0)
+      }
+    } else if (chatCommand.type === 'index') {
+      store.clearCommand()
+      requestIndexEntry(chatEntry.id)
+    } else if (chatCommand.type === 'cancel') {
+      store.clearCommand()
+      store.setActive(false)
+      onBack?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatCommand])
 
   const indexedCount = queue.filter(
     (entry) => entry.status === 'indexed',

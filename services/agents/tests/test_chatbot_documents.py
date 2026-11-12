@@ -67,7 +67,8 @@ def test_chatbot_endpoint_summarises_from_document_text(client):
                                    "payload": {"tenantId": TENANT}})
     assert r.status_code == 200, r.text
     blocks = r.json()["chatbot_result"]["text"]["blocks"]
-    assert any(b["type"] == "bullets" and b["items"][0]["value"] == "Apex_Contract.pdf" for b in blocks)
+    # The document was found and read: the reply names it as the source.
+    assert any(b["type"] == "paragraph" and "Apex_Contract.pdf" in b["text"] for b in blocks)
 
 
 def test_select_passages_keeps_the_part_that_answers_the_question():

@@ -6,6 +6,8 @@ import Icon from '@/components/base/icon/Icon'
 import ScrollArea from '@/components/base/scroll-area/ScrollArea'
 import showToast from '@/components/base/toast/showToast'
 import AnimateFadeIn from '@/components/common/animations/AnimateFadeIn'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
+import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import {
   applySubWorkflowPrefill,
   buildSubWorkflowPrefill,
@@ -20,6 +22,7 @@ import {
   extractApAgentJobId,
   registerApAgentJobProcessing,
 } from '@/pages/requests/utils/registerApAgentJobProcessing'
+import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import {
   computeWorkflowStages,
   extractBlocks,
@@ -45,14 +48,6 @@ import CommentsPanel from './components/CommentsPanel'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
-import WorkflowFormRenderer from './WorkflowFormRenderer'
-import {
-  WorkflowNameContext,
-  WorkflowRepositoryIdContext,
-  WorkflowTableUploadContext,
-  type TableUploadRequest,
-} from './WorkflowNameContext'
-import { getWorkflowRepositoryId } from './utils/gmailFormAttachment'
 import {
   buildRepoFieldDescriptors,
   getMissingMandatoryFieldIds,
@@ -61,7 +56,14 @@ import {
   syntheticFieldId,
   withoutRequestNumberMandatory,
 } from './utils/fieldRendering'
-import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
+import { getWorkflowRepositoryId } from './utils/gmailFormAttachment'
+import WorkflowFormRenderer from './WorkflowFormRenderer'
+import {
+  type TableUploadRequest,
+  WorkflowNameContext,
+  WorkflowRepositoryIdContext,
+  WorkflowTableUploadContext,
+} from './WorkflowNameContext'
 import WorkflowRequestSidebar from './WorkflowRequestSidebar'
 
 export interface WorkflowRequestSubmitted {
@@ -269,10 +271,10 @@ const WorkflowRequest = ({
   const workflowStages = useMemo(
     () =>
       computeWorkflowStages({
-        workflow,
-        history: requestData?._history || [],
         currentActivityId,
+        history: requestData?._history || [],
         isCompleted,
+        workflow,
       }),
     [workflow, requestData?._history, currentActivityId, isCompleted],
   )
@@ -509,6 +511,76 @@ const WorkflowRequest = ({
     setFieldValue,
   } = useWorkflowForm(workflow)
 
+  // Ask AI started this request: attach its file, share the form values, run its steps.
+  const chatUploadActive = useChatUploadStore((state) => state.active)
+  const chatCommand = useChatUploadStore((state) => state.command)
+  // Each time the chat starts this request (startedAt) the file is added and the form is
+  // reported again, also when this screen is already open.
+  const chatStartedAt = useChatUploadStore((state) => state.startedAt)
+  const chatFilesAddedRef = useRef(0)
+  const chatFormReportedRef = useRef(0)
+  useEffect(() => {
+    if (!chatUploadActive || chatFilesAddedRef.current === chatStartedAt) return
+    if (isLoadingForm || loadError || panels.length === 0) return
+    chatFilesAddedRef.current = chatStartedAt
+    const files = useChatUploadStore.getState().takeFiles()
+    if (files.length) void addAttachment(files)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatUploadActive, chatStartedAt, isLoadingForm, loadError, panels.length])
+  useEffect(() => {
+    if (
+      !chatUploadActive ||
+      chatFilesAddedRef.current !== chatStartedAt ||
+      chatFormReportedRef.current === chatStartedAt
+    )
+      return
+    if (isUploadingAttachment || isExtractingOcr) return
+    chatFormReportedRef.current = chatStartedAt
+    useChatReportStore.getState().emit('request_form_ready', {
+      fields: flattenFormFields(panels)
+        .filter((field: any) => field?.id && field?.label)
+        .map((field: any) => {
+          const value = formModel[String(field.id)]
+          return {
+            key: String(field.id),
+            label: String(field.label),
+            value:
+              value == null || typeof value === 'object' ? '' : String(value),
+          }
+        }),
+      workflowName: String(workflow?.name || ''),
+    })
+  }, [
+    chatStartedAt,
+    chatUploadActive,
+    formModel,
+    isExtractingOcr,
+    isUploadingAttachment,
+    panels,
+    workflow?.name,
+  ])
+  useEffect(() => {
+    if (!chatCommand) return
+    const store = useChatUploadStore.getState()
+    if (chatCommand.type === 'set_fields' && chatCommand.values) {
+      store.clearCommand()
+      for (const [id, value] of Object.entries(chatCommand.values))
+        setFieldValue(id, value)
+      // Auto mode: submit once the new values are on the form (next render).
+      if (chatCommand.then === 'submit') {
+        window.setTimeout(() => store.sendCommand({ type: 'submit' }), 0)
+      }
+    } else if (chatCommand.type === 'submit') {
+      store.clearCommand()
+      void handleSubmit()
+    } else if (chatCommand.type === 'cancel') {
+      store.clearCommand()
+      store.setActive(false)
+      onClose()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatCommand])
+
   // Sub-workflow pre-fill: once the form has loaded, copy parent values into
   // fields with the same label, leaving anything already filled alone.
   const prefillAppliedRef = useRef(false)
@@ -663,6 +735,14 @@ const WorkflowRequest = ({
     }
 
     const result = await submit()
+    if (!result.success && useChatUploadStore.getState().active) {
+      useChatReportStore.getState().emit('request_submit_failed', {
+        error: ('error' in result && result.error) || '',
+        missing:
+          ('missingFieldLabels' in result && result.missingFieldLabels) || [],
+        workflowName: String(workflow?.name || ''),
+      })
+    }
     if (!result.success) {
       const missingLabels =
         ('missingFieldLabels' in result && result.missingFieldLabels) || []
@@ -788,6 +868,15 @@ const WorkflowRequest = ({
       }
     }
 
+    if (useChatUploadStore.getState().active) {
+      useChatUploadStore.getState().setActive(false)
+      useChatReportStore.getState().emit('request_submitted', {
+        processId: createdProcessId || '',
+        requestNo: requestNo || '',
+        workflowId: String(workflow?.id || ''),
+        workflowName: String(workflow?.name || ''),
+      })
+    }
     try {
       await onSubmitted?.({
         data: responseData,

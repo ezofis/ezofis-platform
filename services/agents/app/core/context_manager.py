@@ -20,6 +20,9 @@ from app.integrations.ezofis_client import EzofisClient
 logger = logging.getLogger("orchestrator.context_manager")
 
 _HISTORY_KEY_PREFIX = "orchestrator:session"
+# Older turns are dropped so a long-running session can't grow without limit.
+# Agents only send the last few turns to the model.
+MAX_HISTORY_TURNS = 50
 
 
 class SessionStoreUnavailableError(Exception):
@@ -63,6 +66,7 @@ class ContextManager:
         reached, for either the read or the write half of this operation."""
         history = await self.get_history(session_id)  # raises SessionStoreUnavailableError on its own
         history.append({"role": role, "content": content})
+        history = history[-MAX_HISTORY_TURNS:]
         try:
             await self._redis.set(
                 self._history_key(session_id),
