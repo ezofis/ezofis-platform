@@ -2,6 +2,8 @@
 
 * `test_definition.py` – definition models, loader, YAML/JSON round trip, examples. No database.
 * `test_store_*.py` – migration runner (versioned files, checksums, locking, pgvector), repository, immutability guard, publish/rollback, resources.
+* `test_resources_parsers.py`, `test_resources_embedder.py`, `test_resources_import.py` – resources package (parsers, chunker, embedder, rule-book and price-book extraction). No database, synthetic fixtures built in `resource_fixtures.py`.
+* `test_resources_ingest_db.py` – ingestion pipeline on real Postgres (revisions, supersede, failure rollback, pinning, cascade delete). Skips without the DB URL.
 * `test_provision.py` – backfill helper; one test of it needs the DB, the rest do not.
 
 The DB tests (the `test_store_*` files plus one in `test_provision.py`) need a real PostgreSQL
@@ -19,3 +21,11 @@ The tests DROP and re-create schema `agents` in that database: use a scratch dat
 CI (`pr-checks.yml`) has no Postgres, so the DB tests are skipped there; run them locally before merging changes to this package.
 
 The tenant schema files live in `db/tenant/agents/` (`NNNN_*.sql`, never edit an applied file; `pgvector.sql` is a repeatable step). Backfill: `python scripts/apply_tenant_agents_schema.py --dry-run | --tenant ID | --all`.
+
+Running the tests without installing the whole service (only the packages the agent_builder tests import:
+pytest, pytest-asyncio, asyncpg, pydantic, pyyaml, openpyxl, python-docx, pymupdf, litellm) needs `--confcutdir`,
+because `tests/conftest.py` imports the full app:
+
+```bash
+pytest --confcutdir=tests/agent_builder tests/agent_builder -q
+```
