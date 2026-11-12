@@ -54,7 +54,8 @@ def test_table_import_numbers_aliases_duplicates():
     assert by["Operator"]["Price CAD"] == 1234.5 and by["Operator"]["_raw"]["Price CAD"] == "$1,234.50"
     assert by["Clutch"]["Price CAD"] == 99 and by["Bracket"]["Price CAD"] == -5
     assert by["Operator again"]["Price CAD"] == 1500
-    assert by["Bad price"]["Price CAD"] == "n/a"
+    assert by["Bad price"]["Price CAD"] == "n/a" and "Price CAD_cents" not in by["Bad price"]
+    assert (by["Operator"]["Price CAD_cents"], by["Bracket"]["Price CAD_cents"], by["Operator again"]["Price CAD_cents"]) == (123450, -500, 150000)
     aliases = {r["key"][0]: r["data"]["_alias_of"] for r in ti.rows if "_alias_of" in r["data"]}
     assert aliases == {"OLD-100": "WT-100", "OLD-100B": "WT-100", "WT-100": "WT-300"}  # the last one is shadowed by a canonical key
     c = _codes(ti.warnings)
@@ -65,7 +66,7 @@ def test_table_import_numbers_aliases_duplicates():
 def test_table_import_auto_key_and_value_columns():
     ti = build_lookup(parse_xlsx(make_xlsx({"Prices": PRICE_ROWS})), TableImportConfig(value_columns=["Price CAD"]))
     assert ti.key_columns == ["Product Code"] and "auto" in ti.key_source
-    assert set(ti.rows[0]["data"]) - {"_table", "_row", "_raw"} == {"Product Code", "Price CAD"}
+    assert set(ti.rows[0]["data"]) - {"_table", "_row", "_raw"} == {"Product Code", "Price CAD", "Price CAD_cents"}
 
 
 def test_table_missing_key_column_and_sheet_filter():
@@ -74,3 +75,41 @@ def test_table_missing_key_column_and_sheet_filter():
     assert len(ti.rows) == 1 and "key_column_missing" in _codes(ti.warnings)
     assert build_lookup(parse_xlsx(x), TableImportConfig(key_columns=["Other"], table="B")).rows[0]["key"] == ["2"]
     assert "table_not_found" in _codes(build_lookup(parse_xlsx(x), TableImportConfig(table="nope")).warnings)
+
+
+def test_cents_exact_for_float_artifacts_and_sub_cent_warning():
+    x = make_xlsx({"P": [["Code", "Price"], ["A", 1010.4], ["B", 5210.08], ["C", 0.1 + 0.2], ["D", "1.005"]]})
+    ti = build_lookup(parse_xlsx(x), TableImportConfig(key_columns=["Code"]))
+    cents = {r["key"][0]: r["data"].get("Price_cents") for r in ti.rows}
+    assert cents["A"] == 101040 and cents["B"] == 521008
+    assert cents["D"] is None and "sub_cent_price" in _codes(ti.warnings)
+
+
+def test_lookup_keeps_null_and_bool_types():
+    x = make_xlsx({"P": [["Code", "Note", "Active"], ["A", None, True], ["B", "x", False]]})
+    ti = build_lookup(parse_xlsx(x), TableImportConfig(key_columns=["Code"]))
+    assert ti.rows[0]["data"]["Note"] is None and ti.rows[0]["data"]["Active"] is True and ti.rows[1]["data"]["Active"] is False
+
+
+def test_rule_status_original_spelling_kept_and_hidden_columns_read():
+    import io
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["rule_id", "text", "secret", "Status"])
+    ws.append(["R1", "t", "keep me", "RESOLVED"])
+    ws.column_dimensions["C"].hidden = True
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = extract_rules(parse_xlsx(buf.getvalue())).rows[0]
+    assert r["status"] == "resolved" and r["extra"]["status_raw"] == "RESOLVED" and r["extra"]["secret"] == "keep me"
+
+
+def test_stored_text_keeps_inner_spacing():
+    x = make_xlsx({"P": [["Code", "Description"], ["A", "keep  two  spaces"]], "R": [["rule_id", "text", "note"], ["R1", "a  b", "c  d"]]})
+    p = parse_xlsx(x)
+    assert build_lookup(p, TableImportConfig(key_columns=["Code"], table="P")).rows[0]["data"]["Description"] == "keep  two  spaces"
+    r = extract_rules(p).rows[0]
+    assert (r["when_text"], r["extra"]["note"]) == ("a  b", "c  d")

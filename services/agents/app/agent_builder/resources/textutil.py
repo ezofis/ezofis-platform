@@ -36,6 +36,12 @@ def cell_text(value: Any) -> str:
     return re.sub(r"[ \t\r\f\v]+", " ", clean_text(str(value))).strip()
 
 
+def text_value(value: Any) -> str:
+    """Like ``cell_text`` but keeps inner whitespace of strings exactly (stored data must
+    round-trip; ``cell_text`` collapses runs of spaces for keys and search text)."""
+    return clean_text(value).strip() if isinstance(value, str) else cell_text(value)
+
+
 _CURRENCY = re.compile(r"(?i)(usd|cad|eur|gbp|aud|inr|rs\.?|us\$|ca\$|c\$|[$€£¥₹])")
 
 

@@ -2,7 +2,8 @@
 
 Key column(s) are configurable (header match is case/space/punctuation-insensitive).
 Price columns are parsed to numbers (currency symbols, thousand separators,
-parentheses negatives); the raw text is kept in ``_raw``. Alias columns (old code ->
+parentheses negatives); the raw text is kept in ``_raw``, and an exact integer ``<column>_cents`` is added next to each parsed price (the
+money convention: cents are integers, never floats). Alias columns (old code ->
 current code) add extra lookup rows under the alias value, flagged with
 ``_alias_of`` / ``_alias_column``; canonical rows always come first so a canonical
 key beats an alias with the same value.
@@ -14,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from app.agent_builder.resources.models import ParseResult, TableData, Warn
-from app.agent_builder.resources.textutil import cell_text, norm_header, parse_number
+from app.agent_builder.resources.textutil import cell_text, norm_header, parse_number, text_value
 
 DEFAULT_KEY_CANDIDATES = ("code", "sku", "item_code", "product_code", "ftl_product_code", "part_no", "part_number", "item", "item_no", "id")
 PRICE_HINTS = ("price", "cost", "amount", "msrp", "rate", "fee", "list")
@@ -132,8 +133,16 @@ def build_lookup(parsed: ParseResult, config: Optional[TableImportConfig] = None
                         data[t.header[i]] = int(n) if n == n.to_integral_value() and abs(n) < 10**15 else float(n)
                         if cell_text(v) != str(data[t.header[i]]):
                             raw[t.header[i]] = cell_text(v)
+                        cents = n * 100
+                        if cents == cents.to_integral_value():
+                            # money convention: every parsed price column also has exact integer cents
+                            data[f"{t.header[i]}_cents"] = int(cents)
+                        else:
+                            out.warnings.append(Warn("sub_cent_price", f"Row {num} of '{t.name}': '{cell_text(v)}' in column '{t.header[i]}' has fractions of a cent; no _cents value written.", sheet=t.name, row=num, page=t.page))
+                elif v is None or isinstance(v, bool) or (isinstance(v, (int, float))):
+                    data[t.header[i]] = v  # keep null / true / false / numbers as JSON types
                 else:
-                    data[t.header[i]] = v if isinstance(v, (int, float)) and not isinstance(v, bool) else cell_text(v)
+                    data[t.header[i]] = text_value(v)
             for k, kv in zip(keys, kvals):
                 data[k] = kv  # canonical text form of the key
             data["_table"] = t.name
