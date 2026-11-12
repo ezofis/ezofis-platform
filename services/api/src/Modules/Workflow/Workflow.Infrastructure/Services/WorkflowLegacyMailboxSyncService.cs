@@ -60,6 +60,54 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
             workflowId, transactionRowId, connection, formOverride: null, cancellationToken, inboxAction, ownerMailboxCopy);
     }
 
+    private static readonly string[] AssigneeColumns = ["user_ids", "group_ids", "dynamic_user_ids"];
+
+    /// <summary>
+    /// Adds the assignee columns only when one is missing. Runs on every inbox list, so it must not
+    /// issue ALTER TABLE each time: ALTER takes an ACCESS EXCLUSIVE lock even when the columns exist,
+    /// which queues every other read of the transaction table behind any long-running query.
+    /// The catalog check takes no table lock. Returns false when the transaction table does not exist.
+    /// </summary>
+    private static async Task<bool> EnsureAssigneeColumnsAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        CancellationToken cancellationToken)
+    {
+        await using (var check = new NpgsqlCommand(
+            """
+            SELECT to_regclass(@Table) IS NOT NULL,
+                   (SELECT COUNT(*)::int FROM pg_attribute
+                    WHERE attrelid = to_regclass(@Table) AND attname = ANY(@Columns) AND NOT attisdropped)
+            """,
+            connection))
+        {
+            check.Parameters.AddWithValue("@Table", transactionTable);
+            check.Parameters.AddWithValue("@Columns", AssigneeColumns);
+            await using var reader = await check.ExecuteReaderAsync(cancellationToken);
+            await reader.ReadAsync(cancellationToken);
+            if (!reader.GetBoolean(0))
+                return false;
+            if (reader.GetInt32(1) == AssigneeColumns.Length)
+                return true;
+        }
+
+        await using (var alter = new NpgsqlCommand(
+            string.Concat(AssigneeColumns.Select(c => $"ALTER TABLE {transactionTable} ADD COLUMN IF NOT EXISTS {c} text NULL; ")),
+            connection))
+        {
+            try
+            {
+                await alter.ExecuteNonQueryAsync(cancellationToken);
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42P01")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public async Task EnsureConfiguredAssigneesAsync(Guid workflowId, CancellationToken cancellationToken = default)
     {
         var connectionString = _tenantContext.ConnectionString;
@@ -71,27 +119,20 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
-        await using (var alter = new NpgsqlCommand(
-            $"ALTER TABLE {transactionTable} ADD COLUMN IF NOT EXISTS user_ids text NULL;",
-            connection))
-        {
-            try
-            {
-                await alter.ExecuteNonQueryAsync(cancellationToken);
-            }
-            catch (PostgresException ex) when (ex.SqlState == "42P01")
-            {
-                return;
-            }
-        }
+        if (!await EnsureAssigneeColumnsAsync(connection, transactionTable, cancellationToken))
+            return;
 
         var openRows = new List<(int Id, string? ActivityId, string? UserIds)>();
+        // A row escalated to a group (group_ids holds its id) keeps the group's members, not the stage's users.
+        // A Dynamic User row keeps the people from its own request.
         var sql = $@"
 SELECT id, activity_id, user_ids
 FROM {transactionTable}
 WHERE is_deleted = false
   AND action_status = 0
-  AND UPPER(TRIM(COALESCE(stage_type, ''))) <> 'END';";
+  AND UPPER(TRIM(COALESCE(stage_type, ''))) <> 'END'
+  AND COALESCE(dynamic_user_ids, '') = ''
+  AND COALESCE(group_ids, '') !~* '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-';";
         await using (var cmd = new NpgsqlCommand(sql, connection))
         await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
         {
@@ -183,11 +224,13 @@ WHERE is_deleted = false
         var sql = $@"
 SELECT id
 FROM {transactionTable}
-WHERE workflow_instance_id = @WorkflowInstanceId AND is_deleted = false AND UPPER(TRIM(stage_type)) = @EndStageType;";
+WHERE workflow_instance_id = @WorkflowInstanceId AND is_deleted = false AND UPPER(TRIM(stage_type)) = @EndStageType
+  AND COALESCE(TRIM(review), '') <> @ReinitiateReview;";
         await using (var cmd = new NpgsqlCommand(sql, connection))
         {
             cmd.Parameters.AddWithValue("@WorkflowInstanceId", workflowInstanceId);
             cmd.Parameters.AddWithValue("@EndStageType", EndStageType);
+            cmd.Parameters.AddWithValue("@ReinitiateReview", WorkflowStepTransitionHelper.ReinitiateReview);
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
                 ids.Add(reader.GetInt32(0));
@@ -223,7 +266,8 @@ SELECT
     t.is_deleted,
     t.activity_user_id,
     t.modified_by,
-    t.created_by
+    t.created_by,
+    t.review
 FROM {transactionTable} t
 WHERE t.id = @TransactionRowId;";
 
@@ -236,6 +280,7 @@ WHERE t.id = @TransactionRowId;";
         Guid? activityUserId;
         Guid? modifiedByUserId;
         Guid? createdByUserId;
+        string? rowReview;
 
         await using (var stateCmd = new NpgsqlCommand(stateSql, connection))
         {
@@ -253,6 +298,7 @@ WHERE t.id = @TransactionRowId;";
             activityUserId = reader.IsDBNull(6) ? null : reader.GetGuid(6);
             modifiedByUserId = reader.IsDBNull(7) ? null : reader.GetGuid(7);
             createdByUserId = reader.IsDBNull(8) ? null : reader.GetGuid(8);
+            rowReview = reader.IsDBNull(9) ? null : reader.GetString(9);
         }
 
         var workflowInstanceIdStr = workflowInstanceId.ToString("D");
@@ -317,6 +363,21 @@ WHERE t.id = @TransactionRowId;";
 
         if (isDeleted)
             return;
+
+        // Re-initiated: this End row is history now and the request is running again, so it
+        // leaves Completed. The next step's row puts it in the right inbox.
+        if (isEnd && WorkflowStepTransitionHelper.IsReinitiateReview(rowReview))
+        {
+            await DeleteMailboxRowsForInstanceAsync(
+                connection,
+                workflowIdValue,
+                workflowIdCompact,
+                workflowInstanceId,
+                workflowInstanceIdStr,
+                completedTable,
+                cancellationToken);
+            return;
+        }
 
         var targetTable = isEnd
             ? completedTable
@@ -532,7 +593,9 @@ INSERT INTO {ownerTable}
         }
 
         var stepUserIds = targetTable == inboxTable
-            ? await ListStepAssigneeUserIdsAsync(connection, workflowId, activityId, cancellationToken)
+            ? await ListGroupEscalationUserIdsAsync(connection, transactionTable, transactionRowId, cancellationToken)
+                ?? await ListDynamicUserIdsAsync(connection, transactionTable, transactionRowId, cancellationToken)
+                ?? await ListStepAssigneeUserIdsAsync(connection, workflowId, activityId, cancellationToken)
             : Array.Empty<Guid>();
         if (stepUserIds.Count > 0)
             await SetTransactionUserIdsAsync(connection, transactionTable, transactionRowId, stepUserIds, cancellationToken);
@@ -669,6 +732,99 @@ INSERT INTO {ownerTable}
                     cancellationToken);
             }
         }
+    }
+
+    /// <summary>
+    /// The members on a transaction that an SLA escalated to a group (<c>group_ids</c> = the group's id,
+    /// <c>user_ids</c> = its members). Null for any other transaction (legacy numeric group ids included).
+    /// </summary>
+    private static async Task<IReadOnlyList<Guid>?> ListGroupEscalationUserIdsAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        int transactionRowId,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT group_ids, user_ids FROM {transactionTable} WHERE id = @Id;",
+            connection);
+        cmd.Parameters.AddWithValue("@Id", transactionRowId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken) || reader.IsDBNull(0) || reader.IsDBNull(1))
+            return null;
+        if (!Guid.TryParse(reader.GetString(0).Trim(), out _))
+            return null;
+
+        return reader.GetString(1)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => Guid.TryParse(v, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>
+    /// The people a Dynamic User stage resolved to for this request (<c>dynamic_user_ids</c>). Null for any other row.
+    /// Read through to_jsonb so transaction tables that never used Dynamic User need no new column.
+    /// </summary>
+    internal static async Task<IReadOnlyList<Guid>?> ListDynamicUserIdsAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        int transactionRowId,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT to_jsonb(t) ->> 'dynamic_user_ids' FROM {transactionTable} t WHERE t.id = @Id;",
+            connection);
+        cmd.Parameters.AddWithValue("@Id", transactionRowId);
+        if (await cmd.ExecuteScalarAsync(cancellationToken) is not string csv || string.IsNullOrWhiteSpace(csv))
+            return null;
+
+        var users = csv
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => Guid.TryParse(v, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+        return users.Count > 0 ? users : null;
+    }
+
+    internal static async Task SetDynamicUserIdsAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        int transactionRowId,
+        IReadOnlyList<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        var sql = $@"
+ALTER TABLE {transactionTable} ADD COLUMN IF NOT EXISTS dynamic_user_ids text NULL;
+UPDATE {transactionTable} SET dynamic_user_ids = @UserIds WHERE id = @Id;";
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@UserIds", string.Join(',', userIds.Select(id => id.ToString("D"))));
+        cmd.Parameters.AddWithValue("@Id", transactionRowId);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Forward on a Dynamic User row: the recipient takes the forwarder's place among the row's people.</summary>
+    internal static async Task ReplaceDynamicUserAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        int transactionRowId,
+        Guid forwardedByUserId,
+        Guid? previousAssigneeUserId,
+        Guid forwardedToUserId,
+        CancellationToken cancellationToken)
+    {
+        var users = await ListDynamicUserIdsAsync(connection, transactionTable, transactionRowId, cancellationToken);
+        if (users == null)
+            return;
+
+        var replaced = users.Contains(forwardedByUserId) ? forwardedByUserId : previousAssigneeUserId;
+        var updated = users
+            .Select(id => id == replaced ? forwardedToUserId : id)
+            .Append(forwardedToUserId)
+            .Distinct()
+            .ToList();
+        await SetDynamicUserIdsAsync(connection, transactionTable, transactionRowId, updated, cancellationToken);
     }
 
     private static async Task<IReadOnlyList<Guid>> ListStepAssigneeUserIdsAsync(

@@ -15,10 +15,13 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
     {
         services.Configure<AgentsChatOptions>(configuration.GetSection(AgentsChatOptions.SectionName));
         services.Configure<RepositoryFileStorageOptions>(configuration.GetSection(RepositoryFileStorageOptions.SectionName));
+        services.Configure<RepositoryLargeUploadOptions>(configuration.GetSection(RepositoryLargeUploadOptions.SectionName));
         services.Configure<RepositoryShareOptions>(configuration.GetSection(RepositoryShareOptions.SectionName));
         services.Configure<RepositorySignRequestOptions>(configuration.GetSection(RepositorySignRequestOptions.SectionName));
         services.Configure<RepositoryPythonAssistantOptions>(configuration.GetSection(RepositoryPythonAssistantOptions.SectionName));
         services.AddHttpClient<IOcrExtractionService, OcrExtractionService>();
+        // TIFF -> searchable PDF (bulk upload); OCR of a long multi-page TIFF takes minutes.
+        services.AddHttpClient<ITiffPdfConverter, TiffPdfConverterClient>(client => client.Timeout = TimeSpan.FromMinutes(15));
         services.AddHttpClient<IRepositoryAiSummaryService, RepositoryAiSummaryService>();
         services.AddHttpClient(nameof(RepositoryPythonAssistantClient), (sp, client) =>
         {
@@ -50,6 +53,8 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRepositoryFileUploadService, RepositoryFileUploadService>();
         services.AddScoped<IRepositoryArchiveFileUploadService, RepositoryArchiveFileUploadService>();
         services.AddScoped<IRepositoryUploadIndexService, RepositoryUploadIndexService>();
+        services.AddScoped<LargeUploadStorage>();
+        services.AddScoped<IRepositoryLargeUploadService, RepositoryLargeUploadService>();
         services.AddScoped<IRepositoryItemShareService, RepositoryItemShareService>();
         services.AddScoped<IShareGuestUserProvisioningService, ShareGuestUserProvisioningService>();
         services.AddScoped<IRepositorySecurityService, RepositorySecurityService>();

@@ -52,7 +52,9 @@ internal static class RepositoryStageStore
         int? fileSize,
         IReadOnlyDictionary<string, string>? fieldValues,
         Guid? userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string stageStatus = "Uploaded",
+        string status = "Pending")
     {
         var stageId = Guid.NewGuid();
         var table = RepositorySqlHelper.QualifiedItemsTable(repo.StageTableName);
@@ -85,8 +87,8 @@ internal static class RepositoryStageStore
         Add("FileName", "@FileName", fileName);
         Add("FileType", "@FileType", contentType);
         Add("FileSize", "@FileSize", fileSize);
-        Add("StageStatus", "@StageStatus", "Uploaded");
-        Add("Status", "@Status", "Pending");
+        Add("StageStatus", "@StageStatus", stageStatus);
+        Add("Status", "@Status", status);
         Add("CreatedBy", "@CreatedBy", userId);
 
         var fieldIndex = 0;
@@ -413,6 +415,110 @@ internal static class RepositoryStageStore
             or "bit" or "bool" or "boolean";
     }
 
+    /// <summary>
+    /// Point a stage row at a replacement file (bulk upload: the TIFF was turned into a PDF).
+    /// Only columns the stage table has are written.
+    /// </summary>
+    /// <summary>Stage status of a large upload whose chunks are still arriving (row exists, file does not).</summary>
+    public const string UploadingStageStatus = "Uploading";
+
+    /// <summary>Sets status / stage_status only (no field or OCR changes).</summary>
+    public static async Task SetStatusAsync(
+        NpgsqlConnection connection,
+        string stageTableName,
+        Guid tenantId,
+        Guid stageId,
+        string status,
+        string stageStatus,
+        CancellationToken cancellationToken)
+    {
+        var columns = await RepositoryItemTableColumns.LoadAsync(connection, stageTableName, cancellationToken);
+        var sets = new List<string> { "status = @Status", "stage_status = @StageStatus" };
+        if (columns.Contains("modified_at_utc")) sets.Add("modified_at_utc = now()");
+
+        var table = RepositorySqlHelper.QualifiedItemsTable(stageTableName);
+        var sql = $"UPDATE {table} SET {string.Join(", ", sets)} WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false;";
+
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", stageId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@Status", status);
+        cmd.Parameters.AddWithValue("@StageStatus", stageStatus);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Soft-deletes this user's large uploads that never finished and started before
+    /// <paramref name="olderThanUtc"/>. Returns their file paths so storage leftovers can be removed.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> AbandonStaleUploadsAsync(
+        NpgsqlConnection connection,
+        string stageTableName,
+        Guid tenantId,
+        Guid repositoryId,
+        Guid userId,
+        DateTime olderThanUtc,
+        CancellationToken cancellationToken)
+    {
+        var table = RepositorySqlHelper.QualifiedItemsTable(stageTableName);
+        var sql = $"""
+            UPDATE {table}
+            SET is_deleted = true, stage_status = 'Deleted', status = 'DELETED'
+            WHERE tenant_id = @TenantId AND repository_id = @RepositoryId AND created_by = @CreatedBy
+              AND is_deleted = false AND stage_status = '{UploadingStageStatus}' AND created_at_utc < @OlderThan
+            RETURNING file_path;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+        cmd.Parameters.AddWithValue("@CreatedBy", userId);
+        cmd.Parameters.AddWithValue("@OlderThan", olderThanUtc);
+
+        var paths = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (!reader.IsDBNull(0))
+                paths.Add(reader.GetString(0));
+        }
+
+        return paths;
+    }
+
+    public static async Task UpdateFileAsync(
+        NpgsqlConnection connection,
+        string stageTableName,
+        Guid tenantId,
+        Guid stageId,
+        string filePath,
+        string fileName,
+        string contentType,
+        int? fileSize,
+        int? totalPages,
+        CancellationToken cancellationToken)
+    {
+        var columns = await RepositoryItemTableColumns.LoadAsync(connection, stageTableName, cancellationToken);
+        var sets = new List<string> { "file_path = @FilePath", "file_name = @FileName" };
+        if (columns.Contains("file_type")) sets.Add("file_type = @FileType");
+        if (columns.Contains("file_size")) sets.Add("file_size = @FileSize");
+        if (columns.Contains("total_pages") && totalPages is > 0) sets.Add("total_pages = @TotalPages");
+        if (columns.Contains("modified_at_utc")) sets.Add("modified_at_utc = now()");
+
+        var table = RepositorySqlHelper.QualifiedItemsTable(stageTableName);
+        var sql = $"UPDATE {table} SET {string.Join(", ", sets)} WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false;";
+
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", stageId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@FilePath", filePath);
+        cmd.Parameters.AddWithValue("@FileName", fileName);
+        cmd.Parameters.AddWithValue("@FileType", contentType);
+        cmd.Parameters.AddWithValue("@FileSize", (object?)fileSize ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@TotalPages", (object?)totalPages ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public static async Task MarkArchivedAsync(
         NpgsqlConnection connection,
         string stageTableName,
@@ -478,6 +584,8 @@ internal static class RepositoryStageStore
         var table = RepositorySqlHelper.QualifiedItemsTable(repo.StageTableName);
         var where = includeDeleted
             ? "tenant_id = @TenantId AND repository_id = @RepositoryId AND created_by = @CreatedBy"
+            // Large uploads still in progress are listed too (status Uploading, no file yet), so a draft
+            // does not disappear when the user leaves the page before the upload finishes.
             : "tenant_id = @TenantId AND repository_id = @RepositoryId AND created_by = @CreatedBy AND is_deleted = false AND COALESCE(status, '') <> 'ARCHIVED'";
 
         var countSql = $"SELECT COUNT(*) FROM {table} WHERE {where};";

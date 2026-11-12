@@ -25,11 +25,13 @@ import {
   ensureNormalizedRuntimeFormJson,
   getEffectiveFieldLabel,
 } from '@/pages/form-builder/helpers/runtimeFieldAdapter'
+import { getTableFieldErrors } from '@/pages/form-builder/helpers/runtimeValidation'
 import {
   extractGenericRequestNumber,
   getFieldKeyByLabel,
 } from '@/pages/requests/components/columns/useDynamicColumns'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
+import { canReinitiateFromBlock } from '@/pages/workflows/utils/reprocess'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import workflowApi from '../../../../api/workflow/workflow'
@@ -75,6 +77,7 @@ import {
   type WorkflowStageStep,
 } from '../../utils/workflow.utils'
 import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton'
+import ReinitiateRequestButton from './components/ReinitiateRequestButton'
 import ParentRequestLink from '../sub-workflow/ParentRequestLink'
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import {
@@ -1158,6 +1161,8 @@ const normalizeAssigneeEmail = (value: unknown) => {
   return (angled?.[1] || raw).trim()
 }
 
+const REINITIATE_ACTION = 'Re-initiate'
+
 const Request = ({
   hideActions,
   isFourthItem,
@@ -2160,6 +2165,15 @@ const Request = ({
     )
     return String(block?.type || '').toUpperCase() === 'END'
   }, [currentActivityId, workflowGraph])
+  // Only on the End block the request finished on, when its setting is on.
+  const canReinitiate = useMemo(() => {
+    if (hideActions || !currentActivityId) return false
+    return canReinitiateFromBlock(
+      (workflowGraph.blocks || []).find(
+        (b: any) => String(b?.id) === String(currentActivityId),
+      ),
+    )
+  }, [currentActivityId, hideActions, workflowGraph])
 
   // Workflow Initiator on the current step: "Initiate - <child>" opens the
   // child's new-request form in place of this request and links the result.
@@ -2576,6 +2590,28 @@ const Request = ({
         })
         return false
       }
+
+      // Table columns carry their own rules (required column, content rules,
+      // ranges, conditional mandatory): they must stop the action too.
+      const tableErrors = getTableFieldErrors(
+        genericFormPanels.map((panel: any) => ({
+          ...panel,
+          fields: (panel.fields || []).filter(
+            (f: any) =>
+              !stageHidden?.has(String(f.id)) &&
+              !stageReadOnly?.has(String(f.id)),
+          ),
+        })),
+        genericFormModel,
+      )
+      if (tableErrors.length > 0) {
+        const tableMessage = tableErrors[0]
+        showToast({
+          message: t`Please correct ${tableMessage}`,
+          variant: 'info',
+        })
+        return false
+      }
     }
 
     const checklistItems: { id: string; label: string; required: boolean }[] =
@@ -2849,6 +2885,50 @@ const Request = ({
       setActiveAction(null)
       delete (window as any)._selectedForwardUserId
       delete (window as any)._forwardComments
+    }
+  }
+
+  // No form data moves here, and the form is read-only on a finished request,
+  // so there is nothing for validateBeforeAction to check or the user to fix.
+  const handleReinitiate = async () => {
+    const instanceId =
+      selectedItem?.workflowInstanceId || request?.workflowInstanceId
+    if (!instanceId || !currentActivityId) return
+
+    setActiveAction(REINITIATE_ACTION)
+    setSubmitting(true)
+    try {
+      const response = await workflowsApiV6.reinitiate(
+        instanceId,
+        String(currentActivityId),
+      )
+      if (response.error) {
+        showToast({
+          message: t`Failed to re-initiate request: ${response.error}`,
+          variant: 'error',
+        })
+        return
+      }
+
+      showToast({
+        message: t`Request ${resolvedRequestNo} re-initiated successfully`,
+        variant: 'success',
+      })
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      queryClient.invalidateQueries({
+        queryKey: [
+          'request-detail',
+          resolvedWorkflowId,
+          selectedItem?.processId,
+          selectedItem?.transactionId,
+        ],
+      })
+      invalidateRequestLists(queryClient)
+      workflowRefresh()
+      closeRequest()
+    } finally {
+      setSubmitting(false)
+      setActiveAction(null)
     }
   }
 
@@ -3328,7 +3408,6 @@ const Request = ({
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
           enableAIInsights={hasAgentData || hasWorkflowAiInsight}
-          workflowInsight={workflowAiInsight}
           hideActions={hideActions}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
@@ -3344,7 +3423,9 @@ const Request = ({
           simple={isGenericWorkflow}
           stageTrail={stageTrail}
           status={statusBadge}
+          subProcesses={showSubProcessTab ? subProcesses : undefined}
           totalAmount={totalAmount}
+          workflowInsight={workflowAiInsight}
           actions={headerActions.map((a: any) => {
             // Quote edited after its PDF was generated: moving the request
             // on would send the stale PDF. Reject / Disqualify stay open.
@@ -3423,12 +3504,23 @@ const Request = ({
               : selectedItem?.commentsCount || 0
           }
           extraActions={
-            subWorkflow.canInitiate ? (
-              <InitiateSubWorkflowButton
-                childName={subWorkflow.childName}
-                disabled={submitting}
-                onClick={() => setIsInitiatingSubWorkflow(true)}
-              />
+            canReinitiate || subWorkflow.canInitiate ? (
+              <>
+                {canReinitiate && (
+                  <ReinitiateRequestButton
+                    disabled={submitting}
+                    loading={submitting && activeAction === REINITIATE_ACTION}
+                    onClick={handleReinitiate}
+                  />
+                )}
+                {subWorkflow.canInitiate && (
+                  <InitiateSubWorkflowButton
+                    childName={subWorkflow.childName}
+                    disabled={submitting}
+                    onClick={() => setIsInitiatingSubWorkflow(true)}
+                  />
+                )}
+              </>
             ) : null
           }
           lastActionAt={
@@ -3495,7 +3587,6 @@ const Request = ({
           subProcessCount={
             showSubProcessTab ? (subProcesses?.length ?? 0) : undefined
           }
-          subProcesses={showSubProcessTab ? subProcesses : undefined}
           ticketUserId={
             selectedItem?.userId ||
             request?.userId ||

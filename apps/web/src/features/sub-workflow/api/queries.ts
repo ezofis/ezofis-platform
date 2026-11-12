@@ -9,6 +9,13 @@ import { subWorkflowApi } from './subWorkflowApi'
 
 export const subWorkflowKeys = {
   all: ['sub-workflow'] as const,
+  byRows: (workflowId?: Id, processIds: Id[] = []) =>
+    [
+      ...subWorkflowKeys.all,
+      'by-rows',
+      String(workflowId),
+      processIds.map(String).sort().join(','),
+    ] as const,
   byWorkflow: (workflowId?: Id) =>
     [...subWorkflowKeys.all, 'by-workflow', String(workflowId)] as const,
   history: (workflowId?: Id, processId?: Id) =>
@@ -54,21 +61,41 @@ export const useSubProcesses = (workflowId?: Id, processId?: Id) =>
 export const useMainProcess = (workflowId?: Id, processId?: Id) =>
   useQuery(getMainProcessQueryOptions(workflowId, processId))
 
-/** Children of every request in a workflow (one query shared by all rows). */
-export const useSubProcessesForWorkflow = (workflowId?: Id) =>
+/** Children of the requests on one page of a list (one query shared by all rows). */
+export const useSubProcessesForRows = (
+  workflowId?: Id,
+  processIds: Id[] = [],
+) =>
   useQuery({
-    enabled: Boolean(workflowId),
-    queryKey: subWorkflowKeys.byWorkflow(workflowId),
-    queryFn: () => subWorkflowApi.getSubProcessesForWorkflow(workflowId!),
+    enabled: Boolean(workflowId) && processIds.length > 0,
+    queryKey: subWorkflowKeys.byRows(workflowId, processIds),
+    staleTime: 15_000,
+    queryFn: () =>
+      subWorkflowApi.getSubProcessesForRows(workflowId!, processIds),
   })
 
 /** Connector steps for a request's history: each linked child's own steps. */
-export const useSubWorkflowHistory = (workflowId?: Id, processId?: Id) =>
-  useQuery({
-    enabled: Boolean(workflowId && processId),
+export const useSubWorkflowHistory = (
+  workflowId?: Id,
+  processId?: Id,
+  enabled = true,
+) => {
+  const queryClient = useQueryClient()
+  return useQuery({
+    enabled: enabled && Boolean(workflowId && processId),
     queryKey: subWorkflowKeys.history(workflowId, processId),
-    queryFn: () => subWorkflowApi.getHistory(workflowId!, processId!),
+    staleTime: 30_000,
+    // Reuse the children the header already loaded, so only the child
+    // histories (fetched in parallel) are left to wait for.
+    queryFn: async () => {
+      const children = await queryClient.ensureQueryData({
+        ...getSubProcessesQueryOptions(workflowId, processId),
+        staleTime: 30_000,
+      })
+      return subWorkflowApi.getHistory(workflowId!, processId!, children)
+    },
   })
+}
 
 export const useLinkSubProcess = () => {
   const queryClient = useQueryClient()
@@ -89,7 +116,11 @@ export const useLinkSubProcess = () => {
         ),
       })
       queryClient.invalidateQueries({
-        queryKey: subWorkflowKeys.byWorkflow(link.mainWorkflowId),
+        queryKey: [
+          ...subWorkflowKeys.all,
+          'by-rows',
+          String(link.mainWorkflowId),
+        ],
       })
     },
   })

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hangfire;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using Microsoft.Extensions.Logging;
 using SaaSApp.MultiTenancy;
@@ -22,6 +23,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
     private readonly IRepositoryArchiveFileUploadService _archiveUpload;
     private readonly ITenantDisplayResolver _tenantDisplay;
     private readonly IActivityCreditCharger _credits;
+    private readonly ITiffPdfConverter _tiffPdf;
+    private readonly IMemoryCache _cache;
+    private readonly ILogger<RepositoryUploadIndexService> _logger;
 
     public RepositoryUploadIndexService(
         ITenantConnectionProvider connectionProvider,
@@ -31,8 +35,14 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         IOcrExtractionService ocrExtraction,
         IRepositoryArchiveFileUploadService archiveUpload,
         ITenantDisplayResolver tenantDisplay,
-        IActivityCreditCharger credits)
+        IActivityCreditCharger credits,
+        ITiffPdfConverter tiffPdf,
+        IMemoryCache cache,
+        ILogger<RepositoryUploadIndexService> logger)
     {
+        _cache = cache;
+        _tiffPdf = tiffPdf;
+        _logger = logger;
         _connectionProvider = connectionProvider;
         _provisioner = provisioner;
         _storageSeed = storageSeed;
@@ -173,13 +183,17 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         await fileStream.CopyToAsync(buffer, cancellationToken);
         buffer.Position = 0;
 
+        // OCR already ran on the uploaded file (uploadForOcr); a TIFF is stored and archived as a searchable PDF.
+        var staged = await TiffToPdfForStagingAsync(buffer, fileName, contentType, cancellationToken);
+        await using var stagedStream = new MemoryStream(staged.Data, writable: false);
+
         var upload = await UploadAsync(
             repositoryId,
             tenantId,
-            buffer,
-            fileName,
-            contentType,
-            fileSize,
+            stagedStream,
+            staged.FileName,
+            staged.ContentType,
+            staged.Converted ? staged.Data.Length : fileSize,
             fieldsJson: null,
             userId,
             cancellationToken);
@@ -187,6 +201,32 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         if (!Guid.TryParse(upload.FileId, out var stageId))
             throw new InvalidOperationException("Stage id was not returned from upload.");
 
+        return await ApplyStagedUploadMetadataAsync(
+            repositoryId,
+            tenantId,
+            stageId,
+            fileName,
+            contentType,
+            metadataJson,
+            ocrJson,
+            ocrText,
+            userId,
+            cancellationToken);
+    }
+
+    public async Task<UploadWithOcrResult> ApplyStagedUploadMetadataAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid stageId,
+        string fileName,
+        string? contentType,
+        string? metadataJson,
+        string? ocrJson,
+        string? ocrText,
+        Guid? userId,
+        CancellationToken cancellationToken = default)
+    {
+        ForgetStageFileLocation(tenantId, stageId);
         var parsed = ParseUploadWithOcrMetadata(metadataJson, ocrJson, ocrText);
         var repo = await _provisioner.GetRepositoryAsync(repositoryId, tenantId, cancellationToken)
             ?? throw new InvalidOperationException("Repository not found.");
@@ -270,13 +310,16 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
 
         // fieldsJson here is an OCR hint list (name,TYPE), not pre-filled values.
         // Stage first without values; OCR results are written to the stage row below.
+        // A TIFF is stored as a searchable PDF; OCR below still reads the original TIFF.
+        var staged = await TiffToPdfForStagingAsync(buffer, fileName, contentType, cancellationToken);
+        await using var stagedStream = new MemoryStream(staged.Data, writable: false);
         var upload = await UploadAsync(
             repositoryId,
             tenantId,
-            buffer,
-            fileName,
-            contentType,
-            fileSize,
+            stagedStream,
+            staged.FileName,
+            staged.ContentType,
+            staged.Converted ? staged.Data.Length : fileSize,
             fieldsJson: null,
             userId,
             cancellationToken);
@@ -340,6 +383,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         bool allowIncompleteFolderMetadata = false,
         string? namingFieldFallback = null)
     {
+        ForgetStageFileLocation(tenantId, stageId);
         var connectionString = _connectionProvider.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
@@ -406,9 +450,8 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             providerCode,
             cancellationToken);
 
-        await using var promoteBuffer = new MemoryStream();
-        await source.CopyToAsync(promoteBuffer, cancellationToken);
-        promoteBuffer.Position = 0;
+        // No in-memory copy: the archive copies the staged file inside storage (SourceStoragePath),
+        // so multi-GB drafts export without loading them into the API.
 
         // Archive from stage row: field columns + OCR text become archive metadata.
         var fieldValues = new Dictionary<string, string>(row.FieldValues, StringComparer.OrdinalIgnoreCase);
@@ -435,13 +478,15 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
 
         var metadataJson = JsonSerializer.Serialize(fieldValues);
         var uploadRequest = new RepositoryUploadItemRequest(
-            promoteBuffer,
+            source,
             row.FileName,
             row.FileType,
             FileSize: row.FileSize,
             Metadata: metadataJson,
             AllowIncompleteFolderMetadata: allowIncompleteFolderMetadata,
-            NamingFieldFallback: namingFieldFallback);
+            NamingFieldFallback: namingFieldFallback,
+            SourceStoragePath: row.FilePath,
+            SourceStorageProviderCode: providerCode);
 
         var result = await _archiveUpload.UploadItemAsync(
             repositoryId,
@@ -661,6 +706,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 var providerCode = providers.First(p => p.Id == row.StorageProviderId).Code;
                 var monitorPath = row.FilePath;
 
+                ForgetStageFileLocation(tenantId, stageId);
                 var deleted = await RepositoryStageStore.SoftDeleteAsync(
                     connection,
                     repo!.StageTableName,
@@ -929,42 +975,80 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         Guid tenantId,
         CancellationToken cancellationToken = default)
     {
+        // The PDF viewer reads a draft in many small HTTP Range requests. Finding the draft walks every
+        // repository's stage table, so remember where the file is for a short while.
+        var cacheKey = StageFileLocationKey(tenantId, stageId);
+        if (!_cache.TryGetValue(cacheKey, out StageFileLocation? location) || location == null)
+        {
+            location = await FindStageFileLocationAsync(stageId, tenantId, cancellationToken);
+            if (location == null)
+                return null;
+            _cache.Set(cacheKey, location, StageFileLocationLifetime);
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(
+            tenantId,
+            location.FilePath,
+            location.ProviderCode,
+            cancellationToken);
+
+        return new RepositoryItemFileContent(
+            stream,
+            location.FileName,
+            location.ContentType,
+            location.FileSize);
+    }
+
+    private static readonly TimeSpan StageFileLocationLifetime = TimeSpan.FromMinutes(2);
+
+    private static string StageFileLocationKey(Guid tenantId, Guid stageId) =>
+        $"stage-file:{tenantId:N}:{stageId:N}";
+
+    /// <summary>Forget a draft's cached location (deleted or exported).</summary>
+    private void ForgetStageFileLocation(Guid tenantId, Guid stageId) =>
+        _cache.Remove(StageFileLocationKey(tenantId, stageId));
+
+    private async Task<StageFileLocation?> FindStageFileLocationAsync(
+        Guid stageId,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
         var connectionString = _connectionProvider.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        RepositoryStageRow? row;
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync(cancellationToken);
 
-        var repo = await ResolveRepositoryForStageAsync(connection, tenantId, stageId, cancellationToken);
-        if (repo == null)
-            return null;
+            var repo = await ResolveRepositoryForStageAsync(connection, tenantId, stageId, cancellationToken);
+            if (repo == null)
+                return null;
 
-        var row = await RepositoryStageStore.GetAsync(connection, repo, tenantId, stageId, cancellationToken);
+            row = await RepositoryStageStore.GetAsync(connection, repo, tenantId, stageId, cancellationToken);
+        }
+
         if (row == null || string.IsNullOrWhiteSpace(row.FilePath))
             return null;
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
-        var provider = providers.FirstOrDefault(p => p.Id == row.StorageProviderId);
-        if (provider == null)
-            throw new InvalidOperationException("Storage provider not found for staged file.");
-
-        var stream = await _fileStorage.OpenReadAsync(
-            tenantId,
-            row.FilePath,
-            provider.Code,
-            cancellationToken);
+        var provider = providers.FirstOrDefault(p => p.Id == row.StorageProviderId)
+            ?? throw new InvalidOperationException("Storage provider not found for staged file.");
 
         var fileName = string.IsNullOrWhiteSpace(row.FileName) ? $"{stageId:N}.bin" : row.FileName!;
         var contentType = string.IsNullOrWhiteSpace(row.FileType)
             ? RepositoryOcrFileSupport.ResolveContentType(fileName)
             : row.FileType!;
 
-        return new RepositoryItemFileContent(
-            stream,
-            fileName,
-            contentType,
-            row.FileSize);
+        return new StageFileLocation(row.FilePath, provider.Code, fileName, contentType, row.FileSize);
     }
+
+    private sealed record StageFileLocation(
+        string FilePath,
+        string ProviderCode,
+        string FileName,
+        string ContentType,
+        int? FileSize);
 
     public async Task<RepositoryItemFileContent?> OpenMonitorFileByPathAsync(
         string monitorPath,
@@ -1204,6 +1288,17 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         await source.CopyToAsync(buffer, cancellationToken);
         buffer.Position = 0;
 
+        // TIFF -> searchable PDF: the PDF is what gets indexed and archived. OCR below still reads
+        // the original TIFF, so field extraction quality is unchanged (the PDF's own text layer is
+        // Tesseract's; the OCR service would otherwise reuse it instead of its engine).
+        var ocrFileName = row.FileName;
+        if (_tiffPdf.IsEnabled && RepositoryTiffFiles.IsTiff(row.FileName, row.FileType))
+        {
+            await TryReplaceStagedTiffWithPdfAsync(
+                connection, repo, tenantId, repositoryId, stageId, row, buffer.ToArray(), providerCode, cancellationToken);
+            buffer.Position = 0;
+        }
+
         try
         {
             var ocr = await UploadForOcrAsync(
@@ -1214,7 +1309,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 pageNo,
                 ocrType,
                 validateType,
-                row.FileName,
+                ocrFileName,
                 cancellationToken);
 
             var sharedFieldValues = ParseFieldsToDictionary(sharedFieldsJson);
@@ -1278,6 +1373,91 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 userId,
                 cancellationToken);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Single-file upload (uploadWithOcr): the bytes to stage. A TIFF becomes a searchable PDF
+    /// (agents service); anything else, or a failed conversion, is staged as uploaded.
+    /// </summary>
+    private async Task<(byte[] Data, string FileName, string? ContentType, bool Converted)> TiffToPdfForStagingAsync(
+        MemoryStream upload,
+        string fileName,
+        string? contentType,
+        CancellationToken cancellationToken)
+    {
+        var data = upload.ToArray();
+        upload.Position = 0;
+        if (!_tiffPdf.IsEnabled || !RepositoryTiffFiles.IsTiff(fileName, contentType))
+            return (data, fileName, contentType, false);
+        try
+        {
+            var converted = await _tiffPdf.ConvertAsync(data, fileName, cancellationToken);
+            var pdfName = RepositoryTiffFiles.PdfFileName(fileName);
+            _logger.LogInformation(
+                "Upload: TIFF {TiffName} converted to {PdfName} ({Pages} page(s), {Searchable} searchable).",
+                fileName, pdfName, converted.Pages, converted.SearchablePages);
+            return (converted.Pdf, pdfName, "application/pdf", true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Upload: TIFF to PDF failed for {FileName}; staging the TIFF.", fileName);
+            return (data, fileName, contentType, false);
+        }
+    }
+
+    /// <summary>
+    /// Bulk upload: swap a staged TIFF for a searchable PDF (agents service). Saves the PDF next to
+    /// the monitor files, points the stage row at it and removes the TIFF. Returns null (and keeps
+    /// the TIFF, which OCR still reads) when the conversion fails, so an upload never fails on it.
+    /// </summary>
+    private async Task<(byte[] Pdf, string FileName)?> TryReplaceStagedTiffWithPdfAsync(
+        NpgsqlConnection connection,
+        RepositoryDetailDto repo,
+        Guid tenantId,
+        Guid repositoryId,
+        Guid stageId,
+        RepositoryStageRow row,
+        byte[] tiff,
+        string providerCode,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var converted = await _tiffPdf.ConvertAsync(tiff, row.FileName!, cancellationToken);
+            var pdfName = RepositoryTiffFiles.PdfFileName(row.FileName!);
+            var pdfPath = RepositoryFilePathHelper.BuildMonitorRelativePath(repositoryId, pdfName);
+
+            await using (var pdfStream = new MemoryStream(converted.Pdf, writable: false))
+            {
+                await _fileStorage.SaveAsync(
+                    tenantId, repositoryId, Guid.NewGuid(), pdfName, pdfStream, providerCode, pdfPath, cancellationToken);
+            }
+
+            await RepositoryStageStore.UpdateFileAsync(
+                connection,
+                repo.StageTableName,
+                tenantId,
+                stageId,
+                pdfPath,
+                pdfName,
+                "application/pdf",
+                converted.Pdf.Length,
+                converted.Pages > 0 ? converted.Pages : null,
+                cancellationToken);
+
+            await TryDeleteMonitorFileAsync(tenantId, row.FilePath, providerCode, cancellationToken);
+
+            _logger.LogInformation(
+                "Bulk upload: stage {StageId} TIFF {TiffName} converted to {PdfName} ({Pages} page(s), {Searchable} searchable).",
+                stageId, row.FileName, pdfName, converted.Pages, converted.SearchablePages);
+            return (converted.Pdf, pdfName);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Bulk upload: TIFF to PDF failed for stage {StageId} ({FileName}); keeping the TIFF.",
+                stageId, row.FileName);
+            return null;
         }
     }
 
