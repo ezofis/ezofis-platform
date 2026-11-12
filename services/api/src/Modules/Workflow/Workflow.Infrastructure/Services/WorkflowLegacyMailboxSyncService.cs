@@ -19,6 +19,14 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
     // m.workflow_instance_id/user_id are text -- Postgres has no TRY_CONVERT, so a safe cast
     // to uuid is this regex-guarded CASE (same pattern used across this migration).
     private const string UuidGuard = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+    // Index-friendly ticket match for the mailbox tables (inbox/sent/completed). The former
+    // "= @Str OR TryCastUuid(col) = @Guid" could not use ix_<mailbox>_instance_created, so every
+    // delete/update/lookup on completion scanned the whole table and ran the uuid regex on each row
+    // (~2.2 s per statement on a 238k-row completed table). Ids are stored as canonical text: lower
+    // case from .NET, upper case from older SQL Server data; both spellings use the index.
+    private const string InstanceIdMatchSql =
+        "workflow_instance_id IN (@WorkflowInstanceIdStr, upper(@WorkflowInstanceIdStr))";
+
     private static string TryCastUuid(string column) =>
         $"(CASE WHEN {column} ~ '{UuidGuard}' THEN {column}::uuid ELSE NULL END)";
 
@@ -959,7 +967,7 @@ INSERT INTO {tableFull}
 SELECT DISTINCT user_id
 FROM {sentTable}
 WHERE (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-  AND (workflow_instance_id = @WorkflowInstanceIdStr OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId)
+  AND {InstanceIdMatchSql}
   AND user_id IS NOT NULL
   AND BTRIM(user_id) <> '';
 """;
@@ -994,11 +1002,11 @@ SELECT DISTINCT user_id
 FROM (
     SELECT user_id FROM {inboxTable}
     WHERE (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-      AND (workflow_instance_id = @WorkflowInstanceIdStr OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId)
+      AND {InstanceIdMatchSql}
     UNION
     SELECT user_id FROM {sentTable}
     WHERE (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-      AND (workflow_instance_id = @WorkflowInstanceIdStr OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId)
+      AND {InstanceIdMatchSql}
 ) u
 WHERE user_id IS NOT NULL AND BTRIM(user_id) <> '';
 """;
@@ -1117,10 +1125,7 @@ WHERE uid IS NOT NULL AND BTRIM(uid) <> '' AND uid <> '00000000-0000-0000-0000-0
     {
         var keyPredicate = $"""
             (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-            AND (
-                workflow_instance_id = @WorkflowInstanceIdStr
-                OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId
-            )
+            AND {InstanceIdMatchSql}
             AND (
                 (@ActivityId IS NULL AND (activity_id IS NULL OR TRIM(activity_id) = ''))
                 OR TRIM(activity_id) = TRIM(@ActivityId)
@@ -1161,10 +1166,7 @@ DELETE FROM {completedTable} WHERE {keyPredicate};";
     {
         var instancePredicate = $"""
             (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-            AND (
-                workflow_instance_id = @WorkflowInstanceIdStr
-                OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId
-            )
+            AND {InstanceIdMatchSql}
             """;
 
         var sql = $"DELETE FROM {tableFull} WHERE {instancePredicate};";
@@ -1210,10 +1212,7 @@ DELETE FROM {completedTable} WHERE {keyPredicate};";
     {
         var predicate = $"""
             (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-            AND (
-                workflow_instance_id = @WorkflowInstanceIdStr
-                OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId
-            )
+            AND {InstanceIdMatchSql}
             AND (
                 user_id = @AssigneeUserId
                 OR {TryCastUuid("user_id")} = @AssigneeUserGuid
@@ -1436,20 +1435,14 @@ UPDATE {table}
 SET form_id = @FormId,
     form_data = @FormData
 WHERE (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-  AND (
-      workflow_instance_id = @WorkflowInstanceIdStr
-      OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId
-  );"
+  AND {InstanceIdMatchSql};"
                 : $@"
 UPDATE {table}
 SET form_id = @FormId,
     form_entry_id = @FormEntryId,
     form_data = @FormData
 WHERE (workflow_id = @WorkflowIdValue OR workflow_id = @WorkflowTableKey)
-  AND (
-      workflow_instance_id = @WorkflowInstanceIdStr
-      OR {TryCastUuid("workflow_instance_id")} = @WorkflowInstanceId
-  );";
+  AND {InstanceIdMatchSql};";
 
             await using var cmd = new NpgsqlCommand(sql, connection);
             cmd.Parameters.AddWithValue("@FormId", formId);
