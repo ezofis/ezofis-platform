@@ -67,7 +67,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 ## UI conventions
 - **Theme:** purple `#643094` / `#8300E6`, teal `#0A7C89`. Fonts: Poppins for body text, `var(--head)` for headings. Tokens are in `src/styles.css`.
 - **Layout:**
-  - Phones: bottom tabs.
+  - Phones: side menu (`SideMenu` in `ui.jsx`): ☰ on the top-level pages (`MENU_ROOTS`) or swipe right; detail pages keep Back. No bottom tabs.
   - 768 px and up: navigation rail.
   - 960 px and up: split view.
   - Test at 320, 390 and 1024 px wide.

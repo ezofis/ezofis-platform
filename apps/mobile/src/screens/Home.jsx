@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { Icon, Sheet, Sparkle } from '../ui.jsx';
+import { Icon, Sheet, Sparkle, MenuButton } from '../ui.jsx';
 import { USER, WORKFLOWS } from '../data.js';
 import markWhite from '../assets/mark-white.png';
 import { wfApi, toCard, agentInsight, ageDays, prettyName } from '../wf.js';
@@ -44,6 +44,7 @@ function SampleHome() {
     <div className="screen">
       <div className="hero home-hero">
         <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <MenuButton className="on-hero" />
           <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{USER.initial}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>
@@ -170,6 +171,7 @@ function LiveHome() {
     <div className="screen">
       <div className="hero home-hero">
         <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <MenuButton className="on-hero" />
           <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{(name || '?')[0].toUpperCase()}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>
