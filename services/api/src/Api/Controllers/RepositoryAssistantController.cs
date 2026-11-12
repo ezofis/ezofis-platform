@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -86,6 +87,41 @@ public sealed class RepositoryAssistantController : ControllerBase
     }
 
     /// <summary>
+    /// Runs a chatbot action after the user pressed Confirm. Forwards the user's own
+    /// token, so the workflow, upload or user is created as that user and checked
+    /// by the API's normal permissions.
+    /// </summary>
+    [HttpPost("actions/{actionId}/confirm")]
+    [Produces("application/json")]
+    public async Task<IActionResult> ConfirmAction(
+        string actionId,
+        [FromBody] RepositoryAssistantConfirmRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var id = (actionId ?? string.Empty).Trim();
+        if (id.Length == 0 || id.Length > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            return BadRequest(new { error = "actionId is invalid." });
+
+        var sessionId = ScopeSessionId(request?.SessionId);
+        if (sessionId is null)
+            return BadRequest(new { error = "sessionId is required." });
+
+        try
+        {
+            var result = await _client.ConfirmActionAsync(
+                id,
+                sessionId,
+                Request.Headers.Authorization.ToString(),
+                cancellationToken);
+            return ToActionResult(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// The user token to forward to the AI service: the authenticated caller's own Authorization header wins;
     /// the body token is a fallback for clients that send none. Returns the bare token (no <c>Bearer</c> prefix).
     /// </summary>
@@ -116,6 +152,31 @@ public sealed class RepositoryAssistantController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.ActionFrom))
             request.ActionFrom = "Repository";
         request.TenantId ??= _tenantProvider.GetTenantId();
+        request.SessionId = ScopeSessionId(request.SessionId);
+    }
+
+    /// <summary>
+    /// Ties the browser's conversation id to the signed-in user, so one user can never
+    /// continue another user's agents session (history and active document).
+    /// Returns null when there is no usable id; the client then starts a new session.
+    /// </summary>
+    private string? ScopeSessionId(string? clientSessionId)
+    {
+        var safe = new string((clientSessionId ?? string.Empty)
+            .Trim()
+            .Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
+            .Take(64)
+            .ToArray());
+        if (safe.Length == 0)
+            return null;
+
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? User.FindFirstValue("oid");
+        if (string.IsNullOrWhiteSpace(userId))
+            return null;
+
+        return $"repo-assistant-{userId.Trim()}-{safe}";
     }
 
     private static IActionResult ToActionResult(RepositoryPythonProxyResult result)

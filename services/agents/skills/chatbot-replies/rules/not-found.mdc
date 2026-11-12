@@ -1,0 +1,13 @@
+---
+description: When nothing matches, say what was checked and what to try
+alwaysApply: true
+---
+
+- Never show the user an internal keyword or a stripped version of their
+  question. Refer to what they actually asked.
+- Say plainly what was checked (documents, workflow tickets, forms) and that
+  nothing matched.
+- Offer one or two concrete next steps: a wider date range, a different
+  spelling or vendor name, or asking what is in a repository / workflow.
+- A zero count is an answer ("No invoices are due in the next 12 days"), not
+  a failure — say it as one.

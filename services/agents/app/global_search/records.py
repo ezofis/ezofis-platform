@@ -583,6 +583,10 @@ async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
                 rec.link["requestNo"] = str(row_get(row, "ref"))
 
 
+# Forms that hold purchase orders or master data, not invoices.
+_NOT_INVOICE_FORM_RE = re.compile(r"\b(po|purchase\s*orders?|master)\b|\bpo[\s_-]*master", re.I)
+
+
 async def query_records(
     db: Any,
     *,
@@ -591,9 +595,14 @@ async def query_records(
     limit: int = 25,
     table_limit: int = DEFAULT_TABLE_LIMIT,
     row_cap: int = DEFAULT_ROW_CAP,
+    invoices_only: bool = False,
 ) -> RecordQueryResult:
     today = today or date.today()
     all_records, forms, capped = await fetch_form_records(db, table_limit=table_limit, row_cap=row_cap)
+    if invoices_only:
+        # "Invoices above 5000": purchase orders / PO master entries are not invoices.
+        all_records = [r for r in all_records if not _NOT_INVOICE_FORM_RE.search(r.form or "")]
+        forms = [f for f in forms if not _NOT_INVOICE_FORM_RE.search(f or "")]
     # Documents (folder metadata) join in unless the question is about due dates or money,
     # where the workflow forms are the source of truth and documents would double count.
     if not any(f.field in {"due_date", "amount"} for f in filters):

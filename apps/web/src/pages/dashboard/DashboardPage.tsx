@@ -11,6 +11,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
 import SkeletonCard from '@/components/common/skeletons/SkeletonCard'
 import FolderSharePopover from '@/pages/folders/components/FolderSharePopover'
 import authUserStore from '@/stores/authUserStore'
@@ -83,6 +84,40 @@ const DashboardPage = () => {
   const [dashboardSharedEmails, setDashboardSharedEmails] = useState<string[]>(
     [],
   )
+  const chatRequest = useDashboardStore((state) => state.chatRequest)
+  const setChatRequest = useDashboardStore((state) => state.setChatRequest)
+
+  // Ask AI asked for a dashboard: select its source; the designer then generates it.
+  useEffect(() => {
+    if (!chatRequest || sourceOptions.length === 0) return
+    const wanted = `${chatRequest.kind}:${chatRequest.sourceId}`.toLowerCase()
+    const option = sourceOptions.find(
+      (opt) => opt.selectId.toLowerCase() === wanted,
+    )
+    const tellChat = (reason: 'fixed' | 'missing', sourceName: string) => {
+      if (!useDashboardStore.getState().chatGuided) return
+      useDashboardStore.getState().setChatGuided(false)
+      useChatReportStore
+        .getState()
+        .emit('dashboard_unavailable', { reason, sourceName })
+    }
+    if (!option) {
+      setChatRequest(null)
+      tellChat('missing', t`that source`)
+      return
+    }
+    setSelectedSourceId(option.selectId)
+    setRepositoryId(option.kind === 'repository' ? option.value : '')
+    // The Accounts Payable workflow and Customer Documents have their own fixed dashboards.
+    const isFixed =
+      (option.kind === 'workflow' && isAccountsPayableName(option.label)) ||
+      (option.kind === 'repository' &&
+        option.label.trim().toLowerCase() === 'customer documents')
+    if (isFixed) {
+      setChatRequest(null)
+      tellChat('fixed', option.label)
+    }
+  }, [chatRequest, setChatRequest, setRepositoryId, sourceOptions, t])
 
   useEffect(() => {
     let active = true
@@ -201,8 +236,7 @@ const DashboardPage = () => {
   const selectedSource =
     sourceOptions.find((opt) => opt.selectId === selectedSourceId) ||
     sourceOptions.find(
-      (opt) =>
-        opt.kind === 'workflow' && isAccountsPayableName(opt.label),
+      (opt) => opt.kind === 'workflow' && isAccountsPayableName(opt.label),
     ) ||
     sourceOptions.find(
       (opt) => opt.kind === 'repository' && opt.value === repositoryId,

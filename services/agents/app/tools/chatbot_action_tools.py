@@ -2,6 +2,8 @@
 
 These tools never run via Dispatcher.dispatch() — only via
 dispatch_confirmed() after POST /actions/{action_id}/confirm.
+When the confirm carries the signed-in user's token (user_token), the call runs
+as that user; it is passed per call and never stored with the pending action.
 Propose via NL extraction or structured ``payload.propose_action``.
 """
 from __future__ import annotations
@@ -98,6 +100,147 @@ CHATBOT_START_TICKET_SCHEMA = ToolSchema(
     requires_confirmation=True,
 )
 
+CHATBOT_TICKET_COUNTS_SCHEMA = ToolSchema(
+    name="chatbot_ticket_counts",
+    description="Ticket counts for one workflow (Inbox, Sent, Completed and per stage), as the user sees them.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "tenant_id": {"type": "string"},
+            "workflow_id": {"type": "string"},
+        },
+        "required": ["tenant_id", "workflow_id"],
+    },
+    requires_confirmation=False,
+)
+
+
+def make_chatbot_ticket_counts_handler(ezofis_client: EzofisClient):
+    async def handler(
+        *,
+        tenant_id: str,
+        workflow_id: str,
+        user_token: Optional[str] = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        return await ezofis_client.get_workflow_ticket_counts(
+            tenant_id=tenant_id, workflow_id=workflow_id, user_token=user_token
+        )
+
+    return handler
+
+
+CHATBOT_INBOX_COUNTS_SCHEMA = ToolSchema(
+    name="chatbot_inbox_counts",
+    description="The signed-in user's inbox (tickets waiting for them) per workflow.",
+    parameters={
+        "type": "object",
+        "properties": {"tenant_id": {"type": "string"}},
+        "required": ["tenant_id"],
+    },
+    requires_confirmation=False,
+)
+
+CHATBOT_REPOSITORY_COUNT_SCHEMA = ToolSchema(
+    name="chatbot_repository_count",
+    description="Exact file count in one repository, optionally for one supplier and a date range.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "tenant_id": {"type": "string"},
+            "repository_id": {"type": "string"},
+            "supplier": {"type": "string"},
+            "date_from": {"type": "string"},
+            "date_to": {"type": "string"},
+        },
+        "required": ["tenant_id", "repository_id"],
+    },
+    requires_confirmation=False,
+)
+
+
+def make_chatbot_inbox_counts_handler(ezofis_client: EzofisClient):
+    async def handler(*, tenant_id: str, user_token: Optional[str] = None, **_: Any) -> dict[str, Any]:
+        return await ezofis_client.get_inbox_counts_by_workflow(tenant_id=tenant_id, user_token=user_token)
+
+    return handler
+
+
+def make_chatbot_repository_count_handler(ezofis_client: EzofisClient):
+    async def handler(
+        *,
+        tenant_id: str,
+        repository_id: str,
+        user_token: Optional[str] = None,
+        supplier: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        return await ezofis_client.count_repository_items(
+            tenant_id=tenant_id,
+            repository_id=repository_id,
+            user_token=user_token,
+            supplier=supplier,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    return handler
+
+
+CHATBOT_TICKET_STAGE_SCHEMA = ToolSchema(
+    name="chatbot_ticket_stage",
+    description="Where one ticket is (stage, and Inbox / Sent / Completed), as the user sees it.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "tenant_id": {"type": "string"},
+            "workflow_id": {"type": "string"},
+            "instance_id": {"type": "string"},
+        },
+        "required": ["tenant_id", "workflow_id", "instance_id"],
+    },
+    requires_confirmation=False,
+)
+
+
+def make_chatbot_ticket_stage_handler(ezofis_client: EzofisClient):
+    async def handler(
+        *, tenant_id: str, workflow_id: str, instance_id: str, user_token: Optional[str] = None, **_: Any
+    ) -> dict[str, Any]:
+        return await ezofis_client.get_ticket_stage(
+            tenant_id=tenant_id, workflow_id=workflow_id, instance_id=instance_id, user_token=user_token
+        )
+
+    return handler
+
+
+CHATBOT_WORKFLOW_KIND_SCHEMA = ToolSchema(
+    name="chatbot_workflow_kind",
+    description=(
+        "Read-only: whether a workflow starts from a file (ticket workflow, has an AP Agent "
+        "step) or from its form."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {"tenant_id": {"type": "string"}, "workflow_id": {"type": "string"}},
+        "required": ["tenant_id", "workflow_id"],
+    },
+    requires_confirmation=False,
+)
+
+
+def make_chatbot_workflow_kind_handler(ezofis_client: EzofisClient):
+    async def handler(*, tenant_id: str, workflow_id: str, **_: Any) -> dict[str, Any]:
+        from app.chatbot.workflow_kind import workflow_kind
+
+        definition = await ezofis_client.get_workflow(tenant_id=tenant_id, workflow_id=workflow_id)
+        return {"ok": True, "kind": workflow_kind(definition)}
+
+    return handler
+
+
 CHATBOT_ACTION_TOOL_NAMES = frozenset(
     {
         CHATBOT_START_WORKFLOW_SCHEMA.name,
@@ -123,6 +266,7 @@ def make_chatbot_start_workflow_handler(ezofis_client: EzofisClient):
         attachment_file_name: Optional[str] = None,
         attachment_content_base64: Optional[str] = None,
         attachment_content_type: Optional[str] = None,
+        user_token: Optional[str] = None,
         **_: Any,
     ) -> dict[str, Any]:
         return await ezofis_client.start_workflow(
@@ -135,6 +279,7 @@ def make_chatbot_start_workflow_handler(ezofis_client: EzofisClient):
             attachment_file_name=attachment_file_name,
             attachment_content_base64=attachment_content_base64,
             attachment_content_type=attachment_content_type,
+            user_token=user_token,
         )
 
     return handler
@@ -152,6 +297,7 @@ def make_chatbot_upload_repository_file_handler(ezofis_client: EzofisClient):
         instance_id: Optional[str] = None,
         process_id: Optional[str] = None,
         transaction_id: Optional[str] = None,
+        user_token: Optional[str] = None,
         **_: Any,
     ) -> dict[str, Any]:
         return await ezofis_client.upload_repository_file(
@@ -164,6 +310,7 @@ def make_chatbot_upload_repository_file_handler(ezofis_client: EzofisClient):
             instance_id=instance_id,
             process_id=process_id,
             transaction_id=transaction_id,
+            user_token=user_token,
         )
 
     return handler
@@ -181,6 +328,7 @@ def make_chatbot_create_user_handler(ezofis_client: EzofisClient):
         last_name: Optional[str] = None,
         user_name: Optional[str] = None,
         department: Optional[str] = None,
+        user_token: Optional[str] = None,
         **_: Any,
     ) -> dict[str, Any]:
         return await ezofis_client.create_user(
@@ -193,6 +341,7 @@ def make_chatbot_create_user_handler(ezofis_client: EzofisClient):
             last_name=last_name,
             user_name=user_name,
             department=department,
+            user_token=user_token,
         )
 
     return handler
@@ -210,6 +359,7 @@ def make_chatbot_start_ticket_handler(ezofis_client: EzofisClient):
         content_base64: Optional[str] = None,
         content_type: Optional[str] = None,
         extra_attachments: Optional[list[dict[str, Any]]] = None,
+        user_token: Optional[str] = None,
         **_: Any,
     ) -> dict[str, Any]:
         return await ezofis_client.start_ticket_with_attachments(
@@ -222,6 +372,7 @@ def make_chatbot_start_ticket_handler(ezofis_client: EzofisClient):
             content_base64=content_base64,
             content_type=content_type,
             extra_attachments=extra_attachments,
+            user_token=user_token,
         )
 
     return handler

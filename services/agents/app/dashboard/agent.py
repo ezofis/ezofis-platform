@@ -41,6 +41,7 @@ from app.dashboard.widgets import (
     hydrate_from_spec,
     load_data,
     overlay_extract_artifacts,
+    rebind_numeric_value_columns,
     rebind_sparse_group_columns,
     repair_live_spec,
     row_id,
@@ -354,6 +355,8 @@ class DashboardAgent:
                 data_source = "ap_extract"
 
         rebind_sparse_group_columns(charts, rows)
+        rebind_numeric_value_columns(kpis, rows)
+        rebind_numeric_value_columns(charts, rows)
 
         # Dynamic data loading per Section 10
         data = load_data(

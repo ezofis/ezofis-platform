@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from app.chatbot.json_text import readable_text
 from app.global_search.types import GlobalSearchResult, SearchHit
 
 _GUID_RE = re.compile(
@@ -65,9 +66,15 @@ def _public_matched_field(hit: SearchHit) -> str:
 
 def _present_hit(hit: SearchHit) -> SearchHit:
     field = _public_matched_field(hit)
-    if field == (hit.matched_field or ""):
-        return hit
-    return hit.model_copy(update={"matched_field": field})
+    update: dict[str, Any] = {}
+    if field != (hit.matched_field or ""):
+        update["matched_field"] = field
+    # JSON stored in the description or the matched field (the AI summary) -> its summary text.
+    for name in ("description", "matched_value"):
+        raw = getattr(hit, name, None)
+        if raw and readable_text(raw) != str(raw).strip():
+            update[name] = readable_text(raw)
+    return hit.model_copy(update=update) if update else hit
 
 
 def _field_hit_label(hit: SearchHit) -> str:
@@ -93,7 +100,7 @@ def _card_from_hit(hit: SearchHit) -> dict[str, Any]:
     return {
         "title": _hit_title(hit),
         "subtitle": _hit_subtitle(hit),
-        "description": hit.description or hit.matched_value or "",
+        "description": readable_text(hit.description) or readable_text(hit.matched_value) or "",
         "type": hit.type or hit.entity_type or "",
         "id": id_obj or None,
         "matchSource": hit.matchSource,

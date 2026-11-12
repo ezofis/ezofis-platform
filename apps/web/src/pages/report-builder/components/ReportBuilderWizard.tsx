@@ -5,6 +5,7 @@ import type { SettingsWizardStep } from '@/pages/settings/components/SettingsWiz
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
+import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
 import { REPORT_BUILDER_GUIDES } from '@/constants/pageGuides'
 import SettingsWizardLayout from '@/pages/settings/components/SettingsWizardLayout'
 import type { Report, ReportStatus } from '../types'
@@ -208,16 +209,36 @@ const ReportBuilderWizard = ({ onBack }: Props) => {
         variant: 'success',
       })
       exitToList()
+      return true
     } catch (error) {
       showToast({
         message:
           error instanceof Error ? error.message : t`Failed to save report`,
         variant: 'error',
       })
+      return false
     } finally {
       setIsSaving(false)
     }
   }
+
+  // Ask AI asked to save (publish or draft): save here, then tell the chat.
+  const chatSaveRequest = useChatReportStore((state) => state.saveRequest)
+  useEffect(() => {
+    if (!chatSaveRequest || isSaving) return
+    const chat = useChatReportStore.getState()
+    chat.clearSave()
+    const saved = { name: draft.name, status: chatSaveRequest }
+    void persistAndExit(chatSaveRequest).then((ok) => {
+      const current = useChatReportStore.getState()
+      if (ok) current.setActive(false)
+      current.emit(
+        ok ? 'report_saved' : 'report_save_failed',
+        ok ? saved : undefined,
+      )
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSaveRequest])
 
   const handleCancel = () => {
     resetDraft()

@@ -15,6 +15,7 @@ import workflowsApiV6, {
 } from '@/api/v6/workflows'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import PageEmptyState from '@/components/common/PageEmptyState'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -1203,6 +1204,50 @@ const RequestsPage = () => {
   useEffect(() => {
     setupStore.getState().setIsActivatingAutomation(false)
   }, [])
+
+  // Ask AI asked for a New request in this workflow: open it once the workflow is loaded.
+  const chatNewRequestWorkflowId = useChatUploadStore(
+    (state) => state.newRequestWorkflowId,
+  )
+  // First select that workflow on the page (the page does not read ?workflowId).
+  useEffect(() => {
+    if (!chatNewRequestWorkflowId || !allWorkflow?.length) return
+    const wanted = chatNewRequestWorkflowId.toLowerCase()
+    // Already on that workflow, and not on the All Workflows list: nothing to switch.
+    if (
+      String(workflow?.id || '').toLowerCase() === wanted &&
+      !showAllWorkflows
+    ) {
+      return
+    }
+    const option = allWorkflow.find(
+      (opt) => String(opt.id).toLowerCase() === wanted,
+    )
+    if (option) selectWorkflowFromSwitcher(option)
+    else useChatUploadStore.getState().setNewRequestWorkflowId('')
+  }, [
+    allWorkflow,
+    chatNewRequestWorkflowId,
+    selectWorkflowFromSwitcher,
+    showAllWorkflows,
+    workflow?.id,
+  ])
+  useEffect(() => {
+    if (!chatNewRequestWorkflowId || workflowLoadStatus !== 'ready') return
+    if (
+      String(rawWorkflowData?.id || '').toLowerCase() !==
+      chatNewRequestWorkflowId.toLowerCase()
+    ) {
+      return
+    }
+    useChatUploadStore.getState().setNewRequestWorkflowId('')
+    openNewRequest('request')
+  }, [
+    chatNewRequestWorkflowId,
+    openNewRequest,
+    rawWorkflowData,
+    workflowLoadStatus,
+  ])
 
   // Open the AP invoice upload only after the Accounts Payable workflow
   // from the list has finished loading. Opening earlier renders the generic

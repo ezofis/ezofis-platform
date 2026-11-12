@@ -13,17 +13,7 @@ import type {
 } from '../types'
 import { DEFAULT_SCHEDULE } from '../types'
 
-export interface ReportDraftAiSuggestion {
-  fieldIds: string[]
-  name: string
-  summary: string
-}
-
 export interface ReportDraft {
-  /** Report agent prompt/spec when the report was generated with AI. */
-  agent?: ReportAgentConfig | null
-  aiPrompt?: string
-  aiSuggestion?: ReportDraftAiSuggestion | null
   customFields: Question[]
   description: string
   domain: string
@@ -36,12 +26,24 @@ export interface ReportDraft {
   scheduled: boolean
   sharedGroups: string[]
   sharedUsers: string[]
-  showAiBuilder?: boolean
   sourceFormId: string
   sourceId: string
   sourceType: ReportSourceType
   status: ReportStatus
   visibility: ReportVisibility
+  /** Report agent prompt/spec when the report was generated with AI. */
+  agent?: ReportAgentConfig | null
+  aiPrompt?: string
+  aiSuggestion?: ReportDraftAiSuggestion | null
+  /** Set by Ask AI: generate aiPrompt as soon as the source step opens. */
+  autoRunPrompt?: boolean
+  showAiBuilder?: boolean
+}
+
+export interface ReportDraftAiSuggestion {
+  fieldIds: string[]
+  name: string
+  summary: string
 }
 
 export const EMPTY_DRAFT: ReportDraft = {

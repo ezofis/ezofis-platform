@@ -140,6 +140,35 @@ class VectorStore:
             )
         return out
 
+    async def get_chunks_for_item(self, item_id: str, *, limit: int) -> list[str]:
+        """Chunk texts, in order, for documents whose metadata names this repository item.
+
+        Callers must first check that the item belongs to the tenant: this
+        table is not tenant-scoped.
+        """
+        compact = (item_id or "").replace("-", "").strip().lower()
+        if not compact:
+            return []
+        try:
+            rows = await self._db.fetch(
+                """
+                SELECT c.text
+                FROM chunks c
+                JOIN documents d ON d.id = c.document_id
+                WHERE lower(replace(COALESCE(
+                    d.metadata->>'itemId', d.metadata->>'item_id',
+                    d.metadata->>'Id', d.metadata->>'id', ''), '-', '')) = $1
+                ORDER BY c.document_id, c.chunk_index
+                LIMIT $2
+                """,
+                compact,
+                limit,
+            )
+        except Exception as exc:
+            logger.warning("vector_store_get_item_chunks_failed")
+            raise VectorStoreUnavailableError("Document store is currently unavailable.") from exc
+        return [str(r["text"]) for r in rows or [] if r["text"]]
+
     async def vector_search(self, query_embedding: list[float], top_n: int) -> list[ScoredChunk]:
         try:
             rows = await self._db.fetch(
