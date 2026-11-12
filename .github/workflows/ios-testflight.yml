@@ -94,7 +94,7 @@ jobs:
           if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(issuer)) fail(`ASC_ISSUER_ID should look like 12345678-1234-1234-1234-123456789abc (${issuer.length} characters found).`);
           let key;
           try { key = crypto.createPrivateKey(fs.readFileSync(process.env.RUNNER_TEMP + '/AuthKey.p8', 'utf8')); }
-          catch (e) { fail('ASC_KEY_P8 is not a valid .p8 key: paste the whole file text, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----.'); }
+          catch (e) { fail('ASC_KEY_P8 is not a valid .p8 key: paste the whole file text, from the BEGIN PRIVATE KEY line to the END PRIVATE KEY line.'); }
           const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
           const now = Math.floor(Date.now() / 1000);
           const body = b64({ alg: 'ES256', kid: keyId, typ: 'JWT' }) + '.' + b64({ iss: issuer, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' });
