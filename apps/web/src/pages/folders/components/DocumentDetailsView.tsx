@@ -2220,7 +2220,26 @@ export function DocumentDetailsView({
 
     // Unredacted → open the original preview URL and print.
     if (!enablePiiRedaction || !(isPdfPreview || isImagePreview)) {
-      openBlobForPrint(previewUrl)
+      if (!previewHeaders) {
+        openBlobForPrint(previewUrl)
+        return
+      }
+      // Large file streamed from the API: a new tab can't send the sign-in
+      // token, so fetch it with the token first and print the local copy.
+      setIsDownloading(true)
+      setDownloadError('')
+      try {
+        const response = await fetch(previewUrl, { headers: previewHeaders })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        const objectUrl = URL.createObjectURL(await response.blob())
+        openBlobForPrint(objectUrl)
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+      } catch (exception) {
+        console.error(exception)
+        setDownloadError(t`Could not load the file for printing.`)
+      } finally {
+        setIsDownloading(false)
+      }
       return
     }
 
@@ -2496,6 +2515,7 @@ export function DocumentDetailsView({
           documentName={data.fileName}
           documentUrl={previewUrl}
           externalSurfaceRef={documentSurfaceRef}
+          httpHeaders={previewHeaders}
           isImage={isImagePreview}
           isLoading={isPreviewLoading}
           isPdf={isPdfPreview}
