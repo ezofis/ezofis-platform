@@ -14,7 +14,7 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// <see cref="WorkflowSlaTimerService"/> (create + fire due SLA timers) and then
 /// <see cref="WorkflowSlaOutboxSender"/> (send queued emails/SMS). Work per pass is capped by the batch
 /// sizes, and rows are claimed with SKIP LOCKED, so several API instances can run it safely.
-/// Enabled by <c>WorkflowSla:Enabled</c>.
+/// Always runs for every active tenant; on unless <c>WorkflowSla:Enabled</c> is explicitly false.
 /// </summary>
 public sealed class WorkflowSlaBackgroundService : BackgroundService
 {
@@ -71,7 +71,6 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
                     .Select(t => new { t.Id, t.Name })
                     .ToListAsync(cancellationToken))
                 .Select(t => (t.Id, t.Name ?? t.Id.ToString("D")))
-                .Where(t => _options.TenantIds.Count == 0 || _options.TenantIds.Contains(t.Id))
                 .ToList();
         }
 

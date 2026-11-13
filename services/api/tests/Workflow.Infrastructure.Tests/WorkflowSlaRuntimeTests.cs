@@ -102,6 +102,23 @@ public class WorkflowSlaRuntimeTests
     }
 
     [Fact]
+    public void EmailButton_OpensTheRequest()
+    {
+        var workflowId = Guid.Parse("11111111-2222-4333-8444-555555555555");
+        var instanceId = Guid.Parse("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+        var path = WorkflowSlaNotifier.RequestPath(workflowId, instanceId);
+        Assert.Equal($"/requests?workflowId={workflowId:D}&processId={instanceId:D}", path);
+
+        var html = WorkflowSlaNotifier.BuildEmailHtml("Muthu", "Due", "REQ-1", "https://ezofis-nonprod-app.azurewebsites.net" + path);
+        Assert.Contains(
+            $"href=\"https://ezofis-nonprod-app.azurewebsites.net/requests?workflowId={workflowId:D}&amp;processId={instanceId:D}\"",
+            html);
+
+        Assert.Null(WorkflowSlaNotifier.RequestPath(null, instanceId));
+        Assert.Null(WorkflowSlaNotifier.RequestPath(workflowId, Guid.Empty));
+    }
+
+    [Fact]
     public void Channels_UseRuleChannels_ElseConfigurationNotifications()
     {
         Assert.Equal((true, false), WorkflowSlaSchedule.Channels(Levels.Rules![1], Levels));
