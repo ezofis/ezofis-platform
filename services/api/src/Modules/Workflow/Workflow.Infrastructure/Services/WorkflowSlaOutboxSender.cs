@@ -35,7 +35,7 @@ public sealed class WorkflowSlaOutboxSender
 
     private sealed record OutboxRow(
         long Id, string Channel, string Address, string? DisplayName, string Subject, string Heading,
-        string BodyHtml, string SmsText, int Attempts);
+        string BodyHtml, string SmsText, int Attempts, Guid? WorkflowId, Guid? WorkflowInstanceId);
 
     /// <summary>Returns the number of messages sent.</summary>
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
@@ -71,7 +71,8 @@ public sealed class WorkflowSlaOutboxSender
                     try
                     {
                         await _notifier.SendEmailAsync(
-                            smtp, settings, row.Address, row.DisplayName, row.Subject, row.Heading, row.BodyHtml, cancellationToken);
+                            smtp, settings, row.Address, row.DisplayName, row.Subject, row.Heading, row.BodyHtml,
+                            WorkflowSlaNotifier.RequestPath(row.WorkflowId, row.WorkflowInstanceId), cancellationToken);
                         await MarkSentAsync(connection, row.Id, cancellationToken);
                         sent++;
                         _logger.LogInformation("SLA email '{Subject}' sent to {Email}.", row.Subject, row.Address);
@@ -90,13 +91,6 @@ public sealed class WorkflowSlaOutboxSender
         {
             if (!_sms.IsConfigured)
             {
-                // A local run limited to test tenants leaves SMS to the server that has Twilio.
-                if (_options.TenantIds.Count > 0)
-                {
-                    await ReleaseAsync(connection, row.Id, cancellationToken);
-                    continue;
-                }
-
                 await FailAsync(connection, row.Id, "SMS is not configured (Sms:Twilio)", cancellationToken);
                 continue;
             }
@@ -125,7 +119,8 @@ public sealed class WorkflowSlaOutboxSender
                 ORDER BY id
                 LIMIT @Batch
                 FOR UPDATE SKIP LOCKED)
-            RETURNING id, channel, address, display_name, subject, heading, body_html, sms_text, attempts;
+            RETURNING id, channel, address, display_name, subject, heading, body_html, sms_text, attempts,
+                      workflow_id, workflow_instance_id;
             """;
         var rows = new List<OutboxRow>();
         await using var cmd = new NpgsqlCommand(sql, connection);
@@ -135,7 +130,8 @@ public sealed class WorkflowSlaOutboxSender
         {
             rows.Add(new OutboxRow(
                 reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetString(7), reader.GetInt32(8)));
+                reader.GetString(4), reader.GetString(5), reader.GetString(6), reader.GetString(7), reader.GetInt32(8),
+                reader.IsDBNull(9) ? null : reader.GetGuid(9), reader.IsDBNull(10) ? null : reader.GetGuid(10)));
         }
 
         return rows.OrderBy(r => r.Id).ToList();
@@ -145,15 +141,6 @@ public sealed class WorkflowSlaOutboxSender
     {
         await using var cmd = new NpgsqlCommand(
             "UPDATE workflow.sla_notification_outbox SET status = 1, sent_at_utc = now(), locked_until = NULL, last_error = NULL WHERE id = @Id;",
-            connection);
-        cmd.Parameters.AddWithValue("@Id", id);
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task ReleaseAsync(NpgsqlConnection connection, long id, CancellationToken cancellationToken)
-    {
-        await using var cmd = new NpgsqlCommand(
-            "UPDATE workflow.sla_notification_outbox SET locked_until = NULL WHERE id = @Id;",
             connection);
         cmd.Parameters.AddWithValue("@Id", id);
         await cmd.ExecuteNonQueryAsync(cancellationToken);

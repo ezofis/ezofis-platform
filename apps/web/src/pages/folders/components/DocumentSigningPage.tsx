@@ -88,6 +88,11 @@ export interface DocumentSigningPageProps {
   documentName?: string
   /** Required for mode="inline" — wraps the details DocumentPreviewViewer */
   externalSurfaceRef?: RefObject<HTMLDivElement | null>
+  /**
+   * Auth headers when documentUrl is the API address of a large, streamed file
+   * (not a local blob). Without them the file request is answered with 401.
+   */
+  httpHeaders?: Record<string, string>
   isImage?: boolean
   isLoading?: boolean
   isPdf?: boolean
@@ -280,11 +285,21 @@ type PageRect = {
   width: number
 }
 
+/**
+ * pdf.js source for the document: a local blob is read in one go; the API
+ * address of a large file is read with the user's token, a range at a time.
+ */
+const pdfSource = (url: string, httpHeaders?: Record<string, string>) =>
+  httpHeaders
+    ? { disableRange: false, disableStream: false, httpHeaders, url }
+    : { disableRange: true, disableStream: true, url }
+
 export function DocumentSigningPage({
   actionRef,
   documentName = 'Document.pdf',
   documentUrl,
   externalSurfaceRef,
+  httpHeaders,
   isImage = false,
   isLoading = false,
   isPdf = true,
@@ -310,6 +325,9 @@ export function DocumentSigningPage({
 }: DocumentSigningPageProps) {
   const { t } = useLingui()
   const isInline = mode === 'inline'
+  // Read inside effects without re-running them when the parent re-renders.
+  const httpHeadersRef = useRef(httpHeaders)
+  httpHeadersRef.current = httpHeaders
   const currentSignerEmail = String(signerEmail || '')
     .trim()
     .toLowerCase()
@@ -405,9 +423,7 @@ export function DocumentSigningPage({
       try {
         const pdfjsLib = await loadPdfJs()
         const loadingTask = pdfjsLib.getDocument({
-          url: documentUrl,
-          disableRange: true,
-          disableStream: true,
+          ...pdfSource(documentUrl, httpHeadersRef.current),
         })
         const pdf = await loadingTask.promise
         const sizes: Array<{ height: number; width: number }> = []
@@ -1389,9 +1405,7 @@ export function DocumentSigningPage({
             try {
               const pdfjsLib = await loadPdfJs()
               const loadingTask = pdfjsLib.getDocument({
-                url: documentUrl,
-                disableRange: true,
-                disableStream: true,
+                ...pdfSource(documentUrl, httpHeadersRef.current),
               })
               const pdf = await loadingTask.promise
               const sizes: Array<{ height: number; width: number }> = []
@@ -1649,9 +1663,7 @@ export function DocumentSigningPage({
         try {
           const pdfjsLib = await loadPdfJs()
           const loadingTask = pdfjsLib.getDocument({
-            url: documentUrl,
-            disableRange: true,
-            disableStream: true,
+            ...pdfSource(documentUrl, httpHeadersRef.current),
           })
           const pdf = await loadingTask.promise
           const sizes: Array<{ height: number; width: number }> = []
@@ -1816,9 +1828,7 @@ export function DocumentSigningPage({
         ])
 
         const loadingTask = pdfjsLib.getDocument({
-          url: documentUrl,
-          disableRange: true,
-          disableStream: true,
+          ...pdfSource(documentUrl, httpHeadersRef.current),
         })
         const pdf = await loadingTask.promise
 
@@ -2992,6 +3002,7 @@ export function DocumentSigningPage({
                       className='h-full min-h-full'
                       fileName={documentName}
                       fileUrl={documentUrl || null}
+                      httpHeaders={httpHeaders}
                       isImage={isImage}
                       isLoading={isLoading}
                       isPdf={isPdf}

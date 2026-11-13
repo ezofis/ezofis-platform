@@ -2,6 +2,7 @@ import { ArrowLeft, Download, Eye, FileText } from 'lucide-react'
 import PostalMime from 'postal-mime'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import SkeletonDocumentPreview from '@/components/common/skeletons/SkeletonDocumentPreview'
+import { fetchPreviewFile } from './fileSource'
 
 // Lazy: DocumentPreviewViewer itself renders EmlPreview for .eml files.
 const DocumentPreviewViewer = lazy(() => import('./DocumentPreviewViewer'))
@@ -71,7 +72,7 @@ export default function EmlPreview({ fileName, fileUrl }: EmlPreviewProps) {
     const loadEml = async () => {
       try {
         setLoading(true)
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Failed to load email file')
         const arrayBuffer = await response.arrayBuffer()
 

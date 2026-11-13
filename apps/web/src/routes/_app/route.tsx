@@ -11,6 +11,7 @@ import {
   markLandingApplied,
   resetLandingApplied,
 } from '@/utils/landingPage'
+import { rememberReturnTo } from '@/utils/returnTo'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 import { isStaffPath } from '@/utils/staffRoutes'
 
@@ -31,16 +32,24 @@ export const Route = createFileRoute('/_app')({
 
     if (!isAuthenticated) {
       resetLandingApplied()
+      // Keep the page they opened (e.g. a request link from an SLA email) so
+      // sign-in can bring them back to it.
+      const returnTo = `${location.pathname}${location.searchStr ?? ''}`
+      rememberReturnTo(returnTo)
+      const search =
+        returnTo !== '/' ? ({ redirect: returnTo } as never) : undefined
       const signInPath = resolveSignInPath()
       if (signInPath !== '/sign-in' && signInPath.startsWith('/')) {
         throw redirect({
           params: { encryptedName: signInPath.replace(/^\//, '') },
           replace: true,
+          search,
           to: '/$encryptedName',
         })
       }
       throw redirect({
         replace: true,
+        search,
         to: '/sign-in',
       })
     }

@@ -36,6 +36,7 @@ import {
 } from '@/pages/folders/utils/fieldPdfSearch'
 import cn from '@/utils/cn'
 import EmlPreview from './EmlPreview'
+import { authHeadersFor, fetchPreviewFile } from './fileSource'
 import {
   PiiDomPageOverlay,
   redactHtmlText,
@@ -667,7 +668,7 @@ function SpreadsheetPreview({
       setError(null)
       workbookRef.current = null
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load spreadsheet')
         const buffer = await response.arrayBuffer()
         const workbook = XLSX.read(buffer, { type: 'array' })
@@ -1012,7 +1013,7 @@ function DocxRenderedPreview({
       setLoading(true)
       setError(null)
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load document')
         const buffer = await response.arrayBuffer()
         if (buffer.byteLength < 4) {
@@ -1204,7 +1205,7 @@ function TextFilePreview({
       setLoading(true)
       setError(null)
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load file')
         const content = await response.text()
         const sliced = content.slice(0, 200_000)
@@ -1554,7 +1555,7 @@ function PdfViewer({
   focusRequestId = 0,
   highlightColors = {},
   highlightTerms = [],
-  httpHeaders,
+  httpHeaders: httpHeadersProp,
   piiBoostOrg = false,
   piiKnownOnly = false,
   piiMaskVisibleChars = 3,
@@ -1563,13 +1564,16 @@ function PdfViewer({
   redactValues = [],
   onProbeComplete,
 }: PdfViewerProps) {
+  // Our own API address always needs the sign-in token: pdf.js reading it as a plain URL gets
+  // 401 and never loads. Fall back to the signed-in user's headers when none were passed.
+  const httpHeaders = httpHeadersProp ?? authHeadersFor(fileUrl)
   // Large PDFs load page by page: a big local file is read in slices, and a remote file with auth
   // headers through HTTP Range requests. Both are cut at the PDF's real end first, so junk after
   // %%EOF (e.g. padding) never makes pdf.js scan the whole file.
   const largeSourceKind =
     fileBlob && fileBlob.size > LARGE_UPLOAD_THRESHOLD_BYTES
       ? 'local'
-      : httpHeaders && /^https?:/i.test(fileUrl)
+      : httpHeaders && /^(https?:|\/(?!\/))/i.test(fileUrl)
         ? 'remote'
         : null
   const [largeSource, setLargeSource] = useState<LargePdfSource | null>(null)

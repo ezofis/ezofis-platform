@@ -7,9 +7,6 @@ import markWhite from '../assets/mark-white.png';
 import { wfApi, toCard, agentInsight, ageDays, prettyName } from '../wf.js';
 import { apiErrorMessage } from '../api.js';
 import { LiveCard, Skeleton, ErrorNote } from './LiveWorkflow.jsx';
-import { AskAiCard, AskAiSheet, useAskAiNew } from './AskAi.jsx';
-import { SUGGESTIONS } from '../assistant.js';
-import { ToSignCard, usePendingSigns } from './DocActions.jsx';
 
 export const AI_HINTS = {
   'What needs my approval today?': ['approv', 'today', 'pending', 'waiting', 'how many', 'inbox', 'open'],
@@ -30,12 +27,6 @@ function SampleHome() {
   const { requests, actioned, unread, files } = useStore();
   const [wf, setWf] = useState('Accounts Payable');
   const [wfOpen, setWfOpen] = useState(false);
-  const [ai, setAi] = useState(null); // null = closed, '' = open, 'question' = open and ask it
-  const [aiNew, aiSeen] = useAskAiNew();
-  const openAi = (q) => { aiSeen(); setAi(q || ''); };
-
-  const AI_Q = Object.fromEntries(Object.entries(AI_ANSWERS).map(([k, f]) => [k, () => f(requests)]));
-  const AI_NOTE = 'Sample data. Sign in to ask about your own requests.';
   const top = requests[0];
   const wfReqs = requests.filter((r) => r.workflow === wf);
   const overdue = requests.filter((r) => r.status === 'Overdue').length;
@@ -72,13 +63,11 @@ function SampleHome() {
               )}
 
               <h2 className="sec-title">Quick actions</h2>
-              <div className="qa-grid">
+              <div className="qa-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
                 <button type="button" className="qa" onClick={() => nav('/app/upload?source=scan')}><span className="c solid"><Icon name="camera" size={24} /></span>Scan</button>
                 <button type="button" className="qa" onClick={() => nav('/app/upload')}><span className="c"><Icon name="upload" size={24} /></span>Upload</button>
                 <button type="button" className="qa" onClick={() => nav('/app/inbox?tab=actioned')}><span className="c"><Icon name="checkCircle" size={24} /></span>Actioned</button>
-                <button type="button" className={'qa ai' + (aiNew ? ' hot' : '')} onClick={() => openAi('')}><span className="c ai"><Sparkle size={22} color="#fff" />{aiNew ? <span className="qa-new">New</span> : null}</span>Ask AI</button>
               </div>
-              <AskAiCard questions={Object.keys(AI_Q)} isNew={aiNew} onAsk={openAi} />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -113,7 +102,6 @@ function SampleHome() {
       <Sheet open={wfOpen} onClose={() => setWfOpen(false)} title="Show dashboard for">
         <div className="sheet-list">{WORKFLOWS.map((w) => <button key={w} type="button" className={'opt' + (w === wf ? ' on' : '')} onClick={() => { setWf(w); setWfOpen(false); }}>{w}</button>)}</div>
       </Sheet>
-      <AskAiSheet open={ai !== null} initial={ai} onClose={() => setAi(null)} answers={AI_Q} hints={AI_HINTS} footnote={AI_NOTE} />
     </div>
   );
 }
@@ -141,10 +129,6 @@ function LiveHome() {
   const [reload, setReload] = useState(0);
   const [wf, setWf] = useState('');
   const [wfOpen, setWfOpen] = useState(false);
-  const [aiNew, aiSeen] = useAskAiNew();
-  const toSign = usePendingSigns(reload);
-  // Ask AI opens the full chat on the Repository Assistant API (screens/AskAiChat.jsx).
-  const openAi = (q) => { aiSeen(); nav('/app/ask' + (q ? '?q=' + encodeURIComponent(q) : '')); };
   useEffect(() => {
     let off = false;
     setErr('');
@@ -202,15 +186,12 @@ function LiveHome() {
               ) : !data.failed ? (
                 <div className="update-card"><UpdHead arrow={false} /><span style={{ fontSize: 17, fontWeight: 600 }}>You're all caught up</span><span style={{ fontSize: 13, opacity: 0.92 }}>{counts ? `${counts.completedCount} completed · ${counts.sentCount} in progress` : 'Nothing is waiting for you'}</span></div>
               ) : null}
-              <ToSignCard list={toSign} onOpen={() => nav('/app/sign')} />
               <h2 className="sec-title">Quick actions</h2>
-              <div className="qa-grid" style={hasFolders ? undefined : { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              <div className="qa-grid" style={{ gridTemplateColumns: `repeat(${hasFolders ? 3 : 2}, minmax(0, 1fr))` }}>
                 {hasFolders ? <button type="button" className="qa" onClick={() => nav('/app/upload?source=scan')}><span className="c solid"><Icon name="camera" size={24} /></span>Scan</button> : null}
                 <button type="button" className="qa" onClick={() => nav('/app/new')}><span className="c"><Icon name="plus" size={24} /></span>New request</button>
                 <button type="button" className="qa" onClick={() => nav('/app/inbox?tab=completed')}><span className="c"><Icon name="checkCircle" size={24} /></span>Completed</button>
-                <button type="button" className={'qa ai' + (aiNew ? ' hot' : '')} onClick={() => openAi('')}><span className="c ai"><Sparkle size={22} color="#fff" />{aiNew ? <span className="qa-new">New</span> : null}</span>Ask AI</button>
               </div>
-              <AskAiCard questions={SUGGESTIONS.map((s) => s.text)} isNew={aiNew} onAsk={openAi} sub="Find documents, invoices and requests in seconds" placeholder="Ask about a document or request…" />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="home-div" role="separator" aria-hidden="true" />

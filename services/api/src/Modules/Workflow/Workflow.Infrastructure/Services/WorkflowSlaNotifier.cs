@@ -116,13 +116,14 @@ public sealed class WorkflowSlaNotifier
         string subject,
         string heading,
         string bodyHtml,
+        string? appPath,
         CancellationToken cancellationToken)
     {
         using var mail = new MailMessage
         {
             From = EzofisMailAddress.System(settings.EmailId),
             Subject = subject,
-            Body = BuildEmailHtml(displayName ?? toAddress, heading, bodyHtml, ResolveAppUrl()),
+            Body = BuildEmailHtml(displayName ?? toAddress, heading, bodyHtml, ResolveAppUrl() + (appPath ?? string.Empty)),
             IsBodyHtml = true
         };
         mail.To.Add(toAddress);
@@ -149,6 +150,20 @@ public sealed class WorkflowSlaNotifier
         </html>
         """;
 
+    /// <summary>
+    /// Web app path that opens one request: <c>/requests?workflowId=..&amp;processId=..</c> (the same deep link
+    /// the in-app notifications use). Signed-out users sign in first and then land on it. Null when the
+    /// outbox row has no request (the button then opens the app home).
+    /// </summary>
+    internal static string? RequestPath(Guid? workflowId, Guid? workflowInstanceId) =>
+        workflowId is { } wf && wf != Guid.Empty && workflowInstanceId is { } inst && inst != Guid.Empty
+            ? $"/requests?workflowId={wf:D}&processId={inst:D}"
+            : null;
+
+    /// <summary>
+    /// Web app address of this environment (<c>RepositoryShare:FrontendBaseUrl</c>, set per Azure app: the
+    /// non-prod and prod web apps each point at themselves; localhost:3000 locally).
+    /// </summary>
     private string ResolveAppUrl()
     {
         var url = _configuration["RepositoryShare:FrontendBaseUrl"]?.Trim().TrimEnd('/');

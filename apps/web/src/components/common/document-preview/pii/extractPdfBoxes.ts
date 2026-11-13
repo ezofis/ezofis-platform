@@ -1,4 +1,5 @@
 import type { TextBox } from './types'
+import { pdfSourceFor } from '../fileSource'
 
 const PDF_WORKER_URL = new URL(
   'pdfjs-dist/build/pdf.worker.min.js',
@@ -30,12 +31,7 @@ export const extractPdfTextBoxes = async (
   fileUrl: string,
 ): Promise<{ boxes: TextBox[]; pageCount: number; pageTexts: string[] }> => {
   const pdfjs = await loadPdfJs()
-  const loadingTask = pdfjs.getDocument({
-    url: fileUrl,
-    // Avoid range requests against blob/short-lived URLs.
-    disableRange: true,
-    disableStream: true,
-  })
+  const loadingTask = pdfjs.getDocument(pdfSourceFor(fileUrl))
   const pdf = await loadingTask.promise
   const boxes: TextBox[] = []
   const pageTexts: string[] = []

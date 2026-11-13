@@ -61,6 +61,10 @@ s = {
  "Hangfire__DashboardUser": "hangfire",
  "Hangfire__DashboardPassword": "$(val "$SECRETS" HANGFIRE_PASSWORD)",
  "Hangfire__SchemaName": "hangfire_nonprod",   # not "hangfire": the app never auto-creates the production name
+ # Connection pools per API process. The nonprod Postgres (B1ms) allows about 40 app connections in total, shared
+ # with the agents and each tenant database's own pool. Catalog__MaxPoolSize overrides "Maximum Pool Size" above.
+ # TenantDatabase 5 is the code default: 2 made pages time out (about 10 parallel calls per page, 12 Nov RCA).
+ "Catalog__MaxPoolSize": "6", "TenantDatabase__MaxPoolSize": "5", "Hangfire__MaxPoolSize": "3",
  "EzofisBlobStorage__ConnectionString": "$stor",
  "ServiceAuth__InternalKey": "$(val "$SECRETS" SERVICE_KEY)",
  "AiGateway__AdminKey": "$(val "$SECRETS" GATEWAY_ADMIN_KEY)",
