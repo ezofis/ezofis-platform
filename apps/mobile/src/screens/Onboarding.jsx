@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
-import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, lastLogin, IS_BROWSER_PREVIEW } from '../api.js';
+import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW } from '../api.js';
+import { prettyName } from '../wf.js';
 import { bgSession, bgAllowNotifications } from '../background.js';
 import { pushUnregister } from '../push.js';
 import { getProviderEmail, socialShown, SocialUnavailable, SocialCancelled } from '../social.js';
@@ -13,7 +14,8 @@ import lockup from '../assets/lockup-color.png';
 
 export function Splash() {
   const nav = useNavigate();
-  const next = () => nav(loadSession() ? '/app/home' : '/loading', { replace: true });
+  // Returning to a remembered account skips the intro and goes straight to Welcome back.
+  const next = () => nav(loadSession() ? '/app/home' : lastLogin().email ? '/welcome' : '/loading', { replace: true });
   useEffect(() => { const t = setTimeout(next, loadSession() ? 700 : 1300); return () => clearTimeout(t); }, [nav]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="splash" onClick={next}>
@@ -50,72 +52,73 @@ export function Loader() {
   );
 }
 
-const SLIDES = [
-  { tone: 'teal', a: "What's new in V6,", b: 'AI in your hand!', cta: 'Take a tour' },
-  { tone: 'purple', a: 'Approve on the go,', b: 'Inbox in your pocket', cta: 'See how' },
+// Signed-out screens. First time on this phone: "Welcome" (minimal, like the ChatGPT / Claude apps): one short
+// rotating line and the sign-in choices within thumb reach. After sign-out or when the session ended, if the phone
+// remembers the last account (email, organization, name and sign-in method only, see lastLogin in api.js):
+// "Welcome back" (like a banking app): one tap continues with that account.
+const WELCOME_LINES = [
+  ['Your work,\none question away', 'Approve requests, find documents and get answers from your EZOFIS assistant.'],
+  ['Approve on the go', 'Your inbox comes with you: check the form, files and AI insights, then act.'],
+  ['File it with AI', 'Scan or upload a document. EZOFIS reads the details and files it in the right folder.'],
 ];
-
-// "Get started": what business users do in the app, each with a one-line explanation.
-const INFO = {
-  approve: { title: 'Approve requests on the go', body: 'Your workflow inbox comes with you. Open a request, check the form, files and AI insights, then approve, reject or comment from your phone. You get a notification when something new is waiting.' },
-  upload: { title: 'Upload and file documents', body: 'Scan a paper document or pick files. EZOFIS AI picks the right folder and reads the details with OCR; you check them and the document is filed.' },
-  ask: { title: 'Ask EZOFIS AI', body: 'Ask in your own words, like "show invoices from Acme last month", and open the documents and requests it finds.' },
-  sign: { title: 'Sign and share', body: 'Sign documents sent to you with your finger, request signatures, and share files with colleagues or partners by email.' },
-  help: { title: 'Help center', body: 'Step-by-step guides for the inbox, folders, uploads and approvals are available at help.ezofis.com. Your workspace administrator can give you access to workflows and folders.' },
-};
-const START = [
-  ['approve', 'checkCircle', 'p', '#8300E6', 'Approve requests', 'Act on your inbox anywhere'],
-  ['upload', 'upload', 't', '#0A7C89', 'Upload & file', 'AI files it in the right folder'],
-  ['ask', 'chat', 'd', '#643094', 'Ask EZOFIS AI', 'Find any document fast'],
-  ['sign', 'edit', 'a', '#0A7C89', 'Sign & share', 'Sign and send in seconds'],
-];
+const HELP_URL = 'https://help.ezofis.com';
+const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { /* no browser */ } };
 
 export function Welcome() {
+  const [last, setLast] = useState(() => lastLogin());
+  if (last.email) return <WelcomeBack last={last} onOther={() => { forgetLastLogin(); setLast({}); }} />;
+  return <WelcomeNew />;
+}
+
+function WelcomeNew() {
   const nav = useNavigate();
-  const [slide, setSlide] = useState(0);
-  const [info, setInfo] = useState(null);
-  useEffect(() => { const t = setInterval(() => setSlide((s) => (s + 1) % SLIDES.length), 4500); return () => clearInterval(t); }, []);
-  const s = SLIDES[slide];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const t = setInterval(() => setI((x) => (x + 1) % WELCOME_LINES.length), 4500);
+    return () => clearInterval(t);
+  }, []);
+  const [h, p] = WELCOME_LINES[i];
   return (
-    <div className="screen" style={{ minHeight: '100dvh' }}>
-      <div className="hero welcome-hero">
-        <div className="hero-inner" style={{ maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 30 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <span style={{ flex: 'none', width: 64, height: 64, borderRadius: 999, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 16px rgba(0,0,0,.2)' }}><img src={markColor} alt="" style={{ width: 38 }} /></span>
-            <div>
-              <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24 }}>Welcome to</div>
-              <div style={{ fontSize: 16, opacity: 0.9 }}>EZOFIS Workspace</div>
-            </div>
-          </div>
-          <p className="welcome-lead">Your business workflows, documents and approvals — in your pocket.</p>
-          <button type="button" className="welcome-signin" onClick={() => nav('/login')}>
-            Sign in<span><Icon name="chevR" size={18} color="#643094" stroke={2.6} /></span>
-          </button>
-        </div>
+    <div className="screen wl">
+      <div className="wl-hero">
+        <span className="wl-mark" aria-hidden="true"><Sparkle size={40} color="#fff" /></span>
+        <div className="wl-msg" key={i} aria-live="polite"><h1 className="wl-h">{h}</h1><p className="wl-p">{p}</p></div>
+        <div className="wl-dots" role="tablist" aria-label="About EZOFIS">{WELCOME_LINES.map((_, j) => <button key={j} type="button" role="tab" aria-selected={j === i} aria-label={'Message ' + (j + 1)} className={j === i ? 'on' : ''} onClick={() => setI(j)} />)}</div>
       </div>
-      <div className="sheet-body">
-        <div className="content welcome-content">
-          <div className={'banner ' + s.tone} key={slide}>
-            <img src={markWhite} alt="" className="wm" />
-            <div style={{ position: 'absolute', right: 30, top: 22 }}><Sparkle size={36} color="#fff" /></div>
-            <div className="b1">{s.a}<span className="b2">{s.b}</span></div>
-            <button type="button" className="cta" onClick={() => setInfo('help')}>{s.cta}</button>
-            <div className="dots">{SLIDES.map((x, j) => <button key={j} type="button" aria-label={'Slide ' + (j + 1)} className={j === slide ? 'on' : ''} onClick={() => setSlide(j)} />)}</div>
-          </div>
-          <h2 className="sec-title" style={{ fontSize: 20 }}>Get started</h2>
-          <p className="muted" style={{ margin: '-6px 0 2px', fontSize: 14, lineHeight: 1.5 }}>Built for business users: approve requests, file documents and find answers wherever you are.</p>
-          <div className="grid2 wide4">
-            {START.map(([k, ic, tone, col, t, sub]) => (
-              <button key={k} type="button" className={'tile start ' + tone} onClick={() => setInfo(k)}><Icon name={ic} size={26} color={col} /><span className="st"><b>{t}</b><small>{sub}</small></span></button>
-            ))}
-          </div>
-          <button type="button" className="text-btn" style={{ alignSelf: 'center' }} onClick={() => setInfo('help')}>Need help? Visit the Help center</button>
-        </div>
+      <div className="wl-actions">
+        {socialShown() ? (
+          <>
+            <button type="button" className="sso" onClick={() => nav('/login?via=google')}><GoogleLogo />Continue with Google</button>
+            <button type="button" className="sso ms" onClick={() => nav('/login?via=microsoft')}><MicrosoftLogo />Continue with Microsoft</button>
+          </>
+        ) : null}
+        <button type="button" className="btn primary" onClick={() => nav('/login')}>Continue with email</button>
       </div>
-      <Sheet open={!!info} onClose={() => setInfo(null)} title={info ? INFO[info].title : ''}>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: 'var(--body)' }}>{info ? INFO[info].body : ''}</p>
-        <button type="button" className="btn primary" onClick={() => setInfo(null)}>Got it</button>
-      </Sheet>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>Help center</button></div>
+    </div>
+  );
+}
+
+function WelcomeBack({ last, onOther }) {
+  const nav = useNavigate();
+  const name = (last.name || prettyName(last.email) || '').trim();
+  const first = name.split(' ')[0];
+  return (
+    <div className="screen wl back">
+      <div className="wl-hero">
+        <span className="wl-av" aria-hidden="true">{(first || '?')[0].toUpperCase()}</span>
+        <h1 className="wl-h">{first ? `Welcome back, ${first}` : 'Welcome back'}</h1>
+        <p className="wl-p wl-who"><span>{last.email}</span>{last.tenantName ? <span>{last.tenantName}</span> : null}</p>
+      </div>
+      <div className="wl-actions">
+        <button type="button" className="btn wl-continue" onClick={() => nav('/login?continue=1')}>
+          {last.via === 'google' ? <GoogleLogo /> : last.via === 'microsoft' ? <MicrosoftLogo /> : null}
+          <span className="wl-as">{first ? `Continue as ${first}` : 'Continue'}</span>
+        </button>
+        <button type="button" className="text-btn wl-other" onClick={onOther}>Use a different account</button>
+      </div>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>Help center</button></div>
     </div>
   );
 }
@@ -169,6 +172,8 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [socialInfo, setSocialInfo] = useState(null);
   const socialIdToken = useRef('');
+  const [params] = useSearchParams();
+  const cont = useRef(params.get('continue') === '1');
 
   useEffect(() => {
     if (step !== 'otp' || left <= 0) return undefined;
@@ -176,12 +181,15 @@ export function Login() {
     return () => clearTimeout(t);
   }, [step, left]);
 
-  const done = (login, t) => { const s = saveSession(login, t, email.trim()); bgSession(s); bgAllowNotifications(); nav('/app/home', { replace: true }); };
+  const done = (login, t, how = via) => { const s = saveSession(login, t, email.trim(), how); bgSession(s); bgAllowNotifications(); nav('/app/home', { replace: true }); };
   const run = async (fn) => { setErr(''); setBusy(true); try { await fn(); } finally { setBusy(false); } };
 
   const afterTenants = async (list, mode, verifiedEmail) => {
     if (!list.tenants.length) { setErr(mode === 'password' ? 'No EZOFIS account uses this email. Check it, or ask your administrator for an invite.' : `No EZOFIS organization has ${verifiedEmail}.`); return; }
     setTenants(list.tenants);
+    // "Continue as …" from Welcome back: go straight to the organization used last time on this phone.
+    const prev = cont.current && list.tenants.find((t) => t.tenantId === lastLogin().tenantId);
+    if (prev) { await chooseTenant(prev, mode, verifiedEmail); return; }
     if (list.requiresOrgSelection || list.tenants.length > 1) { setStep('org'); return; }
     await chooseTenant(list.tenants[0], mode, verifiedEmail);
   };
@@ -191,7 +199,7 @@ export function Login() {
     if (mode === 'password') { setStep('password'); return; }
     try {
       const login = await authApi.social(verifiedEmail, mode, t.tenantId, socialIdToken.current);
-      done(login, t);
+      done(login, t, mode);
     } catch (e) { setErr(loginErrorMessage(e, 'social')); setStep('email'); }
   };
 
@@ -208,7 +216,7 @@ export function Login() {
     run(async () => {
       try {
         const r = await authApi.login(email, pw, tenant.tenantId);
-        if (r.kind === 'success') done(r, tenant);
+        if (r.kind === 'success') done(r, tenant, 'password');
         else if (r.kind === '2fa') { setChallenge(r); setCode(''); setLeft(Number(r.expiresInSeconds) || 300); setStep('otp'); }
         else setStep('guest');
       } catch (x) { setErr(loginErrorMessage(x, 'password')); }
@@ -219,7 +227,7 @@ export function Login() {
     e && e.preventDefault();
     if (code.length < 6) { setErr('Enter the 6-digit code.'); return; }
     run(async () => {
-      try { done(await authApi.complete2fa(challenge.tempToken, code, challenge.tenantId || tenant.tenantId), tenant); }
+      try { done(await authApi.complete2fa(challenge.tempToken, code, challenge.tenantId || tenant.tenantId), tenant, 'password'); }
       catch (x) { setErr(loginErrorMessage(x, '2fa')); }
     });
   };
@@ -236,6 +244,17 @@ export function Login() {
       try { await afterTenants(await authApi.tenants(id.email), provider, id.email); } catch (x) { setErr(loginErrorMessage(x, 'social')); }
     });
   };
+
+  // Started from the welcome screen: "Continue with Google / Microsoft" (?via=…) or "Continue as …" (?continue=1).
+  useEffect(() => {
+    const v = params.get('via');
+    const l = lastLogin();
+    if (v === 'google' || v === 'microsoft') { social(v); return; }
+    if (!cont.current || !l.email) return;
+    if (l.via === 'google' || l.via === 'microsoft') { social(l.via); return; }
+    setVia('password');
+    run(async () => { try { await afterTenants(await authApi.tenants(l.email), 'password'); } catch (x) { setErr(loginErrorMessage(x)); } });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = () => {
     setErr('');

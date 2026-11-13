@@ -33,7 +33,7 @@ async def main():
         await pg.wait_for_timeout(5500)  # the token check is cached for 5 s
         await pg.goto(URL+'#/app/settings'); await pg.wait_for_timeout(300)
         M.STATE['fail401']=True; await pg.goto(URL+'#/app/inbox'); await pg.wait_for_timeout(1500)
-        print('EXPIRED signs out:', pg.url.endswith('#/login'), await pg.evaluate("!localStorage.getItem('ezofis.session')"))
+        print('EXPIRED signs out to Welcome back:', pg.url.endswith('#/welcome'), await pg.evaluate("!localStorage.getItem('ezofis.session')"), await pg.locator('.wl.back').count() == 1)
         M.STATE['fail401']=False
         print('EMAIL remembered:', await pg.input_value('input[type=email]') if await pg.locator('input[type=email]').count() else 'no email input')
         print('errors', errs)
