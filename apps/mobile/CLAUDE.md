@@ -37,14 +37,14 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
 - `src/screens/`:
   - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, four first actions, message box → `/app/ask`, sample answers when not signed in);
-  - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: updates card, quick actions, figures);
+  - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: only Updates for you, Quick actions and the Dashboard figures; the assistant lives on `/app/home`);
   - `LiveWorkflow.jsx`: inbox list, ticket detail, actions;
   - `NewRequest.jsx`: new request;
   - `FileViewer.jsx` + `OfficeViewers.jsx`: in-app viewers for pdf, image, eml, msg, docx, xlsx, pptx;
   - `LiveFolders.jsx`: Folders on the repository API (repositories, tree, files, upload with OCR progress, review & export); `Folders.jsx` keeps the sample screens;
   - `MetaForm.jsx`: repository metadata form from the field definitions (GET /repositories/{id}): typed controls, predefined / unique / master options with cascades, required, read-only, tables. Used by Edit details, Review & export and Intelligent upload;
   - `DocActions.jsx`: Share sheet, Request signatures sheet, signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
-  - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the Home Ask AI card and the sample-data sheet;
+  - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the sample-data ask sheet used by the Assistant page;
   - `More.jsx`: Notifications, Settings;
   - `Onboarding.jsx`: splash, signed-out screens (Welcome for a new phone; Welcome back when `lastLogin` in `api.js` remembers the last account: email, organization, name and sign-in method, never a token or password), login (starts from `?via=google|microsoft` or `?continue=1`), 2FA. A session that ends goes to Welcome back.
 - `apk-shell/`: hand-written DEX/manifest/arsc builder plus APK v2 signer, for test APKs without the Android SDK.
