@@ -80,6 +80,10 @@ async def test_unknown_project_type_settles_the_decision_by_itself():  # _enforc
     # zero grounded items wins over unknown: disqualify, not review
     assert await V.errors(F.output("needs_review", "unknown", items=[])) == ["FTL-UNKNOWN"]
     assert await V.errors(F.output("disqualify", "unknown", items=[])) == []
+    # unreadable scans (ftl-q-008 style): zero items because the spec could not be read => review, not disqualify
+    assert await V.errors(F.output("disqualify", "unknown", items=[], missing_content=True)) == ["FTL-UNKNOWN"]
+    assert await V.errors(F.output("needs_review", "unknown", items=[], missing_content=True)) == []
+    assert await V.errors(F.output("needs_review", "unknown", items=[F.item("detector")], missing_content=True)) == []
     # a lone detector counts as zero here too
     assert await V.errors(F.output("needs_review", "unknown", items=[F.item("detector")])) == ["FTL-UNKNOWN"]
 

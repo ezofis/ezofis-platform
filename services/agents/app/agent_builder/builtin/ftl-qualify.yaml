@@ -585,10 +585,11 @@ validators:
   when: project_type == 'unknown'
   expect: 'decision == ((matched_items.exists(m, m.category in [''roller_guide'', ''governor'', ''car_safety'',
     ''clutch'', ''car_door_panel'']) || (matched_items.exists(m, m.category == ''door_operator'') && matched_items.exists(m,
-    m.category == ''detector''))) ? ''needs_review'' : ''disqualify'')'
+    m.category == ''detector''))) || missing_content ? ''needs_review'' : ''disqualify'')'
   message: 'project_type ''unknown'' settles the decision on its own (Step 5): needs_review when at least
-    one independently grounded item (or a cleanly matched operator plus detector pair) exists, disqualify
-    when there is none. Item matching cannot override it.'
+    one independently grounded item (or a cleanly matched operator plus detector pair) exists or when content
+    is missing (an attachment or section could not be read: set missing_content true), disqualify when there
+    is none and nothing is missing. Item matching cannot override it.'
   applies_to: decision
 - id: FTL-THRESHOLD
   severity: error
