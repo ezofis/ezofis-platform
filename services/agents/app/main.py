@@ -99,7 +99,7 @@ import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import asyncpg
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
@@ -2116,6 +2116,8 @@ class CatalogModelCreate(BaseModel):
     api_version: Optional[str] = None
     region: Optional[str] = None
     model_version: Optional[str] = None
+    api_style: Literal["chat", "responses"] = "chat"  # "responses" = Responses API (function tools with reasoning)
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     enabled: bool = True
     sort_order: int = 100
 
@@ -2128,6 +2130,9 @@ class CatalogModelUpdate(BaseModel):
     api_version: Optional[str] = None
     region: Optional[str] = None
     model_version: Optional[str] = None
+    api_style: Optional[Literal["chat", "responses"]] = None
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None  # send "" via clear_reasoning_effort to unset
+    clear_reasoning_effort: bool = False
     enabled: Optional[bool] = None
     sort_order: Optional[int] = None
 
@@ -2267,6 +2272,8 @@ async def create_catalog_model(payload: CatalogModelCreate, request: Request) ->
             api_version=payload.api_version,
             region=payload.region,
             model_version=payload.model_version,
+            api_style=payload.api_style,
+            reasoning_effort=payload.reasoning_effort,
             enabled=payload.enabled,
             sort_order=payload.sort_order,
         )
@@ -2292,7 +2299,10 @@ async def update_catalog_model(model_id: str, payload: CatalogModelUpdate, reque
             model_version=payload.model_version,
             enabled=payload.enabled,
             sort_order=payload.sort_order,
+            api_style=payload.api_style,
+            reasoning_effort=payload.reasoning_effort,
             clear_api_version=payload.api_version == "",
+            clear_reasoning_effort=payload.clear_reasoning_effort,
         )
     except Exception as exc:
         _raise_catalog_http(exc)

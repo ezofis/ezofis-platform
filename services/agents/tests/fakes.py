@@ -161,6 +161,8 @@ class FakeDBPool:
                 model_version,
                 enabled,
                 sort_order,
+                api_style,
+                reasoning_effort,
             ) = args
             if self._catalog_model_by_slug(slug):
                 return None
@@ -174,6 +176,8 @@ class FakeDBPool:
                 "api_version": api_version,
                 "region": region,
                 "model_version": model_version,
+                "api_style": api_style,
+                "reasoning_effort": reasoning_effort,
                 "enabled": enabled,
                 "sort_order": sort_order,
                 "created_at": self._now(),
@@ -192,6 +196,8 @@ class FakeDBPool:
                 model_version,
                 enabled,
                 sort_order,
+                api_style,
+                reasoning_effort,
                 model_id,
             ) = args
             row = self._catalog_model_by_id(model_id)
@@ -206,6 +212,8 @@ class FakeDBPool:
                     "api_version": api_version,
                     "region": region,
                     "model_version": model_version,
+                    "api_style": api_style,
+                    "reasoning_effort": reasoning_effort,
                     "enabled": enabled,
                     "sort_order": sort_order,
                     "updated_at": self._now(),
@@ -358,8 +366,20 @@ class FakeDBPool:
                 model_version,
                 enabled,
                 sort_order,
+                api_style,
+                reasoning_effort,
             ) = args
-            if self._catalog_model_by_slug(slug):
+            existing = self._catalog_model_by_slug(slug)
+            if existing:
+                # mirrors the seed's guarded ON CONFLICT DO UPDATE
+                if (
+                    api_style != "chat"
+                    and existing.get("api_style", "chat") == "chat"
+                    and not existing.get("reasoning_effort")
+                    and existing["updated_at"] == existing["created_at"]
+                ):
+                    existing["api_style"] = api_style
+                    existing["reasoning_effort"] = reasoning_effort
                 return
             self.catalog_models[str(model_id)] = {
                 "id": model_id,
@@ -371,6 +391,8 @@ class FakeDBPool:
                 "api_version": api_version,
                 "region": region,
                 "model_version": model_version,
+                "api_style": api_style,
+                "reasoning_effort": reasoning_effort,
                 "enabled": enabled,
                 "sort_order": sort_order,
                 "created_at": self._now(),
