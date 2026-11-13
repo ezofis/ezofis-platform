@@ -1,8 +1,9 @@
 // EZOFIS Signup & Login API (see "Signup & Login API", 26 Oct 2026).
 // Base path https://cloud.ezofis.com/api (production, the default for release builds). Anonymous endpoints except /me/tenants.
 
-// Login channel (LOGIN_CHANNEL_LOGGEDFROM_API, 26 Oct 2026): sent on POST /auth/ezofis/login only.
-// Not sent on /auth/2fa/complete (server remembers it) or /auth/social/login (not accepted yet).
+// Login channel (LOGIN_CHANNEL_LOGGEDFROM_API, 26 Oct 2026): sent on POST /auth/ezofis/login and /auth/social/login
+// (the API ignores it on older builds). Not sent on /auth/2fa/complete (the server remembers it). With it, the API
+// returns a refresh token when refresh tokens are on (EzofisAuth:RefreshTokens), see refreshSession below.
 // /auth/social/login needs the provider's idToken: the server verifies it, an email alone is refused.
 export const LOGGED_FROM = 'MOBILE';
 
@@ -76,19 +77,85 @@ async function on401(s, e) {
   clearSession(); window.dispatchEvent(new Event(SESSION_EXPIRED)); e.message = 'Your session has ended. Sign in again.'; return e;
 }
 export async function authed(path, opts = {}) {
-  const s = loadSession();
+  const s = await currentSession();
   if (!s) { window.dispatchEvent(new Event(SESSION_EXPIRED)); throw new ApiError(401, 'Your session has ended. Sign in again.'); }
   try {
     return await request(path, { ...opts, token: s.accessToken, tenantId: s.tenantId });
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) await on401(s, e);
-    throw e;
+    if (!(e instanceof ApiError && e.status === 401)) throw e;
+    // A 401 means the request was not processed, so it is safe to send it again once with a refreshed token.
+    const n = await refreshSession();
+    if (!n) { await on401(s, e); throw e; }
+    try {
+      return await request(path, { ...opts, token: n.accessToken, tenantId: n.tenantId });
+    } catch (e2) {
+      if (e2 instanceof ApiError && e2.status === 401) await on401(n, e2);
+      throw e2;
+    }
   }
+}
+
+// ---- refresh tokens (API: POST /auth/refresh, /auth/refresh/revoke; EzofisAuth:RefreshTokens).
+// A mobile sign-in may come with a refresh token. Then the phone stays signed in for up to 30 days of use (90 at most):
+// shortly before the 1-day access token runs out, or on a 401, the app swaps the refresh token for a new pair.
+// Without one (older API, or the setting off) nothing changes: the session ends with the access token.
+export const SESSION_REFRESHED = 'ezofis:session-refreshed';
+const REFRESH_EARLY_MS = 2 * 60 * 1000;
+let refreshing = null; // one refresh at a time: the API ends the sign-in when a refresh token is used twice
+function storedSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; } }
+const canRefresh = (s) => !!(s && s.refreshToken && s.refreshExpiresAt > Date.now());
+function tokenFields(login, prev = {}) {
+  const f = { accessToken: login.accessToken, tokenType: login.tokenType || 'Bearer', expiresAt: Date.now() + (Number(login.expiresIn) || 86400) * 1000 };
+  if (login.userId) f.userId = login.userId;
+  if (login.refreshToken) { f.refreshToken = login.refreshToken; f.refreshExpiresAt = Date.now() + (Number(login.refreshExpiresIn) || 0) * 1000; }
+  else if (prev.refreshToken) { f.refreshToken = undefined; f.refreshExpiresAt = undefined; }
+  return f;
+}
+export function refreshSession() {
+  if (refreshing) return refreshing;
+  const s = storedSession();
+  if (!canRefresh(s)) return Promise.resolve(null);
+  refreshing = (async () => {
+    try {
+      const d = flatten(await request('/auth/refresh', { method: 'POST', body: { refreshToken: s.refreshToken }, tenantId: s.tenantId }));
+      if (!d || !d.accessToken) return null;
+      const n = { ...s, ...tokenFields(d, s) };
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(n)); } catch (e) { /* storage unavailable */ }
+      lastCheck = { token: '', at: 0, ok: false };
+      window.dispatchEvent(new Event(SESSION_REFRESHED));
+      return n;
+    } catch (e) {
+      // Refused (ended, revoked, or refresh tokens off): forget it, so the session ends with its access token.
+      // A network error keeps it for the next try.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        const cur = storedSession();
+        if (cur && cur.refreshToken === s.refreshToken) {
+          const { refreshToken, refreshExpiresAt, ...rest } = cur; // eslint-disable-line no-unused-vars
+          try { localStorage.setItem(SESSION_KEY, JSON.stringify(rest)); } catch (x) { /* storage unavailable */ }
+        }
+      }
+      return null;
+    } finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+// The session to call the API with: refreshed first when the access token is about to run out.
+async function currentSession() {
+  const s = loadSession();
+  if (!s) return null;
+  if (!canRefresh(s) || s.expiresAt - REFRESH_EARLY_MS > Date.now()) return s.expiresAt > Date.now() ? s : null;
+  return (await refreshSession()) || (s.expiresAt > Date.now() ? s : null);
+}
+// Sign-out: end the sign-in on the server too, so the refresh token can't be used again. Fire and forget.
+export function revokeRefreshToken() {
+  const s = storedSession();
+  if (!s || !s.refreshToken) return;
+  request('/auth/refresh/revoke', { method: 'POST', body: { refreshToken: s.refreshToken }, tenantId: s.tenantId }).catch(() => { /* offline: it expires anyway */ });
 }
 
 // Authenticated binary download (attachments). Returns a Blob.
 export async function authedBlob(path, { timeout = 60000 } = {}) {
-  const s = loadSession();
+  const s = await currentSession();
   if (!s) { window.dispatchEvent(new Event(SESSION_EXPIRED)); throw new ApiError(401, 'Your session has ended. Sign in again.'); }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
@@ -150,7 +217,7 @@ export const authApi = {
   async social(email, provider, tenantId, idToken) {
     // The web client sends GOOGLE / MICROSOFT in upper case. The server checks the provider's ID token, so the
     // email alone no longer signs anyone in.
-    const d = flatten(await request('/auth/social/login', { method: 'POST', body: { email: email.trim(), provider: String(provider).toUpperCase(), idToken: idToken || '' }, tenantId }));
+    const d = flatten(await request('/auth/social/login', { method: 'POST', body: { email: email.trim(), provider: String(provider).toUpperCase(), idToken: idToken || '', loggedFrom: LOGGED_FROM }, tenantId }));
     if (!d || !d.accessToken) throw new ApiError(500, 'Unexpected sign-in response.', d);
     return d;
   },
@@ -177,8 +244,7 @@ export function loginErrorMessage(err, stage) {
 // ---- session (production: move to secure storage, e.g. Android Keystore / iOS Keychain)
 export function saveSession(login, tenant, email, via = 'password') {
   const s = {
-    accessToken: login.accessToken, tokenType: login.tokenType || 'Bearer', userId: login.userId,
-    expiresAt: Date.now() + (Number(login.expiresIn) || 86400) * 1000,
+    ...tokenFields(login), userId: login.userId,
     tenantId: tenant.tenantId, tenantName: tenant.name, role: tenant.role, email,
   };
   try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); localStorage.setItem(LAST_KEY, JSON.stringify({ ...lastLogin(), email, tenantId: tenant.tenantId, tenantName: tenant.name, via })); } catch (e) { /* storage unavailable */ }
@@ -193,7 +259,8 @@ export function forgetLastLogin() { try { localStorage.removeItem(LAST_KEY); } c
 export function loadSession() {
   try {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-    return s && s.accessToken && s.expiresAt > Date.now() ? s : null;
+    // Signed in while the access token is valid, or while a refresh token can get a new one.
+    return s && s.accessToken && (s.expiresAt > Date.now() || canRefresh(s)) ? s : null;
   } catch (e) { return null; }
 }
 export function updateSession(patch) {
