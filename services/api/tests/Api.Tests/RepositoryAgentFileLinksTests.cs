@@ -8,12 +8,15 @@ namespace SaaSApp.Api.Tests;
 
 public sealed class RepositoryAgentFileLinksTests
 {
-    private static RepositoryAgentFileLinks Create(string key = "test-signing-key-0123456789") =>
+    // Keys are generated per test run (no key-looking literals for the secret scanner).
+    private static readonly string TestKey = Guid.NewGuid().ToString("N");
+
+    private static RepositoryAgentFileLinks Create(string? key = null) =>
         new(
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["EzofisAuth:SigningKey"] = key,
+                    ["EzofisAuth:SigningKey"] = key ?? TestKey,
                     ["RepositoryStorage:AgentFileBaseUrl"] = "http://api.test/api"
                 })
                 .Build(),
@@ -39,7 +42,7 @@ public sealed class RepositoryAgentFileLinksTests
         var expired = links.CreateToken(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-1));
         var good = links.CreateToken(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(5));
         var tampered = "x" + good[1..];
-        var otherKey = Create("another-signing-key-987654321").CreateToken(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(5));
+        var otherKey = Create(Guid.NewGuid().ToString("N")).CreateToken(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(5));
 
         Assert.False(links.TryReadToken(expired, out _));
         Assert.False(links.TryReadToken(tampered, out _));
