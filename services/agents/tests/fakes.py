@@ -180,8 +180,8 @@ class FakeDBPool:
                 "reasoning_effort": reasoning_effort,
                 "enabled": enabled,
                 "sort_order": sort_order,
-                "created_at": self._now(),
-                "updated_at": self._now(),
+                "created_at": (stamp := self._now()),
+                "updated_at": stamp,
             }
             self.catalog_models[str(model_id)] = row
             return row
@@ -395,8 +395,8 @@ class FakeDBPool:
                 "reasoning_effort": reasoning_effort,
                 "enabled": enabled,
                 "sort_order": sort_order,
-                "created_at": self._now(),
-                "updated_at": self._now(),
+                "created_at": (stamp := self._now()),
+                "updated_at": stamp,
             }
             return
         if "INSERT INTO catalog_tenant_models" in query:
