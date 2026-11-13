@@ -1,0 +1,458 @@
+"""Internal run API of the Agent Builder (WP10): run an agent version against an input, read the run record, list runs, health.
+
+Mounted by ``app/main.py`` next to the BYO router. Same trust model as ``byo/api.py``: the .NET API calls with
+``X-Gateway-Key`` and states the actor (``X-Actor-Role`` staff | tenant_admin, ``X-Actor``, ``X-Tenant-Id``); this module
+enforces the tenant scope. All data is read and written through the tenant-bound ``AgentBuilderRepository``.
+
+    POST /internal/agent-builder/tenants/{tenant}/agent-runs            run (mode "sync" waits; "async" returns 202 + run id)
+    GET  /internal/agent-builder/tenants/{tenant}/agent-runs            list (newest first, keyset cursor)
+    GET  /internal/agent-builder/tenants/{tenant}/agent-runs/{run_id}   run record with trace (?detail=summary|full)
+    GET  /internal/agent-builder/tenants/{tenant}/health                tenant database + schema + run counts
+    GET  /internal/agent-builder/health                                 subsystem health (no tenant database access)
+
+A run that ends ``review`` or ``failed`` is still HTTP 200 (or 202): the outcome is in the body. HTTP errors are for requests
+that never became a run (bad input, unknown agent, no model key storage...). Logs carry only identifiers and counts; payloads in
+the trace are redacted and clipped (``observability.redact_value``).
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+import re
+import uuid
+from datetime import datetime
+from typing import Any, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from app.agent_builder import observability
+from app.agent_builder.api_common import Actor, authorize, schema_gate, tenant_pool
+from app.config import get_settings
+from app.llm.gateway_admin import require_key
+
+logger = logging.getLogger("orchestrator.agent_builder")
+
+router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-runs"], dependencies=[Depends(require_key)])
+
+STATUSES = ("queued", "running", "succeeded", "review", "failed")
+_ID_RE = re.compile(r"^[A-Za-z0-9._:\-]{1,80}$")
+
+
+class RunBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agent: Optional[str] = None          # slug; runs the published version unless ``version`` is given
+    version: Optional[int] = None        # version number of ``agent`` (a draft can be run for testing)
+    version_id: Optional[str] = None     # alternative to agent (+ version)
+    inputs: dict[str, Any]
+    mode: Literal["sync", "async"] = "sync"
+    idempotency_key: Optional[str] = None
+    correlation_id: Optional[str] = None
+    workflow_id: Optional[str] = None
+    instance_id: Optional[str] = None
+    activity_id: Optional[str] = None
+    attempt: int = 1
+
+
+# ---------------------------------------------------------------- dependencies
+async def get_actor(request: Request, tenant_id: str) -> Actor:
+    return authorize(request, tenant_id)
+
+
+async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_actor)) -> Any:
+    """Tenant-bound repository (schema ensured). Depends on get_actor, so authorization runs before any database access.
+    Overridable in tests."""
+    from app.agent_builder.store import AgentBuilderRepository
+
+    return AgentBuilderRepository(await tenant_pool(request, tenant_id), tenant_id)
+
+
+def build_runner(request: Request, repo: Any) -> Any:
+    """The runner for this request. ``app.state.agent_builder_runner_factory(request, repo)`` replaces it (tests)."""
+    override = getattr(request.app.state, "agent_builder_runner_factory", None)
+    if override is not None:
+        return override(request, repo)
+    from app.agent_builder.byo import service as byo_service
+    from app.agent_builder.byo.crypto import SecretBox, SecretKeyUnavailable
+    from app.agent_builder.runner import AgentRunner, TenantDefaultResolver
+    from app.agent_builder.validators.adapter import cel_validator_factory
+
+    st = request.app.state
+    provider = None
+    try:
+        box = SecretBox.from_settings(get_settings())
+
+        async def pool_for(tid: str) -> Any:
+            return await tenant_pool(request, tid)
+
+        provider = byo_service.make_byo_provider(pool_for, box)
+    except SecretKeyUnavailable:
+        provider = None  # no BYO key storage: tenant_byo agents fail with a clear model_resolution error
+    factory = getattr(st, "agent_builder_validator_factory", None)
+    if factory is None:
+        factory = cel_validator_factory()
+        st.agent_builder_validator_factory = factory
+    resolver = TenantDefaultResolver(getattr(st, "catalog_store", None), byo_provider=provider)
+    return AgentRunner(repo, resolver, validator_factory=factory)
+
+
+class AsyncRuns:
+    """The background runs of this process: bounded admission, shutdown cancels them (a cancelled run is recorded as failed
+    ``interrupted``, never left ``running``)."""
+
+    def __init__(self, limit: int):
+        self.limit = max(1, limit)
+        self.tasks: set[asyncio.Task] = set()
+
+    @property
+    def in_flight(self) -> int:
+        return len(self.tasks)
+
+    def full(self) -> bool:
+        return len(self.tasks) >= self.limit
+
+    def spawn(self, coro: Any) -> asyncio.Task:
+        task = asyncio.get_running_loop().create_task(coro)
+        self.tasks.add(task)
+        observability.async_run_started()
+
+        def done(t: asyncio.Task) -> None:
+            self.tasks.discard(t)
+            observability.async_run_ended()
+
+        task.add_done_callback(done)
+        return task
+
+    async def shutdown(self, timeout_s: float = 5.0) -> None:
+        tasks = list(self.tasks)
+        for t in tasks:
+            t.cancel()
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout_s)
+
+
+def async_runs(request: Request) -> AsyncRuns:
+    ar = getattr(request.app.state, "agent_builder_async_runs", None)
+    if ar is None:
+        ar = AsyncRuns(getattr(get_settings(), "agent_builder_max_concurrent_runs", 4))
+        request.app.state.agent_builder_async_runs = ar
+    return ar
+
+
+# ------------------------------------------------------------------ helpers
+async def _body(request: Request, model: type[BaseModel]) -> Any:
+    """Parse by hand: FastAPI's automatic 422 echoes the offending input, which here can be a whole document."""
+    raw_bytes = await request.body()
+    limit = int(getattr(get_settings(), "agent_builder_max_input_bytes", 5_000_000))
+    if len(raw_bytes) > limit:
+        raise HTTPException(status_code=413, detail=f"request body is larger than {limit} bytes")
+    try:
+        import json
+
+        return model.model_validate(json.loads(raw_bytes))
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+        raise HTTPException(status_code=422, detail=problems[:300]) from None
+    except Exception:  # noqa: BLE001 - malformed JSON
+        raise HTTPException(status_code=422, detail="body must be a JSON object") from None
+
+
+def _uuid(value: str, what: str) -> str:
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{what} is not a valid id") from None
+
+
+def _iso(v: Any) -> Any:
+    return v.isoformat() if isinstance(v, datetime) else v
+
+
+def _jsonable(rec: dict[str, Any]) -> dict[str, Any]:
+    return {k: (v.isoformat() if isinstance(v, datetime) else str(v) if isinstance(v, uuid.UUID) else v) for k, v in rec.items()}
+
+
+async def _resolve_version(repo: Any, body: RunBody) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+
+    if body.version_id and body.agent:
+        raise HTTPException(status_code=422, detail="give either agent (with an optional version) or version_id, not both")
+    try:
+        if body.version_id:
+            version = await repo.get_version(_uuid(body.version_id, "version_id"))
+            agent = await repo.get_agent(str(version["agent_id"]))
+        elif body.agent:
+            agent = await repo.find_agent_by_slug(body.agent)
+            if agent is None:
+                raise NotFoundError("agent not found")
+            if body.version is not None:
+                version = await repo.get_version_by_number(str(agent["id"]), body.version)
+            elif agent.get("current_version_id"):
+                version = await repo.get_version(str(agent["current_version_id"]))
+            else:
+                raise HTTPException(status_code=409, detail="the agent has no published version; run a specific version instead")
+        else:
+            raise HTTPException(status_code=422, detail="give agent (slug) or version_id")
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Agent or version not found.") from None
+    if agent.get("status") == "archived":
+        raise HTTPException(status_code=409, detail="the agent is archived")
+    return version
+
+
+def _correlation(request: Request, body: RunBody) -> str:
+    cid = (body.correlation_id or "").strip()
+    if cid:
+        if not _ID_RE.match(cid):
+            raise HTTPException(status_code=422, detail="correlation_id may contain letters, digits and . _ : - (max 80)")
+        return cid
+    return getattr(request.state, "correlation_id", None) or uuid.uuid4().hex
+
+
+# ----------------------------------------------------------------- run
+@router.post("/tenants/{tenant_id}/agent-runs")
+async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)):
+    from fastapi.responses import JSONResponse
+
+    body = await _body(request, RunBody)
+    for name in ("idempotency_key", "workflow_id", "instance_id", "activity_id"):
+        val = getattr(body, name)
+        if val is not None and not _ID_RE.match(val):
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
+    if not 1 <= body.attempt <= 1000:
+        raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
+    version = await _resolve_version(repo, body)
+    correlation_id = _correlation(request, body)
+    runner = build_runner(request, repo)
+    kwargs = dict(workflow_id=body.workflow_id, instance_id=body.instance_id, activity_id=body.activity_id, attempt=body.attempt,
+                  correlation_id=correlation_id, idempotency_key=body.idempotency_key)
+    logger.info("agent_run_requested", extra={
+        "tenant_id": tenant_id, "agent_version_id": str(version["id"]), "mode": body.mode, "actor": actor.id, "actor_role": actor.role,
+        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20]})
+
+    if body.mode == "sync":
+        envelope = await runner.run_version(str(version["id"]), body.inputs, **kwargs)
+        return JSONResponse(_jsonable_envelope(envelope), status_code=200)
+
+    runs = async_runs(request)
+    if runs.full():
+        raise HTTPException(status_code=429, detail="too many agent runs are in progress; retry shortly", headers={"Retry-After": "5"})
+    created: asyncio.Future = asyncio.get_running_loop().create_future()
+    state: dict[str, Any] = {}
+
+    def on_created(run: dict[str, Any], was_created: bool) -> None:
+        state["run_id"] = str(run["id"])
+        if not created.done():
+            created.set_result((str(run["id"]), was_created))
+
+    async def job() -> None:
+        token = observability.bind_correlation(correlation_id)
+        try:
+            await runner.run_version(str(version["id"]), body.inputs, on_run_created=on_created, **kwargs)
+        except asyncio.CancelledError:
+            await _mark_interrupted(repo, state.get("run_id"), tenant_id, correlation_id)
+            raise
+        except Exception as exc:  # noqa: BLE001 - reported through the future or the run record
+            logger.error("agent_run_background_failed", extra={"tenant_id": tenant_id, "correlation_id": correlation_id, "error_type": type(exc).__name__})
+            if not created.done():
+                created.set_exception(exc)
+        finally:
+            if token is not None:
+                try:
+                    from app.control.audit import correlation_id_ctx
+
+                    correlation_id_ctx.reset(token)
+                except Exception:  # noqa: BLE001
+                    pass
+
+    task = runs.spawn(job())
+    try:
+        run_id, was_created = await asyncio.wait_for(created, timeout=30)
+    except asyncio.TimeoutError:
+        task.cancel()
+        raise HTTPException(status_code=503, detail="the run could not be started in time") from None
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _start_failure(exc) from None
+    return JSONResponse({"run_id": run_id, "status": "running", "mode": "async", "correlation_id": correlation_id,
+                         "created": was_created, "location": f"/internal/agent-builder/tenants/{tenant_id}/agent-runs/{run_id}"},
+                        status_code=202 if was_created else 200)
+
+
+def _start_failure(exc: Exception) -> HTTPException:
+    from app.agent_builder.store import NotFoundError
+
+    if isinstance(exc, NotFoundError):
+        return HTTPException(status_code=404, detail="Agent or version not found.")
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=422, detail="The agent definition cannot be run.")
+    logger.error("agent_run_start_failed", extra={"error_type": type(exc).__name__})
+    return HTTPException(status_code=500, detail="The run could not be started.")
+
+
+async def _mark_interrupted(repo: Any, run_id: Optional[str], tenant_id: str, correlation_id: str) -> None:
+    if not run_id:
+        return
+    try:
+        run = await repo.get_run(run_id)
+        if run["status"] in ("running", "queued"):
+            await repo.finish_run(run_id, status="failed", error="interrupted: the service stopped before the run finished")
+            logger.warning("agent_run_interrupted", extra={"run_id": run_id, "tenant_id": tenant_id, "correlation_id": correlation_id})
+    except Exception:  # noqa: BLE001
+        logger.warning("agent_run_interrupt_record_failed", extra={"run_id": run_id, "tenant_id": tenant_id})
+
+
+def _jsonable_envelope(env: dict[str, Any]) -> dict[str, Any]:
+    return env  # the envelope is already plain JSON types (ids are text)
+
+
+# -------------------------------------------------------------- run record
+def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
+    """Compact, redacted view of the stored steps. ``detail=full`` keeps each step's (redacted, clipped) request/response."""
+    full = detail == "full"
+    out_steps: list[dict[str, Any]] = []
+    model_calls, tool_calls, validators, repairs = [], [], [], []
+    for s in steps:
+        req, resp = s.get("request") or {}, s.get("response") or {}
+        kind = s["kind"]
+        row: dict[str, Any] = {"seq": s["seq"], "kind": kind, "ms": s.get("ms"), "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0),
+                               "at": s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at")}
+        if kind == "model_call":
+            calls = [c.get("name") for c in resp.get("tool_calls", [])]
+            info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
+                    "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
+            row.update(info)
+            model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
+        elif kind == "tool_call":
+            name = req.get("name") or req.get("event")
+            ok = resp.get("ok")
+            err = resp.get("error")
+            row.update({"name": name, "ok": ok, "error": observability.clip(err, 300) if err else None,
+                        "arguments": observability.redact_value(req.get("arguments"), limit=500)})
+            tool_calls.append({"seq": s["seq"], "name": name, "ok": ok, "ms": s.get("ms"), "error": row["error"]})
+        elif kind == "validator":
+            issues = observability.redact_value(resp.get("issues", []), limit=300)
+            row.update({"accepted": resp.get("accepted"), "issues": issues})
+            validators.append({"seq": s["seq"], "accepted": resp.get("accepted"), "issues": issues})
+        elif kind == "repair":
+            errs = observability.redact_value(resp.get("errors", []), limit=300)
+            row.update({"round": req.get("round"), "max_repairs": req.get("max_repairs"), "errors": errs})
+            repairs.append({"seq": s["seq"], "round": req.get("round"), "errors": errs})
+        if full:
+            row["request"] = observability.redact_value(req, limit=20000)
+            row["response"] = observability.redact_value(resp, limit=20000)
+        out_steps.append(row)
+    return {"detail": "full" if full else "summary", "steps": out_steps, "model_calls": model_calls, "tool_calls": tool_calls,
+            "validator_results": validators, "repairs": repairs}
+
+
+@router.get("/tenants/{tenant_id}/agent-runs/{run_id}")
+async def get_run(tenant_id: str, run_id: str, request: Request, detail: Literal["summary", "full"] = "summary",
+                  actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+
+    rid = _uuid(run_id, "run id")
+    try:
+        run = await repo.get_run(rid)
+        steps = await repo.list_run_steps(rid)
+        envelope = await build_runner(request, repo).build_envelope(rid)
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Run not found.") from None
+    return {
+        "run": envelope,
+        "record": {
+            "status": run["status"], "outcome": run.get("outcome"), "started_at": _iso(run.get("started_at")), "finished_at": _iso(run.get("finished_at")),
+            "workflow_id": run.get("workflow_id"), "instance_id": run.get("instance_id"), "activity_id": run.get("activity_id"), "attempt": run.get("attempt"),
+            "model_ref": run.get("model_ref"), "tokens_in": run.get("tokens_in"), "tokens_out": run.get("tokens_out"), "latency_ms": run.get("latency_ms"),
+            "correlation_id": run.get("correlation_id"), "resource_revisions": run.get("resource_revisions"), "agent_version_id": str(run["agent_version_id"]),
+        },
+        "trace": build_trace(steps, detail),
+    }
+
+
+# --------------------------------------------------------------------- list
+def _encode_cursor(started_at: datetime, run_id: str) -> str:
+    return base64.urlsafe_b64encode(f"{started_at.isoformat()}|{run_id}".encode()).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, str]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        ts, rid = raw.split("|", 1)
+        return datetime.fromisoformat(ts), str(uuid.UUID(rid))
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="cursor is not valid") from None
+
+
+@router.get("/tenants/{tenant_id}/agent-runs")
+async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = None, status: Optional[str] = None, outcome: Optional[str] = None,
+                    limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    if status is not None and status not in STATUSES:
+        raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(STATUSES)}")
+    if outcome is not None and len(outcome) > 40:
+        raise HTTPException(status_code=422, detail="outcome is too long")
+    if not 1 <= limit <= 200:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+    agent_id = None
+    if agent:
+        found = await repo.find_agent_by_slug(agent)
+        if found is None:
+            return {"runs": [], "next_cursor": None}
+        agent_id = str(found["id"])
+    before = _decode_cursor(cursor) if cursor else None
+    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before)
+    page = rows[:limit]
+    nxt = _encode_cursor(page[-1]["started_at"], str(page[-1]["id"])) if len(rows) > limit and page else None
+    return {"runs": [_jsonable(r) for r in page], "next_cursor": nxt}
+
+
+# ------------------------------------------------------------------- health
+def _validator_engine_available() -> bool:
+    try:
+        import cel_expr_python  # noqa: F401
+
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@router.get("/health")
+async def subsystem_health(request: Request) -> dict[str, Any]:
+    """Subsystem health without touching any tenant database. Gateway key only (no actor)."""
+    from app.agent_builder.byo.crypto import SecretBox, SecretKeyUnavailable
+    from app.agent_builder.store.schema import load_migrations
+
+    problems: list[str] = []
+    if getattr(request.app.state, "ap_tenant_pools", None) is None:
+        problems.append("tenant_databases_unavailable")
+    cel = _validator_engine_available()
+    if not cel:
+        problems.append("validator_engine_missing")
+    try:
+        SecretBox.from_settings(get_settings())
+        byo = True
+    except SecretKeyUnavailable:
+        byo = False
+    gate = schema_gate(request)
+    if gate.mode == "off":
+        problems.append("schema_management_off")
+    runs = async_runs(request)
+    return {
+        "status": "ok" if not problems else "degraded", "problems": problems,
+        "schema": {**gate.snapshot(), "latest_migration": load_migrations()[-1].version},
+        "validator_engine": cel, "byo_key_storage": byo,
+        "async_runs": {"in_flight": runs.in_flight, "limit": runs.limit},
+    }
+
+
+@router.get("/tenants/{tenant_id}/health")
+async def tenant_health(tenant_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """The tenant's schema is current and how its runs look. Runs 'running' for over an hour are reported as stale (a crash can
+    orphan one; they are never started again automatically)."""
+    from app.agent_builder.store.schema import load_migrations
+
+    stats = await repo.run_stats()
+    return {"status": "degraded" if stats["stale_running"] else "ok", "schema_version": load_migrations()[-1].version, **stats}

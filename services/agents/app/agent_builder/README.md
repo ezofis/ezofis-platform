@@ -193,3 +193,40 @@ companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `D
 
 Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
 runner (what the new validators accept or reject); it does not measure a model.
+
+## Tenant schema in the running service
+
+`store/startup.py`. `AGENT_BUILDER_SCHEMA_MODE`:
+
+* `lazy` (default): the first Agent Builder call for a tenant applies the pending `db/tenant/agents/NNNN_*.sql` files (versioned,
+  checksummed, session advisory lock, so instances starting together do not race), once per process per tenant.
+* `startup`: lazy, plus a background pass over every active catalog tenant after boot (does not block or fail the boot).
+* `off`: the service never changes a tenant database; endpoints answer 503 until `scripts/apply_tenant_agents_schema.py` was run.
+
+A failure stays with its tenant: that tenant's requests get 503 with a generic message for `AGENT_BUILDER_SCHEMA_RETRY_S`
+(default 60), the cause is logged redacted (`agent_builder_schema_ensure_failed`), other tenants are unaffected.
+
+## Run API and observability (WP10)
+
+Internal, `X-Gateway-Key` + `X-Actor-Role` (`staff` | `tenant_admin`) + `X-Actor` + `X-Tenant-Id`, exactly like the BYO endpoints
+(`api.py`, `api_common.py`). Paths below are under `/internal/agent-builder/tenants/{tenant}`:
+
+| Call | What |
+|---|---|
+| `POST /agent-runs` | body `{agent: slug [, version: n] \| version_id, inputs, mode: sync\|async, idempotency_key, correlation_id, workflow_id, instance_id, activity_id, attempt}`. `sync` returns the result envelope (200, also for `review`/`failed`: the outcome is in the body). `async` returns 202 `{run_id, location}` once the run record exists; 429 when `AGENT_BUILDER_MAX_CONCURRENT_RUNS` are in flight. `agent` alone runs the published version; a draft can be run with `version` or `version_id`. |
+| `GET /agent-runs/{run_id}?detail=summary\|full` | envelope + stored record + trace (model calls, tool calls, validator results, repairs, per-step ms/tokens). Secrets are masked and long strings clipped in the trace. |
+| `GET /agent-runs?agent=&status=&outcome=&limit=&cursor=` | run summaries, newest first, keyset cursor. |
+| `GET /health` (gateway key only) and `GET /health` under a tenant | subsystem health (validator engine, BYO key storage, schema mode, async slots); tenant schema version, run counts, runs stuck `running` over an hour. |
+
+```bash
+curl -s -X POST "$AGENTS/internal/agent-builder/tenants/$TENANT/agent-runs" \
+  -H "X-Gateway-Key: $GATEWAY_ADMIN_KEY" -H "X-Actor-Role: staff" -H "X-Actor: me@example.com" -H "Content-Type: application/json" \
+  -d '{"agent":"document-preparation","inputs":{"documents":{}},"mode":"sync"}'
+```
+
+Logs (`orchestrator.agent_builder`, JSON): `agent_run_requested`, `agent_run_started`, `agent_run_finished` carry `run_id, tenant_id,
+agent, agent_version, correlation_id`, status, tokens, latency, model_ref, counts. Never inputs, documents, outputs, prompts or keys.
+Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}` (outcome = run status: succeeded, review, failed; the label key is reused because `tests/test_metrics_no_identifier_leakage.py` fixes the allowed keys) (review rate = review / all),
+`agent_builder_run_failures_total{kind}`, `agent_builder_run_latency_seconds{outcome}`, `agent_builder_tokens_total{kind}`,
+`agent_builder_validator_failures_total{kind}`, `agent_builder_repairs_total`, `agent_builder_schema_ensure_total{outcome}`,
+`agent_builder_async_runs_in_flight`.

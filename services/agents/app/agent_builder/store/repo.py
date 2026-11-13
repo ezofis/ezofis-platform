@@ -803,6 +803,49 @@ class AgentBuilderRepository:
         await self.get_run(run_id)
         return _rows(await self._pool.fetch("SELECT * FROM agents.run_step WHERE run_id = $1::uuid ORDER BY seq", run_id))
 
+    async def list_runs(
+        self, *, agent_id: Optional[str] = None, version_id: Optional[str] = None, status: Optional[str] = None,
+        outcome: Optional[str] = None, limit: int = 50, before: Optional[tuple[Any, str]] = None,
+    ) -> list[dict[str, Any]]:
+        """Run summaries (no output, no steps), newest first, tenant-scoped. ``before`` is a ``(started_at, run_id)`` keyset
+        cursor: only runs older than it are returned."""
+        args: list[Any] = [self.tenant_id]
+        where = ["r.tenant_id = $1"]
+
+        def add(sql: str, value: Any) -> None:
+            args.append(value)
+            where.append(sql.replace("?", f"${len(args)}"))
+
+        if agent_id:
+            add("a.id = ?::uuid", agent_id)
+        if version_id:
+            add("r.agent_version_id = ?::uuid", version_id)
+        if status:
+            add("r.status = ?", status)
+        if outcome:
+            add("r.outcome = ?", outcome)
+        if before is not None:
+            args.extend([before[0], before[1]])
+            where.append(f"(r.started_at, r.id) < (${len(args) - 1}::timestamptz, ${len(args)}::uuid)")
+        args.append(max(1, min(int(limit), 200)))
+        recs = await self._pool.fetch(
+            "SELECT r.id, r.status, r.outcome, r.started_at, r.finished_at, r.model_ref, r.tokens_in, r.tokens_out, r.latency_ms, "
+            "r.correlation_id, r.workflow_id, r.instance_id, r.activity_id, r.attempt, a.slug AS agent, a.id AS agent_id, "
+            "v.number AS agent_version, v.id AS agent_version_id "
+            "FROM agents.run r JOIN agents.agent_version v ON v.id = r.agent_version_id JOIN agents.agent a ON a.id = v.agent_id "
+            f"WHERE {' AND '.join(where)} ORDER BY r.started_at DESC, r.id DESC LIMIT ${len(args)}",
+            *args,
+        )
+        return _rows(recs)
+
+    async def run_stats(self, *, stale_after_s: int = 3600) -> dict[str, Any]:
+        """Counts for health: runs by status, and runs still 'running' longer than ``stale_after_s`` (likely orphaned)."""
+        recs = await self._pool.fetch("SELECT status, count(*) AS n FROM agents.run WHERE tenant_id = $1 GROUP BY status", self.tenant_id)
+        stale = await self._pool.fetchval(
+            "SELECT count(*) FROM agents.run WHERE tenant_id = $1 AND status IN ('running','queued') "
+            "AND started_at < now() - make_interval(secs => $2)", self.tenant_id, float(stale_after_s))
+        return {"by_status": {r["status"]: int(r["n"]) for r in recs}, "stale_running": int(stale or 0)}
+
     # ---------------------------------------------------------------- evals
     async def create_eval_run(
         self, agent_version_id: str, test_set_id: str, *, repeat_n: int = 1, summary: Optional[dict[str, Any]] = None

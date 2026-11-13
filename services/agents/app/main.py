@@ -815,6 +815,9 @@ async def lifespan(app: FastAPI):
     if agent_builder_startup_task is not None and not agent_builder_startup_task.done():
         agent_builder_startup_task.cancel()
         await asyncio.gather(agent_builder_startup_task, return_exceptions=True)
+    _ab_runs = getattr(app.state, "agent_builder_async_runs", None)
+    if _ab_runs is not None:
+        await _ab_runs.shutdown()
 
     if _report_agent_v2_app is not None:
         await report_agent_v2.shutdown(_report_agent_v2_app)
@@ -844,6 +847,9 @@ app.include_router(gateway_tenants_router)
 from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
 
 app.include_router(byo_models_router)
+from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
+
+app.include_router(agent_builder_runs_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)

@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
+from app.agent_builder import observability
 from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory, rule_is_active
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.runner.model import (
@@ -102,7 +103,10 @@ class AgentRunner:
         attempt: int = 1,
         correlation_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        on_run_created: Optional[Callable[[dict[str, Any], bool], None]] = None,
     ) -> dict[str, Any]:
+        """``on_run_created(run, created)`` is called as soon as the run row exists (or, for an idempotent repeat, was found),
+        before any model call: the async API uses it to answer with the run id while the run continues."""
         version = await self.repo.get_version(version_id)
         agent = await self.repo.get_agent(version["agent_id"])
         definition = definition_from_dict(version["definition"])
@@ -129,16 +133,25 @@ class AgentRunner:
                                  "reasoning_effort": params.reasoning_effort},
             },
         )
+        fields = observability.run_fields(run_id=run["id"], tenant_id=self.repo.tenant_id, agent=agent["slug"], version=version["number"],
+                                          correlation_id=run.get("correlation_id") or correlation_id)
+        observability.log_run_started(fields, model_ref=run.get("model_ref"), created=created)
+        if on_run_created is not None:
+            try:
+                on_run_created(run, created)
+            except Exception:  # noqa: BLE001 - a callback must not break the run
+                logger.warning("agent_run_callback_failed", extra=fields)
         if not created:  # idempotent repeat: return what is stored, do no work
             return await self._envelope(run["id"], version["number"], agent["slug"])
 
         t0 = time.monotonic()
         usage = {"in": 0, "out": 0}
         revisions: dict[str, Any] = {}
+        stats = {"model_calls": 0, "tool_calls": 0, "repairs": 0, "validator_errors": 0, "validator_warnings": 0}
         try:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
-            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions)
+            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats)
             raise AssertionError("unreachable")  # pragma: no cover
         except _Done as d:
             status, outcome, output, error = d.status, d.outcome, d.output, d.error
@@ -149,10 +162,13 @@ class AgentRunner:
         except Exception as exc:  # noqa: BLE001 - never leave a run 'running'
             logger.exception("agent_builder_run_crashed", extra={"run_id": run["id"]})
             status, outcome, output, error = "failed", None, None, f"internal_error: {type(exc).__name__}"
+        latency_ms = int((time.monotonic() - t0) * 1000)
         await self.repo.finish_run(
             run["id"], status=status, outcome=outcome, output=output, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
-            latency_ms=int((time.monotonic() - t0) * 1000), resource_revisions=revisions,
+            latency_ms=latency_ms, resource_revisions=revisions,
         )
+        observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
+                                 latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats)
         return await self._envelope(run["id"], version["number"], agent["slug"])
 
     # -------------------------------------------------------------- preflight
@@ -223,7 +239,7 @@ class AgentRunner:
 
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
-                       usage: dict[str, int], revisions: dict[str, Any]) -> None:
+                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int]) -> None:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
         p = definition.model.params
         client = self._client_factory(resolved)
@@ -266,6 +282,7 @@ class AgentRunner:
             except ModelError as exc:
                 raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable) from None
             ms = int((time.monotonic() - t0) * 1000)
+            stats["model_calls"] += 1
             usage["in"] += resp.usage.prompt_tokens
             usage["out"] += resp.usage.completion_tokens
             await self.repo.add_run_step(
@@ -299,7 +316,11 @@ class AgentRunner:
                     request={"name": tc.name, "arguments": _safe_json(tc.arguments)},
                     response={"ok": result.ok, **result.content},
                 )
+                stats["tool_calls"] += 1
                 for ev in ctx.events:
+                    if ev["kind"] == "validator":
+                        for issue in (ev["response"] or {}).get("issues", []):
+                            stats["validator_errors" if issue.get("severity") != "warn" else "validator_warnings"] += 1
                     await self.repo.add_run_step(run_id, kind=ev["kind"], response=ev["response"])
                 ctx.events.clear()
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": _j(result.content)})
@@ -308,6 +329,7 @@ class AgentRunner:
                     if ctx.accepted_output is not None:
                         raise _Done("succeeded", outcome=self._route(definition, ctx.accepted_output), output=ctx.accepted_output)
                     repairs += 1
+                    stats["repairs"] += 1
                     last_errors = result.content.get("errors") or [{"id": "tool_error", "message": result.error or "submit_output failed"}]
                     await self.repo.add_run_step(run_id, kind="repair", request={"round": repairs, "max_repairs": max_repairs,
                                                  "submitted": _safe_json(tc.arguments)}, response={"errors": last_errors})
@@ -327,6 +349,13 @@ class AgentRunner:
         return r.map.get(str(val), str(val).upper() if val is not None else None)
 
     # --------------------------------------------------------------- envelope
+    async def build_envelope(self, run_id: str) -> dict[str, Any]:
+        """The result envelope of a stored run (what ``run_version`` returned), rebuilt from the database."""
+        run = await self.repo.get_run(run_id)
+        version = await self.repo.get_version(run["agent_version_id"])
+        agent = await self.repo.get_agent(version["agent_id"])
+        return await self._envelope(run_id, version["number"], agent["slug"])
+
     async def _envelope(self, run_id: str, version_number: int, agent_slug: str) -> dict[str, Any]:
         run = await self.repo.get_run(run_id)
         steps = await self.repo.list_run_steps(run_id)
