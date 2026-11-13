@@ -9,6 +9,8 @@ export const BRANDING_STORAGE_KEYS = {
   light: 'custom-color-preferences-light',
   logo: 'custom-logo-text',
   signInPath: 'custom-sign-in-entry-path',
+  tenantId: 'custom-branding-tenant-id',
+  updatedAt: 'custom-branding-updated-at',
 } as const
 
 export const BRANDING_UPDATED_EVENT = 'custom-preferences-updated'
@@ -69,8 +71,7 @@ const parseColorMap = (raw: string): ColorMap => {
 
 const resolvedTheme = () =>
   (document.documentElement.getAttribute('data-resolved-theme') || 'light') as
-    | 'light'
-    | 'dark'
+    'light' | 'dark'
 
 export const applyColorOverrides = (overrides: ColorMap) => {
   if (typeof document === 'undefined') return
@@ -92,6 +93,20 @@ export const applySessionFavicon = (href?: string) => {
   link.rel = 'icon'
   link.href = next
   if (!existing) document.head.appendChild(link)
+}
+
+/** Drops the stored branding (for example when another tenant signs in on the same tab). The sign-in link path is kept. */
+export const clearBrandingSession = () => {
+  Object.values(BRANDING_STORAGE_KEYS)
+    .filter((key) => key !== BRANDING_STORAGE_KEYS.signInPath)
+    .forEach((key) => writeBrandingSession(key, null))
+}
+
+/** True when both are the same moment (the API and the stored copy may format the date differently). */
+export const isSameInstant = (a: string, b: string) => {
+  const first = Date.parse(a)
+  const second = Date.parse(b)
+  return !Number.isNaN(first) && first === second
 }
 
 export const hasSessionBranding = () =>
