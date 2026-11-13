@@ -39,8 +39,14 @@ interface RawUser {
  * Shared user/group list fetch for Report Builder — used by DetailsStep
  * (share with users/groups) and ScheduleStep (email recipients/CC), so the
  * real Users/Groups API is only wired up once.
+ *
+ * Groups are fetched only when `includeGroups` is true (the Details step's
+ * "share with groups"); the Reports list and the Schedule step need users only,
+ * so they must not call the groups endpoint at all.
  */
-const useUserGroupOptions = (): UserGroupOptions => {
+const useUserGroupOptions = ({
+  includeGroups = false,
+}: { includeGroups?: boolean } = {}): UserGroupOptions => {
   const { t } = useLingui()
   const {
     data: rawUsers,
@@ -51,7 +57,7 @@ const useUserGroupOptions = (): UserGroupOptions => {
     data: rawGroups,
     isError: isGroupsError,
     isLoading: isGroupsLoading,
-  } = useQuery(getGroupListQueryOptions())
+  } = useQuery({ ...getGroupListQueryOptions(), enabled: includeGroups })
 
   const userOptions: Option[] = useMemo(() => {
     const users = rawUsers as RawUser[]
