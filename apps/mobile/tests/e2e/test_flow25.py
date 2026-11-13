@@ -42,6 +42,15 @@ async def main():
         items=[' '.join((await x.inner_text()).split()) for x in await pg.locator('.drawer-item').all()]
         print('MENU:', items)
         print('MENU has Assistant + Dashboard, no Ask AI entry:', items[0] == 'Assistant' and items[1] == 'Dashboard' and not any('Ask' in i for i in items))
+        print('MENU no To sign / Notifications rows, Sign out at the bottom:', not any(i.startswith(('To sign', 'Notifications', 'Settings')) for i in items[:-1]), items[-1] == 'Sign out')
+        print('MENU bell + settings in the header:', await pg.locator('.drawer-tool[aria-label^="Notifications"]').count() == 1, await pg.locator('.drawer-tool[aria-label="Settings"]').count() == 1)
+        await pg.click('.drawer-item.signout'); await pg.wait_for_timeout(400)
+        print('SIGN OUT asks first:', await pg.locator('.sheet:has-text("Sign out of EZOFIS?")').count() == 1, '| still signed in:', pg.url.endswith('#/app/home'))
+        await pg.click('.sheet .btn:has-text("Cancel")'); await pg.wait_for_timeout(300)
+        for u in ('#/app/inbox', '#/app/folders', '#/app/settings', '#/app/dashboard'):
+            await pg.goto(URL+u); await pg.wait_for_timeout(700); print('ASSISTANT ✨ on', u, await pg.locator('.asst-btn').count() >= 1)
+        await pg.click('.asst-btn'); await pg.wait_for_timeout(500); print('ASSISTANT ✨ opens the assistant:', pg.url.endswith('#/app/home'))
+        await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
         await pg.click('.drawer-item:has-text("Dashboard")'); await pg.wait_for_timeout(1200)
         print('DASHBOARD old home:', pg.url.endswith('#/app/dashboard'), await pg.locator('.update-card').count() == 1)
         # small phone and tablet

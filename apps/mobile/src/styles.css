@@ -60,10 +60,15 @@ html[data-platform="android"] .topbar-title { text-align: left; }
 .drawer-wrap.open { pointer-events: auto; }
 .drawer-wrap.open .drawer-dim { opacity: 1; }
 .drawer-wrap.open .drawer { transform: none; }
-.drawer-head { display: flex; align-items: center; gap: 12px; padding: calc(var(--sat) + 22px) 20px 18px; background: linear-gradient(160deg, #2E1747, #643094 75%, #8300E6); color: #fff; border-radius: 0 24px 0 0; }
+.drawer-head { display: flex; align-items: flex-start; gap: 8px; padding: calc(var(--sat) + 22px) 20px 18px; background: linear-gradient(160deg, #2E1747, #643094 75%, #8300E6); color: #fff; border-radius: 0 24px 0 0; }
 .drawer-ava { flex: none; width: 44px; height: 44px; border-radius: 999px; background: linear-gradient(135deg, #19C1D4, #0A7C89); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; }
-.drawer-name { font-family: var(--head); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawer-sub { font-size: 12.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; }
+.drawer-who { min-width: 0; display: flex; flex-direction: column; }
+.drawer-tools { flex: none; display: flex; gap: 4px; margin-top: 2px; }
+.drawer-tool { position: relative; width: 40px; height: 40px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); color: #fff; display: flex; align-items: center; justify-content: center; }
+.drawer-tool .badge { top: -2px; right: -2px; border-color: #643094; }
+.drawer-name { display: block; font-family: var(--head); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-sub { display: block; font-size: 12.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer-list { flex: 1; overflow-y: auto; padding: 10px 10px 0; display: flex; flex-direction: column; gap: 2px; }
 .drawer-foot { border-top: 1px solid var(--line); padding: 8px 10px 0; }
 .drawer-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 15px; font-weight: 500; text-align: left; }
@@ -928,3 +933,8 @@ b.hl { color: var(--deep); background: linear-gradient(transparent 62%, rgba(92,
 .asst-send { flex: none; width: 46px; height: 46px; border: 0; border-radius: 999px; background: var(--grad-cta); display: flex; align-items: center; justify-content: center; }
 .asst-send:disabled { opacity: .45; }
 @media (max-height: 640px) { .asst-hero { padding: 12px 0 16px; } .asst-logo { width: 46px; height: 46px; margin-bottom: 10px; } .asst-hello { font-size: 22px; } }
+.drawer-item.signout { color: var(--bad); }
+.drawer-item.signout svg { color: var(--bad); }
+/* ✨ assistant shortcut in every top bar */
+.asst-btn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 999px; background: var(--tint-p); color: var(--purple); display: inline-flex; align-items: center; justify-content: center; margin-right: 4px; }
+.asst-btn.on-hero { width: 46px; height: 46px; background: rgba(255,255,255,.14); color: #fff; border: 1.5px solid rgba(255,255,255,.35); margin-right: 0; }

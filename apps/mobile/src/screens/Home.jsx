@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { Icon, Sheet, Sparkle, MenuButton } from '../ui.jsx';
+import { Icon, Sheet, Sparkle, MenuButton, AssistantBtn } from '../ui.jsx';
 import { USER, WORKFLOWS } from '../data.js';
 import markWhite from '../assets/mark-white.png';
 import { wfApi, toCard, agentInsight, ageDays, prettyName } from '../wf.js';
@@ -50,6 +50,7 @@ function SampleHome() {
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>
             <div style={{ fontSize: 15, letterSpacing: 0.4 }}>{USER.short}</div>
           </div>
+          <AssistantBtn className="on-hero" />
           <button type="button" aria-label={`Notifications, ${unread} new`} onClick={() => nav('/app/notifications')} style={{ position: 'relative', width: 46, height: 46, border: '1.5px solid rgba(255,255,255,.6)', borderRadius: 999, background: 'rgba(255,255,255,.08)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="bell" size={20} />{unread ? <span style={{ position: 'absolute', top: 9, right: 11, width: 9, height: 9, borderRadius: 999, background: '#5CE1E6' }} /> : null}
           </button>
@@ -177,6 +178,7 @@ function LiveHome() {
             <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>Welcome</div>
             <div style={{ fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
           </div>
+          <AssistantBtn className="on-hero" />
           <button type="button" aria-label={`Notifications, ${unread} new`} onClick={() => nav('/app/notifications')} style={{ position: 'relative', width: 46, height: 46, border: '1.5px solid rgba(255,255,255,.6)', borderRadius: 999, background: 'rgba(255,255,255,.08)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="bell" size={20} />{unread ? <span style={{ position: 'absolute', top: 9, right: 11, width: 9, height: 9, borderRadius: 999, background: '#5CE1E6' }} /> : null}
           </button>
