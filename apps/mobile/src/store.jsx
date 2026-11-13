@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { REQUESTS, ACTIONED, FILES, UPLOAD_POOL, NOTIFS } from './data.js';
-import { loadSession } from './api.js';
+import { loadSession, rememberName } from './api.js';
 import { wfApi, clearWfCache } from './wf.js';
 import { repoApi } from './repo.js';
 import { bgSession, bgAllowNotifications } from './background.js';
@@ -46,7 +46,8 @@ export function StoreProvider({ children }) {
   const [lastResult, setLastResult] = useState(null);
   const [platformPref, setPlatformPref] = useState(() => {
     const q = new URLSearchParams(location.search).get('platform');
-    return q === 'ios' || q === 'android' ? q : readPref('ezofis.platform', 'auto');
+    // The app follows the phone (Settings has no style picker any more); ?platform= stays for previews and tests.
+    return q === 'ios' || q === 'android' ? q : 'auto';
   });
   // Live mode = signed in with a real EZOFIS session; otherwise the app shows sample data ("Explore").
   const [session, setSession] = useState(() => loadSession());
@@ -70,7 +71,7 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!session) return undefined;
     let off = false;
-    wfApi.userSession().then((u) => { if (!off) setMe(u); }).catch(() => { /* profile is optional; screens fall back to the session email */ });
+    wfApi.userSession().then((u) => { if (!off) { setMe(u); rememberName(u && (u.displayName || [u.firstName, u.lastName].filter(Boolean).join(' '))); } }).catch(() => { /* profile is optional; screens fall back to the session email */ });
     wfApi.allInbox(1).then((d) => { if (!off) setInboxCount(d.totalCount || 0); }).catch(() => { /* badge is optional */ });
     return () => { off = true; };
   }, [session, liveTick]);

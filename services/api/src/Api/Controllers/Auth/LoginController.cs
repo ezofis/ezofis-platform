@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using SaaSApp.Api.Options;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
 
@@ -14,12 +16,15 @@ public sealed class LoginController : ControllerBase
     private readonly IEzofisAuthService _authService;
     private readonly ITenantProvider _tenantProvider;
     private readonly ILogger<LoginController> _logger;
+    private readonly RefreshTokenOptions _refreshOptions;
 
     public LoginController(
         IEzofisAuthService authService,
         ITenantProvider tenantProvider,
-        ILogger<LoginController> logger)
+        ILogger<LoginController> logger,
+        IOptions<RefreshTokenOptions> refreshOptions)
     {
+        _refreshOptions = refreshOptions.Value;
         _authService = authService;
         _tenantProvider = tenantProvider;
         _logger = logger;
@@ -108,7 +113,7 @@ public sealed class LoginController : ControllerBase
 
         try
         {
-            var result = await _authService.SocialLoginAsync(request.Email, request.Provider, tenantId.Value, new SocialProof(request.IdToken, request.AccessToken), cancellationToken);
+            var result = await _authService.SocialLoginAsync(request.Email, request.Provider, tenantId.Value, new SocialProof(request.IdToken, request.AccessToken), cancellationToken, request.LoggedFrom);
             return Ok(result);
         }
         catch (UnauthorizedAccessException ex)
@@ -252,8 +257,68 @@ public sealed class LoginController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Mobile app: swap a refresh token for a new access token and a new refresh token (the old one stops working).
+    /// Requires X-Tenant-Id. 404 while refresh tokens are off (EzofisAuth:RefreshTokens:Enabled).
+    /// Call it once at a time per device: a token presented twice after the grace period ends the sign-in.
+    /// </summary>
+    [HttpPost("refresh")]
+    [ProducesResponseType(typeof(LoginSuccess), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)
+    {
+        if (!_refreshOptions.Enabled)
+            return NotFound();
+
+        var tenantId = _tenantProvider.GetTenantId();
+        if (tenantId == null)
+            return BadRequest(new { error = "X-Tenant-Id header is required to select organization." });
+
+        try
+        {
+            var result = await _authService.RefreshAsync(
+                request?.RefreshToken ?? string.Empty,
+                tenantId.Value,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                cancellationToken);
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { error = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Mobile app sign-out: ends the sign-in a refresh token belongs to. Always 204 (unknown tokens are ignored). Requires X-Tenant-Id.</summary>
+    [HttpPost("refresh/revoke")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RevokeRefresh([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)
+    {
+        if (!_refreshOptions.Enabled)
+            return NotFound();
+
+        var tenantId = _tenantProvider.GetTenantId();
+        if (tenantId == null)
+            return BadRequest(new { error = "X-Tenant-Id header is required to select organization." });
+
+        await _authService.RevokeRefreshTokenAsync(request?.RefreshToken ?? string.Empty, tenantId.Value, cancellationToken);
+        return NoContent();
+    }
+
     private object BuildLoginConfigError(InvalidOperationException ex) => new { error = ex.Message };
 }
+
+/// <summary>Refresh token from a mobile sign-in (or the last refresh). Requires X-Tenant-Id header.</summary>
+public record RefreshTokenRequest(string? RefreshToken);
 
 /// <summary>Email and password for Ezofis login. Requires X-Tenant-Id header.</summary>
 /// <param name="LoggedFrom">Client-supplied login channel, e.g. "WEB" or "MOBILE". Recorded against the login history row; defaults to WEB if omitted.</param>
@@ -263,7 +328,8 @@ public record LoginRequest(string Email, string Password, string? LoggedFrom = n
 public record CompleteTwoFactorRequest(string TempToken, string Code);
 
 /// <summary>Social login: email + provider (google or microsoft) + the provider's idToken or accessToken that proves the email. Requires X-Tenant-Id header. No password.</summary>
-public record SocialLoginRequest(string Email, string Provider, string? IdToken = null, string? AccessToken = null);
+/// <param name="LoggedFrom">Client channel, e.g. "MOBILE": mobile sign-ins get a refresh token when refresh tokens are on.</param>
+public record SocialLoginRequest(string Email, string Provider, string? IdToken = null, string? AccessToken = null, string? LoggedFrom = null);
 
 /// <summary>First-time password for guest share invite from workflow inbox (EZOFIS only).</summary>
 public record SetShareInvitePasswordRequest(string ShareToken, string Email, string Password);

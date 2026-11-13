@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore, actionKind } from '../store.jsx';
-import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, Sheet, TopBar, useSplit, Sparkle, AssistantBtn } from '../ui.jsx';
+import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, RefreshBtn, Sheet, TopBar, useSplit, Sparkle, AssistantBtn } from '../ui.jsx';
 import { apiErrorMessage } from '../api.js';
 import FileViewer from './FileViewer.jsx';
 import {
@@ -177,7 +177,7 @@ function LiveList({ selectedKey, onOpen, onFirst }) {
 
   return (
     <div className="screen">
-      <TopBar title="Workflow" back tone="surface" right={<span style={{ display: 'flex' }}><IconBtn name="plus" label="New request" onClick={() => nav('/app/new')} /><IconBtn name="refresh" label="Refresh" onClick={() => setReload((x) => x + 1)} /><IconBtn name="search" label="Search requests" onClick={() => setSearch(search === null ? '' : null)} /></span>} />
+      <TopBar title="Workflow" back tone="surface" right={<span style={{ display: 'flex' }}><IconBtn name="plus" label="New request" onClick={() => nav('/app/new')} /><RefreshBtn label="Refresh" onClick={() => setReload((x) => x + 1)} /><IconBtn name="search" label="Search requests" onClick={() => setSearch(search === null ? '' : null)} /></span>} />
       <div style={{ background: 'var(--surface)', padding: '0 var(--gutter) 14px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {search !== null ? <input className="input" autoFocus placeholder="Search number, title, stage or file" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search requests" /> : null}
         <button type="button" className="input strong" style={{ display: 'flex', alignItems: 'center', textAlign: 'left' }} onClick={() => setWfOpen(true)}><span style={{ flex: 1 }}>{wfName}</span><Icon name="chevD" size={16} stroke={2.4} /></button>
@@ -360,7 +360,7 @@ function LiveDetail({ id, embedded }) {
       <header className="topbar white" style={{ gridTemplateColumns: embedded ? '1fr auto' : '44px 1fr auto' }}>
         {!embedded ? back : null}
         <div className="topbar-title" style={{ textAlign: 'left' }}><div className="t">{ref}</div><div className="s">{wfName}</div></div>
-        <span style={{ display: 'flex', alignItems: 'center' }}>{!embedded ? <AssistantBtn /> : null}<IconBtn name="refresh" label="Refresh request" onClick={reload} /></span>
+        <span style={{ display: 'flex', alignItems: 'center' }}>{!embedded ? <AssistantBtn /> : null}<RefreshBtn label="Refresh request" onClick={reload} /></span>
       </header>
       <div style={{ padding: '0 var(--gutter)', background: '#fff', display: 'flex', flexDirection: 'column', gap: 8, borderBottom: '1px solid var(--line)' }}>
         <div className="row-between" style={{ gap: 10 }}><span style={{ fontSize: 15, fontWeight: 600, color: 'var(--deep)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{completed ? 'Completed' + (stage ? ' · ' + stage : '') : stage}</span><span className="muted" style={{ fontSize: 12 }}>{mailbox ? mailbox[0].toUpperCase() + mailbox.slice(1) : hist.statusName || ''}</span></div>

@@ -66,6 +66,8 @@ async def main():
         await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
         await pg.click('.drawer-item:has-text("Dashboard")'); await pg.wait_for_timeout(1200)
         print('DASHBOARD old home:', pg.url.endswith('#/app/dashboard'), await pg.locator('.update-card').count() == 1)
+        dash=await pg.inner_text('.screen')
+        print('DASHBOARD only updates / quick actions / dashboard:', 'Quick actions' in dash, 'Dashboard' in dash, await pg.locator('.askai').count() == 0, 'Ask AI' not in dash, 'to sign' not in dash.lower())
         # small phone and tablet
         await pg.set_viewport_size({'width': 320, 'height': 568}); await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(800)
         print('320 composer visible:', await pg.locator('.asst-composer').is_visible(), '| no h-scroll:', await no_hscroll(pg))

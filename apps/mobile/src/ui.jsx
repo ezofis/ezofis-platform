@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useStore, actionKind } from './store.jsx';
 import { USER } from './data.js';
 import { useSignOut } from './signOut.js';
+import { apiBusy } from './api.js';
 import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
 
@@ -122,6 +123,34 @@ export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
       </div>
       <div className="topbar-right">{showAsst ? <AssistantBtn /> : null}{right}</div>
     </header>
+  );
+}
+
+// Refresh: the icon spins from the tap until the API calls it started have answered (at least 0.6 s, at most 25 s),
+// so the user can see the page is refreshing. A second tap while it spins does nothing.
+// Search text echoed back on screen: more than 50 characters ends with "…" so it can't stretch the layout.
+export const clip = (s, n = 50) => { const t = String(s == null ? '' : s).trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+
+export function RefreshBtn({ label = 'Refresh', onClick }) {
+  const [spin, setSpin] = useState(false);
+  const alive = React.useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const tap = () => {
+    if (spin) return;
+    setSpin(true);
+    const t0 = Date.now();
+    onClick();
+    const check = () => {
+      if (!alive.current) return;
+      const t = Date.now() - t0;
+      if ((t >= 600 && !apiBusy()) || t > 25000) setSpin(false); else setTimeout(check, 150);
+    };
+    setTimeout(check, 150);
+  };
+  return (
+    <button type="button" className={'icon-btn' + (spin ? ' spinning' : '')} aria-label={spin ? 'Refreshing' : label} aria-busy={spin} onClick={tap}>
+      <Icon name="refresh" size={22} />
+    </button>
   );
 }
 
@@ -303,13 +332,14 @@ export function ActionBar({ actions, onAction }) {
   }
   return (
     <>
-      <div className="actionbar" style={{ gridTemplateColumns: (overflow.length ? '54px ' : '') + `repeat(${Math.max(visible.length, 1)}, minmax(0, 1fr))` }}>
+      {/* A long label gets a wider column (up to 2x), so it needs fewer lines. */}
+      <div className="actionbar" style={{ gridTemplateColumns: (overflow.length ? '54px ' : '') + (visible.length ? visible.map((a) => `minmax(0, ${Math.min(2, Math.max(1, a.label.length / 12)).toFixed(2)}fr)`).join(' ') : 'minmax(0, 1fr)') }}>
         {overflow.length ? <button type="button" className="btn outline-grey" aria-label="More actions" onClick={() => setMore(true)}><MoreDots /></button> : null}
-        {visible.map((a) => <button key={a.label} type="button" className={'btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => onAction(a.label)}>{a.label}</button>)}
+        {visible.map((a) => <button key={a.label} type="button" title={a.label} className={'btn act-btn ' + (a.style ? 'colored' : a.kind) + (a.label.length > 14 ? ' long' : '')} style={a.style || undefined} onClick={() => onAction(a.label)}><span className="act-label">{a.label}</span></button>)}
       </div>
       <Sheet open={more} onClose={() => setMore(false)} title="More actions">
         <div className="sheet-list">
-          {overflow.map((a) => <button key={a.label} type="button" className={'btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => { setMore(false); onAction(a.label); }}>{a.label}</button>)}
+          {overflow.map((a) => <button key={a.label} type="button" className={'btn act-btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => { setMore(false); onAction(a.label); }}><span className="act-label">{a.label}</span></button>)}
         </div>
       </Sheet>
     </>
