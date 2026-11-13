@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Infrastructure.Options;
@@ -86,7 +87,7 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
             if (string.IsNullOrWhiteSpace(connectionString))
                 continue;
 
-            services.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(connectionString);
+            services.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(ForSlaPass(connectionString));
             var jobContext = services.GetRequiredService<JobExecutionContext>();
             jobContext.Set(tenantId, SystemUserId);
             try
@@ -106,4 +107,14 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
             }
         }
     }
+
+    /// <summary>
+    /// The tenant's connection string without pooling, for the SLA work only. A pass visits every active
+    /// tenant database in turn; with pooling, each one kept its connection open for 20–30 s afterwards, so
+    /// one pass held up to one connection per tenant at the same time and filled the small nonprod server
+    /// (Postgres 53300, 13 Nov). Unpooled, each connection closes when the SLA work disposes it, so a pass
+    /// holds about one at a time. User requests keep their pooled connections.
+    /// </summary>
+    internal static string ForSlaPass(string tenantConnectionString) =>
+        new NpgsqlConnectionStringBuilder(tenantConnectionString) { Pooling = false }.ConnectionString;
 }

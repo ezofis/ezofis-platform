@@ -11,13 +11,12 @@ async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':360,'height':780}); await ctx.route('https://cloud.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-        # 4, 5 welcome + sign-in
+        # 4, 5 welcome + sign-in (the welcome screen itself is covered in flow 27)
         await pg.goto(URL+'#/welcome'); await pg.wait_for_timeout(800)
-        gap=await pg.evaluate("(()=>{const s=document.querySelector('.welcome-signin').getBoundingClientRect(); const b=document.querySelector('.banner').getBoundingClientRect(); return Math.round(b.top - s.bottom)})()")
         t=await pg.inner_text('body')
-        print('#4 space sign-in → banner (px):', gap, gap >= 24, '| business text:', 'Built for business users' in t, 'Approve requests' in t, 'Upload & file' in t, 'Find your workspace' not in t)
+        print('#4 welcome:', await pg.locator('.wl-actions .btn.primary').count() == 1, 'Find your workspace' not in t)
         await pg.screenshot(path=OUT+'r9-welcome.png', full_page=True)
-        await pg.click('.welcome-signin'); await pg.wait_for_timeout(600)
+        await pg.click('.wl-actions .btn.primary'); await pg.wait_for_timeout(600)
         print('#5 provider logos:', await pg.locator('.sso .sso-logo').count() == 2, await pg.locator('.sso .slot').count() == 0, await pg.locator('.sso svg rect').count() == 4, await pg.locator('.sso svg path[fill="#4285F4"]').count() == 1)
         await pg.screenshot(path=OUT+'r9-signin.png')
         # 6 loading animation on Home while the inbox loads

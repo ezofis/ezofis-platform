@@ -311,6 +311,51 @@ def test_count_with_only_one_workflow_does_not_ask_which(monkeypatch):
     assert out["reply"].startswith("Accounts Payable has")
 
 
+class TwoWorkflowsDispatcher(FakeDispatcher):
+    QUOTE_ID = "c0ffee00-0000-4000-8000-000000000042"
+
+    async def dispatch(self, name: str, payload: dict):
+        if name == "search_workflows":
+            self.calls.append((name, payload))
+            first = await super().dispatch(name, payload)
+            self.calls.pop()
+            return first + [
+                {
+                    "type": "workflow",
+                    "name": "Quote Request Process",
+                    "id": {"workflowId": self.QUOTE_ID, "workflowName": "Quote Request Process"},
+                }
+            ]
+        return await super().dispatch(name, payload)
+
+
+def test_count_answer_with_a_workflow_name_finishes_the_count(monkeypatch):
+    monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
+    # The model misreads the bare answer as a how-to; the chat must not ask it.
+    llm = ScriptedLLM([_route("count", stage="Approval"), _route("how_to")])
+    dispatcher = TwoWorkflowsDispatcher()
+    agent, _store = _agent(llm, dispatcher)
+
+    first = _turn(agent, "how many quotes is waiting for approval ?", [], user_token="Bearer t")
+    assert first["reply"].startswith("Which workflow should I count?")
+    choices = [b for b in first["chatbot_result"]["text"]["blocks"] if b.get("type") == "choices"]
+    assert [i["label"] for i in choices[0]["items"]] == ["Accounts Payable", "Quote Request Process"]
+
+    second = _turn(agent, "Quote Request Process", first["chatbot_result"]["conversation"], user_token="Bearer t")
+    assert second["reply"] == "Quote Request Process has 4 tickets in the Approval stage."
+    call = [p for name, p in dispatcher.calls if name == "chatbot_ticket_counts"][-1]
+    assert call["workflow_id"] == TwoWorkflowsDispatcher.QUOTE_ID
+
+
+def test_a_bare_workflow_name_is_never_a_how_to(monkeypatch):
+    monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
+    llm = ScriptedLLM([_route("how_to")])
+    agent, _store = _agent(llm, TwoWorkflowsDispatcher())
+
+    out = _turn(agent, "Quote Request Process", [])
+    assert out["reply"].startswith("What would you like to do with Quote Request Process?")
+
+
 def test_insight_opens_the_ticket(monkeypatch):
     monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
     llm = ScriptedLLM([_route("insight", search_query="REQ-7")])
@@ -609,3 +654,30 @@ def test_chat_endpoint_keeps_active_document_between_requests(client, monkeypatc
     assert second["reply"] == "The total is 1,200.00."
     assert fetched[-1]["item_id"] == APEX_ID
     assert fetched[-1]["tenant_id"] == TENANT
+
+
+def test_plain_upload_with_a_file_asks_what_to_do(monkeypatch):
+    monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
+    llm = ScriptedLLM([_route("upload")])
+    agent, _store = _agent(llm, FakeDispatcher())
+    upload = {"file_name": "sample.pdf", "content_base64": "JVBERi0=", "content_type": "application/pdf"}
+
+    out = _turn(agent, "need to upload the file", [], upload_file=upload)
+    assert out["reply"] == "I've got sample.pdf. What would you like me to do with it?"
+    labels = [i["label"] for b in out["chatbot_result"]["text"]["blocks"] if b.get("type") == "choices"
+              for i in b["items"]]
+    assert labels == ["Upload it to a repository", "Start a workflow with it", "Give me an insight", "Summarise it"]
+
+
+def test_missing_stage_lists_the_real_stages_with_counts():
+    from app.chatbot.builders import count_reply
+
+    counts = {"ok": True, "inbox": 1, "sent": 0, "completed": 0,
+              "stages": [{"name": "Pricing", "count": 1}, {"name": "Sales Review", "count": 0}]}
+    reply = count_reply("Quote Request Process", counts, "Approval")
+    assert reply.startswith('I couldn\'t find a stage called "Approval" in Quote Request Process.')
+    assert "Pricing 1, Sales Review 0" in reply and "1 ticket " in reply
+    # A stage with the same word stem counts as the one asked for.
+    staged = {**counts, "stages": [{"name": "Quote Approver", "count": 2}]}
+    assert count_reply("Quote Request Process", staged, "Approval") == \
+        "Quote Request Process has 2 tickets in the Quote Approver stage."
