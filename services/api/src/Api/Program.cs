@@ -101,6 +101,10 @@ builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
 builder.Services.Configure<ViewerOptions>(
     builder.Configuration.GetSection(ViewerOptions.SectionName));
 builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();
+// Settings-wizard help videos: private container, short-lived read-only links for signed-in users.
+builder.Services.Configure<HelpVideoOptions>(
+    builder.Configuration.GetSection(HelpVideoOptions.SectionName));
+builder.Services.AddSingleton<HelpVideoLinkService>();
 // Phone push for new inbox requests (EZOFIS mobile app): device tokens, Firebase sender, recurring inbox check.
 builder.Services.Configure<MobilePushOptions>(builder.Configuration.GetSection(MobilePushOptions.SectionName));
 builder.Services.AddScoped<MobilePushDeviceStore>();

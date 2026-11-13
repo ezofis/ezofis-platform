@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
@@ -13,6 +13,11 @@ type InfoCardProps = {
   title: string
   className?: string
   icon?: string
+  /**
+   * Turns videoUrl into a playable URL when the video is opened (for example
+   * a signed link to a private file). A failure plays the common video.
+   */
+  resolveVideoUrl?: (url: string) => Promise<string>
   showAccent?: boolean
   showVideo?: boolean
   size?: InfoCardSize
@@ -121,6 +126,7 @@ export default function InfoCard({
   className,
   description,
   icon,
+  resolveVideoUrl,
   showAccent = true,
   showVideo = false,
   size = 'md',
@@ -133,9 +139,60 @@ export default function InfoCard({
   const sizes = SIZE_CONFIG[size]
   const [expanded, setExpanded] = useState(true)
   const [videoOpen, setVideoOpen] = useState(false)
+  // A step video that fails to load (missing file, storage not public) falls
+  // back to the common info video instead of showing a broken player.
+  const [failedVideoUrl, setFailedVideoUrl] = useState<string | null>(null)
   const titleId = useId()
-  const playbackUrl = videoUrl || (showVideo ? DEFAULT_INFO_VIDEO_URL : '')
-  const hasVideo = Boolean(playbackUrl)
+  const requestedUrl = videoUrl || (showVideo ? DEFAULT_INFO_VIDEO_URL : '')
+  const [resolved, setResolved] = useState<{
+    from: string
+    url: string
+  } | null>(null)
+  const failed = Boolean(requestedUrl) && requestedUrl === failedVideoUrl
+  const needsResolving =
+    Boolean(resolveVideoUrl) && Boolean(requestedUrl) && !failed
+  const playbackUrl = failed
+    ? DEFAULT_INFO_VIDEO_URL
+    : needsResolving
+      ? resolved?.from === requestedUrl
+        ? resolved.url
+        : ''
+      : requestedUrl
+  const resolvingVideo = needsResolving && !playbackUrl
+  // The player shows a placeholder until the first frame is ready, and starts
+  // playing by itself once per opening (the user can still pause and play).
+  const [readyVideoUrl, setReadyVideoUrl] = useState<string | null>(null)
+  const autoStartedUrl = useRef<string | null>(null)
+  const isFileVideo = Boolean(playbackUrl) && !isEmbedVideo(playbackUrl)
+  const showVideoPlaceholder =
+    resolvingVideo || (isFileVideo && readyVideoUrl !== playbackUrl)
+
+  const startPlayback = (video: HTMLVideoElement) => {
+    if (autoStartedUrl.current === playbackUrl) return
+    autoStartedUrl.current = playbackUrl
+    video.play().catch(() => {
+      // Browsers can refuse autoplay with sound: start muted instead.
+      video.muted = true
+      video.play().catch(() => undefined)
+    })
+  }
+
+  useEffect(() => {
+    if (!videoOpen || !resolveVideoUrl || !requestedUrl || failed) return
+    if (resolved?.from === requestedUrl) return
+    let cancelled = false
+    resolveVideoUrl(requestedUrl)
+      .then((url) => {
+        if (!cancelled) setResolved({ from: requestedUrl, url })
+      })
+      .catch(() => {
+        if (!cancelled) setFailedVideoUrl(requestedUrl)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [videoOpen, resolveVideoUrl, requestedUrl, failed, resolved?.from])
+  const hasVideo = Boolean(requestedUrl)
   const canToggle = Boolean(description)
 
   const toggleExpanded = () => {
@@ -207,6 +264,7 @@ export default function InfoCard({
                 type='button'
                 onClick={(event) => {
                   event.stopPropagation()
+                  autoStartedUrl.current = null
                   setVideoOpen(true)
                 }}
               >
@@ -229,45 +287,74 @@ export default function InfoCard({
       </div>
       {hasVideo ? (
         <Modal
-          className='flex max-h-[calc(100vh-48px)] flex-col overflow-hidden rounded-2xl shadow-2xl'
+          className='overflow-hidden rounded-2xl shadow-2xl'
           opened={videoOpen}
           width='calc(100vw - 48px)'
           onClose={() => setVideoOpen(false)}
         >
-          <div className='flex shrink-0 items-center justify-between border-b border-gray-3 bg-surface px-5 py-3.5'>
-            <h3 className='text-15 font-semibold text-gray-13'>{title}</h3>
-            <button
-              aria-label={t`Close`}
-              className='inline-flex size-8 items-center justify-center rounded-lg text-gray-11 transition-colors hover:bg-gray-3 hover:text-gray-13 active:scale-95'
-              type='button'
-              onClick={() => setVideoOpen(false)}
-            >
-              <Icon className='size-4.5' name='lucide:x' />
-            </button>
-          </div>
-          <div className='flex flex-1 items-center justify-center overflow-hidden bg-gray-2 p-3 sm:p-5'>
-            {playbackUrl ? (
-              <div className='relative aspect-video h-full max-h-[calc(100vh-140px)] w-full max-w-[calc((100vh-140px)*16/9)] overflow-hidden rounded-xl bg-gray-12 shadow-md'>
-                {isEmbedVideo(playbackUrl) ? (
+          <div className='flex h-[90dvh] flex-col'>
+            <div className='flex shrink-0 items-center justify-between border-b border-gray-3 bg-surface px-5 py-3'>
+              <h3 className='text-15 font-semibold text-gray-13'>{title}</h3>
+              <button
+                aria-label={t`Close`}
+                className='inline-flex size-8 items-center justify-center rounded-lg text-gray-11 transition-colors hover:bg-gray-3 hover:text-gray-13 active:scale-95'
+                type='button'
+                onClick={() => setVideoOpen(false)}
+              >
+                <Icon className='size-4.5' name='lucide:x' />
+              </button>
+            </div>
+            {playbackUrl || resolvingVideo ? (
+              <div className='relative min-h-0 w-full flex-1 overflow-hidden bg-gray-12'>
+                {playbackUrl && isEmbedVideo(playbackUrl) ? (
                   <iframe
                     allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
                     allowFullScreen
-                    className='h-full w-full'
+                    className='absolute inset-0 h-full w-full'
                     src={embedSrc(playbackUrl)}
                     title={title}
                   />
-                ) : (
+                ) : null}
+                {isFileVideo ? (
                   <video
-                    className='h-full w-full'
-                    controls
+                    className='absolute inset-0 h-full w-full object-contain'
+                    key={playbackUrl}
                     src={playbackUrl}
+                    controls
+                    playsInline
+                    onCanPlay={(event) => startPlayback(event.currentTarget)}
+                    onError={() => setFailedVideoUrl(requestedUrl)}
+                    onLoadedData={() => setReadyVideoUrl(playbackUrl)}
                   >
                     <track kind='captions' />
                   </video>
-                )}
+                ) : null}
+                {showVideoPlaceholder ? (
+                  <div
+                    aria-busy='true'
+                    aria-label={t`Loading video`}
+                    className='absolute inset-0 flex animate-pulse flex-col bg-gray-12'
+                    role='status'
+                  >
+                    <div className='flex flex-1 items-center justify-center'>
+                      <div className='flex size-16 items-center justify-center rounded-full bg-gray-11/40'>
+                        <Icon
+                          className='size-7 animate-spin text-gray-4'
+                          name='lucide:loader-circle'
+                        />
+                      </div>
+                    </div>
+                    <div className='flex items-center gap-3 px-5 pb-4'>
+                      <div className='size-4 rounded-sm bg-gray-10/60' />
+                      <div className='h-1.5 flex-1 rounded-full bg-gray-10/60' />
+                      <div className='h-3 w-12 rounded-sm bg-gray-10/60' />
+                      <div className='size-4 rounded-sm bg-gray-10/60' />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
-              <p className='py-12 text-center text-13 text-gray-11'>
+              <p className='bg-gray-2 py-12 text-center text-13 text-gray-11'>
                 {t`Add a video for this step to play it here.`}
               </p>
             )}

@@ -25,6 +25,7 @@ import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
+import { GROUP_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { GROUP_SETUP_GUIDES } from '@/constants/pageGuides'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
@@ -816,6 +817,7 @@ function GroupSetup({
             : 'tabler:check',
       id: idx,
       label: i18n._(step.title),
+      videoUrl: GROUP_SETUP_VIDEOS[step.key],
     }))
   }, [i18n, editingGroupId])
 

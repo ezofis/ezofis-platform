@@ -5,6 +5,7 @@ import type { PageGuide } from '@/constants/pageGuides'
 import Button from '@/components/base/button/Button'
 import InfoCard from '@/components/base/InfoCard'
 import Stepper from '@/components/base/Stepper'
+import { resolveHelpVideoUrl } from '@/constants/helpVideos'
 import cn from '@/utils/cn'
 import useSettingsTopbar from '../hooks/useSettingsTopbar'
 
@@ -212,6 +213,7 @@ export default function SettingsWizardLayout({
                 <InfoCard
                   description={activeGuide.description}
                   key={activeStep}
+                  resolveVideoUrl={resolveHelpVideoUrl}
                   title={activeGuide.title}
                   videoUrl={steps[activeStep]?.videoUrl}
                   showVideo
