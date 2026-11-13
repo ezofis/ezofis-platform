@@ -111,6 +111,11 @@ html[data-platform="android"] .topbar-title { text-align: left; }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .actionbar { position: sticky; bottom: 0; z-index: 15; display: grid; gap: 10px; padding: 14px 16px calc(var(--sab) + 18px); background: #fff; border-radius: 24px 24px 0 0; box-shadow: 0 -6px 24px rgba(40,10,80,.08); margin-top: auto; }
 .bottombar { position: sticky; bottom: 0; z-index: 15; padding: 14px 16px calc(var(--sab) + 18px); background: #fff; border-radius: 24px 24px 0 0; box-shadow: 0 -6px 24px rgba(40,10,80,.08); margin-top: auto; display: grid; gap: 10px; }
+/* Workflow action labels come from the workflow JSON and can be long: wrap (long ones get a wider column and up to three lines of smaller text), then "…". */
+.btn.act-btn { height: auto; min-height: 54px; padding: 6px 10px; white-space: normal; }
+.btn.act-btn.long { font-size: 13px; }
+.btn.act-btn.long .act-label { -webkit-line-clamp: 3; line-clamp: 3; }
+.act-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .actionbar, .bottombar { padding-left: max(16px, calc((100% - 760px) / 2)); padding-right: max(16px, calc((100% - 760px) / 2)); }
 .fab { position: sticky; float: right; bottom: 18px; margin: -64px 20px 18px auto; width: 64px; height: 64px; border-radius: 20px; border: 0; background: var(--grad-cta); color: #fff; box-shadow: 0 10px 24px rgba(100,48,148,.4); display: flex; align-items: center; justify-content: center; z-index: 12; }
 
@@ -194,6 +199,8 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+.icon-btn.spinning svg { animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .icon-btn.spinning svg { animation-duration: 2.4s; } }
 
 /* ---------- hero / onboarding ---------- */
 .splash { min-height: 100%; height: 100dvh; background: var(--grad-splash); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; position: relative; text-align: center; overflow: hidden; }
@@ -579,9 +586,6 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .ask-repos { display: flex; flex-wrap: wrap; gap: 8px; }
 .ask-repo { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1.5px solid #D9C4F5; border-radius: 999px; background: #fff; color: var(--deep); font-size: 14px; font-weight: 600; }
 .ask-repo:active { background: var(--tint-p); }
-.ask-tools { display: flex; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
-.ask-tool { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
-.ask-tool:active { background: var(--chip); }
 .ask-thinking { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 8px 8px 14px; background: #fff; border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; font-size: 14px; color: var(--body); }
 .ask-thinking .grow { flex: 1; min-width: 0; }
 .ask-stop { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 999px; background: #fff; font-size: 12px; font-weight: 600; color: var(--ink); }
