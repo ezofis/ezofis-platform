@@ -24,17 +24,10 @@ if str(ROOT) not in sys.path:
 
 import asyncpg
 
+from app.agent_builder.store.provision import TENANTS_SQL as _TENANTS_SQL
 from app.agent_builder.store.provision import resolve_target, run_backfill
 from app.catalog.url import catalog_pool_kwargs, normalize_catalog_url
 from app.config import Settings
-
-_TENANTS_SQL = """
-SELECT "Id"::text AS id, "Name" AS name, "ConnectionString" AS connection_string
-FROM catalog."Tenants"
-WHERE coalesce("IsActive", true) = true
-ORDER BY "Name" ASC NULLS LAST
-"""
-
 
 def _norm(tid: str) -> str:
     return tid.replace("-", "").strip().lower()

@@ -218,6 +218,19 @@ class Settings(BaseSettings):
     byo_model_active_key_id: Optional[str] = None
     # Allow BYO endpoints on private/loopback/link-local addresses or plain http (self-hosted gateways). Default false (SSRF guard).
     byo_allow_private_endpoints: bool = False
+    # --- Agent Builder: tenant `agents` schema and run API (app/agent_builder) ---
+    # How the agents service makes sure schema `agents` exists in a tenant database:
+    #   lazy    (default) the first time that tenant's database is used by an Agent Builder endpoint; nothing at boot
+    #   startup lazy PLUS a background pass over every active catalog tenant after boot (never blocks or fails the boot)
+    #   off     the service never changes tenant databases; Agent Builder endpoints answer 503 until the schema is applied
+    #           by hand (scripts/apply_tenant_agents_schema.py)
+    agent_builder_schema_mode: str = "lazy"
+    agent_builder_schema_startup_concurrency: int = 2
+    # After a failed ensure for a tenant, wait this long before trying that tenant's database again (seconds).
+    agent_builder_schema_retry_s: float = 60.0
+    # Async runs (POST .../runs with mode=async): how many execute at once in this process, and the largest request body.
+    agent_builder_max_concurrent_runs: int = 4
+    agent_builder_max_input_bytes: int = 5_000_000
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

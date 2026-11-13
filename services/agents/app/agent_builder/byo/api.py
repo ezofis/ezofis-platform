@@ -20,6 +20,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
+from app.agent_builder.api_common import ROLES, Actor, authorize, norm as _norm, tenant_pool  # noqa: F401 - re-exported
 from app.agent_builder.byo import service
 from app.agent_builder.byo.crypto import SecretBox, SecretError, SecretKeyUnavailable
 from app.agent_builder.byo.repo import ByoConflict, ByoModelRepository, ByoNotFound
@@ -29,27 +30,6 @@ from app.llm.gateway_admin import require_key
 logger = logging.getLogger("orchestrator.agent_builder.byo")
 
 router = APIRouter(prefix="/internal/agent-builder/tenants/{tenant_id}/byo-models", tags=["agent-builder-byo"], dependencies=[Depends(require_key)])
-
-ROLES = ("staff", "tenant_admin")
-
-
-def _norm(t: str) -> str:
-    return (t or "").replace("-", "").strip().lower()
-
-
-class Actor(BaseModel):
-    id: str
-    role: str
-
-
-def authorize(request: Request, tenant_id: str) -> Actor:
-    role = (request.headers.get("x-actor-role") or "").strip().lower()
-    actor = (request.headers.get("x-actor") or "").strip()[:120]
-    if role not in ROLES or not actor:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    if role == "tenant_admin" and (not _norm(request.headers.get("x-tenant-id") or "") or _norm(request.headers.get("x-tenant-id") or "") != _norm(tenant_id)):
-        raise HTTPException(status_code=403, detail="Forbidden")
-    return Actor(id=actor, role=role)
 
 
 class _Fields(BaseModel):
@@ -98,13 +78,7 @@ async def get_actor(request: Request, tenant_id: str) -> Actor:
 async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_actor)) -> ByoModelRepository:
     """Tenant pool (agents schema ensured) + the secret box built from settings. Depends on get_actor, so authorization
     always runs before any database access. Overridable in tests."""
-    pools = getattr(request.app.state, "ap_tenant_pools", None)
-    if pools is None:
-        raise HTTPException(status_code=503, detail="Tenant databases are not available.")
-    from app.agent_builder.store import ensure_schema
-
-    pool = await pools.acquire(tenant_id)
-    await ensure_schema(pool)
+    pool = await tenant_pool(request, tenant_id)
     try:
         box = SecretBox.from_settings(get_settings())
     except SecretKeyUnavailable:

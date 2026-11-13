@@ -61,6 +61,18 @@ def resolve_target(
     return TenantTarget(tid, name, None, "none", reason)
 
 
+TENANTS_SQL = """
+SELECT "Id"::text AS id, "Name" AS name, "ConnectionString" AS connection_string
+FROM catalog."Tenants"
+WHERE coalesce("IsActive", true) = true
+ORDER BY "Name" ASC NULLS LAST
+"""
+
+
+async def list_active_tenants(conn: Any) -> list[dict[str, Any]]:
+    return [dict(r) for r in await conn.fetch(TENANTS_SQL)]
+
+
 ConnectFn = Callable[[str], Awaitable[Any]]  # dsn -> pool-like (acquire(), close())
 
 

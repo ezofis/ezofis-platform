@@ -296,13 +296,16 @@ def test_server_without_master_key_fails_closed(monkeypatch):
         async def acquire(self, tenant_id):
             return Pool()
 
-    async def noop_ensure(pool, **kw):
-        return []
+    from app.agent_builder.store.startup import TenantSchemaGate
 
-    monkeypatch.setattr("app.agent_builder.store.ensure_schema", noop_ensure)
+    class NoopSchema:
+        async def ensure(self, pool, **kw):
+            return []
+
     app = FastAPI()
     app.include_router(byo_api.router)
     app.state.ap_tenant_pools = Pools()
+    app.state.agent_builder_schema_gate = TenantSchemaGate("lazy", schema=NoopSchema())
     c = TestClient(app)
     r = c.post(BASE, json=GOOD, headers=hdr())
     assert r.status_code == 503 and PLAIN_KEY not in r.text and writes == []

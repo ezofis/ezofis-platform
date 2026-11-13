@@ -781,7 +781,40 @@ async def lifespan(app: FastAPI):
     if _report_agent_v2_app is not None:
         await report_agent_v2.startup(_report_agent_v2_app, llm_adapter, catalog_store)
 
+    # Agent Builder: tenant `agents` schema. Lazy by default (first use of a tenant database); with
+    # AGENT_BUILDER_SCHEMA_MODE=startup a background pass also covers every active catalog tenant. Never blocks or fails the boot.
+    from app.agent_builder.store.startup import TenantSchemaGate, ensure_known_tenants
+
+    agent_builder_gate = TenantSchemaGate(
+        settings.agent_builder_schema_mode, retry_after_s=settings.agent_builder_schema_retry_s
+    )
+    app.state.agent_builder_schema_gate = agent_builder_gate
+    agent_builder_startup_task = None
+    if agent_builder_gate.mode == "startup":
+        if catalog_pool is None:
+            logger.warning("agent_builder_schema_startup_skipped", extra={"reason": "no catalog database"})
+        else:
+            async def _agent_builder_connect(dsn: str):
+                return await asyncpg.create_pool(
+                    normalize_catalog_url(dsn), min_size=1, max_size=2, command_timeout=120, **catalog_pool_kwargs(dsn)
+                )
+
+            agent_builder_startup_task = asyncio.create_task(
+                ensure_known_tenants(
+                    catalog_pool,
+                    base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
+                    prefix=settings.ap_tenant_db_prefix,
+                    connect=_agent_builder_connect,
+                    concurrency=settings.agent_builder_schema_startup_concurrency,
+                    gate=agent_builder_gate,
+                )
+            )
+
     yield
+
+    if agent_builder_startup_task is not None and not agent_builder_startup_task.done():
+        agent_builder_startup_task.cancel()
+        await asyncio.gather(agent_builder_startup_task, return_exceptions=True)
 
     if _report_agent_v2_app is not None:
         await report_agent_v2.shutdown(_report_agent_v2_app)
