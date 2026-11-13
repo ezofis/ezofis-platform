@@ -1,16 +1,6 @@
-// "Ask EZOFIS AI" spotlight on Home + the ask sheet. Answers are built from the user's own inbox data.
+// The sample-data ask sheet (used by the Assistant page when not signed in). Answers are built from the user's own inbox data.
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, Sheet, Sparkle } from '../ui.jsx';
-
-const SEEN_KEY = 'ezofis.askai.used';
-const readUsed = () => { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; } };
-const markUsed = () => { try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* storage unavailable */ } };
-
-// Until the user has asked once, Ask AI pulses and shows a "New" tag + hint.
-export function useAskAiNew() {
-  const [isNew, setNew] = useState(() => !readUsed());
-  return [isNew, () => { markUsed(); setNew(false); }];
-}
 
 // Keyword match for typed questions → one of the answerable questions.
 function matchQuestion(text, keys, hints) {
@@ -22,28 +12,6 @@ function matchQuestion(text, keys, hints) {
     if (s > score) { score = s; best = k; }
   });
   return best;
-}
-
-export function AskAiCard({ questions, onAsk, isNew, sub = 'Get answers about your requests in seconds', placeholder = 'Ask about your requests…' }) {
-  return (
-    <section className={'askai' + (isNew ? ' is-new' : '')} aria-label="Ask EZOFIS AI">
-      <div className="askai-glow" aria-hidden="true" />
-      <div className="askai-top">
-        <span className="askai-ic"><Sparkle size={22} color="#fff" /></span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="askai-t">Ask EZOFIS AI{isNew ? <span className="askai-new">New</span> : null}</div>
-          <div className="askai-s">{sub}</div>
-        </div>
-      </div>
-      <button type="button" className="askai-input" onClick={() => onAsk('')}>
-        <span className="askai-ph">{placeholder}</span>
-        <span className="askai-go" aria-hidden="true"><Icon name="send" size={16} /></span>
-      </button>
-      <div className="askai-chips">
-        {questions.slice(0, 3).map((q) => <button key={q} type="button" className="askai-chip" onClick={() => onAsk(q)}><Sparkle size={13} color="#5CE1E6" />{q}</button>)}
-      </div>
-    </section>
-  );
 }
 
 export function AskAiSheet({ open, onClose, answers, hints = {}, initial, footnote }) {

@@ -46,7 +46,8 @@ export function StoreProvider({ children }) {
   const [lastResult, setLastResult] = useState(null);
   const [platformPref, setPlatformPref] = useState(() => {
     const q = new URLSearchParams(location.search).get('platform');
-    return q === 'ios' || q === 'android' ? q : readPref('ezofis.platform', 'auto');
+    // The app follows the phone (Settings has no style picker any more); ?platform= stays for previews and tests.
+    return q === 'ios' || q === 'android' ? q : 'auto';
   });
   // Live mode = signed in with a real EZOFIS session; otherwise the app shows sample data ("Explore").
   const [session, setSession] = useState(() => loadSession());

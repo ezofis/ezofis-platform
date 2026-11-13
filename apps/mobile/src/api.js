@@ -33,7 +33,16 @@ export class ApiError extends Error {
   constructor(status, message, body) { super(message); this.status = status; this.body = body; }
 }
 
-export async function request(path, { method = 'GET', body, tenantId, token, timeout = 20000 } = {}) {
+// API calls in flight, so a Refresh button can keep spinning until the data is back (RefreshBtn in ui.jsx).
+let inFlight = 0;
+export const apiBusy = () => inFlight > 0;
+
+export async function request(path, opts = {}) {
+  inFlight += 1;
+  try { return await send(path, opts); } finally { inFlight -= 1; }
+}
+
+async function send(path, { method = 'GET', body, tenantId, token, timeout = 20000 } = {}) {
   const headers = { Accept: 'application/json' };
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body && !isForm) headers['Content-Type'] = 'application/json';
