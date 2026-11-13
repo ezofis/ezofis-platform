@@ -7,7 +7,7 @@ small client path. Two seams:
 
 * ``ModelClient``   - one chat-completions turn with tools.
 * ``ModelResolver`` - which model a tenant's agent runs on ("tenant_default" now,
-  "tenant_byo" later once per-tenant encrypted key storage exists).
+  "tenant_byo" = the tenant's own default model from ``app.agent_builder.byo``).
 
 Secrets (API keys) live only inside ``ModelConfig`` and are never part of any
 ``repr``, log line, run step or error text produced here.
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, Protocol, runtime_checkable
+from typing import Any, Awaitable, Callable, Literal, Optional, Protocol, runtime_checkable
 
 logger = logging.getLogger("orchestrator.agent_builder")
 
@@ -193,19 +193,29 @@ class TenantDefaultResolver:
     * Without a catalog (CLI, tests) an explicit ``preset_id`` is required. We
       never fall back silently to the console's process-wide default model:
       what ran must be knowable (benchmarks).
-    * "tenant_byo" is not available yet (per-tenant key storage is separate work).
+    * With ``byo_provider`` the tenant's own default model (Settings) wins over the catalog default; it has no fallbacks.
     """
 
-    def __init__(self, catalog: Any = None, *, preset_id: Optional[str] = None, catalog_agent_slug: str = "agent-builder"):
+    def __init__(
+        self, catalog: Any = None, *, preset_id: Optional[str] = None, catalog_agent_slug: str = "agent-builder",
+        byo_provider: Optional[Callable[[str], Awaitable[Optional[ResolvedModel]]]] = None,
+    ):
         self._catalog = catalog
         self._preset_id = preset_id
         self._slug = catalog_agent_slug
+        self._byo = byo_provider
 
     async def resolve(self, tenant_id: str, agent_slug: str, source: str) -> ResolvedModel:
-        if source == "tenant_byo":
-            raise ModelResolutionError("tenant_byo models are not available yet (per-tenant key storage is not built)")
-        if source != "tenant_default":
+        """Order: explicit ``preset_id`` (run option) > the tenant's BYO default > the catalog default.
+        ``tenant_byo`` means the BYO default is REQUIRED (error when there is none); ``tenant_default`` uses it when present."""
+        if source not in ("tenant_default", "tenant_byo"):
             raise ModelResolutionError(f"unknown model source {source!r}")
+        if not self._preset_id and self._byo is not None:
+            byo = await self._byo(tenant_id)
+            if byo is not None:
+                return byo
+        if source == "tenant_byo" and not self._preset_id:
+            raise ModelResolutionError("this agent needs the tenant's own model, but no default model is configured in Settings")
         # lazy imports: keeps this module importable without the catalog/litellm stack
         from app.llm.model_presets import resolve_preset_overrides
 

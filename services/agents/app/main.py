@@ -808,6 +808,9 @@ app.include_router(gateway_admin_router)
 from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
 
 app.include_router(gateway_tenants_router)
+from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
+
+app.include_router(byo_models_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)

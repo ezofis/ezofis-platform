@@ -209,6 +209,15 @@ class Settings(BaseSettings):
     # Key the API sends (X-Gateway-Key) to read decisions and change gateway settings. Unset or shorter than 24
     # characters means the internal admin endpoints answer 404, so they cannot end up open by mistake.
     gateway_admin_key: Optional[str] = None
+    # --- Agent Builder: tenant BYO model keys (app/agent_builder/byo) ---
+    # Master keys that seal tenant provider API keys at rest (AES-256-GCM). Format "kid:base64key[,kid:base64key...]"
+    # where each key is 32 random bytes (generate: python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())").
+    # Several ids allow rotation: new rows are sealed with BYO_MODEL_ACTIVE_KEY_ID (default: the LAST id listed); older ids
+    # stay listed until every row was re-encrypted. Unset = BYO key storage is off and every BYO call fails closed.
+    byo_model_master_keys: Optional[str] = None
+    byo_model_active_key_id: Optional[str] = None
+    # Allow BYO endpoints on private/loopback/link-local addresses or plain http (self-hosted gateways). Default false (SSRF guard).
+    byo_allow_private_endpoints: bool = False
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

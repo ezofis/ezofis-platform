@@ -70,3 +70,7 @@ PyJWT[crypto]==2.15.1
 # sha256 of the cp312 manylinux_2_28 x86_64 wheel (verify before any upgrade):
 #   a90817c3cd7897398ece71615fb228e3f37061e6a3da100d9fae0c07d4ac4b37
 cel-expr-python==0.1.4
+
+# Agent Builder BYO model keys (app/agent_builder/byo/crypto.py): AES-256-GCM. Already installed transitively by
+# paramiko; pinned so the dependency is explicit.
+cryptography>=43,<51
