@@ -32,9 +32,11 @@ const P = {
   phone: 'M7 2h10a1 1 0 011 1v18a1 1 0 01-1 1H7a1 1 0 01-1-1V3a1 1 0 011-1zM11 18h2',
 };
 
+// Icons that point forward or back; they turn round in Arabic (right to left, see styles.css).
+const DIRECTIONAL = new Set(['back', 'chevR', 'send', 'logout']);
 export function Icon({ name, size = 22, color = 'currentColor', stroke = 2, fill = 'none', style }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
+    <svg className={DIRECTIONAL.has(name) ? 'ic-dir' : undefined} width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
       <path d={P[name]} />
     </svg>
   );

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { StoreProvider, useStore } from './store.jsx';
 import { SESSION_EXPIRED } from './api.js';
+import { isRtl, useLang } from './i18n.js';
 import { MENU_ROOTS, MenuCtx, Rail, SideMenu, Toast } from './ui.jsx';
 import { Splash, Loader, Welcome, Login, Passcode } from './screens/Onboarding.jsx';
 import Home from './screens/Home.jsx';
@@ -52,7 +53,8 @@ function Shell({ children }) {
   const onTouchMove = (e) => {
     if (!touch.current) return;
     const t = e.touches[0];
-    const dx = t.clientX - touch.current.x;
+    // Right to left (Arabic): the menu sits on the right, so the swipe is mirrored.
+    const dx = (t.clientX - touch.current.x) * (isRtl() ? -1 : 1);
     const dy = Math.abs(t.clientY - touch.current.y);
     if (dy > 40) { touch.current = null; return; }
     if (!menuOpen && dx > 70) { touch.current = null; setMenuOpen(true); }
@@ -110,6 +112,7 @@ function AppRoutes() {
 }
 
 export default function App() {
+  useLang(); // a new language re-renders every screen with its text (src/i18n.js)
   return (
     <StoreProvider>
       <HashRouter>

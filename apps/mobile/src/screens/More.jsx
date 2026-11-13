@@ -5,6 +5,7 @@ import { bgSession } from '../background.js';
 import { autoRefreshOn, setAutoRefresh } from '../LiveWatcher.jsx';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
+import { LANGUAGES, langInfo, setLang as setAppLang, t, useLang } from '../i18n.js';
 import { Icon, Sheet, TopBar } from '../ui.jsx';
 import { USER } from '../data.js';
 import { authed, loadSession, clearSession } from '../api.js';
@@ -107,7 +108,7 @@ export function Settings() {
   };
   const phoneSub = perm === 'unsupported' ? 'Not available in this preview' : perm === 'denied' ? 'Blocked in phone settings' : phoneActive ? 'New requests, even when the app is closed' : 'Off · tap to allow';
   const [lang, setLang] = useState(false);
-  const [language, setLanguage] = useState('English');
+  const language = useLang();
   const [session] = useState(() => loadSession());
   const brand = useTenantBrand(session);
   // Help center opens in the phone's browser (Capacitor hands window.open with _blank to the system browser)
@@ -139,14 +140,15 @@ export function Settings() {
         <div>
           <div className="setting-row"><span className="ic"><Icon name="bell" size={20} /></span><span className="tx">Phone notifications<small>{phoneSub}</small></span><button type="button" role="switch" aria-checked={phoneActive} aria-label="Phone notifications" className="switch" onClick={togglePhone} /></div>
           <div className="setting-row"><span className="ic"><Icon name="refresh" size={20} /></span><span className="tx">Auto-refresh<small>{auto ? 'Checks for new requests every 45 seconds' : 'Off · pull to refresh manually'}</small></span><button type="button" role="switch" aria-checked={auto} aria-label="Auto-refresh" className="switch" onClick={() => { setAutoRefresh(!auto); setAuto(!auto); }} /></div>
-          <button type="button" className="setting-row" onClick={() => setLang(true)}><span className="ic"><Icon name="globe" size={20} /></span><span className="tx">Language<small>{language}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+          <button type="button" className="setting-row" onClick={() => setLang(true)}><span className="ic"><Icon name="globe" size={20} /></span><span className="tx">{t('Language')}<small>{langInfo(language).name}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
           <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">Help center<small>Guides for inbox, folders and uploads</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
           <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>Sign out</span></button>
         </div>
         <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.1.0</p>
       </div>
-      <Sheet open={lang} onClose={() => setLang(false)} title="Language">
-        <div className="sheet-list">{['English', 'Tamil', 'Hindi', 'Arabic', 'French'].map((l) => <button key={l} type="button" className={'opt' + (l === language ? ' on' : '')} onClick={() => { setLanguage(l); setLang(false); }}>{l}</button>)}</div>
+      <Sheet open={lang} onClose={() => setLang(false)} title={t('Choose the app language')}>
+        <div className="sheet-list">{LANGUAGES.map((l) => <button key={l.code} type="button" lang={l.code} dir={l.dir || 'ltr'} className={'opt' + (l.code === language ? ' on' : '')} onClick={() => { setAppLang(l.code); setLang(false); }}>{l.name}{l.code !== 'en' ? <small className="opt-sub" lang="en" dir="ltr">{l.english}</small> : null}</button>)}</div>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('Workflow, form and folder names stay as entered in EZOFIS.')}</p>
       </Sheet>
     </div>
   );

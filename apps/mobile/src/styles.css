@@ -916,3 +916,40 @@ b.hl { color: var(--deep); background: linear-gradient(transparent 62%, rgba(92,
 .wl-who span + span { font-size: 13px; opacity: .85; }
 .wl-other { align-self: center; color: #fff; font-weight: 500; padding: 10px; }
 .wl.back .wl-foot .text-btn { color: rgba(255, 255, 255, .75); }
+
+/* ---------- languages: Arabic right to left, Hindi / Arabic fonts (src/i18n.js sets <html lang dir>) ---------- */
+/* Poppins has no Arabic or Devanagari letters: use the phone's own Arabic / Hindi fonts, keep Poppins for Latin. */
+html[lang="ar"] body, html[lang="ar"] { --head: 'Poppins', 'Noto Kufi Arabic', 'Noto Sans Arabic', 'Geeza Pro', system-ui, sans-serif; }
+html[lang="ar"] body { font-family: 'Poppins', 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', system-ui, sans-serif; }
+html[lang="hi"] body, html[lang="hi"] { --head: 'Poppins', 'Noto Sans Devanagari', 'Kohinoor Devanagari', system-ui, sans-serif; }
+html[lang="hi"] body { font-family: 'Poppins', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', system-ui, sans-serif; }
+.opt .opt-sub { margin-inline-start: auto; font-size: 12px; color: var(--muted); font-weight: 400; }
+
+/* Arrows that point "forward" or "back" turn round (Icon adds .ic-dir). */
+[dir="rtl"] svg.ic-dir { transform: scaleX(-1); }
+/* Side menu comes in from the right. */
+[dir="rtl"] .drawer { left: auto; right: 0; border-radius: 24px 0 0 24px; box-shadow: -8px 0 30px rgba(20,16,31,.18); transform: translateX(104%); }
+[dir="rtl"] .drawer-wrap.open .drawer { transform: none; }
+/* Things pinned to one side swap sides. */
+[dir="rtl"] .badge { right: auto; left: 0; }
+[dir="rtl"] .dot { right: auto; left: 11px; }
+[dir="rtl"] .rail-ic .badge { right: auto; left: 4px; }
+[dir="rtl"] .fv-ai { right: auto; left: 16px; padding: 0 16px 0 20px; }
+[dir="rtl"] .sign-pn { right: auto; left: 8px; }
+[dir="rtl"] .slide-n { left: auto; right: 12px; }
+[dir="rtl"] .sso .slot, [dir="rtl"] .sso .sso-logo { left: auto; right: 16px; }
+[dir="rtl"] .switch::after { left: auto; right: 3px; transition: right .2s; }
+[dir="rtl"] .switch[aria-checked="true"]::after { left: auto; right: 23px; }
+[dir="rtl"] select.input { background-position: left 16px center; padding-right: 16px; padding-left: 40px; }
+[dir="rtl"] .ask-scope button, [dir="rtl"] .ctl-sign .acts { margin-left: 0; margin-right: auto; }
+[dir="rtl"] .ocr-tag, [dir="rtl"] .ctl-rating .val { margin-left: 0; margin-right: 8px; }
+[dir="rtl"] .sum-facts { padding-left: 0; padding-right: 18px; }
+html[dir="rtl"][data-platform="android"] .topbar-title { text-align: right; }
+[dir="rtl"] .card, [dir="rtl"] .wf-pick, [dir="rtl"] .nr-row-t, [dir="rtl"] .nr-row, [dir="rtl"] .flt-h, [dir="rtl"] .nr-sec-h,
+[dir="rtl"] .tile, [dir="rtl"] .opt, [dir="rtl"] .setting-row, [dir="rtl"] .folder-card, [dir="rtl"] .lines-h, [dir="rtl"] .file-link,
+[dir="rtl"] .ask-sug, [dir="rtl"] .ask-rc, [dir="rtl"] .repo-card, [dir="rtl"] .up-banner, [dir="rtl"] .group-row, [dir="rtl"] .file-row,
+[dir="rtl"] .up-file, [dir="rtl"] .rv-file, [dir="rtl"] .sign-banner, [dir="rtl"] .repo-opt, [dir="rtl"] .asst-act, [dir="rtl"] .drawer-item,
+[dir="rtl"] .update-card { text-align: right; }
+[dir="rtl"] .fv-info b { text-align: left; }
+/* Emails, numbers and codes stay left to right inside Arabic text. */
+[dir="rtl"] input[type="email"], [dir="rtl"] input[type="tel"], [dir="rtl"] input[inputmode="numeric"], [dir="rtl"] input[inputmode="decimal"], [dir="rtl"] .wl-who span:first-child { direction: ltr; unicode-bidi: plaintext; text-align: right; }
