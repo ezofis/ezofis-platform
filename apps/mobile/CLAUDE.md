@@ -42,8 +42,8 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - `NewRequest.jsx`: new request;
   - `FileViewer.jsx` + `OfficeViewers.jsx`: in-app viewers for pdf, image, eml, msg, docx, xlsx, pptx;
   - `LiveFolders.jsx`: Folders on the repository API (repositories, tree, files, upload with OCR progress, review & export); `Folders.jsx` keeps the sample screens;
-  - `MetaForm.jsx`: repository metadata form from the field definitions (GET /repositories/{id}): typed controls, predefined / unique / master options with cascades, required, read-only, tables. Used by Edit details, Review & export and Intelligent upload;
-  - `DocActions.jsx`: Share sheet, Request signatures sheet, signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
+  - `MetaForm.jsx`: repository metadata form from the field definitions (GET /repositories/{id}): typed controls, predefined / unique / master options with cascades, required, read-only, tables. Used by Review & export and Intelligent upload (Edit details is web-only);
+  - `DocActions.jsx`: Share sheet and Request signatures sheet (not used in the app now: the file menu keeps only Delete, sharing is the share icon at the top), signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
   - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the Home Ask AI card and the sample-data sheet;
   - `More.jsx`: Notifications, Settings;
   - `Onboarding.jsx`: splash, login, 2FA.
@@ -72,4 +72,5 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - 768 px and up: navigation rail.
   - 960 px and up: split view.
   - Test at 320, 390 and 1024 px wide.
+- **File page:** the AI summary sits inside the page, between the file and its metadata; the floating AI Summary button scrolls to it. Overlays are only for the assistant chat. The file menu keeps only Delete (by permission).
 - **Platform styles:** iOS and Android differ via `document.documentElement.dataset.platform`.

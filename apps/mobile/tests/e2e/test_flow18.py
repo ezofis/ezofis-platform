@@ -72,18 +72,8 @@ async def main():
         await pg.click('.actionbar button:has-text("Approve")'); await pg.wait_for_timeout(200); await pg.click('.sheet button.btn.primary, .sheet button.btn.colored'); await pg.wait_for_timeout(1000)
         mv=[c for c in M.STATE['calls'] if c[1].endswith('/move-next')]; mf=mv[-1][3]['formData'] if mv else {}
         print('EDIT sent:', mf.get('c-yn') is False, mf.get('c-cur') == {'currency': 'CAD', 'value': '45'}, mf.get('c-dt') == '2026-10-21 08:00', mf.get('c-phone') == '+1 555 0100')
-        # ---- folder metadata form ----
-        await open_file(pg, 'repo-ap', 'INV-2026-4001')
-        await pg.click('.fv-actions button:has-text("Edit details")'); await pg.wait_for_timeout(1200)
-        print('META controls:', await kind(pg,'[id="md-Received Time"]'), await kind(pg,'[id="md-Posted At"]'), await kind(pg,'[id="md-Portal Link"]'), await kind(pg,'[id="md-Billing Address"]'), await pg.locator('.ctl-money').count() == 1)
-        print('META values kept:', await pg.input_value('[id="md-Received Time"]'), await pg.input_value('[id="md-Posted At"]'), '| auto-generated read-only:', 'B-0042' in await pg.inner_text('.sheet'), await pg.locator('[id="md-Batch Ref"].locked').count() == 1)
-        await pg.fill('[id="md-Portal Link"]', 'bad link'); await pg.click('.sheet .btn.primary:has-text("Save")'); await pg.wait_for_timeout(400)
-        print('META link checked:', 'Enter a web address' in await pg.inner_text('.sheet'))
-        await pg.fill('[id="md-Portal Link"]', 'https://example.com/inv/4001'); await pg.fill('[id="md-Posted At"]', '2026-10-22T16:45'); await pg.fill('[id="md-Received Time"]', '10:20')
-        await pg.screenshot(path=OUT+'ctl-meta.png', full_page=True)
-        await pg.click('.sheet .btn.primary:has-text("Save")'); await pg.wait_for_timeout(800)
-        pb=(M.STATE.get('patches') or [{}])[-1]
-        print('META PATCH:', pb.get('PortalLink'), pb.get('PostedAt'), pb.get('ReceivedTime'), 'BatchRef' not in pb)
+        # (The folder metadata form checks ran through Edit details, which is web-only now; the same shared controls
+        #  are covered on New request and the approver's Edit form above.)
         # narrow phone width: nothing overflows
         await pg.set_viewport_size({'width': 320, 'height': 700}); await pg.goto(URL+'#/app/new/'+M.EXP); await pg.wait_for_timeout(1200)
         print('320px no h-scroll:', await pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
