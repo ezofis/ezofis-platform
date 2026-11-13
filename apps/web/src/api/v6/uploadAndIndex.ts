@@ -583,6 +583,21 @@ const looksLikeErrorPayload = async (blob: Blob) => {
   }
 }
 
+/**
+ * The API base as a full address. On a deployed site VITE_V6_BASE_URL is the relative "/api"; pdf.js
+ * only sends httpHeaders (the sign-in token) for http(s) URLs, so a relative file address made it
+ * read the file without the token (401) and the preview never loaded. Locally the base is already
+ * absolute (http://localhost:5000/api), which is why only the deployed site was affected.
+ */
+const absoluteV6ApiBase = () => {
+  const base = getV6ApiBaseUrl().replace(/\/$/, '')
+  try {
+    return new URL(base, globalThis.location?.origin).href.replace(/\/$/, '')
+  } catch {
+    return base
+  }
+}
+
 /** URL and auth headers to read an exported document's file in place (the PDF viewer streams it). */
 export function getItemFilePreviewSource(
   repositoryId: string,
@@ -590,7 +605,7 @@ export function getItemFilePreviewSource(
   refreshKey?: number | string,
 ) {
   const { httpHeaders } = getStageFilePreviewSource('')
-  const base = getV6ApiBaseUrl().replace(/\/$/, '')
+  const base = absoluteV6ApiBase()
   const bust = refreshKey ? `&v=${encodeURIComponent(String(refreshKey))}` : ''
   return {
     httpHeaders,
@@ -600,7 +615,7 @@ export function getItemFilePreviewSource(
 
 /** Authenticated file URL for a first-page preview. pdf.js streams only the bytes it needs. */
 export function getStageFilePreviewSource(fileId: string) {
-  const base = getV6ApiBaseUrl().replace(/\/$/, '')
+  const base = absoluteV6ApiBase()
   const store = authUserStore.getState()
   const token = store.identity?.accessToken
   const tenantId =
