@@ -159,3 +159,37 @@ a result whose statuses, OCR list or specification choice disagree with the docu
 Parsing is cached by content hash (`PrepCache`), so a re-run costs no extra parsing. `textlayer.prepare_files` returns the same
 `{"email", "documents"}` shape the runner and `read_document` expect, so it is also the production replacement for the dev-only
 `evaluation/dev_inputs.py`. Tests: `tests/agent_builder/test_docprep_*.py` (synthetic files from `docprep_support.py`).
+
+## FTL Qualify as data (WP8)
+
+`builtin/ftl-qualify.yaml` is the FTL qualifier as a normal definition: instructions and the five decision steps ported from the legacy
+`skills/ftl_qualifier/SKILL.md` and `rules/*.mdc` (no references to the legacy code backstops), rule books `ftl-overrides` (listed first =
+precedence) and `ftl-rulebook`, the price book `ftl-price-book` (table: exact `lookup` plus `search_memory`), an output schema (decision
+qualify / disqualify / needs_review, matched and excluded items with evidence = doc id, page and exact quote, reasons with rule ids and
+references) and 12 CEL validators. FTL's files are customer data and are not in the repository:
+
+```bash
+cd services/agents
+python -m app.agent_builder.builtin --tenant T --assets DIR_WITH_THE_THREE_XLSX --dsn postgresql://... --embedder fake   # or configured
+```
+
+(`builtin/ftl_import.py`: saves the draft, imports the three files with the recipe, publishes with the static publish check.)
+
+The validators replace the legacy code overrides, with one difference that is on purpose: **nothing overrides the model's answer**. A failing
+check is returned to the model with its rule id (repair round) and, if it stays wrong, the run ends in `review` (`NEEDS_REVIEW`), never a guess.
+
+| legacy override | validator |
+|---|---|
+| `_enforce_new_construction_disqualify` | `FTL-NEWCON` |
+| `_enforce_unknown_project_type_needs_review` | `FTL-UNKNOWN` |
+| `_enforce_ambiguous_item_qualify_threshold` | `FTL-THRESHOLD` |
+| lone detector / zero grounded items (`_enforce_unsupported_operator_lone_detector`, Step 3/4) | `FTL-LONE`, `FTL-ZERO` |
+| `_fit_inbox_insight` (trim to 120) | `FTL-INSIGHT` (reject instead of trim) |
+| quote alignment: safeties never auto-quoted, no power supply next to an operator, catalog codes | `RT-014`, `DET-002`, `FTL-CATALOG` (+ `FTL-AMBIGUOUS`, `FTL-GROUNDED`, `FTL-RULE-IDS`) |
+
+Not ported: `_enforce_wittur_allowed_operator_package` (dead code in the legacy agent), the keyword tagger (replaced by a fixed `category`
+enum in the output), the code-computed "structure signal" (the model classifies; Document Preparation provides headings) and the quote-side
+companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `DET-002`).
+
+Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
+runner (what the new validators accept or reject); it does not measure a model.
