@@ -231,6 +231,14 @@ class Settings(BaseSettings):
     # Async runs (POST .../runs with mode=async): how many execute at once in this process, and the largest request body.
     agent_builder_max_concurrent_runs: int = 4
     agent_builder_max_input_bytes: int = 5_000_000
+    # Publish gate: a version can be published only when its latest stored evaluation passed (see app/agent_builder/publish.py).
+    agent_builder_publish_gate: bool = True
+    agent_builder_publish_min_critical_pass_rate: float = 1.0
+    agent_builder_publish_max_failed_rate: float = 0.0
+    # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
+    agent_builder_reaper_enabled: bool = True
+    agent_builder_stale_run_s: float = 3600.0
+    agent_builder_reaper_interval_s: float = 600.0
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

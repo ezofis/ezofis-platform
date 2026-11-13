@@ -251,7 +251,8 @@ class EvalRunner:
 
         eval_run = await self.repo.create_eval_run(version_id, ts["id"], repeat_n=settings.repeats, summary={
             "settings": settings.public(), "holdout_open": bool(open_no), "holdout_open_number": open_no or None, "cases": len(cases),
-            "case_ids": [c.case_id for c in cases], "started_at": self._now()})
+            "case_ids": [c.case_id for c in cases], "started_at": self._now(),
+            "version_content_hash": version.get("content_hash")})
         eid = eval_run["id"]
 
         overrides: dict[str, Any] = {}
@@ -327,7 +328,7 @@ class EvalRunner:
             await asyncio.gather(*(job(c, r) for r in range(settings.repeats) for c in cases))
         except asyncio.CancelledError:
             status = "cancelled"
-            await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no)})
+            await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no), "version_content_hash": version.get("content_hash")})
             raise
         except Exception:  # noqa: BLE001
             status = "failed"
@@ -344,7 +345,7 @@ class EvalRunner:
         report = build_report(rows, meta=meta, generated_at=self._now())
         report["skipped"] = skipped
         await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no), "holdout_open_number": open_no or None,
-                                         "cap_reached": state["cap_reached"], "tokens_used": state["used"], "store_errors": state["store_errors"],
+                                         "version_content_hash": version.get("content_hash"), "cap_reached": state["cap_reached"], "tokens_used": state["used"], "store_errors": state["store_errors"],
                                          "summary": report["summary"], "cost": report["cost"], "failure_classes": report["failure_classes"],
                                          "stability": report["stability"], "skipped": len(skipped)})
         return EvalOutcome(eval_run_id=eid, status=status, rows=rows, report=report, skipped=skipped, cap_reached=state["cap_reached"], tokens_used=state["used"])

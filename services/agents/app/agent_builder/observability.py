@@ -18,7 +18,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 FAILURE_KINDS = frozenset({
     "model_resolution", "model_timeout", "model_error", "no_tool_support", "unsupported_tool", "output_schema",
-    "validators_unavailable", "resource_missing", "bad_input", "round_limit", "no_output", "internal_error", "interrupted",
+    "validators_unavailable", "resource_missing", "bad_input", "round_limit", "no_output", "internal_error", "interrupted", "abandoned",
 })
 STATUSES = ("succeeded", "review", "failed")
 
@@ -94,6 +94,17 @@ def record_run(fields: dict[str, Any], *, status: str, outcome: Optional[str], e
             m.AGENT_BUILDER_VALIDATOR_FAILURES_TOTAL.labels(kind="warn").inc(stats["validator_warnings"])
         if stats.get("repairs"):
             m.AGENT_BUILDER_REPAIRS_TOTAL.inc(stats["repairs"])
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def record_abandoned(count: int) -> None:
+    """Runs closed by the reaper: counted as failed runs of kind ``abandoned``."""
+    try:
+        from app.control import metrics as m
+
+        m.AGENT_BUILDER_RUNS_TOTAL.labels(outcome="failed").inc(count)
+        m.AGENT_BUILDER_RUN_FAILURES_TOTAL.labels(kind="abandoned").inc(count)
     except Exception:  # noqa: BLE001
         pass
 

@@ -208,7 +208,8 @@ class AgentBuilderRepository:
         return _row(rec)  # type: ignore[return-value]
 
     async def publish_version(
-        self, version_id: str, *, check: Optional[Callable[[Any, dict[str, Any]], Awaitable[list[Any]]]] = None
+        self, version_id: str, *, check: Optional[Callable[[Any, dict[str, Any]], Awaitable[list[Any]]]] = None,
+        meta: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """draft -> published (immutable from now on) and the agent's current version.
 
@@ -235,8 +236,9 @@ class AgentBuilderRepository:
                     v["agent_id"],
                 )
                 rec = await conn.fetchrow(
-                    "UPDATE agents.agent_version SET state = 'published', published_at = now() WHERE id = $1::uuid RETURNING *",
-                    version_id,
+                    "UPDATE agents.agent_version SET state = 'published', published_at = now(), meta = meta || $2::jsonb "
+                    "WHERE id = $1::uuid RETURNING *",
+                    version_id, _j(meta or {}),
                 )
                 await conn.execute(
                     "UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now() WHERE id = $2::uuid",
@@ -245,7 +247,8 @@ class AgentBuilderRepository:
         return _row(rec)  # type: ignore[return-value]
 
     async def rollback_to_version(
-        self, agent_id: str, version_number: int, *, created_by: Optional[str] = None, note: Optional[str] = None
+        self, agent_id: str, version_number: int, *, created_by: Optional[str] = None, note: Optional[str] = None,
+        meta: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """Roll back by publishing a NEW version (next number) that copies the
         definition of an earlier, retired version. The current version is retired,
@@ -278,7 +281,7 @@ class AgentBuilderRepository:
                     "INSERT INTO agents.agent_version (agent_id, number, state, definition, content_hash, note, meta, created_by, published_at) "
                     "VALUES ($1::uuid,$2,'published',$3::jsonb,$4,$5,$6::jsonb,$7,now()) RETURNING *",
                     agent_id, number, _j(definition), src["content_hash"],
-                    note or f"rollback to version {version_number}", _j({"rolled_back_from": version_number}), created_by,
+                    note or f"rollback to version {version_number}", _j({**(meta or {}), "rolled_back_from": version_number}), created_by,
                 )
                 await conn.execute(
                     "UPDATE agents.agent SET current_version_id = $1, status = 'active', updated_at = now() WHERE id = $2::uuid",
@@ -866,6 +869,24 @@ class AgentBuilderRepository:
         if rec is None:
             raise NotFoundError(f"eval run {eval_run_id} not found")
         return _row(rec)  # type: ignore[return-value]
+
+    async def list_eval_runs_for_version(self, version_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        await self.get_version(version_id)
+        return _rows(await self._pool.fetch(
+            "SELECT * FROM agents.eval_run WHERE tenant_id = $1 AND agent_version_id = $2::uuid "
+            "ORDER BY started_at DESC, id DESC LIMIT $3", self.tenant_id, version_id, max(1, min(limit, 100))))
+
+    async def abandon_stale_runs(self, older_than_s: float, *, limit: int = 200) -> list[str]:
+        """Mark runs still running/queued after ``older_than_s`` seconds as failed ('abandoned'). Safe with several instances:
+        rows are claimed with FOR UPDATE SKIP LOCKED, so each stale run is handled exactly once. Returns the run ids."""
+        recs = await self._pool.fetch(
+            "WITH stale AS (SELECT id FROM agents.run WHERE tenant_id = $1 AND status IN ('running','queued') "
+            "AND started_at < now() - make_interval(secs => $2) ORDER BY started_at LIMIT $3 FOR UPDATE SKIP LOCKED) "
+            "UPDATE agents.run r SET status = 'failed', finished_at = now(), "
+            "error = 'abandoned: no result was recorded within ' || $2::int || ' seconds; the service that started the run most likely stopped' "
+            "FROM stale WHERE r.id = stale.id RETURNING r.id",
+            self.tenant_id, float(older_than_s), max(1, limit))
+        return [str(r["id"]) for r in recs]
 
     async def list_eval_runs(self, test_set_id: str) -> list[dict[str, Any]]:
         await self.get_test_set(test_set_id)

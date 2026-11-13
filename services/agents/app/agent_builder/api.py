@@ -7,6 +7,8 @@ enforces the tenant scope. All data is read and written through the tenant-bound
     POST /internal/agent-builder/tenants/{tenant}/agent-runs            run (mode "sync" waits; "async" returns 202 + run id)
     GET  /internal/agent-builder/tenants/{tenant}/agent-runs            list (newest first, keyset cursor)
     GET  /internal/agent-builder/tenants/{tenant}/agent-runs/{run_id}   run record with trace (?detail=summary|full)
+    POST /internal/agent-builder/tenants/{tenant}/agent-versions/{version_id}/publish   publish a draft once its evaluation passed
+    POST /internal/agent-builder/tenants/{tenant}/agents/{slug}/rollback                 re-publish an earlier version (as a new one)
     GET  /internal/agent-builder/tenants/{tenant}/health                tenant database + schema + run counts
     GET  /internal/agent-builder/health                                 subsystem health (no tenant database access)
 
@@ -454,5 +456,85 @@ async def tenant_health(tenant_id: str, request: Request, actor: Actor = Depends
     orphan one; they are never started again automatically)."""
     from app.agent_builder.store.schema import load_migrations
 
-    stats = await repo.run_stats()
+    stats = await repo.run_stats(stale_after_s=int(getattr(get_settings(), "agent_builder_stale_run_s", 3600)))
     return {"status": "degraded" if stats["stale_running"] else "ok", "schema_version": load_migrations()[-1].version, **stats}
+
+
+# ------------------------------------------------------------ publish / rollback
+class PublishBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evaluation_id: Optional[str] = None  # a stored evaluation of this version; default: the version's latest completed one
+
+
+class RollbackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int
+
+
+def _version_view(v: dict[str, Any]) -> dict[str, Any]:
+    return {"id": str(v["id"]), "agent_id": str(v["agent_id"]), "number": v["number"], "state": v["state"], "content_hash": v.get("content_hash"),
+            "published_at": _iso(v.get("published_at")), "meta": v.get("meta") or {}}
+
+
+@router.post("/tenants/{tenant_id}/agent-versions/{version_id}/publish")
+async def publish_version(tenant_id: str, version_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Publish a draft version. Needs a passing stored evaluation of exactly this definition (publish.py), unless the server runs
+    with AGENT_BUILDER_PUBLISH_GATE=false (then the audit record says the gate was off). The previous published version is retired
+    and stays available for rollback. Who published and the evidence are recorded in the version's meta; the time is published_at."""
+    from app.agent_builder.definition import DefinitionError
+    from app.agent_builder.publish import PublishGateError, check_gate
+    from app.agent_builder.store import ImmutableVersionError, NotFoundError
+
+    body = await _body(request, PublishBody)
+    vid = _uuid(version_id, "version id")
+    if body.evaluation_id:
+        _uuid(body.evaluation_id, "evaluation_id")
+    st = get_settings()
+    try:
+        version = await repo.get_version(vid)
+        if version["state"] != "draft":
+            raise HTTPException(status_code=409, detail=f"version {version['number']} is already {version['state']}; only a draft can be published")
+        if getattr(st, "agent_builder_publish_gate", True):
+            evidence = await check_gate(
+                repo, version, evaluation_id=body.evaluation_id,
+                min_critical_pass_rate=float(getattr(st, "agent_builder_publish_min_critical_pass_rate", 1.0)),
+                max_failed_rate=float(getattr(st, "agent_builder_publish_max_failed_rate", 0.0)))
+        else:
+            evidence = {"gate": "disabled"}
+        from app.agent_builder.validators.adapter import publish_check
+
+        published = await repo.publish_version(vid, check=publish_check, meta={"published_by": actor.id, "published_by_role": actor.role, "publish_evidence": evidence})
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Version not found.") from None
+    except PublishGateError as exc:
+        logger.warning("agent_version_publish_refused", extra={"tenant_id": tenant_id, "agent_version_id": vid, "actor": actor.id, "reasons": exc.reasons[:5]})
+        raise HTTPException(status_code=409, detail={"error": "publish_gate_failed", "reasons": exc.reasons}) from None
+    except DefinitionError as exc:
+        raise HTTPException(status_code=422, detail={"error": "definition_check_failed", "issues": [observability.clip(str(i), 300) for i in exc.issues][:20]}) from None
+    except ImmutableVersionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    logger.info("agent_version_published", extra={"tenant_id": tenant_id, "agent_version_id": vid, "agent_version": published["number"], "actor": actor.id, "actor_role": actor.role})
+    return {"version": _version_view(published), "gate": evidence}
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/rollback")
+async def rollback_agent(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Re-publish an earlier version: a NEW version (next number) with the same definition becomes current, the current one is
+    retired. Earlier versions already passed the gate when they were published, so rollback is not gated again."""
+    from app.agent_builder.store import NotFoundError
+
+    body = await _body(request, RollbackBody)
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    try:
+        created = await repo.rollback_to_version(str(agent["id"]), body.version, created_by=actor.id,
+                                                 meta={"rolled_back_by": actor.id, "rolled_back_by_role": actor.role})
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Version not found.") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    logger.info("agent_version_rolled_back", extra={"tenant_id": tenant_id, "agent": slug, "from_version": body.version, "agent_version": created["number"], "actor": actor.id})
+    return {"version": _version_view(created)}

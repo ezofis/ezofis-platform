@@ -69,6 +69,7 @@ class TenantSchemaGate:
         self._retry = max(0.0, float(retry_after_s))
         self._clock = clock
         self._ok: set[str] = set()
+        self._ids: dict[str, str] = {}  # normalised -> tenant id as given (needed to find the database again)
         self._failed: dict[str, tuple[float, str]] = {}  # tenant -> (when, safe reason)
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -79,7 +80,11 @@ class TenantSchemaGate:
     def mark_ready(self, tenant_id: str) -> None:
         key = _norm(tenant_id)
         self._ok.add(key)
+        self._ids[key] = tenant_id
         self._failed.pop(key, None)
+
+    def ready_tenant_ids(self) -> list[str]:
+        return list(self._ids.values())
 
     # ----------------------------------------------------------- ensure
     async def ensure(self, pool: Any, tenant_id: str) -> None:
@@ -107,8 +112,7 @@ class TenantSchemaGate:
             except Exception as exc:  # noqa: BLE001 - confined to this tenant
                 reason = "The Agent Builder database for this tenant is temporarily unavailable."
                 self._fail(key, tenant_id, reason, type(exc).__name__, redact(str(exc)))
-            self._ok.add(key)
-            self._failed.pop(key, None)
+            self.mark_ready(tenant_id)
             _record_metric("ok")
             if applied:
                 logger.info("agent_builder_schema_applied", extra={"tenant_id": tenant_id, "applied": applied})

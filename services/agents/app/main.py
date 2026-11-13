@@ -810,8 +810,29 @@ async def lifespan(app: FastAPI):
                 )
             )
 
+    agent_builder_reaper_tasks: list = []
+    if settings.agent_builder_reaper_enabled and agent_builder_gate.mode != "off":
+        from app.agent_builder import reaper as agent_builder_reaper
+
+        if catalog_pool is not None:
+            async def _agent_builder_reaper_connect(dsn: str):
+                return await asyncpg.create_pool(
+                    normalize_catalog_url(dsn), min_size=1, max_size=1, command_timeout=60, **catalog_pool_kwargs(dsn)
+                )
+
+            agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.sweep_catalog(
+                catalog_pool, base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
+                prefix=settings.ap_tenant_db_prefix, connect=_agent_builder_reaper_connect,
+                older_than_s=settings.agent_builder_stale_run_s)))
+        agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.run_forever(
+            tenant_pools, agent_builder_gate, older_than_s=settings.agent_builder_stale_run_s,
+            interval_s=settings.agent_builder_reaper_interval_s)))
+
     yield
 
+    for _t in agent_builder_reaper_tasks:
+        _t.cancel()
+    await asyncio.gather(*agent_builder_reaper_tasks, return_exceptions=True)
     if agent_builder_startup_task is not None and not agent_builder_startup_task.done():
         agent_builder_startup_task.cancel()
         await asyncio.gather(agent_builder_startup_task, return_exceptions=True)

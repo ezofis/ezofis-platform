@@ -230,3 +230,25 @@ Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}`
 `agent_builder_run_failures_total{kind}`, `agent_builder_run_latency_seconds{outcome}`, `agent_builder_tokens_total{kind}`,
 `agent_builder_validator_failures_total{kind}`, `agent_builder_repairs_total`, `agent_builder_schema_ensure_total{outcome}`,
 `agent_builder_async_runs_in_flight`.
+
+### Publish, rollback, reaper
+
+* `POST .../agent-versions/{version_id}/publish` `{evaluation_id?}`: publishes a draft only if a stored evaluation of exactly this
+  definition passed (`publish.py`: same version, `version_content_hash` equal to the version's `content_hash`, completed, nothing
+  skipped/lost/capped, `critical_pass_rate >= AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE` (1.0), runner failures
+  `<= ..._MAX_FAILED_RATE` (0.0)). The latest completed evaluation decides unless `evaluation_id` names one. Refusal is 409 with the
+  reasons. `AGENT_BUILDER_PUBLISH_GATE=false` switches the gate off (recorded as `gate: disabled` in the audit). Static publish checks
+  (`publish_check`) still run. The previous published version is retired and kept. Audit: `meta.published_by`, `published_by_role`,
+  `publish_evidence`, `published_at`, log `agent_version_published`.
+* `POST .../agents/{slug}/rollback` `{version}`: re-publishes an earlier version as a new version (not gated again; it passed when first
+  published). Audit in `meta.rolled_back_from`, `rolled_back_by`.
+* Reaper (`reaper.py`): runs still `running`/`queued` after `AGENT_BUILDER_STALE_RUN_S` (3600) become `failed` with `abandoned: ...`.
+  Startup sweep over catalog tenants (never creates schema) and every `AGENT_BUILDER_REAPER_INTERVAL_S` (600) for tenants used by this
+  process; `FOR UPDATE SKIP LOCKED`, so instances do not collide. `AGENT_BUILDER_REAPER_ENABLED=false` turns it off.
+
+### Known limits (accepted)
+* `GET agent-runs/{id}?detail=full` returns the stored prompts, including document text, to staff and tenant admins (secret-looking
+  keys and tokens are masked). Logs never carry them.
+* Async runs execute in the service process only: a restart loses in-flight runs (the reaper later marks them abandoned; a clean
+  shutdown records them as failed `interrupted`). There is no durable queue before Phase 2.
+* `content_hash` covers the definition, not resource revisions: "latest-active" resources can change after an evaluation.
