@@ -89,6 +89,11 @@ export const uploadDocumentToCollabora = async (
     data: formData,
     headers: { 'Content-Type': 'multipart/form-data', 'X-Tenant-Id': tenantId },
     method: 'POST',
+    // Opening a Word file for editing uploads it twice at once (the preview
+    // viewer re-uploads when it switches to edit, and the editor uploads too).
+    // Without this the shared "cancel the earlier identical request" rule
+    // aborts the editor's upload and it shows "Couldn't open the document editor".
+    skipCancellation: true,
     url: '/viewer/upload',
   })
 
