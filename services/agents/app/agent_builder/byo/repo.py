@@ -14,7 +14,7 @@ from app.agent_builder.byo.crypto import SecretBox, last4
 
 # Everything except api_key_enc. Never SELECT * from this table in application code.
 _PUBLIC_COLS = (
-    "id, tenant_id, label, provider, endpoint, api_version, deployment, api_style, reasoning_effort, "
+    "id, tenant_id, label, provider, endpoint, api_version, deployment, api_style, reasoning_effort, is_reasoning_model, "
     "(api_key_enc IS NOT NULL) AS has_key, api_key_last4, is_default, enabled, last_test_at, last_test_ok, "
     "created_by, created_at, updated_by, updated_at"
 )
@@ -40,6 +40,7 @@ class ByoModelSecret:
     api_style: str
     reasoning_effort: Optional[str]
     api_key: str = field(repr=False)
+    is_reasoning_model: Optional[bool] = None
 
     def __repr__(self) -> str:
         return f"ByoModelSecret(id={self.id!r}, label={self.label!r}, provider={self.provider!r}, deployment={self.deployment!r})"
@@ -81,7 +82,7 @@ class ByoModelRepository:
 
     async def _secret(self, where: str, *args: Any) -> Optional[ByoModelSecret]:
         rec = await self._pool.fetchrow(
-            "SELECT id, tenant_id, label, provider, endpoint, api_version, deployment, api_style, reasoning_effort, "
+            "SELECT id, tenant_id, label, provider, endpoint, api_version, deployment, api_style, reasoning_effort, is_reasoning_model, "
             f"api_key_enc, api_key_kid FROM agents.tenant_model WHERE tenant_id = $1 AND {where}",
             self.tenant_id, *args,
         )
@@ -93,7 +94,7 @@ class ByoModelRepository:
         return ByoModelSecret(
             id=str(rec["id"]), tenant_id=self.tenant_id, label=rec["label"], provider=rec["provider"], endpoint=rec["endpoint"],
             api_version=rec["api_version"], deployment=rec["deployment"], api_style=rec["api_style"],
-            reasoning_effort=rec["reasoning_effort"], api_key=key,
+            reasoning_effort=rec["reasoning_effort"], api_key=key, is_reasoning_model=rec["is_reasoning_model"],
         )
 
     async def get_for_resolution(self, model_id: str) -> Optional[ByoModelSecret]:
@@ -117,10 +118,10 @@ class ByoModelRepository:
         try:
             await self._pool.execute(
                 "INSERT INTO agents.tenant_model (id, tenant_id, label, provider, endpoint, api_version, deployment, api_style, "
-                "reasoning_effort, api_key_enc, api_key_kid, api_key_last4, enabled, created_by, updated_by) "
-                "VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)",
+                "reasoning_effort, api_key_enc, api_key_kid, api_key_last4, enabled, created_by, updated_by, is_reasoning_model) "
+                "VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15)",
                 mid, self.tenant_id, f["label"], f["provider"], f["endpoint"], f.get("api_version") or "", f["deployment"],
-                f.get("api_style") or "chat", f.get("reasoning_effort"), blob, kid, hint, f.get("enabled", True), actor,
+                f.get("api_style") or "chat", f.get("reasoning_effort"), blob, kid, hint, f.get("enabled", True), actor, f.get("is_reasoning_model"),
             )
         except Exception as exc:  # noqa: BLE001
             if type(exc).__name__ == "UniqueViolationError":
@@ -138,7 +139,7 @@ class ByoModelRepository:
             args.append(val)
             sets.append(f"{col} = ${len(args) + 2}")
 
-        for col in ("label", "provider", "endpoint", "api_version", "deployment", "api_style", "reasoning_effort", "enabled"):
+        for col in ("label", "provider", "endpoint", "api_version", "deployment", "api_style", "reasoning_effort", "is_reasoning_model", "enabled"):
             if col in f:
                 add(col, f[col])
         if api_key:

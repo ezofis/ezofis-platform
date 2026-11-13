@@ -18,7 +18,7 @@ import logging
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from app.agent_builder.byo import service
 from app.agent_builder.byo.crypto import SecretBox, SecretError, SecretKeyUnavailable
@@ -64,6 +64,7 @@ class CreateBody(_Fields):
     api_version: str = ""
     api_style: Literal["chat", "responses"] = "chat"
     reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
+    is_reasoning_model: Optional[StrictBool] = None
     api_key: str = Field(repr=False)
     enabled: bool = True
     make_default: bool = False
@@ -77,6 +78,7 @@ class UpdateBody(_Fields):
     api_version: Optional[str] = None
     api_style: Optional[Literal["chat", "responses"]] = None
     reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
+    is_reasoning_model: Optional[StrictBool] = None
     enabled: Optional[bool] = None
     api_key: Optional[str] = Field(default=None, repr=False)
     clear_key: bool = False

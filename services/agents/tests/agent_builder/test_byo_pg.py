@@ -53,6 +53,16 @@ async def test_partial_update_keeps_key_and_replace_key(repo):
     assert c["has_key"] is False and (await repo.get_for_resolution(m["id"])).api_key == ""
 
 
+async def test_reasoning_flag_roundtrip_and_migration_adds_column_to_old_table(pool, repo):
+    m = await repo.create(actor="u", api_key=PLAIN_KEY, is_reasoning_model=True, **F)
+    assert m["is_reasoning_model"] is True and (await repo.get_for_resolution(m["id"])).is_reasoning_model is True
+    assert (await repo.update(m["id"], actor="u", is_reasoning_model=None))["is_reasoning_model"] is None
+    await pool.execute("ALTER TABLE agents.tenant_model DROP COLUMN is_reasoning_model")
+    await pool.execute(open("db/tenant/agents/0003_tenant_model_reasoning_flag.sql").read())
+    await pool.execute(open("db/tenant/agents/0003_tenant_model_reasoning_flag.sql").read())  # idempotent
+    assert (await repo.get(m["id"]))["is_reasoning_model"] is None
+
+
 async def test_one_default_per_tenant_enforced_by_the_database(pool, repo):
     a = await repo.create(actor="u", api_key=PLAIN_KEY, **F)
     b = await repo.create(actor="u", api_key=PLAIN_KEY, **{**F, "label": "B"})

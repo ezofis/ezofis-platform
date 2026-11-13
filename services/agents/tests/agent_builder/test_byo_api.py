@@ -307,3 +307,42 @@ def test_server_without_master_key_fails_closed(monkeypatch):
     r = c.post(BASE, json=GOOD, headers=hdr())
     assert r.status_code == 503 and PLAIN_KEY not in r.text and writes == []
     assert c.get(BASE, headers=hdr()).status_code == 200  # listing needs no key
+
+
+# ------------------------------------------------------ is_reasoning_model flag
+def test_reasoning_flag_create_update_and_null(env):
+    m = create(env, deployment="prod-chat", is_reasoning_model=True)
+    assert m["is_reasoning_model"] is True
+    assert create(env, label="Other")["is_reasoning_model"] is None  # unset = guess from the name
+    j = env.patch(f"{BASE}/{m['id']}", json={"is_reasoning_model": None}, headers=hdr()).json()
+    assert j["is_reasoning_model"] is None and j["has_key"]
+    assert env.patch(f"{BASE}/{m['id']}", json={"is_reasoning_model": False}, headers=hdr()).json()["is_reasoning_model"] is False
+    assert env.post(BASE, json={**GOOD, "label": "bad", "is_reasoning_model": "yes"}, headers=hdr()).status_code == 422
+
+
+def test_reasoning_flag_overrides_name_guess_in_capabilities(env):
+    from app.agent_builder.byo.repo import ByoModelSecret
+
+    def caps(dep, flag):
+        return service.to_resolved(ByoModelSecret("i", "t", "l", "azure-openai", "https://x", "", dep, "chat", None, "k" * 20, flag)).capabilities
+
+    assert caps("prod-chat", None).reasoning is False          # custom name, unknown: guessed non-reasoning
+    assert caps("prod-chat", True).reasoning and not caps("prod-chat", True).temperature
+    assert caps("gpt-5.4-nano", None).reasoning is True        # name guess
+    assert caps("gpt-5.4-nano", False).reasoning is False and caps("gpt-5.4-nano", False).temperature  # tenant says no
+
+
+async def test_connection_reports_reasoning_source_and_uses_more_tokens(env):
+    m = create(env, deployment="prod-chat", is_reasoning_model=True)
+    repo = MemByoRepo(TENANT, env.box, env.rows)
+    seen = []
+
+    class C:
+        async def complete(self, request):
+            seen.append(request.max_tokens)
+
+    res = await service.test_connection(repo, m["id"], allow_private=True, client_factory=lambda r: C())
+    assert res["reasoning_model"] is True and res["reasoning_source"] == "explicit" and seen == [256]
+    n = create(env, label="n", deployment="x-model")
+    res = await service.test_connection(repo, n["id"], allow_private=True, client_factory=lambda r: C())
+    assert res["reasoning_model"] is False and res["reasoning_source"] == "guessed_from_name" and seen[-1] == 32

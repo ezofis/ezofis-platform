@@ -129,16 +129,19 @@ class ModelConfig:
     preset: Optional[str] = None  # catalog slug when known
     api_style: str = "chat"  # "chat" (chat completions) | "responses" (Responses API: function tools together with reasoning)
     reasoning_effort: Optional[str] = None  # the preset's default effort
+    is_reasoning_model: Optional[bool] = None  # explicit capability from tenant settings; None = guess from the model name
 
     def __repr__(self) -> str:  # never show the key, even by accident
         return f"ModelConfig(model={self.model!r}, api_base={self.api_base!r}, preset={self.preset!r})"
 
 
-def capabilities_for(model: str) -> ModelCapabilities:
+def capabilities_for(model: str, reasoning: Optional[bool] = None) -> ModelCapabilities:
     """Capabilities by model family (spike S4). Self-hosted Qwen is NOT assumed to
     support native tool calls (nobody verified the server flags)."""
     name = (model or "").lower().split("/")[-1]
-    if name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+    if reasoning is True:  # the tenant said so (custom Azure deployment names cannot be recognised)
+        return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
+    if reasoning is None and name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
     if "qwen" in name:
         return ModelCapabilities(tools=False, temperature=True, seed=True)
@@ -153,7 +156,7 @@ class ResolvedModel:
 
     @property
     def capabilities(self) -> ModelCapabilities:
-        return capabilities_for(self.primary.model)
+        return capabilities_for(self.primary.model, self.primary.is_reasoning_model)
 
 
 @runtime_checkable

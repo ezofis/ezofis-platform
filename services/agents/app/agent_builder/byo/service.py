@@ -104,6 +104,11 @@ def validate_fields(f: dict[str, Any], *, allow_private: bool, partial: bool = F
         if eff is not None and eff not in EFFORTS:
             raise ByoValidationError("reasoning_effort must be none, low, medium or high")
         out["reasoning_effort"] = eff
+    if "is_reasoning_model" in f:
+        v = f["is_reasoning_model"]
+        if v is not None and not isinstance(v, bool):
+            raise ByoValidationError("is_reasoning_model must be true, false or null")
+        out["is_reasoning_model"] = v
     if "enabled" in f:
         out["enabled"] = bool(f["enabled"])
     return out
@@ -123,7 +128,7 @@ def to_resolved(m: ByoModelSecret) -> ResolvedModel:
     prefix = "azure/" if m.provider == "azure-openai" else "openai/"
     cfg = ModelConfig(
         model=f"{prefix}{m.deployment}", api_base=m.endpoint, api_version=m.api_version, api_key=m.api_key, preset=None,
-        api_style=m.api_style, reasoning_effort=m.reasoning_effort,
+        api_style=m.api_style, reasoning_effort=m.reasoning_effort, is_reasoning_model=m.is_reasoning_model,
     )
     return ResolvedModel(label=f"tenant_byo:{m.deployment}", primary=cfg, fallbacks=[])
 
@@ -166,6 +171,7 @@ async def test_connection(
         if not m.api_key:
             raise ByoValidationError("no API key stored for this model")
         resolved = to_resolved(m)
+        caps = resolved.capabilities
         if client_factory is None:
             from app.agent_builder.runner.openai_client import OpenAIChatClient
 
@@ -173,7 +179,7 @@ async def test_connection(
         else:
             client = client_factory(resolved)
         await asyncio.wait_for(
-            client.complete(ModelRequest(messages=[{"role": "user", "content": "Reply with the single word OK."}], max_tokens=32, timeout_s=timeout_s)),
+            client.complete(ModelRequest(messages=[{"role": "user", "content": "Reply with the single word OK."}], max_tokens=256 if caps.reasoning else 32, timeout_s=timeout_s)),
             timeout=timeout_s + 2,
         )
         ok, err = True, None
@@ -191,4 +197,6 @@ async def test_connection(
     except Exception:  # noqa: BLE001
         logger.warning("byo_test_record_failed", extra={"model_id": m.id})
     logger.info("byo_model_tested", extra={"tenant_id": repo.tenant_id, "model_id": m.id, "ok": ok})
-    return {"ok": ok, "error": err, "latency_ms": ms}
+    caps = to_resolved(m).capabilities
+    return {"ok": ok, "error": err, "latency_ms": ms, "reasoning_model": caps.reasoning,
+            "reasoning_source": "explicit" if m.is_reasoning_model is not None else "guessed_from_name"}

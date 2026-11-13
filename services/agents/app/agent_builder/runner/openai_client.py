@@ -102,7 +102,7 @@ class OpenAIChatClient:
         self._sleep = sleep
 
     def _kwargs(self, cfg: ModelConfig, req: ModelRequest) -> tuple[dict[str, Any], list[str]]:
-        caps = capabilities_for(cfg.model)
+        caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
         dropped: list[str] = []
         kw: dict[str, Any] = {"model": _deployment(cfg.model), "messages": req.messages}
         if req.tools:
@@ -131,7 +131,7 @@ class OpenAIChatClient:
         return kw, dropped
 
     def _build(self, cfg: ModelConfig, req: ModelRequest) -> tuple[str, dict[str, Any], list[str]]:
-        caps = capabilities_for(cfg.model)
+        caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
         if cfg.api_style == "responses":
             if req.tools and not caps.tools:
                 raise ModelError(f"model {cfg.model!r} does not support native tool calling", kind="no_tool_support")
@@ -209,7 +209,8 @@ class OpenAIResponsesClient(OpenAIChatClient):
 
     def _build(self, cfg: ModelConfig, req: ModelRequest) -> tuple[str, dict[str, Any], list[str]]:
         return super()._build(ModelConfig(model=cfg.model, api_base=cfg.api_base, api_version=cfg.api_version, api_key=cfg.api_key, preset=cfg.preset,
-                                          api_style="responses", reasoning_effort=cfg.reasoning_effort), req)
+                                          api_style="responses", reasoning_effort=cfg.reasoning_effort,
+                                          is_reasoning_model=cfg.is_reasoning_model), req)
 
 
 def client_for(resolved: ResolvedModel) -> ModelClient:

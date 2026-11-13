@@ -58,7 +58,7 @@ class MemByoRepo:
             blob, kid = self._box.seal(api_key, tenant_id=self.tenant_id, row_id=mid)
             hint = last4(api_key)
         self.rows[mid] = {"id": mid, "tenant_id": self.tenant_id, "api_version": "", "api_style": "chat", "reasoning_effort": None,
-                          "enabled": True, **f, "api_key_enc": blob, "api_key_kid": kid, "api_key_last4": hint, "is_default": False,
+                          "enabled": True, "is_reasoning_model": None, **f, "api_key_enc": blob, "api_key_kid": kid, "api_key_last4": hint, "is_default": False,
                           "last_test_at": None, "last_test_ok": None, "created_by": actor, "updated_by": actor,
                           "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}
         return await self.get(mid)
@@ -101,7 +101,7 @@ class MemByoRepo:
 
     def _secret(self, r) -> ByoModelSecret:
         key = self._box.open(r["api_key_enc"], r["api_key_kid"], tenant_id=self.tenant_id, row_id=r["id"]) if r["api_key_enc"] else ""
-        return ByoModelSecret(r["id"], self.tenant_id, r["label"], r["provider"], r["endpoint"], r["api_version"], r["deployment"], r["api_style"], r["reasoning_effort"], key)
+        return ByoModelSecret(r["id"], self.tenant_id, r["label"], r["provider"], r["endpoint"], r["api_version"], r["deployment"], r["api_style"], r["reasoning_effort"], key, r["is_reasoning_model"])
 
     async def get_for_resolution(self, model_id):
         await self.get(model_id)
