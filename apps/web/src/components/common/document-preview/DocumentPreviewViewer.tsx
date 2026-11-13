@@ -1573,7 +1573,7 @@ function PdfViewer({
   const largeSourceKind =
     fileBlob && fileBlob.size > LARGE_UPLOAD_THRESHOLD_BYTES
       ? 'local'
-      : httpHeaders && /^https?:/i.test(fileUrl)
+      : httpHeaders && /^(https?:|\/(?!\/))/i.test(fileUrl)
         ? 'remote'
         : null
   const [largeSource, setLargeSource] = useState<LargePdfSource | null>(null)
