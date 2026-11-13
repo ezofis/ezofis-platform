@@ -30,6 +30,10 @@ public sealed class AuthLookupController : ControllerBase
         if (string.IsNullOrWhiteSpace(email))
             return BadRequest(new { error = "Email is required." });
 
+        // Postgres text cannot hold a NUL character: the query failed with 22021 and returned a 500.
+        if (email.Contains('\0'))
+            return BadRequest(new { error = "Email is invalid." });
+
         var normalizedEmail = email.Trim().ToLowerInvariant();
 
         try
