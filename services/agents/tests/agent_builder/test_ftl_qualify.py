@@ -39,8 +39,25 @@ def test_text_has_no_references_to_legacy_code_backstops_or_other_services():
     names = [s.name for s in d.skills]
     assert [n for n in names if n.startswith("step-")] == ["step-1-ground-every-item", "step-2-triage", "step-3-door-package-coupling",
                                                           "step-4-qualify-threshold", "step-5-project-type", "step-6-matching-and-output"]
-    assert len(d.rules) == 4 and all(r.mode == "always" for r in d.rules)
+    assert all(s.mode == "on_demand" for s in d.skills if s.name.startswith("step-")) and len(d.rules) == 4 and all(r.mode == "on_demand" for r in d.rules)
     assert "harmonic" in text and "PART 1" in text and "Formula System Power Supply" in text
+
+
+def test_prompt_is_short_and_states_the_policy_up_front():
+    from app.agent_builder.runner.prompt import build_system_prompt
+
+    d = F.definition()
+    prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
+    assert len(prompt) < 16_000  # was about 38,000 with every step and guide always on
+    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_000
+    head = d.instructions
+    assert head.index("Default: QUALIFY") < head.index("Decide in this order") < head.index("## How you work")
+    assert "needs_review is only for missing or unreadable content" in head
+    assert {"load_skill", "load_rule"} <= set(d.tools)
+    assert "step-5-project-type" in prompt and "load_skill" in prompt  # the on-demand catalogue is in the prompt
+    # no case data in the prompt: no file names, project names or labels of the benchmark
+    for needle in ("Monfort", "Bannermount", "Coventry", "Bloor", "Wonderland", "Hurontario", "Guelph", "Telegram Mews"):
+        assert needle not in prompt
 
 
 def test_output_schema_lists_decision_reasons_and_line_references():
