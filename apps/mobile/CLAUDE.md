@@ -73,3 +73,5 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - 960 px and up: split view.
   - Test at 320, 390 and 1024 px wide.
 - **Platform styles:** iOS and Android differ via `document.documentElement.dataset.platform`.
+- **Refresh buttons:** use `RefreshBtn` (`ui.jsx`). It spins from the tap until the API calls it started have answered (`apiBusy()` in `api.js`).
+- **Long text:** workflow action labels wrap (long ones get a wider column and up to three lines), then end with "…". Search text echoed on screen goes through `clip()` (50 characters, then "…").
