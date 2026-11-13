@@ -46,7 +46,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - `DocActions.jsx`: Share sheet, Request signatures sheet, signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
   - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the Home Ask AI card and the sample-data sheet;
   - `More.jsx`: Notifications, Settings;
-  - `Onboarding.jsx`: splash, login, 2FA.
+  - `Onboarding.jsx`: splash, signed-out screens (Welcome for a new phone; Welcome back when `lastLogin` in `api.js` remembers the last account: email, organization, name and sign-in method, never a token or password), login (starts from `?via=google|microsoft` or `?continue=1`), 2FA. A session that ends goes to Welcome back.
 - `apk-shell/`: hand-written DEX/manifest/arsc builder plus APK v2 signer, for test APKs without the Android SDK.
   - Classes: `MainActivity` (WebView) and `FileChooserClient`, which handles file upload (`onShowFileChooser`) and the notification bridge (`onJsPrompt`).
   - It is not the release path: release builds come from `android/` (Capacitor + Gradle).

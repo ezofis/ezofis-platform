@@ -63,7 +63,7 @@ function Shell({ children }) {
   useEffect(() => { syncSession(); }, [syncSession]);
   // Token expired or revoked (any 401): back to sign-in.
   useEffect(() => {
-    const onExpired = () => { syncSession(); showToast('Your session has ended. Sign in again.', { tone: 'bad' }); nav('/login', { replace: true }); };
+    const onExpired = () => { syncSession(); showToast('Your session has ended. Sign in again.', { tone: 'bad' }); nav('/welcome', { replace: true }); };
     window.addEventListener(SESSION_EXPIRED, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED, onExpired);
   }, [nav, syncSession, showToast]);

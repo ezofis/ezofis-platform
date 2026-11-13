@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { REQUESTS, ACTIONED, FILES, UPLOAD_POOL, NOTIFS } from './data.js';
-import { loadSession } from './api.js';
+import { loadSession, rememberName } from './api.js';
 import { wfApi, clearWfCache } from './wf.js';
 import { repoApi } from './repo.js';
 import { bgSession, bgAllowNotifications } from './background.js';
@@ -70,7 +70,7 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!session) return undefined;
     let off = false;
-    wfApi.userSession().then((u) => { if (!off) setMe(u); }).catch(() => { /* profile is optional; screens fall back to the session email */ });
+    wfApi.userSession().then((u) => { if (!off) { setMe(u); rememberName(u && (u.displayName || [u.firstName, u.lastName].filter(Boolean).join(' '))); } }).catch(() => { /* profile is optional; screens fall back to the session email */ });
     wfApi.allInbox(1).then((d) => { if (!off) setInboxCount(d.totalCount || 0); }).catch(() => { /* badge is optional */ });
     return () => { off = true; };
   }, [session, liveTick]);
