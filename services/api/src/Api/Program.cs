@@ -119,6 +119,12 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
+// Mobile refresh tokens (off unless EzofisAuth:RefreshTokens:Enabled = true).
+builder.Services.Configure<SaaSApp.Api.Options.RefreshTokenOptions>(
+    builder.Configuration.GetSection(SaaSApp.Api.Options.RefreshTokenOptions.SectionName));
+Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(builder.Services, TimeProvider.System);
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenStore, SaaSApp.Api.Services.RefreshTokens.RefreshTokenStore>();
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenService, SaaSApp.Api.Services.RefreshTokens.RefreshTokenService>();
 builder.Services.AddScoped<SupportTicketEmailService>();
 builder.Services.AddScoped<IWorkflowSchemaService, WorkflowSchemaService>();
 builder.Services.AddScoped<IDmsSchemaService, DmsSchemaService>();
