@@ -887,12 +887,19 @@ public sealed class FormEntryService : IFormEntryService
             WHERE {string.Join(" AND ", whereParts)};
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        AddFilterParameters(cmd, filters);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-            ids.Add(reader.GetGuid(0));
-        return ids;
+        try
+        {
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            AddFilterParameters(cmd, filters);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                ids.Add(reader.GetGuid(0));
+            return ids;
+        }
+        catch (PostgresException ex) when (ForgetMissingJsonFunctions(connection, ex))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1001,20 +1008,27 @@ public sealed class FormEntryService : IFormEntryService
             WHERE {string.Join(" AND ", whereParts)};
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@Value", columnValue);
-        AddFilterParameters(cmd, filters);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        try
         {
-            var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < reader.FieldCount; i++)
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@Value", columnValue);
+            AddFilterParameters(cmd, filters);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
             {
-                var name = reader.GetName(i);
-                row[name] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-            }
+                var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    var name = reader.GetName(i);
+                    row[name] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
 
-            rows.Add(row);
+                rows.Add(row);
+            }
+        }
+        catch (PostgresException ex) when (ForgetMissingJsonFunctions(connection, ex))
+        {
+            throw;
         }
 
         return rows;
@@ -1469,7 +1483,39 @@ public sealed class FormEntryService : IFormEntryService
     /// JSON parse, so a reusable dbo.try_json_email() PL/pgSQL wrapper (same TryCast pattern as
     /// WorkflowTicketSearchService.cs's dbo.try_cast_timestamp/numeric) replaces the two-step check.
     /// </summary>
-    private static async Task EnsureTryJsonScalarFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    private const string TryJsonScalarFunction = "dbo.try_json_scalar";
+    private const string TryJsonEmailFunction = "dbo.try_json_email";
+
+    /// <summary>
+    /// Created once per database per process (<see cref="PostgresFunctionGate"/>): replacing it on
+    /// every request raced and failed with XX000 "tuple concurrently updated".
+    /// </summary>
+    private static Task EnsureTryJsonScalarFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken) =>
+        PostgresFunctionGate.EnsureAsync(
+            PostgresFunctionGate.KeyFor(connection, TryJsonScalarFunction),
+            token => CreateTryJsonScalarFunctionAsync(connection, token),
+            cancellationToken);
+
+    private static Task EnsureTryJsonEmailFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken) =>
+        PostgresFunctionGate.EnsureAsync(
+            PostgresFunctionGate.KeyFor(connection, TryJsonEmailFunction),
+            token => CreateTryJsonEmailFunctionAsync(connection, token),
+            cancellationToken);
+
+    /// <summary>
+    /// Exception filter for queries that call the helper functions: a missing function (42883) makes
+    /// the next request create it again. Always returns false, so the exception is never caught here.
+    /// </summary>
+    private static bool ForgetMissingJsonFunctions(NpgsqlConnection connection, PostgresException ex)
+    {
+        PostgresFunctionGate.ForgetIfUndefinedFunction(
+            ex,
+            PostgresFunctionGate.KeyFor(connection, TryJsonScalarFunction),
+            PostgresFunctionGate.KeyFor(connection, TryJsonEmailFunction));
+        return false;
+    }
+
+    private static async Task CreateTryJsonScalarFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         const string sql = """
             CREATE OR REPLACE FUNCTION dbo.try_json_scalar(p_text text) RETURNS text AS $body$
@@ -1497,7 +1543,7 @@ public sealed class FormEntryService : IFormEntryService
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task EnsureTryJsonEmailFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    private static async Task CreateTryJsonEmailFunctionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         const string sql = """
             CREATE OR REPLACE FUNCTION dbo.try_json_email(p_text text) RETURNS text AS $body$
@@ -1555,7 +1601,16 @@ public sealed class FormEntryService : IFormEntryService
         if (excludeEntryId is { } excludedId && excludedId != Guid.Empty)
             cmd.Parameters.AddWithValue("@ExcludeId", excludedId);
 
-        var result = await cmd.ExecuteScalarAsync(cancellationToken);
+        object? result;
+        try
+        {
+            result = await cmd.ExecuteScalarAsync(cancellationToken);
+        }
+        catch (PostgresException ex) when (ForgetMissingJsonFunctions(connection, ex))
+        {
+            throw;
+        }
+
         if (result == null || result == DBNull.Value)
             return null;
 
@@ -2044,14 +2099,21 @@ public sealed class FormEntryService : IFormEntryService
             """;
 
         var values = new List<string>();
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        AddFilterParameters(cmd, filters);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        try
         {
-            var val = reader.IsDBNull(0) ? null : reader.GetValue(0)?.ToString();
-            if (!string.IsNullOrWhiteSpace(val))
-                values.Add(val);
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            AddFilterParameters(cmd, filters);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var val = reader.IsDBNull(0) ? null : reader.GetValue(0)?.ToString();
+                if (!string.IsNullOrWhiteSpace(val))
+                    values.Add(val);
+            }
+        }
+        catch (PostgresException ex) when (ForgetMissingJsonFunctions(connection, ex))
+        {
+            throw;
         }
 
         return values;
