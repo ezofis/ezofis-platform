@@ -36,7 +36,7 @@ import {
 } from '@/pages/folders/utils/fieldPdfSearch'
 import cn from '@/utils/cn'
 import EmlPreview from './EmlPreview'
-import { fetchPreviewFile } from './fileSource'
+import { authHeadersFor, fetchPreviewFile } from './fileSource'
 import {
   PiiDomPageOverlay,
   redactHtmlText,
@@ -1555,7 +1555,7 @@ function PdfViewer({
   focusRequestId = 0,
   highlightColors = {},
   highlightTerms = [],
-  httpHeaders,
+  httpHeaders: httpHeadersProp,
   piiBoostOrg = false,
   piiKnownOnly = false,
   piiMaskVisibleChars = 3,
@@ -1564,6 +1564,9 @@ function PdfViewer({
   redactValues = [],
   onProbeComplete,
 }: PdfViewerProps) {
+  // Our own API address always needs the sign-in token: pdf.js reading it as a plain URL gets
+  // 401 and never loads. Fall back to the signed-in user's headers when none were passed.
+  const httpHeaders = httpHeadersProp ?? authHeadersFor(fileUrl)
   // Large PDFs load page by page: a big local file is read in slices, and a remote file with auth
   // headers through HTTP Range requests. Both are cut at the PDF's real end first, so junk after
   // %%EOF (e.g. padding) never makes pdf.js scan the whole file.
