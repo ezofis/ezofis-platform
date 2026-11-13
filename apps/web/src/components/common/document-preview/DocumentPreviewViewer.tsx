@@ -36,6 +36,7 @@ import {
 } from '@/pages/folders/utils/fieldPdfSearch'
 import cn from '@/utils/cn'
 import EmlPreview from './EmlPreview'
+import { fetchPreviewFile } from './fileSource'
 import {
   PiiDomPageOverlay,
   redactHtmlText,
@@ -667,7 +668,7 @@ function SpreadsheetPreview({
       setError(null)
       workbookRef.current = null
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load spreadsheet')
         const buffer = await response.arrayBuffer()
         const workbook = XLSX.read(buffer, { type: 'array' })
@@ -1012,7 +1013,7 @@ function DocxRenderedPreview({
       setLoading(true)
       setError(null)
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load document')
         const buffer = await response.arrayBuffer()
         if (buffer.byteLength < 4) {
@@ -1204,7 +1205,7 @@ function TextFilePreview({
       setLoading(true)
       setError(null)
       try {
-        const response = await fetch(fileUrl)
+        const response = await fetchPreviewFile(fileUrl)
         if (!response.ok) throw new Error('Unable to load file')
         const content = await response.text()
         const sliced = content.slice(0, 200_000)

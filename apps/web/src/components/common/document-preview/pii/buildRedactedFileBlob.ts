@@ -1,4 +1,5 @@
 import type { RedactionArea } from './types'
+import { fetchPreviewFile, pdfSourceFor } from '../fileSource'
 import { computePiiAreas } from './computePiiAreas'
 
 type BuildRedactedFileArgs = {
@@ -107,7 +108,7 @@ export const buildRedactedFileBlob = async ({
   })
 
   if (mode === 'image') {
-    const response = await fetch(fileUrl)
+    const response = await fetchPreviewFile(fileUrl)
     if (!response.ok) throw new Error('Failed to load image for redaction')
     const sourceBlob = await response.blob()
     const objectUrl = URL.createObjectURL(sourceBlob)
@@ -146,11 +147,7 @@ export const buildRedactedFileBlob = async ({
     pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL
   }
 
-  const pdf = await pdfjs.getDocument({
-    disableRange: true,
-    disableStream: true,
-    url: fileUrl,
-  }).promise
+  const pdf = await pdfjs.getDocument(pdfSourceFor(fileUrl)).promise
 
   let doc: InstanceType<typeof JsPdf> | null = null
 
