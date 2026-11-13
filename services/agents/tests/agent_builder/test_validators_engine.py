@@ -445,3 +445,13 @@ def test_1000_outputs_five_validators_within_time(vset):
     dt = time.perf_counter() - t0
     assert mismatches == 0
     assert dt < 10, f"1000 outputs took {dt:.2f}s"  # spike: 0.04s raw; generous for slow CI
+
+
+def test_clip_cuts_display_strings_and_leaves_short_ones(engine):
+    schema = OutputSchema({"type": "object", "properties": {"s": {"type": "string"}, "note": {"type": "string", "computed": "clip(s, 10)"}}})
+    vs = ValidatorSet.compile([], schema, engine)
+    from app.agent_builder.validators.computed import compute_fields
+
+    ctx = EvalContext(tenant_id="t")
+    assert compute_fields(vs.schema, {"s": "short", "note": ""}, engine, ctx).output["note"] == "short"
+    assert compute_fields(vs.schema, {"s": "this is far too long", "note": ""}, engine, ctx).output["note"] == "this is..."

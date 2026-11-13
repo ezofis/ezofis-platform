@@ -14,6 +14,7 @@ arithmetic.
     sum_by(list, qty, price) sum of qty * money(price) -> integer cents
     count(list)              number of items
     lookup(table, key)       value of an exact row; error when the row is absent
+    clip(text, n)            text cut to at most n characters, ending in '...' when cut (display strings only)
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
 """
@@ -46,6 +47,7 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
         ((("string", "string"), "dyn"), (("string", "int"), "dyn"), (("string", "double"), "dyn")),
     ),
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
+    FunctionSpec("clip", ((("string", "int"), "string"),)),
 )
 FUNCTION_NAMES = frozenset(s.name for s in FUNCTION_SPECS)
 
@@ -200,7 +202,14 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
             raise PlatformFunctionError(f"has_rule: unknown rule id '{rule_id}'")
         return _find_rule(output, rule_id)
 
+    def clip(text: Any, limit: Any) -> str:
+        text, limit = _plain(text), int(_plain(limit))
+        if limit < 4:
+            raise PlatformFunctionError("clip: the limit must be at least 4")
+        return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
     impls = {
+        "clip": clip,
         "money": money,
         "round2": round2,
         "round2_div": round2_div,

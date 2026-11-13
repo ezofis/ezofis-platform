@@ -115,11 +115,18 @@ async def test_zero_grounded_items_is_a_confident_disqualify_unless_content_is_m
     assert await V.errors(F.output("qualify", "modernization", items=[])) == ["FTL-LONE", "FTL-ZERO"]
 
 
-async def test_insight_is_clamped_by_a_check_not_trimmed():  # _fit_inbox_insight
-    assert await V.errors(F.output(ai_insight="Pursue — " + "x" * 120)) == ["FTL-INSIGHT"]
+async def test_insight_prefix_is_checked_and_length_is_clamped_by_the_platform():  # _fit_inbox_insight
     assert await V.errors(F.output("qualify", ai_insight="Skip — wrong prefix for a qualify")) == ["FTL-INSIGHT"]
     assert await V.errors(F.output("needs_review", "unknown", ai_insight="Review — governor listed, but the scope table says retain.")) == []
     assert await V.errors(F.output(ai_insight="P" * 120)) == ["FTL-INSIGHT"]  # right length, wrong start
+    assert await V.errors(F.output(ai_insight="Pursue — " + "x" * 200)) == []  # too long is NOT rejected (models cannot count characters) ...
+    assert await V.errors(F.output(ai_insight="Pursue — " + "x" * 500)) == ["FTL-INSIGHT"]  # ... unless absurdly long
+    # ... the platform cuts it to the inbox length after validation (computed field), the model's text is not rewritten otherwise
+    long = F.output(ai_insight="Pursue — " + "word " * 40)
+    fin = await V.v.finalize(long, V.ctx)
+    assert len(fin.output["ai_insight"]) == 120 and fin.output["ai_insight"].endswith("...") and fin.output["ai_insight"].startswith("Pursue — word")
+    short = F.output()
+    assert (await V.v.finalize(short, V.ctx)).output["ai_insight"] == short["ai_insight"]
 
 
 # ------------------------------------------------------ the quote-alignment checks

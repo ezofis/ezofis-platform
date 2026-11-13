@@ -316,7 +316,7 @@ skills:
       RFQ; empty if not stated), reasoning (specific enough that a reviewer sees which items and signals drove it, including what you
       excluded under Step 1 and why), confidence 0 to 1, missing_content (true when the RFQ refers to an attachment or section that
       was not provided, or the text is obviously cut off; false otherwise), ai_insight.
-    - ai_insight: one sentence for the inbox row, at most 120 characters. Start with Pursue (qualify), Skip (disqualify) or Review
+    - ai_insight: one sentence for the inbox row, aim for about 100 characters (the platform cuts it at 120). Start with Pursue (qualify), Skip (disqualify) or Review
       (needs_review) so it matches your decision, then name the one or two products that decide it and the next step for sales. No
       item lists, no prices, do not repeat the reasoning. Examples: "Pursue — modernization with roller guides and door detectors.
       Confirm qty, then quote." / "Skip — new construction; the only Wittur item is a lone detector." / "Review — governor listed, but
@@ -565,6 +565,7 @@ output:
         type: boolean
       ai_insight:
         type: string
+        computed: clip(ai_insight, 120)
   routing:
     field: decision
     map:
@@ -623,10 +624,10 @@ validators:
   applies_to: decision
 - id: FTL-INSIGHT
   severity: error
-  expect: 'size(ai_insight) <= 120 && ai_insight.startsWith(decision == ''qualify'' ? ''Pursue'' : decision
+  expect: 'size(ai_insight) <= 400 && ai_insight.startsWith(decision == ''qualify'' ? ''Pursue'' : decision
     == ''disqualify'' ? ''Skip'' : ''Review'')'
-  message: ai_insight must be at most 120 characters and start with Pursue (qualify), Skip (disqualify)
-    or Review (needs_review) matching the decision.
+  message: ai_insight must start with Pursue (qualify), Skip (disqualify) or Review (needs_review) matching
+    the decision, and be one sentence (the inbox row shows about 120 characters).
   applies_to: ai_insight
 - id: FTL-GROUNDED
   severity: error
