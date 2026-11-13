@@ -68,4 +68,8 @@ public sealed class UserExtendedResponse
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PermissionKeyItem>? PermissionKeys { get; set; }
+
+    /// <summary>Set only by GET /api/usersession: the tenant's saved branding, or absent when it has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BrandingSummary? Branding { get; set; }
 }
