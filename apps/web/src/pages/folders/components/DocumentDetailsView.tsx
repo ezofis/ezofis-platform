@@ -1516,7 +1516,13 @@ export function DocumentDetailsView({
     const requestId = ++previewRequestIdRef.current
     let cancelled = false
 
-    const replacePreviewUrl = (nextUrl: string | null) => {
+    // The address and its sign-in headers always change together. A remote (API) address seen
+    // without its headers makes the viewer hand it to pdf.js as a plain URL, which gets 401 and
+    // stays on the loading placeholder (this happened when the preview loaded a second time).
+    const replacePreviewUrl = (
+      nextUrl: string | null,
+      headers?: Record<string, string>,
+    ) => {
       if (
         previewUrlRef.current?.startsWith('blob:') &&
         previewUrlRef.current !== nextUrl
@@ -1525,6 +1531,7 @@ export function DocumentDetailsView({
       }
       previewUrlRef.current = nextUrl
       setPreviewUrl(nextUrl)
+      setPreviewHeaders(headers)
     }
 
     const buildTypedBlob = async (blob: Blob, mimeType: string) => {
@@ -1551,7 +1558,6 @@ export function DocumentDetailsView({
 
       setIsPreviewLoading(true)
       setFileLoadFailed(false)
-      setPreviewHeaders(undefined)
       setStreamedFileSize(null)
 
       try {
@@ -1571,8 +1577,7 @@ export function DocumentDetailsView({
             /pdf/i.test(probe.contentType)
           ) {
             previewBlobRef.current = null
-            replacePreviewUrl(remote.url)
-            setPreviewHeaders(remote.httpHeaders)
+            replacePreviewUrl(remote.url, remote.httpHeaders)
             setStreamedFileSize(probe.size)
             setPreviewMimeType('application/pdf')
             setPreviewKind('pdf')
