@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictFloat, ValidationError
 
 from app.agent_builder import observability
-from app.agent_builder.api_common import Actor, authorize, schema_gate, tenant_pool
+from app.agent_builder.api_common import Actor, authorize, canon, schema_gate, tenant_pool
 from app.config import get_settings
 from app.llm.gateway_admin import require_key
 
@@ -68,6 +68,7 @@ async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_
     Overridable in tests."""
     from app.agent_builder.store import AgentBuilderRepository
 
+    tenant_id = canon(tenant_id)
     return AgentBuilderRepository(await tenant_pool(request, tenant_id), tenant_id)
 
 
@@ -146,10 +147,19 @@ def async_runs(request: Request) -> AsyncRuns:
 # ------------------------------------------------------------------ helpers
 async def _body(request: Request, model: type[BaseModel]) -> Any:
     """Parse by hand: FastAPI's automatic 422 echoes the offending input, which here can be a whole document."""
-    raw_bytes = await request.body()
     limit = int(getattr(get_settings(), "agent_builder_max_input_bytes", 5_000_000))
-    if len(raw_bytes) > limit:
-        raise HTTPException(status_code=413, detail=f"request body is larger than {limit} bytes")
+    too_big = HTTPException(status_code=413, detail=f"request body is larger than {limit} bytes")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise too_big
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():  # stop reading as soon as the cap is passed
+        size += len(chunk)
+        if size > limit:
+            raise too_big
+        chunks.append(chunk)
+    raw_bytes = b"".join(chunks)
     try:
         import json
 
@@ -354,13 +364,14 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
 @router.get("/tenants/{tenant_id}/agent-runs/{run_id}")
 async def get_run(tenant_id: str, run_id: str, request: Request, detail: Literal["summary", "full"] = "summary",
                   actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.runner import AgentRunner
     from app.agent_builder.store import NotFoundError
 
     rid = _uuid(run_id, "run id")
     try:
         run = await repo.get_run(rid)
         steps = await repo.list_run_steps(rid)
-        envelope = await build_runner(request, repo).build_envelope(rid)
+        envelope = await AgentRunner(repo, None).build_envelope(rid)
     except NotFoundError:
         raise HTTPException(status_code=404, detail="Run not found.") from None
     return {
@@ -516,7 +527,7 @@ async def publish_version(tenant_id: str, version_id: str, request: Request, act
             evidence = {"gate": "disabled"}
         from app.agent_builder.validators.adapter import publish_check
 
-        published = await repo.publish_version(vid, check=publish_check, meta={"published_by": actor.id, "published_by_role": actor.role, "publish_evidence": evidence})
+        published = await repo.publish_version(vid, check=publish_check, expected_hash=version.get("content_hash"), meta={"published_by": actor.id, "published_by_role": actor.role, "publish_evidence": evidence})
     except NotFoundError:
         raise HTTPException(status_code=404, detail="Version not found.") from None
     except PublishGateError as exc:

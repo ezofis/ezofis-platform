@@ -65,16 +65,19 @@ def _is_azure(cfg: ModelConfig) -> bool:
 
 
 def default_sdk_factory(cfg: ModelConfig, timeout_s: float) -> Any:
+    import httpx
     from openai import AsyncAzureOpenAI, AsyncOpenAI
 
     if not cfg.api_key:
         raise ModelError(f"no API key for model {cfg.model!r}", kind="model_resolution")
+    # Never follow redirects: the BYO endpoint was vetted as given (SSRF guard); a redirect would reach an unvetted address.
+    http = httpx.AsyncClient(follow_redirects=False, timeout=timeout_s)
     if _is_azure(cfg):
-        return AsyncAzureOpenAI(
+        return AsyncAzureOpenAI(http_client=http,
             azure_endpoint=cfg.api_base, api_key=cfg.api_key, api_version=cfg.api_version or "2025-01-01-preview",
             timeout=timeout_s, max_retries=0,
         )
-    return AsyncOpenAI(base_url=cfg.api_base or None, api_key=cfg.api_key, timeout=timeout_s, max_retries=0)
+    return AsyncOpenAI(base_url=cfg.api_base or None, api_key=cfg.api_key, timeout=timeout_s, max_retries=0, http_client=http)
 
 
 class OpenAIChatClient:

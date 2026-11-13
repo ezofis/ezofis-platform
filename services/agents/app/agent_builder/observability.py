@@ -22,7 +22,8 @@ FAILURE_KINDS = frozenset({
 })
 STATUSES = ("succeeded", "review", "failed")
 
-_SECRET_KEY = re.compile(r"(api[_-]?key|secret|token|authorization|password|passwd|credential|bearer)", re.I)
+# whole key names only, so "reasoning_tokens" / "token_count" / "authorization_status" are not masked
+_SECRET_KEY = re.compile(r"(^|[_\-.])(api[_-]?key|secret|password|passwd|credentials?|authorization|bearer|(access|refresh|auth|id|session)[_-]?token|token)$", re.I)
 _SECRET_VALUE = re.compile(r"(sk-[A-Za-z0-9_\-]{12,}|Bearer\s+[A-Za-z0-9._\-]{12,}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{6,}|postgres(?:ql)?://\S+)")
 
 

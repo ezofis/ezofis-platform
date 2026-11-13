@@ -20,7 +20,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
-from app.agent_builder.api_common import ROLES, Actor, authorize, norm as _norm, tenant_pool  # noqa: F401 - re-exported
+from app.agent_builder.api_common import ROLES, Actor, authorize, canon, norm as _norm, tenant_pool  # noqa: F401 - re-exported
 from app.agent_builder.byo import service
 from app.agent_builder.byo.crypto import SecretBox, SecretError, SecretKeyUnavailable
 from app.agent_builder.byo.repo import ByoConflict, ByoModelRepository, ByoNotFound
@@ -78,6 +78,7 @@ async def get_actor(request: Request, tenant_id: str) -> Actor:
 async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_actor)) -> ByoModelRepository:
     """Tenant pool (agents schema ensured) + the secret box built from settings. Depends on get_actor, so authorization
     always runs before any database access. Overridable in tests."""
+    tenant_id = canon(tenant_id)
     pool = await tenant_pool(request, tenant_id)
     try:
         box = SecretBox.from_settings(get_settings())

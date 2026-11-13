@@ -365,3 +365,36 @@ def test_subsystem_and_tenant_health(client):
     assert t["status"] == "ok" and t["schema_version"].startswith("0005") and t["stale_running"] == 0
     assert client.get(BASE + "/health", headers=hdr(tenant=OTHER)).status_code == 403
     assert "appuser" not in h.text and GATEWAY_KEY not in h.text
+
+
+# ------------------------------------------------- review fixes
+def test_non_uuid_tenant_ids_are_rejected_before_any_database_access(client):
+    for t in ("foo", "tenant-a", "../x", "11111111-1111"):
+        for role in ("staff", "tenant_admin"):
+            r = client.get(f"/internal/agent-builder/tenants/{t}/agent-runs", headers=hdr(role=role, tenant=t))
+            assert r.status_code == 404, (t, role)
+    assert client.repo.runs == {}
+
+
+def test_redaction_masks_secret_keys_but_not_token_counts():
+    from app.agent_builder.observability import redact_value
+
+    out = redact_value({"reasoning_tokens": 12, "token_count": 3, "authorization_status": "ok", "access_token": "a", "client_secret": "b",
+                        "token": "c", "apiKey": "d", "api_key": "e", "tokens_in": 5})
+    assert out["reasoning_tokens"] == 12 and out["token_count"] == 3 and out["authorization_status"] == "ok" and out["tokens_in"] == 5
+    assert all(out[k] == "***" for k in ("access_token", "client_secret", "token", "api_key"))
+
+
+def test_body_limit_is_enforced_while_streaming(client):
+    big = b'{"agent":"toy","inputs":{"t":"' + b"x" * 30000 + b'"}}'
+    r = client.post(RUNS, content=big, headers={**hdr(), "Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_sdk_clients_never_follow_redirects():
+    from app.agent_builder.runner.model import ModelConfig
+    from app.agent_builder.runner.openai_client import default_sdk_factory
+
+    for cfg in (ModelConfig(model="azure/x", api_base="https://a.openai.azure.com", api_key="k" * 12),
+                ModelConfig(model="openai/x", api_base="https://example.com/v1", api_key="k" * 12)):
+        assert default_sdk_factory(cfg, 5.0)._client.follow_redirects is False

@@ -22,6 +22,17 @@ class Actor(BaseModel):
     role: str
 
 
+def canon(tenant_id: str) -> str:
+    """The canonical (lower-case, hyphenated) form of a tenant UUID; 404 for anything else, so an arbitrary string can never
+    select the fallback database or a second 'tenant' spelling of the same UUID."""
+    import uuid
+
+    try:
+        return str(uuid.UUID(str(tenant_id).strip()))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Not Found") from None
+
+
 def authorize(request: Request, tenant_id: str) -> Actor:
     """staff: any tenant in the path. tenant_admin: only the tenant named in X-Tenant-Id. Anything else: 403."""
     role = (request.headers.get("x-actor-role") or "").strip().lower()
@@ -30,6 +41,7 @@ def authorize(request: Request, tenant_id: str) -> Actor:
         raise HTTPException(status_code=403, detail="Forbidden")
     if role == "tenant_admin" and (not norm(request.headers.get("x-tenant-id") or "") or norm(request.headers.get("x-tenant-id") or "") != norm(tenant_id)):
         raise HTTPException(status_code=403, detail="Forbidden")
+    canon(tenant_id)
     return Actor(id=actor, role=role)
 
 

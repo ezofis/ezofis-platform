@@ -209,7 +209,7 @@ class AgentBuilderRepository:
 
     async def publish_version(
         self, version_id: str, *, check: Optional[Callable[[Any, dict[str, Any]], Awaitable[list[Any]]]] = None,
-        meta: Optional[dict[str, Any]] = None,
+        meta: Optional[dict[str, Any]] = None, expected_hash: Optional[str] = None,
     ) -> dict[str, Any]:
         """draft -> published (immutable from now on) and the agent's current version.
 
@@ -230,6 +230,10 @@ class AgentBuilderRepository:
         async with self._pool.acquire() as conn:
             async with conn.transaction():
                 await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agents.version:{v['agent_id']}")
+                if expected_hash is not None:  # the draft may have been edited since the caller verified it
+                    now_hash = await conn.fetchval("SELECT content_hash FROM agents.agent_version WHERE id = $1::uuid AND state = 'draft'", version_id)
+                    if now_hash != expected_hash:
+                        raise ImmutableVersionError("the draft changed while it was being published; check it again")
                 await conn.execute(
                     "UPDATE agents.agent_version SET state = 'retired', retired_at = now() "
                     "WHERE agent_id = $1::uuid AND state = 'published'",

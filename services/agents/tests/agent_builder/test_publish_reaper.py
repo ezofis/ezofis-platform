@@ -433,3 +433,16 @@ async def test_a_pinned_revision_does_not_drift(c, pool):
     await evaluate(repo, v["id"], {"alpha": [decide("qualify")]}, [qcase("alpha", "qualify")])
     await repo.create_rulebook(v["agent_id"], name="qual", rows=RULES)  # revision 2 active, version stays on 1
     assert (await c.post(f"{base()}/agent-versions/{v['id']}/publish", json={}, headers=hdr())).status_code == 200
+
+
+@needs_db
+async def test_publish_refuses_a_draft_edited_after_it_was_verified(pool):
+    from app.agent_builder.store import ImmutableVersionError
+
+    repo, v = await draft(pool)
+    await repo.save_draft(v["agent_id"], {**TOY_QUALIFIER, "instructions": "Edited between gate and publish."})
+    with pytest.raises(ImmutableVersionError):
+        await repo.publish_version(v["id"], expected_hash=v["content_hash"])
+    assert (await repo.get_version(v["id"]))["state"] == "draft"
+    now = await repo.get_version(v["id"])
+    assert (await repo.publish_version(v["id"], expected_hash=now["content_hash"]))["state"] == "published"
