@@ -72,6 +72,7 @@ const signUp = async (payload: V6SignupPayload) => {
   const response: any = {
     data: '',
     error: '',
+    tenantId: '',
   }
 
   try {
@@ -86,10 +87,10 @@ const signUp = async (payload: V6SignupPayload) => {
     }
 
     if (data) {
-      // Assuming V6 returns unencrypted identity info directly
-      setToLocalStorage(data, 'identity')
-      const { setIdentity } = authUserStore.getState()
-      setIdentity(data)
+      // The sign-up response is not a login (it has no token) and also carries the tenant database's connection
+      // string, so none of it is stored. Only the new tenant's id is kept: the login that follows uses it to sign in
+      // to this tenant directly, without looking up the email's tenants.
+      response.tenantId = String(data.tenantId ?? data.TenantId ?? '')
       response.data = 'Success'
     } else {
       response.error = 'No data returned'
@@ -545,11 +546,11 @@ export const verifyShareOtp = async (payload: {
 }) => {
   const response: {
     data: {
+      [key: string]: any
       accessToken?: string
       expiresIn?: number
       tokenType?: string
       userId?: string
-      [key: string]: any
     } | null
     error: string
   } = {

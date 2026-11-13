@@ -103,9 +103,19 @@ const ResetPasswordPage = () => {
       console.log(payload)
 
       // We use apiRouter here to register the new user account
-      const { data, status } = await apiRouter.signUp(payload)
+      const { data, status, tenantId } = await apiRouter.signUp(payload)
 
       if (status === 200 || status === 201 || data === 'Success') {
+        // Sign in to the tenant that was just created. The email may also belong to other tenants, so the
+        // login must not look the tenants up and pick one.
+        if (!tenantId) {
+          setError(
+            'Your account was created, but its organization could not be identified. Please sign in.',
+          )
+          setLoading(false)
+          return
+        }
+
         if (isSocial) {
           // social login with email to get the token
           const socialPayload = {
@@ -113,7 +123,7 @@ const ResetPasswordPage = () => {
             loggedFrom: 'WEB',
             loginType,
           }
-          const loginRes = await apiRouter.socialLogin(socialPayload)
+          const loginRes = await apiRouter.socialLogin(socialPayload, tenantId)
           if (loginRes.error) {
             setError(loginRes.error)
             setLoading(false)
@@ -121,10 +131,13 @@ const ResetPasswordPage = () => {
           }
         } else {
           // password login
-          const loginRes = await apiRouter.login({
-            email,
-            password,
-          })
+          const loginRes = await apiRouter.login(
+            {
+              email,
+              password,
+            },
+            tenantId,
+          )
           if (loginRes.error) {
             setError(loginRes.error)
             setLoading(false)
