@@ -279,6 +279,9 @@ ALL_TOOLS: list[Tool] = [
     Tool("search_memory", "Keyword search over the agent's uploaded resources (manuals, catalogues, policies). Check low_confidence before relying on the result.",
          _obj({"query": {"type": "string"}, "collection": {"type": "string"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]), search_memory),
 ]
+from app.agent_builder.docprep.tools import DOCPREP_TOOLS  # noqa: E402  (text-layer tools of Document Preparation)
+
+ALL_TOOLS.extend(DOCPREP_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 

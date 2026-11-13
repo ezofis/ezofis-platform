@@ -30,6 +30,12 @@ BUILTIN_TOOLS = frozenset(
         "submit_output",
         "call_agent",
         "http_connector",
+        # Document Preparation (text layer, no OCR): app/agent_builder/docprep/tools.py
+        "list_attachments",
+        "read_email",
+        "read_attachment",
+        "detect_headings",
+        "read_form_fields",
     }
 )
 TOOL_PREFIXES = ("agent:", "http:", "mcp:")
