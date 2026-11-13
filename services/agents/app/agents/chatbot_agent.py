@@ -194,7 +194,7 @@ _REPOSITORY_KIND_RE = re.compile(r"\b(repository|repositories|repo|repos|folder|
 # "i need a file with Laptop Bundle", "find the document about APEX": a file search.
 _FILE_REQUEST_RE = re.compile(
     r"\b(?:need|want|find|get|show|give|looking for|look for|search(?: for)?|open|fetch|where(?:'s| is| are))\b"
-    r".*?\b(?:files?|documents?|docs?|pdfs?|attachments?|records?)\b\s+"
+    r".*?\b(?:files?|documents?|docs?|pdfs?|attachments?)\b\s+"
     r"(?:with|about|named|called|containing|contains|for|on|of|regarding|mentioning|related to|"
     r"that (?:has|have|contains?|mentions?|says?))\s+(.+)$",
     re.I,
@@ -205,6 +205,16 @@ _ACTION_WORDS_RE = re.compile(
     r"report|repository|repo|folder|insight|summar\w*|how many|count|hi|hello|hey|thanks|thank you)\b",
     re.I,
 )
+
+
+# A new request rather than an answer to "Which workflow should I count?".
+_NOT_AN_ANSWER_RE = re.compile(
+    r"\b(start|upload|create|dashboard|report|insight|summar\w*|find|search|show|open|how do|how can|how to)\b",
+    re.I,
+)
+
+# Routes the model sometimes picks for a plain name ("Quote Request Process" -> how_to).
+_MISREAD_ROUTES = ("how_to", "chat", "help")
 
 
 def _file_search_query(text: str, *, has_attachment: bool) -> str:
@@ -996,6 +1006,12 @@ class ChatbotAgent:
             packed = await self._builder_turn(builder_flow, user_text, ctx)
             if packed is not None:
                 return packed
+        # The chat asked "Which workflow should I count?": the answer is that workflow.
+        count_flow = state.get("count_flow") if isinstance(state.get("count_flow"), dict) else None
+        if count_flow is not None and not client_event:
+            packed = await self._count_flow_turn(count_flow, user_text, ctx)
+            if packed is not None:
+                return packed
 
         # Guided Report Builder in progress, or an event from the builder screen.
         wizard = state.get("report_wizard") if isinstance(state.get("report_wizard"), dict) else None
@@ -1028,8 +1044,28 @@ class ChatbotAgent:
             if decision is not None:
                 attached = bool(upload_file and upload_file.get("content_base64"))
                 wanted = _file_search_query(user_text, has_attachment=attached)
-                if wanted and decision.route != "search":
-                    # "i need a file with X": always a file search, never upload or workflow.
+                bare = " ".join(user_text.split()).strip(" .!?").lower()
+                if decision.route in _MISREAD_ROUTES and bare:
+                    # Exactly a workflow or repository name is never a how-to or small talk.
+                    named = [
+                        s for s in _catalog_sources(await self._catalog_hits(tenant_id))
+                        if " ".join(s["name"].lower().split()) == bare
+                    ]
+                    if named:
+                        name = named[0]["name"]
+                        decision = replace(
+                            decision,
+                            route="clarify",
+                            reply=(
+                                f"What would you like to do with {name}? For example: how many "
+                                f"tickets are in {name}, or start {name}."
+                                if named[0]["kind"] == "workflow"
+                                else f"What would you like to do with {name}? For example: how many "
+                                f"files are in {name}, or upload a file to it."
+                            ),
+                        )
+                if wanted and decision.route in _MISREAD_ROUTES + ("clarify", "action", "upload"):
+                    # "i need a file with X": a file search, never upload or workflow.
                     decision = replace(decision, route="search", search_query=wanted)
                 elif (
                     not attached
@@ -2451,21 +2487,63 @@ class ChatbotAgent:
 
     def _which_workflow(self, user_text: str, ctx: "_TurnContext", hits: list[dict], what: str,
                         usage: Optional[dict], asked: str = "") -> dict:
-        names = [str(h.get("name") or "") for h in hits if h.get("name")][:4]
-        examples = f" For example: {', '.join(names)}." if names else ""
+        names = [s["name"] for s in _catalog_sources(hits) if s["kind"] == "workflow"]
+        examples = f" For example: {', '.join(names[:4])}." if names else ""
         lead = f'I couldn\'t find a workflow called "{asked}".' if asked else ""
         reply = " ".join(x for x in (lead, f"Which workflow should I {what}?{examples}") if x)
-        return self._reply(user_text, reply, ctx, usage=usage)
+        if not names:
+            return self._reply(user_text, reply, ctx, usage=usage)
+        # The names as buttons, so a click answers it (no typing, no misreading).
+        question = " ".join(x for x in (lead, f"Which workflow should I {what}?") if x)
+        blocks = [
+            {"type": "paragraph", "text": question},
+            {"type": "choices", "items": [{"label": n} for n in names[:8]]},
+        ]
+        return self._blocks_reply(user_text, reply, blocks, ctx, usage)
+
+    async def _set_count_flow(self, ctx: "_TurnContext", flow: Optional[dict]) -> None:
+        state = dict(ctx.state)
+        if flow is None:
+            state.pop("count_flow", None)
+        else:
+            state["count_flow"] = flow
+        await self._save_state(ctx.session_id, ctx.tenant_id, state)
+        ctx.state = state
+
+    async def _count_flow_turn(self, flow: dict, user_text: str, ctx: "_TurnContext") -> Optional[dict]:
+        """The answer to "Which workflow should I count?". None when it is about something else."""
+        if is_cancel(user_text):
+            await self._set_count_flow(ctx, None)
+            return self._reply(user_text, "Okay, I've stopped.", ctx, usage=None)
+        await self._set_count_flow(ctx, None)
+        if len(user_text.split()) > 8 or _NOT_AN_ANSWER_RE.search(user_text):
+            # "start Accounts Payable", "upload this...": a new request, not the answer.
+            return None
+        workflows = [s for s in _catalog_sources(await self._workflow_hits(ctx.tenant_id)) if s["kind"] == "workflow"]
+        matches = _match_sources(fix_typos(user_text), workflows, "workflow")
+        if not matches:
+            # Not a workflow name: a new question, so the router takes it.
+            return None
+        question = str(flow.get("question") or user_text)
+        decision = RouteDecision(route="count", workflow=matches[0]["name"], stage=str(flow.get("stage") or ""))
+        return await self._count(decision, user_text, ctx, usage=None, question=question)
 
     async def _count(
-        self, decision: RouteDecision, user_text: str, ctx: "_TurnContext", *, usage: Optional[dict]
+        self,
+        decision: RouteDecision,
+        user_text: str,
+        ctx: "_TurnContext",
+        *,
+        usage: Optional[dict],
+        question: str = "",
     ) -> dict:
-        """Ticket, inbox, repository or supplier counts, read as the signed-in user."""
+        """Ticket, inbox, repository or supplier counts, read as the signed-in user.
+        question: the original count question, when user_text only answers "which workflow?"."""
         if decision.catalog in ("workflows", "repositories") and not (decision.workflow or decision.repository):
             # How many workflows / repositories exist, not the tickets or files in them.
             kind = "workflow" if decision.catalog == "workflows" else "repository"
             return await self._catalog_summary(user_text, kind, ctx)
-        text = fix_typos(user_text)
+        text = fix_typos(question or user_text)
         if asks_pending_with_me(text):
             return await self._count_inbox(decision.workflow, user_text, ctx, usage=usage)
         period = parse_period(text)
@@ -2496,7 +2574,14 @@ class ChatbotAgent:
             # Named earlier in the chat, or the only workflow there is.
             source = self._remembered_source(ctx, _catalog_sources(hits), "workflow")
         if source is None:
-            return self._which_workflow(user_text, ctx, hits, "count", usage, decision.workflow)
+            # Remember the question, so the next answer (a workflow name) finishes this count.
+            await self._set_count_flow(ctx, {"question": question or user_text, "stage": decision.stage})
+            # "how many quotes...": "quotes" is what is counted, not a workflow name, so
+            # say "couldn't find" only when the user really named a workflow.
+            asked = decision.workflow
+            if asked and len(asked.split()) < 2 and not _WORKFLOW_KIND_RE.search(text):
+                asked = ""
+            return self._which_workflow(user_text, ctx, hits, "count", usage, asked)
         counts: dict = {}
         if ctx.user_token:
             try:
@@ -3157,6 +3242,19 @@ class ChatbotAgent:
         }
         # The user named the repository in this request (not one remembered from earlier).
         flow["named_repository"] = bool(flow["repository"])
+        if (
+            not confirmed
+            and upload.get("content_base64")
+            and not flow["repository"]
+            and not flow["type"]
+            and not upload_type
+            and not _REPOSITORY_KIND_RE.search(fix_typos(user_text))
+            and not _WORKFLOW_WORDS_RE.search(fix_typos(user_text))
+        ):
+            # "need to upload the file" names no repository, type or workflow: "upload" can
+            # also mean into a workflow, so ask what to do with it (repository, workflow,
+            # insight or summary) instead of deciding.
+            return await self._attached_only_reply(user_text, ctx)
         if not flow["repository"]:
             # Named earlier in the chat ("I want to upload to Accounts Payable"): don't ask again.
             flow["repository"] = self._remembered_source(ctx, repos, "repository", only_one=False)
@@ -3183,15 +3281,20 @@ class ChatbotAgent:
         lead: str = "",
     ) -> dict:
         name = flow["file_name"]
-        if not flow.get("type") and ctx.auto:
-            # Auto mode: no type said, so let the AI do it all (classify, pick, fill, index).
+        named = flow.get("named_repository", bool(flow.get("repository")))
+        if not flow.get("type") and (ctx.auto or not named):
+            # No type said and no repository named (Auto mode, or "upload it to a
+            # repository"): Intelligent upload, so the AI classifies it and suggests where.
             flow = {**flow, "type": "intelligent"}
+            if not named:
+                # Not one remembered from earlier: the AI suggests the repository.
+                flow["repository"] = None
         if not flow.get("type"):
             await self._set_upload_flow(ctx, {**flow, "step": "type"})
             reply, blocks = type_question(name, ai_pick=bool(flow.get("ai_pick")))
             return self._blocks_reply(user_text, reply, blocks, ctx, usage)
         repo = flow.get("repository") or None
-        if not repo:
+        if not repo and not (flow["type"] == "intelligent" and not named):
             # Named earlier, or the only repository there is: use it, nothing to choose.
             repo = self._remembered_source(ctx, repos, "repository")
             if repo:
