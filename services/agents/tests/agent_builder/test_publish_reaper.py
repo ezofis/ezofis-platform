@@ -11,7 +11,7 @@ from app.agent_builder import api as run_api
 from app.agent_builder import reaper
 from app.agent_builder.evaluation.cases import case_from_record
 from app.agent_builder.evaluation.runner import EvalRunner, EvalSettings
-from app.agent_builder.publish import judge
+from app.agent_builder.publish import effective_thresholds, judge
 from app.agent_builder.runner import AgentRunner, ModelConfig, ResolvedModel, StaticModelResolver
 from app.agent_builder.store import AgentBuilderRepository
 from app.agent_builder.store.startup import TenantSchemaGate
@@ -25,8 +25,11 @@ A, B = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-22222222
 
 
 # ------------------------------------------------------------ gate judging (no DB)
+RES = {"rulebooks": {"qual": 2}, "resources": {"price": 1}}
+
+
 def ev(rate=1.0, **kw):
-    s = {"version_content_hash": "h1", "skipped": 0, "store_errors": 0, "cap_reached": False, "cases": 3,
+    s = {"version_content_hash": "h1", "resource_revisions": RES, "resource_revisions_end": RES, "skipped": 0, "store_errors": 0, "cap_reached": False, "cases": 3,
          "summary": {"qualifier": {"critical_n": 3, "critical_pass_rate": rate, "failed_rate": 0.0, "runs": 3}}}
     s.update(kw)
     return {"id": "e1", "agent_version_id": "v1", "status": "completed", "repeat_n": 1, "summary": s}
@@ -35,13 +38,18 @@ def ev(rate=1.0, **kw):
 V = {"id": "v1", "content_hash": "h1"}
 
 
-def reasons(e, version=V, **kw):
-    return judge(e, version, min_critical_pass_rate=kw.get("min", 1.0), max_failed_rate=kw.get("maxf", 0.0))[0]
+SERVER = {"min_critical_pass_rate": 1.0, "min_overall_match": None, "max_failed_rate": 0.0}
+
+
+def reasons(e, version=V, current=RES, policy=None, server=None, **kw):
+    th = effective_thresholds(policy or ({"min_critical_pass_rate": kw["min"]} if "min" in kw else None), server or SERVER)
+    return judge(e, version, thresholds=th, current_resources=current)[0]
 
 
 def test_gate_passes_a_verified_complete_passing_evaluation():
-    r, evidence = judge(ev(), V, min_critical_pass_rate=1.0, max_failed_rate=0.0)
+    r, evidence = judge(ev(), V, thresholds=effective_thresholds(None, SERVER), current_resources=RES)
     assert r == [] and evidence["eval_run_id"] == "e1" and evidence["worst_critical_pass_rate"] == 1.0
+    assert evidence["thresholds"]["min_critical_pass_rate"] == {"value": 1.0, "source": "server default"}
 
 
 @pytest.mark.parametrize("e,version,needle", [
@@ -61,8 +69,36 @@ def test_gate_refusals(e, version, needle):
     assert any(needle in r for r in reasons(e, version)), reasons(e, version)
 
 
-def test_gate_threshold_is_server_side():
-    assert reasons(ev(0.8), min=0.75) == [] and reasons(ev(0.7), min=0.75)
+def test_agent_policy_overrides_server_default_and_the_reason_names_it():
+    assert reasons(ev(0.8), policy={"min_critical_pass_rate": 0.75}) == []
+    r = reasons(ev(0.7), policy={"min_critical_pass_rate": 0.75})
+    assert any("below the required 75% (agent)" in x for x in r)
+    r = reasons(ev(0.7))
+    assert any("(server default)" in x for x in r)
+    # a null field falls back to the server default
+    assert any("100%" in x for x in reasons(ev(0.7), policy={"min_critical_pass_rate": None, "min_overall_match": 0.1}))
+    th = effective_thresholds({"min_critical_pass_rate": 0.5}, SERVER)
+    assert th["min_critical_pass_rate"]["source"] == "agent" and th["min_overall_match"] == {"value": None, "source": "server default"}
+
+
+def test_overall_match_is_pooled_over_kinds():
+    e = ev(summary={"a": {"critical_n": 8, "critical_pass_rate": 0.75, "failed_rate": 0.0}, "b": {"critical_n": 2, "critical_pass_rate": 1.0, "failed_rate": 0.0}})
+    pol = {"min_critical_pass_rate": 0.5, "min_overall_match": 0.8}
+    assert reasons(e, policy=pol) == []  # (6 + 2) / 10 = 0.8
+    assert any("overall match 80% is below the required 90% (agent)" in x for x in reasons(e, policy={**pol, "min_overall_match": 0.9}))
+    assert any("(server default)" in x for x in reasons(e, policy={"min_critical_pass_rate": 0.5}, server={**SERVER, "min_overall_match": 0.95}))
+
+
+def test_resource_drift_is_refused_with_a_clear_reason():
+    r = reasons(ev(), current={"rulebooks": {"qual": 3}, "resources": {"price": 1}})
+    assert any("rule book 'qual' was revision 2 in the evaluation but is revision 3 now" in x for x in r)
+    r = reasons(ev(), current={"rulebooks": {"qual": 2}, "resources": {"price": None}})
+    assert any("resource 'price' was revision 1 in the evaluation but is missing now" in x for x in r)
+    r = reasons(ev(), current={"rulebooks": {"qual": 2}, "resources": {"price": 1, "manual": 4}})
+    assert any("resource 'manual' was missing" in x for x in r)
+    assert any("did not record the resource revisions" in x for x in reasons(ev(resource_revisions=None)))
+    assert any("changed while the evaluation was running" in x for x in reasons(ev(resource_revisions_end={"rulebooks": {"qual": 3}, "resources": {"price": 1}})))
+    assert any("could not be determined" in x for x in reasons(ev(), current=None))
 
 
 # ------------------------------------------------------------ endpoints on PG
@@ -87,6 +123,7 @@ async def app(pool, monkeypatch):
     monkeypatch.setattr(config._base_settings(), "gateway_admin_key", GATEWAY_KEY, raising=False)
     monkeypatch.setattr(config._base_settings(), "agent_builder_publish_gate", True, raising=False)
     monkeypatch.setattr(config._base_settings(), "agent_builder_publish_min_critical_pass_rate", 1.0, raising=False)
+    monkeypatch.setattr(config._base_settings(), "agent_builder_publish_min_overall_match", None, raising=False)
     a = FastAPI()
     a.include_router(run_api.router)
     a.state.ap_tenant_pools = _Pools(pool)
@@ -318,3 +355,81 @@ async def test_startup_sweep_over_catalog_reaps_without_touching_schema_less_ten
         await pool.execute('DROP TABLE IF EXISTS catalog."Tenants"')
         await admin.execute("DROP DATABASE IF EXISTS ab_reap_empty WITH (FORCE)")
         await admin.close()
+
+
+# ---------------------------------------------------- per-agent policy and drift (PG)
+@needs_db
+async def test_publish_policy_endpoint_roundtrip_validation_audit_and_scope(c, pool):
+    repo, v = await draft(pool)
+    slug = (await repo.get_agent(v["agent_id"]))["slug"]
+    url = f"{base()}/agents/{slug}/publish-policy"
+    j = (await c.get(url, headers=hdr())).json()
+    assert j["policy"] == {} and j["effective"]["min_critical_pass_rate"] == {"value": 1.0, "source": "server default"}
+    r = await c.put(url, json={"min_critical_pass_rate": 0.59, "min_overall_match": None}, headers=hdr(actor="admin@example.com"))
+    assert r.status_code == 200, r.text
+    p = r.json()["policy"]
+    assert p["min_critical_pass_rate"] == 0.59 and p["min_overall_match"] is None and p["updated_by"] == "admin@example.com" and p["updated_at"]
+    assert r.json()["effective"]["min_critical_pass_rate"] == {"value": 0.59, "source": "agent"}
+    assert (await c.get(url, headers=hdr())).json()["policy"]["min_critical_pass_rate"] == 0.59
+    assert (await c.put(url, json={"min_critical_pass_rate": 1, "min_overall_match": 0}, headers=hdr())).status_code == 200  # integers 0/1 are fine
+    for bad in ({"min_critical_pass_rate": 1.5}, {"min_critical_pass_rate": -0.1}, {"min_overall_match": "high"}, {"min_overall_match": True}, {"other": 1}):
+        assert (await c.put(url, json=bad, headers=hdr())).status_code == 422, bad
+    assert (await c.put(url, json={}, headers=hdr(role="viewer"))).status_code == 403
+    assert (await c.put(url, json={}, headers=hdr(tenant=B))).status_code == 403
+    assert (await c.put(f"{base(B)}/agents/{slug}/publish-policy", json={}, headers=hdr(tenant=B))).status_code == 404  # other tenant: unknown agent
+    assert (await c.get(f"{base()}/agents/nope/publish-policy", headers=hdr())).status_code == 404
+
+
+@needs_db
+async def test_gate_uses_the_agent_threshold_and_reports_it(c, pool):
+    repo, v = await draft(pool)
+    slug = (await repo.get_agent(v["agent_id"]))["slug"]
+    # 1 of 2 critical cases pass = 50%: below the server default (100%), above the agent's own margin (40%)
+    ev1 = await evaluate(repo, v["id"], {"alpha": [decide("qualify")], "bravo": [decide("qualify")]}, [qcase("alpha", "qualify"), qcase("bravo", "disqualify")])
+    url = f"{base()}/agent-versions/{v['id']}/publish"
+    r = await c.post(url, json={}, headers=hdr())
+    assert r.status_code == 409 and any("(server default)" in x for x in r.json()["detail"]["reasons"])
+    await c.put(f"{base()}/agents/{slug}/publish-policy", json={"min_critical_pass_rate": 0.4, "min_overall_match": 0.6}, headers=hdr())
+    r = await c.post(url, json={}, headers=hdr())
+    assert r.status_code == 409 and any("overall match 50% is below the required 60% (agent)" in x for x in r.json()["detail"]["reasons"])
+    await c.put(f"{base()}/agents/{slug}/publish-policy", json={"min_critical_pass_rate": 0.4, "min_overall_match": 0.5}, headers=hdr())
+    r = await c.post(url, json={}, headers=hdr())
+    assert r.status_code == 200, r.text
+    th = r.json()["gate"]["thresholds"]
+    assert th["min_critical_pass_rate"] == {"value": 0.4, "source": "agent"} and th["min_overall_match"] == {"value": 0.5, "source": "agent"}
+    assert (await repo.get_version(v["id"]))["meta"]["publish_evidence"]["thresholds"]["min_critical_pass_rate"]["source"] == "agent"
+
+
+RULEBOOK_DEF = {**TOY_QUALIFIER, "tools": [*TOY_QUALIFIER["tools"], "search_rules"], "rulebooks": [{"name": "qual"}]}
+RULES = [{"rule_key": "QUAL-1", "category": "x", "when_text": "a", "then_text": "b", "severity": "info"}]
+
+
+@needs_db
+async def test_evaluation_records_resource_revisions_and_a_new_rulebook_revision_blocks_publish(c, pool):
+    repo = AgentBuilderRepository(pool, A)
+    v = await repo.import_definition(RULEBOOK_DEF)
+    await repo.create_rulebook(v["agent_id"], name="qual", rows=RULES)
+    out = await evaluate(repo, v["id"], {"alpha": [decide("qualify")]}, [qcase("alpha", "qualify")])
+    s = (await repo.get_eval_run(out.eval_run_id))["summary"]
+    assert s["resource_revisions"] == {"rulebooks": {"qual": 1}, "resources": {}} and s["resource_revisions_end"] == s["resource_revisions"]
+    url = f"{base()}/agent-versions/{v['id']}/publish"
+    # the rule book is re-uploaded (revision 2 becomes active) after the evaluation
+    await repo.create_rulebook(v["agent_id"], name="qual", rows=RULES)
+    r = await c.post(url, json={}, headers=hdr())
+    assert r.status_code == 409
+    assert any("rule book 'qual' was revision 1 in the evaluation but is revision 2 now" in x for x in r.json()["detail"]["reasons"])
+    assert (await repo.get_version(v["id"]))["state"] == "draft"
+    # evaluating again against the new revision lets it through
+    await evaluate(repo, v["id"], {"alpha": [decide("qualify")]}, [qcase("alpha", "qualify")])
+    r = await c.post(url, json={}, headers=hdr())
+    assert r.status_code == 200 and r.json()["gate"]["resource_revisions"]["rulebooks"] == {"qual": 2}
+
+
+@needs_db
+async def test_a_pinned_revision_does_not_drift(c, pool):
+    repo = AgentBuilderRepository(pool, A)
+    v = await repo.import_definition({**RULEBOOK_DEF, "rulebooks": [{"name": "qual", "revision": 1}]})
+    await repo.create_rulebook(v["agent_id"], name="qual", rows=RULES)
+    await evaluate(repo, v["id"], {"alpha": [decide("qualify")]}, [qcase("alpha", "qualify")])
+    await repo.create_rulebook(v["agent_id"], name="qual", rows=RULES)  # revision 2 active, version stays on 1
+    assert (await c.post(f"{base()}/agent-versions/{v['id']}/publish", json={}, headers=hdr())).status_code == 200

@@ -246,9 +246,17 @@ Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}`
   Startup sweep over catalog tenants (never creates schema) and every `AGENT_BUILDER_REAPER_INTERVAL_S` (600) for tenants used by this
   process; `FOR UPDATE SKIP LOCKED`, so instances do not collide. `AGENT_BUILDER_REAPER_ENABLED=false` turns it off.
 
+### Per-agent thresholds and resource drift
+* `GET|PUT .../agents/{slug}/publish-policy` (`{min_critical_pass_rate, min_overall_match}`, numbers 0..1 or null = server default; stored on
+  `agents.agent.publish_policy` with `updated_by`/`updated_at`). `min_critical_pass_rate` applies to each case kind; `min_overall_match` to
+  the rate pooled over all kinds. The publish gate evidence (and the version's audit meta) names each applied threshold and its source
+  (`agent` / `server default`). Server defaults: `AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE` (1.0), `..._MIN_OVERALL_MATCH` (unset).
+* The evaluation runner stores the resource revisions the version resolved to (`revisions.py`) at its start and end. The gate refuses when
+  they differ from what the version resolves to now (a re-uploaded rule book, price book or document), or changed during the evaluation,
+  or were not recorded (older evaluations): "rule book 'x' was revision 2 in the evaluation but is revision 3 now". Pinned revisions do not drift.
+
 ### Known limits (accepted)
 * `GET agent-runs/{id}?detail=full` returns the stored prompts, including document text, to staff and tenant admins (secret-looking
   keys and tokens are masked). Logs never carry them.
 * Async runs execute in the service process only: a restart loses in-flight runs (the reaper later marks them abandoned; a clean
   shutdown records them as failed `interrupted`). There is no durable queue before Phase 2.
-* `content_hash` covers the definition, not resource revisions: "latest-active" resources can change after an evaluation.

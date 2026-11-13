@@ -249,10 +249,12 @@ class EvalRunner:
         ts, case_uuid = await self.ensure_test_set(version["agent_id"], cases, f"{set_label}@{_hash_cases(cases)}")
         open_no = await self._check_holdout(ts, cases, settings)
 
+        resources_at_start = await self._resource_revisions(version)
         eval_run = await self.repo.create_eval_run(version_id, ts["id"], repeat_n=settings.repeats, summary={
             "settings": settings.public(), "holdout_open": bool(open_no), "holdout_open_number": open_no or None, "cases": len(cases),
             "case_ids": [c.case_id for c in cases], "started_at": self._now(),
-            "version_content_hash": version.get("content_hash")})
+            "version_content_hash": version.get("content_hash"),
+            "resource_revisions": resources_at_start})
         eid = eval_run["id"]
 
         overrides: dict[str, Any] = {}
@@ -328,7 +330,8 @@ class EvalRunner:
             await asyncio.gather(*(job(c, r) for r in range(settings.repeats) for c in cases))
         except asyncio.CancelledError:
             status = "cancelled"
-            await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no), "version_content_hash": version.get("content_hash")})
+            await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no), "version_content_hash": version.get("content_hash"),
+                                           "resource_revisions": resources_at_start, "resource_revisions_end": await self._resource_revisions(version)})
             raise
         except Exception:  # noqa: BLE001
             status = "failed"
@@ -345,10 +348,21 @@ class EvalRunner:
         report = build_report(rows, meta=meta, generated_at=self._now())
         report["skipped"] = skipped
         await self._finish(eid, status, {"settings": settings.public(), "holdout_open": bool(open_no), "holdout_open_number": open_no or None,
-                                         "version_content_hash": version.get("content_hash"), "cap_reached": state["cap_reached"], "tokens_used": state["used"], "store_errors": state["store_errors"],
+                                         "version_content_hash": version.get("content_hash"), "resource_revisions": resources_at_start,
+                                         "resource_revisions_end": await self._resource_revisions(version), "cap_reached": state["cap_reached"], "tokens_used": state["used"], "store_errors": state["store_errors"],
                                          "summary": report["summary"], "cost": report["cost"], "failure_classes": report["failure_classes"],
                                          "stability": report["stability"], "skipped": len(skipped)})
         return EvalOutcome(eval_run_id=eid, status=status, rows=rows, report=report, skipped=skipped, cap_reached=state["cap_reached"], tokens_used=state["used"])
+
+    async def _resource_revisions(self, version: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Revisions the version resolves to now (None when they cannot be determined: the publish gate then refuses)."""
+        try:
+            from app.agent_builder.revisions import resolve_resource_revisions
+
+            return await resolve_resource_revisions(self.repo, version)
+        except Exception:  # noqa: BLE001
+            logger.warning("eval_resource_revisions_unavailable")
+            return None
 
     async def _finish(self, eid: str, status: str, summary: dict[str, Any]) -> None:
         try:

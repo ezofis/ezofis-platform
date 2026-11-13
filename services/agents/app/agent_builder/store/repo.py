@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Iterable, Optional, Union
 
 import asyncpg
@@ -28,7 +28,7 @@ from app.agent_builder.definition.schema import content_hash as hash_definition
 
 _JSON_COLS = frozenset(
     {
-        "definition", "meta", "columns", "authority_order", "key_columns", "extra", "data",
+        "definition", "meta", "publish_policy", "columns", "authority_order", "key_columns", "extra", "data",
         "input_refs", "resource_revisions", "output", "request", "response", "inputs",
         "expected_accepted", "expected_raw", "summary", "scores", "diff",
     }
@@ -869,6 +869,16 @@ class AgentBuilderRepository:
         if rec is None:
             raise NotFoundError(f"eval run {eval_run_id} not found")
         return _row(rec)  # type: ignore[return-value]
+
+    async def set_publish_policy(self, agent_id: str, policy: dict[str, Any], *, actor: str) -> dict[str, Any]:
+        """Replace the agent's publish thresholds; who/when is stored inside the policy."""
+        await self.get_agent(agent_id)
+        doc = {"min_critical_pass_rate": policy.get("min_critical_pass_rate"), "min_overall_match": policy.get("min_overall_match"),
+               "updated_by": actor, "updated_at": datetime.now(timezone.utc).isoformat()}
+        rec = await self._pool.fetchrow(
+            "UPDATE agents.agent SET publish_policy = $3::jsonb, updated_at = now() WHERE id = $1::uuid AND tenant_id = $2 RETURNING publish_policy",
+            agent_id, self.tenant_id, _j(doc))
+        return _row(rec)["publish_policy"]  # type: ignore[index]
 
     async def list_eval_runs_for_version(self, version_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
         await self.get_version(version_id)

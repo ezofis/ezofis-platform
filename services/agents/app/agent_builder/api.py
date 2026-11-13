@@ -27,7 +27,7 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictFloat, ValidationError
 
 from app.agent_builder import observability
 from app.agent_builder.api_common import Actor, authorize, schema_gate, tenant_pool
@@ -461,6 +461,20 @@ async def tenant_health(tenant_id: str, request: Request, actor: Actor = Depends
 
 
 # ------------------------------------------------------------ publish / rollback
+def server_thresholds() -> dict[str, Any]:
+    st = get_settings()
+    return {"min_critical_pass_rate": float(getattr(st, "agent_builder_publish_min_critical_pass_rate", 1.0)),
+            "min_overall_match": getattr(st, "agent_builder_publish_min_overall_match", None),
+            "max_failed_rate": float(getattr(st, "agent_builder_publish_max_failed_rate", 0.0))}
+
+
+class PolicyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    min_critical_pass_rate: Optional[StrictFloat] = None  # 0..1; null = server default
+    min_overall_match: Optional[StrictFloat] = None       # 0..1; null = server default (none)
+
+
 class PublishBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -497,10 +511,7 @@ async def publish_version(tenant_id: str, version_id: str, request: Request, act
         if version["state"] != "draft":
             raise HTTPException(status_code=409, detail=f"version {version['number']} is already {version['state']}; only a draft can be published")
         if getattr(st, "agent_builder_publish_gate", True):
-            evidence = await check_gate(
-                repo, version, evaluation_id=body.evaluation_id,
-                min_critical_pass_rate=float(getattr(st, "agent_builder_publish_min_critical_pass_rate", 1.0)),
-                max_failed_rate=float(getattr(st, "agent_builder_publish_max_failed_rate", 0.0)))
+            evidence = await check_gate(repo, version, evaluation_id=body.evaluation_id, server=server_thresholds())
         else:
             evidence = {"gate": "disabled"}
         from app.agent_builder.validators.adapter import publish_check
@@ -538,3 +549,42 @@ async def rollback_agent(tenant_id: str, slug: str, request: Request, actor: Act
         raise HTTPException(status_code=409, detail=str(exc)) from None
     logger.info("agent_version_rolled_back", extra={"tenant_id": tenant_id, "agent": slug, "from_version": body.version, "agent_version": created["number"], "actor": actor.id})
     return {"version": _version_view(created)}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/publish-policy")
+async def get_publish_policy(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.publish import effective_thresholds
+
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    policy = agent.get("publish_policy") or {}
+    return {"policy": policy, "effective": effective_thresholds(policy, server_thresholds())}
+
+
+@router.put("/tenants/{tenant_id}/agents/{slug}/publish-policy")
+async def set_publish_policy(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Set the agent's pass margins (both fields replaced; null = server default). Values must be between 0 and 1."""
+    from app.agent_builder.publish import effective_thresholds
+
+    raw = await request.body()
+    try:
+        import json
+
+        data = json.loads(raw)
+        if isinstance(data, dict):  # JSON integers 0 and 1 are valid thresholds
+            data = {k: (float(v) if isinstance(v, int) and not isinstance(v, bool) else v) for k, v in data.items()}
+        body = PolicyBody.model_validate(data)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="body must be {min_critical_pass_rate, min_overall_match}: numbers between 0 and 1, or null") from None
+    for name in ("min_critical_pass_rate", "min_overall_match"):
+        v = getattr(body, name)
+        if v is not None and not 0.0 <= v <= 1.0:
+            raise HTTPException(status_code=422, detail=f"{name} must be between 0 and 1")
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    policy = await repo.set_publish_policy(str(agent["id"]), body.model_dump(), actor=actor.id)
+    logger.info("agent_publish_policy_set", extra={"tenant_id": tenant_id, "agent": slug, "actor": actor.id, "actor_role": actor.role,
+                                                   "min_critical_pass_rate": body.min_critical_pass_rate, "min_overall_match": body.min_overall_match})
+    return {"policy": policy, "effective": effective_thresholds(policy, server_thresholds())}

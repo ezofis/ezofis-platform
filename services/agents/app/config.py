@@ -235,6 +235,7 @@ class Settings(BaseSettings):
     agent_builder_publish_gate: bool = True
     agent_builder_publish_min_critical_pass_rate: float = 1.0
     agent_builder_publish_max_failed_rate: float = 0.0
+    agent_builder_publish_min_overall_match: Optional[float] = None
     # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0
