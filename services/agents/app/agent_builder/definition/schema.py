@@ -53,6 +53,8 @@ class ModelParams(_Strict):
     max_tool_rounds: int = Field(6, ge=1, le=50)
     timeout_s: int = Field(120, ge=1, le=3600)
     max_tokens: Optional[int] = Field(None, ge=1)
+    # Reasoning models only (none | low | medium | high); None = the model preset's default. Not sent to models without reasoning.
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     token_budget: Optional[int] = Field(None, ge=1)
 
 

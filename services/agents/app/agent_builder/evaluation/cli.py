@@ -48,7 +48,7 @@ def _settings(args: argparse.Namespace):
 
     return EvalSettings(
         repeats=args.repeats, concurrency=getattr(args, "concurrency", 2), max_tokens_total=args.max_tokens or None,
-        max_tokens_per_run=args.max_tokens_per_run, temperature=getattr(args, "temperature", None), seed=getattr(args, "seed", None),
+        max_tokens_per_run=args.max_tokens_per_run, temperature=getattr(args, "temperature", None), seed=getattr(args, "seed", None), reasoning_effort=getattr(args, "reasoning_effort", None),
         vary_seed=getattr(args, "vary_seed", False), split=None if args.split == "all" else args.split,
         allow_holdout=getattr(args, "allow_holdout", False), reopen_holdout=getattr(args, "reopen_holdout", False),
         price_agnostic=getattr(args, "price_agnostic", False), require_totals=getattr(args, "require_totals", False), mode=getattr(args, "mode", "node"))
@@ -270,6 +270,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--temperature", type=float, help="override the definition's temperature for this evaluation")
     p.add_argument("--seed", type=int, help="fixed seed (where the model supports it)")
+    p.add_argument("--reasoning-effort", choices=["none", "low", "medium", "high"], help="reasoning effort for this evaluation (reasoning models; default: the preset's)")
     p.add_argument("--vary-seed", action="store_true", help="seed + repeat index per repeat")
     p.add_argument("--allow-holdout", action="store_true", help="open the sealed holdout (recorded as a holdout open)")
     p.add_argument("--reopen-holdout", action="store_true", help="open a holdout that was already opened (recorded)")

@@ -87,6 +87,21 @@ MODEL_PRESETS: list[dict[str, Any]] = [
         "api_version": "2025-01-01-preview",
     },
     {
+        # Azure OpenAI deployment "gpt-6-luna" in the same resource as the other azure_south_india presets (endpoint and key come
+        # from Settings, nothing is hard-coded). Function tools together with reasoning need the Responses API, so api_style is
+        # "responses"; reasoning_effort is the default (none | low | medium | high) and can be overridden per run.
+        "id": "gpt-6-luna",
+        "label": "gpt-6-luna",
+        "model": "azure/gpt-6-luna",
+        "model_version": "2026-09-22",
+        "region": "Canada Central",
+        "api_base_attr": "azure_south_india_api_base",
+        "api_key_attr": "azure_south_india_api_key",
+        "api_version": "2025-04-01-preview",
+        "api_style": "responses",
+        "reasoning_effort": "low",
+    },
+    {
         "id": "gpt-4o-mini",
         "label": "gpt-4o-mini",
         "model": "azure/gpt-4o-mini",
@@ -219,12 +234,16 @@ def resolve_preset_overrides(preset_id: str) -> Optional[dict[str, Any]]:
     preset = get_preset(preset_id)
     if preset is None or not preset_has_api_key(preset_id):
         return None
-    return {
+    out = {
         "model": preset["model"],
         "api_base": resolve_api_base(preset),
         "api_key": resolve_api_key(preset) or "",
         "api_version": preset.get("api_version") if preset.get("api_version") is not None else "",
     }
+    for extra in ("api_style", "reasoning_effort"):  # only the Agent Builder runner reads these; other callers ignore unknown keys
+        if preset.get(extra):
+            out[extra] = preset[extra]
+    return out
 
 
 def preset_call_overrides(model: Optional[str]) -> Optional[dict[str, Any]]:

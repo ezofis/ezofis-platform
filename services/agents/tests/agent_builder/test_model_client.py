@@ -106,7 +106,7 @@ async def test_non_retryable_error_moves_to_fallback_and_records_it():
 
 
 async def test_exhaustion_raises_model_error_without_leaking_keys():
-    c, _ = client({"azure/gpt-4.1": [APIError(500, f"bad key {KEY}"), APIError(500, f"bad key {KEY}")]}, [cfg("azure/gpt-4.1")])
+    c, _ = client({"azure/gpt-4.1": [APIError(500, f"bad key {KEY}"), APIError(500, f"bad key {KEY}")]}, [cfg("azure/gpt-4.1")], attempts_per_model=2)
     with pytest.raises(ModelError) as ei:
         await c.complete(ModelRequest(messages=[]))
     assert KEY not in str(ei.value) and "2 attempt" in str(ei.value)

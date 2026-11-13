@@ -59,6 +59,7 @@ class EvalSettings:
     max_tokens_per_run: Optional[int] = None
     temperature: Optional[float] = None  # None: keep the definition's value
     seed: Optional[int] = None
+    reasoning_effort: Optional[str] = None  # none | low | medium | high for this evaluation; None: the definition's / the preset's value
     vary_seed: bool = False  # seed + repeat index per repeat (otherwise the same seed for all repeats)
     split: Optional[str] = "dev"  # dev | holdout | None (all)
     allow_holdout: bool = False
@@ -76,6 +77,8 @@ class EvalSettings:
             raise EvalSetupError("concurrency must be >= 1")
         if self.mode != "node":
             raise EvalSetupError(f"evaluation mode {self.mode!r} is not built yet; only 'node' (the agent alone on prepared inputs) is")
+        if self.reasoning_effort not in (None, "none", "low", "medium", "high"):
+            raise EvalSetupError("reasoning_effort must be none, low, medium or high")
         if self.split not in (None, "dev", "holdout"):
             raise EvalSetupError("split must be dev, holdout or None")
 
@@ -254,6 +257,8 @@ class EvalRunner:
         overrides: dict[str, Any] = {}
         if settings.temperature is not None:
             overrides["temperature"] = settings.temperature
+        if settings.reasoning_effort:
+            overrides["reasoning_effort"] = settings.reasoning_effort
         if settings.max_tokens_per_run:
             overrides["token_budget"] = settings.max_tokens_per_run
 

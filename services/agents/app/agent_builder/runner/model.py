@@ -61,6 +61,7 @@ class ModelRequest:
     seed: Optional[int] = None
     max_tokens: Optional[int] = None
     timeout_s: Optional[float] = None
+    reasoning_effort: Optional[str] = None  # none | low | medium | high; None = the preset's default
 
 
 @dataclass
@@ -85,9 +86,16 @@ class ModelResponse:
     attempts: int = 1
     fell_back: bool = False
     system_fingerprint: Optional[str] = None
+    reasoning_tokens: int = 0
+    retry_waits_s: list[float] = field(default_factory=list)  # seconds slept between attempts (429/5xx backoff, Retry-After)
+    # Responses API: the output items to send back on the next call (reasoning items with encrypted content, function calls).
+    # Kept on the assistant message under ``_provider_items``; the chat client never sees them because only a Responses call sets them.
+    provider_items: Optional[list[dict[str, Any]]] = None
 
     def assistant_message(self) -> dict[str, Any]:
         msg: dict[str, Any] = {"role": "assistant", "content": self.content}
+        if self.provider_items:
+            msg["_provider_items"] = self.provider_items
         if self.tool_calls:
             msg["tool_calls"] = [
                 {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
@@ -119,6 +127,8 @@ class ModelConfig:
     api_version: str = ""
     api_key: str = field(default="", repr=False)
     preset: Optional[str] = None  # catalog slug when known
+    api_style: str = "chat"  # "chat" (chat completions) | "responses" (Responses API: function tools together with reasoning)
+    reasoning_effort: Optional[str] = None  # the preset's default effort
 
     def __repr__(self) -> str:  # never show the key, even by accident
         return f"ModelConfig(model={self.model!r}, api_base={self.api_base!r}, preset={self.preset!r})"
@@ -128,7 +138,7 @@ def capabilities_for(model: str) -> ModelCapabilities:
     """Capabilities by model family (spike S4). Self-hosted Qwen is NOT assumed to
     support native tool calls (nobody verified the server flags)."""
     name = (model or "").lower().split("/")[-1]
-    if name.startswith(("gpt-5", "o1", "o3", "o4")):
+    if name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
     if "qwen" in name:
         return ModelCapabilities(tools=False, temperature=True, seed=True)
@@ -168,6 +178,8 @@ def _config_from_overrides(d: dict[str, Any], preset: Optional[str]) -> ModelCon
         api_version=str(d.get("api_version") or ""),
         api_key=str(d.get("api_key") or ""),
         preset=preset,
+        api_style=str(d.get("api_style") or "chat"),
+        reasoning_effort=d.get("reasoning_effort") or None,
     )
 
 

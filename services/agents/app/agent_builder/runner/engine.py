@@ -125,7 +125,8 @@ class AgentRunner:
                 "input_sha256": hashlib.sha256(_j(inputs).encode()).hexdigest(), "input_keys": sorted(inputs),
                 "documents": sorted((inputs.get("documents") or {}).keys()),
                 "model_params": {"temperature": params.temperature, "seed": params.seed, "max_tokens": params.max_tokens,
-                                 "max_tool_rounds": params.max_tool_rounds, "timeout_s": params.timeout_s, "token_budget": params.token_budget},
+                                 "max_tool_rounds": params.max_tool_rounds, "timeout_s": params.timeout_s, "token_budget": params.token_budget,
+                                 "reasoning_effort": params.reasoning_effort},
             },
         )
         if not created:  # idempotent repeat: return what is stored, do no work
@@ -256,7 +257,7 @@ class AgentRunner:
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
             req = ModelRequest(messages=messages, tools=tools, tool_choice=choice, temperature=p.temperature, seed=p.seed,
-                               max_tokens=p.max_tokens, timeout_s=p.timeout_s)
+                               max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort)
             t0 = time.monotonic()
             try:
                 resp: ModelResponse = await asyncio.wait_for(client.complete(req), timeout=p.timeout_s)
@@ -271,10 +272,11 @@ class AgentRunner:
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
                          "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced,
-                         "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s}},
+                         "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
-                          "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint},
+                          "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint,
+                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s},
             )
             messages.append(resp.assistant_message())
             sent = len(messages)
