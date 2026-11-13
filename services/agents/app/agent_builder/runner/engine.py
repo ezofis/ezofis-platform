@@ -27,7 +27,7 @@ from typing import Any, Callable, Optional
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory
+from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory, rule_is_active
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.runner.model import (
     ModelClient,
@@ -217,7 +217,7 @@ class AgentRunner:
             raise RunFailure("bad_input", "inputs.documents must be a mapping of document id to prepared document")
         ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
                           tables=tables, output_schema=schema, validator=validator,
-                          rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if r.get("status", "active") == "active"))
+                          rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if rule_is_active(r)))
         return ctx, registry_for(definition.tools), rows
 
     # ------------------------------------------------------------------- loop

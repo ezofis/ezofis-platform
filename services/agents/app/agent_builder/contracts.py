@@ -71,3 +71,12 @@ class NullValidator:
 # Builds the validator for one definition. The runner REFUSES to run a definition that
 # has validators when no factory is configured (rules must never be skipped silently).
 ValidatorFactory = Callable[[Any], Validator]  # Callable[[AgentDefinition], Validator]
+
+
+# A rule-book row's ``status`` is stored lower-case from the source column, which is often a STRENGTH ("required", "recommended",
+# "block", "ftl standard") and not a lifecycle state. Only these values take a rule out of use; everything else is a usable rule.
+INACTIVE_RULE_STATUSES = frozenset({"inactive", "retired", "superseded", "deprecated", "withdrawn", "obsolete", "disabled", "archived", "deleted", "draft"})
+
+
+def rule_is_active(row: dict[str, Any]) -> bool:
+    return str(row.get("status") or "active").strip().lower() not in INACTIVE_RULE_STATUSES

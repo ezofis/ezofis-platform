@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Optional
 
-from app.agent_builder.contracts import FinalizeResult, ValidationContext, ValidationIssue
+from app.agent_builder.contracts import FinalizeResult, ValidationContext, ValidationIssue, rule_is_active
 from app.agent_builder.definition.loader import DefinitionIssue
 from app.agent_builder.validators.computed import compute_fields
 from app.agent_builder.validators.engine import EvalContext, ExpressionEngine, PlatformFunctionError
@@ -131,7 +131,7 @@ async def known_rule_ids_and_tables(repo: Any, agent_id: str, definition: Any) -
         if rb is None:
             issues.append(DefinitionIssue(path, f"rule book {name!r} (revision {rev}) does not exist, so its rule ids cannot be checked"))
             continue
-        rule_ids.update(r["rule_key"] for r in await repo.list_rulebook_rows(rb["id"]) if r.get("status", "active") == "active")
+        rule_ids.update(r["rule_key"] for r in await repo.list_rulebook_rows(rb["id"]) if rule_is_active(r))
     tables = {r.name for r in definition.resources if r.kind in ("table", "catalog")}
     return rule_ids, tables, issues
 

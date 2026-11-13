@@ -279,3 +279,31 @@ def test_prompt_lists_precedence_and_marks_shadowed_rules():
     text = build_system_prompt(ctx.definition, ctx.rulebooks, rows, ctx.output_schema)
     assert "precedence order" in text and "precedence 1 of 2" in text
     assert "R-1 [info] (overrides main)" in text and "R-1 [info] (OVERRIDDEN by overrides" in text
+
+
+# ---- rule status is often a strength ("required", "ftl standard"), not a lifecycle state (found while importing FTL's rule book)
+def test_rule_is_active_only_excludes_lifecycle_words():
+    from app.agent_builder.contracts import rule_is_active
+
+    for s in ("active", "required", "recommended", "block", "ftl standard", "resolved", "open", None, ""):
+        assert rule_is_active({"status": s}), s
+    for s in ("retired", "Superseded", "INACTIVE", "deprecated"):
+        assert not rule_is_active({"status": s}), s
+    assert rule_is_active({})
+
+
+async def test_search_and_get_rule_see_rules_whose_status_is_a_strength():
+    from app.agent_builder.runner.prompt import build_system_prompt
+    from tests.agent_builder.runner_support import MemoryRepo, definition
+
+    repo = MemoryRepo()
+    vid = repo.add_agent_version(definition(rulebooks=[{"name": "rb"}], tools=["submit_output", "search_rules", "get_rule"]))
+    aid = repo.versions[vid]["agent_id"]
+    rb = repo.add_rulebook(aid, "rb", [{"rule_key": "DET-002", "category": "Detector", "when_text": "SGV2 package", "then_text": "no separate power supply", "status": "required"},
+                                       {"rule_key": "OLD-1", "category": "Detector", "when_text": "SGV2 package old", "then_text": "gone", "status": "retired"}])
+    d = definition_from_dict(repo.versions[vid]["definition"])
+    ctx = ToolContext(repo=repo, agent_id=aid, definition=d, rulebooks={"rb": rb})
+    res = (await registry_for(d.tools).execute("search_rules", json.dumps({"query": "SGV2 package power supply"}), ctx)).content
+    assert [r["rule_key"] for r in res["rules"]] == ["DET-002"]
+    prompt = build_system_prompt(d, {"rb": rb}, {"rb": await repo.list_rulebook_rows(rb["id"])}, {"type": "object"})
+    assert "DET-002" in prompt and "OLD-1" not in prompt

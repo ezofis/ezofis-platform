@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
+from app.agent_builder.contracts import rule_is_active
 from app.agent_builder.definition import AgentDefinition
 
 INLINE_DOCUMENT_CHARS = 20000
@@ -67,9 +68,9 @@ def build_system_prompt(
     if rulebooks:
         lines = []
         names = list(rulebooks)
-        keys = {n: {str(r["rule_key"]).strip().upper() for r in rulebook_rows.get(n, []) if r.get("status", "active") == "active"} for n in names}
+        keys = {n: {str(r["rule_key"]).strip().upper() for r in rulebook_rows.get(n, []) if rule_is_active(r)} for n in names}
         for i, (name, rb) in enumerate(rulebooks.items()):
-            rows = [r for r in rulebook_rows.get(name, []) if r.get("status", "active") == "active"]
+            rows = [r for r in rulebook_rows.get(name, []) if rule_is_active(r)]
             lines.append(f"### {name} (revision {rb['revision']}, {len(rows)} rules" + (f", precedence {i + 1} of {len(names)}" if len(names) > 1 else "") + ")")
             for r in rows[:200]:
                 k = str(r["rule_key"]).strip().upper()

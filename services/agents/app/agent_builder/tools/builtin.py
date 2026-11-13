@@ -8,7 +8,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from app.agent_builder.contracts import ValidationIssue
+from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
 
@@ -150,7 +150,7 @@ async def search_rules(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
         if explicit and rb["name"] != args["rulebook"]:
             continue
         for k, row in sorted(rows.items(), key=lambda kv: kv[1]["seq"]):
-            if row.get("status", "active") != "active":
+            if not rule_is_active(row):
                 continue
             if not explicit:
                 if k in seen:  # shadowed by an earlier book: reported on the winner's `overrides`
