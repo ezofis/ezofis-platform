@@ -43,16 +43,21 @@ def run_data_import(
         ) from None
     except ValueError:
         raise HTTPException(status_code=404, detail="No tenant connection found.") from None
-    file_bytes = download_blob_bytes(request.tenantId, request.filepath)
-    logger.info("data_import_started", extra={"rows_hint": table_name})
+    # The engine is made for this one import: close its pool afterwards, or its idle connections
+    # stay open on the shared Postgres server until garbage collection.
     try:
-        return import_xlsx_bytes(engine, request, table_name, file_bytes)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        err_type = type(exc).__name__
-        logger.warning("data_import_failed", extra={"error_type": err_type})
-        raise HTTPException(
-            status_code=404,
-            detail={"message": "Import failed.", "error_type": err_type},
-        ) from exc
+        file_bytes = download_blob_bytes(request.tenantId, request.filepath)
+        logger.info("data_import_started", extra={"rows_hint": table_name})
+        try:
+            return import_xlsx_bytes(engine, request, table_name, file_bytes)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            err_type = type(exc).__name__
+            logger.warning("data_import_failed", extra={"error_type": err_type})
+            raise HTTPException(
+                status_code=404,
+                detail={"message": "Import failed.", "error_type": err_type},
+            ) from exc
+    finally:
+        engine.dispose()

@@ -195,3 +195,65 @@ def test_happy_path_monkeypatches_importer(client, monkeypatch):
     assert response.json() == {"message": "Total rows inserted: 1, Total rows updated: 0"}
     assert "AccountKey" not in response.text
     assert "CATALOG" not in response.text
+
+
+class _FakeEngine:
+    def __init__(self):
+        self.disposed = 0
+
+    def dispose(self):
+        self.disposed += 1
+
+
+def _patch_import(monkeypatch, engine, *, download=None, importer=None):
+    import app.data_import.service as service
+
+    monkeypatch.setattr(service, "create_tenant_engine", lambda _tid, _cs=None: engine)
+    monkeypatch.setattr(service, "download_blob_bytes", download or (lambda _tid, _path: b"xlsx-bytes"))
+    monkeypatch.setattr(
+        service,
+        "import_xlsx_bytes",
+        importer or (lambda _engine, _req, _table, _bytes: {"message": "Total rows inserted: 1, Total rows updated: 0"}),
+    )
+    return service
+
+
+def test_import_closes_its_engine_after_success(monkeypatch):
+    engine = _FakeEngine()
+    service = _patch_import(monkeypatch, engine)
+
+    result = service.run_data_import(DataImportRequest(**_VALID_BODY))
+
+    assert result == {"message": "Total rows inserted: 1, Total rows updated: 0"}
+    assert engine.disposed == 1
+
+
+def test_import_closes_its_engine_when_the_import_fails(monkeypatch):
+    from fastapi import HTTPException
+
+    engine = _FakeEngine()
+
+    def failing_import(_engine, _req, _table, _bytes):
+        raise RuntimeError("bad sheet")
+
+    service = _patch_import(monkeypatch, engine, importer=failing_import)
+
+    with pytest.raises(HTTPException) as err:
+        service.run_data_import(DataImportRequest(**_VALID_BODY))
+
+    assert err.value.status_code == 404
+    assert engine.disposed == 1
+
+
+def test_import_closes_its_engine_when_the_download_fails(monkeypatch):
+    engine = _FakeEngine()
+
+    def failing_download(_tid, _path):
+        raise OSError("blob not found")
+
+    service = _patch_import(monkeypatch, engine, download=failing_download)
+
+    with pytest.raises(OSError):
+        service.run_data_import(DataImportRequest(**_VALID_BODY))
+
+    assert engine.disposed == 1

@@ -34,6 +34,11 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         {
             client.Timeout = TimeSpan.FromMinutes(5);
         });
+        // Static-metadata OCR: blob download + OCR + field extraction on the agents can take minutes.
+        services.AddHttpClient<IStaticMetadataOcrClient, StaticMetadataOcrClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+        });
         services.AddHttpClient<IRepositoryPiiFieldService, RepositoryPiiFieldService>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(90);

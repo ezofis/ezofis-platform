@@ -119,7 +119,8 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowSlaInsightService, WorkflowSlaInsightService>();
         services.AddScoped<WorkflowSlaOutboxSender>();
         services.Configure<WorkflowSlaOptions>(configuration.GetSection(WorkflowSlaOptions.SectionName));
-        if (configuration.GetValue($"{WorkflowSlaOptions.SectionName}:Enabled", false))
+        // SLA is always on for all tenants; only an explicit WorkflowSla:Enabled=false turns it off.
+        if (configuration.GetValue($"{WorkflowSlaOptions.SectionName}:Enabled", true))
             services.AddHostedService<WorkflowSlaBackgroundService>();
         services.Configure<WorkflowDynamicUserOptions>(configuration.GetSection(WorkflowDynamicUserOptions.SectionName));
         services.AddScoped<WorkflowDynamicAssigneeService>();

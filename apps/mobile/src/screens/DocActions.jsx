@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { FileThumb, Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
+import { FileThumb, Icon, RefreshBtn, Sheet, Sparkle, TopBar } from '../ui.jsx';
 import { SignaturePad } from '../controls.jsx';
 import { apiErrorMessage } from '../api.js';
 import { ago, fmtDate, isTechnicalLabel, prettyName } from '../wf.js';
@@ -204,7 +204,7 @@ export function ToSign() {
   const open = (list || []).filter((r) => r.status === 'InProgress' || !r.status);
   return (
     <div className="screen">
-      <TopBar title="To sign" sub={list ? `${open.length} document${open.length === 1 ? '' : 's'}` : ''} back right={<button type="button" className="icon-btn" aria-label="Refresh" onClick={() => setTick((x) => x + 1)}><Icon name="refresh" size={22} /></button>} />
+      <TopBar title="To sign" sub={list ? `${open.length} document${open.length === 1 ? '' : 's'}` : ''} back right={<RefreshBtn onClick={() => setTick((x) => x + 1)} />} />
       <div className="content">
         {list === null ? <Skeleton n={3} h={76} /> : null}
         <div className="files-list">

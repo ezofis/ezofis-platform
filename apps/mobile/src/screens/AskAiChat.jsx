@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { Icon, FileThumb, Sparkle } from '../ui.jsx';
+import { clip, Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { prettyName, fmtDate } from '../wf.js';
 import FileViewer from './FileViewer.jsx';
 import { askAssistant, askErrorMessage, newSessionId, normalizeAnswer, cardTarget, CARD_LABEL, SUGGESTIONS } from '../assistant.js';
@@ -88,10 +88,7 @@ function CardsBlock({ b, onOpen }) {
 }
 
 function Answer({ m, onOpen, isLast }) {
-  const [copied, setCopied] = useState(false);
   if (m.pending) return <Thinking m={m} />;
-  const plain = (m.blocks || []).map((b) => (b.type === 'paragraph' ? b.text : b.type === 'bullets' ? b.items.map((i) => (i.label ? `${i.label}: ${i.value}` : i.value)).join('\n') : b.type === 'cards' ? b.items.map((c) => c.title).join('\n') : '')).filter(Boolean).join('\n\n');
-  const copy = async () => { try { await navigator.clipboard.writeText(plain.replace(/\*\*/g, '')); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch (e) { /* clipboard unavailable */ } };
   return (
     <div className="ask-ai-row">
       <span className="ai-av big" aria-hidden="true"><Sparkle size={16} color="#fff" /></span>
@@ -108,7 +105,7 @@ function Answer({ m, onOpen, isLast }) {
               if (b.type === 'bullets') return (
                 <div key={i} className="ask-bul">
                   {b.title ? <div className="ask-bt">{b.title}</div> : null}
-                  <div className="ask-tags">{b.items.map((it, j) => <span key={j} className="ask-tag">{it.label ? <small>{it.label}</small> : null}{it.value}</span>)}</div>
+                  <div className="ask-tags">{b.items.map((it, j) => <span key={j} className="ask-tag" title={String(it.value || '').length > 50 ? it.value : undefined}>{it.label ? <small>{it.label}</small> : null}{clip(it.value)}</span>)}</div>
                 </div>
               );
               if (b.type === 'cards') return <CardsBlock key={i} b={b} onOpen={onOpen} />;
@@ -121,7 +118,6 @@ function Answer({ m, onOpen, isLast }) {
               return null;
             })}
             {m.needsWeb ? <div className="notice info"><Icon name="globe" size={18} /><span className="grow">Ask AI suggested an action that needs confirming. Finish it on cloud.ezofis.com.</span></div> : null}
-            {!m.empty ? <div className="ask-tools"><button type="button" className="ask-tool" onClick={copy} aria-label="Copy answer"><Icon name={copied ? 'check' : 'doc'} size={15} />{copied ? 'Copied' : 'Copy'}</button></div> : null}
           </>
         )}
       </div>

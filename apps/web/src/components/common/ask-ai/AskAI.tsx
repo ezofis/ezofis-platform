@@ -1292,10 +1292,7 @@ const AskAI = () => {
   const openAgentView = (target: NonNullable<AskAiAnswer['openView']>) => {
     if (isMaximized) toggleMaximize(pathname)
     if (target.view === 'ticket') {
-      void navigate({
-        search: { processId: target.instanceId, workflowId: target.workflowId },
-        to: '/requests',
-      })
+      openRequest(target.workflowId, target.instanceId)
       return
     }
     if (target.view === 'reportBuilder') {
@@ -1388,6 +1385,19 @@ const AskAI = () => {
     })
   }
 
+  /** Open one request, the way a notification does: a numeric id in the URL
+   * (?processId=1234) comes back as a number and the route drops it. */
+  const openRequest = (workflowId: string, instanceId: string) => {
+    const requests = requestStore.getState()
+    if (requests.selectedItem) requests.closeRequest()
+    requests.setPendingDeepLink({
+      processId: String(instanceId),
+      tab: 'Details',
+      workflowId: String(workflowId),
+    })
+    void navigate({ to: '/requests' })
+  }
+
   const openResultCard = (card: AskAiCard) => {
     if (!isCardNavigable(card)) return
     if (isMaximized) toggleMaximize(pathname)
@@ -1421,13 +1431,7 @@ const AskAI = () => {
     // Tickets / requests → requests deep-link
     if (type === 'ticket' || type === 'request') {
       if (workflowId && instanceId) {
-        void navigate({
-          search: {
-            processId: instanceId,
-            workflowId,
-          },
-          to: '/requests',
-        })
+        openRequest(workflowId, instanceId)
       } else {
         void navigate({ to: '/requests' })
       }
@@ -2585,7 +2589,9 @@ const AnswerCardGroup = ({
             size={15}
           />
           <span className='truncate text-[11.5px] font-bold tracking-[.4px] text-[var(--text1)] uppercase group-hover:whitespace-normal'>
-            {group.name} ({group.cards?.length || 0})
+            {group.type === 'workflow'
+              ? group.name
+              : `${group.name} (${group.cards?.length || 0})`}
           </span>
         </div>
 
@@ -2883,7 +2889,11 @@ const AnswerBlock = ({
 
       let gId = ''
       let gName = ''
-      if (type === 'form' || type.includes('master') || formId) {
+      if (type === 'workflow') {
+        // A link to a workflow (e.g. under a count), not a list of its requests.
+        gId = workflowId
+        gName = 'Workflow'
+      } else if (type === 'form' || type.includes('master') || formId) {
         gId = formId
         gName = formName || 'Forms'
       } else if (type === 'ticket' || type === 'request' || workflowId) {
@@ -2980,7 +2990,7 @@ const AnswerCard = ({
             )}
           </div>
           <div className='flex shrink-0 items-center gap-1.5'>
-            {clickable && !nested ? (
+            {clickable ? (
               <ExternalLink
                 className='size-3.5 text-[var(--purple)] opacity-70 transition group-hover:translate-x-0.5 group-hover:opacity-100'
                 strokeWidth={2}
@@ -3030,8 +3040,8 @@ const AnswerCard = ({
         type='button'
         className={
           nested
-            ? 'group flex w-full flex-col text-left transition focus-visible:outline-none'
-            : 'group mb-2.5 w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg)] text-left transition hover:border-[var(--primary-7)] hover:shadow-[0_6px_18px_rgba(124,58,237,0.12)] focus-visible:ring-2 focus-visible:ring-[var(--primary-7)] focus-visible:outline-none active:scale-[0.995]'
+            ? 'group flex w-full cursor-pointer flex-col rounded-lg text-left transition hover:bg-[var(--bg2)] focus-visible:ring-2 focus-visible:ring-[var(--primary-7)] focus-visible:outline-none'
+            : 'group mb-2.5 w-full cursor-pointer overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg)] text-left transition hover:border-[var(--primary-7)] hover:shadow-[0_6px_18px_rgba(124,58,237,0.12)] focus-visible:ring-2 focus-visible:ring-[var(--primary-7)] focus-visible:outline-none active:scale-[0.995]'
         }
         onClick={() => onCardClick?.(card)}
       >

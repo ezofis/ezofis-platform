@@ -3,6 +3,7 @@ import apiRouter from '@/api/apiRouter'
 import { markUserSessionFetchedForRedirect } from '@/api/v6/auth'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
+import { takeReturnTo } from '@/utils/returnTo'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 
 type RedirectAfterLoginOptions = {
@@ -30,7 +31,15 @@ export const redirectAfterLogin = async ({
   redirectTo,
   shareTenantId,
 }: RedirectAfterLoginOptions) => {
-  const explicitRedirect = safeInternalRedirect(redirectTo)
+  // The page a signed-out user tried to open is kept in sessionStorage too, for
+  // sign-ins that leave the page (Google / Microsoft). Always cleared here, and
+  // never used for share-link sign-ins, which have their own destination.
+  const rememberedRedirect = takeReturnTo()
+  const explicitRedirect =
+    safeInternalRedirect(redirectTo) ||
+    (shareTenantId || authUserStore.getState().shareContext
+      ? null
+      : safeInternalRedirect(rememberedRedirect))
   let destination: NavigateOptions['to'] = (explicitRedirect ||
     '/') as NavigateOptions['to']
 

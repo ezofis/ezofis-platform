@@ -101,6 +101,10 @@ builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
 builder.Services.Configure<ViewerOptions>(
     builder.Configuration.GetSection(ViewerOptions.SectionName));
 builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();
+// Settings-wizard help videos: private container, short-lived read-only links for signed-in users.
+builder.Services.Configure<HelpVideoOptions>(
+    builder.Configuration.GetSection(HelpVideoOptions.SectionName));
+builder.Services.AddSingleton<HelpVideoLinkService>();
 // Phone push for new inbox requests (EZOFIS mobile app): device tokens, Firebase sender, recurring inbox check.
 builder.Services.Configure<MobilePushOptions>(builder.Configuration.GetSection(MobilePushOptions.SectionName));
 builder.Services.AddScoped<MobilePushDeviceStore>();
@@ -115,6 +119,12 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
+// Mobile refresh tokens (off unless EzofisAuth:RefreshTokens:Enabled = true).
+builder.Services.Configure<SaaSApp.Api.Options.RefreshTokenOptions>(
+    builder.Configuration.GetSection(SaaSApp.Api.Options.RefreshTokenOptions.SectionName));
+Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(builder.Services, TimeProvider.System);
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenStore, SaaSApp.Api.Services.RefreshTokens.RefreshTokenStore>();
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenService, SaaSApp.Api.Services.RefreshTokens.RefreshTokenService>();
 builder.Services.AddScoped<SupportTicketEmailService>();
 builder.Services.AddScoped<IWorkflowSchemaService, WorkflowSchemaService>();
 builder.Services.AddScoped<IDmsSchemaService, DmsSchemaService>();

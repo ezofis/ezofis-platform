@@ -167,6 +167,10 @@ def _best_stage(wanted: str, stages: list[dict]) -> Optional[dict]:
         if name == target:
             return s
     contained = [s for s, name in names if name and (target in name or name in target)]
+    if not contained:
+        # Same word stem: approval / approve / approver, review / reviewer.
+        stems = {w[:6] for w in target.split() if len(w) >= 5}
+        contained = [s for s, name in names if stems & {w[:6] for w in name.split() if len(w) >= 5}]
     if contained:
         # Several (Approval, Manager Approval): the one with the most tickets waiting.
         return max(contained, key=lambda s: int(s.get("count") or 0))
@@ -187,9 +191,22 @@ def count_reply(workflow_name: str, counts: dict[str, Any], stage: str = "") -> 
     if wanted:
         match = _best_stage(wanted, stages)
         if match is None:
-            names = ", ".join(str(s.get("name")) for s in stages[:6])
-            hint = f" Its stages are: {names}." if names else ""
-            return f'I couldn\'t find a stage called "{stage}" in {workflow_name}.{hint}'
+            total = inbox + sent + completed
+            parts = f"Inbox {inbox}, Sent {sent}, Completed {completed}"
+            if stages:
+                # Say what is there, with the counts, so the next question is easy.
+                listed = ", ".join(f"{s.get('name')} {int(s.get('count') or 0)}" for s in stages[:8])
+                return (
+                    f"I couldn't find a stage called \"{stage}\" in {workflow_name}. "
+                    f"Its stages are: {listed}. In total you can see {total} "
+                    f"{'ticket' if total == 1 else 'tickets'} ({parts})."
+                )
+            # No stage list came back: don't claim the stage is missing. Inbox is what waits.
+            noun = "ticket" if inbox == 1 else "tickets"
+            return (
+                f"{workflow_name} has {inbox} {noun} waiting in your inbox ({total} in total: {parts}). "
+                "I can't see a per-stage count for it right now."
+            )
         n = int(match.get("count") or 0)
         noun = "ticket" if n == 1 else "tickets"
         return f"{workflow_name} has {n} {noun} in the {match.get('name')} stage."

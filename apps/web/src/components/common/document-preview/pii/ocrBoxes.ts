@@ -1,4 +1,5 @@
 import type { TextBox } from './types'
+import { pdfSourceFor } from '../fileSource'
 
 type TesseractBbox = { x0: number; y0: number; x1: number; y1: number }
 type TesseractWord = { text?: string; bbox?: TesseractBbox; confidence?: number }
@@ -195,11 +196,7 @@ export const extractPdfPageOcrBoxes = async (
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
   }
 
-  const pdf = await pdfjs.getDocument({
-    disableRange: true,
-    disableStream: true,
-    url: fileUrl,
-  }).promise
+  const pdf = await pdfjs.getDocument(pdfSourceFor(fileUrl)).promise
   const page = await pdf.getPage(pageIndex + 1)
   // Scale 3 helps small passport fields (Passport No.) stay readable to OCR.
   const viewport = page.getViewport({ scale: 3 })

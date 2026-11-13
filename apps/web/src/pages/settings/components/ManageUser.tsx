@@ -46,6 +46,7 @@ import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
+import { USER_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { USER_SETUP_GUIDES } from '@/constants/pageGuides'
 import PasswordRequirements, {
   requirementsConfig,
@@ -2788,6 +2789,7 @@ function UserSetup({
                 : 'tabler:check',
       id: idx,
       label: s.title,
+      videoUrl: USER_SETUP_VIDEOS[s.key],
     }))
   }, [steps, editingUserId])
 

@@ -69,6 +69,7 @@ import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
+import { FOLDER_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { FOLDER_SETUP_GUIDES } from '@/constants/pageGuides'
 import BrandCard from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/BrandCard'
 import SectionHeader from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/SectionHeader'
@@ -2211,6 +2212,7 @@ export default function DmsFolderConfiguration({
       icon: icons[item.id],
       id: item.id - 1,
       label: item.title,
+      videoUrl: FOLDER_SETUP_VIDEOS[item.id],
     }))
   }, [editingRepositoryId])
 

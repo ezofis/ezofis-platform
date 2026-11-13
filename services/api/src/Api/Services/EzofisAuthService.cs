@@ -6,6 +6,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using SaaSApp.Api.Configuration;
+using SaaSApp.Api.Services.RefreshTokens;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Users.Application.Contracts;
 using SaaSApp.Users.Infrastructure.Persistence;
@@ -31,6 +32,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _configuration;
     private readonly LoginHistoryStore _loginHistory;
+    private readonly IRefreshTokenService _refreshTokens;
 
     private sealed record PendingTwoFactorLogin(
         string UserId,
@@ -51,8 +53,10 @@ public sealed class EzofisAuthService : IEzofisAuthService
         IMemoryCache cache,
         IConfiguration configuration,
         LoginHistoryStore loginHistory,
-        ISocialTokenVerifier socialTokenVerifier)
+        ISocialTokenVerifier socialTokenVerifier,
+        IRefreshTokenService refreshTokens)
     {
+        _refreshTokens = refreshTokens;
         _socialTokenVerifier = socialTokenVerifier;
         _userRepository = userRepository;
         _guestProvisioning = guestProvisioning;
@@ -138,7 +142,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         var success = BuildLoginSuccess(user, tenantId);
         await RecordLoginHistoryAsync(user.Id, tenantId, user.Email, loggedFrom, ipAddress, userAgent, cancellationToken);
-        return success;
+        return await WithRefreshTokenAsync(success, tenantId, loggedFrom, userAgent, ipAddress, cancellationToken);
     }
 
     public async Task<LoginResult> SetShareInvitePasswordAsync(
@@ -439,7 +443,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         var success = BuildLoginSuccess(user, cached.TenantId);
         await RecordLoginHistoryAsync(
             user.Id, cached.TenantId, user.Email, cached.LoggedFrom, cached.IpAddress, cached.UserAgent, cancellationToken);
-        return success;
+        return await WithRefreshTokenAsync(success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, cancellationToken);
     }
 
     private async Task RecordLoginHistoryAsync(
@@ -486,7 +490,8 @@ public sealed class EzofisAuthService : IEzofisAuthService
         string provider,
         Guid tenantId,
         SocialProof? proof,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? loggedFrom = null)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email is required.");
@@ -496,7 +501,50 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         // The email must be proven by a Google / Microsoft token; an email alone never signs anyone in.
         await _socialTokenVerifier.VerifyAsync(provider, email, proof, cancellationToken);
-        return await SocialLoginCoreAsync(email, provider, tenantId, cancellationToken);
+        var result = await SocialLoginCoreAsync(email, provider, tenantId, cancellationToken);
+        return result is LoginSuccess success
+            ? await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, cancellationToken)
+            : result;
+    }
+
+    public async Task<LoginSuccess> RefreshAsync(
+        string refreshToken,
+        Guid tenantId,
+        string? ipAddress = null,
+        string? userAgent = null,
+        CancellationToken cancellationToken = default)
+    {
+        const string ended = "Your session has ended. Sign in again.";
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            throw new ArgumentException("RefreshToken is required.");
+
+        var rotation = await _refreshTokens.RotateAsync(tenantId, refreshToken, userAgent, ipAddress, cancellationToken)
+            ?? throw new UnauthorizedAccessException(ended);
+
+        // The user must still be able to sign in here (not deleted, still in this organization).
+        var user = await _userRepository.GetByIdAsync(rotation.UserId, cancellationToken);
+        if (user == null || user.TenantId != tenantId)
+        {
+            await _refreshTokens.RevokeChainAsync(tenantId, rotation.Next.Token, cancellationToken);
+            throw new UnauthorizedAccessException(ended);
+        }
+
+        return BuildLoginSuccess(user, tenantId) with
+        {
+            RefreshToken = rotation.Next.Token,
+            RefreshExpiresIn = rotation.Next.ExpiresInSeconds,
+        };
+    }
+
+    public Task RevokeRefreshTokenAsync(string refreshToken, Guid tenantId, CancellationToken cancellationToken = default) =>
+        _refreshTokens.RevokeAsync(tenantId, refreshToken ?? string.Empty, cancellationToken);
+
+    /// <summary>Adds a refresh token to a mobile sign-in when refresh tokens are on; otherwise returns the sign-in unchanged.</summary>
+    private async Task<LoginSuccess> WithRefreshTokenAsync(
+        LoginSuccess success, Guid tenantId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken)
+    {
+        var issued = await _refreshTokens.IssueForSignInAsync(tenantId, success.UserId, loggedFrom, userAgent, ipAddress, cancellationToken);
+        return issued is null ? success : success with { RefreshToken = issued.Token, RefreshExpiresIn = issued.ExpiresInSeconds };
     }
 
     private async Task<LoginResult> SocialLoginCoreAsync(

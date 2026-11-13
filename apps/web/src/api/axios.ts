@@ -9,6 +9,7 @@ import usePortalSessionStore, {
   getPortalIdFromPathname,
 } from '../pages/portal/stores/usePortalSessionStore'
 import authUserStore from '../stores/authUserStore'
+import { rememberReturnTo } from '../utils/returnTo'
 
 // Dynamic Base URL Resolution based on environment and hostname
 export const getApiBaseUrl = (): string => {
@@ -157,6 +158,9 @@ const handleResponseError = (error: AxiosError) => {
       !isAuthEntryPath(pathname) &&
       !pathname.startsWith('/sign-request')
     ) {
+      // Session expired on a deep link (e.g. a request opened from an SLA
+      // email): come back to it after signing in again.
+      rememberReturnTo(`${pathname}${window.location.search}`)
       reloadToSignIn()
     }
     store.resetAuthState()
