@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Azure.Storage.Blobs;
 using MediatR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -34,6 +33,7 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
     private readonly IWorkflowJsonStorageService _workflowJsonStorage;
     private readonly IWorkflowAttachmentArchiveService _attachmentArchive;
     private readonly IRepositoryItemQueryService _itemQuery;
+    private readonly IRepositoryFileStorage _fileStorage;
     private readonly IWorkflowApAgentMoveNextService _moveNextSupport;
     private readonly IMediator _mediator;
     private readonly IFormJsonStorageService _formJsonStorage;
@@ -56,6 +56,7 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
         IWorkflowJsonStorageService workflowJsonStorage,
         IWorkflowAttachmentArchiveService attachmentArchive,
         IRepositoryItemQueryService itemQuery,
+        IRepositoryFileStorage fileStorage,
         IWorkflowApAgentMoveNextService moveNextSupport,
         IMediator mediator,
         IFormJsonStorageService formJsonStorage,
@@ -73,6 +74,7 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
         _workflowJsonStorage = workflowJsonStorage;
         _attachmentArchive = attachmentArchive;
         _itemQuery = itemQuery;
+        _fileStorage = fileStorage;
         _moveNextSupport = moveNextSupport;
         _mediator = mediator;
         _formJsonStorage = formJsonStorage;
@@ -1355,20 +1357,31 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
             ?? candidates.OrderBy(r => r.CreatedAtUtc).FirstOrDefault()
             ?? throw new InvalidOperationException("No archived RFQ file found for the FTL agent.");
 
-        var connectionString = _configuration["EzofisBlobStorage:ConnectionString"]
-            ?? _configuration["WorkflowJsonStorage:Blob:ConnectionString"]
-            ?? _configuration["WorkflowJsonStorage:ConnectionString"];
-        if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidOperationException("Blob connection string is not configured.");
+        // Read through the repository storage like every other file read, so the file comes from
+        // whichever storage provider its folder uses (not always the tenant blob container).
+        if (row.RepositoryId is Guid repositoryId && row.ItemId is Guid itemId)
+        {
+            var content = await _itemQuery.OpenItemFileAsync(repositoryId, args.TenantId, itemId, cancellationToken);
+            if (content != null)
+            {
+                await using (content.Stream)
+                {
+                    using var buffer = new MemoryStream();
+                    await content.Stream.CopyToAsync(buffer, cancellationToken);
+                    return (buffer.ToArray(), row.FileName ?? content.FileName ?? "upload.bin", row.ContentType ?? content.ContentType);
+                }
+            }
+        }
 
-        var prefix = (_configuration["EzofisBlobStorage:ContainerPrefix"]
-            ?? _configuration["WorkflowJsonStorage:Blob:ContainerPrefix"]
-            ?? "ezts").ToLowerInvariant();
-        var container = new BlobServiceClient(connectionString)
-            .GetBlobContainerClient($"{prefix}{args.TenantId:N}");
-        var blob = container.GetBlobClient(row.FilePath!.Trim().Replace('\\', '/'));
-        var download = await blob.DownloadContentAsync(cancellationToken);
-        return (download.Value.Content.ToArray(), row.FileName ?? "upload.bin", row.ContentType);
+        // Older attachment rows without a repository item: the path is in EZOFIS storage.
+        await using var stream = await _fileStorage.OpenReadAsync(
+            args.TenantId,
+            row.FilePath!.Trim().Replace('\\', '/'),
+            StorageRef.Ezofis,
+            cancellationToken);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, cancellationToken);
+        return (copy.ToArray(), row.FileName ?? "upload.bin", row.ContentType);
     }
 
     private static bool IsEmlAttachment(WorkflowAttachmentRowDto row)

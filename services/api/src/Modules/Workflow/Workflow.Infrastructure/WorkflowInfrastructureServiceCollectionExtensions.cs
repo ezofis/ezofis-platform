@@ -76,6 +76,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.Configure<ConnectorOAuthOptions>(configuration.GetSection(ConnectorOAuthOptions.SectionName));
         services.AddHttpClient(nameof(IConnectorProviderAdapter));
         services.AddScoped<IConnectorProviderAdapter, GcpConnectorAdapter>();
+        services.AddScoped<IConnectorProviderAdapter, GoogleDriveConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, GmailConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, OutlookConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, OneDriveConnectorAdapter>();
@@ -84,7 +85,11 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IConnectorProviderAdapter, QuickBooksConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, SapConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, SapXsuaaConnectorAdapter>();
+        // Encrypts connector tokens / client secrets at rest when ConnectorSecrets:Key is set.
+        services.AddSingleton<ConnectorSecretProtector>();
         services.AddScoped<IConnectorOAuthService, ConnectorOAuthService>();
+        // Connector tokens/settings for repository cloud storage (GCP, OneDrive, Google Drive).
+        services.AddScoped<SaaSApp.Repository.Application.Contracts.IStorageConnectorAccess, StorageConnectorAccess>();
         services.AddScoped<IEmailIngestService, EmailIngestService>();
         services.AddScoped<EmailIngestActorResolver>();
         services.AddScoped<IEmailIngestNormalWorkflowStarter, EmailIngestNormalWorkflowStarter>();

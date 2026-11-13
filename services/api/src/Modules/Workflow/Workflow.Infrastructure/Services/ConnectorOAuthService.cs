@@ -24,6 +24,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     private readonly ConnectorOAuthOptions _options;
     private readonly IConfiguration _configuration;
     private readonly ILogger<ConnectorOAuthService> _logger;
+    private readonly ConnectorSecretProtector _secrets;
 
     public ConnectorOAuthService(
         IConnectorProviderCatalog providerCatalog,
@@ -35,7 +36,8 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         IConnectorService connectorService,
         IOptions<ConnectorOAuthOptions> options,
         IConfiguration configuration,
-        ILogger<ConnectorOAuthService> logger)
+        ILogger<ConnectorOAuthService> logger,
+        ConnectorSecretProtector secrets)
     {
         _providerCatalog = providerCatalog;
         _adapters = adapters;
@@ -47,6 +49,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         _options = options.Value;
         _configuration = configuration;
         _logger = logger;
+        _secrets = secrets;
     }
 
     public async Task<IReadOnlyList<ConnectorProviderPublicDto>> ListProvidersAsync(CancellationToken cancellationToken = default)
@@ -219,19 +222,95 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         }
     }
 
-    public async Task<ConnectorOAuthStatusDto?> RefreshAsync(Guid connectorId, CancellationToken cancellationToken = default)
-    {
-        var row = await LoadTokenRowAsync(connectorId, cancellationToken);
-        if (row == null)
-            return null;
-        if (string.IsNullOrWhiteSpace(row.RefreshToken))
-            throw new InvalidOperationException("No refresh token stored for this connector.");
+    public Task<ConnectorOAuthStatusDto?> RefreshAsync(Guid connectorId, CancellationToken cancellationToken = default) =>
+        RefreshCoreAsync(connectorId, onlyIfExpiring: false, cancellationToken);
 
-        var provider = await RequireProviderAsync(row.ProviderCode ?? string.Empty, cancellationToken);
-        var adapter = RequireAdapter(provider.ProviderCode);
-        var token = await adapter.RefreshTokenAsync(ToConfig(provider), row.RefreshToken, cancellationToken);
-        await SaveTokensAsync(connectorId, token, "Connected", cancellationToken);
+    /// <summary>
+    /// Refreshes the access token while holding a per-connector Postgres advisory lock, so only one request
+    /// (on any API or worker instance) refreshes at a time. Providers such as Microsoft rotate the refresh
+    /// token on every use; two parallel refreshes would spend it twice and break the connector.
+    /// With <paramref name="onlyIfExpiring"/>, a caller that waited for the lock skips the refresh when
+    /// the other caller already renewed the token.
+    /// </summary>
+    private async Task<ConnectorOAuthStatusDto?> RefreshCoreAsync(
+        Guid connectorId,
+        bool onlyIfExpiring,
+        CancellationToken cancellationToken)
+    {
+        await using (var connection = await OpenTenantConnectionAsync(cancellationToken))
+        {
+            await EnsureOAuthColumnsAsync(connection, cancellationToken);
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+
+            await using (var lockCmd = new NpgsqlCommand(
+                "SELECT pg_advisory_xact_lock(hashtextextended(@Key, 0));", connection, tx))
+            {
+                lockCmd.Parameters.AddWithValue("@Key", $"connector-token-refresh:{connectorId:N}");
+                await lockCmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var row = await LoadTokenRowCoreAsync(connection, tx, connectorId, cancellationToken);
+            if (row == null)
+                return null;
+
+            if (!onlyIfExpiring || IsExpiring(row))
+            {
+                if (string.IsNullOrWhiteSpace(row.RefreshToken))
+                    throw new InvalidOperationException(onlyIfExpiring
+                        ? "Access token expired and no refresh token is available. Re-authorize the connector."
+                        : "No refresh token stored for this connector.");
+
+                var provider = await RequireProviderAsync(row.ProviderCode ?? string.Empty, cancellationToken);
+                var adapter = RequireAdapter(provider.ProviderCode);
+                ConnectorOAuthTokenResult token;
+                try
+                {
+                    token = await adapter.RefreshTokenAsync(ToConfig(provider), row.RefreshToken, cancellationToken);
+                }
+                catch (InvalidOperationException ex) when (IsRevokedGrant(ex))
+                {
+                    // Consent revoked or refresh token expired: only a new sign-in helps. Say so on the row
+                    // so the UI can offer Reconnect, then let the caller fail.
+                    await using (var mark = new NpgsqlCommand(
+                        """UPDATE dbo."connector" SET "OAuthStatus" = 'NeedsReauth', "ModifiedAtUtc" = @Now WHERE "Id" = @Id;""",
+                        connection, tx))
+                    {
+                        mark.Parameters.AddWithValue("@Id", connectorId);
+                        mark.Parameters.AddWithValue("@Now", DateTime.UtcNow);
+                        await mark.ExecuteNonQueryAsync(cancellationToken);
+                    }
+                    await tx.CommitAsync(cancellationToken);
+                    _logger.LogWarning("Connector {ConnectorId} needs to be reconnected: the provider refused its refresh token.", connectorId);
+                    throw new InvalidOperationException("The connector's sign-in has expired or was revoked. Reconnect it.", ex);
+                }
+
+                await SaveTokensCoreAsync(connection, tx, connectorId, token, "Connected", cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+        }
+
         return await GetStatusAsync(connectorId, cancellationToken);
+    }
+
+    private static bool IsRevokedGrant(InvalidOperationException ex) =>
+        ex.Message.Contains("invalid_grant", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("interaction_required", StringComparison.OrdinalIgnoreCase);
+
+    public async Task<string> GetValidAccessTokenAsync(Guid connectorId, CancellationToken cancellationToken = default)
+    {
+        await EnsureValidAccessTokenAsync(connectorId, cancellationToken);
+        var row = await LoadTokenRowAsync(connectorId, cancellationToken)
+            ?? throw new InvalidOperationException("Connector not found.");
+        return string.IsNullOrWhiteSpace(row.AccessToken)
+            ? throw new InvalidOperationException("Connector is not connected. Complete OAuth first.")
+            : row.AccessToken;
+    }
+
+    private bool IsExpiring(TokenRow row)
+    {
+        var skew = TimeSpan.FromMinutes(Math.Max(0, _options.RefreshSkewMinutes));
+        return row.TokenExpiresAtUtc is { } expires && expires <= DateTime.UtcNow.Add(skew);
     }
 
     public async Task<ConnectorOAuthStatusDto?> DisconnectAsync(Guid connectorId, CancellationToken cancellationToken = default)
@@ -277,14 +356,13 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         if (string.IsNullOrWhiteSpace(row.AccessToken))
             throw new InvalidOperationException("Connector is not connected. Complete OAuth first.");
 
-        var skew = TimeSpan.FromMinutes(Math.Max(0, _options.RefreshSkewMinutes));
-        if (row.TokenExpiresAtUtc is null || row.TokenExpiresAtUtc > DateTime.UtcNow.Add(skew))
+        if (!IsExpiring(row))
             return;
 
         if (string.IsNullOrWhiteSpace(row.RefreshToken))
             throw new InvalidOperationException("Access token expired and no refresh token is available. Re-authorize the connector.");
 
-        await RefreshAsync(connectorId, cancellationToken);
+        await RefreshCoreAsync(connectorId, onlyIfExpiring: true, cancellationToken);
     }
 
     public async Task<ConnectorFileListResponse> ListFilesAsync(Guid connectorId, string? path, CancellationToken cancellationToken = default)
@@ -590,7 +668,17 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     {
         await using var connection = await OpenTenantConnectionAsync(cancellationToken);
         await EnsureOAuthColumnsAsync(connection, cancellationToken);
+        await SaveTokensCoreAsync(connection, null, connectorId, token, status, cancellationToken);
+    }
 
+    private async Task SaveTokensCoreAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        Guid connectorId,
+        ConnectorOAuthTokenResult token,
+        string status,
+        CancellationToken cancellationToken)
+    {
         const string sql = """
             UPDATE dbo."connector"
             SET "AccessToken" = @AccessToken,
@@ -602,10 +690,10 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
                 "ModifiedAtUtc" = @Now
             WHERE "Id" = @Id AND "IsDeleted" = false;
             """;
-        await using var cmd = new NpgsqlCommand(sql, connection);
+        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
         cmd.Parameters.AddWithValue("@Id", connectorId);
-        cmd.Parameters.AddWithValue("@AccessToken", token.AccessToken);
-        cmd.Parameters.AddWithValue("@RefreshToken", (object?)token.RefreshToken ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@AccessToken", (object?)_secrets.Protect(token.AccessToken) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@RefreshToken", (object?)_secrets.Protect(token.RefreshToken) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@Expires", (object?)token.ExpiresAtUtc ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@Email", (object?)token.ExternalAccountEmail ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@ExternalId", (object?)token.ExternalAccountId ?? DBNull.Value);
@@ -632,13 +720,22 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     {
         await using var connection = await OpenTenantConnectionAsync(cancellationToken);
         await EnsureOAuthColumnsAsync(connection, cancellationToken);
+        return await LoadTokenRowCoreAsync(connection, null, connectorId, cancellationToken);
+    }
+
+    private async Task<TokenRow?> LoadTokenRowCoreAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        Guid connectorId,
+        CancellationToken cancellationToken)
+    {
         const string sql = """
             SELECT "ProviderCode", "ConfigJson", "AccessToken", "RefreshToken", "TokenExpiresAtUtc",
                    "ExternalAccountEmail", "ExternalAccountId", "OAuthStatus"
             FROM dbo."connector"
             WHERE "Id" = @Id AND "IsDeleted" = false;
             """;
-        await using var cmd = new NpgsqlCommand(sql, connection);
+        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
         cmd.Parameters.AddWithValue("@Id", connectorId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -647,8 +744,8 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         return new TokenRow(
             reader.IsDBNull(0) ? null : reader.GetString(0),
             reader.IsDBNull(1) ? null : reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.IsDBNull(2) ? null : _secrets.Unprotect(reader.GetString(2)),
+            reader.IsDBNull(3) ? null : _secrets.Unprotect(reader.GetString(3)),
             reader.IsDBNull(4) ? null : reader.GetDateTime(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6),
@@ -725,8 +822,9 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         }
     }
 
-    private static ConnectorProviderConfig ToConfig(ConnectorProvider p) =>
-        new(p.ProviderCode, p.ClientId, p.ClientSecret, p.AuthUrl, p.TokenUrl, p.Scopes, p.RedirectUri, p.ExtraConfigJson);
+    // ClientSecret may be stored encrypted (enc:v1:...) or, as before, in plain text.
+    private ConnectorProviderConfig ToConfig(ConnectorProvider p) =>
+        new(p.ProviderCode, p.ClientId, _secrets.Unprotect(p.ClientSecret) ?? string.Empty, p.AuthUrl, p.TokenUrl, p.Scopes, p.RedirectUri, p.ExtraConfigJson);
 
     private Guid RequireTenantId() =>
         _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");

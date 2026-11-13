@@ -31,6 +31,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
     private readonly IWorkflowEzfbFormDataLoader _ezfbFormDataLoader;
     private readonly IWorkflowStartAttachmentUploader? _attachmentUploader;
     private readonly IWorkflowAttachmentArchiveService? _attachmentArchive;
+    private readonly IRepositoryAgentFileLinks? _agentFileLinks;
     private readonly IEmailIngestService _emailIngest;
     private readonly IWorkflowJsonStorageService _workflowJsonStorage;
     private readonly StagedFileEzfbBinder _stagedFileEzfbBinder;
@@ -57,8 +58,10 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         ILogger<WorkflowStartBootstrapService> logger,
         StagedFileEzfbBinder stagedFileEzfbBinder,
         IWorkflowStartAttachmentUploader? attachmentUploader = null,
-        IWorkflowAttachmentArchiveService? attachmentArchive = null)
+        IWorkflowAttachmentArchiveService? attachmentArchive = null,
+        IRepositoryAgentFileLinks? agentFileLinks = null)
     {
+        _agentFileLinks = agentFileLinks;
         _tenantContext = tenantContext;
         _legacyTransactionSync = legacyTransactionSync;
         _legacyMailboxSync = legacyMailboxSync;
@@ -247,8 +250,13 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
 
         var apAgentStepInstance = WorkflowStepTransitionHelper.FindStepInstance(instance, apAgentStep.Id);
 
+        // Files in cloud folders (GCP / OneDrive / Google Drive) go to the agent as a signed API link.
+        var agentFilePath = _agentFileLinks == null
+            ? blobPath
+            : await _agentFileLinks.ForAgentAsync(instance.TenantId, repositoryGuid, repositoryItemId, blobPath, cancellationToken);
+
         var payload = BuildStartPayload(
-            blobPath,
+            agentFilePath,
             request.EnvType ?? _configuration["WorkflowStart:EnvType"] ?? "trial",
             instance.TenantId,
             workflow.Id,
@@ -465,8 +473,13 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             ? WorkflowStepTransitionHelper.FindStepInstance(instance, nextDefinitionStep.Id)
             : null;
 
+        // Files in cloud folders (GCP / OneDrive / Google Drive) go to the agent as a signed API link.
+        var agentFilePath = _agentFileLinks == null
+            ? blobPath
+            : await _agentFileLinks.ForAgentAsync(instance.TenantId, repositoryGuid, repositoryItemId, blobPath, cancellationToken);
+
         var payload = BuildStartPayload(
-            blobPath,
+            agentFilePath,
             request.EnvType ?? _configuration["WorkflowStart:EnvType"] ?? "trial",
             instance.TenantId,
             workflow.Id,

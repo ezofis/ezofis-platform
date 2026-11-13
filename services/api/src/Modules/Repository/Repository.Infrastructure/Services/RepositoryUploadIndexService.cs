@@ -79,6 +79,17 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == storageProviderId).Code;
 
+        // Drafts (monitor/…) of cloud folders are staged in EZOFIS storage; only the archived document goes to
+        // the folder's GCP / OneDrive / Google Drive storage, so the customer's drive never fills with temp files.
+        if (!StorageRef.From(providerCode).IsEzofis)
+        {
+            storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(
+                tenantId, null, StorageRef.EzofisCode, cancellationToken);
+            providerCode = StorageRef.EzofisCode;
+        }
+
+        var storage = StorageRef.From(providerCode, storageProviderId);
+
         var relativePath = RepositoryFilePathHelper.BuildMonitorRelativePath(repositoryId, fileName);
         var stageItemId = Guid.NewGuid();
 
@@ -88,7 +99,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             stageItemId,
             fileName,
             fileStream,
-            providerCode,
+            storage,
             relativePath,
             cancellationToken);
 
@@ -443,11 +454,12 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == row.StorageProviderId).Code;
+        var storage = StorageRef.From(providerCode, row.StorageProviderId);
 
         await using var source = await _fileStorage.OpenReadAsync(
             tenantId,
             row.FilePath,
-            providerCode,
+            storage,
             cancellationToken);
 
         // No in-memory copy: the archive copies the staged file inside storage (SourceStoragePath),
@@ -507,7 +519,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         await TryDeleteMonitorFileAsync(
             tenantId,
             row.FilePath,
-            providerCode,
+            storage,
             cancellationToken);
 
         return new UploadIndexPromoteResult(
@@ -703,7 +715,8 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 }
 
                 var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
-                var providerCode = providers.First(p => p.Id == row.StorageProviderId).Code;
+                var storage = StorageRef.From(
+                    providers.First(p => p.Id == row.StorageProviderId).Code, row.StorageProviderId);
                 var monitorPath = row.FilePath;
 
                 ForgetStageFileLocation(tenantId, stageId);
@@ -721,7 +734,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                     continue;
                 }
 
-                await TryDeleteMonitorFileAsync(tenantId, monitorPath, providerCode, cancellationToken);
+                await TryDeleteMonitorFileAsync(tenantId, monitorPath, storage, cancellationToken);
                 results.Add(new UploadIndexDeleteFileResult(stageId.ToString("D"), true));
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or PostgresException)
@@ -741,7 +754,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
     private async Task TryDeleteMonitorFileAsync(
         Guid tenantId,
         string? relativePath,
-        string providerCode,
+        StorageRef storage,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(relativePath))
@@ -754,7 +767,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
 
         try
         {
-            await _fileStorage.DeleteAsync(tenantId, path, providerCode, cancellationToken);
+            await _fileStorage.DeleteAsync(tenantId, path, storage, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -989,7 +1002,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         var stream = await _fileStorage.OpenReadAsync(
             tenantId,
             location.FilePath,
-            location.ProviderCode,
+            location.Storage,
             cancellationToken);
 
         return new RepositoryItemFileContent(
@@ -1040,12 +1053,12 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             ? RepositoryOcrFileSupport.ResolveContentType(fileName)
             : row.FileType!;
 
-        return new StageFileLocation(row.FilePath, provider.Code, fileName, contentType, row.FileSize);
+        return new StageFileLocation(row.FilePath, StorageRef.From(provider.Code, provider.Id), fileName, contentType, row.FileSize);
     }
 
     private sealed record StageFileLocation(
         string FilePath,
-        string ProviderCode,
+        StorageRef Storage,
         string FileName,
         string ContentType,
         int? FileSize);
@@ -1059,7 +1072,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         if (path == null)
             throw new ArgumentException("path must be a monitor file path, for example monitor/{repositoryId}/{timestamp}/{fileName}.");
 
-        var stream = await _fileStorage.OpenReadAsync(tenantId, path, "EZOFIS", cancellationToken);
+        var stream = await _fileStorage.OpenReadAsync(tenantId, path, StorageRef.Ezofis, cancellationToken);
         var fileName = Path.GetFileName(path.TrimEnd('/'));
         if (string.IsNullOrWhiteSpace(fileName))
             fileName = "file.bin";
@@ -1277,11 +1290,12 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == row.StorageProviderId).Code;
+        var storage = StorageRef.From(providerCode, row.StorageProviderId);
 
         await using var source = await _fileStorage.OpenReadAsync(
             tenantId,
             row.FilePath,
-            providerCode,
+            storage,
             cancellationToken);
 
         await using var buffer = new MemoryStream();
@@ -1295,7 +1309,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         if (_tiffPdf.IsEnabled && RepositoryTiffFiles.IsTiff(row.FileName, row.FileType))
         {
             await TryReplaceStagedTiffWithPdfAsync(
-                connection, repo, tenantId, repositoryId, stageId, row, buffer.ToArray(), providerCode, cancellationToken);
+                connection, repo, tenantId, repositoryId, stageId, row, buffer.ToArray(), storage, cancellationToken);
             buffer.Position = 0;
         }
 
@@ -1419,7 +1433,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         Guid stageId,
         RepositoryStageRow row,
         byte[] tiff,
-        string providerCode,
+        StorageRef storage,
         CancellationToken cancellationToken)
     {
         try
@@ -1431,7 +1445,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             await using (var pdfStream = new MemoryStream(converted.Pdf, writable: false))
             {
                 await _fileStorage.SaveAsync(
-                    tenantId, repositoryId, Guid.NewGuid(), pdfName, pdfStream, providerCode, pdfPath, cancellationToken);
+                    tenantId, repositoryId, Guid.NewGuid(), pdfName, pdfStream, storage, pdfPath, cancellationToken);
             }
 
             await RepositoryStageStore.UpdateFileAsync(
@@ -1446,7 +1460,7 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 converted.Pages > 0 ? converted.Pages : null,
                 cancellationToken);
 
-            await TryDeleteMonitorFileAsync(tenantId, row.FilePath, providerCode, cancellationToken);
+            await TryDeleteMonitorFileAsync(tenantId, row.FilePath, storage, cancellationToken);
 
             _logger.LogInformation(
                 "Bulk upload: stage {StageId} TIFF {TiffName} converted to {PdfName} ({Pages} page(s), {Searchable} searchable).",

@@ -111,13 +111,16 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
         else
         {
             var normalizedFilePath = NormalizeSummaryFilePath(filePath!);
-            var useBase64Payload = ContainsNonAsciiPath(filePath!);
+            // Agents read the path from the EZOFIS blob container; a file in a cloud folder (GCP / OneDrive /
+            // Google Drive) is not there, so send its bytes.
+            var useBase64Payload = ContainsNonAsciiPath(filePath!)
+                || !StorageRef.From((await _items.GetItemAsync(repositoryId, tenantId, itemId, cancellationToken))?.StorageProviderCode).IsEzofis;
 
             if (useBase64Payload)
             {
                 source = "file_bytes";
                 _logger.LogInformation(
-                    "AI summary item {ItemId} has non-ASCII blob path; sending file bytes to Python instead of blob path.",
+                    "AI summary item {ItemId}: blob path is not readable by Python (non-ASCII or cloud storage); sending file bytes instead.",
                     itemId);
                 (response, responseBody) = await PostChatWithFileBytesAsync(
                     apiUrl,

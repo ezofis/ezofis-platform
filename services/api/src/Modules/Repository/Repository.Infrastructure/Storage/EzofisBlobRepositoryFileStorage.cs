@@ -2,12 +2,12 @@ using Azure;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
 using SaaSApp.BlobStorage;
-using SaaSApp.Repository.Application.Contracts;
 
 namespace SaaSApp.Repository.Infrastructure.Storage;
 
-/// <summary>Repository files on Azure Blob (EZOFIS provider) — one container per tenant (ezts + tenantId).</summary>
-internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
+/// <summary>Repository files on Azure Blob (EZOFIS provider) — one container per tenant (ezts + tenantId).
+/// Used through <see cref="EzofisStorageProvider"/>; the router has already chosen EZOFIS.</summary>
+internal sealed class EzofisBlobRepositoryFileStorage
 {
     /// <summary>Read-ahead buffer for the seekable blob stream. The PDF viewer asks for 512 KB ranges;
     /// a bigger buffer would pull several unused MB from Azure per request (slow on poor links).</summary>
@@ -20,20 +20,12 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
 
     public async Task<string> SaveAsync(
         Guid tenantId,
-        Guid repositoryId,
-        Guid itemId,
-        string fileName,
+        string blobPath,
         Stream content,
-        string storageProviderCode,
-        string? storageRelativePath = null,
         CancellationToken cancellationToken = default)
     {
-        EnsureEzofis(storageProviderCode);
-        if (!_blobStorage.IsConfigured)
-            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
+        EnsureConfigured();
 
-        var blobPath = storageRelativePath
-            ?? RepositoryFilePathHelper.BuildFlatRelativePath(repositoryId, itemId, fileName);
         var client = _blobStorage.GetBlobClient(tenantId, blobPath);
         await client.UploadAsync(content, overwrite: true, cancellationToken);
         return blobPath;
@@ -42,12 +34,9 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
     public async Task<Stream> OpenReadAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        EnsureEzofis(storageProviderCode);
-        if (!_blobStorage.IsConfigured)
-            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
+        EnsureConfigured();
 
         var client = _blobStorage.GetBlobClient(tenantId, relativePath, createContainerIfNotExists: false);
 
@@ -72,14 +61,11 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
     public async Task<byte[]> ReadRangeAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
         long offset,
         int length,
         CancellationToken cancellationToken = default)
     {
-        EnsureEzofis(storageProviderCode);
-        if (!_blobStorage.IsConfigured)
-            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
+        EnsureConfigured();
 
         var client = _blobStorage.GetBlobClient(tenantId, relativePath, createContainerIfNotExists: false);
         try
@@ -99,12 +85,9 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
         Guid tenantId,
         string sourceRelativePath,
         string destinationRelativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        EnsureEzofis(storageProviderCode);
-        if (!_blobStorage.IsConfigured)
-            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
+        EnsureConfigured();
 
         var source = _blobStorage.GetBlobClient(tenantId, sourceRelativePath, createContainerIfNotExists: false);
         if (!await source.ExistsAsync(cancellationToken))
@@ -126,12 +109,9 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
     public async Task DeleteAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        EnsureEzofis(storageProviderCode);
-        if (!_blobStorage.IsConfigured)
-            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
+        EnsureConfigured();
 
         if (string.IsNullOrWhiteSpace(relativePath))
             return;
@@ -140,17 +120,11 @@ internal sealed class EzofisBlobRepositoryFileStorage : IRepositoryFileStorage
         await client.DeleteIfExistsAsync(cancellationToken: cancellationToken);
     }
 
-    public bool CanRead(string storageProviderCode) =>
-        IsEzofis(storageProviderCode) && _blobStorage.IsConfigured;
-
-    private static void EnsureEzofis(string code)
+    private void EnsureConfigured()
     {
-        if (!IsEzofis(code))
-            throw new NotSupportedException($"Blob storage only supports EZOFIS provider, not '{code}'.");
+        if (!_blobStorage.IsConfigured)
+            throw new InvalidOperationException("EzofisBlobStorage is not configured.");
     }
-
-    private static bool IsEzofis(string code) =>
-        string.Equals(code, "EZOFIS", StringComparison.OrdinalIgnoreCase);
 
     // Intentionally not using original file name in blob path:
     // path is stable and UI/file name is stored in DB.
