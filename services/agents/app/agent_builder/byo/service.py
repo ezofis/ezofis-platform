@@ -50,10 +50,11 @@ def validate_endpoint(url: str, *, allow_private: bool = False) -> str:
         if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
             raise ByoValidationError("endpoint host is not allowed")
         try:
-            if _blocked_ip(ipaddress.ip_address(host)):
-                raise ByoValidationError("endpoint must not point at a private or loopback address")
+            ip = ipaddress.ip_address(host)
         except ValueError:
-            pass  # a DNS name
+            ip = None  # a DNS name
+        if ip is not None and _blocked_ip(ip):
+            raise ByoValidationError("endpoint must not point at a private or loopback address")
     return u.rstrip("/")
 
 
@@ -158,7 +159,6 @@ async def test_connection(
 ) -> dict[str, Any]:
     """One tiny call with a short timeout. Returns ``{ok, error, latency_ms}``; the error text never contains the key."""
     m = await repo.get_for_resolution(model_id)  # may raise SecretError -> the caller maps it to a safe message
-    assert m is not None
     secrets = [m.api_key]
     t0 = time.monotonic()
     try:

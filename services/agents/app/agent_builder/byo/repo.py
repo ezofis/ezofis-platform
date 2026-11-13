@@ -98,7 +98,10 @@ class ByoModelRepository:
 
     async def get_for_resolution(self, model_id: str) -> Optional[ByoModelSecret]:
         """Decrypts. Raises SecretKeyUnavailable / SecretDecryptError (never returns a half-built secret)."""
-        return await self._secret("id = $2::uuid", _uuid(model_id))
+        m = await self._secret("id = $2::uuid", _uuid(model_id))
+        if m is None:
+            raise ByoNotFound(model_id)
+        return m
 
     async def get_default_for_resolution(self) -> Optional[ByoModelSecret]:
         """The tenant's default BYO model (enabled), decrypted; None when no default is set."""

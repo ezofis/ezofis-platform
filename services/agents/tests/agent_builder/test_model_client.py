@@ -143,10 +143,10 @@ def test_config_repr_hides_key():
 
 
 # ------------------------------------------------------------------ resolver
-async def test_byo_is_not_available_yet():
+async def test_byo_without_a_configured_default_fails():
     with pytest.raises(ModelResolutionError) as ei:
         await TenantDefaultResolver().resolve("t", "a", "tenant_byo")
-    assert "not available" in str(ei.value)
+    assert "no default model" in str(ei.value)
 
 
 async def test_resolver_requires_explicit_preset_or_catalog():

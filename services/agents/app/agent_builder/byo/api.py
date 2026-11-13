@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.agent_builder.byo import service
@@ -204,13 +204,14 @@ async def set_key(tenant_id: str, model_id: str, request: Request, actor: Actor 
     return model
 
 
-@router.delete("/{model_id}", status_code=204)
-async def delete_model(tenant_id: str, model_id: str, request: Request, actor: Actor = Depends(get_actor), repo: ByoModelRepository = Depends(get_repo)) -> None:
+@router.delete("/{model_id}", status_code=204, response_class=Response)
+async def delete_model(tenant_id: str, model_id: str, request: Request, actor: Actor = Depends(get_actor), repo: ByoModelRepository = Depends(get_repo)) -> Response:
     try:
         await repo.delete(model_id)
     except Exception as exc:  # noqa: BLE001
         raise _fail(exc) from None
     _audit("deleted", actor, tenant_id, model_id)
+    return Response(status_code=204)
 
 
 @router.post("/{model_id}/default")
@@ -223,11 +224,12 @@ async def make_default(tenant_id: str, model_id: str, request: Request, actor: A
     return model
 
 
-@router.post("/clear-default", status_code=204)
-async def clear_default(tenant_id: str, request: Request, actor: Actor = Depends(get_actor), repo: ByoModelRepository = Depends(get_repo)) -> None:
+@router.post("/clear-default", status_code=204, response_class=Response)
+async def clear_default(tenant_id: str, request: Request, actor: Actor = Depends(get_actor), repo: ByoModelRepository = Depends(get_repo)) -> Response:
     """Back to the platform default model."""
     await repo.clear_default(actor=actor.id)
     _audit("default_cleared", actor, tenant_id)
+    return Response(status_code=204)
 
 
 @router.post("/{model_id}/test")

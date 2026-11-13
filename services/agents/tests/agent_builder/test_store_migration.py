@@ -78,9 +78,9 @@ async def test_missing_file_is_applied_in_order_and_recorded(pool, tmp_path):
 
     d = tmp_path / "agents"
     shutil.copytree(MIGRATIONS_DIR, d)
-    (d / "0002_extra.sql").write_text("CREATE TABLE IF NOT EXISTS agents.extra_probe (id int);\n")
+    (d / "0900_extra.sql").write_text("CREATE TABLE IF NOT EXISTS agents.extra_probe (id int);\n")
     s = TenantAgentsSchema(d)
-    assert await s.ensure(pool) == ["0002_extra"]
+    assert await s.ensure(pool) == ["0900_extra"]
     assert await pool.fetchval("SELECT to_regclass('agents.extra_probe') IS NOT NULL")
     assert await TenantAgentsSchema(d).ensure(pool) == []
 
@@ -135,8 +135,11 @@ async def test_concurrent_ensure_from_separate_processes_like_instances(pool):
 
     await pool.execute("DROP SCHEMA agents CASCADE")
     results = await asyncio.gather(*(TenantAgentsSchema().ensure(pool, force=True) for _ in range(4)))
-    assert sorted(len(r) for r in results) == [0, 0, 0, 1]
-    assert await pool.fetchval("SELECT count(*) FROM agents.schema_migrations") == 1
+    from app.agent_builder.store.schema import load_migrations
+
+    n = len(load_migrations())  # every shipped migration is applied exactly once, by exactly one runner
+    assert sorted(len(r) for r in results) == [0, 0, 0, n]
+    assert await pool.fetchval("SELECT count(*) FROM agents.schema_migrations") == n
 
 
 async def _has_embedding(pool):
