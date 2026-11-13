@@ -20,7 +20,7 @@ async def main():
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         # Home + Folders entry points
         await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1000)
-        print('HOME to-sign:', '2 documents to sign' in await text(pg))
+        print('DASHBOARD has no to-sign card (Folders keeps the list):', '2 documents to sign' not in await text(pg))
         await pg.goto(URL+'#/app/folders'); await pg.wait_for_timeout(1000); t=await text(pg)
         print('FOLDERS to-sign + shared:', '2 documents to sign' in t, 'SHARED WITH ME' in t.upper(), 'Vertex Holdings' in t)
         await pg.screenshot(path=OUT+'doc-folders.png', full_page=True)

@@ -32,7 +32,16 @@ export class ApiError extends Error {
   constructor(status, message, body) { super(message); this.status = status; this.body = body; }
 }
 
-export async function request(path, { method = 'GET', body, tenantId, token, timeout = 20000 } = {}) {
+// API calls in flight, so a Refresh button can keep spinning until the data is back (RefreshBtn in ui.jsx).
+let inFlight = 0;
+export const apiBusy = () => inFlight > 0;
+
+export async function request(path, opts = {}) {
+  inFlight += 1;
+  try { return await send(path, opts); } finally { inFlight -= 1; }
+}
+
+async function send(path, { method = 'GET', body, tenantId, token, timeout = 20000 } = {}) {
   const headers = { Accept: 'application/json' };
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body && !isForm) headers['Content-Type'] = 'application/json';
@@ -175,18 +184,21 @@ export function loginErrorMessage(err, stage) {
 }
 
 // ---- session (production: move to secure storage, e.g. Android Keystore / iOS Keychain)
-export function saveSession(login, tenant, email) {
+export function saveSession(login, tenant, email, via = 'password') {
   const s = {
     accessToken: login.accessToken, tokenType: login.tokenType || 'Bearer', userId: login.userId,
     expiresAt: Date.now() + (Number(login.expiresIn) || 86400) * 1000,
     tenantId: tenant.tenantId, tenantName: tenant.name, role: tenant.role, email,
   };
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); localStorage.setItem(LAST_KEY, JSON.stringify({ email, tenantId: tenant.tenantId })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); localStorage.setItem(LAST_KEY, JSON.stringify({ ...lastLogin(), email, tenantId: tenant.tenantId, tenantName: tenant.name, via })); } catch (e) { /* storage unavailable */ }
   return s;
 }
-// last signed-in email and organization, to prefill the sign-in screen (no token or password)
+// The last account signed in on this phone, for "Welcome back" and to prefill sign-in: email, organization, display
+// name and the sign-in method (password | google | microsoft). Never a token or a password.
 const LAST_KEY = 'ezofis.lastLogin';
 export function lastLogin() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null') || {}; } catch (e) { return {}; } }
+export function rememberName(name) { const l = lastLogin(); if (!l.email || !name || l.name === name) return; try { localStorage.setItem(LAST_KEY, JSON.stringify({ ...l, name })); } catch (e) { /* storage unavailable */ } }
+export function forgetLastLogin() { try { localStorage.removeItem(LAST_KEY); } catch (e) { /* storage unavailable */ } }
 export function loadSession() {
   try {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');

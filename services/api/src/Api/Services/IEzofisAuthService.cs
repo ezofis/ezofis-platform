@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SaaSApp.Api.Services;
 
 /// <summary>Ezofis email/password authentication with optional 2FA.</summary>
@@ -18,7 +20,16 @@ public interface IEzofisAuthService
     Task<LoginResult> CompleteTwoFactorAsync(string tempToken, string code, CancellationToken cancellationToken = default);
 
     /// <summary>Social login (Google / Microsoft). The email must be proven by the provider's token in <paramref name="proof"/>.</summary>
-    Task<LoginResult> SocialLoginAsync(string email, string provider, Guid tenantId, SocialProof? proof, CancellationToken cancellationToken = default);
+    Task<LoginResult> SocialLoginAsync(string email, string provider, Guid tenantId, SocialProof? proof, CancellationToken cancellationToken = default, string? loggedFrom = null);
+
+    /// <summary>
+    /// Mobile refresh token → new access token and new refresh token (the old one stops working).
+    /// Throws <see cref="UnauthorizedAccessException"/> when the token is unknown, expired or revoked, or the user can't sign in any more.
+    /// </summary>
+    Task<LoginSuccess> RefreshAsync(string refreshToken, Guid tenantId, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Ends the sign-in a refresh token belongs to (mobile sign-out). Unknown tokens are ignored.</summary>
+    Task RevokeRefreshTokenAsync(string refreshToken, Guid tenantId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// First-time password for a workflow/repository guest share invite (EZOFIS users only).
@@ -85,7 +96,14 @@ public interface IEzofisAuthService
 public abstract record LoginResult;
 
 /// <summary>Login succeeded. Use AccessToken in Authorization: Bearer header.</summary>
-public sealed record LoginSuccess(Guid UserId, string AccessToken, string TokenType, int ExpiresIn) : LoginResult;
+/// <summary>Signed in. <see cref="RefreshToken"/> is only sent for mobile sign-ins when refresh tokens are on (EzofisAuth:RefreshTokens).</summary>
+public sealed record LoginSuccess(
+    Guid UserId,
+    string AccessToken,
+    string TokenType,
+    int ExpiresIn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefreshToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RefreshExpiresIn = null) : LoginResult;
 
 /// <summary>2FA required. Call POST /api/auth/2fa/complete with TempToken and code. Send X-Tenant-Id: TenantId.</summary>
 /// <param name="Method">Email OTP or Authenticator OTP.</param>

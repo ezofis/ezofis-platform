@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { FileThumb, Icon, IconBtn, Sheet, Sparkle, TopBar } from '../ui.jsx';
+import { clip, FileThumb, Icon, IconBtn, RefreshBtn, Sheet, Sparkle, TopBar } from '../ui.jsx';
 import { apiErrorMessage } from '../api.js';
 import { fmtDate, ago, isTechnicalKey, isTechnicalLabel, MAX_FILE_MB } from '../wf.js';
 import FileViewer from './FileViewer.jsx';
@@ -106,7 +106,7 @@ export function LiveFolders() {
   const shown = (list || []).filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="screen">
-      <TopBar title="Folders" sub={list ? `${list.length} folder${list.length === 1 ? '' : 's'}` : ''} back right={<IconBtn name="refresh" label="Refresh folders" onClick={() => setTick((x) => x + 1)} />} />
+      <TopBar title="Folders" sub={list ? `${list.length} folder${list.length === 1 ? '' : 's'}` : ''} back right={<RefreshBtn label="Refresh folders" onClick={() => setTick((x) => x + 1)} />} />
       <div className="content wide" style={{ paddingBottom: 110 }}>
         <ToSignCard list={toSign} onOpen={() => nav('/app/sign')} />
         <UploadsBanner jobs={jobs} onOpen={() => nav('/app/upload')} />
@@ -241,7 +241,7 @@ function FilesList({ repoId, filters, search, reload, onOpen, emptyText, opts = 
         <>
           {state.rows.length ? <div className="sec-label">{search ? 'Matching files' : 'Files'} · {state.total.toLocaleString()}</div> : null}
           <div className="files-list">{state.rows.map((r) => <FileRow key={r.id} r={r} onOpen={onOpen} />)}</div>
-          {!state.rows.length && !state.error ? <div className="empty"><Icon name="file" size={40} color="#CFC8DC" />{search ? `No files match “${search}”.` : activeCount(opts) ? 'No files match these filters.' : emptyText || 'No files here yet.'}</div> : null}
+          {!state.rows.length && !state.error ? <div className="empty"><Icon name="file" size={40} color="#CFC8DC" />{search ? `No files match “${clip(search)}”.` : activeCount(opts) ? 'No files match these filters.' : emptyText || 'No files here yet.'}</div> : null}
           {state.more ? <button type="button" className="btn neutral small load-more" onClick={() => load(state.page + 1)}>Load more ({state.rows.length} of {state.total})</button> : null}
         </>
       )}
@@ -390,7 +390,7 @@ function RepoScreen() {
 
   return (
     <div className="screen">
-      <TopBar title={(repo && repo.name) || 'Folder'} sub={repo ? `${(repo.fileCount || 0).toLocaleString()} files` : ''} back="/app/folders" right={<span style={{ display: 'flex' }}><IconBtn name="search" label={tab === 'folders' && !atLeaf ? 'Search folders' : 'Search files'} onClick={() => setQ(q === null ? '' : null)} /><IconBtn name="refresh" label="Refresh" onClick={() => setReload((x) => x + 1)} /></span>} />
+      <TopBar title={(repo && repo.name) || 'Folder'} sub={repo ? `${(repo.fileCount || 0).toLocaleString()} files` : ''} back="/app/folders" right={<span style={{ display: 'flex' }}><IconBtn name="search" label={tab === 'folders' && !atLeaf ? 'Search folders' : 'Search files'} onClick={() => setQ(q === null ? '' : null)} /><RefreshBtn label="Refresh" onClick={() => setReload((x) => x + 1)} /></span>} />
       <div className="repo-head">
         {structure === undefined ? <div className="skel" style={{ height: 48, borderRadius: 999 }} aria-hidden="true" /> : tabs.length > 1 ? (
           <div className="seg" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }} role="tablist" aria-label="Folder views">
@@ -424,7 +424,7 @@ function RepoScreen() {
                         </button>
                       ))}
                     </div>
-                    {!groups.length && !level.error ? <div className="empty"><Icon name="folder" size={40} color="#CFC8DC" />{search ? `No ${String(level.groupFieldName || 'folder').toLowerCase()} matches “${search}”.` : 'No subfolders here.'}</div> : null}
+                    {!groups.length && !level.error ? <div className="empty"><Icon name="folder" size={40} color="#CFC8DC" />{search ? `No ${String(level.groupFieldName || 'folder').toLowerCase()} matches “${clip(search)}”.` : 'No subfolders here.'}</div> : null}
                     {level.groups && level.groups.total > groups.length ? <button type="button" className="btn neutral small load-more" onClick={loadMoreGroups}>Show more ({groups.length} of {level.groups.total})</button> : null}
                   </>
                 )}
@@ -648,7 +648,7 @@ export function LiveReview() {
   const required = schema.filter((f) => f.required && !f.readOnly).length;
   return (
     <div className="screen">
-      <TopBar title="Review & export" sub={`${idx} of ${rows.length} · ${(repo && repo.name) || ''}`} back={back} right={<IconBtn name="refresh" label="Refresh" onClick={() => setTick((x) => x + 1)} />} />
+      <TopBar title="Review & export" sub={`${idx} of ${rows.length} · ${(repo && repo.name) || ''}`} back={back} right={<RefreshBtn label="Refresh" onClick={() => setTick((x) => x + 1)} />} />
       <div className="content" style={{ gap: 14 }}>
         <button type="button" className="rv-file" onClick={view} disabled={busy === 'view'} aria-label={'View ' + cur.name}>
           <FileThumb ext={extOf(cur.name)} />
