@@ -2071,45 +2071,21 @@ def _workflow_stages(workflow: Any) -> list[tuple[str, str]]:
     """(block id, stage name) for each stage in a workflow design (workflowJson.blocks)."""
     if not isinstance(workflow, dict):
         return []
-    # The API may wrap the workflow ({"data": {...}} / {"workflow": {...}}).
-    candidates = [workflow] + [
-        workflow[k] for k in ("data", "workflow", "item", "result") if isinstance(workflow.get(k), dict)
-    ]
-    for wf in candidates:
-        for key in ("workflowJson", "flowJson", "WorkflowJson", "FlowJson", "designJson", "json"):
-            design = wf.get(key)
-            if isinstance(design, str):
-                try:
-                    design = json.loads(design)
-                except ValueError:
-                    continue
-            if not isinstance(design, dict):
-                continue
-            stages = _stages_from_design(design)
-            if stages:
-                return stages
-    return []
-
-
-def _stages_from_design(design: dict) -> list[tuple[str, str]]:
-    """Stages from a design: old "blocks" (settings.label) or builder "nodes" (data.label)."""
+    design = workflow.get("workflowJson") or workflow.get("flowJson")
+    if isinstance(design, str):
+        try:
+            design = json.loads(design)
+        except ValueError:
+            return []
+    blocks = design.get("blocks") if isinstance(design, dict) else None
     stages: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for key in ("blocks", "nodes"):
-        for block in design.get(key) or []:
-            if not isinstance(block, dict):
-                continue
-            block_id = str(block.get("id") or "").strip()
-            data = block.get("data") if isinstance(block.get("data"), dict) else {}
-            settings = block.get("settings") if isinstance(block.get("settings"), dict) else {}
-            if not settings and isinstance(data.get("settings"), dict):
-                settings = data["settings"]
-            kind = str(block.get("type") or data.get("type") or data.get("blockType") or "").strip().upper()
-            name = str(
-                settings.get("label") or block.get("name") or data.get("label") or data.get("name")
-                or block.get("label") or ""
-            ).strip()
-            if block_id and name and block_id not in seen and kind not in _NON_STAGE_BLOCKS:
-                seen.add(block_id)
-                stages.append((block_id, name))
+    for block in blocks or []:
+        if not isinstance(block, dict):
+            continue
+        block_id = str(block.get("id") or "").strip()
+        kind = str(block.get("type") or "").strip().upper()
+        settings = block.get("settings") if isinstance(block.get("settings"), dict) else {}
+        name = str(settings.get("label") or block.get("name") or "").strip()
+        if block_id and name and kind not in _NON_STAGE_BLOCKS:
+            stages.append((block_id, name))
     return stages

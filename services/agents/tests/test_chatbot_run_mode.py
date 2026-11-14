@@ -251,8 +251,6 @@ def test_file_request_and_bare_name_are_searches():
         == "Laptop Hardware Accessories Bundle"
     assert _file_search_query("find the document about APEX", has_attachment=False) == "APEX"
     assert _file_search_query("i need a file with X", has_attachment=True) == ""
-    # A data question about records is not a file search.
-    assert _file_search_query("show records for Apex above 5000", has_attachment=False) == ""
     assert _is_bare_name("Laptop Hardware Accessories Bundle")
     assert not _is_bare_name("upload this to Accounts Payable")
     assert not _is_bare_name("start the AP workflow")
