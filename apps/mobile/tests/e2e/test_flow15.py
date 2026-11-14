@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wfmock as M
 from test_flow1 import handler, SESSION, URL, OUT
 from playwright.async_api import async_playwright
-# MOBILE_APP_REPOSITORY_API (mocked): intelligent upload, AI summary, share, sign request, signing, shared with me.
+# MOBILE_APP_REPOSITORY_API (mocked): intelligent upload, AI summary (inline), file menu, signing, shared with me.
 def calls(p): return [c for c in M.STATE['calls'] if c[1].startswith(p)]
 async def text(pg, sel='.main'): return await pg.inner_text(sel)
 async def no_hscroll(pg): return await pg.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.main').scrollWidth <= document.querySelector('.main').clientWidth + 1")
@@ -20,7 +20,7 @@ async def main():
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         # Home + Folders entry points
         await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1000)
-        print('HOME to-sign:', '2 documents to sign' in await text(pg))
+        print('DASHBOARD has no to-sign card (Folders keeps the list):', '2 documents to sign' not in await text(pg))
         await pg.goto(URL+'#/app/folders'); await pg.wait_for_timeout(1000); t=await text(pg)
         print('FOLDERS to-sign + shared:', '2 documents to sign' in t, 'SHARED WITH ME' in t.upper(), 'Vertex Holdings' in t)
         await pg.screenshot(path=OUT+'doc-folders.png', full_page=True)
@@ -51,36 +51,16 @@ async def main():
         # 2 AI summary (structured, highlights, no HTML)
         await open_file(pg, 'repo-ap', 'INV-2026-4001')
         await pg.click('.fv-ai'); await pg.wait_for_timeout(300); await pg.click('button:has-text("Summarise this document")'); await pg.wait_for_timeout(900)
-        t=await pg.inner_text('.sheet'); hl=await pg.locator('.sum-card b.hl').count()
+        t=await pg.inner_text('.fv-ai-sec'); hl=await pg.locator('.sum-card b.hl').count()
         print('AI SUMMARY:', 'Industrial Supplies Invoice' in t, 'KEY FACTS' in t.upper(), hl >= 2, '<b>' not in t and await pg.locator('.sum-card script').count() == 0,'1 AI credit used' in t, '86%' in t)
+        print('AI SUMMARY in the page (no overlay):', await pg.locator('.sheet').count() == 0, await pg.locator('.fv .fv-ai-sec .sum-card').count() == 1)
         await pg.screenshot(path=OUT+'ai-summary.png')
-        await pg.click('button:has-text("Back to file")'); await pg.wait_for_timeout(300)
-        # 3 share
-        await pg.click('.fv-actions button:has-text("Share")'); await pg.wait_for_timeout(300)
-        await pg.fill('#sh-email', 'colleague@example.com'); await pg.keyboard.press('Enter'); await pg.fill('#sh-email', 'partner@example.org')
-        await pg.click('[role=radio]:has-text("Can edit")'); await pg.fill('#sh-msg', 'Please review')
-        await pg.screenshot(path=OUT+'share.png')
-        await pg.click('.sheet .btn.primary:has-text("Share")'); await pg.wait_for_timeout(900)
-        sh=M.STATE['shares'][-2:]; t=await pg.inner_text('.sheet')
-        print('SHARE calls:', [(s['email'], s['action'], s['message']) for s in sh], 'Shared now' in t.title() or 'SHARED NOW' in t.upper(), t.count('Can Edit'))
-        await pg.click('.share-row .text-btn:has-text("Remove") >> nth=0'); await pg.wait_for_timeout(500); print('REVOKE:', M.STATE.get('revokes'))
-        await pg.fill('#sh-email', 'not-an-email'); await pg.click('.sheet .btn.primary:has-text("Share")'); await pg.wait_for_timeout(300)
-        print('BAD email blocked:', "isn't a valid email" in await pg.inner_text('.sheet'))
-        await pg.click('.sheet-backdrop', position={'x': 20, 'y': 20}); await pg.wait_for_timeout(200); await pg.click('.fv-bar button[aria-label="Close"]'); await pg.wait_for_timeout(300)
-        print('SHEETS closed:', await pg.locator('.sheet').count() == 0, await pg.locator('.fv').count() == 0)
-        # 4 sign request
-        await open_file(pg, 'repo-ap', 'INV-2026-4001')
-        await pg.click('.fv-actions button:has-text("Request signature")'); await pg.wait_for_timeout(300)
-        await pg.fill('input[aria-label="Signer 1 email"]', 'first@example.com'); await pg.fill('input[aria-label="Signer 1 name"]', 'First Signer')
-        await pg.click('.chip:has-text("Add signer")'); await pg.fill('input[aria-label="Signer 2 email"]', 'second@example.com')
-        await pg.fill('#sr-msg', 'Please sign'); await pg.screenshot(path=OUT+'sign-request.png')
-        await pg.click('.sheet .btn.primary:has-text("Send for signature")'); await pg.wait_for_timeout(1000)
-        sr=M.STATE['signReqs'][-1]; t=await pg.inner_text('.fv')
-        print('SIGN REQUEST:', sr['signingMode'], [(s['email'], s['order']) for s in sr['signers']], sr['message'], sr['expiresInDays'], 'SIGNATURES' in t.upper(), 'Emailed' in t, 'Waiting' in t)
-        await pg.click('.sr-card .text-btn:has-text("Cancel request")'); await pg.wait_for_timeout(600); print('CANCEL:', M.STATE.get('cancels'), 'Cancelled' in await pg.inner_text('.fv'))
+        # 3, 4 the file menu has no Share text button, Request signature or Edit details (share icon at the top instead)
+        acts=[' '.join(x.split()) for x in await pg.locator('.fv-actions button').all_inner_texts()]
+        print('FILE MENU:', acts, '| no Share / Request signature / Edit details:', not any(x in acts for x in ('Share', 'Request signature', 'Edit details')), '| share icon:', await pg.locator('.fv-bar button[aria-label="Share"]').count() == 1)
+        await pg.click('.fv-bar button[aria-label="Close"]'); await pg.wait_for_timeout(300)
         await pg.goto(URL+'#/app/folders/r/repo-exp'); await pg.wait_for_timeout(900); await pg.click('.file-row:has-text("Taxi receipt")'); await pg.wait_for_timeout(1200)
-        acts=await pg.inner_text('.fv-actions')
-        print('NO PERMISSION hides:', 'Request signature' not in acts, 'Edit details' not in acts, 'Delete' not in acts, 'Share' in acts)
+        print('NO PERMISSION hides Delete:', await pg.locator('.fv-actions').count() == 0, '| share icon still there:', await pg.locator('.fv-bar button[aria-label="Share"]').count() == 1)
         # 5 signing
         await pg.goto(URL+'#/app/sign'); await pg.wait_for_timeout(900); t=await text(pg)
         print('TO SIGN list:', await pg.locator('.file-row').count(), 'Waiting for an earlier signer' in t)
