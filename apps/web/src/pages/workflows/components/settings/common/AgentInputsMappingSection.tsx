@@ -143,7 +143,7 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
             {t`All attachments on the request are sent to the agent.`}
           </p>
           <p
-            className='bg-amber-2 text-amber-11 rounded-lg px-3 py-2 text-11'
+            className='bg-orange-2 text-orange-11 rounded-lg px-3 py-2 text-11'
             data-testid='agent-scan-hint'
           >
             {t`Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review.`}

@@ -183,7 +183,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
               ) : null}
               {newerExists ? (
                 <div
-                  className='flex items-center justify-between gap-2 rounded-lg bg-amber-2 px-3 py-2 text-12 text-amber-11'
+                  className='flex items-center justify-between gap-2 rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'
                   data-testid='agent-newer-version'
                 >
                   <span>{t`A newer version (v${latest}) is published.`}</span>

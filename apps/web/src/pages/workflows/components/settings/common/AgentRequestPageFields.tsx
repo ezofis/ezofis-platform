@@ -6,6 +6,9 @@ import InputTextarea from '@/components/base/inputs/InputTextarea'
 import type { AgentNodeDisplay } from '../../../utils/agentNode'
 import useAgentNode from '../../agent/useAgentNode'
 
+/** Kept out of the translated text: the braces would be read as variables. */
+const COMMENT_PLACEHOLDERS = '{{outcome}}, {{confidence}}, {{summary}}'
+
 const PATH_FIELDS: Array<{ key: keyof AgentNodeDisplay; label: string }> = [
   { key: 'summaryPath', label: 'Summary' },
   { key: 'insightPath', label: 'Insight' },
@@ -67,7 +70,7 @@ export default function AgentRequestPageFields({ node }: { node: Node }) {
         })}
       </div>
       <InputTextarea
-        description={t`Placeholders: {{outcome}}, {{confidence}}, {{summary}}.`}
+        description={`${t`Placeholders`}: ${COMMENT_PLACEHOLDERS}`}
         label={t`Comment template`}
         rows={2}
         value={display.commentTemplate || ''}
