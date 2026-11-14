@@ -39,6 +39,8 @@ import {
   NODE_TOOL_TYPE,
 } from '@/pages/workflows/utils/nodeToolTypes'
 import cn from '@/utils/cn'
+import AgentOutcomeRouting from './AgentOutcomeRouting'
+import AgentRequestPageFields from './AgentRequestPageFields'
 import DataIntegrationSection from './DataIntegrationSection'
 import RequestPageVisibilitySetting from './RequestPageVisibilitySetting'
 import SettingsSection from './SettingsSection'
@@ -376,6 +378,8 @@ export default function ConnectionsRouting({
       return 'Route to Procurement Agent for requisition processing'
     if (conn.targetToolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT)
       return 'Route to Document Generator for doc creation'
+    if (conn.targetToolType === NODE_TOOL_TYPE.AGENT)
+      return 'Route to an AI agent step'
     if (conn.targetToolType === NODE_TOOL_TYPE.QUALIFY_AGENT)
       return 'Route to Qualifier for lead evaluation'
     if (conn.targetToolType === NODE_TOOL_TYPE.QUOTE_AGENT)
@@ -397,10 +401,15 @@ export default function ConnectionsRouting({
     }))
 
   const isAgentNode = /agent/i.test(String(nodeToolType || ''))
+  const isGenericAgent = nodeToolType === NODE_TOOL_TYPE.AGENT
 
   return (
     <>
-      {isAgentNode ? <RequestPageVisibilitySetting node={node} /> : null}
+      {isAgentNode ? (
+        <RequestPageVisibilitySetting node={node}>
+          {isGenericAgent ? <AgentRequestPageFields node={node} /> : null}
+        </RequestPageVisibilitySetting>
+      ) : null}
       {/* Every block type can sync its data (configured per block). */}
       <DataIntegrationSection node={node} />
       <SettingsSection
@@ -411,6 +420,8 @@ export default function ConnectionsRouting({
         onToggle={() => setIsOpen(!isOpen)}
       >
         <div className='flex flex-col gap-2.5 py-1'>
+          {/* Generic Agent: which route each outcome (and a failure) follows. */}
+          {isGenericAgent ? <AgentOutcomeRouting node={node} /> : null}
           {connections.length > 0 ? (
             <DndContext
               collisionDetection={closestCenter}

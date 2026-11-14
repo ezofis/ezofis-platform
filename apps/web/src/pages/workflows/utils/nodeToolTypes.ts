@@ -1,4 +1,5 @@
 export const NODE_TOOL_TYPE = {
+  AGENT: 'agent',
   AP_AGENT: 'ap_agent',
   CLASSIFICATION_AGENT: 'classification_agent',
   CONDITION: 'condition',
