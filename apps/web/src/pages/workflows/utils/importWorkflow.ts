@@ -56,6 +56,12 @@ function getNodeDefaults(toolType: string) {
       iconColor: '#4f46e5',
       subLabel: 'Generate PDF documents from a template',
     }
+  if (typeStr === NODE_TOOL_TYPE.AGENT)
+    return {
+      icon: 'lucide:bot',
+      iconColor: '#7c3aed',
+      subLabel: 'Run a published AI agent',
+    }
   if (typeStr === NODE_TOOL_TYPE.QUALIFY_AGENT || typeStr.includes('qualify'))
     return {
       icon: 'lucide:user-check',
@@ -175,6 +181,8 @@ function mapLegacyTypeToToolType(
   }
 
   switch (legacyType) {
+    case 'AGENT':
+      return NODE_TOOL_TYPE.AGENT
     case 'OCR':
       return NODE_TOOL_TYPE.OCR_AGENT
     case 'AP_AGENT':
@@ -533,6 +541,12 @@ export const importWorkflow = (
         conditions: block.settings?.conditions,
         connection: connectorId ? String(connectorId) : undefined,
         connectorId: connectorId,
+        // Generic Agent node settings, kept exactly as saved.
+        ...(toolType === NODE_TOOL_TYPE.AGENT &&
+        block.settings?.agentNode &&
+        typeof block.settings.agentNode === 'object'
+          ? { agentNode: block.settings.agentNode }
+          : {}),
         // End node - post-completion sync (SAP / QuickBooks / Master Form)
         endSync: block.settings?.endSync,
         fromDomainName,

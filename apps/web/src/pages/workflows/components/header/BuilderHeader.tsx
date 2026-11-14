@@ -14,7 +14,10 @@ import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
-import { validateWorkflowSettings } from '../../utils/validateWorkflowSettings'
+import {
+  getAgentNodeErrors,
+  validateWorkflowSettings,
+} from '../../utils/validateWorkflowSettings'
 import {
   getWorkflowConnectorErrors,
   getWorkflowInitiatorErrors,
@@ -110,6 +113,19 @@ const BuilderHeader = () => {
     }
 
     const isPublished = String(currentStatus).toLowerCase() === 'published'
+
+    // Published Agent steps must name an agent and route every outcome.
+    if (isPublished) {
+      const agentErrors = getAgentNodeErrors(getNodes(), getEdges())
+      if (agentErrors.length > 0) {
+        showToast({
+          message: agentErrors[0],
+          toastTitle: 'Agent step',
+          variant: 'default',
+        })
+        return
+      }
+    }
 
     // Published Workflow Connector / Initiator steps must point at another
     // workflow.
