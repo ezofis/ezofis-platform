@@ -1,0 +1,36 @@
+{
+  "agentSlug": "document-preparation",
+  "versionPolicy": "latest",
+  "timeoutSec": 300,
+  "runMode": "auto",
+  "inputs": {
+    "attachments": "all",
+    "fields": {
+      "subject": "ticket.subject",
+      "from": "ticket.from"
+    },
+    "steps": {},
+    "nodeNote": ""
+  },
+  "form": null,
+  "outcomes": {
+    "READY": "r_prep_ready",
+    "PARTIAL": "r_prep_ready",
+    "NEEDS_OCR": "r_prep_review",
+    "FAILED": "r_prep_review"
+  },
+  "onFailed": {
+    "policy": "route_to_review",
+    "ruleId": "r_prep_review",
+    "maxAttempts": 2
+  },
+  "scoring": null,
+  "validatorOverrides": {},
+  "display": {
+    "tabTitle": "Documents",
+    "commentTemplate": "Document Preparation: {{summary}}",
+    "insightPath": "summary",
+    "summaryPath": "summary",
+    "headlineAmountPath": null
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "detail": {
+    "error": "publish_gate_failed",
+    "reasons": [
+      "case kind 'qualifier': critical pass rate 50% is below the required 59% (agent)"
+    ]
+  }
+}

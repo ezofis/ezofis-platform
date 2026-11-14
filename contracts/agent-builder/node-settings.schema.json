@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ezofis.example/contracts/agent-builder/node-settings.schema.json",
+  "title": "Agent node settings (workflow JSON: Blocks[].Settings.agentNode)",
+  "description": "Frozen by P2-0. The block itself is {\"Id\": \"<activityId>\", \"Type\": \"AGENT\", \"Settings\": {\"agentNode\": <this object>}}. Rule ids are ActionsJson[].Id values of the step's outgoing rules (never labels). Unknown keys are rejected so a typo cannot silently drop a setting; additive changes bump `schemaVersion`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agentSlug",
+    "versionPolicy",
+    "outcomes",
+    "onFailed"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Optional; absent means 1."
+    },
+    "agentSlug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "versionPolicy": {
+      "type": "string",
+      "enum": [
+        "latest",
+        "pinned"
+      ],
+      "description": "latest = the published version at run time; pinned = pinnedVersion."
+    },
+    "pinnedVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "timeoutSec": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 3600,
+      "default": 300,
+      "description": "Whole run (all polling); the agent's own per-call timeouts still apply."
+    },
+    "runMode": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "on_request"
+      ],
+      "default": "auto",
+      "description": "auto = starts when the ticket arrives at the node; on_request = only through the rerun endpoint."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attachments": {
+          "oneOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            }
+          ],
+          "default": "all",
+          "description": "Which ticket attachments are sent: \"all\" or a list of attachment ids. Sent as tenant blob paths (inputs.files[].blob_path), base64 only below the small-file limit. Scanned/unreadable files are reported by the agent, never OCR'd in Phase 2."
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(ticket|form)\\.[A-Za-z0-9_.\\-]+$"
+          },
+          "description": "inputs.<key> = value read from the ticket. Sources: ticket.subject, ticket.body, ticket.from, ticket.receivedAt, form.<controlJsonId>."
+        },
+        "steps": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "inputs.steps.<key> = the stored output of an earlier agent node (value = that node's activity id). The agents service receives it as inputs.steps.<key> = {status, outcome, output}."
+        },
+        "nodeNote": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Appended to the agent's instructions for this node only (allowed override)."
+        }
+      }
+    },
+    "form": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "formId",
+        "mapping"
+      ],
+      "properties": {
+        "formId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mapping": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mappingEntry"
+          }
+        },
+        "protectedFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "description": "Control jsonIds never overwritten when non-empty on a rerun (agent-owned tables are replaced)."
+        },
+        "skipCalculated": {
+          "type": "boolean",
+          "default": true
+        },
+        "numberSeries": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "controlJsonId"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "controlJsonId": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "outcomes": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]{0,40}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Run outcome (the agent's routing outcome, e.g. QUALIFY) -> outgoing rule id. An outcome with no entry follows onFailed."
+    },
+    "onFailed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy"
+      ],
+      "properties": {
+        "policy": {
+          "type": "string",
+          "enum": [
+            "route_to_review",
+            "retry",
+            "stop"
+          ]
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required for route_to_review (the review route), and used after retries are exhausted."
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 2
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "policy": {
+                "const": "route_to_review"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ruleId"
+            ]
+          }
+        }
+      ]
+    },
+    "scoring": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "confidencePath": {
+          "type": "string",
+          "description": "Dotted path in the run output holding a 0..1 score."
+        },
+        "autoProceedAt": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "reviewBelow": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "autoProceedAt >= reviewBelow is checked by the editor and the engine (JSON Schema cannot compare two values)."
+    },
+    "validatorOverrides": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn"
+        ]
+      },
+      "description": "Validator id -> severity. May tighten (warn -> error); loosening below the agent's own errors is refused by the agents service unless the agent allows it."
+    },
+    "display": {
+      "$ref": "display.schema.json#/$defs/nodeDisplay"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "versionPolicy": {
+            "const": "pinned"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pinnedVersion"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "mappingEntry": {
+      "type": "object",
+      "required": [
+        "path",
+        "kind",
+        "controlJsonId"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Dotted path into the run output (arrays by name, e.g. matched_items)."
+        },
+        "kind": {
+          "enum": [
+            "field",
+            "table"
+          ]
+        },
+        "controlJsonId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "field"
+            }
+          },
+          "not": {
+            "required": [
+              "columns"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "table"
+            },
+            "columns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path",
+                  "columnJsonId"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Key inside each array item (dotted)."
+                  },
+                  "columnJsonId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "columns"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000204",
+  "agent": "ftl-qualify",
+  "agent_version": 1,
+  "status": "review",
+  "outcome": "NEEDS_REVIEW",
+  "output": null,
+  "summary": null,
+  "insight": null,
+  "warnings": [
+    {
+      "rule": "FTL-RULE-EXISTS",
+      "level": "block",
+      "msg": "rule_ids contains QUAL-99, which is not in the active rule book",
+      "path": "rule_ids"
+    }
+  ],
+  "usage": {
+    "tokens_in": 118000,
+    "tokens_out": 9100,
+    "latency_ms": 71400,
+    "tool_calls": 11
+  },
+  "correlation_id": "fixture-corr-0204",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": {
+    "reason": "validator_errors",
+    "repairs": 2,
+    "errors": [
+      {
+        "id": "FTL-RULE-EXISTS",
+        "message": "rule_ids contains QUAL-99, which is not in the active rule book",
+        "path": "rule_ids"
+      }
+    ],
+    "rejected_output": {
+      "decision": "qualify",
+      "project_type": "modernization",
+      "matched_items": [
+        {
+          "item": "Governor, left hand (4 units)",
+          "category": "governor",
+          "match": "exact",
+          "catalog_ref": "WG_TEST_GOVERNOR_LH",
+          "needs_engineering_review": false,
+          "note": "Schedule row 3.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 7,
+            "quote": "Provide 4 new overspeed governors, LH, for cars 1-4."
+          }
+        },
+        {
+          "item": "Roller guide shoes (8 sets)",
+          "category": "roller_guide",
+          "match": "ambiguous",
+          "catalog_ref": null,
+          "needs_engineering_review": true,
+          "note": "Size not stated.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 8,
+            "quote": "Replace car roller guides with new units."
+          }
+        }
+      ],
+      "excluded_items": [
+        {
+          "item": "Cab interior finishes",
+          "reason": "Out of scope: finishes are not distributor equipment.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 9,
+            "quote": "New cab interiors by others."
+          }
+        }
+      ],
+      "reasons": [
+        {
+          "text": "A retrofit of existing elevators requesting new governors.",
+          "rule_id": "QUAL-1",
+          "ref": {
+            "doc_id": "f1-spec",
+            "page": 7,
+            "quote": "Modernization of four existing traction elevators."
+          }
+        }
+      ],
+      "rule_ids": [
+        "QUAL-99"
+      ],
+      "flags": [
+        "Roller guide size to be confirmed"
+      ],
+      "deadline": "2026-12-12",
+      "project_name": "Example Tower Elevator Modernization",
+      "customer_name": "Example Builders Ltd",
+      "reasoning": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+      "confidence": 0.92,
+      "missing_content": false,
+      "ai_insight": "Modernization, 4 cars: governors and roller guides requested. Qualify."
+    },
+    "note": "rejected_output FAILED validation and is shown for the reviewer only; it is not an accepted result"
+  },
+  "display": {
+    "tab_title": "Qualifier",
+    "insight": null,
+    "summary": null,
+    "headline_amount": null,
+    "currency": null,
+    "score": null,
+    "reference_no": null,
+    "project": null,
+    "party": null,
+    "chip": {
+      "label": "Needs review",
+      "tone": "warning"
+    }
+  }
+}

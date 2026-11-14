@@ -1,0 +1,75 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000202",
+  "agent": "ftl-qualify",
+  "agent_version": 1,
+  "status": "succeeded",
+  "outcome": "NEEDS_REVIEW",
+  "output": {
+    "decision": "needs_review",
+    "project_type": "modernization",
+    "matched_items": [],
+    "excluded_items": [],
+    "reasons": [
+      {
+        "text": "The schedule is referenced but the attachment could not be read.",
+        "rule_id": "REV-2",
+        "ref": {
+          "doc_id": "email",
+          "page": null,
+          "quote": "See attached equipment schedule."
+        }
+      }
+    ],
+    "rule_ids": [
+      "REV-2"
+    ],
+    "flags": [
+      "Attachment not readable"
+    ],
+    "deadline": null,
+    "project_name": "Example Hospital Elevator Upgrade",
+    "customer_name": "Example Builders Ltd",
+    "reasoning": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
+    "confidence": 0.55,
+    "missing_content": true,
+    "ai_insight": "Schedule attachment unreadable: needs a person to look at the scan."
+  },
+  "summary": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
+  "insight": "Schedule attachment unreadable: needs a person to look at the scan.",
+  "warnings": [],
+  "usage": {
+    "tokens_in": 31200,
+    "tokens_out": 2100,
+    "latency_ms": 24100,
+    "tool_calls": 5
+  },
+  "correlation_id": "fixture-corr-0202",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": null,
+  "display": {
+    "tab_title": "Qualifier",
+    "insight": "Schedule attachment unreadable: needs a person to look at the scan.",
+    "summary": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
+    "headline_amount": null,
+    "currency": null,
+    "score": 0.55,
+    "reference_no": null,
+    "project": "Example Hospital Elevator Upgrade",
+    "party": "Example Builders Ltd",
+    "chip": {
+      "label": "Needs review",
+      "tone": "warning"
+    }
+  }
+}

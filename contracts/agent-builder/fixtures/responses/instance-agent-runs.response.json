@@ -1,0 +1,238 @@
+{
+  "runs": [
+    {
+      "activityId": "act_prep",
+      "nodeName": "Document Preparation",
+      "attempt": 1,
+      "createdAt": "2026-11-14T09:30:00Z",
+      "run": {
+        "run_id": "00000000-0000-4000-8000-000000000102",
+        "agent": "document-preparation",
+        "agent_version": 1,
+        "status": "succeeded",
+        "outcome": "PARTIAL",
+        "output": {
+          "status": "partial",
+          "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+          "spec_doc_id": "f1-spec",
+          "documents": [
+            {
+              "doc_id": "email",
+              "name": "rfq.eml (message)",
+              "kind": "email_body",
+              "status": "ok",
+              "reason": null,
+              "page_count": null,
+              "role": "message"
+            },
+            {
+              "doc_id": "f1-spec",
+              "name": "spec.pdf",
+              "kind": "pdf",
+              "status": "ok",
+              "reason": null,
+              "page_count": 12,
+              "role": "specification"
+            },
+            {
+              "doc_id": "f2-scan",
+              "name": "scan.pdf",
+              "kind": "pdf",
+              "status": "needs_ocr",
+              "reason": "no_text_layer",
+              "page_count": 3,
+              "role": "supporting"
+            }
+          ],
+          "rfq": {
+            "project_name": "Example Tower Elevator Modernization",
+            "customer_name": "Example Builders Ltd",
+            "contact_name": "Alex Sample",
+            "contact_email": "alex.sample@example.com",
+            "contact_phone": "+1 555 010 0100",
+            "deadline": "December 12, 2026",
+            "site_address": "1 Example Street, Sampletown",
+            "request_summary": "Quote governors and roller guides for 4 passenger elevators."
+          },
+          "headings": [
+            {
+              "doc_id": "f1-spec",
+              "page": 3,
+              "text": "SECTION 14 20 00 - ELEVATOR EQUIPMENT"
+            }
+          ],
+          "needs_ocr": [
+            "scan.pdf"
+          ],
+          "unreadable": [],
+          "warnings": [
+            "scan.pdf has no text layer and was not read."
+          ]
+        },
+        "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+        "insight": "The specification is readable; one attached drawing is a scan and was not read.",
+        "warnings": [],
+        "usage": {
+          "tokens_in": 6900,
+          "tokens_out": 710,
+          "latency_ms": 11200,
+          "tool_calls": 6
+        },
+        "correlation_id": "fixture-corr-0102",
+        "model_ref": "tenant_default:gpt-6-luna",
+        "model_params": {
+          "temperature": 0,
+          "seed": null,
+          "max_tokens": null,
+          "max_tool_rounds": 8,
+          "timeout_s": 180,
+          "token_budget": 400000,
+          "reasoning_effort": "low",
+          "dropped": []
+        },
+        "error": null,
+        "review": null,
+        "display": {
+          "tab_title": "Documents",
+          "insight": "The specification is readable; one attached drawing is a scan and was not read.",
+          "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+          "headline_amount": null,
+          "currency": null,
+          "score": null,
+          "reference_no": null,
+          "project": "Example Tower Elevator Modernization",
+          "party": "Example Builders Ltd",
+          "chip": {
+            "label": "Partly readable",
+            "tone": "warning"
+          }
+        }
+      }
+    },
+    {
+      "activityId": "act_qualify",
+      "nodeName": "Qualify",
+      "attempt": 1,
+      "createdAt": "2026-11-14T09:30:00Z",
+      "run": {
+        "run_id": "00000000-0000-4000-8000-000000000201",
+        "agent": "ftl-qualify",
+        "agent_version": 1,
+        "status": "succeeded",
+        "outcome": "QUALIFY",
+        "output": {
+          "decision": "qualify",
+          "project_type": "modernization",
+          "matched_items": [
+            {
+              "item": "Governor, left hand (4 units)",
+              "category": "governor",
+              "match": "exact",
+              "catalog_ref": "WG_TEST_GOVERNOR_LH",
+              "needs_engineering_review": false,
+              "note": "Schedule row 3.",
+              "evidence": {
+                "doc_id": "f1-spec",
+                "page": 7,
+                "quote": "Provide 4 new overspeed governors, LH, for cars 1-4."
+              }
+            },
+            {
+              "item": "Roller guide shoes (8 sets)",
+              "category": "roller_guide",
+              "match": "ambiguous",
+              "catalog_ref": null,
+              "needs_engineering_review": true,
+              "note": "Size not stated.",
+              "evidence": {
+                "doc_id": "f1-spec",
+                "page": 8,
+                "quote": "Replace car roller guides with new units."
+              }
+            }
+          ],
+          "excluded_items": [
+            {
+              "item": "Cab interior finishes",
+              "reason": "Out of scope: finishes are not distributor equipment.",
+              "evidence": {
+                "doc_id": "f1-spec",
+                "page": 9,
+                "quote": "New cab interiors by others."
+              }
+            }
+          ],
+          "reasons": [
+            {
+              "text": "A retrofit of existing elevators requesting new governors.",
+              "rule_id": "QUAL-1",
+              "ref": {
+                "doc_id": "f1-spec",
+                "page": 7,
+                "quote": "Modernization of four existing traction elevators."
+              }
+            }
+          ],
+          "rule_ids": [
+            "QUAL-1"
+          ],
+          "flags": [
+            "Roller guide size to be confirmed"
+          ],
+          "deadline": "2026-12-12",
+          "project_name": "Example Tower Elevator Modernization",
+          "customer_name": "Example Builders Ltd",
+          "reasoning": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+          "confidence": 0.92,
+          "missing_content": false,
+          "ai_insight": "Modernization, 4 cars: governors and roller guides requested. Qualify."
+        },
+        "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+        "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+        "warnings": [
+          {
+            "rule": "FTL-SIZE",
+            "level": "warn",
+            "msg": "Roller guide size is not stated; engineering review flagged.",
+            "path": "matched_items[1]"
+          }
+        ],
+        "usage": {
+          "tokens_in": 64800,
+          "tokens_out": 5300,
+          "latency_ms": 38200,
+          "tool_calls": 7
+        },
+        "correlation_id": "fixture-corr-0201",
+        "model_ref": "tenant_default:gpt-6-luna",
+        "model_params": {
+          "temperature": 0,
+          "seed": null,
+          "max_tokens": null,
+          "max_tool_rounds": 8,
+          "timeout_s": 180,
+          "token_budget": 400000,
+          "reasoning_effort": "low",
+          "dropped": []
+        },
+        "error": null,
+        "review": null,
+        "display": {
+          "tab_title": "Qualifier",
+          "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+          "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+          "headline_amount": null,
+          "currency": null,
+          "score": 0.92,
+          "reference_no": null,
+          "project": "Example Tower Elevator Modernization",
+          "party": "Example Builders Ltd",
+          "chip": {
+            "label": "Qualify",
+            "tone": "success"
+          }
+        }
+      }
+    }
+  ]
+}

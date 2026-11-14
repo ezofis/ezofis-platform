@@ -1,0 +1,145 @@
+{
+  "runId": "00000000-0000-4000-8000-000000000302",
+  "attempt": 2,
+  "status": "succeeded",
+  "outcome": "QUALIFY",
+  "moved": false,
+  "mapping": {
+    "written": [
+      "ctl_project_type",
+      "ctl_reasoning",
+      "ctl_matched_items",
+      "ctl_excluded_items",
+      "ctl_flags"
+    ],
+    "skippedProtected": [
+      "ctl_company",
+      "ctl_project"
+    ],
+    "warnings": [
+      {
+        "path": "matched_items[1].category",
+        "message": "Value 'other' is not an option of the control; left empty and added to the review list."
+      }
+    ]
+  },
+  "run": {
+    "run_id": "00000000-0000-4000-8000-000000000201",
+    "agent": "ftl-qualify",
+    "agent_version": 1,
+    "status": "succeeded",
+    "outcome": "QUALIFY",
+    "output": {
+      "decision": "qualify",
+      "project_type": "modernization",
+      "matched_items": [
+        {
+          "item": "Governor, left hand (4 units)",
+          "category": "governor",
+          "match": "exact",
+          "catalog_ref": "WG_TEST_GOVERNOR_LH",
+          "needs_engineering_review": false,
+          "note": "Schedule row 3.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 7,
+            "quote": "Provide 4 new overspeed governors, LH, for cars 1-4."
+          }
+        },
+        {
+          "item": "Roller guide shoes (8 sets)",
+          "category": "roller_guide",
+          "match": "ambiguous",
+          "catalog_ref": null,
+          "needs_engineering_review": true,
+          "note": "Size not stated.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 8,
+            "quote": "Replace car roller guides with new units."
+          }
+        }
+      ],
+      "excluded_items": [
+        {
+          "item": "Cab interior finishes",
+          "reason": "Out of scope: finishes are not distributor equipment.",
+          "evidence": {
+            "doc_id": "f1-spec",
+            "page": 9,
+            "quote": "New cab interiors by others."
+          }
+        }
+      ],
+      "reasons": [
+        {
+          "text": "A retrofit of existing elevators requesting new governors.",
+          "rule_id": "QUAL-1",
+          "ref": {
+            "doc_id": "f1-spec",
+            "page": 7,
+            "quote": "Modernization of four existing traction elevators."
+          }
+        }
+      ],
+      "rule_ids": [
+        "QUAL-1"
+      ],
+      "flags": [
+        "Roller guide size to be confirmed"
+      ],
+      "deadline": "2026-12-12",
+      "project_name": "Example Tower Elevator Modernization",
+      "customer_name": "Example Builders Ltd",
+      "reasoning": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+      "confidence": 0.92,
+      "missing_content": false,
+      "ai_insight": "Modernization, 4 cars: governors and roller guides requested. Qualify."
+    },
+    "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+    "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+    "warnings": [
+      {
+        "rule": "FTL-SIZE",
+        "level": "warn",
+        "msg": "Roller guide size is not stated; engineering review flagged.",
+        "path": "matched_items[1]"
+      }
+    ],
+    "usage": {
+      "tokens_in": 64800,
+      "tokens_out": 5300,
+      "latency_ms": 38200,
+      "tool_calls": 7
+    },
+    "correlation_id": "fixture-corr-0201",
+    "model_ref": "tenant_default:gpt-6-luna",
+    "model_params": {
+      "temperature": 0,
+      "seed": null,
+      "max_tokens": null,
+      "max_tool_rounds": 8,
+      "timeout_s": 180,
+      "token_budget": 400000,
+      "reasoning_effort": "low",
+      "dropped": []
+    },
+    "error": null,
+    "review": null,
+    "display": {
+      "tab_title": "Qualifier",
+      "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+      "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
+      "headline_amount": null,
+      "currency": null,
+      "score": 0.92,
+      "reference_no": null,
+      "project": "Example Tower Elevator Modernization",
+      "party": "Example Builders Ltd",
+      "chip": {
+        "label": "Qualify",
+        "tone": "success"
+      }
+    }
+  }
+}

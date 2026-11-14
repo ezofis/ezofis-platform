@@ -1,0 +1,83 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000203",
+  "agent": "ftl-qualify",
+  "agent_version": 1,
+  "status": "succeeded",
+  "outcome": "DISQUALIFY",
+  "output": {
+    "decision": "disqualify",
+    "project_type": "new_construction",
+    "matched_items": [],
+    "excluded_items": [
+      {
+        "item": "Door operators (12)",
+        "reason": "New construction: all-new installation.",
+        "evidence": {
+          "doc_id": "f1-spec",
+          "page": 2,
+          "quote": "PART 1 - GENERAL: New 12-stop traction elevator installation."
+        }
+      }
+    ],
+    "reasons": [
+      {
+        "text": "A single consultant specification for an all-new installation.",
+        "rule_id": "QUAL-5",
+        "ref": {
+          "doc_id": "f1-spec",
+          "page": 2,
+          "quote": "PART 1 - GENERAL"
+        }
+      }
+    ],
+    "rule_ids": [
+      "QUAL-5"
+    ],
+    "flags": [],
+    "deadline": "2027-01-15",
+    "project_name": "Example Plaza New Tower",
+    "customer_name": "Sample Contractors Inc",
+    "reasoning": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
+    "confidence": 0.95,
+    "missing_content": false,
+    "ai_insight": "New construction (all-new 12-stop installation). Disqualify."
+  },
+  "summary": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
+  "insight": "New construction (all-new 12-stop installation). Disqualify.",
+  "warnings": [],
+  "usage": {
+    "tokens_in": 41000,
+    "tokens_out": 2900,
+    "latency_ms": 29800,
+    "tool_calls": 6
+  },
+  "correlation_id": "fixture-corr-0203",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": null,
+  "display": {
+    "tab_title": "Qualifier",
+    "insight": "New construction (all-new 12-stop installation). Disqualify.",
+    "summary": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
+    "headline_amount": null,
+    "currency": null,
+    "score": 0.95,
+    "reference_no": null,
+    "project": "Example Plaza New Tower",
+    "party": "Sample Contractors Inc",
+    "chip": {
+      "label": "Disqualify",
+      "tone": "danger"
+    }
+  }
+}

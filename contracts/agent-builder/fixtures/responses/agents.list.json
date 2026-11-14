@@ -1,0 +1,32 @@
+{
+  "agents": [
+    {
+      "slug": "document-preparation",
+      "name": "Document Preparation",
+      "description": "Prepares an incoming message and its attachments (text layer only, no OCR).",
+      "kind": "extract",
+      "status": "active",
+      "current_version": 1,
+      "current_version_id": "00000000-0000-4000-8000-0000000000a2",
+      "icon": "file-text",
+      "display": {
+        "tab_title": "Documents"
+      },
+      "updated_at": "2026-11-14T09:30:00Z"
+    },
+    {
+      "slug": "ftl-qualify",
+      "name": "FTL Qualify",
+      "description": "Qualifies incoming RFQs: qualify, disqualify or needs_review, with grounded items and cited rules.",
+      "kind": "decide",
+      "status": "active",
+      "current_version": 1,
+      "current_version_id": "00000000-0000-4000-8000-0000000000a1",
+      "icon": "file-search",
+      "display": {
+        "tab_title": "Qualifier"
+      },
+      "updated_at": "2026-11-14T09:30:00Z"
+    }
+  ]
+}

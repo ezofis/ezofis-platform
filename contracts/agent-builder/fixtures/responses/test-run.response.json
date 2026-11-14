@@ -1,0 +1,17 @@
+{
+  "runId": "00000000-0000-4000-8000-000000000301",
+  "status": "running",
+  "mode": "async",
+  "agent": "ftl-qualify",
+  "version": 1,
+  "startedAt": "2026-11-14T09:30:00Z",
+  "writesToTicket": false,
+  "source": {
+    "kind": "sample_files",
+    "files": [
+      "rfq.eml",
+      "spec.pdf"
+    ]
+  },
+  "location": "/api/agent-builder/runs/00000000-0000-4000-8000-000000000301"
+}
