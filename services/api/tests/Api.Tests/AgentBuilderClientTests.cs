@@ -117,7 +117,7 @@ public class AgentBuilderClientTests
         Assert.Equal(403, denied.Status);
 
         var run = await client.SendAsync(new AgentBuilderCaller(tenant, UserId.ToString("D"), false, new[] { "view", "create" }, "c3"), HttpMethod.Post, "agent-runs",
-            "{\"agent\":\"ftl-qualify\",\"inputs\":{\"files\":[]},\"mode\":\"async\",\"idempotency_key\":\"k1\"}", default);
+            "{\"agent\":\"ftl-qualify\",\"inputs\":{\"files\":[]},\"mode\":\"async\",\"idempotency_key\":\"k-" + Guid.NewGuid().ToString("N") + "\"}", default);
         Assert.Equal(202, run.Status);
         Assert.Contains("run_id", run.Body);
     }
