@@ -45,6 +45,10 @@ fakeredis==2.24.1
 # asyncpg / pgvector client — wired up in Phase 2 (RAG + Search)
 asyncpg==0.29.0
 
+# Agent Builder (app/agent_builder): JSON Schema validation of tool arguments and agent output.
+# Already installed transitively by litellm; pinned so the dependency is explicit.
+jsonschema>=4.23,<5
+
 # Eval harness (Phase 5c) — case files are YAML; see app/evals/.
 PyYAML==6.0.2
 
@@ -59,3 +63,14 @@ prometheus-client==0.21.0
 psycopg[binary]==3.3.6
 psycopg-pool==3.3.3
 PyJWT[crypto]==2.15.1
+
+# Agent Builder validator engine (app/agent_builder/validators): Google's CEL for Python.
+# Pinned exactly; the API is young (0.1.x). Wheel: ~19.5 MB, no Python deps, needs
+# glibc >= 2.28 (manylinux_2_28; python:3.12-slim is fine, Alpine/musl is not).
+# sha256 of the cp312 manylinux_2_28 x86_64 wheel (verify before any upgrade):
+#   a90817c3cd7897398ece71615fb228e3f37061e6a3da100d9fae0c07d4ac4b37
+cel-expr-python==0.1.4
+
+# Agent Builder BYO model keys (app/agent_builder/byo/crypto.py): AES-256-GCM. Already installed transitively by
+# paramiko; pinned so the dependency is explicit.
+cryptography>=43,<51

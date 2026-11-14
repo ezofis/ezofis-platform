@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore, actionKind } from '../store.jsx';
-import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, RefreshBtn, Sheet, TopBar, useSplit, Sparkle } from '../ui.jsx';
+import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, RefreshBtn, Sheet, TopBar, useSplit, Sparkle, AssistantBtn } from '../ui.jsx';
 import { apiErrorMessage } from '../api.js';
 import FileViewer from './FileViewer.jsx';
 import {
@@ -360,7 +360,7 @@ function LiveDetail({ id, embedded }) {
       <header className="topbar white" style={{ gridTemplateColumns: embedded ? '1fr auto' : '44px 1fr auto' }}>
         {!embedded ? back : null}
         <div className="topbar-title" style={{ textAlign: 'left' }}><div className="t">{ref}</div><div className="s">{wfName}</div></div>
-        <RefreshBtn label="Refresh request" onClick={reload} />
+        <span style={{ display: 'flex', alignItems: 'center' }}>{!embedded ? <AssistantBtn /> : null}<RefreshBtn label="Refresh request" onClick={reload} /></span>
       </header>
       <div style={{ padding: '0 var(--gutter)', background: '#fff', display: 'flex', flexDirection: 'column', gap: 8, borderBottom: '1px solid var(--line)' }}>
         <div className="row-between" style={{ gap: 10 }}><span style={{ fontSize: 15, fontWeight: 600, color: 'var(--deep)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{completed ? 'Completed' + (stage ? ' · ' + stage : '') : stage}</span><span className="muted" style={{ fontSize: 12 }}>{mailbox ? mailbox[0].toUpperCase() + mailbox.slice(1) : hist.statusName || ''}</span></div>

@@ -7,7 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
 import { Icon, Sheet, TopBar } from '../ui.jsx';
 import { USER } from '../data.js';
-import { authed, loadSession, clearSession, revokeRefreshToken } from '../api.js';
+import { authed, loadSession, clearSession } from '../api.js';
+import { useSignOut } from '../signOut.js';
 
 // Organization brand for Settings. GET /api/branding (tenant from X-Tenant-Id) is what the web app calls for the tenant's
 // branding; brandingJson carries `logo` (data URL or link) and `brandName`. Until the API answers, the name and a monogram show.
@@ -112,7 +113,7 @@ export function Settings() {
   const brand = useTenantBrand(session);
   // Help center opens in the phone's browser (Capacitor hands window.open with _blank to the system browser)
   const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { showToast('Open ' + HELP_URL + ' in your browser'); } };
-  const signOut = () => { pushUnregister(loadSession()); revokeRefreshToken(); clearSession(); bgSession(null); syncSession(); try { localStorage.removeItem('ezofis.pin'); } catch (e) { /* storage unavailable */ } nav('/welcome', { replace: true }); };
+  const signOut = useSignOut();
   const name = me && me.displayName ? me.displayName : session ? session.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : USER.name;
   return (
     <div className="screen">
