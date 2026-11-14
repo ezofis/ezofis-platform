@@ -43,6 +43,11 @@ BUILTIN_AGENTS: list[dict[str, str]] = [
         "description": "Report Builder: generate schema-grounded prompts and run read-only structured reports.",
     },
     {
+        "slug": "agent-builder",
+        "name": "Agent Builder agents",
+        "description": "Models for the generic Agent Builder agents (workflow Agent node, test runs). Pick the default / fallback models per tenant here.",
+    },
+    {
         "slug": "ftl_qualifier",
         "name": "FTL RFQ Qualifier",
         "description": "Qualify incoming elevator-parts RFQs against the Wittur pricelist.",

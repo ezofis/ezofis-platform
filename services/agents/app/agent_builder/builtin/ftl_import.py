@@ -42,8 +42,9 @@ RESOURCES: list[tuple[str, str, Any]] = [
 
 
 async def import_ftl_qualify(pool: Any, tenant: str, assets: Path, *, embedder_kind: str = "fake", publish: bool = True,
-                             created_by: str = "ftl_import") -> dict[str, Any]:
-    """Returns ``{"agent_id", "version_id", "published", "resources": {name: {ok, revision, rows_kept, error}}, "issues"}``."""
+                             created_by: str = "ftl_import", only: Optional[set[str]] = None) -> dict[str, Any]:
+    """``only`` limits the import to those resource names (re-importing one file); the agent is then never published here.
+    Returns ``{"agent_id", "version_id", "published", "resources": {name: {ok, revision, rows_kept, error}}, "issues"}``."""
     from app.agent_builder.store import AgentBuilderRepository
     from app.agent_builder.store.resources_repo import ResourcesRepository
     from app.agent_builder.validators.adapter import publish_check
@@ -54,7 +55,11 @@ async def import_ftl_qualify(pool: Any, tenant: str, assets: Path, *, embedder_k
     embedder = build_embedder(embedder_kind)
     rrepo = ResourcesRepository(pool, tenant)
     summary: dict[str, Any] = {"agent_id": agent_id, "version_id": draft["id"], "published": False, "resources": {}, "issues": []}
+    if only is not None:
+        publish = False
     for name, filename, options in RESOURCES:
+        if only is not None and name not in only:
+            continue
         path = assets / filename
         if not path.is_file():
             summary["resources"][name] = {"ok": False, "error": f"file not found: {filename}"}

@@ -8,6 +8,7 @@ def test_list_catalog_agents_seeds_builtins(client):
     slugs = [row["slug"] for row in response.json()["agents"]]
     assert slugs == [
         "ap",
+        "agent-builder",
         "chat",
         "chatbot",
         "classification",
