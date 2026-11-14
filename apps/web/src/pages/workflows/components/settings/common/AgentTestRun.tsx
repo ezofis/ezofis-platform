@@ -31,7 +31,9 @@ export default function AgentTestRun({ node }: { node: Node }) {
     queryKey: ['agent-builder', 'run', runId],
     queryFn: () => agentBuilderApi.getRun(runId!),
     refetchInterval: (q) => {
-      const s = String((q.state.data?.run as { status?: string } | undefined)?.status || '')
+      const s = String(
+        (q.state.data?.run as { status?: string } | undefined)?.status || '',
+      )
       return TERMINAL.has(s) ? false : 1500
     },
   })
