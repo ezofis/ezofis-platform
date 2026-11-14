@@ -15,10 +15,11 @@ internal sealed record RetentionRule(
     string Action,
     string MatchType,
     IReadOnlyList<RetentionConditionDto> Conditions,
-    bool RequireApproval)
+    bool RequireApproval,
+    bool NotifyOwner = false)
 {
     public static RetentionRule From(RetentionPolicyDto p) => new(
-        p.Id, p.Name, p.TriggerSource, p.DurationValue, p.DurationUnit, p.Action, p.MatchType, p.Conditions, p.RequireApproval);
+        p.Id, p.Name, p.TriggerSource, p.DurationValue, p.DurationUnit, p.Action, p.MatchType, p.Conditions, p.RequireApproval, p.NotifyOwner);
 
     public int ThresholdDays => RetentionDurationUnits.ToDays(DurationValue, DurationUnit);
 

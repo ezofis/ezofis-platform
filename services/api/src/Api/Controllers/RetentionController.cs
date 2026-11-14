@@ -20,20 +20,41 @@ public sealed class RetentionController : ControllerBase
     private readonly IRetentionPreviewService _preview;
     private readonly IRetentionApprovalService _approvals;
     private readonly IRetentionItemService _items;
+    private readonly IRetentionManualRunService _manualRun;
 
     public RetentionController(
         ITenantProvider tenantProvider,
         IRetentionPolicyService policies,
         IRetentionPreviewService preview,
         IRetentionApprovalService approvals,
-        IRetentionItemService items)
+        IRetentionItemService items,
+        IRetentionManualRunService manualRun)
     {
         _tenantProvider = tenantProvider;
         _policies = policies;
         _preview = preview;
         _approvals = approvals;
         _items = items;
+        _manualRun = manualRun;
     }
+
+    /// <summary>
+    /// Run retention for this tenant now (nonprod checks). Needs <c>Retention:AllowManualRun</c>; practice mode in the
+    /// settings always wins, and a manual run never purges.
+    /// </summary>
+    [HttpPost("/api/retention/run")]
+    public Task<IActionResult> RunNow([FromBody] RetentionManualRunRequest? request, CancellationToken cancellationToken) =>
+        Run(async tenantId =>
+        {
+            try
+            {
+                return Ok(await _manualRun.RunNowAsync(tenantId, request?.DryRun ?? true, GetUserId(), cancellationToken));
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("switched off", StringComparison.Ordinal))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+            }
+        });
 
     /// <summary>The approval queue across all folders (default: pending only).</summary>
     [HttpGet("/api/retention/approvals")]

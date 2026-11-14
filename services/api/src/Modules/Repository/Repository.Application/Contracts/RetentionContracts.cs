@@ -261,6 +261,37 @@ public interface IRetentionItemService
     Task<RetentionAuditPage> ListAuditAsync(Guid repositoryId, Guid tenantId, Guid? itemId, int page, int pageSize, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// What one tenant's retention run did. <c>Status</c> = done | skipped (another instance already ran today, or the
+/// tenant has never used retention) | failed.
+/// </summary>
+public sealed record RetentionRunSummary(
+    Guid? RunId,
+    string Status,
+    bool DryRun,
+    int Folders,
+    int Hidden,
+    int Trashed,
+    int Queued,
+    int Held,
+    int NoAction,
+    int DryRunMatches,
+    int Skipped,
+    int Purged,
+    int PurgeSkipped,
+    int PurgeFailed,
+    int NoticesSent,
+    IReadOnlyList<string> Warnings,
+    string? Message = null);
+
+public sealed record RetentionManualRunRequest(bool DryRun = true);
+
+/// <summary>Runs retention for the current tenant now (admin, when <c>Retention:AllowManualRun</c> is on).</summary>
+public interface IRetentionManualRunService
+{
+    Task<RetentionRunSummary> RunNowAsync(Guid tenantId, bool dryRun, Guid? userId, CancellationToken cancellationToken = default);
+}
+
 public interface IRetentionPolicyService
 {
     Task<IReadOnlyList<RetentionPolicyDto>> ListAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
