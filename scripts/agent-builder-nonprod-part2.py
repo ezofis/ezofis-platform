@@ -29,7 +29,7 @@ Settings (environment):
   OUT_DIR         where per-ticket results and the report go (default ~/agent-builder-replay; keep it OUTSIDE the repo)
   BATCH           tickets per APPLY run (default 2)       ONLY  substring filter on file names      STOP_ON_FIRST_FAILURE  (default 1)
   MAX_TOKENS      hard cap (default 1000000): no ticket starts if the tokens used + the per-ticket estimate would pass it
-  EST_PREP / EST_QUALIFY  token estimates per run (defaults 12000 / 38000; the legacy qualifier averaged 32k per run over 39 stored runs)
+  EST_PREP / EST_QUALIFY  token estimates per run (defaults 20000 / 80000, measured in the first nonprod replay: Document Preparation about 20k, Qualify about 80k on labelled tickets)
 """
 from __future__ import annotations
 
@@ -264,7 +264,7 @@ def result_file(d: Path, it: dict) -> Path:
 
 
 def estimate(it: dict) -> int:
-    prep, qual = int(env("EST_PREP", "12000")), int(env("EST_QUALIFY", "38000"))
+    prep, qual = int(env("EST_PREP", "20000")), int(env("EST_QUALIFY", "80000"))
     return prep + (0 if it["group"] == "extra" else qual)   # the scanned set is expected to stop at Document Preparation
 
 
