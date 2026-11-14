@@ -18,13 +18,94 @@ public sealed class RetentionController : ControllerBase
     private readonly ITenantProvider _tenantProvider;
     private readonly IRetentionPolicyService _policies;
     private readonly IRetentionPreviewService _preview;
+    private readonly IRetentionApprovalService _approvals;
+    private readonly IRetentionItemService _items;
 
-    public RetentionController(ITenantProvider tenantProvider, IRetentionPolicyService policies, IRetentionPreviewService preview)
+    public RetentionController(
+        ITenantProvider tenantProvider,
+        IRetentionPolicyService policies,
+        IRetentionPreviewService preview,
+        IRetentionApprovalService approvals,
+        IRetentionItemService items)
     {
         _tenantProvider = tenantProvider;
         _policies = policies;
         _preview = preview;
+        _approvals = approvals;
+        _items = items;
     }
+
+    /// <summary>The approval queue across all folders (default: pending only).</summary>
+    [HttpGet("/api/retention/approvals")]
+    public Task<IActionResult> ListApprovals([FromQuery] string? status, [FromQuery] Guid? repositoryId, CancellationToken cancellationToken) =>
+        Run(async tenantId => Ok(await _approvals.ListAsync(tenantId, status ?? RetentionApprovalStatuses.Pending, repositoryId, cancellationToken)));
+
+    [HttpPost("/api/retention/approvals/{approvalId:guid}/approve")]
+    public Task<IActionResult> Approve(Guid approvalId, [FromBody] RetentionDecisionRequest? request, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _approvals.ApproveAsync(tenantId, approvalId, GetUserId(), request?.Note, cancellationToken) is { } r
+            ? Ok(r)
+            : NotFound(new { error = "Approval request not found." }));
+
+    /// <summary>Reject: the document is left alone and exempt from retention from then on.</summary>
+    [HttpPost("/api/retention/approvals/{approvalId:guid}/reject")]
+    public Task<IActionResult> Reject(Guid approvalId, [FromBody] RetentionDecisionRequest? request, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _approvals.RejectAsync(tenantId, approvalId, GetUserId(), request?.Note, cancellationToken) is { } r
+            ? Ok(r)
+            : NotFound(new { error = "Approval request not found." }));
+
+    /// <summary>Approve or reject several requests; each is decided on its own and reported back.</summary>
+    [HttpPost("/api/retention/approvals/bulk")]
+    public Task<IActionResult> Bulk([FromBody] RetentionBulkDecisionRequest request, CancellationToken cancellationToken) =>
+        Run(async tenantId =>
+        {
+            var decision = (request.Decision ?? string.Empty).Trim().ToLowerInvariant();
+            if (decision is not ("approve" or "reject"))
+                return BadRequest(new { error = "Decision must be 'approve' or 'reject'." });
+            var ids = (request.Ids ?? Array.Empty<Guid>()).Distinct().ToList();
+            if (ids.Count is 0 or > 200)
+                return BadRequest(new { error = "Send between 1 and 200 request ids." });
+
+            var results = new List<RetentionDecisionResult>();
+            foreach (var id in ids)
+            {
+                var r = decision == "approve"
+                    ? await _approvals.ApproveAsync(tenantId, id, GetUserId(), request.Note, cancellationToken)
+                    : await _approvals.RejectAsync(tenantId, id, GetUserId(), request.Note, cancellationToken);
+                results.Add(r ?? new RetentionDecisionResult(id, "not_found", "Approval request not found."));
+            }
+
+            return Ok(results);
+        });
+
+    /// <summary>Legal hold: while it is on, no retention rule can hide or delete the document.</summary>
+    [HttpPut("/api/repositories/{id:guid}/items/{itemId:guid}/legal-hold")]
+    public Task<IActionResult> SetLegalHold(Guid id, Guid itemId, [FromBody] RetentionLegalHoldRequest request, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _items.SetLegalHoldAsync(id, tenantId, itemId, request.On, request.Reason, GetUserId(), cancellationToken) is { } s
+            ? Ok(s)
+            : NotFound(new { error = "Document not found." }));
+
+    [HttpPost("/api/repositories/{id:guid}/items/{itemId:guid}/unhide")]
+    public Task<IActionResult> Unhide(Guid id, Guid itemId, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _items.UnhideAsync(id, tenantId, itemId, GetUserId(), cancellationToken) is { } s
+            ? Ok(s)
+            : NotFound(new { error = "Document not found." }));
+
+    /// <summary>Bring a document back from the retention bin. It is exempt from retention afterwards.</summary>
+    [HttpPost("/api/repositories/{id:guid}/items/{itemId:guid}/restore")]
+    public Task<IActionResult> Restore(Guid id, Guid itemId, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _items.RestoreAsync(id, tenantId, itemId, GetUserId(), cancellationToken) is { } s
+            ? Ok(s)
+            : NotFound(new { error = "Document not found." }));
+
+    /// <summary>Documents retention has hidden or put in the bin. <c>kind</c> = hidden | bin (default both).</summary>
+    [HttpGet("/api/repositories/{id:guid}/retention/hidden-and-bin")]
+    public Task<IActionResult> HiddenAndBin(Guid id, [FromQuery] string? kind, CancellationToken cancellationToken) =>
+        Run(async tenantId => Ok(await _items.ListHiddenAndBinAsync(id, tenantId, kind, cancellationToken)));
+
+    /// <summary>The folder's retention history, newest first.</summary>
+    [HttpGet("/api/repositories/{id:guid}/retention/audit")]
+    public Task<IActionResult> Audit(Guid id, [FromQuery] Guid? itemId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default) =>
+        Run(async tenantId => Ok(await _items.ListAuditAsync(id, tenantId, itemId, page, pageSize, cancellationToken)));
 
     /// <summary>
     /// What the next run would do, changing nothing. Empty body = the folder's enabled policies; with <c>policy</c> =

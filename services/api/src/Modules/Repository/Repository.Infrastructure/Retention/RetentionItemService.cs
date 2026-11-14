@@ -1,0 +1,305 @@
+using Npgsql;
+using NpgsqlTypes;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Repository.Application.Contracts;
+
+namespace SaaSApp.Repository.Infrastructure.Retention;
+
+/// <summary>
+/// Per-document retention state: legal hold, unhide, restore from the bin, the Hidden &amp; Bin list and the history.
+/// A restored or unhidden document is exempt from retention from then on, so it is not hidden again the next day.
+/// </summary>
+public sealed class RetentionItemService : IRetentionItemService
+{
+    private readonly Func<Guid, Guid, CancellationToken, Task<RepositoryDetailDto?>> _loadRepository;
+    private readonly ITenantConnectionProvider _connectionProvider;
+    private readonly TimeProvider _clock;
+
+    public RetentionItemService(IStaticRepositoryProvisioner provisioner, ITenantConnectionProvider connectionProvider, TimeProvider clock)
+        : this(provisioner.GetRepositoryAsync, connectionProvider, clock)
+    {
+    }
+
+    internal RetentionItemService(
+        Func<Guid, Guid, CancellationToken, Task<RepositoryDetailDto?>> loadRepository,
+        ITenantConnectionProvider connectionProvider,
+        TimeProvider clock)
+    {
+        _loadRepository = loadRepository;
+        _connectionProvider = connectionProvider;
+        _clock = clock;
+    }
+
+    public async Task<RetentionItemStateDto?> SetLegalHoldAsync(
+        Guid repositoryId, Guid tenantId, Guid itemId, bool on, string? reason, Guid? userId, CancellationToken cancellationToken = default)
+    {
+        var (repository, connection) = await OpenFolderAsync(repositoryId, tenantId, cancellationToken);
+        await using (connection)
+        {
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            var name = await UpdateAsync(connection, tx, repository, tenantId, itemId,
+                "legal_hold = @On", "legal_hold IS DISTINCT FROM @On", cmd => cmd.Parameters.AddWithValue("@On", on), cancellationToken);
+            if (name.Found && name.Changed)
+            {
+                if (on)
+                    await CancelPendingAsync(connection, tx, repositoryId, tenantId, itemId, userId, "The document was put on legal hold.", cancellationToken);
+                await AuditAsync(connection, tx, tenantId, repositoryId, itemId, name.FileName,
+                    on ? RetentionAuditEvents.HoldOn : RetentionAuditEvents.HoldOff, userId, new { reason }, cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+            return name.Found ? await StateAsync(connection, repository, tenantId, itemId, cancellationToken) : null;
+        }
+    }
+
+    public async Task<RetentionItemStateDto?> UnhideAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default)
+    {
+        var (repository, connection) = await OpenFolderAsync(repositoryId, tenantId, cancellationToken);
+        await using (connection)
+        {
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            var result = await UpdateAsync(connection, tx, repository, tenantId, itemId,
+                "archived_at_utc = NULL, retention_exempt = true, modified_at_utc = @Now, modified_by = COALESCE(@Actor, modified_by)",
+                "archived_at_utc IS NOT NULL",
+                cmd =>
+                {
+                    cmd.Parameters.AddWithValue("@Now", _clock.GetUtcNow());
+                    cmd.Parameters.Add(new NpgsqlParameter("@Actor", NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
+                },
+                cancellationToken);
+            if (result.Changed)
+                await AuditAsync(connection, tx, tenantId, repositoryId, itemId, result.FileName, RetentionAuditEvents.Unhidden, userId, null, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return result.Found ? await StateAsync(connection, repository, tenantId, itemId, cancellationToken) : null;
+        }
+    }
+
+    public async Task<RetentionItemStateDto?> RestoreAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default)
+    {
+        var (repository, connection) = await OpenFolderAsync(repositoryId, tenantId, cancellationToken);
+        await using (connection)
+        {
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+            // Only what retention put in the bin (purge date set). Manual deletes are outside retention (decision D1).
+            var result = await UpdateAsync(connection, tx, repository, tenantId, itemId,
+                "is_deleted = false, deleted_at_utc = NULL, purge_after_utc = NULL, retention_exempt = true, modified_at_utc = @Now, modified_by = COALESCE(@Actor, modified_by)",
+                "is_deleted = true AND purge_after_utc IS NOT NULL",
+                cmd =>
+                {
+                    cmd.Parameters.AddWithValue("@Now", _clock.GetUtcNow());
+                    cmd.Parameters.Add(new NpgsqlParameter("@Actor", NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
+                },
+                cancellationToken);
+            if (result.Changed)
+            {
+                // An approved permanent delete waiting for the purge is called off too.
+                await using var cancel = new NpgsqlCommand("""
+                    UPDATE repository."RetentionApprovals"
+                    SET "Status" = 'cancelled', "DecisionNote" = 'Restored before the purge', "DecidedBy" = @UserId, "DecidedAtUtc" = now()
+                    WHERE "RepositoryId" = @RepositoryId AND "ItemId" = @ItemId AND "TenantId" = @TenantId AND "Status" = 'approved';
+                    """, connection, tx);
+                cancel.Parameters.Add(new NpgsqlParameter("@UserId", NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
+                cancel.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                cancel.Parameters.AddWithValue("@ItemId", itemId);
+                cancel.Parameters.AddWithValue("@TenantId", tenantId);
+                await cancel.ExecuteNonQueryAsync(cancellationToken);
+                await AuditAsync(connection, tx, tenantId, repositoryId, itemId, result.FileName, RetentionAuditEvents.Restored, userId, null, cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+            return result.Found ? await StateAsync(connection, repository, tenantId, itemId, cancellationToken) : null;
+        }
+    }
+
+    public async Task<IReadOnlyList<RetentionStoredItemDto>> ListHiddenAndBinAsync(
+        Guid repositoryId, Guid tenantId, string? kind, CancellationToken cancellationToken = default)
+    {
+        var (repository, connection) = await OpenFolderAsync(repositoryId, tenantId, cancellationToken);
+        await using (connection)
+        {
+            if (!await RetentionSchema.EnsureItemColumnsAsync(connection, repository.ItemsTableName, cancellationToken))
+                return Array.Empty<RetentionStoredItemDto>();
+
+            var filter = (kind ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "hidden" => "i.archived_at_utc IS NOT NULL AND i.is_deleted = false",
+                "bin" or "trash" => "i.is_deleted = true AND i.purge_after_utc IS NOT NULL",
+                _ => "((i.archived_at_utc IS NOT NULL AND i.is_deleted = false) OR (i.is_deleted = true AND i.purge_after_utc IS NOT NULL))"
+            };
+            var sql = $"""
+                SELECT i.id, i.file_name, i.is_deleted, COALESCE(i.deleted_at_utc, i.archived_at_utc), i.purge_after_utc, i.legal_hold
+                FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)} i
+                WHERE i.repository_id = @RepositoryId AND i.tenant_id = @TenantId AND {filter}
+                ORDER BY COALESCE(i.deleted_at_utc, i.archived_at_utc) DESC, i.id
+                LIMIT 1000;
+                """;
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            var now = _clock.GetUtcNow().UtcDateTime;
+            var list = new List<RetentionStoredItemDto>();
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var inBin = reader.GetBoolean(2);
+                DateTime? purge = reader.IsDBNull(4) ? null : reader.GetDateTime(4);
+                list.Add(new RetentionStoredItemDto(
+                    reader.GetGuid(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    inBin ? "bin" : "hidden",
+                    reader.IsDBNull(3) ? now : reader.GetDateTime(3),
+                    inBin ? purge : null,
+                    inBin && purge.HasValue ? Math.Max(0, (int)Math.Ceiling((purge.Value - now).TotalDays)) : null,
+                    reader.GetBoolean(5)));
+            }
+
+            return list;
+        }
+    }
+
+    public async Task<RetentionAuditPage> ListAuditAsync(
+        Guid repositoryId, Guid tenantId, Guid? itemId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        _ = await _loadRepository(repositoryId, tenantId, cancellationToken) ?? throw new InvalidOperationException("Repository not found.");
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        await using var connection = await OpenAsync(cancellationToken);
+
+        const string where = """
+            WHERE "TenantId" = @TenantId AND "RepositoryId" = @RepositoryId AND (@ItemId IS NULL OR "ItemId" = @ItemId)
+            """;
+        void Bind(NpgsqlCommand c)
+        {
+            c.Parameters.AddWithValue("@TenantId", tenantId);
+            c.Parameters.AddWithValue("@RepositoryId", repositoryId);
+            c.Parameters.Add(new NpgsqlParameter("@ItemId", NpgsqlDbType.Uuid) { Value = (object?)itemId ?? DBNull.Value });
+        }
+
+        int total;
+        await using (var count = new NpgsqlCommand($"""SELECT count(*) FROM repository."RetentionAudit" {where};""", connection))
+        {
+            Bind(count);
+            total = Convert.ToInt32(await count.ExecuteScalarAsync(cancellationToken));
+        }
+
+        var entries = new List<RetentionAuditEntryDto>();
+        await using (var cmd = new NpgsqlCommand($"""
+            SELECT "Id", "RepositoryId", "ItemId", "ItemName", "PolicyId", "PolicyName", "RunId", "Event", "ActorUserId",
+                   "ActorKind", "DryRun", "DetailsJson"::text, "CreatedAtUtc"
+            FROM repository."RetentionAudit" {where}
+            ORDER BY "CreatedAtUtc" DESC, "Id" DESC
+            LIMIT @Take OFFSET @Skip;
+            """, connection))
+        {
+            Bind(cmd);
+            cmd.Parameters.AddWithValue("@Take", pageSize);
+            cmd.Parameters.AddWithValue("@Skip", (page - 1) * pageSize);
+            await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await r.ReadAsync(cancellationToken))
+                entries.Add(new RetentionAuditEntryDto(
+                    r.GetInt64(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.IsDBNull(3) ? null : r.GetString(3),
+                    r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetGuid(6),
+                    r.GetString(7), r.IsDBNull(8) ? null : r.GetGuid(8), r.GetString(9), r.GetBoolean(10),
+                    r.IsDBNull(11) ? null : r.GetString(11), r.GetDateTime(12)));
+        }
+
+        return new RetentionAuditPage(page, pageSize, total, entries);
+    }
+
+    private sealed record UpdateResult(bool Found, bool Changed, string? FileName);
+
+    /// <summary>Applies <paramref name="set"/> when <paramref name="when"/> holds; reports whether the item exists at all.</summary>
+    private static async Task<UpdateResult> UpdateAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, RepositoryDetailDto repository, Guid tenantId, Guid itemId,
+        string set, string when, Action<NpgsqlCommand> bind, CancellationToken cancellationToken)
+    {
+        var table = RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName);
+        await using (var cmd = new NpgsqlCommand($"""
+            UPDATE {table} SET {set}
+            WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId AND {when}
+            RETURNING file_name;
+            """, connection, tx))
+        {
+            cmd.Parameters.AddWithValue("@ItemId", itemId);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            cmd.Parameters.AddWithValue("@RepositoryId", repository.Id);
+            bind(cmd);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+                return new UpdateResult(true, true, reader.IsDBNull(0) ? null : reader.GetString(0));
+        }
+
+        await using var exists = new NpgsqlCommand($"SELECT file_name FROM {table} WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId;", connection, tx);
+        exists.Parameters.AddWithValue("@ItemId", itemId);
+        exists.Parameters.AddWithValue("@TenantId", tenantId);
+        exists.Parameters.AddWithValue("@RepositoryId", repository.Id);
+        await using var r = await exists.ExecuteReaderAsync(cancellationToken);
+        return await r.ReadAsync(cancellationToken)
+            ? new UpdateResult(true, false, r.IsDBNull(0) ? null : r.GetString(0))
+            : new UpdateResult(false, false, null);
+    }
+
+    private static async Task<RetentionItemStateDto> StateAsync(
+        NpgsqlConnection connection, RepositoryDetailDto repository, Guid tenantId, Guid itemId, CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT legal_hold, retention_exempt, archived_at_utc IS NOT NULL AND is_deleted = false, is_deleted AND purge_after_utc IS NOT NULL
+            FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)}
+            WHERE id = @ItemId AND tenant_id = @TenantId;
+            """, connection);
+        cmd.Parameters.AddWithValue("@ItemId", itemId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+        await r.ReadAsync(cancellationToken);
+        return new RetentionItemStateDto(itemId, r.GetBoolean(0), r.GetBoolean(1), r.GetBoolean(2), r.GetBoolean(3));
+    }
+
+    private static async Task CancelPendingAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, string note, CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE repository."RetentionApprovals"
+            SET "Status" = 'cancelled', "DecisionNote" = @Note, "DecidedBy" = @UserId, "DecidedAtUtc" = now()
+            WHERE "RepositoryId" = @RepositoryId AND "ItemId" = @ItemId AND "TenantId" = @TenantId AND "Status" IN ('pending', 'approved');
+            """, connection, tx);
+        cmd.Parameters.AddWithValue("@Note", note);
+        cmd.Parameters.Add(new NpgsqlParameter("@UserId", NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+        cmd.Parameters.AddWithValue("@ItemId", itemId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static Task AuditAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tenantId, Guid repositoryId, Guid itemId, string? fileName,
+        string eventName, Guid? userId, object? details, CancellationToken cancellationToken) =>
+        RetentionAuditWriter.WriteAsync(connection, tx, new RetentionAuditEntry(
+            tenantId, repositoryId, eventName, userId, ItemId: itemId, ItemName: fileName, Details: details), cancellationToken);
+
+    private async Task<(RepositoryDetailDto Repository, NpgsqlConnection Connection)> OpenFolderAsync(
+        Guid repositoryId, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var repository = await _loadRepository(repositoryId, tenantId, cancellationToken)
+            ?? throw new InvalidOperationException("Repository not found.");
+        if (!RepositorySqlHelper.IsValidItemsTableName(repository.ItemsTableName))
+            throw new InvalidOperationException("Repository items table not found.");
+        var connection = await OpenAsync(cancellationToken);
+        if (!await RetentionSchema.EnsureItemColumnsAsync(connection, repository.ItemsTableName, cancellationToken))
+        {
+            await connection.DisposeAsync();
+            throw new InvalidOperationException("Repository items table not found.");
+        }
+
+        return (repository, connection);
+    }
+
+    private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await RetentionSchema.EnsureTablesAsync(connection, cancellationToken);
+        return connection;
+    }
+}

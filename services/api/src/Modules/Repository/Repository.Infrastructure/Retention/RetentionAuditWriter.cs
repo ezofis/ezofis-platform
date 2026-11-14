@@ -11,6 +11,19 @@ internal static class RetentionAuditEvents
     public const string PolicyChanged = "policy_changed";
     public const string PolicyDeleted = "policy_deleted";
     public const string PoliciesReordered = "policies_reordered";
+    public const string Hidden = "hidden";
+    public const string Unhidden = "unhidden";
+    public const string Trashed = "trashed";
+    public const string Restored = "restored";
+    public const string Queued = "queued";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+    public const string ApprovalCancelled = "approval_cancelled";
+    public const string HoldOn = "hold_on";
+    public const string HoldOff = "hold_off";
+    public const string SkippedHold = "skipped_hold";
+    public const string DryRunMatch = "dry_run_match";
+    public const string PurgeScheduled = "purge_scheduled";
 }
 
 internal sealed record RetentionAuditEntry(

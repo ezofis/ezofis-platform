@@ -48,6 +48,8 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRetentionPolicyService, Retention.RetentionPolicyService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IRetentionPreviewService, Retention.RetentionPreviewService>();
+        services.AddScoped<IRetentionApprovalService, Retention.RetentionApprovalService>();
+        services.AddScoped<IRetentionItemService, Retention.RetentionItemService>();
         services.AddScoped<IRepositoryStorageSeedService, RepositoryStorageSeedService>();
         services.AddScoped<IStaticRepositoryProvisioner, StaticRepositoryProvisioner>();
         services.AddScoped<IRepositoryBrowseService, RepositoryBrowseService>();

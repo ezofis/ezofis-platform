@@ -180,6 +180,87 @@ public interface IRetentionPreviewService
     Task<RetentionPreviewResult> PreviewAsync(Guid repositoryId, Guid tenantId, RetentionPreviewRequest request, CancellationToken cancellationToken = default);
 }
 
+public static class RetentionApprovalStatuses
+{
+    public const string Pending = "pending";
+    /// <summary>Approved permanent delete: the document is in the bin, due for purge on the next daily run.</summary>
+    public const string Approved = "approved";
+    /// <summary>Approved and carried out (hide or bin).</summary>
+    public const string Done = "done";
+    public const string Rejected = "rejected";
+    /// <summary>Released without a decision: the policy was deleted, the document was put on hold or changed.</summary>
+    public const string Cancelled = "cancelled";
+}
+
+public sealed record RetentionApprovalDto(
+    Guid Id,
+    Guid RepositoryId,
+    string? RepositoryName,
+    Guid ItemId,
+    string? ItemName,
+    Guid PolicyId,
+    string? PolicyName,
+    string Action,
+    string Status,
+    DateTime RequestedAtUtc,
+    Guid? DecidedBy,
+    DateTime? DecidedAtUtc,
+    string? DecisionNote);
+
+public sealed record RetentionDecisionRequest(string? Note = null);
+
+public sealed record RetentionBulkDecisionRequest(IReadOnlyList<Guid> Ids, string Decision, string? Note = null);
+
+/// <summary>Result of one approve/reject. <c>Outcome</c> = done | approved | rejected | cancelled, with the reason in <c>Message</c>.</summary>
+public sealed record RetentionDecisionResult(Guid ApprovalId, string Outcome, string? Message);
+
+public sealed record RetentionLegalHoldRequest(bool On, string? Reason = null);
+
+/// <summary>A document that retention has hidden or put in the bin. <c>State</c> = hidden | bin.</summary>
+public sealed record RetentionStoredItemDto(
+    Guid ItemId,
+    string? FileName,
+    string State,
+    DateTime Since,
+    DateTime? PurgeAfterUtc,
+    int? DaysLeft,
+    bool LegalHold);
+
+public sealed record RetentionItemStateDto(Guid ItemId, bool LegalHold, bool RetentionExempt, bool Hidden, bool InBin);
+
+public sealed record RetentionAuditEntryDto(
+    long Id,
+    Guid RepositoryId,
+    Guid? ItemId,
+    string? ItemName,
+    Guid? PolicyId,
+    string? PolicyName,
+    Guid? RunId,
+    string Event,
+    Guid? ActorUserId,
+    string ActorKind,
+    bool DryRun,
+    string? DetailsJson,
+    DateTime CreatedAtUtc);
+
+public sealed record RetentionAuditPage(int Page, int PageSize, int Total, IReadOnlyList<RetentionAuditEntryDto> Entries);
+
+public interface IRetentionApprovalService
+{
+    Task<IReadOnlyList<RetentionApprovalDto>> ListAsync(Guid tenantId, string? status, Guid? repositoryId, CancellationToken cancellationToken = default);
+    Task<RetentionDecisionResult?> ApproveAsync(Guid tenantId, Guid approvalId, Guid? userId, string? note, CancellationToken cancellationToken = default);
+    Task<RetentionDecisionResult?> RejectAsync(Guid tenantId, Guid approvalId, Guid? userId, string? note, CancellationToken cancellationToken = default);
+}
+
+public interface IRetentionItemService
+{
+    Task<RetentionItemStateDto?> SetLegalHoldAsync(Guid repositoryId, Guid tenantId, Guid itemId, bool on, string? reason, Guid? userId, CancellationToken cancellationToken = default);
+    Task<RetentionItemStateDto?> UnhideAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
+    Task<RetentionItemStateDto?> RestoreAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RetentionStoredItemDto>> ListHiddenAndBinAsync(Guid repositoryId, Guid tenantId, string? kind, CancellationToken cancellationToken = default);
+    Task<RetentionAuditPage> ListAuditAsync(Guid repositoryId, Guid tenantId, Guid? itemId, int page, int pageSize, CancellationToken cancellationToken = default);
+}
+
 public interface IRetentionPolicyService
 {
     Task<IReadOnlyList<RetentionPolicyDto>> ListAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
