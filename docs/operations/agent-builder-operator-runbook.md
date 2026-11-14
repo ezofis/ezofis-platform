@@ -16,13 +16,13 @@ With the flag off the Agent Builder routes answer 404 `agent_builder_disabled`, 
 ## Who may use it
 Category **Agent Builder** with actions view / create / edit / delete / approve / export / manage, set per role in Settings > Roles. Today every role (built-in and custom) got all seven once; removing an action in the role editor denies it end to end, no deploy. Publishing and rolling back an agent needs any access plus the evaluation gate. Seeing or re-running the runs of a ticket also needs access to that ticket's workflow.
 
-## Set up a tenant (operator Console)
-Open `<site>/console` (HTTP Basic login, CONSOLE_USER / CONSOLE_PASSWORD) > **Catalog** > pick the tenant. Under the tenant:
-- **Agents** table, row *Agent Builder agents*: choose the default / fallback / 2nd fallback model the Agent Builder agents use for this tenant.
-- **Agent Builder setup** card: **Install starter agents** (Document Preparation published; FTL Qualify stays a draft with issues until its files are imported) and **Import FTL rule books and price book** (upload the rule book, written overrides and price book `.xlsx`; with all three FTL Qualify is published). Both are safe to repeat.
+## Set up a tenant (Staff console)
+Open `<site>/staff` (EZOFIS platform staff only) > **Tenants and models** > choose the customer.
+- In the **Inference points** table, select the row *Agent Builder agents* (`agent-builder`) and set its model, fallback and 2nd fallback as for any other inference point ("Comes from": Set for this point / Customer default / System default).
+- In the **Agent Builder setup** card: **Install starter agents** (Document Preparation published; FTL Qualify stays a draft with issues until its files are imported) and **Import FTL rule books and price book** (choose the rule book, written overrides and price book `.xlsx`; with all three FTL Qualify is published). Both are safe to repeat. Needs `AgentBuilder__Enabled` on for that customer.
 
 ## Create an Agent step
-1. Install the starter agents once per tenant (Console, see above).
+1. Install the starter agents once per tenant (Staff console, see above).
 2. Workflow editor > Add node > **Agent**. Pick the agent (latest published, or pin a version; a banner offers newer versions).
 3. Inputs: attachments (all, or selected), ticket or form fields, earlier agent steps (`steps.<key>` = the stored run of that node).
 4. Form mapping: choose the workflow's own form, press **Suggest mapping**, fix the grid. Output paths go to form control ids; tables map columns. Mark protected fields (kept on re-run) and skip calculated ones.

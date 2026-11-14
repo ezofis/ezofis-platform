@@ -147,6 +147,14 @@ public class AiGatewayAdminTests
             Sent.Add((method, pathAndQuery, jsonBody));
             return Task.FromResult(Reply);
         }
+
+        public List<(HttpMethod Method, string Path, HttpContent Content, int Timeout)> SentContent { get; } = new();
+
+        public Task<AiGatewayReply> SendContentAsync(HttpMethod method, string pathAndQuery, HttpContent content, int timeoutSeconds, CancellationToken cancellationToken)
+        {
+            SentContent.Add((method, pathAndQuery, content, timeoutSeconds));
+            return Task.FromResult(Reply);
+        }
     }
 
     private static AiGatewayController Controller(FakeClient client)

@@ -10,8 +10,8 @@ Do not start until the Phase 2 PR is merged and nonprod has deployed `main`. Too
 - [ ] Nonprod tenant, admin token file and gateway key file on the Mac that runs the script; evaluation cases directory (24 stored qualifier tickets incl. one scanned-PDF case), kept outside the repo.
 - [ ] Confirm the source workflow name ("RFQ Process") and that creating one new workflow on nonprod is allowed.
 
-## Setup from the Console
-SSH is not enabled on nonprod, so the starter install, the FTL import and the model assignment are done in the operator Console (`https://<nonprod>/console`, HTTP Basic login, **Catalog** tab, select the tenant): row *Agent Builder agents* in the Agents table for the model, then the *Agent Builder setup* card for **Install starter agents** and **Import FTL rule books and price book**. `clone` and `replay-eml` need no container access (public API).
+## Setup from the Staff console
+SSH is not enabled on nonprod, so the model assignment, the starter install and the FTL import are done in the Staff console (`https://dev.ezofis.com/staff` > **Tenants and models** > choose the customer): row *Agent Builder agents* in the Inference points table for the model, then the *Agent Builder setup* card for **Install starter agents** and **Import FTL rule books and price book**. `clone` and `replay-eml` need no container access (public API).
 
 ## What will be written on nonprod (and nothing else)
 | Step | Writes | Command |

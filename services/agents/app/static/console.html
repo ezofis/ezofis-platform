@@ -3715,52 +3715,6 @@ vendor_validate</textarea>
     <div class="catalog-status" id="catalogAgentStatus"></div>
   </section>
 
-  <section class="card catalog-card" id="catalogAgentBuilderCard" hidden>
-    <h2>Agent Builder setup</h2>
-    <p class="lede">For the tenant selected above. The models Agent Builder agents use are set in the <strong>Agents</strong> table (row &ldquo;Agent Builder agents&rdquo;: default / fallback / 2nd fallback). Both actions below are safe to repeat.</p>
-    <div class="catalog-toolbar" style="margin-top:0">
-      <strong style="font-size:13px">Starter agents</strong>
-      <button type="button" class="btn-primary" id="abInstallBtn">Install starter agents</button>
-    </div>
-    <p class="lede">Installs Document Preparation (published) and FTL Qualify (stays a draft with issues until its rule books and price book are imported). Agents already up to date are skipped.</p>
-    <div class="catalog-status" id="abInstallStatus"></div>
-    <ul id="abInstallResult" class="lede"></ul>
-    <div class="catalog-toolbar" style="margin-top:18px">
-      <strong style="font-size:13px">Import FTL rule books and price book</strong>
-    </div>
-    <p class="lede">Upload the FTL files for the FTL Qualify agent. With all three the agent is published after the import (the static publish check still runs); with fewer, the files are imported and nothing is published.</p>
-    <form class="catalog-form" id="abImportForm">
-      <div>
-        <label for="abRulebook">Rule book (ftl-rulebook-v1.1.xlsx)</label>
-        <input type="file" id="abRulebook" accept=".xlsx" />
-      </div>
-      <div>
-        <label for="abOverrides">Written overrides (ftl-written-overrides.xlsx)</label>
-        <input type="file" id="abOverrides" accept=".xlsx" />
-      </div>
-      <div>
-        <label for="abPriceBook">Price book (ftl-price-book-2026-09.xlsx)</label>
-        <input type="file" id="abPriceBook" accept=".xlsx" />
-      </div>
-      <div>
-        <label for="abEmbedder">Embeddings</label>
-        <select id="abEmbedder">
-          <option value="configured" selected>Configured embedding model</option>
-          <option value="none">None (text search only)</option>
-          <option value="fake">Fake (testing only)</option>
-        </select>
-      </div>
-      <div class="span-2">
-        <label><input type="checkbox" id="abPublish" checked style="width:auto" /> Publish FTL Qualify after the import (needs all three files)</label>
-      </div>
-      <div class="span-2">
-        <button type="submit" class="btn-primary" id="abImportBtn">Import files</button>
-      </div>
-    </form>
-    <div class="catalog-status" id="abImportStatus"></div>
-    <ul id="abImportResult" class="lede"></ul>
-  </section>
-
   <section class="card catalog-card">
     <h2>Available models</h2>
     <p class="lede">Add or remove models (LiteLLM string, API base URL, API key). Keys are stored in the catalog DB and never returned by GET (only <code>has_api_key</code>).</p>
@@ -11223,8 +11177,6 @@ function selectedCatalogTenantId() {
 function setCatalogWorkspaceVisible(visible) {
   const workspace = document.getElementById('catalogTenantWorkspace');
   if (workspace) workspace.hidden = !visible;
-  const abCard = document.getElementById('catalogAgentBuilderCard');
-  if (abCard) abCard.hidden = !visible;
 }
 
 async function loadCatalog() {
@@ -11273,81 +11225,6 @@ function onCatalogTenantChange() {
 }
 
 document.getElementById('catTenantSelect').addEventListener('change', onCatalogTenantChange);
-
-// ---- Agent Builder setup (per tenant): starter install and FTL import. Same console login as every other /console call.
-function abList(el, lines) {
-  el.textContent = '';
-  lines.forEach(line => { const li = document.createElement('li'); li.textContent = line; el.appendChild(li); });
-}
-
-async function abCall(url, options) {
-  const resp = await fetch(url, Object.assign({ credentials: 'same-origin' }, options || {}));
-  let body = null;
-  try { body = await resp.json(); } catch (e) { body = null; }
-  if (!resp.ok) {
-    const detail = body && body.detail ? (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)) : ('HTTP ' + resp.status);
-    throw new Error(String(detail).slice(0, 300));
-  }
-  return body || {};
-}
-
-document.getElementById('abInstallBtn').addEventListener('click', async () => {
-  const tenantId = selectedCatalogTenantId();
-  const status = document.getElementById('abInstallStatus');
-  const list = document.getElementById('abInstallResult');
-  if (!tenantId) { catStatus(status, 'fail', 'Select a tenant first.'); return; }
-  catStatus(status, '', 'Installing…');
-  try {
-    const out = await abCall('/console/agent-builder/tenants/' + encodeURIComponent(tenantId) + '/starter-agents/install', { method: 'POST' });
-    const lines = [];
-    (out.installed || []).forEach(i => {
-      lines.push('Installed ' + i.slug + ' v' + i.version + ' (' + i.state + ')');
-      (i.issues || []).forEach(issue => lines.push('    issue: ' + issue));
-    });
-    (out.skipped || []).forEach(s => lines.push('Skipped ' + s.slug + ' v' + s.version + ' (' + (s.reason || 'up to date') + ')'));
-    abList(list, lines);
-    catStatus(status, 'ok', 'Done.');
-  } catch (e) {
-    abList(list, []);
-    catStatus(status, 'fail', e.message || 'Install failed.');
-  }
-});
-
-document.getElementById('abImportForm').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const tenantId = selectedCatalogTenantId();
-  const status = document.getElementById('abImportStatus');
-  const list = document.getElementById('abImportResult');
-  if (!tenantId) { catStatus(status, 'fail', 'Select a tenant first.'); return; }
-  const form = new FormData();
-  [['rulebook', 'abRulebook'], ['overrides', 'abOverrides'], ['price_book', 'abPriceBook']].forEach(([field, id]) => {
-    const file = document.getElementById(id).files[0];
-    if (file) form.append(field, file);
-  });
-  if (![...form.keys()].length) { catStatus(status, 'fail', 'Choose at least one file.'); return; }
-  form.append('embedder', document.getElementById('abEmbedder').value);
-  form.append('publish', document.getElementById('abPublish').checked ? 'true' : 'false');
-  const button = document.getElementById('abImportBtn');
-  button.disabled = true;
-  catStatus(status, '', 'Importing… (large files can take a minute)');
-  try {
-    const out = await abCall('/console/agent-builder/tenants/' + encodeURIComponent(tenantId) + '/ftl-import', { method: 'POST', body: form });
-    const lines = [];
-    Object.entries(out.resources || {}).forEach(([name, r]) => {
-      lines.push(name + ': ' + (r.ok ? ('ok, revision ' + r.revision + ', ' + r.rows_kept + ' rows kept' + (r.warnings ? ', ' + r.warnings + ' warnings' : '')) : ('FAILED: ' + (r.error || 'unknown error'))));
-    });
-    lines.push('FTL Qualify ' + (out.published ? 'published' : 'not published'));
-    (out.issues || []).forEach(issue => lines.push('    issue: ' + issue));
-    abList(list, lines);
-    const failed = Object.values(out.resources || {}).some(r => !r.ok);
-    catStatus(status, failed ? 'fail' : 'ok', failed ? 'Some files failed.' : 'Import finished.');
-  } catch (e) {
-    abList(list, []);
-    catStatus(status, 'fail', e.message || 'Import failed.');
-  } finally {
-    button.disabled = false;
-  }
-});
 
 async function loadCatalogTenantAgentModels() {
   const tenantId = selectedCatalogTenantId();
