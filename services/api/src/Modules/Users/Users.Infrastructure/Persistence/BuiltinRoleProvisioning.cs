@@ -17,6 +17,39 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         "settings"
     };
 
+    /// <summary>Grant-log key of the one-time Agent Builder default (category + all actions) per role.</summary>
+    internal const string AgentBuilderGrantKey = "agent-builder.actions";
+
+    /// <summary>
+    /// Decision 5 (2026-11-14): for now EVERY role, built-in or custom, gets Agent Builder with ALL seven actions, once.
+    /// Roles already in the grant log are skipped, so an action an admin removes later is never added back. Tightening is a
+    /// data change (Settings > Roles), not a code change. Mirrored in scripts/postgres/AddRoleCategoryActions.sql.
+    /// </summary>
+    internal const string GrantAgentBuilderOnceSql = """
+        INSERT INTO users."RolePermissions" ("RoleId", "PermissionKey", "TenantId")
+        SELECT r."Id", 'agent-builder', r."TenantId"
+        FROM users."Roles" r
+        WHERE r."IsDeleted" = false
+          AND NOT EXISTS (SELECT 1 FROM users."BuiltinRoleCategoryGrants" g
+                          WHERE g."RoleId" = r."Id" AND g."PermissionKey" = 'agent-builder.actions')
+        ON CONFLICT ("RoleId", "PermissionKey") DO NOTHING;
+
+        INSERT INTO users."RoleCategoryActions" ("RoleId", "CategoryKey", "Action", "TenantId")
+        SELECT r."Id", 'agent-builder', a."Action", r."TenantId"
+        FROM users."Roles" r
+        CROSS JOIN (VALUES ('view'), ('create'), ('edit'), ('delete'), ('approve'), ('export'), ('manage')) AS a("Action")
+        WHERE r."IsDeleted" = false
+          AND NOT EXISTS (SELECT 1 FROM users."BuiltinRoleCategoryGrants" g
+                          WHERE g."RoleId" = r."Id" AND g."PermissionKey" = 'agent-builder.actions')
+        ON CONFLICT ("RoleId", "CategoryKey", "Action") DO NOTHING;
+
+        INSERT INTO users."BuiltinRoleCategoryGrants" ("RoleId", "PermissionKey", "GrantedAtUtc")
+        SELECT r."Id", 'agent-builder.actions', now()
+        FROM users."Roles" r
+        WHERE r."IsDeleted" = false
+        ON CONFLICT ("RoleId", "PermissionKey") DO NOTHING;
+        """;
+
     private readonly UsersDbContext _context;
     private readonly ITenantContext _tenantContext;
 
@@ -33,6 +66,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
 
         await EnsureCoreAsync(_context, tenantId, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
+        await GrantAgentBuilderDefaultsAsync(_context, cancellationToken);
     }
 
     public async Task SyncUserMembershipAsync(Guid userId, string? roleName, CancellationToken cancellationToken = default)
@@ -52,7 +86,27 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
     {
         await EnsureCoreAsync(context, tenantId, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
+        await GrantAgentBuilderDefaultsAsync(context, cancellationToken);
     }
+
+    /// <summary>
+    /// Creates users."RoleCategoryActions" and gives every role without a grant-log entry the Agent Builder category with all
+    /// actions (once). Runs after the roles are saved; needs the grant log table (created while the roles were ensured).
+    /// </summary>
+    internal static async Task GrantAgentBuilderDefaultsAsync(UsersDbContext context, CancellationToken cancellationToken)
+    {
+        await EnsureGrantLogTableAsync(context, cancellationToken);
+        await UsersSchemaEnsurer.EnsureRoleCategoryActionsAsync(context, cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(GrantAgentBuilderOnceSql, cancellationToken);
+    }
+
+    /// <summary>A role created from now on is logged as already handled, so the one-time default does not touch it.</summary>
+    internal static Task RecordAgentBuilderGrantAsync(UsersDbContext context, Guid roleId, CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlAsync($"""
+            INSERT INTO users."BuiltinRoleCategoryGrants" ("RoleId", "PermissionKey", "GrantedAtUtc")
+            VALUES ({roleId}, {AgentBuilderGrantKey}, now())
+            ON CONFLICT ("RoleId", "PermissionKey") DO NOTHING
+            """, cancellationToken);
 
     private static async Task EnsureCoreAsync(
         UsersDbContext context,

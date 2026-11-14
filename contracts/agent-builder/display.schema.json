@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ezofis.example/contracts/agent-builder/display.schema.json",
+  "title": "Display contract: definition-level `display` block, node-level overrides and `x-display` hints",
+  "description": "How a run's output is shown. The agent definition declares WHERE the headline facts are (display block) and HOW fields are laid out (x-display hints inside the output JSON Schema). Hints never change validation; a consumer ignores a hint it does not know. P2-A validates these in definition/schema.py, P2-G renders them.",
+  "$defs": {
+    "agentDisplay": {
+      "title": "Definition-level display block (agent YAML/JSON key `display`, snake_case)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tab_title": {"type": "string", "maxLength": 40, "description": "Default ticket tab title (node can override)."},
+        "insight_field": {"type": "string", "description": "Dotted output path of the one-line insight (<=120 chars is enforced by the agent's own schema/computed field). ftl-qualify: ai_insight."},
+        "summary_field": {"type": "string", "description": "Dotted output path of the paragraph shown in the AI comment and the run card. ftl-qualify: reasoning. document-preparation: summary."},
+        "headline_amount_field": {"type": ["string", "null"], "description": "Numeric output path shown in the ticket header and projection (headline_amount)."},
+        "currency_field": {"type": ["string", "null"], "description": "Output path holding an ISO currency code, or null (then currency is null)."},
+        "score_field": {"type": ["string", "null"], "description": "Output path holding a 0..1 confidence (projection `score`)."},
+        "reference_field": {"type": ["string", "null"], "description": "Output path of the reference/estimate number (projection `reference_no`)."},
+        "project_field": {"type": ["string", "null"], "description": "Output path of the project name (projection `project`)."},
+        "party_field": {"type": ["string", "null"], "description": "Output path of the customer/vendor name (projection `party`)."},
+        "status_map": {"type": "object", "additionalProperties": {"$ref": "#/$defs/statusChip"}, "description": "Outcome (or status) value -> chip label and tone, e.g. QUALIFY -> {label: Qualify, tone: success}."}
+      }
+    },
+    "nodeDisplay": {
+      "title": "Node-level display (workflow JSON agentNode.display, camelCase)",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "tabTitle": {"type": "string", "maxLength": 40},
+        "commentTemplate": {"type": "string", "maxLength": 2000, "description": "Template for the 'AI Agent' ticket comment. Placeholders: {{summary}}, {{insight}}, {{outcome}}, {{status}}, {{confidence}}, {{agent}}, {{version}}, {{output.<dotted.path>}}. Unknown placeholders render empty."},
+        "insightPath": {"type": ["string", "null"]},
+        "summaryPath": {"type": ["string", "null"]},
+        "headlineAmountPath": {"type": ["string", "null"]},
+        "currencyPath": {"type": ["string", "null"]},
+        "scorePath": {"type": ["string", "null"]},
+        "referencePath": {"type": ["string", "null"]},
+        "projectPath": {"type": ["string", "null"]},
+        "partyPath": {"type": ["string", "null"]}
+      }
+    },
+    "statusChip": {
+      "type": "object", "additionalProperties": false, "required": ["label", "tone"],
+      "properties": {"label": {"type": "string"}, "tone": {"enum": ["neutral", "info", "success", "warning", "danger"]}}
+    },
+    "xDisplay": {
+      "title": "x-display hint (a keyword inside any property schema of the output JSON Schema)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "section": {"type": "string", "maxLength": 60, "description": "Group/section title; fields with the same section are shown together, in `order`."},
+        "order": {"type": "integer"},
+        "label": {"type": "string", "maxLength": 80, "description": "Overrides the humanised property name."},
+        "layout": {"enum": ["text", "kv", "card", "cards", "table", "tabs", "chips", "list"], "description": "object -> kv|card; array of objects -> table|cards|tabs (tabs = one tab per item, the variants case); array of strings -> chips|list; string -> text."},
+        "format": {"enum": ["text", "number", "integer", "currency", "percent", "date", "datetime", "status", "boolean", "link"]},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "columns": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": {
+          "path": {"type": "string"}, "label": {"type": "string"}, "format": {"$ref": "#/$defs/xDisplay/properties/format"}, "width": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Percent of the table width."}}}},
+        "headline": {"type": "boolean", "description": "Shown big (header amount / title)."},
+        "tone": {"enum": ["neutral", "info", "success", "warning", "danger"], "description": "Fixed tone; for value-dependent tone use status_map."},
+        "warning": {"type": "boolean", "description": "Non-empty value is a warning/hold (shown with a warning icon, counted in the run card)."},
+        "editable": {"type": "boolean", "description": "Edits are written to the ticket form through the node's form mapping; the run record stays immutable."},
+        "hidden": {"type": "boolean"},
+        "evidence": {"type": "boolean", "description": "The object is an evidence reference {doc_id, page, quote}: render as a quote with a document link."},
+        "rule_id": {"type": "boolean", "description": "The string is a rule id: render as a rule chip."}
+      }
+    }
+  }
+}

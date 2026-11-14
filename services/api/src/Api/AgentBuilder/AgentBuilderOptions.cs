@@ -1,0 +1,79 @@
+namespace SaaSApp.Api.AgentBuilder;
+
+/// <summary>
+/// Agent Builder (Phase 2) API settings, section <c>AgentBuilder</c>.
+/// <c>Enabled</c> is the master flag; <c>TenantIds</c> is an allow-list (empty = every tenant while enabled).
+/// <c>RouteActions</c> is the route -> required-action table: tightening access later is an edit of this table or of role data, never code.
+/// </summary>
+public sealed class AgentBuilderOptions
+{
+    public const string SectionName = "AgentBuilder";
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Tenant ids allowed to use Agent Builder. Empty means all tenants (when <see cref="Enabled"/>).</summary>
+    public List<string> TenantIds { get; set; } = new();
+
+    /// <summary>
+    /// Shared key the agents service expects (<c>X-Gateway-Key</c>, its <c>GATEWAY_ADMIN_KEY</c>). Empty falls back to
+    /// <c>AiGateway:AdminKey</c>. Environment secret only (<c>AgentBuilder__GatewayKey</c>); never commit a value.
+    /// </summary>
+    public string GatewayKey { get; set; } = string.Empty;
+
+    public int TimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Route key -> comma-separated actions the caller must hold ALL of (empty text = any signed-in user). Keys are the constants in
+    /// <see cref="AgentBuilderRoutes"/>. Configuration binds over these defaults key by key
+    /// (<c>AgentBuilder__RouteActions__runs.full=view,manage</c>).
+    /// </summary>
+    public Dictionary<string, string> RouteActions { get; set; } = new(AgentBuilderRoutes.DefaultActions, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsTenantAllowed(Guid tenantId) =>
+        TenantIds.Count == 0
+        || TenantIds.Any(t => Guid.TryParse(t?.Trim(), out var id) && id == tenantId);
+
+    /// <summary>The actions a route needs (all of them), from <see cref="RouteActions"/>; unknown route = <c>manage</c> (closed by default).</summary>
+    public IReadOnlyList<string> RequiredActions(string routeKey)
+    {
+        if (!RouteActions.TryGetValue(routeKey, out var text))
+            return new[] { "manage" };
+        return (text ?? string.Empty)
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(a => a.ToLowerInvariant())
+            .Distinct()
+            .ToList();
+    }
+}
+
+/// <summary>Route keys of <c>AgentBuilder:RouteActions</c> and their defaults (contracts/agent-builder/dotnet-endpoints.md).</summary>
+public static class AgentBuilderRoutes
+{
+    public const string AgentsList = "agents.list";
+    public const string AgentVersions = "agents.versions";
+    public const string VersionSummary = "versions.summary";
+    public const string TestFiles = "test-files";
+    public const string TestRuns = "test-runs";
+    public const string RunGet = "runs.get";
+    public const string RunGetFull = "runs.full";
+    public const string Publish = "publish";
+    public const string Rollback = "rollback";
+    public const string MappingSuggest = "mapping.suggest";
+    public const string MappingValidate = "mapping.validate";
+
+    public static readonly IReadOnlyDictionary<string, string> DefaultActions = new Dictionary<string, string>
+    {
+        [AgentsList] = "view",
+        [AgentVersions] = "view",
+        [VersionSummary] = "view",
+        [TestFiles] = "create",
+        [TestRuns] = "create",
+        [RunGet] = "view",
+        [RunGetFull] = "view,manage",
+        // Decision 4: publish and rollback need Agent Builder access only; the evaluation gate in the agents service still applies.
+        [Publish] = "view",
+        [Rollback] = "view",
+        [MappingSuggest] = "edit",
+        [MappingValidate] = "edit",
+    };
+}

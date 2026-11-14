@@ -1,0 +1,384 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision",
+    "project_type",
+    "matched_items",
+    "excluded_items",
+    "reasons",
+    "rule_ids",
+    "flags",
+    "deadline",
+    "project_name",
+    "customer_name",
+    "reasoning",
+    "confidence",
+    "missing_content",
+    "ai_insight"
+  ],
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "qualify",
+        "disqualify",
+        "needs_review"
+      ],
+      "x-display": {
+        "section": "Decision",
+        "order": 1,
+        "label": "Decision",
+        "format": "status",
+        "headline": true
+      }
+    },
+    "project_type": {
+      "type": "string",
+      "enum": [
+        "modernization",
+        "new_construction",
+        "unknown"
+      ],
+      "x-display": {
+        "section": "Decision",
+        "order": 2,
+        "label": "Project type",
+        "format": "text"
+      }
+    },
+    "matched_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "category",
+          "match",
+          "catalog_ref",
+          "needs_engineering_review",
+          "note",
+          "evidence"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "roller_guide",
+              "governor",
+              "car_safety",
+              "clutch",
+              "car_door_panel",
+              "door_operator",
+              "detector",
+              "power_supply",
+              "other"
+            ]
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "ambiguous"
+            ]
+          },
+          "catalog_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Price-book code, or null."
+          },
+          "needs_engineering_review": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "doc_id",
+              "page",
+              "quote"
+            ],
+            "properties": {
+              "doc_id": {
+                "type": "string"
+              },
+              "page": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 3,
+                "description": "The exact words from the document."
+              }
+            }
+          }
+        }
+      },
+      "x-display": {
+        "section": "Matched items",
+        "order": 1,
+        "layout": "table",
+        "editable": true,
+        "columns": [
+          {
+            "path": "item",
+            "label": "Item",
+            "width": 35
+          },
+          {
+            "path": "category",
+            "label": "Category",
+            "width": 15
+          },
+          {
+            "path": "match",
+            "label": "Match",
+            "format": "status",
+            "width": 10
+          },
+          {
+            "path": "catalog_ref",
+            "label": "Catalog ref",
+            "width": 15
+          },
+          {
+            "path": "needs_engineering_review",
+            "label": "Engineering review",
+            "format": "boolean",
+            "width": 10
+          },
+          {
+            "path": "note",
+            "label": "Note",
+            "width": 15
+          }
+        ]
+      }
+    },
+    "excluded_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "reason"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "doc_id",
+              "page",
+              "quote"
+            ],
+            "properties": {
+              "doc_id": {
+                "type": "string"
+              },
+              "page": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 3,
+                "description": "The exact words from the document."
+              }
+            }
+          }
+        }
+      },
+      "x-display": {
+        "section": "Excluded items",
+        "order": 1,
+        "layout": "table",
+        "columns": [
+          {
+            "path": "item",
+            "label": "Item",
+            "width": 40
+          },
+          {
+            "path": "reason",
+            "label": "Why excluded",
+            "width": 60
+          }
+        ]
+      }
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "rule_id"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 3
+          },
+          "rule_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "doc_id",
+              "page",
+              "quote"
+            ],
+            "properties": {
+              "doc_id": {
+                "type": "string"
+              },
+              "page": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "x-display": {
+        "section": "Reasoning",
+        "order": 2,
+        "label": "Cited reasons",
+        "layout": "list"
+      }
+    },
+    "rule_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-display": {
+        "section": "Reasoning",
+        "order": 3,
+        "label": "Rules applied",
+        "layout": "chips",
+        "rule_id": true
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "x-display": {
+        "section": "Reasoning",
+        "order": 4,
+        "label": "Flags",
+        "layout": "chips",
+        "warning": true
+      }
+    },
+    "deadline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-display": {
+        "section": "Request",
+        "order": 3,
+        "label": "Deadline",
+        "format": "date"
+      }
+    },
+    "project_name": {
+      "type": "string",
+      "x-display": {
+        "section": "Request",
+        "order": 1,
+        "label": "Project",
+        "format": "text"
+      }
+    },
+    "customer_name": {
+      "type": "string",
+      "x-display": {
+        "section": "Request",
+        "order": 2,
+        "label": "Customer",
+        "format": "text"
+      }
+    },
+    "reasoning": {
+      "type": "string",
+      "minLength": 10,
+      "x-display": {
+        "section": "Reasoning",
+        "order": 1,
+        "label": "Reasoning",
+        "layout": "text"
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-display": {
+        "section": "Decision",
+        "order": 3,
+        "label": "Confidence",
+        "format": "percent"
+      }
+    },
+    "missing_content": {
+      "type": "boolean",
+      "x-display": {
+        "section": "Decision",
+        "order": 4,
+        "label": "Content missing",
+        "format": "boolean",
+        "warning": true
+      }
+    },
+    "ai_insight": {
+      "type": "string",
+      "computed": "clip(ai_insight, 120)",
+      "x-display": {
+        "section": "Decision",
+        "order": 5,
+        "label": "AI insight",
+        "layout": "text",
+        "hidden": true
+      }
+    }
+  }
+}

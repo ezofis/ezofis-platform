@@ -1,0 +1,103 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000102",
+  "agent": "document-preparation",
+  "agent_version": 1,
+  "status": "succeeded",
+  "outcome": "PARTIAL",
+  "output": {
+    "status": "partial",
+    "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+    "spec_doc_id": "f1-spec",
+    "documents": [
+      {
+        "doc_id": "email",
+        "name": "rfq.eml (message)",
+        "kind": "email_body",
+        "status": "ok",
+        "reason": null,
+        "page_count": null,
+        "role": "message"
+      },
+      {
+        "doc_id": "f1-spec",
+        "name": "spec.pdf",
+        "kind": "pdf",
+        "status": "ok",
+        "reason": null,
+        "page_count": 12,
+        "role": "specification"
+      },
+      {
+        "doc_id": "f2-scan",
+        "name": "scan.pdf",
+        "kind": "pdf",
+        "status": "needs_ocr",
+        "reason": "no_text_layer",
+        "page_count": 3,
+        "role": "supporting"
+      }
+    ],
+    "rfq": {
+      "project_name": "Example Tower Elevator Modernization",
+      "customer_name": "Example Builders Ltd",
+      "contact_name": "Alex Sample",
+      "contact_email": "alex.sample@example.com",
+      "contact_phone": "+1 555 010 0100",
+      "deadline": "December 12, 2026",
+      "site_address": "1 Example Street, Sampletown",
+      "request_summary": "Quote governors and roller guides for 4 passenger elevators."
+    },
+    "headings": [
+      {
+        "doc_id": "f1-spec",
+        "page": 3,
+        "text": "SECTION 14 20 00 - ELEVATOR EQUIPMENT"
+      }
+    ],
+    "needs_ocr": [
+      "scan.pdf"
+    ],
+    "unreadable": [],
+    "warnings": [
+      "scan.pdf has no text layer and was not read."
+    ]
+  },
+  "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+  "insight": "The specification is readable; one attached drawing is a scan and was not read.",
+  "warnings": [],
+  "usage": {
+    "tokens_in": 6900,
+    "tokens_out": 710,
+    "latency_ms": 11200,
+    "tool_calls": 6
+  },
+  "correlation_id": "fixture-corr-0102",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": null,
+  "display": {
+    "tab_title": "Documents",
+    "insight": "The specification is readable; one attached drawing is a scan and was not read.",
+    "summary": "The specification is readable; one attached drawing is a scan and was not read.",
+    "headline_amount": null,
+    "currency": null,
+    "score": null,
+    "reference_no": null,
+    "project": "Example Tower Elevator Modernization",
+    "party": "Example Builders Ltd",
+    "chip": {
+      "label": "Partly readable",
+      "tone": "warning"
+    }
+  }
+}

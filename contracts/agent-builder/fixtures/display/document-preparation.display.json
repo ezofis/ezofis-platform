@@ -1,0 +1,29 @@
+{
+  "tab_title": "Documents",
+  "insight_field": "summary",
+  "summary_field": "summary",
+  "headline_amount_field": null,
+  "currency_field": null,
+  "score_field": null,
+  "reference_field": null,
+  "project_field": "rfq.project_name",
+  "party_field": "rfq.customer_name",
+  "status_map": {
+    "READY": {
+      "label": "Ready",
+      "tone": "success"
+    },
+    "PARTIAL": {
+      "label": "Partly readable",
+      "tone": "warning"
+    },
+    "NEEDS_OCR": {
+      "label": "Needs OCR",
+      "tone": "warning"
+    },
+    "FAILED": {
+      "label": "Failed",
+      "tone": "danger"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000206",
+  "agent": "ftl-qualify",
+  "agent_version": 1,
+  "status": "running",
+  "outcome": null,
+  "output": null,
+  "summary": null,
+  "insight": null,
+  "warnings": [],
+  "usage": {
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "latency_ms": 0,
+    "tool_calls": 0
+  },
+  "correlation_id": "fixture-corr-0206",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": null,
+  "display": {
+    "tab_title": "Qualifier",
+    "insight": null,
+    "summary": null,
+    "headline_amount": null,
+    "currency": null,
+    "score": null,
+    "reference_no": null,
+    "project": null,
+    "party": null,
+    "chip": null
+  }
+}

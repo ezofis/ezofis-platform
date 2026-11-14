@@ -1,5 +1,6 @@
 import { Icon } from '@iconify/react'
 import React from 'react'
+import type { InstanceAgentRun } from '@/api/v6/agentRuns'
 import Tooltip from '@/components/base/Tooltip'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
@@ -7,13 +8,13 @@ import {
   isApAgentJobFailed,
 } from '@/pages/requests/utils/resolveApAgentJobMessage'
 import cn from '@/utils/cn'
+import AgentSummaryCard from '../agent-result/AgentSummaryCard'
 import { collectFormFields } from './AgentEditableTables'
 import {
   qualifyDecisionStyle,
   summarizeQualifierResult,
 } from './qualifierResultUtils'
 import { summarizeQuoteResult } from './quoteResultUtils'
-
 
 export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
   if (!blockOrLabel) return ''
@@ -29,6 +30,16 @@ export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
     subtype = String(blockOrLabel.settings?.subtype || '').toUpperCase()
   }
 
+  // Generic Agent node: the ticket tab is titled by the node's display.tabTitle.
+  if (type === 'AGENT') {
+    const tabTitle = String(
+      blockOrLabel?.settings?.agentNode?.display?.tabTitle || '',
+    ).trim()
+    // Generic nodes keep their own name (the legacy rewrites below are for
+    // the FTL Qualify / Quote labels).
+    return tabTitle || label.trim() || 'Agent'
+  }
+
   const cleanLabel = label.trim()
 
   if (
@@ -37,7 +48,11 @@ export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
     type === 'QUALIFY_AGENT' ||
     subtype === 'QUALIFY'
   ) {
-    if (!cleanLabel || cleanLabel === 'Qualify Agent' || cleanLabel === 'Qualify') {
+    if (
+      !cleanLabel ||
+      cleanLabel === 'Qualify Agent' ||
+      cleanLabel === 'Qualify'
+    ) {
       return 'Qualifier'
     }
   }
@@ -89,12 +104,12 @@ export const isShownInRequestPage = (block: AgentBlock) =>
   block.settings?.showInRequestPage !== false
 
 type WorkflowLike = {
+  blocks?: any[]
+  rules?: any[]
   workflowJson?: {
     blocks?: any[]
     rules?: any[]
   }
-  blocks?: any[]
-  rules?: any[]
 } | null
 
 const isDocGenBlock = (block: AgentBlock | null | undefined) => {
@@ -367,13 +382,19 @@ export const documentGenerateIsComplete = (
   return false
 }
 
+/** Run records of generic Agent nodes by activity id (see useAgentRuns). */
+export type AgentRunsByActivity = Record<string, InstanceAgentRun>
+
 export const agentHasResponse = (
   block: AgentBlock | null | undefined,
   requestData: any,
   workflow?: WorkflowLike,
+  agentRuns?: AgentRunsByActivity,
 ) => {
   if (!block) return false
   const type = String(block.type || '')
+  // Generic Agent node: its response is the stored run, not a legacy envelope.
+  if (type === 'AGENT') return Boolean(agentRuns?.[block.id])
   const label = String(block.settings?.label || '')
   const subtype = String(block.settings?.subtype || '').toUpperCase()
 
@@ -446,8 +467,15 @@ export const agentIsRunning = (
   block: AgentBlock | null | undefined,
   requestData: any,
   workflow?: WorkflowLike,
+  agentRuns?: AgentRunsByActivity,
 ) => {
   if (!block || !requestData) return false
+  if (block.type === 'AGENT') {
+    const status = agentRuns?.[block.id]?.run?.status
+    if (status === 'running' || status === 'queued') return true
+    if (status) return false
+    return String(requestData.activityId || '') === block.id
+  }
   if (agentHasResponse(block, requestData, workflow)) return false
   if (isDocGenBlock(block)) {
     return documentGenerateFlowState(requestData, block, workflow) === 'running'
@@ -481,12 +509,13 @@ export const getAgentResponseTabs = (
   agentBlocks: AgentBlock[],
   requestData: any,
   workflow?: WorkflowLike,
+  agentRuns?: AgentRunsByActivity,
 ) => {
   const visible = agentBlocks.filter((block) => {
     if (isDocGenBlock(block)) return false
     return (
-      agentHasResponse(block, requestData, workflow) ||
-      agentIsRunning(block, requestData, workflow)
+      agentHasResponse(block, requestData, workflow, agentRuns) ||
+      agentIsRunning(block, requestData, workflow, agentRuns)
     )
   })
   if (visible.length > 0) return [...visible].reverse()
@@ -499,6 +528,8 @@ export const getAgentResponseTabs = (
 interface AgentSummaryBoxesProps {
   agentBlocks: AgentBlock[]
   requestData: any
+  /** Run records of generic Agent nodes (type AGENT) by activity id. */
+  agentRuns?: AgentRunsByActivity
   selectedAgentBlockId?: string | null
   workflow?: WorkflowLike
   /** Kept for callers; cards are display-only and do not navigate. */
@@ -507,6 +538,7 @@ interface AgentSummaryBoxesProps {
 
 const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
   agentBlocks,
+  agentRuns,
   requestData,
   workflow,
 }) => {
@@ -532,6 +564,19 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         const label = formatAgentDisplayLabel(block)
         const iconName = block.icon || 'lucide:cpu'
 
+        if (block.type === 'AGENT') {
+          return (
+            <AgentSummaryCard
+              color={block.color}
+              icon={block.icon}
+              key={block.id}
+              label={label}
+              pending={agentIsRunning(block, requestData, workflow, agentRuns)}
+              run={agentRuns?.[block.id]}
+            />
+          )
+        }
+
         let status = 'Pending'
         let statusColor = 'text-gray-9 bg-gray-2 border-gray-3'
         let value = '-'
@@ -553,8 +598,7 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
             value = summary.title
           } else if (
             agentIsRunning(block, requestData, workflow) ||
-            (requestData?.stage === label &&
-              !requestData?.qualifyAgentResponse)
+            (requestData?.stage === label && !requestData?.qualifyAgentResponse)
           ) {
             isRunning = true
             status = 'Processing'
@@ -611,8 +655,8 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
 
         return (
           <div
-            key={block.id}
             className='relative flex min-w-0 flex-1 cursor-default flex-col gap-1.5 overflow-hidden rounded-xl border border-gray-3 bg-surface p-2.5 text-left select-none'
+            key={block.id}
           >
             <div className='flex w-full flex-wrap items-center justify-between gap-1'>
               <div

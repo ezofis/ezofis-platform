@@ -1,0 +1,205 @@
+import authUserStore from '../../stores/authUserStore'
+// Ticket-side Agent Builder calls (P2-G): run records of a ticket, the output
+// schema used to lay them out, the caller's actions, and re-run. The editor
+// side (agent picker, test runs) lives in its own file, not here.
+import { axiosV6 } from '../axios'
+
+export type AgentBuilderStatus = {
+  enabled: boolean
+  permissions: string[]
+  tenantAllowed: boolean
+}
+
+export type AgentChip = { label: string; tone: AgentTone }
+
+export type AgentRerunResponse = {
+  attempt: number
+  moved: boolean
+  outcome?: string | null
+  runId: string
+  status: string
+}
+
+export type AgentRunEnvelope = {
+  agent: string
+  agent_version: number
+  correlation_id?: string
+  display?: {
+    chip?: AgentChip | null
+    currency?: string | null
+    headline_amount?: number | null
+    insight?: string | null
+    party?: string | null
+    project?: string | null
+    reference_no?: string | null
+    score?: number | null
+    summary?: string | null
+    tab_title?: string | null
+  } | null
+  error: string | null
+  insight?: string | null
+  model_ref?: string
+  outcome: string | null
+  output: Record<string, unknown> | null
+  review: {
+    errors?: Array<{ id?: string; message?: string; path?: string }>
+    reason?: string
+    repairs?: number
+  } | null
+  run_id: string
+  status: AgentRunStatus
+  summary?: string | null
+  usage?: {
+    latency_ms?: number
+    tokens_in?: number
+    tokens_out?: number
+    tool_calls?: number
+  }
+  warnings: AgentRunWarning[]
+}
+
+export type AgentRunStatus =
+  'failed' | 'queued' | 'review' | 'running' | 'succeeded'
+
+export type AgentRunWarning = {
+  level?: string
+  msg?: string
+  path?: string
+  rule?: string
+}
+
+export type AgentTone = 'danger' | 'info' | 'neutral' | 'success' | 'warning'
+
+export type AgentVersionSummary = {
+  agent: string
+  display?: Record<string, unknown>
+  name?: string
+  number?: number
+  output_schema?: Record<string, unknown>
+  version_id?: string
+}
+
+export type InstanceAgentRun = {
+  activityId: string
+  attempt: number
+  createdAt: string
+  nodeName: string
+  run: AgentRunEnvelope
+  /** Id of the agent version the run used; lets the view skip the version lookup. */
+  versionId?: string | null
+}
+
+const tenantHeaders = () => {
+  const store = authUserStore.getState()
+  const tenantId =
+    store.session?.tenantId ||
+    (store.identity as { tenantId?: string } | null)?.tenantId ||
+    ''
+  return { 'X-Tenant-Id': tenantId }
+}
+
+const errorText = (e: unknown, fallback: string) => {
+  const err = e as {
+    message?: string
+    response?: { data?: { error?: string; message?: string } | string }
+  }
+  const body = err?.response?.data
+  return (
+    (typeof body === 'string' && body) ||
+    (body as { error?: string } | undefined)?.error ||
+    (body as { message?: string } | undefined)?.message ||
+    err?.message ||
+    fallback
+  )
+}
+
+export const getInstanceAgentRuns = async (
+  workflowId: number | string,
+  instanceId: number | string,
+  activityId?: string,
+): Promise<InstanceAgentRun[]> => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    params: activityId ? { activityId } : undefined,
+    url: `/Workflows/${workflowId}/instances/${instanceId}/agent-runs`,
+  })
+  return Array.isArray(data?.runs) ? data.runs : []
+}
+
+export const getAgentBuilderStatus = async (): Promise<AgentBuilderStatus> => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    url: '/agent-builder/status',
+  })
+  return {
+    enabled: Boolean(data?.enabled),
+    permissions: Array.isArray(data?.permissions) ? data.permissions : [],
+    tenantAllowed: Boolean(data?.tenantAllowed),
+  }
+}
+
+/** Looks up the version row for `number`, then its summary (output schema). */
+export const getAgentVersionSummary = async (
+  slug: string,
+  versionNumber: number,
+  versionId?: string | null,
+): Promise<AgentVersionSummary | null> => {
+  if (versionId) return getAgentVersionSummaryById(versionId)
+  const versions = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    url: `/agent-builder/agents/${encodeURIComponent(slug)}/versions`,
+  })
+  const row = (versions.data?.versions || []).find(
+    (v: { id: string; number: number }) => v.number === versionNumber,
+  )
+  if (!row?.id) return null
+  return getAgentVersionSummaryById(row.id)
+}
+
+export const getAgentVersionSummaryById = async (
+  versionId: string,
+): Promise<AgentVersionSummary | null> => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    url: `/agent-builder/agent-versions/${versionId}/summary`,
+  })
+  return (data?.summary as AgentVersionSummary) ?? null
+}
+
+export const getAgentRunRecord = async (runId: string) => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    params: { detail: 'summary' },
+    url: `/agent-builder/runs/${runId}`,
+  })
+  return data as unknown
+}
+
+export const rerunAgent = async (
+  workflowId: number | string,
+  instanceId: number | string,
+  payload: { activityId: string; confirmMove?: boolean },
+) => {
+  const out: { data: AgentRerunResponse | null; error: string } = {
+    data: null,
+    error: '',
+  }
+  try {
+    const { data } = await axiosV6({
+      data: JSON.stringify(payload),
+      headers: tenantHeaders(),
+      method: 'POST',
+      skipCancellation: true,
+      url: `/Workflows/${workflowId}/instances/${instanceId}/agent/rerun`,
+    })
+    out.data = data
+  } catch (e) {
+    out.error = errorText(e, 'The agent could not be re-run.')
+  }
+  return out
+}

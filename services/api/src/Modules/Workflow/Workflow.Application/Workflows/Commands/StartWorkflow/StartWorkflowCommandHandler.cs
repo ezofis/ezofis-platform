@@ -19,6 +19,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IWorkflowTicketNumberService _ticketNumbers;
     private readonly IApAgentPythonJobClient _apAgentPythonJobClient;
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
+    private readonly IAgentJobClient? _agentJobClient;
     private readonly IApAgentPythonPipelineService _apAgentPythonPipeline;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IWorkflowSecurityService _security;
@@ -49,7 +50,8 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowConditionRouter conditionRouter,
         IWorkflowConnectorRunner connectorRunner,
         IWorkflowDynamicAssigneeService dynamicAssignees,
-        ILogger<StartWorkflowCommandHandler> logger)
+        ILogger<StartWorkflowCommandHandler> logger,
+        IAgentJobClient? agentJobClient = null)
     {
         _dynamicAssignees = dynamicAssignees;
         _repository = repository;
@@ -61,6 +63,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         _ticketNumbers = ticketNumbers;
         _apAgentPythonJobClient = apAgentPythonJobClient;
         _ftlAgentJobClient = ftlAgentJobClient;
+        _agentJobClient = agentJobClient;
         _apAgentPythonPipeline = apAgentPythonPipeline;
         _apAgentJobProgress = apAgentJobProgress;
         _security = security;
@@ -265,7 +268,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             }
             else if (dedicatedApAgent == null && request.Attachment is { Content.Length: > 0 })
             {
-                var qualifyStep = orderedSteps.FirstOrDefault(FtlAgentStepDetector.IsQualifyAgent);
+                var qualifyStep = orderedSteps.FirstOrDefault(s => FtlAgentStepDetector.IsQualifyAgent(s) && !AgentStepDetector.IsAgentStep(s));
                 if (qualifyStep != null)
                 {
                     try
@@ -337,6 +340,37 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                         ex,
                         "Start workflow instance {InstanceId}: .eml attachment extraction failed; ticket still started.",
                         instance.Id);
+                }
+            }
+
+            // Generic Agent step as the FIRST step of the workflow: the ticket is already on it, so queue it now
+            // (any later Agent step is queued by move-next when the ticket arrives). A failed enqueue never fails the start.
+            if (_agentJobClient != null
+                && apAgentJobId == null
+                && dedicatedApAgent == null
+                && orderedSteps.FirstOrDefault() is { } firstAgentCandidate
+                && AgentStepDetector.IsAgentStep(firstAgentCandidate))
+            {
+                try
+                {
+                    apAgentJobId = await _agentJobClient.EnqueueAsync(
+                        new AgentJobArgs(
+                            tenantId,
+                            userId,
+                            request.WorkflowId,
+                            instance.Id,
+                            AgentStepDetector.ActivityIdOf(firstAgentCandidate),
+                            workflow.FormId,
+                            workflow.RepositoryId),
+                        cancellationToken);
+                    _logger.LogInformation(
+                        "Enqueued Agent job {JobId} for first step of instance {InstanceId}.",
+                        apAgentJobId,
+                        instance.Id);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Agent enqueue failed for first step of instance {InstanceId}.", instance.Id);
                 }
             }
 

@@ -35,6 +35,7 @@ import { canReinitiateFromBlock } from '@/pages/workflows/utils/reprocess'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import workflowApi from '../../../../api/workflow/workflow'
+import useAgentRuns from '../../hooks/useAgentRuns'
 import { useAttachments } from '../../hooks/useAttachments'
 import { useComments } from '../../hooks/useComments'
 import { useHeaderBudget } from '../../hooks/useMasterFormValue'
@@ -77,7 +78,6 @@ import {
   type WorkflowStageStep,
 } from '../../utils/workflow.utils'
 import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton'
-import ReinitiateRequestButton from './components/ReinitiateRequestButton'
 import ParentRequestLink from '../sub-workflow/ParentRequestLink'
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import {
@@ -96,6 +96,7 @@ import {
   seedGmailFirstFileUpload,
   shouldSeedFirstFileUploadFromAttachment,
 } from '../workflow-request/utils/gmailFormAttachment'
+import { genericHeaderFacts } from './components/agent-result/agentResultModel'
 import {
   collectFormFields,
   collectFormTableFields,
@@ -104,6 +105,7 @@ import { isDocumentGenerateBlock } from './components/generic-overview/documentG
 import GenericRequestOverview from './components/generic-overview/GenericRequestOverview'
 import { summarizeQuoteResult } from './components/generic-overview/quoteResultUtils'
 import Header from './components/Header'
+import ReinitiateRequestButton from './components/ReinitiateRequestButton'
 import Overview from './components/sections/overview/Overview'
 import ForwardPopover from './ForwardPopover'
 
@@ -1503,6 +1505,23 @@ const Request = ({
     request?.qualifyAgentResponse || selectedItem?.qualifyAgentResponse
   const hasAgentData =
     agentDataList.length > 0 || !!qualifyResponse?.qualifier_result
+  // Generic Agent nodes (type AGENT): header amount, score and insight come
+  // from their stored run records (P2-G). Legacy tickets have none.
+  const hasGenericAgentNodes = Boolean(
+    rawWorkflowData?.workflowJson?.blocks?.some?.(
+      (b: any) => b?.type === 'AGENT',
+    ),
+  )
+  const genericAgentRuns = useAgentRuns(
+    resolvedWorkflowId,
+    selectedItem?.workflowInstanceId || selectedItem?.processId,
+    undefined,
+    { enabled: hasGenericAgentNodes },
+  )
+  const genericHeader = useMemo(
+    () => genericHeaderFacts(genericAgentRuns.runs),
+    [genericAgentRuns.runs],
+  )
   // Workflow AI insight (summary + next action) generated for the step this request is on.
   const workflowAiInsight = selectedItem?.aiInsight || request?.aiInsight
   const hasWorkflowAiInsight = Boolean(
@@ -1512,6 +1531,10 @@ const Request = ({
   const [isFormUploading, setIsFormUploading] = useState(false)
 
   const currentAgentData = useMemo(() => {
+    // Generic Agent node run: insight text and 0..100 score for the header.
+    if (!qualifyResponse?.qualifier_result && genericHeader.insight) {
+      return { reason: genericHeader.insight, score: genericHeader.score }
+    }
     // For Generic Workflows where AI Insights comes from Qualify Agent Response
     if (qualifyResponse?.qualifier_result) {
       return {
@@ -1548,7 +1571,14 @@ const Request = ({
     }
 
     return fromList || {}
-  }, [agentDataList, selectedAgentId, request, selectedItem, qualifyResponse])
+  }, [
+    agentDataList,
+    genericHeader,
+    selectedAgentId,
+    request,
+    selectedItem,
+    qualifyResponse,
+  ])
 
   const invoiceHeader =
     currentAgentData?.['Extracted Invoice JSON']?.invoice_header
@@ -3145,7 +3175,9 @@ const Request = ({
   const totalAmount =
     isGenericWorkflow && quoteAgentTotal != null
       ? quoteAgentTotal
-      : invoiceTotalAmount
+      : genericHeader.amount != null
+        ? genericHeader.amount
+        : invoiceTotalAmount
   // Robust check for PO Value
   const poValueFromMatching = (() => {
     const fieldMatching =
@@ -3187,7 +3219,10 @@ const Request = ({
     currentAgentData,
   )
 
-  const currency = invoiceHeader?.['Currency'] || selectedItem?.currency
+  const currency =
+    (genericHeader.amount != null ? genericHeader.currency : null) ||
+    invoiceHeader?.['Currency'] ||
+    selectedItem?.currency
 
   // Auto-open API Playground if navigation request came from the plug icon in the inbox list
   useEffect(() => {
@@ -3407,7 +3442,6 @@ const Request = ({
           assigneeLabel={assigneeLabel}
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
-          enableAIInsights={hasAgentData || hasWorkflowAiInsight}
           hideActions={hideActions}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
@@ -3502,6 +3536,11 @@ const Request = ({
             isGenericWorkflow
               ? genericComments.length
               : selectedItem?.commentsCount || 0
+          }
+          enableAIInsights={
+            hasAgentData ||
+            hasWorkflowAiInsight ||
+            Boolean(genericHeader.insight)
           }
           extraActions={
             canReinitiate || subWorkflow.canInitiate ? (

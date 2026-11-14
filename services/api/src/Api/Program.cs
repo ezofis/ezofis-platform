@@ -4,6 +4,7 @@ using Hangfire.PostgreSql;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Identity.Web;
+using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Options;
@@ -260,6 +261,8 @@ builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IApAgentPilotA
 builder.Services.AddScoped<IServiceAuthTokenProvider>(sp => sp.GetRequiredService<TenantPilotTokenService>());
 builder.Services.AddDmsInfrastructure();
 builder.Services.AddEzofisBlobStorage(builder.Configuration);
+// Agent Builder (Phase 2): the single registration call site. Each package fills its own Add<Name>() in Api/AgentBuilder/Registration.
+builder.Services.AddAgentBuilder(builder.Configuration);
 builder.Services.AddRepositoryApplication();
 builder.Services.AddRepositoryInfrastructure(builder.Configuration);
 builder.Services.AddActivityLogApplication();

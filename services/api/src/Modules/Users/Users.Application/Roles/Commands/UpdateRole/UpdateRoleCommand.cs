@@ -7,7 +7,8 @@ public record UpdateRoleCommand(
     string? Name,
     string? Description,
     IReadOnlyList<Guid>? UserIds,
-    IReadOnlyList<string>? PermissionKeys) : IRequest<UpdateRoleCommandResult>;
+    IReadOnlyList<string>? PermissionKeys,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Actions = null) : IRequest<UpdateRoleCommandResult>;
 
 public record UpdateRoleCommandResult(
     bool Success,
