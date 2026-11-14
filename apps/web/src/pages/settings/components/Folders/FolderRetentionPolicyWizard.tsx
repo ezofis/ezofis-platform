@@ -31,6 +31,7 @@ import {
 } from '@/components/common/animations'
 import { RETENTION_POLICY_GUIDES } from '@/constants/pageGuides'
 import cn from '@/utils/cn'
+import ConditionValueInput from './retention/ConditionValueInput'
 import { useRetentionPreview, useRetentionSources } from './retention/queries'
 import {
   ACTION_OPTIONS,
@@ -185,30 +186,24 @@ export default function FolderRetentionPolicyWizard({
 
   const conditionValueInput = (cond: RetentionCondition, idx: number) => {
     const field = fieldOf(cond.field)
-    if (field?.options.length) {
+    // Owner is a user id (not a stored text value), so it stays a plain box.
+    if (field?.key === 'system:owner')
       return (
-        <InputSelect
-          className='w-40'
-          options={field.options.map((o) => ({ id: o, name: o }))}
-          placeholder={t`Choose...`}
-          value={cond.value ? { id: cond.value, name: cond.value } : null}
-          onChange={(opt) =>
-            opt && updateCondition(idx, { value: String(opt.id) })
-          }
+        <InputText
+          className='w-48'
+          placeholder={t`User id`}
+          value={cond.value}
+          onChange={(v) => updateCondition(idx, { value: v })}
         />
       )
-    }
+    // Everything else: type-ahead over the values already in this folder; any typed value can be used.
     return (
-      <InputText
-        className='w-40'
+      <ConditionValueInput
+        className='w-48'
+        field={cond.field}
+        placeholder={field?.dataType === 'date' ? t`yyyy-mm-dd` : undefined}
+        repositoryId={repositoryId}
         value={cond.value}
-        placeholder={
-          field?.dataType === 'date'
-            ? t`yyyy-mm-dd`
-            : field?.key === 'system:owner'
-              ? t`User id`
-              : t`Value...`
-        }
         onChange={(v) => updateCondition(idx, { value: v })}
       />
     )
@@ -241,11 +236,11 @@ export default function FolderRetentionPolicyWizard({
       )
       .join(draft.matchType === 'any' ? ` ${t`or`} ` : ` ${t`and`} `)
     const actionName = i18n._(selectedAction.name)
+    // The condition belongs to "which documents", so it goes before what happens to them.
+    const when = conditionText ? `, ${t`when`} ${conditionText},` : ''
     let sentence = isNoAction
-      ? t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old are left alone, and rules below this one will not touch them`
-      : t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old (${days} days) get: ${actionName}`
-    if (conditionText) sentence += `, ${t`when`} ${conditionText}`
-    sentence += '.'
+      ? t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old${when} are left alone. Rules below this one will not touch them.`
+      : t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old (${days} days)${when} get: ${actionName}.`
     if (
       !isNoAction &&
       (draft.requireApproval || draft.action === 'permanent_delete')
@@ -644,7 +639,7 @@ export default function FolderRetentionPolicyWizard({
                 )}
                 {(previewQuery.data?.warnings ?? []).map((w) => (
                   <div
-                    className='border-amber-4 bg-amber-2 text-amber-11 mb-2 rounded-md border px-3 py-2 text-xs'
+                    className='mb-2 rounded-md border border-orange-3 bg-orange-2 px-3 py-2 text-xs text-orange-11'
                     key={w}
                   >
                     {w}

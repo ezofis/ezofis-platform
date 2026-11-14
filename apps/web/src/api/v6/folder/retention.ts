@@ -294,6 +294,20 @@ export const retentionApi = {
       )
     ).data,
 
+  /** Distinct existing values of a condition field in this folder, filtered by `search` (type-ahead). */
+  values: async (
+    repositoryId: string,
+    field: string,
+    search: string,
+    limit = 20,
+  ) =>
+    (
+      await axiosV6.get<string[]>(`${base(repositoryId)}/values`, {
+        params: { field, limit, search: search || undefined },
+        skipCancellation: true,
+      })
+    ).data,
+
   setEnabled: async (
     repositoryId: string,
     policyId: string,

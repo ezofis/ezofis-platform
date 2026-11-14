@@ -13,7 +13,7 @@ import type {
 
 /** Labels are message descriptors so they follow the user's language (read them with `i18n._()`). */
 export interface RetentionActionMeta {
-  color: 'amber' | 'gray' | 'primary' | 'red'
+  color: 'gray' | 'orange' | 'primary' | 'red'
   description: MessageDescriptor
   icon: string
   id: RetentionAction
@@ -36,7 +36,7 @@ export const ACTION_OPTIONS: RetentionActionMeta[] = [
     name: msg`Archive (hide)`,
   },
   {
-    color: 'amber',
+    color: 'orange',
     description: msg`Move matched documents to the bin. They are kept for 30 days and can be restored.`,
     icon: 'tabler:trash-x',
     id: 'soft_delete',

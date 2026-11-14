@@ -6,7 +6,7 @@ import {
   getFilteredRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import {
   retentionErrorMessage,
   type RetentionPolicy,
@@ -23,6 +23,7 @@ import Pagination from '@/components/base/pagination/Pagination'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
+import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
 import cn from '@/utils/cn'
 import {
@@ -46,6 +47,7 @@ import {
 import {
   actionMeta,
   conditionFieldLabel,
+  OPERATOR_OPTIONS,
   OUTCOME_LABELS,
   systemLabel,
   triggerLabel,
@@ -60,11 +62,21 @@ export type FolderRetentionProps = {
 
 type Section = 'approvals' | 'history' | 'next-run' | 'policies' | 'stored'
 
-const ACTION_BADGE_CLASS: Record<string, string> = {
-  amber: 'border-amber-4 bg-amber-2 text-amber-11',
-  gray: 'border-gray-4 bg-gray-2 text-gray-11',
-  primary: 'border-primary-4 bg-primary-2 text-primary-11',
-  red: 'border-red-4 bg-red-2 text-red-11',
+const badgeOf = (color: string) =>
+  ACTION_BADGE_CLASS[color] ?? ACTION_BADGE_CLASS.gray
+
+/** Same badge pattern as the Folder Security tables (border -3, background -2, text -11, icon -9). */
+const ACTION_BADGE_CLASS: Record<string, { badge: string; icon: string }> = {
+  gray: { badge: 'border-gray-3 bg-gray-2 text-gray-11', icon: 'text-gray-9' },
+  orange: {
+    badge: 'border-orange-3 bg-orange-2 text-orange-11',
+    icon: 'text-orange-9',
+  },
+  primary: {
+    badge: 'border-primary-3 bg-primary-2 text-primary-11',
+    icon: 'text-primary-9',
+  },
+  red: { badge: 'border-red-3 bg-red-2 text-red-11', icon: 'text-red-9' },
 }
 
 const EVENT_LABELS: Record<string, MessageDescriptor> = {
@@ -125,6 +137,7 @@ export default function FolderRetention({
   const toggle = useToggleRetentionPolicy(repositoryId)
   const reorder = useReorderRetentionPolicies(repositoryId)
   const remove = useDeleteRetentionPolicy(repositoryId)
+  const [isManualReload, setIsManualReload] = useState(false)
 
   const move = (index: number, delta: -1 | 1) => {
     const ids = policies.map((p) => p.id)
@@ -134,6 +147,39 @@ export default function FolderRetention({
     reorder.mutate(ids, {
       onError: (e) => fail(e, t`The order could not be saved.`),
     })
+  }
+
+  const setEnabled = (policyId: string, isEnabled: boolean) =>
+    toggle.mutate(
+      { isEnabled, policyId },
+      { onError: (e) => fail(e, t`The policy could not be updated.`) },
+    )
+
+  const reload = () => {
+    setIsManualReload(true)
+    void policiesQuery.refetch().finally(() => setIsManualReload(false))
+  }
+
+  // Cells read changing values from here, so the column definitions stay the same between
+  // renders and a switch or move only redraws the row that changed (no whole-table flash).
+  const live = useRef({
+    move,
+    policies,
+    reorderPending: false,
+    togglingId: '',
+    setEnabled,
+  })
+  live.current = {
+    move,
+    policies,
+    reorderPending: reorder.isPending,
+    togglingId: toggle.isPending ? (toggle.variables?.policyId ?? '') : '',
+    setEnabled,
+  }
+
+  const operatorLabel = (op: string) => {
+    const option = OPERATOR_OPTIONS.find((o) => o.id === op)
+    return (option ? i18n._(option.name) : op).toLowerCase()
   }
 
   const triggerText = (p: RetentionPolicy) => {
@@ -167,7 +213,8 @@ export default function FolderRetention({
         id: 'order',
         size: 72,
         cell: (info) => {
-          const index = policies.findIndex((p) => p.id === info.row.original.id)
+          const { move, policies, reorderPending } = live.current
+          const index = info.row.index
           return (
             <div
               className='flex items-center gap-0.5'
@@ -179,7 +226,7 @@ export default function FolderRetention({
               <IconButton
                 ariaLabel={t`Move up`}
                 color='gray'
-                disabled={index === 0 || reorder.isPending}
+                disabled={index === 0 || reorderPending}
                 icon='lucide:chevron-up'
                 size='xs'
                 variant='ghost'
@@ -188,7 +235,7 @@ export default function FolderRetention({
               <IconButton
                 ariaLabel={t`Move down`}
                 color='gray'
-                disabled={index === policies.length - 1 || reorder.isPending}
+                disabled={index === policies.length - 1 || reorderPending}
                 icon='lucide:chevron-down'
                 size='xs'
                 variant='ghost'
@@ -246,10 +293,13 @@ export default function FolderRetention({
             <span
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold',
-                ACTION_BADGE_CLASS[meta.color],
+                badgeOf(meta.color).badge,
               )}
             >
-              <Icon className='size-3.5' name={meta.icon} />
+              <Icon
+                className={cn('size-3.5', badgeOf(meta.color).icon)}
+                name={meta.icon}
+              />
               {i18n._(meta.name)}
             </span>
           )
@@ -260,27 +310,50 @@ export default function FolderRetention({
         id: 'conditions',
         cell: (info) => {
           const p = info.getValue()
-          return (
+          const lines = p.conditions.map(
+            (c) =>
+              `${conditionFieldLabel(c.field, sourcesQuery.data?.conditionFields) || c.field} ${operatorLabel(c.op)} ${c.value}`,
+          )
+          const moreCount = lines.length - 1
+          const matchLabel = p.matchType === 'any' ? t`Any of` : t`All of`
+          const summary = (
             <div className='flex flex-col gap-0.5 py-1'>
               <span className='inline-flex items-center gap-1.5 text-xs font-semibold text-gray-13'>
                 <Icon
                   className='size-4 shrink-0 text-gray-11'
                   name='tabler:square-check'
                 />
-                {p.conditions.length}
+                {lines.length}
+                {lines.length > 0 && (
+                  <span className='font-medium text-gray-10'>
+                    · {matchLabel}
+                  </span>
+                )}
               </span>
-              {p.conditions.length > 0 && (
-                <span className='max-w-xs truncate text-[11px] text-gray-10'>
-                  {(p.matchType === 'any' ? t`Any of: ` : t`All of: `) +
-                    p.conditions
-                      .map(
-                        (c) =>
-                          `${conditionFieldLabel(c.field, sourcesQuery.data?.conditionFields) || c.field} ${c.op.replace('_', ' ')} ${c.value}`,
-                      )
-                      .join('; ')}
+              {lines.length > 0 && (
+                <span className='flex max-w-[220px] items-center gap-1 text-[11px] text-gray-10'>
+                  <span className='truncate'>{lines[0]}</span>
+                  {moreCount > 0 && (
+                    <span className='shrink-0 rounded border border-gray-3 bg-gray-2 px-1 font-semibold text-gray-11'>
+                      {t`+${moreCount} more`}
+                    </span>
+                  )}
                 </span>
               )}
             </div>
+          )
+          // Long lists stay compact in the row; hovering shows every condition.
+          return lines.length > 1 ? (
+            <Tooltip
+              color='white'
+              content={`${matchLabel}: ${lines.join(' • ')}`}
+              position='bottom-start'
+              width={300}
+            >
+              {summary}
+            </Tooltip>
+          ) : (
+            summary
           )
         },
       }),
@@ -296,23 +369,27 @@ export default function FolderRetention({
             >
               <InputSwitch
                 checked={p.isEnabled}
-                disabled={toggle.isPending}
-                onChange={(v) =>
-                  toggle.mutate(
-                    { isEnabled: Boolean(v), policyId: p.id },
-                    {
-                      onError: (e) =>
-                        fail(e, t`The policy could not be updated.`),
-                    },
-                  )
-                }
+                disabled={live.current.togglingId === p.id}
+                onChange={(v) => live.current.setEnabled(p.id, Boolean(v))}
               />
+              {/* Same status pill as the Folder Configuration list. */}
               <span
                 className={cn(
-                  'text-xs font-semibold',
-                  p.isEnabled ? 'text-green-11' : 'text-gray-10',
+                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold',
+                  p.isEnabled
+                    ? 'border-green-3 bg-green-2 text-green-11'
+                    : 'border-gray-3 bg-gray-2 text-gray-10',
                 )}
               >
+                <Icon
+                  className={cn(
+                    'size-3.5',
+                    p.isEnabled ? 'text-green-9' : 'text-gray-9',
+                  )}
+                  name={
+                    p.isEnabled ? 'tabler:circle-check' : 'tabler:circle-off'
+                  }
+                />
                 {p.isEnabled ? t`Active` : t`Off`}
               </span>
             </div>
@@ -359,14 +436,7 @@ export default function FolderRetention({
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      columnHelper,
-      t,
-      policies,
-      sourcesQuery.data,
-      reorder.isPending,
-      toggle.isPending,
-    ],
+    [columnHelper, t, sourcesQuery.data],
   )
 
   const table = useReactTable({
@@ -381,9 +451,9 @@ export default function FolderRetention({
   })
 
   const { rowSize, onRowSizeChange } = useSettingsTableToolbar({
-    isReLoading: policiesQuery.isFetching,
+    isReLoading: isManualReload,
     table,
-    onReload: () => void policiesQuery.refetch(),
+    onReload: reload,
   })
 
   const confirming = policies.find((p) => p.id === confirmDeleteId)
@@ -480,13 +550,13 @@ export default function FolderRetention({
               emptyIcon='tabler:clock-hour-4'
               emptyTitle={t`No Retention Policies`}
               isLoading={policiesQuery.isLoading}
-              isReLoading={policiesQuery.isFetching}
+              isReLoading={isManualReload}
               rowSize={rowSize}
               table={table}
               hideActionBar
               hideGrouping
               stickyHeader
-              onReload={() => void policiesQuery.refetch()}
+              onReload={reload}
               onRowSizeChange={onRowSizeChange}
             />
           </div>
@@ -706,7 +776,7 @@ function NextRunSection({ repositoryId: id }: { repositoryId: string }) {
         </div>
         {(preview.data?.warnings ?? []).map((w) => (
           <div
-            className='border-amber-4 bg-amber-2 text-amber-11 rounded-md border px-3 py-2 text-xs'
+            className='rounded-md border border-orange-3 bg-orange-2 px-3 py-2 text-xs text-orange-11'
             key={w}
           >
             {w}

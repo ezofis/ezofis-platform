@@ -304,4 +304,10 @@ public interface IRetentionPolicyService
     Task<IReadOnlyList<RetentionPolicyDto>> ReorderAsync(Guid repositoryId, Guid tenantId, IReadOnlyList<Guid> policyIds, Guid? userId, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(Guid repositoryId, Guid tenantId, Guid policyId, Guid? userId, CancellationToken cancellationToken = default);
     Task<RetentionSourcesDto> GetSourcesAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Distinct values already stored in this folder for a condition field (plus the field's own options),
+    /// filtered by <paramref name="search"/> (contains, case-insensitive), for the type-ahead in the wizard.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetValuesAsync(Guid repositoryId, Guid tenantId, string field, string? search, int limit, CancellationToken cancellationToken = default);
 }

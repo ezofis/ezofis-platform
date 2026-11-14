@@ -75,6 +75,26 @@ export const useRetentionPreview = (
   })
 }
 
+/** Type-ahead values for a condition field; `search` should already be debounced by the caller. */
+export const useRetentionValues = (
+  repositoryId: string,
+  field: string,
+  search: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    enabled: Boolean(repositoryId && field) && enabled,
+    placeholderData: keepPreviousData,
+    queryKey: [
+      ...retentionKeys.folder(repositoryId),
+      'values',
+      field,
+      search.trim().toLowerCase(),
+    ],
+    staleTime: 30_000,
+    queryFn: () => retentionApi.values(repositoryId, field, search),
+  })
+
 export const useRetentionItemState = (
   repositoryId: string,
   itemId: string,
@@ -145,16 +165,35 @@ export const useDeleteRetentionPolicy = (repositoryId: string) => {
 }
 
 export const useToggleRetentionPolicy = (repositoryId: string) => {
+  const queryClient = useQueryClient()
   const invalidate = useInvalidateFolder(repositoryId)
-  return useMutation({
-    mutationFn: ({
-      isEnabled,
-      policyId,
-    }: {
-      isEnabled: boolean
-      policyId: string
-    }) => retentionApi.setEnabled(repositoryId, policyId, isEnabled),
-    onSuccess: invalidate,
+  return useMutation<
+    RetentionPolicy,
+    unknown,
+    { isEnabled: boolean; policyId: string },
+    { previous?: RetentionPolicy[] }
+  >({
+    mutationFn: ({ isEnabled, policyId }) =>
+      retentionApi.setEnabled(repositoryId, policyId, isEnabled),
+    onError: (_error, _vars, context) => {
+      if (context?.previous)
+        queryClient.setQueryData(
+          retentionKeys.policies(repositoryId),
+          context.previous,
+        )
+    },
+    // Flip the switch in the list at once (no reload flash); the server's answer confirms it.
+    onMutate: ({ isEnabled, policyId }) => {
+      const key = retentionKeys.policies(repositoryId)
+      const previous = queryClient.getQueryData<RetentionPolicy[]>(key)
+      if (previous)
+        queryClient.setQueryData(
+          key,
+          previous.map((p) => (p.id === policyId ? { ...p, isEnabled } : p)),
+        )
+      return { previous }
+    },
+    onSettled: invalidate,
   })
 }
 

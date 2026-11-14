@@ -193,6 +193,13 @@ public sealed class RetentionController : ControllerBase
     public Task<IActionResult> Sources(Guid id, CancellationToken cancellationToken) =>
         Run(async tenantId => Ok(await _policies.GetSourcesAsync(id, tenantId, cancellationToken)));
 
+    /// <summary>Distinct existing values of a condition field in this folder, filtered by <c>search</c> (type-ahead).</summary>
+    [HttpGet("/api/repositories/{id:guid}/retention/values")]
+    public Task<IActionResult> Values(Guid id, [FromQuery] string field, [FromQuery] string? search, [FromQuery] int limit = 20, CancellationToken cancellationToken = default) =>
+        Run(async tenantId => string.IsNullOrWhiteSpace(field)
+            ? BadRequest(new { error = "field is required." })
+            : Ok(await _policies.GetValuesAsync(id, tenantId, field.Trim(), search, limit, cancellationToken)));
+
     private async Task<IActionResult> Run(Func<Guid, Task<IActionResult>> action)
     {
         var tenantId = _tenantProvider.GetTenantId();

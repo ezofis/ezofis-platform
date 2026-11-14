@@ -68,7 +68,7 @@ export default function LegalHoldToggle({
         className={cn(
           'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-semibold transition-all hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5',
           on
-            ? 'border-amber-5 bg-amber-2 text-amber-11 hover:bg-amber-3'
+            ? 'border-orange-3 bg-orange-2 text-orange-11 hover:bg-orange-3'
             : 'border-gray-3 bg-surface text-gray-11 hover:border-gray-5 hover:bg-gray-2 hover:text-gray-13',
         )}
         onClick={toggle}

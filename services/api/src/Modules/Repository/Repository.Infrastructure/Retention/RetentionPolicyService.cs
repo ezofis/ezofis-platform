@@ -295,6 +295,83 @@ public sealed class RetentionPolicyService : IRetentionPolicyService
         return new RetentionSourcesDto(triggers, conditions);
     }
 
+    public async Task<IReadOnlyList<string>> GetValuesAsync(
+        Guid repositoryId, Guid tenantId, string field, string? search, int limit, CancellationToken cancellationToken = default)
+    {
+        var repository = await RequireRepositoryAsync(repositoryId, tenantId, cancellationToken);
+        limit = Math.Clamp(limit, 1, 50);
+        var term = (search ?? string.Empty).Trim();
+
+        // Options defined on the field itself (single select) come first, filtered the same way.
+        var options = new List<string>();
+        if (RetentionSourceKeys.TryParseField(field, out var fieldId)
+            && repository.Fields.FirstOrDefault(f => f.Id == fieldId) is { } def)
+            options.AddRange(ParseOptions(def.OptionsJson));
+
+        var values = new List<string>();
+        if (RepositorySqlHelper.IsValidItemsTableName(repository.ItemsTableName))
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            var columns = await RetentionEvaluator.LoadColumnTypesAsync(connection, repository.ItemsTableName, cancellationToken);
+            var column = field switch
+            {
+                RetentionSourceKeys.Status => columns.ContainsKey("status") ? "status" : null,
+                RetentionSourceKeys.FileType => columns.ContainsKey("file_type") ? "file_type" : null,
+                _ when fieldId != Guid.Empty => ResolveColumn(repository, columns, fieldId),
+                _ => null // owner is chosen from users, not typed
+            };
+
+            if (column != null)
+            {
+                var columnRef = RepositorySqlHelper.PhysicalColumnRef(column);
+                var sql = $"""
+                    SELECT mode() WITHIN GROUP (ORDER BY v) AS v  -- the most common spelling ("Paid" vs "paid")
+                    FROM (
+                        SELECT TRIM(CAST({columnRef} AS text)) AS v
+                        FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)}
+                        WHERE repository_id = @RepositoryId AND tenant_id = @TenantId AND is_deleted = false
+                          AND {columnRef} IS NOT NULL
+                    ) d
+                    WHERE v <> '' AND (@Term = '' OR v ILIKE @Like ESCAPE '\')
+                    GROUP BY lower(v)
+                    ORDER BY lower(v)
+                    LIMIT @Limit;
+                    """;
+                await using var cmd = new NpgsqlCommand(sql, connection);
+                cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                cmd.Parameters.AddWithValue("@TenantId", tenantId);
+                cmd.Parameters.AddWithValue("@Term", term);
+                cmd.Parameters.AddWithValue("@Like", "%" + RetentionSqlBuilder.EscapeLike(term) + "%");
+                cmd.Parameters.AddWithValue("@Limit", limit);
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                    values.Add(reader.GetString(0));
+            }
+        }
+
+        return options
+            .Where(o => term.Length == 0 || o.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Concat(values)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .ToList();
+    }
+
+    private static string? ResolveColumn(RepositoryDetailDto repository, IReadOnlyDictionary<string, string> columns, Guid fieldId)
+    {
+        var def = repository.Fields.FirstOrDefault(f => f.Id == fieldId);
+        if (def == null)
+            return null;
+        foreach (var candidate in new[] { def.SqlColumnName, RepositoryFieldAliases.Canonicalize(def.Name) })
+        {
+            var match = columns.Keys.FirstOrDefault(k => string.Equals(k, candidate, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                return match;
+        }
+
+        return null;
+    }
+
     private async Task<RepositoryDetailDto> RequireRepositoryAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken) =>
         await _loadRepository(repositoryId, tenantId, cancellationToken)
         ?? throw new InvalidOperationException("Repository not found.");
