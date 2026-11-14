@@ -17,12 +17,22 @@ public sealed class RetentionController : ControllerBase
 {
     private readonly ITenantProvider _tenantProvider;
     private readonly IRetentionPolicyService _policies;
+    private readonly IRetentionPreviewService _preview;
 
-    public RetentionController(ITenantProvider tenantProvider, IRetentionPolicyService policies)
+    public RetentionController(ITenantProvider tenantProvider, IRetentionPolicyService policies, IRetentionPreviewService preview)
     {
         _tenantProvider = tenantProvider;
         _policies = policies;
+        _preview = preview;
     }
+
+    /// <summary>
+    /// What the next run would do, changing nothing. Empty body = the folder's enabled policies; with <c>policy</c> =
+    /// an unsaved draft evaluated in its place (only the documents it would claim are returned).
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/retention/preview")]
+    public Task<IActionResult> Preview(Guid id, [FromBody] RetentionPreviewRequest? request, CancellationToken cancellationToken) =>
+        Run(async tenantId => Ok(await _preview.PreviewAsync(id, tenantId, request ?? new RetentionPreviewRequest(), cancellationToken)));
 
     /// <summary>Policies of a folder in run order.</summary>
     [HttpGet("/api/repositories/{id:guid}/retention/policies")]

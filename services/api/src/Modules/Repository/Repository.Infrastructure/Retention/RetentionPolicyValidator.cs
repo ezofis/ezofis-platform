@@ -60,7 +60,9 @@ internal static class RetentionPolicyValidator
                 errors.Add($"Condition {index}: '{op}' cannot be used on this field.");
             if (value.Length == 0)
                 errors.Add($"Condition {index}: enter a value.");
-            else if (dataType == "number" && !decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _))
+            else if (field == RetentionSourceKeys.Owner && !Guid.TryParse(value, out _))
+                errors.Add($"Condition {index}: choose a user as the owner.");
+            else if (dataType == "number" &&!decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _))
                 errors.Add($"Condition {index}: enter a number.");
             else if (dataType == "date" && !DateOnly.TryParseExact(value, "yyyy-MM-dd", out _))
                 errors.Add($"Condition {index}: enter a date as yyyy-MM-dd.");

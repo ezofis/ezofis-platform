@@ -139,6 +139,47 @@ public sealed class RetentionValidationException : Exception
     public IReadOnlyList<string> Errors { get; }
 }
 
+/// <summary>What the next run would do to a matched document.</summary>
+public static class RetentionOutcomes
+{
+    /// <summary>Claimed by a No Action rule: left alone, and shielded from the rules below.</summary>
+    public const string NoAction = "no_action";
+    public const string Held = "held";
+    public const string NeedsApproval = "needs_approval";
+    public const string WouldApply = "would_apply";
+}
+
+/// <summary>
+/// Preview body. Empty = the folder's saved, enabled policies (the "next run"). With <c>Policy</c> = a draft from
+/// the wizard, evaluated in its place among the saved policies (replacing <c>PolicyId</c> when editing, at the
+/// bottom when new); only the documents the draft would claim are returned.
+/// </summary>
+public sealed record RetentionPreviewRequest(
+    RetentionPolicyUpsertRequest? Policy = null,
+    Guid? PolicyId = null,
+    int Limit = 100);
+
+public sealed record RetentionPreviewRow(
+    Guid ItemId,
+    string? FileName,
+    Guid PolicyId,
+    string PolicyName,
+    string Action,
+    string Outcome,
+    DateOnly? TriggerDate,
+    int AgeDays);
+
+public sealed record RetentionPreviewResult(
+    DateOnly EvaluatedOn,
+    int Total,
+    IReadOnlyList<RetentionPreviewRow> Rows,
+    IReadOnlyList<string> Warnings);
+
+public interface IRetentionPreviewService
+{
+    Task<RetentionPreviewResult> PreviewAsync(Guid repositoryId, Guid tenantId, RetentionPreviewRequest request, CancellationToken cancellationToken = default);
+}
+
 public interface IRetentionPolicyService
 {
     Task<IReadOnlyList<RetentionPolicyDto>> ListAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Repository.Infrastructure.Options;
 using SaaSApp.Repository.Infrastructure.Jobs;
@@ -45,6 +46,8 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         });
         services.AddScoped<IRepositorySchemaService, RepositorySchemaService>();
         services.AddScoped<IRetentionPolicyService, Retention.RetentionPolicyService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IRetentionPreviewService, Retention.RetentionPreviewService>();
         services.AddScoped<IRepositoryStorageSeedService, RepositoryStorageSeedService>();
         services.AddScoped<IStaticRepositoryProvisioner, StaticRepositoryProvisioner>();
         services.AddScoped<IRepositoryBrowseService, RepositoryBrowseService>();
