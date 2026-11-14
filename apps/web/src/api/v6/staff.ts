@@ -303,6 +303,8 @@ export const importAgentBuilderFtl = async (
     await axiosV6.post<FtlImportResult>(
       `${tenantBase}/${seg(id)}/agent-builder/ftl-import`,
       form,
-      { timeout: 300_000 },
+      // axiosV6's default is application/json, and axios then turns a FormData body into JSON (the API answers "Send a multipart
+      // form"). Naming multipart/form-data keeps the FormData as is; the browser adds the boundary.
+      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300_000 },
     )
   ).data
