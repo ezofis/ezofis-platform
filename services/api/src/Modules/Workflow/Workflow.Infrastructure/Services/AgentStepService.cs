@@ -399,24 +399,25 @@ public sealed class AgentStepService : IAgentStepService
         long inlineUsed = 0;
         foreach (var file in SelectFiles(all, node?.Attachments))
         {
+            // The agents refuse a whole run for ONE blob_path they cannot take (# ? control characters, empty segments), so such a file
+            // goes inline when it is small and is otherwise left out with a warning, never sent as a path.
             var path = NormalizeBlobPath(file.BlobPath);
-            if (path == null)
-            {
-                _logger.LogWarning("Attachment {FileId} has an unusable blob path and is not sent to the agent.", file.Id);
-                continue;
-            }
-
             var entry = new JsonObject { ["name"] = file.Name };
             var small = file.SizeBytes is { } size && size <= _options.SmallFileBytes && inlineUsed + size <= _options.InlineBudgetBytes;
-            var bytes = small ? await _env.TryReadSmallFileAsync(tenantId, path, _options.SmallFileBytes, cancellationToken) : null;
+            var bytes = small ? await _env.TryReadSmallFileAsync(tenantId, path ?? file.BlobPath, _options.SmallFileBytes, cancellationToken) : null;
             if (bytes is { Length: > 0 })
             {
                 inlineUsed += bytes.Length;
                 entry["content_b64"] = Convert.ToBase64String(bytes);
             }
-            else
+            else if (path != null)
             {
                 entry["blob_path"] = path;
+            }
+            else
+            {
+                _logger.LogWarning("Attachment {FileId} has a blob path the agents cannot take and is too large to send inline; it is not sent.", file.Id);
+                continue;
             }
 
             files.Add(entry);
@@ -484,7 +485,9 @@ public sealed class AgentStepService : IAgentStepService
         if (string.IsNullOrWhiteSpace(path))
             return null;
         var p = path.Trim().Replace('\\', '/').TrimStart('/');
-        if (p.Length == 0 || p.Contains("://", StringComparison.Ordinal) || p.Split('/').Any(seg => seg == ".."))
+        // Same rules as the agents' validate_blob_path (files.py): no URL, query/fragment or control characters, no empty, '.' or '..' segments.
+        if (p.Length == 0 || p.Length > 1024 || p.Contains("://", StringComparison.Ordinal) || p.Any(c => c is '?' or '#' || char.IsControl(c))
+            || p.Split('/').Any(seg => seg is "" or "." or ".."))
             return null;
         return p;
     }

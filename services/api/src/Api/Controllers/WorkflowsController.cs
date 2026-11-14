@@ -78,6 +78,7 @@ public sealed class WorkflowsController : ControllerBase
     private readonly IEmlAttachmentExtractionService _emlAttachmentExtraction;
     private readonly IAgentStepService? _agentSteps;
     private readonly IAgentBuilderAuthorizer? _agentAuthorizer;
+    private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
 
     public WorkflowsController(
         IMediator mediator,
@@ -101,7 +102,8 @@ public sealed class WorkflowsController : ControllerBase
         IFtlAgentPipelineService ftlAgentPipeline,
         IEmlAttachmentExtractionService emlAttachmentExtraction,
         IAgentStepService? agentSteps = null,
-        IAgentBuilderAuthorizer? agentAuthorizer = null)
+        IAgentBuilderAuthorizer? agentAuthorizer = null,
+        Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         _mediator = mediator;
         _workflowSchemaService = workflowSchemaService;
@@ -125,6 +127,7 @@ public sealed class WorkflowsController : ControllerBase
         _emlAttachmentExtraction = emlAttachmentExtraction;
         _agentSteps = agentSteps;
         _agentAuthorizer = agentAuthorizer;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -390,6 +393,13 @@ public sealed class WorkflowsController : ControllerBase
     /// Agent Builder: the latest run of every Agent node on a ticket (or one node, <c>?activityId=</c>), read through the summary rows and the
     /// agents service. The browser never calls the agents service. Requires the Agent Builder <c>view</c> action when the authorizer is registered.
     /// </summary>
+    /// <summary>The per-tenant Agent Builder switch, the same one the agent API and the run client use: off = the routes do not exist for this tenant.</summary>
+    private bool AgentBuilderOffForTenant()
+    {
+        var tenantId = _tenantProvider.GetTenantId();
+        return _configuration != null && (tenantId is null || !AgentBuilderFlag.IsEnabled(_configuration, tenantId.Value));
+    }
+
     [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAgentRuns(
@@ -400,6 +410,8 @@ public sealed class WorkflowsController : ControllerBase
     {
         if (_agentSteps == null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
         if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
 
@@ -431,6 +443,8 @@ public sealed class WorkflowsController : ControllerBase
     {
         if (_agentSteps == null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
         if (string.IsNullOrWhiteSpace(request.ActivityId))
             return BadRequest(new { error = "activityId is required." });
         if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.Edit, cancellationToken))
