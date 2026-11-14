@@ -30,16 +30,14 @@ async def main():
         await pg.screenshot(path=OUT+'folders-files.png')
         await pg.go_back(); await pg.wait_for_timeout(700); print('BACK one level:', await pg.locator('.group-row').count() == 2 and await pg.locator('.file-row').count() == 0)
         await pg.go_forward(); await pg.wait_for_timeout(700)
-        # 3 open file → details, OCR confidence, AI summary, edit, delete
+        # 3 open file → details, OCR confidence, AI summary (inline), file menu, delete
         await pg.click('.file-row:has-text("INV-2026-4001")'); await pg.wait_for_timeout(1800)
         t=await pg.inner_text('.fv'); print('FILE OPEN:', await pg.locator('.fv canvas').count(), 'Vertex Industrial Supply' in t, 'OCR confidence' in t, '92%' in t, 'lots of text' not in t, 'AI Summary' in t)
         await pg.screenshot(path=OUT+'folders-file.png')
         await pg.click('.fv-ai'); await pg.wait_for_timeout(300); await pg.click('button:has-text("Summarise this document")'); await pg.wait_for_timeout(800)
-        print('AI SUMMARY:', 'Industrial Supplies Invoice' in await pg.inner_text('body'), M.STATE.get('aiSum', 0) >= 1)
-        await pg.click('button:has-text("Back to file")'); await pg.wait_for_timeout(300)
-        await pg.click('.fv-actions button:has-text("Edit details")'); await pg.wait_for_timeout(300)
-        await pg.fill('[id="md-Invoice Number"]', 'INV-2026-4001-A'); await pg.click('.sheet button:has-text("Save")'); await pg.wait_for_timeout(700)
-        print('EDIT (PATCH):', M.STATE.get('patches', [])[-1:], 'INV-2026-4001-A' in await pg.inner_text('.fv'))
+        print('AI SUMMARY:', 'Industrial Supplies Invoice' in await pg.inner_text('.fv-ai-sec'), M.STATE.get('aiSum', 0) >= 1, '| in the page, no overlay:', await pg.locator('.sheet').count() == 0)
+        acts=[' '.join(x.split()) for x in await pg.locator('.fv-actions button').all_inner_texts()]
+        print('FILE MENU only Delete (no Share / Request signature / Edit details):', acts == ['Delete'], '| share icon at the top:', await pg.locator('.fv-bar button[aria-label="Share"]').count() == 1)
         await pg.click('.fv-actions button:has-text("Delete")'); await pg.wait_for_timeout(300)
         await pg.click('.sheet .btn.danger'); await pg.wait_for_timeout(900)
         print('DELETE:', M.STATE.get('deletes'), await pg.locator('.fv').count() == 0, 'INV-2026-4001.pdf' not in await text(pg))

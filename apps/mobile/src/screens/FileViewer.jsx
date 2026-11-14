@@ -2,7 +2,7 @@
 // PDFs render with pdf.js, images inline, e-mails (.eml / message/rfc822) as a readable message with their own
 // attachments, text files as text. Works inside the Android/iOS WebView (no external viewer needed).
 import React, { useEffect, useRef, useState } from 'react';
-import { Icon, FileThumb, Sheet, Sparkle } from '../ui.jsx';
+import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
 import { wfApi, isTechnicalKey, toGuid } from '../wf.js';
 import { docApi, parseSummary, hasSummary } from '../repo.js';
@@ -168,9 +168,11 @@ function FileBody({ file, blob, url, onOpenChild, save }) {
   return <div className="empty"><Icon name="file" size={44} color="#CFC8DC" />No preview for this file type.<button type="button" className="btn primary small" style={{ width: 'auto', padding: '0 18px' }} onClick={save}><Icon name="download" size={18} />Save a copy</button></div>;
 }
 
-// ---------- shared layout: file on top (70%), metadata below (30%, scrolls), AI Summary as a floating button ----------
+// ---------- shared layout: file on top (70%), then the AI summary and metadata below (scrolls). The floating
+// AI Summary button scrolls to the summary inside the page (overlays are only for the assistant chat). ----------
 export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, canDownload = true, onShare, preview, meta, ai, page }) {
-  const [aiOpen, setAiOpen] = useState(false);
+  const aiRef = useRef(null);
+  const toAi = () => { const el = aiRef.current; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const b = el.querySelector('button.btn.primary'); if (b) b.focus({ preventScroll: true }); } };
   return (
     <div className={'fv' + (page ? ' page' : '')} role={page ? undefined : 'dialog'} aria-modal={page ? undefined : 'true'} aria-label={title}>
       <header className="fv-bar">
@@ -183,11 +185,11 @@ export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, c
         <div className="fv-preview">{preview}</div>
         <section className="fv-meta" aria-label="Metadata">
           <span className="fv-grab" aria-hidden="true" />
+          {ai ? <section className="fv-ai-sec" ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section> : null}
           {meta}
         </section>
       </div>
-      {ai ? <button type="button" className="fv-ai" onClick={() => setAiOpen(true)}><Sparkle size={18} color="#fff" />AI Summary</button> : null}
-      {ai ? <Sheet open={aiOpen} onClose={() => setAiOpen(false)} title="AI summary">{typeof ai === 'function' ? ai(() => setAiOpen(false)) : ai}<button type="button" className="btn neutral" onClick={() => setAiOpen(false)}>Back to file</button></Sheet> : null}
+      {ai ? <button type="button" className="fv-ai" onClick={toAi}><Sparkle size={18} color="#fff" />AI Summary</button> : null}
     </div>
   );
 }
@@ -218,7 +220,7 @@ function AiSummaryBody({ file, saved }) {
   };
   const a = file.ai;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '60vh', overflowY: 'auto' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {a ? (
         <div className="ai-card">
           <div className="row-between" style={{ alignItems: 'center' }}><span style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600, color: 'var(--teal-dark)' }}><Sparkle size={18} />From the AI agent</span>{a.decision ? <span className={'pill solid ' + (a.tone || 'neu')}>{a.decision}{a.score != null ? ` · ${a.score}%` : ''}</span> : null}</div>
