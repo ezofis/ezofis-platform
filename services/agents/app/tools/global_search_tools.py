@@ -1,7 +1,6 @@
 """Global Search Dispatcher tools — agent always calls these; LLM does not choose them."""
 from typing import Any, Optional
 
-from app.global_search.document_content import fetch_document_content
 from app.global_search.rag_search import drop_deleted_document_hits, search_documents_rag
 from app.global_search.sql_search import (
     search_comments,
@@ -120,23 +119,6 @@ SEARCH_TICKETS_SCHEMA = ToolSchema(
             "limit": {"type": "integer"},
         },
         "required": ["query", "tenant_id"],
-    },
-)
-
-FETCH_DOCUMENT_CONTENT_SCHEMA = ToolSchema(
-    name="fetch_document_content",
-    description=(
-        "Chatbot: fields and text of one live repository item in this tenant, "
-        "for answering questions about the active document."
-    ),
-    parameters={
-        "type": "object",
-        "properties": {
-            "tenant_id": {"type": "string"},
-            "item_id": {"type": "string"},
-            "repository_id": {"type": "string"},
-        },
-        "required": ["tenant_id", "item_id"],
     },
 )
 
@@ -265,24 +247,6 @@ def make_search_repo_rag_handler(
     return handler
 
 
-def make_fetch_document_content_handler(
-    tenant_pools: Any,
-    catalog_store: Any = None,
-    vector_store: Optional[VectorStore] = None,
-):
-    acquire = _search_db(tenant_pools, catalog_store)
-
-    async def handler(*, tenant_id: str, item_id: str, repository_id: str = "") -> Optional[dict[str, Any]]:
-        db = await acquire(tenant_id)
-        return await fetch_document_content(
-            db, vector_store, item_id=item_id, repository_id=repository_id
-        )
-
-    return handler
-
-
-# --- Records and document text (from ezofis-platform's chatbot). Both are read-only. ------------
-
 QUERY_RECORDS_SCHEMA = ToolSchema(
     name="query_records",
     description=(
@@ -296,7 +260,6 @@ QUERY_RECORDS_SCHEMA = ToolSchema(
             "filters": {"type": "array", "items": {"type": "object"}},
             "today": {"type": "string"},
             "limit": {"type": "integer"},
-            "invoices_only": {"type": "boolean"},
         },
         "required": ["tenant_id"],
     },
@@ -307,14 +270,9 @@ def make_query_records_handler(tenant_pools: Any, catalog_store: Any = None):
     acquire = _search_db(tenant_pools, catalog_store)
 
     async def handler(
-        *,
-        tenant_id: str,
-        filters: Optional[list[dict[str, Any]]] = None,
-        today: str = "",
-        limit: int = 25,
-        invoices_only: bool = False,
+        *, tenant_id: str, filters: Optional[list[dict[str, Any]]] = None, today: str = "", limit: int = 25
     ) -> dict[str, Any]:
-        from app.global_search.records import RecordFilter, parse_date, query_records
+        from app.global_search.records import parse_date
 
         db = await acquire(tenant_id)
         parsed = [
@@ -322,9 +280,7 @@ def make_query_records_handler(tenant_pools: Any, catalog_store: Any = None):
             for f in (filters or [])
             if isinstance(f, dict)
         ]
-        result = await query_records(
-            db, filters=parsed, today=parse_date(today), limit=limit, invoices_only=bool(invoices_only)
-        )
+        result = await query_records(db, filters=parsed, today=parse_date(today), limit=limit)
         return {
             "records": [r.brief() for r in result.records],
             "scanned": result.scanned,
@@ -360,8 +316,6 @@ def make_read_documents_handler(
     async def handler(
         *, tenant_id: str, documents: list[dict[str, Any]], question: str = ""
     ) -> list[dict[str, Any]]:
-        from app.global_search.doc_text import fetch_document_texts, rag_passages
-
         db = await acquire(tenant_id)
         docs = [d for d in documents if isinstance(d, dict)]
         passages = await rag_passages(

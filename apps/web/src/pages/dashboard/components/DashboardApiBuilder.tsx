@@ -21,14 +21,10 @@ import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
-import useChatReportStore, {
-  type ChatReportEvent,
-} from '@/components/common/ask-ai/stores/useChatReportStore'
 import { AnimateFadeIn } from '@/components/common/animations'
 import SkeletonCard from '@/components/common/skeletons/SkeletonCard'
 import { DASHBOARD_BUILDER_GUIDES } from '@/constants/pageGuides'
 import DashboardHtmlPreview from '@/pages/dashboard/components/DashboardHtmlPreview'
-import useDashboardStore from '@/pages/dashboard/stores/useDashboardStore'
 import {
   BuilderTimelineStep,
   type TimelineConnectorState,
@@ -74,34 +70,6 @@ export default function DashboardApiBuilder({
   const [html, setHtml] = useState('')
 
   const isWorkflow = Boolean(workflowId && !repositoryId)
-  const chatRequest = useDashboardStore((state) => state.chatRequest)
-  const chatCommand = useDashboardStore((state) => state.chatCommand)
-  // Last error of the preview / save calls, for the chat's reply.
-  const lastErrorRef = useRef('')
-
-  /** While the chat guides the Designer, tell it what just happened. */
-  const notifyChat = (
-    name: ChatReportEvent['name'],
-    draft: Record<string, unknown> = {},
-  ) => {
-    if (!useDashboardStore.getState().chatGuided) return
-    useChatReportStore
-      .getState()
-      .emit(name, { sourceName: repositoryName, ...draft })
-  }
-
-  const widgetDraft = (result: DashboardSchemaResult) => ({
-    charts: (result.charts || []).map((chart) => ({
-      enabled: chart.enabled,
-      id: chart.id,
-      label: chart.title || chart.label,
-    })),
-    kpis: (result.kpis || []).map((kpi) => ({
-      enabled: kpi.enabled,
-      id: kpi.id,
-      label: kpi.label,
-    })),
-  })
   const tenantId = authUserStore.getState().session?.tenantId || ''
   const activeWorkflowId = resolvedWorkflowId || workflowId || ''
 
@@ -180,12 +148,10 @@ export default function DashboardApiBuilder({
           message: res.error || t`Failed to generate dashboard schema`,
           variant: 'error',
         })
-        notifyChat('dashboard_schema_failed', { error: res.error || '' })
         return
       }
       const result = res.data.dashboard_result
       setSchema(result)
-      notifyChat('dashboard_schema_ready', widgetDraft(result))
     } finally {
       setIsGeneratingSchema(false)
     }
@@ -206,16 +172,13 @@ export default function DashboardApiBuilder({
       })
       if (res.html.trim()) {
         setHtml(res.html)
-        lastErrorRef.current = ''
         return true
       }
 
       if (res.error) {
-        lastErrorRef.current = res.error
         showToast({ message: res.error, variant: 'error' })
         return false
       }
-      lastErrorRef.current = t`Live dashboard HTML was empty.`
       showToast({
         message: t`Live dashboard HTML was empty.`,
         variant: 'error',
@@ -261,37 +224,6 @@ export default function DashboardApiBuilder({
     }
   }
 
-  /** Ask AI's dashboard request for this source, taken once. */
-  const takeChatRequest = () => {
-    const request = useDashboardStore.getState().chatRequest
-    if (!request) return null
-    const current = request.kind === 'workflow' ? workflowId : repositoryId
-    if (
-      request.sourceId.toLowerCase() !== String(current || '').toLowerCase()
-    ) {
-      return null
-    }
-    useDashboardStore.getState().setChatRequest(null)
-    return request
-  }
-
-  const startFromChat = (prompt: string) => {
-    setIsLoadingSaved(false)
-    setIsFullDashboardView(false)
-    setIsConfiguring(true)
-    setEditableDesc(prompt)
-    setActiveStep(2)
-    void runSchema(prompt)
-  }
-
-  // The source was already open when Ask AI asked for a dashboard.
-  useEffect(() => {
-    if (!chatRequest || isLoadingSaved) return
-    const request = takeChatRequest()
-    if (request) startFromChat(request.prompt)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatRequest])
-
   useEffect(() => {
     let active = true
     const isActive = () => active
@@ -310,13 +242,6 @@ export default function DashboardApiBuilder({
       const currentTenantId = authUserStore.getState().session?.tenantId || ''
       if (!currentTenantId || (!repositoryId && !workflowId)) {
         setIsLoadingSaved(false)
-        return
-      }
-
-      // Ask AI asked for a new dashboard on this source: generate it, skip the saved one.
-      const fromChat = takeChatRequest()
-      if (fromChat) {
-        startFromChat(fromChat.prompt)
         return
       }
 
@@ -408,7 +333,6 @@ export default function DashboardApiBuilder({
         workflowId: schemaWorkflowId,
       })
       if (saveRes.error) {
-        lastErrorRef.current = saveRes.error
         showToast({ message: saveRes.error, variant: 'error' })
         return false
       }
@@ -422,20 +346,13 @@ export default function DashboardApiBuilder({
     if (!schema) return
     setActiveStep(3)
     const ok = await runData(schema, sessionId || crypto.randomUUID())
-    if (!ok) {
-      notifyChat('dashboard_preview_failed', { error: lastErrorRef.current })
-      return
-    }
+    if (!ok) return
     showToast({ message: t`Dashboard preview updated!`, variant: 'success' })
-    notifyChat('dashboard_preview_ready')
   }
 
   const handleSaveDashboard = async () => {
     const ok = await persistDashboard()
-    if (!ok) {
-      notifyChat('dashboard_save_failed', { error: lastErrorRef.current })
-      return
-    }
+    if (!ok) return
 
     if (schema) {
       await runData(schema, sessionId || crypto.randomUUID())
@@ -447,65 +364,7 @@ export default function DashboardApiBuilder({
       message: t`Dashboard saved for ${repositoryName}!`,
       variant: 'success',
     })
-    notifyChat('dashboard_saved')
-    useDashboardStore.getState().setChatGuided(false)
   }
-
-  // A step the chat asked for: change widgets, Apply & Preview, Save, go back or stop.
-  useEffect(() => {
-    if (!chatCommand) return
-    const store = useDashboardStore.getState()
-    store.clearChatCommand()
-    if (!store.chatGuided) return
-    if (chatCommand.type === 'cancel') {
-      store.setChatGuided(false)
-      return
-    }
-    if (chatCommand.type === 'set_widgets') {
-      const enable = new Set(chatCommand.enable || [])
-      const disable = new Set(chatCommand.disable || [])
-      const toggle = <T extends { enabled: boolean; id: string }>(item: T) =>
-        enable.has(item.id)
-          ? { ...item, enabled: true }
-          : disable.has(item.id)
-            ? { ...item, enabled: false }
-            : item
-      setSchema((current) =>
-        current
-          ? {
-              ...current,
-              charts: current.charts.map(toggle),
-              kpis: current.kpis.map(toggle),
-            }
-          : current,
-      )
-      if (chatCommand.back) {
-        setIsFullDashboardView(false)
-        setIsConfiguring(true)
-      }
-      setActiveStep(2)
-      return
-    }
-    if (chatCommand.type === 'back') {
-      setIsFullDashboardView(false)
-      setIsConfiguring(true)
-      setActiveStep(2)
-      return
-    }
-    if (chatCommand.type === 'apply') {
-      void handleApply()
-      return
-    }
-    if (chatCommand.type === 'save') {
-      void handleSaveDashboard()
-      return
-    }
-    if (chatCommand.type === 'regenerate') {
-      setActiveStep(2)
-      void runSchema(editableDesc)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatCommand])
 
   const reloadSavedHtml = async () => {
     if (schema) {
@@ -738,19 +597,19 @@ export default function DashboardApiBuilder({
         <div className='flex min-h-[60vh] w-full flex-1 items-center justify-center px-6 py-12 text-center'>
           <EmptyState
             className='max-w-2xl'
-            icon={isWorkflow ? 'lucide:workflow' : 'lucide:folder'}
-            primaryActionIcon='tabler:arrow-right'
-            title={t`No Dashboard Configured`}
             description={
               isWorkflow
                 ? t`Track this workflow's requests, stages and turnaround in one view.`
                 : t`See this folder's documents, metadata and activity in one view.`
             }
+            icon={isWorkflow ? 'lucide:workflow' : 'lucide:folder'}
+            primaryActionIcon='tabler:arrow-right'
             primaryActionLabel={
               isWorkflow
                 ? t`Configure Workflow Dashboard`
                 : t`Configure Folder Dashboard`
             }
+            title={t`No Dashboard Configured`}
             onPrimaryAction={handleStartConfiguring}
           />
         </div>

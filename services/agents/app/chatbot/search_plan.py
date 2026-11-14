@@ -16,7 +16,6 @@ from typing import Any, Optional
 from app.chatbot.query_rewrite import rewrite_search_query
 from app.chatbot.search_scope import classify_search_scope, search_text_for_scope
 from app.global_search.sql_search import normalize_query
-from app.chatbot.shared_rules import with_shared_rules
 from app.llm.adapter import LLMAdapter
 from app.llm.model_presets import resolve_preset_overrides
 
@@ -58,25 +57,11 @@ _PLAN_SYSTEM = (
 )
 
 _REPLY_SYSTEM = (
-    "You tell a business user what you found, like a helpful colleague. "
-    "Never mention request numbers, ticket numbers or internal ids; call a request by its "
-    "workflow (your Accounts Payable request). "
-    "Write two or three short, natural sentences: "
-    "1) the file name and the repository it is in; "
-    "2) what it is, from details when given: document type, who it is from or for, the "
-    "main amount with currency, and the key date (write dates like 18 Oct 2026); "
-    "3) offer a next step, for example: Would you like a summary, or any detail from it? "
-    "Example: I found INV-2026-6001.pdf in Accounts Payable. It's an invoice from Apex "
-    "Industrial Components Ltd for 5,203.65 CAD, dated 18 Oct 2026. Would you like a "
-    "summary, or any detail from it? "
-    "When more_count is above 0, other files matched too: after describing this one, say "
-    "how many more you found and that they can say show the others, instead of the usual "
-    "offer. When picked is true the user just chose this file from a list: start with "
-    "something like Sure, here's INV-2026-7003.pdf instead of I found. "
-    "Use only the hits and details provided and skip any fact that is not there; never say a "
-    "detail is missing or not included. "
-    "Never mention request numbers, ticket numbers, ids, match types or the search text. "
-    "If hits is empty, say nothing was found. No JSON. No markdown."
+    "Write one or two plain sentences about these search hits for the user. "
+    "Use only the query and the hit names, types, and request numbers provided. "
+    "Say whether they are documents or tickets. "
+    "If hits is empty, say nothing was found for the query. "
+    "Do not invent files, tickets, or ids. No JSON. No markdown."
 )
 
 _TARGET_ALIASES = {
@@ -473,7 +458,7 @@ def _compact_hits(hits: list[dict[str, Any]], *, limit: int = 8) -> list[dict[st
                     or hit.get("matched_value")
                     or ""
                 ),
-                "repository": str(id_obj.get("repositoryName") or ""),
+                "requestNo": str(hit.get("requestNo") or id_obj.get("requestNo") or ""),
             }
         )
         if len(out) >= limit:
@@ -487,27 +472,15 @@ async def friendly_search_reply(
     query: str,
     hits: list[dict[str, Any]],
     fallback: str,
-    details: Optional[dict[str, Any]] = None,
-    picked: bool = False,
-    more_count: int = 0,
 ) -> tuple[str, Optional[dict]]:
-    """A short reply from real hits, plus the top file's details when given.
-
-    Keeps the fallback text if the model is off or fails.
-    """
+    """One short sentence from real hits. Keep fallback text if the model fails."""
     if not search_llm_enabled():
         return fallback, None
-    payload: dict[str, Any] = {"query": query, "hit_count": len(hits or []), "hits": _compact_hits(hits)}
-    if picked:
-        payload["picked"] = True
-    if more_count:
-        payload["more_count"] = more_count
-    if details:
-        payload["details"] = details
+    payload = {"query": query, "hit_count": len(hits or []), "hits": _compact_hits(hits)}
     try:
         result = await llm.chat_completion(
             [
-                {"role": "system", "content": with_shared_rules(_REPLY_SYSTEM)},
+                {"role": "system", "content": _REPLY_SYSTEM},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ]
         )
@@ -515,7 +488,7 @@ async def friendly_search_reply(
         logger.warning("chatbot_search_reply_failed")
         return fallback, None
     text = str(result.get("content") or "").strip()
-    if not text or text.startswith("{") or len(text) > 700:
+    if not text or text.startswith("{") or len(text) > 500:
         return fallback, None
     usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
     return text, usage

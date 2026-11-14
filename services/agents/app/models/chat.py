@@ -650,39 +650,6 @@ class DocumentPayload(BaseModel):
         ),
         description="Chatbot Phase 4: last proposed action id when user says yes/confirm.",
     )
-    report_draft: Optional[dict[str, Any]] = Field(
-        default=None,
-        validation_alias=AliasChoices("report_draft", "reportDraft", "ReportDraft"),
-        description="Chatbot: the Report Builder's current draft while the chat guides it.",
-    )
-    client_event: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("client_event", "clientEvent", "ClientEvent"),
-        description="Chatbot: an event from the screen the chat opened (report_ready, ...).",
-    )
-    run_mode: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("run_mode", "runMode", "RunMode"),
-        description=(
-            "Chatbot: 'manual' (ask before each step, the default) or 'auto' (run the steps of "
-            "an upload, workflow start, report or dashboard without asking)."
-        ),
-    )
-    user_token: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("token", "Token", "user_token", "userToken"),
-        description="Chatbot: the signed-in user's bearer token from the API proxy. Used for "
-        "read-only calls as that user; never stored or logged.",
-        repr=False,
-    )
-    active_document: Optional[dict[str, Any]] = Field(
-        default=None,
-        validation_alias=AliasChoices("active_document", "activeDocument", "ActiveDocument"),
-        description=(
-            "Chatbot: the document the user picked, { itemId, repositoryId, name, type }. "
-            "Replaces the conversation's active document; questions are answered from it."
-        ),
-    )
 
     @field_validator(
         "form_entry_id",

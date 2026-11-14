@@ -60,17 +60,12 @@ _SYSTEM = (
     '(no markdown): {"tool":"<name>|null","arguments":{},"clarification":null|string}. '
     "Allowed tools: chatbot_start_workflow, chatbot_upload_repository_file, "
     "chatbot_start_ticket_with_attachments, chatbot_create_user. "
-    "Use prior_hits to resolve names and pronouns like 'that workflow' / 'Accounts Payable repo'; "
-    "prior_hits also lists every workflow and repository in the tenant. "
-    "When the user attaches a file and asks to start a workflow, use chatbot_start_workflow. "
+    "Use prior_hits to resolve pronouns like 'that workflow' / 'Accounts Payable repo'. "
     "arguments must include GUID ids when available (workflow_id, repository_id). "
     "Do not invent GUIDs. If required ids are missing, set tool null and clarification. "
     "Do not include content_base64 unless the user message or upload_file already has it. "
     "For chatbot_create_user require email + display_name; include password only if the "
-    "user explicitly provided one — never invent a password. "
-    "clarification is one short, friendly question for a business user, for example: "
-    "Which workflow should I start? You have Accounts Payable and Document Approval. "
-    "Never mention ids, GUIDs or tool names in clarification."
+    "user explicitly provided one — never invent a password."
 )
 
 
@@ -158,7 +153,7 @@ async def extract_action_with_llm(
     payload = {
         "message": message,
         "tenant_id": tenant_id,
-        "prior_hits": compact_hits(hits, limit=80),
+        "prior_hits": compact_hits(hits),
         "upload_file": (
             {
                 "file_name": (upload_file or {}).get("file_name"),
@@ -206,14 +201,6 @@ async def extract_action_with_llm(
             args["content_base64"] = upload_file["content_base64"]
         if upload_file.get("content_type") and not args.get("content_type"):
             args["content_type"] = upload_file["content_type"]
-    # Start workflow takes the file as its first attachment.
-    if upload_file and tool == "chatbot_start_workflow":
-        if upload_file.get("file_name") and not args.get("attachment_file_name"):
-            args["attachment_file_name"] = upload_file["file_name"]
-        if upload_file.get("content_base64") and not args.get("attachment_content_base64"):
-            args["attachment_content_base64"] = upload_file["content_base64"]
-        if upload_file.get("content_type") and not args.get("attachment_content_type"):
-            args["attachment_content_type"] = upload_file["content_type"]
 
     if tool and tool not in CHATBOT_NL_ACTION_TOOLS:
         return NlActionResult(

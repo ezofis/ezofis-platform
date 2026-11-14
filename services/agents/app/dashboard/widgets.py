@@ -460,46 +460,6 @@ def rebind_sparse_group_columns(charts: list[dict[str, Any]], rows: list[Any]) -
             item["columns"] = cols
 
 
-_AMOUNT_TEXT_RE = re.compile(r"^[^\d\-]{0,4}-?[\d,]*\.?\d+\s*[A-Za-z%]{0,4}$")
-_NUMERIC_AGGS = frozenset({"sum", "avg", "min", "max", "paid_sum", "outstanding_sum", "current_sum", "overdue_sum"})
-
-
-def _numeric_ratio(rows: list[Any], column: Optional[str]) -> float:
-    if not rows or not column:
-        return 0.0
-    filled = [row for row in rows if _filled_label(_row_get(row, column))]
-    if not filled:
-        return 0.0
-    return sum(1 for row in filled if parse_amount(_row_get(row, column)) is not None) / len(filled)
-
-
-def rebind_numeric_value_columns(items: list[dict[str, Any]], rows: list[Any]) -> None:
-    """A sum/avg over a text column (InvoiceNo) uses the amount column instead.
-
-    The schema step sometimes picks the wrong field for "invoice totals"; the numbers on the
-    dashboard must still come from a real amount.
-    """
-    if not items or not rows:
-        return
-    amount_cols = [c for c in _columns_for_aliases(rows, AMOUNT_ALIASES) if _numeric_ratio(rows, c) >= 0.5]
-    for item in items:
-        agg = str(item.get("agg") or item.get("aggregation") or "").lower()
-        if agg not in _NUMERIC_AGGS:
-            continue
-        cols = dict(item.get("columns") if isinstance(item.get("columns"), dict) else {})
-        current = cols.get("value") or cols.get("amount") or item.get("data_field") or item.get("measure")
-        if current and _numeric_ratio(rows, str(current)) >= 0.5:
-            continue
-        if not amount_cols:
-            continue
-        cols["value"] = amount_cols[0]
-        cols.pop("amount", None)
-        item["columns"] = cols
-        for key in ("data_field", "measure"):
-            if item.get(key):
-                item[key] = amount_cols[0]
-
-
 def parse_amount(value: Any) -> Optional[float]:
     if value is None or value == "":
         return None
@@ -507,11 +467,8 @@ def parse_amount(value: Any) -> Optional[float]:
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    raw = str(value).strip()
-    # One number, with an optional currency sign or code: "INV-2026-7002" is not an amount.
-    if not _AMOUNT_TEXT_RE.match(raw):
-        return None
-    text = re.sub(r"[^0-9.\-]", "", raw.replace(",", ""))
+    text = str(value).strip().replace(",", "")
+    text = re.sub(r"[^0-9.\-]", "", text)
     if not text or text in {".", "-", "-."}:
         return None
     try:
@@ -1000,19 +957,18 @@ def attach_kpi_trends(
     dated = [row for row in rows if parse_date(_row_get(row, date_col)) is not None]
     if len(dated) < 10:
         return
-    # Last 30 days against the 30 days before: a calendar month that has just started
-    # would otherwise always look like -100%.
-    this_start = today - timedelta(days=30)
-    prev_start = today - timedelta(days=60)
+    this_start = _month_start(today)
+    prev_start = date(this_start.year - 1, 12, 1) if this_start.month == 1 else date(this_start.year, this_start.month - 1, 1)
+    next_start = _add_month(this_start)
     this_rows = []
     prev_rows = []
     for row in rows:
         parsed = parse_date(_row_get(row, date_col))
         if parsed is None:
             continue
-        if this_start < parsed <= today:
+        if this_start <= parsed < next_start:
             this_rows.append(row)
-        elif prev_start < parsed <= this_start:
+        elif prev_start <= parsed < this_start:
             prev_rows.append(row)
     if not prev_rows:
         return
@@ -1036,7 +992,7 @@ def attach_kpi_trends(
             pct = round((cur_v - prev_v) / abs(prev_v) * 100.0, 1)
         slot["trend_pct"] = pct
         sign = "+" if pct > 0 else ""
-        slot["subtext"] = f"{sign}{pct:g}% vs previous 30 days"
+        slot["subtext"] = f"{sign}{pct:g}% vs last month"
 
 
 def _spec_cols(item: dict[str, Any]) -> dict[str, str]:
@@ -1181,12 +1137,6 @@ def _hydrate_chart_spec(rows: list[Any], item: dict[str, Any], today: date) -> d
     agg = str(item.get("agg") or ("sum" if value_col else "count")).lower()
     grain = str(item.get("grain") or "none").lower()
     chart_type = str(item.get("type") or "donut").lower()
-    if grain == "none" and group_col and rows:
-        # Grouping by a date column: one point per month, not one per day.
-        filled = [row for row in rows if _filled_label(_row_get(row, group_col))]
-        dated = sum(1 for row in filled if parse_date(_row_get(row, group_col)) is not None)
-        if filled and dated >= len(filled) * 0.5:
-            grain = "month"
     palette = "mix"
     if chart_type in {"heatmap"} or grain == "aging":
         palette = "heat"
