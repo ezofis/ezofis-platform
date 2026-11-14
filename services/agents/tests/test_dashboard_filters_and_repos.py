@@ -26,29 +26,11 @@ def test_repository_dropdown_and_enterprise_scoping():
         },
     }
 
-    rows = [
-        {"rfq_no": "RFQ-1", "customer": "Acme", "status": "Won", "quote_value": 100, "equipment": "Crane"},
-        {"rfq_no": "RFQ-2", "customer": "Beta", "status": "Lost", "quote_value": 50, "equipment": "Pump"},
-    ]
-    html = render_dashboard_html(dashboard, message="RFQ Process", rows=rows)
+    html = render_dashboard_html(dashboard, message="RFQ Process")
 
     # 1. Check repository name in dataset and header
     assert "RFQ Documents" in html
     assert '"repository": "RFQ Documents"' in html
-
-
-def test_empty_source_shows_no_made_up_rows_or_numbers():
-    dashboard = {
-        "title": "Empty",
-        "repository_name": "Empty",
-        "kpis": [{"id": "total", "label": "Total Amount", "agg": "sum", "columns": {"value": "Amount"}}],
-        "charts": [{"id": "by_vendor", "title": "By Vendor", "type": "bar", "columns": {"group": "Supplier"}}],
-    }
-    html = render_dashboard_html(dashboard, message="x", rows=[])
-    assert '"rows": []' in html
-    assert "+12%" not in html.split("<script>")[0]
-    assert "Conversion rate improved by 14%" not in html
-    assert "No insights yet" in html
 
     # 2. Check filter capabilities in JavaScript
     assert "getRowVal" in html

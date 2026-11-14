@@ -310,46 +310,6 @@
       "path": "users",
       "used_by": "services/agents/app/integrations/ezofis_client.py (create_user, chatbot)",
       "note": "The chatbot creates a user as the person who asked. A service token must never be able to do this."
-    },
-    {
-      "methods": [
-        "POST"
-      ],
-      "path": "workflows/by-activity/counts",
-      "used_by": "services/agents/app/integrations/ezofis_client.py (get_workflow_ticket_counts, chatbot)",
-      "note": "The chatbot counts tickets per stage as the person who asked."
-    },
-    {
-      "methods": [
-        "GET"
-      ],
-      "path": "workflows/inbox/counts-by-workflow",
-      "used_by": "services/agents/app/integrations/ezofis_client.py (get_inbox_counts_by_workflow, chatbot)",
-      "note": "The chatbot reads the asker's inbox count per workflow."
-    },
-    {
-      "methods": [
-        "GET"
-      ],
-      "path": "repositories/{id}/items/filter-fields",
-      "used_by": "services/agents/app/integrations/ezofis_client.py (count_repository_items, chatbot)",
-      "note": "The chatbot reads which fields a repository can be counted by, as the asker."
-    },
-    {
-      "methods": [
-        "GET"
-      ],
-      "path": "repositories/{id}/items/facets/{id}",
-      "used_by": "services/agents/app/integrations/ezofis_client.py (count_repository_items, chatbot)",
-      "note": "The chatbot reads a field's values to match a count question, as the asker."
-    },
-    {
-      "methods": [
-        "POST"
-      ],
-      "path": "repositories/{id}/items/query",
-      "used_by": "services/agents/app/integrations/ezofis_client.py (count_repository_items, chatbot)",
-      "note": "The chatbot counts files that match, as the asker. Read only."
     }
   ]
 }

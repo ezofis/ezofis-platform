@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import logging
 import uuid
 from datetime import date, datetime
@@ -663,17 +662,15 @@ class EzofisClient:
             return self._token, self._token_type
         return None
 
-    async def _auth_headers(self, tenant_id: str, *, user_token: Optional[str] = None) -> dict[str, str]:
-        """Headers for the V6 API. With user_token the call runs as that signed-in user
-        (no shared state is changed); otherwise the configured service login is used."""
+    async def _auth_headers(self, tenant_id: str) -> dict[str, str]:
         tenant = (tenant_id or self._auth_tenant_id or "").strip()
-        # The signed-in user's token: passed in by the chatbot, or the one bound to this request.
-        user = (user_token or "").strip() or (resolve_user_token(tenant) or "")
-        if user:
+        # A request made by a signed-in user acts as that user. Never cached, never the service identity.
+        user_token = resolve_user_token(tenant)
+        if user_token:
             return {
                 "accept": "application/json",
                 "Content-Type": "application/json",
-                "Authorization": user if user.lower().startswith("bearer ") else f"Bearer {user}",
+                "Authorization": f"Bearer {user_token}",
                 "X-Tenant-Id": tenant,
             }
         cached = self._cached_token(tenant)
@@ -1449,7 +1446,6 @@ class EzofisClient:
         attachment_file_name: Optional[str] = None,
         attachment_content_base64: Optional[str] = None,
         attachment_content_type: Optional[str] = None,
-        user_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """POST /Workflows/{id}/start/json — start a workflow instance."""
         wf_id = str(workflow_id or "").strip()
@@ -1476,7 +1472,7 @@ class EzofisClient:
                 "fileName": att_name,
                 "contentType": attachment_content_type or "application/octet-stream",
             }
-        if not self._live_enabled() and not user_token:
+        if not self._live_enabled():
             return {
                 "ok": True,
                 "mock": True,
@@ -1487,7 +1483,7 @@ class EzofisClient:
                 "hasAttachment": bool(body.get("attachment")),
             }
         try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
+            headers = await self._auth_headers(tenant_id)
             url = f"{self._base()}/Workflows/{wf_id}/start/json"
             async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
                 response = await client.post(url, headers=headers, json=body)
@@ -1523,7 +1519,6 @@ class EzofisClient:
         content_base64: str,
         content_type: Optional[str] = None,
         transaction_id: Optional[str] = None,
-        user_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """POST /Workflows/{wf}/instances/{inst}/attachments — multipart archive upload."""
         wf_id = str(workflow_id or "").strip()
@@ -1536,7 +1531,7 @@ class EzofisClient:
             raw = base64.b64decode(content_base64 or "", validate=False)
         except Exception:
             return {"ok": False, "error": "content_base64 is invalid"}
-        if not self._live_enabled() and not user_token:
+        if not self._live_enabled():
             return {
                 "ok": True,
                 "mock": True,
@@ -1547,7 +1542,7 @@ class EzofisClient:
                 "itemId": "00000000-0000-0000-0000-000000000004",
             }
         try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
+            headers = await self._auth_headers(tenant_id)
             headers.pop("Content-Type", None)
             url = f"{self._base()}/Workflows/{wf_id}/instances/{inst_id}/attachments"
             data: dict[str, str] = {"repositoryId": repo_id}
@@ -1589,7 +1584,6 @@ class EzofisClient:
         content_base64: Optional[str] = None,
         content_type: Optional[str] = None,
         extra_attachments: Optional[list[dict[str, Any]]] = None,
-        user_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """Start a workflow ticket and optionally attach one or more files."""
         start = await self.start_workflow(
@@ -1600,7 +1594,6 @@ class EzofisClient:
             attachment_file_name=file_name,
             attachment_content_base64=content_base64,
             attachment_content_type=content_type,
-            user_token=user_token,
         )
         if not start.get("ok"):
             return start
@@ -1616,7 +1609,7 @@ class EzofisClient:
             and file_name
             and content_base64
             and not start.get("hasAttachment")
-            and (self._live_enabled() or user_token)
+            and self._live_enabled()
         ):
             extras = [
                 {
@@ -1632,7 +1625,7 @@ class EzofisClient:
             and repository_id
             and file_name
             and content_base64
-            and not (self._live_enabled() or user_token)
+            and not self._live_enabled()
             and not start.get("hasAttachment")
         ):
             extras = [
@@ -1662,7 +1655,6 @@ class EzofisClient:
                     file_name=fname,
                     content_base64=b64,
                     content_type=att.get("content_type"),
-                    user_token=user_token,
                 )
             )
         out = dict(start)
@@ -1682,7 +1674,6 @@ class EzofisClient:
         instance_id: Optional[str] = None,
         process_id: Optional[str] = None,
         transaction_id: Optional[str] = None,
-        user_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """POST /repositories/{id}/items/upload — multipart file upload."""
         repo_id = str(repository_id or "").strip()
@@ -1695,7 +1686,7 @@ class EzofisClient:
             raw = base64.b64decode(content_base64 or "", validate=False)
         except Exception:
             return {"ok": False, "error": "content_base64 is invalid"}
-        if not self._live_enabled() and not user_token:
+        if not self._live_enabled():
             return {
                 "ok": True,
                 "mock": True,
@@ -1705,7 +1696,7 @@ class EzofisClient:
                 "fileSize": len(raw),
             }
         try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
+            headers = await self._auth_headers(tenant_id)
             # Multipart must not force JSON content-type from auth helpers.
             headers.pop("Content-Type", None)
             url = f"{self._base()}/repositories/{repo_id}/items/upload"
@@ -1739,8 +1730,6 @@ class EzofisClient:
                             result["ok"] = True
                     except Exception:
                         pass
-                # The chat opens the new file next; the API result has no repository id.
-                result.setdefault("repositoryId", repo_id)
                 return result
         except Exception as exc:
             logger.warning("ezofis_upload_error", extra={"error_type": type(exc).__name__})
@@ -1758,7 +1747,6 @@ class EzofisClient:
         last_name: Optional[str] = None,
         user_name: Optional[str] = None,
         department: Optional[str] = None,
-        user_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """POST /Users — create a user (admin)."""
         email_norm = str(email or "").strip()
@@ -1783,7 +1771,7 @@ class EzofisClient:
             body["userName"] = user_name
         if department is not None:
             body["department"] = department
-        if not self._live_enabled() and not user_token:
+        if not self._live_enabled():
             return {
                 "ok": True,
                 "mock": True,
@@ -1792,7 +1780,7 @@ class EzofisClient:
                 "displayName": display,
             }
         try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
+            headers = await self._auth_headers(tenant_id)
             url = f"{self._base()}/Users"
             async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
                 response = await client.post(url, headers=headers, json=body)
@@ -1816,204 +1804,6 @@ class EzofisClient:
         except Exception as exc:
             logger.warning("ezofis_create_user_error", extra={"error_type": type(exc).__name__})
             return {"ok": False, "error_type": type(exc).__name__, "detail": str(exc)[:300]}
-
-    async def get_workflow_ticket_counts(
-        self,
-        *,
-        tenant_id: str,
-        workflow_id: str,
-        user_token: Optional[str] = None,
-    ) -> dict[str, Any]:
-        """Ticket counts for one workflow, as the signed-in user sees them (read only).
-
-        GET /workflows/instance-count (Inbox, Sent, Completed) and, from the stages in
-        the workflow design, POST /workflows/by-activity/counts (tickets per stage).
-        Needs the user's token: counts follow that user's own access.
-        """
-        wf_id = str(workflow_id or "").strip()
-        if not wf_id:
-            return {"ok": False, "error": "workflow_id is required"}
-        if not (user_token or "").strip():
-            return {"ok": False, "error": "user_token is required"}
-        try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
-            base = self._base()
-            async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
-                totals = await client.get(
-                    f"{base}/workflows/instance-count", params={"workflowId": wf_id}, headers=headers
-                )
-                if totals.status_code != 200:
-                    return {"ok": False, "status_code": totals.status_code}
-                body = totals.json() if totals.content else {}
-                result: dict[str, Any] = {
-                    "ok": True,
-                    "inbox": int(body.get("inboxCount") or 0),
-                    "sent": int(body.get("sentCount") or 0),
-                    "completed": int(body.get("completedCount") or 0),
-                    "stages": [],
-                }
-                design = await client.get(f"{base}/workflows/{wf_id}", headers=headers)
-                stages = _workflow_stages(design.json()) if design.status_code == 200 else []
-                if stages:
-                    counted = await client.post(
-                        f"{base}/workflows/by-activity/counts",
-                        json={"workflowId": wf_id, "activityIds": [s[0] for s in stages[:100]]},
-                        headers=headers,
-                    )
-                    if counted.status_code == 200:
-                        items = (counted.json() or {}).get("items") or []
-                        by_id = {
-                            str(i.get("activityId") or ""): int(i.get("count") or 0)
-                            for i in items
-                            if isinstance(i, dict)
-                        }
-                        result["stages"] = [
-                            {"name": name, "count": by_id.get(stage_id, 0)}
-                            for stage_id, name in stages[:100]
-                        ]
-                return result
-        except Exception as exc:
-            logger.warning("ezofis_ticket_counts_error", extra={"error_type": type(exc).__name__})
-            return {"ok": False, "error_type": type(exc).__name__}
-
-    async def get_inbox_counts_by_workflow(
-        self, *, tenant_id: str, user_token: Optional[str] = None
-    ) -> dict[str, Any]:
-        """GET /workflows/inbox/counts-by-workflow: the user's inbox per workflow (read only)."""
-        if not (user_token or "").strip():
-            return {"ok": False, "error": "user_token is required"}
-        try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
-            async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
-                response = await client.get(
-                    f"{self._base()}/workflows/inbox/counts-by-workflow", headers=headers
-                )
-            if response.status_code != 200:
-                return {"ok": False, "status_code": response.status_code}
-            body = response.json() if response.content else {}
-            items = [
-                {
-                    "workflowId": str(i.get("workflowId") or ""),
-                    "workflowName": str(i.get("workflowName") or ""),
-                    "inboxCount": int(i.get("inboxCount") or 0),
-                }
-                for i in (body.get("items") or [])
-                if isinstance(i, dict)
-            ]
-            return {"ok": True, "items": items}
-        except Exception as exc:
-            logger.warning("ezofis_inbox_counts_error", extra={"error_type": type(exc).__name__})
-            return {"ok": False, "error_type": type(exc).__name__}
-
-    async def count_repository_items(
-        self,
-        *,
-        tenant_id: str,
-        repository_id: str,
-        user_token: Optional[str] = None,
-        supplier: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
-    ) -> dict[str, Any]:
-        """Exact file count in one repository, as the signed-in user sees it (read only).
-
-        Optional supplier: the repository's supplier/vendor field is found from its filter
-        fields, the stored values that contain the name come from that field's facets, and
-        POST /items/query counts files with those values. Optional dates filter the
-        document date. Only totalCount is read (page size 1).
-        """
-        repo_id = str(repository_id or "").strip()
-        if not repo_id:
-            return {"ok": False, "error": "repository_id is required"}
-        if not (user_token or "").strip():
-            return {"ok": False, "error": "user_token is required"}
-        try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
-            body: dict[str, Any] = {"page": 1, "pageSize": 1}
-            matched: list[str] = []
-            async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
-                if supplier:
-                    fields = await client.get(f"{self._base()}/repositories/{repo_id}/items/filter-fields", headers=headers)
-                    if fields.status_code != 200:
-                        return {"ok": False, "status_code": fields.status_code}
-                    names = [
-                        str(f.get("name") or "")
-                        for f in ((fields.json() or {}).get("fields") or [])
-                        if isinstance(f, dict)
-                    ]
-                    field = next(
-                        (n for n in names if any(w in n.lower() for w in ("supplier", "vendor"))), ""
-                    )
-                    if not field:
-                        return {"ok": True, "total": 0, "no_supplier_field": True}
-                    facets = await client.get(
-                        f"{self._base()}/repositories/{repo_id}/items/facets/{field}", params={"limit": 500}, headers=headers
-                    )
-                    if facets.status_code != 200:
-                        return {"ok": False, "status_code": facets.status_code}
-                    wanted = supplier.strip().lower()
-                    matched = [
-                        str(v.get("value"))
-                        for v in (facets.json() or [])
-                        if isinstance(v, dict) and wanted in str(v.get("value") or "").lower()
-                    ]
-                    if not matched:
-                        return {"ok": True, "total": 0, "field": field}
-                    body["filters"] = {field: matched}
-                if date_from:
-                    body["dateFrom"] = date_from
-                if date_to:
-                    body["dateTo"] = date_to
-                response = await client.post(f"{self._base()}/repositories/{repo_id}/items/query", json=body, headers=headers)
-            if response.status_code != 200:
-                return {"ok": False, "status_code": response.status_code}
-            total = int((response.json() or {}).get("totalCount") or 0)
-            return {"ok": True, "total": max(total, 0), "matched": matched[:10]}
-        except Exception as exc:
-            logger.warning("ezofis_repository_count_error", extra={"error_type": type(exc).__name__})
-            return {"ok": False, "error_type": type(exc).__name__}
-
-    async def get_ticket_stage(
-        self,
-        *,
-        tenant_id: str,
-        workflow_id: str,
-        instance_id: str,
-        user_token: Optional[str] = None,
-    ) -> dict[str, Any]:
-        """Where one ticket is, as the signed-in user sees it (read only).
-
-        Looks the ticket up in GET /workflows/inbox, /sent and /completed (filtered by
-        instanceId) and returns its stage and which list it is in.
-        """
-        wf_id = str(workflow_id or "").strip()
-        inst_id = str(instance_id or "").strip()
-        if not wf_id or not inst_id or not (user_token or "").strip():
-            return {"ok": False, "error": "workflow_id, instance_id and user_token are required"}
-        try:
-            headers = await self._auth_headers(tenant_id, user_token=user_token)
-            params = {"workflowId": wf_id, "instanceId": inst_id, "pageNumber": 1, "pageSize": 5, "skipTotal": True}
-            async with httpx.AsyncClient(timeout=self._cfg().ezofis_timeout_seconds) as client:
-                for box, path in (("Inbox", "inbox"), ("Sent", "sent"), ("Completed", "completed")):
-                    response = await client.get(f"{self._base()}/workflows/{path}", params=params, headers=headers)
-                    if response.status_code != 200:
-                        continue
-                    items = (response.json() or {}).get("items") or []
-                    for item in items:
-                        if not isinstance(item, dict):
-                            continue
-                        ids = {str(item.get(k) or "") for k in ("workflowInstanceId", "processId", "instanceId", "id")}
-                        if inst_id in ids or len(items) == 1:
-                            return {
-                                "ok": True,
-                                "box": box,
-                                "stage": str(item.get("stage") or "").strip(),
-                                "requestNo": str(item.get("referenceNumber") or item.get("requestNo") or "").strip(),
-                            }
-            return {"ok": True, "box": "", "stage": ""}
-        except Exception as exc:
-            logger.warning("ezofis_ticket_stage_error", extra={"error_type": type(exc).__name__})
-            return {"ok": False, "error_type": type(exc).__name__}
 
     async def _post_json(self, path: str, *, tenant_id: str, body: dict[str, Any]) -> Any:
         try:
@@ -2062,30 +1852,3 @@ class EzofisClient:
         except Exception:
             logger.warning("ezofis_master_lookup_failed", extra={"path": path})
             return None
-
-
-_NON_STAGE_BLOCKS = frozenset({"CONDITION", "END", "STOP"})
-
-
-def _workflow_stages(workflow: Any) -> list[tuple[str, str]]:
-    """(block id, stage name) for each stage in a workflow design (workflowJson.blocks)."""
-    if not isinstance(workflow, dict):
-        return []
-    design = workflow.get("workflowJson") or workflow.get("flowJson")
-    if isinstance(design, str):
-        try:
-            design = json.loads(design)
-        except ValueError:
-            return []
-    blocks = design.get("blocks") if isinstance(design, dict) else None
-    stages: list[tuple[str, str]] = []
-    for block in blocks or []:
-        if not isinstance(block, dict):
-            continue
-        block_id = str(block.get("id") or "").strip()
-        kind = str(block.get("type") or "").strip().upper()
-        settings = block.get("settings") if isinstance(block.get("settings"), dict) else {}
-        name = str(settings.get("label") or block.get("name") or "").strip()
-        if block_id and name and kind not in _NON_STAGE_BLOCKS:
-            stages.append((block_id, name))
-    return stages

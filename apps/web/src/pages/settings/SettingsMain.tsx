@@ -42,10 +42,7 @@ import {
   createSettingsRootBreadcrumbs,
   markOpenedFromSettings,
 } from './helpers/settingsBreadcrumbs'
-import {
-  OPEN_SETTINGS_PAGE_EVENT,
-  RESET_SETTINGS_VIEW_EVENT,
-} from './helpers/settingsNavigation'
+import { RESET_SETTINGS_VIEW_EVENT } from './helpers/settingsNavigation'
 import useSettingsTopbar from './hooks/useSettingsTopbar'
 
 type SettingsItem = {
@@ -157,17 +154,6 @@ export default function SettingsMain() {
     const reset = () => setActivePage('settings')
     window.addEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
     return () => window.removeEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
-  }, [])
-
-  // Something (e.g. Ask AI) asked for one settings page while Settings is already open:
-  // switch to it (the stored page is only read when Settings first opens).
-  useEffect(() => {
-    const open = (e: Event) => {
-      const page = (e as CustomEvent<{ page?: string }>).detail?.page
-      if (page && SETTINGS_PAGES.has(page)) setActivePage(page)
-    }
-    window.addEventListener(OPEN_SETTINGS_PAGE_EVENT, open)
-    return () => window.removeEventListener(OPEN_SETTINGS_PAGE_EVENT, open)
   }, [])
 
   useEffect(() => {

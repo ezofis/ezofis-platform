@@ -20,7 +20,6 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
-import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
 import type { ReportAgentConfig, ReportSourceType } from '../../types'
 import type { PreviewColumn } from '../../utils/previewSampleData'
 import useReportBuilderDraftStore from '../../stores/useReportBuilderDraftStore'
@@ -240,53 +239,6 @@ const SourceStep = ({ onPlanGenerated, onProceedManual }: Props) => {
   }
 
   const isSourceReady = Boolean(draft.sourceId && draft.domain)
-
-  // Ask AI opened the builder with a source and prompt: generate it right away.
-  const autoRunRef = useRef(false)
-  // Ask AI waits for this preview to ask the next step.
-  const chatWaitingRef = useRef(false)
-  useEffect(() => {
-    if (autoRunRef.current || !draft.autoRunPrompt) return
-    autoRunRef.current = true
-    setDraft({ autoRunPrompt: false })
-    const text = (draft.aiPrompt || '').trim()
-    if (!text || !draft.sourceId) return
-    const start = async () => {
-      if (draft.sourceType === 'Workflow' && !draft.sourceFormId) {
-        try {
-          const res = await workflowsApiV6.getWorkflowById(draft.sourceId)
-          const wf = res.data
-          const formId = String(
-            wf?.formId ??
-              wf?.wFormId ??
-              wf?.settings?.general?.initiateUsing?.formId ??
-              '',
-          )
-          if (formId) setDraft({ sourceFormId: formId })
-        } catch (e) {
-          console.error('Failed to load workflow form id:', e)
-        }
-      }
-      chatWaitingRef.current = useChatReportStore.getState().active
-      await runPrompt(text)
-    }
-    void start()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Tell Ask AI when the preview it asked for is ready (or failed).
-  useEffect(() => {
-    if (!chatWaitingRef.current || isThinking || isPreviewing) return
-    const chat = useChatReportStore.getState()
-    if (previewRows) {
-      chatWaitingRef.current = false
-      chat.setRowCount(previewRows.length)
-      chat.emit('report_ready')
-    } else if (generateError || previewError) {
-      chatWaitingRef.current = false
-      chat.emit('report_failed')
-    }
-  }, [generateError, isPreviewing, isThinking, previewError, previewRows])
 
   const runPreview = async (agent: ReportAgentConfig) => {
     setPreviewError('')

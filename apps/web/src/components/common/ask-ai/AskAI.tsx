@@ -9,7 +9,6 @@ import {
   Building2,
   Calendar,
   ChartLine,
-  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -19,7 +18,6 @@ import {
   FileCheck2,
   FileText,
   Filter,
-  Hand,
   History,
   Lightbulb,
   type LucideIcon as LucideIconType,
@@ -35,18 +33,15 @@ import {
   ScanLine,
   Search,
   Send,
-  Square,
   Store,
   Table2,
   Trash2,
   Workflow,
   X,
-  Zap,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   type CSSProperties,
-  Fragment,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -56,12 +51,7 @@ import {
 } from 'react'
 import type { WorkflowHistoryData } from '@/pages/workflow-chat/WorkflowChatPage'
 import Icon from '@/components/base/icon/Icon'
-import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
-import useDashboardStore from '@/pages/dashboard/stores/useDashboardStore'
-import { openReportBuilder } from '@/pages/report-builder/navigation'
-import useReportBuilderDraftStore from '@/pages/report-builder/stores/useReportBuilderDraftStore'
-import requestStore from '@/pages/requests/stores/useRequestStore'
 import { WorkflowChatPage } from '@/pages/workflow-chat/WorkflowChatPage'
 import authUserStore from '@/stores/authUserStore'
 import useGeoStore from '@/stores/useGeoStore'
@@ -71,32 +61,20 @@ import type {
   AskAiBrowseRequest,
   AskAiCard,
   AskAiCtaMode,
-  AskAiDraftAction,
-  AskAiUploadFile,
   AskAiTextBlock as TextBlock,
 } from './types'
 import AiBrandIcon from '../AiBrandIcon'
 import AiDisclaimer from '../AiDisclaimer'
 import {
   browseFilterByToUiFiltersAndSearch,
-  type ChatbotConfirmOutcome,
-  confirmChatbotAction,
   hasBrowsableAction,
   postChatbotMessage,
   resolveAskAiPageContext,
+  resolveChatbotAuth,
 } from './chatbotApi'
-import {
-  applyChatReportInstruction,
-  buildReportDraftSnapshot,
-  CHAT_REPORT_EVENT_TEXT,
-} from './chatReport'
-import { RichText } from './RichText'
 import useAskAiActionStore from './stores/useAskAiActionStore'
+import { detectWorkflowIntent } from './workflowIntent'
 import useAskAIStore from './stores/useAskAIStore'
-import useChatModeStore, { type ChatRunMode } from './stores/useChatModeStore'
-import useChatReportStore from './stores/useChatReportStore'
-import useChatUploadStore from './stores/useChatUploadStore'
-import { stripTags } from './stripTags'
 
 type HistoryItem = {
   createdAt: string
@@ -118,14 +96,9 @@ type Message = {
   ctaMode?: AskAiCtaMode | null
   id: string
   isTyping?: boolean
-  pendingAction?: PendingAction
   revealExtras?: boolean
   role: Role
   text: string
-}
-
-type PendingAction = AskAiDraftAction & {
-  status: 'cancelled' | 'confirming' | 'done' | 'failed' | 'pending'
 }
 
 type Role = 'user' | 'ai' | 'status'
@@ -173,203 +146,42 @@ const paragraphTextFromBlocks = (blocks: TextBlock[]) =>
     .map((b) => b.text)
     .join('\n')
 
+const HISTORY_LIMIT = 20
+
+function chatHistoryKey() {
+  const { tenantId } = resolveChatbotAuth()
+  const email = String(authUserStore.getState().session?.email || '')
+  return `askAiHistory:v1:${tenantId || '_'}:${email || '_'}`
+}
+
+/** Chat history survives closing the panel, navigating and reloading. */
+function loadChatHistory(): HistoryItem[] {
+  try {
+    const raw = window.localStorage.getItem(chatHistoryKey())
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.slice(0, HISTORY_LIMIT) : []
+  } catch {
+    return []
+  }
+}
+
+function saveChatHistory(items: HistoryItem[]) {
+  try {
+    window.localStorage.setItem(
+      chatHistoryKey(),
+      JSON.stringify(items.slice(0, HISTORY_LIMIT)),
+    )
+  } catch {
+    // Storage can be full or blocked; history then lasts for this session only.
+  }
+}
+
 async function fetchAskAIAnswer(
   question: string,
   pageContext: { actionFrom: string; specificId: string },
   sessionId: string,
-  uploadFile?: AskAiUploadFile,
-  extra?: {
-    clientEvent?: string
-    reportDraft?: Record<string, unknown>
-    runMode?: ChatRunMode
-    signal?: AbortSignal
-  },
 ): Promise<AskAiAnswer> {
-  return postChatbotMessage(question, pageContext, sessionId, uploadFile, extra)
-}
-
-/** Sent when the user attaches a file and presses Send without typing (the bot knows it). */
-const ATTACHED_ONLY_TEXT = '(attached a file)'
-
-const RUN_MODES: Array<{ hint: string; label: string; mode: ChatRunMode }> = [
-  {
-    hint: 'The assistant asks for your approval before each step (start, submit, save).',
-    label: 'Manual',
-    mode: 'manual',
-  },
-  {
-    hint: 'The assistant runs every step for you and only stops when something required is missing.',
-    label: 'Auto',
-    mode: 'auto',
-  },
-]
-
-const HELP_CENTER_HOST = 'help.ezofis.com'
-
-/** What failed after Confirm, in plain words; nothing technical is shown. */
-function confirmFailureText(status?: number) {
-  if (status === 401 || status === 403) {
-    return "You don't have permission to do this, so nothing was changed. Ask your admin for access."
-  }
-  if (
-    status === 0 ||
-    status === 408 ||
-    status === 429 ||
-    (status ?? 0) >= 500
-  ) {
-    return "That didn't go through because of a connection problem. Nothing was changed. Ask me again to retry."
-  }
-  if (status === 400 || status === 409 || status === 422) {
-    return 'That was not accepted, so nothing was changed. Please check the details and ask me again.'
-  }
-  return 'Something went wrong on our side, and nothing was changed. Please try again, or check the Help Center.'
-}
-
-function isHelpCenterUrl(url: string) {
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' && parsed.hostname === HELP_CENTER_HOST
-  } catch {
-    return false
-  }
-}
-
-/** How long a screen the chat opened may stay quiet before the chat says so. */
-const WATCHDOG_MS = 90 * 1000
-const WATCHDOG_CHOICES = ['Keep waiting', 'Open the screen', 'Stop']
-
-/** Largest file the chat sends with a message. */
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
-
-/** Chat message after Confirm: what happened, plus a card that opens the result. */
-function buildActionResultMessage(
-  pending: AskAiDraftAction,
-  outcome: ChatbotConfirmOutcome,
-): Message {
-  const result = outcome.result || {}
-  let text = ''
-  let card: AskAiCard | null = null
-
-  if (outcome.expired) {
-    text = 'This request expired, so nothing was changed. Please ask me again.'
-  } else if (!outcome.ok) {
-    text = confirmFailureText(outcome.status)
-  } else if (
-    pending.tool === 'chatbot_start_workflow' ||
-    pending.tool === 'chatbot_start_ticket_with_attachments'
-  ) {
-    const name = pending.title.replace(/^Start\s+/i, '') || 'workflow'
-    text = `Done. The ${name} has started.`
-    const instanceId = pickResultValue(result, 'instanceId', 'InstanceId')
-    const workflowId = pickResultValue(result, 'workflowId', 'WorkflowId')
-    if (instanceId && workflowId) {
-      card = {
-        description: 'Open the ticket',
-        id: { instanceId, workflowId },
-        title: name,
-        type: 'ticket',
-      }
-    }
-  } else if (pending.tool === 'chatbot_upload_repository_file') {
-    text = 'Done. The file is uploaded.'
-    const itemId = pickResultValue(result, 'itemId', 'ItemId', 'id')
-    const repositoryId = pickResultValue(result, 'repositoryId', 'RepositoryId')
-    if (itemId && repositoryId) {
-      card = {
-        description: 'Open the file',
-        id: { itemId, repositoryId },
-        title:
-          pickResultValue(result, 'fileName', 'FileName') || 'Uploaded file',
-        type: 'document',
-      }
-    }
-  } else if (pending.tool === 'chatbot_create_user') {
-    text = 'Done. The user is created.'
-  } else {
-    text = 'Done.'
-  }
-
-  return {
-    blocks: [
-      { text, type: 'paragraph' },
-      ...(card ? ([{ items: [card], type: 'cards' }] as TextBlock[]) : []),
-    ],
-    id: uid(),
-    isTyping: true,
-    revealExtras: false,
-    role: 'ai',
-    text,
-  }
-}
-
-function pickResultValue(
-  result: Record<string, unknown>,
-  ...keys: string[]
-): string {
-  for (const key of keys) {
-    const value = result[key]
-    if (value != null && value !== '' && value !== 0 && value !== '0') {
-      return String(value).trim()
-    }
-  }
-  return ''
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const value = String(reader.result || '')
-      resolve(value.includes(',') ? value.slice(value.indexOf(',') + 1) : value)
-    }
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
-}
-
-/** Confirm / Cancel under a drafted action. Nothing runs before Confirm. */
-const ActionConfirmBar = ({
-  action,
-  onCancel,
-  onConfirm,
-}: {
-  action: PendingAction
-  onCancel: () => void
-  onConfirm: () => void
-}) => {
-  const statusText: Partial<Record<PendingAction['status'], string>> = {
-    cancelled: 'Cancelled. Nothing was changed.',
-    done: 'Confirmed.',
-    failed: 'Not completed.',
-  }
-  if (statusText[action.status]) {
-    return (
-      <div className='px-[18px] pb-2.5 pl-[62px] text-[12px] text-[var(--text3)]'>
-        {statusText[action.status]}
-      </div>
-    )
-  }
-  const busy = action.status === 'confirming'
-  return (
-    <div className='flex items-center gap-2 px-[18px] pb-3 pl-[62px]'>
-      <button
-        className='rounded-[9px] border border-[var(--spark1)] bg-[var(--spark1)] px-3.5 py-1.5 text-[12.5px] font-medium text-white shadow-xs transition hover:opacity-90 active:scale-95 disabled:opacity-60'
-        disabled={busy}
-        type='button'
-        onClick={onConfirm}
-      >
-        {busy ? 'Working…' : 'Confirm'}
-      </button>
-      <button
-        className='rounded-[9px] border border-[var(--border2)] bg-[var(--bg)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text2)] shadow-2xs transition hover:border-[var(--spark1)] hover:text-[var(--purple)] active:scale-95 disabled:opacity-60'
-        disabled={busy}
-        type='button'
-        onClick={onCancel}
-      >
-        Cancel
-      </button>
-    </div>
-  )
+  return postChatbotMessage(question, pageContext, sessionId)
 }
 
 function getCardBodyText(card: AskAiCard) {
@@ -378,15 +190,15 @@ function getCardBodyText(card: AskAiCard) {
     .trim()
     .toLowerCase()
 
-  // Ticket descriptions are often raw form_data JSON — prefer workflow/stage info.
-  // Request numbers are never shown in the chat.
+  // Ticket descriptions are often raw form_data JSON — prefer stage/request info.
   if (
     (type === 'ticket' || type === 'request') &&
     (description.startsWith('{') || description.startsWith('['))
   ) {
     const stage = pickCardIdValue(card.id, 'stage')
+    const requestNo = pickCardIdValue(card.id, 'requestNo')
     const workflowName = pickCardIdValue(card.id, 'workflowName')
-    return [workflowName, stage].filter(Boolean).join(' · ')
+    return [requestNo, workflowName, stage].filter(Boolean).join(' · ')
   }
 
   return description
@@ -417,9 +229,6 @@ function isCardNavigable(card: AskAiCard) {
   if (type === 'ticket' || type === 'request') {
     return Boolean(workflowId && instanceId)
   }
-  // Catalog lists ("what repositories / workflows do we have")
-  if (type === 'repository') return Boolean(repositoryId)
-  if (type === 'workflow') return Boolean(workflowId)
   if (type === 'document' || type === 'file' || itemId) {
     return Boolean(itemId || repositoryId)
   }
@@ -646,272 +455,30 @@ const useAiStatusWord = (active: boolean) => {
   return active ? AI_STATUS_WORDS[statusIndex] : null
 }
 
-/**
- * A yes/no question, shown at the bottom in place of the chat box, like Claude's prompt:
- *   the question, a highlighted "1 Yes" row, "2 No", a box to type something else instead,
- *   and "Esc to cancel". ↑/↓ move, Enter picks, 1/2 pick, Esc answers No.
- * "Yes" sends the bot's own word for it (Start, Submit, Save…); "No" sends Cancel.
- */
-const ConfirmPanel = ({
-  items,
-  question,
-  onPick,
-  onSendText,
-}: {
-  items: { label: string }[]
-  question: string
-  onPick: (label: string) => void
-  onSendText: (text: string) => void
-}) => {
-  const [selected, setSelected] = useState(0)
-  const [text, setText] = useState('')
-  const options = [
-    { label: 'Yes', send: items[0]?.label || 'Yes' },
-    { label: 'No', send: items[1]?.label || 'Cancel' },
-  ]
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onPick(options[1].send)
-        return
-      }
-      if (text.trim()) return // typing something else: the box handles Enter
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault()
-        setSelected((prev) => (prev === 0 ? 1 : 0))
-      } else if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        onPick(options[selected].send)
-      } else if (e.key === '1' || e.key === '2') {
-        e.preventDefault()
-        onPick(options[Number(e.key) - 1].send)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, text])
-
-  return (
-    <motion.div
-      animate={{ opacity: 1, y: 0 }}
-      className='rounded-[14px] border border-[var(--border2)] bg-[var(--bg2)] p-3'
-      initial={{ opacity: 0, y: 6 }}
-      role='dialog'
-      transition={{ duration: 0.18 }}
-    >
-      <p className='mb-2.5 px-0.5 text-[13px] text-[var(--text2)]'>
-        {question}
-      </p>
-      <div className='flex flex-col gap-2'>
-        {options.map((option, index) => (
-          <button
-            key={option.label}
-            type='button'
-            className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-[13.5px] font-semibold transition-colors active:scale-[.99] ${
-              selected === index
-                ? 'border-[var(--spark1)] bg-[var(--spark1)] text-white'
-                : 'border-[var(--border2)] bg-[var(--bg)] text-[var(--text1)] hover:border-[var(--spark1)]'
-            }`}
-            onClick={() => onPick(option.send)}
-            onMouseEnter={() => setSelected(index)}
-          >
-            <span
-              className={
-                selected === index ? 'opacity-80' : 'text-[var(--text3)]'
-              }
-            >
-              {index + 1}
-            </span>
-            {option.label}
-          </button>
+const CallingLoader = () => (
+  <div className='px-[18px] py-4'>
+    <div className='flex items-center gap-2.5'>
+      <div className='shrink-0 text-[var(--text2)]'>
+        <Bot size={16} strokeWidth={1.75} />
+      </div>
+      <div className='flex items-center gap-1.5'>
+        {[0, 1, 2].map((dot) => (
+          <motion.span
+            animate={{ opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+            className='size-2 rounded-full bg-[var(--text3)]'
+            key={dot}
+            transition={{
+              delay: dot * 0.16,
+              duration: 0.7,
+              ease: 'easeInOut',
+              repeat: Infinity,
+            }}
+          />
         ))}
-        <input
-          className='w-full rounded-lg border border-[var(--border2)] bg-[var(--bg)] px-3 py-2.5 text-[13.5px] text-[var(--text1)] outline-none placeholder:text-[var(--text3)] focus:border-[var(--spark1)]'
-          placeholder='Tell the assistant what to do instead'
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
-              e.preventDefault()
-              e.stopPropagation()
-              onSendText(text.trim())
-            }
-          }}
-        />
-      </div>
-      <p className='mt-2 px-0.5 text-[11.5px] text-[var(--text3)]'>
-        Esc to cancel
-      </p>
-    </motion.div>
-  )
-}
-
-/**
- * The mode button in the chat box (✋ Manual / ⚡ Auto). A click opens the Modes menu, like
- * Claude's: each mode with its description and a ✓ on the chosen one. Shift+Tab also switches.
- */
-const ModeMenu = ({
-  mode,
-  onChange,
-}: {
-  mode: ChatRunMode
-  onChange: (mode: ChatRunMode) => void
-}) => {
-  const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-  const current = RUN_MODES.find((m) => m.mode === mode) ?? RUN_MODES[0]
-  const CurrentIcon = mode === 'auto' ? Zap : Hand
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [open])
-
-  return (
-    <div className='relative' ref={menuRef}>
-      <button
-        aria-expanded={open}
-        aria-haspopup='menu'
-        aria-label={`Mode: ${current.label}. Click to change, or Shift+Tab.`}
-        type='button'
-        className={`flex h-8 items-center gap-1.5 rounded-[9px] border px-2.5 text-[12.5px] font-medium transition-all duration-150 active:scale-95 ${
-          open
-            ? 'border-[var(--spark1)] bg-[var(--purple-light)] text-[var(--purple)]'
-            : 'border-[var(--border2)] bg-[var(--bg)] text-[var(--text1)] hover:border-[var(--spark1)] hover:text-[var(--purple)]'
-        }`}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <CurrentIcon className='size-3.5' strokeWidth={2} />
-        {current.label}
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className='absolute right-0 bottom-full z-30 mb-2 w-[290px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-xl shadow-black/10'
-            exit={{ opacity: 0, scale: 0.96, y: 4 }}
-            initial={{ opacity: 0, scale: 0.96, y: 4 }}
-            role='menu'
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <div className='flex items-center justify-between px-2.5 pt-1.5 pb-2 text-[12px] text-[var(--text2)]'>
-              <span className='font-medium'>Modes</span>
-              <span className='flex items-center gap-1 text-[11px] text-[var(--text3)]'>
-                <kbd className='rounded border border-[var(--border2)] bg-[var(--bg2)] px-1 font-sans'>
-                  ⇧
-                </kbd>
-                +
-                <kbd className='rounded border border-[var(--border2)] bg-[var(--bg2)] px-1 font-sans'>
-                  tab
-                </kbd>
-                to switch
-              </span>
-            </div>
-            {RUN_MODES.map((item) => {
-              const Icon = item.mode === 'auto' ? Zap : Hand
-              const selected = item.mode === mode
-              return (
-                <button
-                  aria-checked={selected}
-                  key={item.mode}
-                  role='menuitemradio'
-                  type='button'
-                  className={`flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                    selected
-                      ? 'bg-[var(--purple-light)]'
-                      : 'hover:bg-[var(--bg2)]'
-                  }`}
-                  onClick={() => {
-                    onChange(item.mode)
-                    setOpen(false)
-                  }}
-                >
-                  <Icon
-                    className={`mt-0.5 size-4 shrink-0 ${selected ? 'text-[var(--purple)]' : 'text-[var(--text2)]'}`}
-                    strokeWidth={1.8}
-                  />
-                  <span className='min-w-0 flex-1'>
-                    <span className='block text-[13px] font-semibold text-[var(--text1)]'>
-                      {item.label}
-                    </span>
-                    <span className='block text-[11.5px] leading-snug text-[var(--text2)]'>
-                      {item.hint}
-                    </span>
-                  </span>
-                  {selected && (
-                    <Check
-                      className='mt-1 size-4 shrink-0 text-[var(--purple)]'
-                      strokeWidth={2.2}
-                    />
-                  )}
-                </button>
-              )
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-/** Spinner frames for the "thinking" line, like Claude's. */
-const SPINNER_FRAMES = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢']
-
-/** Claude-style working line: ✻ Thinking… (12s · esc to interrupt) */
-const CallingLoader = () => {
-  const [frame, setFrame] = useState(0)
-  const [seconds, setSeconds] = useState(0)
-  const word = useAiStatusWord(true)
-
-  useEffect(() => {
-    const started = Date.now()
-    const spin = window.setInterval(
-      () => setFrame((prev) => (prev + 1) % SPINNER_FRAMES.length),
-      120,
-    )
-    const clock = window.setInterval(
-      () => setSeconds(Math.floor((Date.now() - started) / 1000)),
-      1000,
-    )
-    return () => {
-      window.clearInterval(spin)
-      window.clearInterval(clock)
-    }
-  }, [])
-
-  return (
-    <div aria-live='polite' className='px-[18px] py-4' role='status'>
-      <div className='flex items-center gap-2 font-mono text-[12.5px]'>
-        <span className='inline-block w-4 text-center text-[15px] leading-none text-[var(--purple)]'>
-          {SPINNER_FRAMES[frame]}
-        </span>
-        <span className='font-medium text-[var(--purple)]'>{word}</span>
-        <span className='text-[var(--text3)]'>
-          ({seconds}s · esc to interrupt)
-        </span>
       </div>
     </div>
-  )
-}
+  </div>
+)
 
 const TypewriterReply = ({
   text,
@@ -1021,8 +588,10 @@ const AskAI = () => {
   const isRestricted = useGeoStore((state) => state.isRestricted)
   const [view, setView] = useState<ViewMode>('chat')
   const [messages, setMessages] = useState<Message[]>([])
-  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [history, setHistory] = useState<HistoryItem[]>(() => loadChatHistory())
   const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(null)
+  // Stable id for this chat so the assistant keeps context between questions.
+  const chatSessionRef = useRef<string>(uid())
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [credits, setCredits] = useState(15)
@@ -1039,32 +608,6 @@ const AskAI = () => {
   const actionsMenuRef = useRef<HTMLDivElement | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const runMode = useChatModeStore((state) => state.mode)
-  const setRunMode = useChatModeStore((state) => state.setMode)
-  // The request in flight, so Esc can interrupt it (like Claude's "esc to interrupt").
-  const requestAbortRef = useRef<AbortController | null>(null)
-  useEffect(() => {
-    if (!busy) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && requestAbortRef.current) {
-        e.preventDefault()
-        requestAbortRef.current.abort()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [busy])
-  // One id per chat, sent with every message. It matches the history id once saved.
-  const chatSessionIdRef = useRef<string | null>(null)
-  // A step the chat started on another screen, waiting for that screen to answer.
-  const watchdogRef = useRef<{
-    label: string
-    path: string
-    timer: number
-  } | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const [attachedFile, setAttachedFile] = useState<File | null>(null)
-  const [attachError, setAttachError] = useState('')
 
   useEffect(() => {
     if (!isActionsMenuOpen) return
@@ -1109,8 +652,8 @@ const AskAI = () => {
   }
 
   const hasMessages = messages.length > 0
-  // A file on its own can be sent too: the chat then asks what to do with it.
-  const canSend = (input.trim().length > 0 || Boolean(attachedFile)) && !busy
+  const canSend = input.trim().length > 0 && !busy
+  const aiStatusWord = useAiStatusWord(busy && view === 'chat')
   const resolvedPageContext = useMemo(
     () => resolveAskAiPageContext(pathname, pageContext),
     [pageContext, pathname],
@@ -1119,6 +662,10 @@ const AskAI = () => {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, busy, view])
+
+  useEffect(() => {
+    saveChatHistory(history)
+  }, [history])
 
   const saveHistory = (
     nextMessages: Message[],
@@ -1129,7 +676,7 @@ const AskAI = () => {
     const lastAi = [...nextMessages].reverse().find((m) => m.role === 'ai')
     if (!firstUser || !lastAi) return
 
-    const sessionId = currentHistoryId || chatSessionIdRef.current || uid()
+    const sessionId = currentHistoryId || chatSessionRef.current
     if (!currentHistoryId) setCurrentHistoryId(sessionId)
 
     setHistory((prev) => {
@@ -1163,10 +710,7 @@ const AskAI = () => {
   const clearChat = () => {
     setMessages([])
     setCurrentHistoryId(null)
-    chatSessionIdRef.current = null
-    clearWatchdog()
-    setAttachedFile(null)
-    setAttachError('')
+    chatSessionRef.current = uid()
     setInput('')
     setBusy(false)
     setView('chat')
@@ -1183,6 +727,7 @@ const AskAI = () => {
     if (item.isWorkflow) {
       setCurrentWorkflowHistoryData(item.workflowState)
       setCurrentHistoryId(item.id)
+      chatSessionRef.current = item.id
       setIsWorkflowMode(true)
       setView('chat')
       return
@@ -1192,14 +737,14 @@ const AskAI = () => {
       item.messages.map((m) => ({ ...m, isTyping: false, revealExtras: true })),
     )
     setCurrentHistoryId(item.id)
-    chatSessionIdRef.current = item.id
+    chatSessionRef.current = item.id
     setIsWorkflowMode(false)
     setCurrentWorkflowHistoryData(undefined)
     setView('chat')
   }
 
   const saveWorkflowHistory = (workflowState: WorkflowHistoryData) => {
-    const sessionId = currentHistoryId || uid()
+    const sessionId = currentHistoryId || chatSessionRef.current
     if (!currentHistoryId) setCurrentHistoryId(sessionId)
 
     // Keep latest workflow snapshot so reopen restores the same session
@@ -1288,105 +833,6 @@ const AskAI = () => {
     }
   }
 
-  /** Open the real screen the chat asked for; that screen does the work. */
-  const openAgentView = (target: NonNullable<AskAiAnswer['openView']>) => {
-    if (isMaximized) toggleMaximize(pathname)
-    if (target.view === 'ticket') {
-      void navigate({
-        search: { processId: target.instanceId, workflowId: target.workflowId },
-        to: '/requests',
-      })
-      return
-    }
-    if (target.view === 'reportBuilder') {
-      const draftStore = useReportBuilderDraftStore.getState()
-      draftStore.resetDraft()
-      draftStore.setDraft({
-        aiPrompt: target.prompt,
-        autoRunPrompt: true,
-        domain: target.sourceName,
-        sourceId: target.sourceId,
-        sourceType: target.sourceKind === 'workflow' ? 'Workflow' : 'Folder',
-      })
-      useChatReportStore.getState().setActive(true)
-      armWatchdog('The report preview', '/settings', 2 * WATCHDOG_MS)
-      void openReportBuilder(navigate, 'source')
-      return
-    }
-    if (target.view === 'dashboard') {
-      // The Designer reports each step (suggestions, preview, save) back to the chat.
-      useDashboardStore.getState().setChatGuided(true)
-      useDashboardStore.getState().setChatRequest({
-        kind: target.sourceKind,
-        prompt: target.prompt,
-        sourceId: target.sourceId,
-      })
-      armWatchdog('The dashboard suggestions', '/', 2 * WATCHDOG_MS)
-      void navigate({ to: '/' })
-      return
-    }
-    if (target.view === 'newRequest') {
-      // The Requests page opens this workflow's New request; the attached file goes in.
-      // An open request (e.g. the one started before) would cover it: close that first.
-      const requests = requestStore.getState()
-      if (requests.selectedItem) requests.closeRequest()
-      const chatUpload = useChatUploadStore.getState()
-      chatUpload.setActive(true)
-      chatUpload.setNewRequestWorkflowId(target.workflowId)
-      armWatchdog('The new request', '/requests', 2 * WATCHDOG_MS)
-      void navigate({
-        search: { workflowId: target.workflowId },
-        to: '/requests',
-      })
-      return
-    }
-    if (target.view === 'upload') {
-      // The Folders screen takes the same File the user attached here.
-      const chatUpload = useChatUploadStore.getState()
-      if (!chatUpload.files.length) {
-        showToast({
-          message: 'Please attach the file again, then ask me to upload it.',
-          variant: 'error',
-        })
-        return
-      }
-      chatUpload.setActive(true)
-      armWatchdog('The upload', '/folders')
-      setPending({
-        filters: {},
-        openUpload: target.mode,
-        repositoryId: target.repositoryId || undefined,
-        repositoryLabel: target.repositoryName || 'Repository',
-        target: 'Repository',
-        uploadFolderName: target.folderName,
-      })
-      void navigate({
-        search: target.repositoryId
-          ? { repositoryId: target.repositoryId }
-          : {},
-        to: '/folders',
-      })
-      return
-    }
-    if (target.view !== 'aiSummary') return
-    setPending({
-      ephemeral: true,
-      fileSearch: target.itemName,
-      filters: {},
-      itemName: target.itemName,
-      openItemId: target.itemId,
-      openView: target.view,
-      repositoryId: target.repositoryId,
-      repositoryLabel: 'Repository',
-      target: 'Repository',
-    })
-    // No itemId in the URL: the deep link would reopen the details view.
-    void navigate({
-      search: { repositoryId: target.repositoryId },
-      to: '/folders',
-    })
-  }
-
   const openResultCard = (card: AskAiCard) => {
     if (!isCardNavigable(card)) return
     if (isMaximized) toggleMaximize(pathname)
@@ -1430,18 +876,6 @@ const AskAI = () => {
       } else {
         void navigate({ to: '/requests' })
       }
-      return
-    }
-
-    // Repository from a catalog list → open it in Folders
-    if (type === 'repository') {
-      void navigate({ search: { repositoryId }, to: '/folders' })
-      return
-    }
-
-    // Workflow from a catalog list → that workflow's requests
-    if (type === 'workflow') {
-      void navigate({ search: { workflowId }, to: '/requests' })
       return
     }
 
@@ -1491,7 +925,7 @@ const AskAI = () => {
       return
     }
 
-    if (type === 'ticket' || type === 'request' || type === 'workflow') {
+    if (type === 'ticket' || type === 'request') {
       setPending({
         ephemeral: true,
         filters,
@@ -1509,7 +943,7 @@ const AskAI = () => {
       return
     }
 
-    if (type === 'document' || type === 'file' || type === 'repository') {
+    if (type === 'document' || type === 'file') {
       setPending({
         ephemeral: true,
         fileSearch: fileSearch || undefined,
@@ -1525,113 +959,17 @@ const AskAI = () => {
     }
   }
 
-  const setPendingStatus = (
-    messageId: string,
-    status: PendingAction['status'],
-  ) => {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === messageId && m.pendingAction
-          ? { ...m, pendingAction: { ...m.pendingAction, status } }
-          : m,
-      ),
-    )
-  }
-
-  const confirmPendingAction = async (messageId: string) => {
-    const pending = messages.find((m) => m.id === messageId)?.pendingAction
-    if (pending) await runPendingAction(messageId, pending)
-  }
-
-  /** Run a drafted action: after Confirm, or straight away in Auto mode. */
-  const runPendingAction = async (
-    messageId: string,
-    pending: PendingAction,
-  ) => {
-    const sessionId = chatSessionIdRef.current
-    if (pending.status !== 'pending' || !sessionId) return
-    setPendingStatus(messageId, 'confirming')
-    const outcome = await confirmChatbotAction(pending.actionId, sessionId)
-    setPendingStatus(messageId, outcome.ok ? 'done' : 'failed')
-    setMessages((prev) => [...prev, buildActionResultMessage(pending, outcome)])
-    // An uploaded file opens straight on its AI Summary screen.
-    const uploaded = outcome.result || {}
-    const uploadedItemId = pickResultValue(uploaded, 'itemId', 'ItemId')
-    const uploadedRepoId = pickResultValue(uploaded, 'repositoryId')
-    if (
-      outcome.ok &&
-      pending.tool === 'chatbot_upload_repository_file' &&
-      uploadedItemId &&
-      uploadedRepoId
-    ) {
-      openAgentView({
-        itemId: uploadedItemId,
-        itemName:
-          pickResultValue(uploaded, 'fileName', 'FileName') || undefined,
-        repositoryId: uploadedRepoId,
-        view: 'aiSummary',
-      })
-    }
-    // A started workflow opens its new ticket, so the result is visible.
-    const ticketInstanceId = pickResultValue(
-      uploaded,
-      'instanceId',
-      'InstanceId',
-    )
-    const ticketWorkflowId = pickResultValue(
-      uploaded,
-      'workflowId',
-      'WorkflowId',
-    )
-    if (
-      outcome.ok &&
-      (pending.tool === 'chatbot_start_workflow' ||
-        pending.tool === 'chatbot_start_ticket_with_attachments') &&
-      ticketInstanceId &&
-      ticketWorkflowId
-    ) {
-      openAgentView({
-        instanceId: ticketInstanceId,
-        view: 'ticket',
-        workflowId: ticketWorkflowId,
-      })
-    }
-  }
-
-  const pickAttachment = (file: File | undefined) => {
-    if (!file) return
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setAttachedFile(null)
-      setAttachError('That file is larger than 10 MB.')
-      return
-    }
-    setAttachError('')
-    setAttachedFile(file)
-  }
-
-  const sendMessage = async (
-    value?: string,
-    options?: {
-      clientEvent?: string
-      /** No user bubble: an event from a screen the chat opened. */
-      hidden?: boolean
-      reportDraft?: Record<string, unknown>
-    },
-  ) => {
-    const typed = (value ?? input).trim()
-    // Only a file, no words: send it anyway; the chat asks what to do with it.
-    const fileOnly = !typed && !options?.hidden && Boolean(attachedFile)
-    const text = fileOnly ? ATTACHED_ONLY_TEXT : typed
+  const sendMessage = async (value?: string) => {
+    const text = (value ?? input).trim()
     if (!text || busy) return
     if (credits <= 0) return
-    const hidden = Boolean(options?.hidden)
 
     const lowerText = text.toLowerCase()
-    if (
-      lowerText === 'initiate workflow' ||
-      lowerText === 'show my pending requests'
-    ) {
-      setInitialWorkflowAction(text)
+    // "start a new workflow", "raise new request", "my requests" ... open the
+    // in-chat workflow form instead of searching for those words.
+    const workflowIntent = detectWorkflowIntent(text)
+    if (workflowIntent) {
+      setInitialWorkflowAction(workflowIntent)
       setIsWorkflowMode(true)
       setInput('')
       setView('chat')
@@ -1642,81 +980,29 @@ const AskAI = () => {
       lowerText === 'search my documents' ||
       lowerText === 'find open documents and requests'
 
-    const fileToSend = hidden ? null : attachedFile
-    // Kept for the upload screens, which need the File itself.
-    if (fileToSend) useChatUploadStore.getState().setFiles([fileToSend])
-    if (!hidden) {
-      setAttachedFile(null)
-      setAttachError('')
-    }
-
-    const userMessage: Message = {
-      id: uid(),
-      role: 'user',
-      text: fileToSend
-        ? fileOnly
-          ? `📎 ${fileToSend.name}`
-          : `${text}\n📎 ${fileToSend.name}`
-        : text,
-    }
+    const userMessage: Message = { id: uid(), role: 'user', text }
     const baseMessages = [
       ...messages.filter((m) => m.role !== 'status'),
-      ...(hidden ? [] : [userMessage]),
+      userMessage,
     ]
 
     setMessages(baseMessages)
-    if (!hidden) setInput('')
+    setInput('')
     setBusy(true)
     setView('chat')
 
-    const chatSessionId = currentHistoryId || chatSessionIdRef.current || uid()
-    chatSessionIdRef.current = chatSessionId
-
     try {
-      const uploadFile: AskAiUploadFile | undefined = fileToSend
-        ? {
-            contentBase64: await readFileAsBase64(fileToSend),
-            contentType: fileToSend.type || 'application/octet-stream',
-            fileName: fileToSend.name,
-          }
-        : undefined
-      const controller = new AbortController()
-      requestAbortRef.current = controller
       // Keep loading (border loop) for at least 4s so answers are not instant
       const answer = await Promise.all([
-        fetchAskAIAnswer(text, resolvedPageContext, chatSessionId, uploadFile, {
-          clientEvent: options?.clientEvent,
-          // While the chat guides a report, the bot needs the builder's current draft.
-          reportDraft:
-            options?.reportDraft ??
-            (useChatReportStore.getState().active
-              ? buildReportDraftSnapshot()
-              : undefined),
-          runMode: useChatModeStore.getState().mode,
-          signal: controller.signal,
-        }),
+        fetchAskAIAnswer(
+          text,
+          resolvedPageContext,
+          currentHistoryId || chatSessionRef.current,
+        ),
         new Promise<void>((resolve) => {
-          // Steps from a screen the chat opened answer at once; typed questions get a short beat.
-          window.setTimeout(resolve, hidden ? 0 : 1500)
+          window.setTimeout(resolve, 4000)
         }),
       ]).then(([result]) => result)
-
-      // Esc pressed while thinking: drop this answer, like Claude's "Interrupted".
-      if (controller.signal.aborted) {
-        const interrupted = 'Interrupted. What should I do instead?'
-        setMessages([
-          ...baseMessages,
-          {
-            blocks: [{ text: interrupted, type: 'paragraph' }],
-            id: uid(),
-            isTyping: false,
-            revealExtras: true,
-            role: 'ai',
-            text: interrupted,
-          },
-        ])
-        return
-      }
 
       const blocks = Array.isArray(answer.text?.blocks)
         ? answer.text.blocks
@@ -1743,9 +1029,6 @@ const AskAI = () => {
         ctaMode,
         id: uid(),
         isTyping: true,
-        pendingAction: answer.pendingAction
-          ? { ...answer.pendingAction, status: 'pending' }
-          : undefined,
         revealExtras: false,
         role: 'ai',
         text: replyText,
@@ -1759,61 +1042,6 @@ const AskAI = () => {
       setMessages(finalMessages)
       saveHistory(finalMessages, creditsUsed, nextCredits)
       setCredits(nextCredits)
-      // The user switched Manual / Auto by typing ("just do it"): the switch follows.
-      if (
-        answer.runMode &&
-        answer.runMode !== useChatModeStore.getState().mode
-      ) {
-        useChatModeStore.getState().setMode(answer.runMode)
-      }
-      // Auto mode: the bot asked to run the drafted action without the Confirm click.
-      if (
-        answer.autoConfirm &&
-        aiMessage.pendingAction &&
-        useChatModeStore.getState().mode === 'auto'
-      ) {
-        void runPendingAction(aiMessage.id, aiMessage.pendingAction)
-      }
-      if (answer.openView) openAgentView(answer.openView)
-      if (answer.uploadCommand) {
-        useChatUploadStore.getState().sendCommand(answer.uploadCommand)
-        if (
-          answer.uploadCommand.type !== 'cancel' &&
-          answer.uploadCommand.type !== 'set_fields'
-        ) {
-          armWatchdog('That step', pathname)
-        } else if (answer.uploadCommand.type === 'cancel') {
-          clearWatchdog()
-        }
-      }
-      if (answer.dashboardCommand) {
-        const dashboard = useDashboardStore.getState()
-        dashboard.sendChatCommand(answer.dashboardCommand)
-        const type = answer.dashboardCommand.type
-        if (type === 'cancel') {
-          dashboard.setChatGuided(false)
-          clearWatchdog()
-        } else if (
-          type === 'apply' ||
-          type === 'save' ||
-          type === 'regenerate'
-        ) {
-          const label =
-            type === 'save'
-              ? 'Saving the dashboard'
-              : type === 'apply'
-                ? 'The dashboard preview'
-                : 'The dashboard suggestions'
-          armWatchdog(label, '/', 2 * WATCHDOG_MS)
-        }
-        if (pathname !== '/') void navigate({ to: '/' })
-      }
-      if (answer.reportBuilder) {
-        applyChatReportInstruction(answer.reportBuilder, (step) => {
-          // Always land on the Report Builder, also when Settings is already open.
-          void openReportBuilder(navigate, step)
-        })
-      }
     } catch {
       // Still respect the minimum wait feel on fallback
       await new Promise<void>((resolve) => {
@@ -1834,118 +1062,9 @@ const AskAI = () => {
         },
       ])
     } finally {
-      requestAbortRef.current = null
       setBusy(false)
     }
   }
-
-  // The Report Builder finished a step the chat is waiting for: let the chat answer it.
-  const chatReportEvent = useChatReportStore((state) => state.event)
-  useEffect(() => {
-    if (!chatReportEvent) return
-    clearWatchdog()
-    if (busy) return
-    useChatReportStore.getState().clearEvent()
-    void sendMessage(CHAT_REPORT_EVENT_TEXT[chatReportEvent.name], {
-      clientEvent: chatReportEvent.name,
-      hidden: true,
-      reportDraft: chatReportEvent.draft ?? buildReportDraftSnapshot(),
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatReportEvent, busy])
-
-  function clearWatchdog() {
-    if (watchdogRef.current?.timer)
-      window.clearTimeout(watchdogRef.current.timer)
-    watchdogRef.current = null
-  }
-
-  function armWatchdog(label: string, path: string, ms = WATCHDOG_MS) {
-    clearWatchdog()
-    const timer = window.setTimeout(() => {
-      if (watchdogRef.current) watchdogRef.current.timer = 0
-      const text = `${label} is taking longer than usual. It's still running on the screen, and nothing is lost.`
-      setMessages((prev) => [
-        ...prev,
-        {
-          blocks: [
-            { text, type: 'paragraph' },
-            {
-              items: WATCHDOG_CHOICES.map((choice) => ({ label: choice })),
-              type: 'choices',
-            },
-          ],
-          id: uid(),
-          isTyping: false,
-          revealExtras: true,
-          role: 'ai',
-          text,
-        },
-      ])
-    }, ms)
-    watchdogRef.current = { label, path, timer }
-  }
-
-  /** Buttons: the watchdog's own choices act here; every other choice is sent as a message. */
-  const handleChoice = (label: string) => {
-    if (label === 'Keep waiting') {
-      const current = watchdogRef.current
-      armWatchdog(current?.label || 'That step', current?.path || pathname)
-      const text = "Okay, I'll keep waiting and tell you as soon as it's done."
-      setMessages((prev) => [
-        ...prev,
-        {
-          blocks: [{ text, type: 'paragraph' }],
-          id: uid(),
-          isTyping: false,
-          revealExtras: true,
-          role: 'ai',
-          text,
-        },
-      ])
-      return
-    }
-    // The "taking longer" notice's own button. Only while that notice is waiting;
-    // otherwise the label is sent to the bot like any other button.
-    if (label === 'Open the screen' && watchdogRef.current?.path) {
-      const path = watchdogRef.current.path
-      if (!pathname.startsWith(path)) void navigate({ to: path })
-      return
-    }
-    if (label === 'Stop') {
-      clearWatchdog()
-      useChatUploadStore.getState().sendCommand({ type: 'cancel' })
-      useDashboardStore.getState().setChatGuided(false)
-      useChatReportStore.getState().setActive(false)
-      void sendMessage('Cancel')
-      return
-    }
-    void sendMessage(label)
-  }
-
-  // A yes/no question waiting for an answer: the last message is the bot's, with a confirm block.
-  const pendingConfirm = useMemo(() => {
-    const last = [...messages].reverse().find((m) => m.role !== 'status')
-    if (!last || last.role !== 'ai') return null
-    const block = (last.blocks ?? []).find(
-      (b): b is Extract<TextBlock, { type: 'choices' }> =>
-        b.type === 'choices' &&
-        b.kind === 'confirm' &&
-        (b.items?.length ?? 0) === 2,
-    )
-    if (!block?.items) return null
-    const asked = (last.text || '')
-      .split(/(?<=[.?!])\s+/)
-      .reverse()
-      .find((sentence) => sentence.trim().endsWith('?'))
-    return {
-      id: last.id,
-      items: block.items,
-      question:
-        asked?.trim() ||
-        `Do you want to ${block.items[0].label.toLowerCase()} it?`,
-    }
-  }, [messages])
 
   const shellStyle = useMemo(
     () =>
@@ -2012,6 +1131,20 @@ const AskAI = () => {
               <div className='truncate text-[15px] font-semibold tracking-[-.2px] text-[var(--text1)]'>
                 {view === 'history' ? 'Chat History' : 'AI Assistant'}
               </div>
+              {aiStatusWord && (
+                <AnimatePresence mode='wait'>
+                  <motion.div
+                    animate={{ opacity: 1, y: 0 }}
+                    className='text-[11.5px] text-[var(--text2)]'
+                    exit={{ opacity: 0, y: -3 }}
+                    initial={{ opacity: 0, y: 3 }}
+                    key={aiStatusWord}
+                    transition={{ duration: 0.2 }}
+                  >
+                    {aiStatusWord}
+                  </motion.div>
+                </AnimatePresence>
+              )}
             </div>
 
             <HeaderIconButton
@@ -2083,37 +1216,22 @@ const AskAI = () => {
                 ) : (
                   <div className='pb-2'>
                     {messages.map((msg) => (
-                      <Fragment key={msg.id}>
-                        <ChatMessage
-                          msg={msg}
-                          onActionClick={() => applyAnswerAction(msg)}
-                          onCardClick={openResultCard}
-                          onGroupClick={(type, id, name) =>
-                            openResultGroup(type, id, name, msg)
-                          }
-                          onRepoSelect={
-                            // Every answer's buttons stay clickable (a notice that comes
-                            // after a question must not switch its buttons off); they
-                            // only pause while the bot is answering.
-                            busy ? undefined : (name) => handleChoice(name)
-                          }
-                          onTypingComplete={() => finishTyping(msg.id)}
-                          onTypingProgress={() =>
-                            bottomRef.current?.scrollIntoView({
-                              behavior: 'auto',
-                            })
-                          }
-                        />
-                        {msg.pendingAction && !msg.isTyping && (
-                          <ActionConfirmBar
-                            action={msg.pendingAction}
-                            onCancel={() =>
-                              setPendingStatus(msg.id, 'cancelled')
-                            }
-                            onConfirm={() => void confirmPendingAction(msg.id)}
-                          />
-                        )}
-                      </Fragment>
+                      <ChatMessage
+                        key={msg.id}
+                        msg={msg}
+                        onActionClick={() => applyAnswerAction(msg)}
+                        onCardClick={openResultCard}
+                        onGroupClick={(type, id, name) =>
+                          openResultGroup(type, id, name, msg)
+                        }
+                        onRepoSelect={(name) => sendMessage(name)}
+                        onTypingComplete={() => finishTyping(msg.id)}
+                        onTypingProgress={() =>
+                          bottomRef.current?.scrollIntoView({
+                            behavior: 'auto',
+                          })
+                        }
+                      />
                     ))}
                     {busy && <CallingLoader />}
                     <div ref={bottomRef} />
@@ -2123,212 +1241,119 @@ const AskAI = () => {
 
               {view === 'chat' && (
                 <div className='relative shrink-0 border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3.5'>
-                  {pendingConfirm && !busy ? (
-                    <ConfirmPanel
-                      items={pendingConfirm.items}
-                      key={pendingConfirm.id}
-                      question={pendingConfirm.question}
-                      onPick={(label) => handleChoice(label)}
-                      onSendText={(text) => void sendMessage(text)}
-                    />
-                  ) : (
-                    <div
-                      className='flex items-stretch rounded-[14px] border border-[var(--border2)] bg-[var(--bg2)] p-2 transition-all focus-within:border-[var(--purple)] focus-within:shadow-[0_0_0_3px_rgba(131,0,230,.07)]'
-                      onClick={() => textareaRef.current?.focus()}
-                    >
-                      {/* Text input area - takes up the entire space to the left of the right action column */}
-                      <div className='flex min-w-0 flex-1 flex-col'>
-                        {(attachedFile || attachError) && (
-                          <div className='mb-1 flex items-center gap-1.5 px-2 text-[12px]'>
-                            {attachedFile ? (
-                              <span className='inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--border2)] bg-[var(--bg)] px-2 py-1 text-[var(--text1)]'>
-                                <Paperclip
-                                  className='size-3.5 shrink-0 text-[var(--text2)]'
-                                  strokeWidth={2}
-                                />
-                                <span className='truncate'>
-                                  {attachedFile.name}
-                                </span>
-                                <button
-                                  aria-label='Remove attachment'
-                                  className='grid size-4 place-items-center rounded text-[var(--text3)] transition hover:text-[var(--purple)]'
-                                  type='button'
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setAttachedFile(null)
-                                  }}
-                                >
-                                  <X className='size-3' strokeWidth={2.2} />
-                                </button>
-                              </span>
-                            ) : (
-                              <span className='text-[var(--text3)]'>
-                                {attachError}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        <textarea
-                          className='max-h-[140px] min-h-[72px] w-full resize-none bg-transparent px-2 py-1 text-[13.5px] leading-[1.5] text-[var(--text1)] outline-none placeholder:text-[var(--text3)]'
-                          placeholder='Ask me anything about your documents or requests...'
-                          ref={textareaRef}
-                          rows={2}
-                          value={input}
-                          onChange={(e) => setInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            // Shift+Tab switches Manual / Auto, like Claude.
-                            if (e.key === 'Tab' && e.shiftKey) {
-                              e.preventDefault()
-                              setRunMode(runMode === 'auto' ? 'manual' : 'auto')
-                              return
-                            }
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault()
-                              sendMessage()
-                            }
-                          }}
-                        />
-                        {/* Mode button next to Send, like Claude's (opens the Modes menu). */}
-                        <div
-                          className='mt-1 flex justify-end'
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <ModeMenu mode={runMode} onChange={setRunMode} />
-                        </div>
-                      </div>
-
-                      {/* Right column: top allocated for plus action, down allocated for post action */}
-                      <div
-                        className='flex shrink-0 flex-col items-center justify-between gap-2 self-stretch pl-1.5'
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {/* Top: Plus Action */}
-                        <input
-                          className='hidden'
-                          ref={fileInputRef}
-                          type='file'
-                          onChange={(e) => {
-                            pickAttachment(e.target.files?.[0])
-                            e.target.value = ''
-                          }}
-                        />
-                        <div className='relative' ref={actionsMenuRef}>
-                          <Tooltip
-                            content='Actions'
-                            disabled={isActionsMenuOpen}
-                            position='left'
-                          >
-                            <button
-                              aria-expanded={isActionsMenuOpen}
-                              aria-label='Open actions menu'
-                              type='button'
-                              className={`grid size-8 place-items-center rounded-[9px] border transition-all duration-150 ${
-                                isActionsMenuOpen
-                                  ? 'border-[var(--spark1)] bg-[var(--purple-light)] text-[var(--purple)] shadow-xs'
-                                  : 'border-[var(--border2)] bg-[var(--bg)] text-[var(--text2)] shadow-2xs hover:border-[var(--spark1)] hover:bg-[var(--purple-light)] hover:text-[var(--purple)] active:scale-95'
-                              }`}
-                              onClick={() =>
-                                setIsActionsMenuOpen((prev) => !prev)
-                              }
-                            >
-                              <Plus
-                                strokeWidth={2.2}
-                                className={`size-4 transition-transform duration-200 ${
-                                  isActionsMenuOpen ? 'rotate-45' : ''
-                                }`}
-                              />
-                            </button>
-                          </Tooltip>
-
-                          <AnimatePresence>
-                            {isActionsMenuOpen && (
-                              <motion.div
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                className='absolute right-0 bottom-full z-30 mb-2 w-56 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-xl shadow-black/10'
-                                exit={{ opacity: 0, scale: 0.96, y: 4 }}
-                                initial={{ opacity: 0, scale: 0.96, y: 4 }}
-                                transition={{ duration: 0.15, ease: 'easeOut' }}
-                              >
-                                <div className='flex flex-col gap-0.5'>
-                                  <button
-                                    className='group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-[var(--text1)] transition-colors hover:bg-[var(--purple-light)] hover:text-[var(--purple)]'
-                                    type='button'
-                                    onClick={() => {
-                                      setIsActionsMenuOpen(false)
-                                      fileInputRef.current?.click()
-                                    }}
-                                  >
-                                    <Paperclip
-                                      className='size-4 shrink-0 text-[var(--text2)] transition-colors group-hover:text-[var(--purple)]'
-                                      strokeWidth={1.8}
-                                    />
-                                    <span className='truncate'>
-                                      Attach a file
-                                    </span>
-                                  </button>
-                                  {suggestions.map((item) => {
-                                    const IconComp = item.icon
-                                    return (
-                                      <button
-                                        className='group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-[var(--text1)] transition-colors hover:bg-[var(--purple-light)] hover:text-[var(--purple)]'
-                                        key={item.label}
-                                        type='button'
-                                        onClick={() => {
-                                          setIsActionsMenuOpen(false)
-                                          sendMessage(item.query)
-                                        }}
-                                      >
-                                        <IconComp
-                                          className='size-4 shrink-0 text-[var(--text2)] transition-colors group-hover:text-[var(--purple)]'
-                                          strokeWidth={1.8}
-                                        />
-                                        <span className='truncate'>
-                                          {item.label}
-                                        </span>
-                                      </button>
-                                    )
-                                  })}
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        {/* Down: Post Action. While the bot works it becomes Stop, like Claude. */}
-                        {busy ? (
-                          <button
-                            aria-label='Stop'
-                            className='grid size-8 place-items-center rounded-[9px] border border-[var(--spark1)] bg-[var(--spark1)] text-white shadow-xs transition hover:opacity-90 active:scale-95'
-                            title='Stop (Esc)'
-                            type='button'
-                            onClick={() => requestAbortRef.current?.abort()}
-                          >
-                            <Square
-                              className='size-3 fill-current'
-                              strokeWidth={2.5}
-                            />
-                          </button>
-                        ) : (
-                          <button
-                            disabled={!canSend}
-                            title='Send'
-                            type='button'
-                            className={`grid size-8 place-items-center rounded-[9px] border transition ${
-                              canSend
-                                ? 'border-[var(--spark1)] bg-[var(--spark1)] text-white shadow-xs hover:opacity-90 active:scale-95'
-                                : 'border-[var(--border2)] bg-[var(--bg3)] text-[var(--text3)] opacity-70'
-                            }`}
-                            onClick={() => sendMessage()}
-                          >
-                            <UiIcon
-                              className='size-4'
-                              name='mingcute:send-plane-line'
-                            />
-                          </button>
-                        )}
-                      </div>
+                  <div
+                    className='flex items-stretch rounded-[14px] border border-[var(--border2)] bg-[var(--bg2)] p-2 transition-all focus-within:border-[var(--purple)] focus-within:shadow-[0_0_0_3px_rgba(131,0,230,.07)]'
+                    onClick={() => textareaRef.current?.focus()}
+                  >
+                    {/* Text input area - takes up the entire space to the left of the right action column */}
+                    <div className='flex min-w-0 flex-1 flex-col'>
+                      <textarea
+                        ref={textareaRef}
+                        className='max-h-[140px] min-h-[72px] w-full resize-none bg-transparent px-2 py-1 text-[13.5px] leading-[1.5] text-[var(--text1)] outline-none placeholder:text-[var(--text3)]'
+                        placeholder='Ask me anything about your documents or requests...'
+                        rows={2}
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            sendMessage()
+                          }
+                        }}
+                      />
                     </div>
-                  )}
+
+                    {/* Right column: top allocated for plus action, down allocated for post action */}
+                    <div
+                      className='flex shrink-0 flex-col items-center justify-between gap-2 self-stretch pl-1.5'
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Top: Plus Action */}
+                      <div className='relative' ref={actionsMenuRef}>
+                        <Tooltip
+                          content='Actions'
+                          disabled={isActionsMenuOpen}
+                          position='left'
+                        >
+                          <button
+                            aria-expanded={isActionsMenuOpen}
+                            aria-label='Open actions menu'
+                            className={`grid size-8 place-items-center rounded-[9px] border transition-all duration-150 ${
+                              isActionsMenuOpen
+                                ? 'border-[var(--spark1)] bg-[var(--purple-light)] text-[var(--purple)] shadow-xs'
+                                : 'border-[var(--border2)] bg-[var(--bg)] text-[var(--text2)] shadow-2xs hover:border-[var(--spark1)] hover:bg-[var(--purple-light)] hover:text-[var(--purple)] active:scale-95'
+                            }`}
+                            type='button'
+                            onClick={() =>
+                              setIsActionsMenuOpen((prev) => !prev)
+                            }
+                          >
+                            <Plus
+                              className={`size-4 transition-transform duration-200 ${
+                                isActionsMenuOpen ? 'rotate-45' : ''
+                              }`}
+                              strokeWidth={2.2}
+                            />
+                          </button>
+                        </Tooltip>
+
+                        <AnimatePresence>
+                          {isActionsMenuOpen && (
+                            <motion.div
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              className='absolute right-0 bottom-full z-30 mb-2 w-56 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1.5 shadow-xl shadow-black/10'
+                              exit={{ opacity: 0, scale: 0.96, y: 4 }}
+                              initial={{ opacity: 0, scale: 0.96, y: 4 }}
+                              transition={{ duration: 0.15, ease: 'easeOut' }}
+                            >
+                              <div className='flex flex-col gap-0.5'>
+                                {suggestions.map((item) => {
+                                  const IconComp = item.icon
+                                  return (
+                                    <button
+                                      className='group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-[var(--text1)] transition-colors hover:bg-[var(--purple-light)] hover:text-[var(--purple)]'
+                                      key={item.label}
+                                      type='button'
+                                      onClick={() => {
+                                        setIsActionsMenuOpen(false)
+                                        sendMessage(item.query)
+                                      }}
+                                    >
+                                      <IconComp
+                                        className='size-4 shrink-0 text-[var(--text2)] transition-colors group-hover:text-[var(--purple)]'
+                                        strokeWidth={1.8}
+                                      />
+                                      <span className='truncate'>
+                                        {item.label}
+                                      </span>
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+
+                      {/* Down: Post Action */}
+                      <button
+                        className={`grid size-8 place-items-center rounded-[9px] border transition ${
+                          canSend
+                            ? 'border-[var(--spark1)] bg-[var(--spark1)] text-white shadow-xs hover:opacity-90 active:scale-95'
+                            : 'border-[var(--border2)] bg-[var(--bg3)] text-[var(--text3)] opacity-70'
+                        }`}
+                        disabled={!canSend}
+                        title='Send'
+                        type='button'
+                        onClick={() => sendMessage()}
+                      >
+                        <UiIcon
+                          className='size-4'
+                          name='mingcute:send-plane-line'
+                        />
+                      </button>
+                    </div>
+                  </div>
                   <AiDisclaimer className='mt-2' />
                 </div>
               )}
@@ -2492,7 +1517,7 @@ const ChatMessage = ({
           {msg.isTyping ? (
             <p className='whitespace-pre-wrap'>
               <TypewriterReply
-                text={stripTags(msg.text)}
+                text={msg.text}
                 onComplete={onTypingComplete}
                 onProgress={onTypingProgress}
               />
@@ -2503,7 +1528,7 @@ const ChatMessage = ({
                 className={i < paragraphs.length - 1 ? 'mb-2.5' : ''}
                 key={`${p}-${i}`}
               >
-                <RichText text={p} />
+                {p}
               </p>
             ))
           )}
@@ -2694,8 +1719,7 @@ const AnswerBlock = ({
         <div className='flex flex-col divide-y divide-[var(--border)]'>
           {items.map((item, index) => (
             <button
-              className='group flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent'
-              disabled={!onRepoSelect}
+              className='group flex w-full items-center justify-between px-3 py-2.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
               key={`${item.repositoryId}-${index}`}
               type='button'
               onClick={() => onRepoSelect?.(item.name)}
@@ -2722,48 +1746,85 @@ const AnswerBlock = ({
   }
 
   if (block.type === 'paragraph') {
-    return (
-      <p className='mb-2.5'>
-        <RichText text={block.text} />
-      </p>
-    )
+    return <p className='mb-2.5'>{block.text}</p>
   }
 
-  if (block.type === 'choices') {
-    const items = block.items ?? []
-    if (!items.length) return null
-    // A yes/no question is asked by the panel in place of the chat box.
-    if (block.kind === 'confirm' && items.length === 2) return null
+  if (block.type === 'result_list') {
+    const rows = block.items ?? []
+    if (!rows.length) return null
+    const total = block.total ?? rows.length
     return (
-      <div className='mb-2.5 flex flex-wrap gap-2'>
-        {items.map((item) => (
-          <button
-            className='rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] font-semibold text-[var(--purple)] transition-colors hover:bg-[var(--purple-light)] active:scale-[.98] disabled:cursor-default disabled:opacity-45 disabled:hover:bg-[var(--bg)] disabled:active:scale-100'
-            disabled={!onRepoSelect}
-            key={item.label}
-            type='button'
-            onClick={() => onRepoSelect?.(item.label)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className='mt-2 mb-2.5 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg)]'>
+        <div className='flex flex-col divide-y divide-[var(--border)]'>
+          {rows.map((row, index) => {
+            const isDoc = row.type === 'document'
+            const RowIcon = isDoc ? FileText : Workflow
+            return (
+              <button
+                key={`${row.title}-${index}`}
+                className='group flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--purple-light)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none focus-visible:ring-inset'
+                type='button'
+                onClick={() => onCardClick?.(row as AskAiCard)}
+              >
+                <RowIcon
+                  className='size-3.5 shrink-0 text-[var(--text3)] group-hover:text-[var(--purple)]'
+                  strokeWidth={1.8}
+                />
+                <span className='block min-w-0 flex-1 text-[12.5px] leading-tight'>
+                  <span className='font-semibold text-[var(--text1)] group-hover:text-[var(--purple)]'>
+                    {row.title}
+                  </span>
+                  {row.subtitle ? (
+                    <span className='text-[var(--text3)]'>
+                      {' · '}
+                      {row.subtitle}
+                    </span>
+                  ) : null}
+                </span>
+                <ExternalLink
+                  className='size-3 shrink-0 text-[var(--text3)] opacity-0 transition-opacity group-hover:opacity-100'
+                  strokeWidth={2}
+                />
+              </button>
+            )
+          })}
+        </div>
+        {total > rows.length ? (
+          <div className='flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--bg2)] px-2.5 py-1.5 text-[11.5px] text-[var(--text2)]'>
+            <span>{`Showing ${rows.length} of ${total}`}</span>
+            {block.viewAll && onActionClick ? (
+              <button
+                className='font-semibold text-[var(--purple)] underline-offset-2 hover:underline'
+                type='button'
+                onClick={onActionClick}
+              >
+                {`View all ${total}`}
+              </button>
+            ) : (
+              <span>Ask me to narrow it down</span>
+            )}
+          </div>
+        ) : null}
       </div>
     )
   }
 
-  if (block.type === 'link') {
-    // Only the EZOFIS Help Center: a reply can never turn this into another link.
-    if (!isHelpCenterUrl(block.url)) return null
+  if (block.type === 'suggestions') {
+    const items = block.items ?? []
+    if (!items.length) return null
     return (
-      <a
-        className='mb-2.5 inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] font-semibold text-[var(--purple)] transition-colors hover:bg-[var(--purple-light)] active:scale-[.98]'
-        href={block.url}
-        rel='noopener noreferrer'
-        target='_blank'
-      >
-        {block.label || 'Open Help Center'}
-        <ExternalLink className='size-3.5' strokeWidth={2} />
-      </a>
+      <div className='mt-3 mb-2.5 flex flex-wrap gap-2'>
+        {items.map((item) => (
+          <button
+            className='rounded-lg border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--text2)] transition-colors hover:border-[var(--primary-4)] hover:bg-[var(--primary-2)] hover:text-[var(--purple)] focus-visible:ring-2 focus-visible:ring-[var(--purple)] focus-visible:outline-none'
+            key={item}
+            type='button'
+            onClick={() => onRepoSelect?.(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
     )
   }
 

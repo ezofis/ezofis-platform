@@ -15,8 +15,6 @@ import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { AnimateFadeIn, AnimateStagger } from '@/components/common/animations'
-import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
-import useChatUploadStore from '@/components/common/ask-ai/stores/useChatUploadStore'
 import FileUpload, {
   type DropzoneUploadCardHandle,
 } from '@/components/common/file-upload/FIleUpload'
@@ -31,6 +29,30 @@ import IntelligentUploadFileCard from './IntelligentUploadFileCard'
 
 const repoFieldsCache = new Map<string, string[]>()
 
+async function getOcrDescriptorsForRepository(repoId: string): Promise<string[]> {
+  if (!repoId) return []
+  if (repoFieldsCache.has(repoId)) {
+    return repoFieldsCache.get(repoId)!
+  }
+  try {
+    const { data } = await getRepositoryById(repoId)
+    if (data?.fields && Array.isArray(data.fields)) {
+      const descriptors = data.fields
+        .map((f: { dataType?: string; name: string; sqlColumnName?: string }) => {
+          const fieldName = f.sqlColumnName || f.name
+          const fieldType = String(f.dataType || 'text').trim()
+          return `${fieldName}, ${fieldType}`
+        })
+        .filter(Boolean)
+      repoFieldsCache.set(repoId, descriptors)
+      return descriptors
+    }
+  } catch (err) {
+    console.warn('[IntelligentUpload] Failed to load repository fields for OCR:', err)
+  }
+  return []
+}
+
 interface IntelligentUploadViewProps {
   candidateRepositories: CandidateRepository[]
   initialFiles?: File[]
@@ -42,37 +64,6 @@ interface IntelligentUploadViewProps {
     repositoryId: string
     stagedFileId?: string
   }) => void
-}
-
-async function getOcrDescriptorsForRepository(
-  repoId: string,
-): Promise<string[]> {
-  if (!repoId) return []
-  if (repoFieldsCache.has(repoId)) {
-    return repoFieldsCache.get(repoId)!
-  }
-  try {
-    const { data } = await getRepositoryById(repoId)
-    if (data?.fields && Array.isArray(data.fields)) {
-      const descriptors = data.fields
-        .map(
-          (f: { dataType?: string; name: string; sqlColumnName?: string }) => {
-            const fieldName = f.sqlColumnName || f.name
-            const fieldType = String(f.dataType || 'text').trim()
-            return `${fieldName}, ${fieldType}`
-          },
-        )
-        .filter(Boolean)
-      repoFieldsCache.set(repoId, descriptors)
-      return descriptors
-    }
-  } catch (err) {
-    console.warn(
-      '[IntelligentUpload] Failed to load repository fields for OCR:',
-      err,
-    )
-  }
-  return []
 }
 
 const FILE_TYPE_ICONS = [
@@ -413,7 +404,9 @@ export default function IntelligentUploadView({
         }
 
         if (stageError || !stageData?.fileId) {
-          throw new Error(stageError || t`Failed to stage file for indexing`)
+          throw new Error(
+            stageError || t`Failed to stage file for indexing`,
+          )
         }
         stageId = stageData.fileId
       }
@@ -662,7 +655,8 @@ export default function IntelligentUploadView({
             if (stageError || !stageData?.fileId) {
               const itemName = item.file.name
               showToast({
-                message: stageError || t`Upload failed for ${itemName}`,
+                message:
+                  stageError || t`Upload failed for ${itemName}`,
                 variant: 'error',
               })
               setFiles((prev) =>
@@ -670,7 +664,9 @@ export default function IntelligentUploadView({
                   f.id === item.id
                     ? {
                         ...f,
-                        error: stageError || t`Upload failed for ${itemName}`,
+                        error:
+                          stageError ||
+                          t`Upload failed for ${itemName}`,
                         status: 'error',
                       }
                     : f,
@@ -779,59 +775,6 @@ export default function IntelligentUploadView({
       pendingUploadFiles.every(
         (f) => Boolean(f.selectedRepositoryId) && f.status !== 'error',
       ))
-
-  // Ask AI guides this screen: report the AI's classification and run the chat's steps.
-  const chatUploadActive = useChatUploadStore((state) => state.active)
-  const chatCommand = useChatUploadStore((state) => state.command)
-  const chatReportedRef = useRef(false)
-  const proceedAfterSelectRef = useRef(false)
-  useEffect(() => {
-    if (!chatUploadActive || chatReportedRef.current || files.length !== 1)
-      return
-    const only = files[0]
-    if (only.status === 'done') {
-      chatReportedRef.current = true
-      useChatReportStore.getState().emit('upload_classified', {
-        documentType: only.documentType || '',
-        fileName: only.file.name,
-        repositoryName:
-          candidateRepositories.find((r) => r.id === only.selectedRepositoryId)
-            ?.name || '',
-      })
-    } else if (only.status === 'error') {
-      chatReportedRef.current = true
-      useChatReportStore.getState().emit('upload_index_failed', {
-        error: only.error || '',
-        fileName: only.file.name,
-      })
-    }
-  }, [candidateRepositories, chatUploadActive, files])
-  useEffect(() => {
-    if (!chatCommand) return
-    const store = useChatUploadStore.getState()
-    const only = files[0]
-    if (chatCommand.type === 'proceed') {
-      store.clearCommand()
-      if (chatCommand.repositoryId && only) {
-        proceedAfterSelectRef.current = true
-        handleSelectRepository(only.id, chatCommand.repositoryId)
-      } else {
-        void handleProceedToIndexing()
-      }
-    } else if (chatCommand.type === 'cancel') {
-      store.clearCommand()
-      store.setActive(false)
-      onBack()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatCommand])
-  useEffect(() => {
-    if (!proceedAfterSelectRef.current || !files[0]?.selectedRepositoryId)
-      return
-    proceedAfterSelectRef.current = false
-    void handleProceedToIndexing()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files])
 
   return (
     <div className='flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface-secondary text-sm text-text-primary'>
