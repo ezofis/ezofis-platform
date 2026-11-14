@@ -122,6 +122,42 @@ public class AgentBuilderClientTests
         Assert.Contains("run_id", run.Body);
     }
 
+    /// <summary>P2-I: the proxy against the REAL agents routers (services/agents/scripts/agent_builder_local_server.py: scripted model, scratch Postgres).</summary>
+    [Fact]
+    public async Task AgainstTheRealAgentsServer_WhenAvailable()
+    {
+        var url = Environment.GetEnvironmentVariable("AGENT_E2E_URL");
+        var key = Environment.GetEnvironmentVariable("AGENT_E2E_KEY");
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(key))
+            return;
+
+        var client = RealClient(new HttpClientHandler(), key: key, chat: url.TrimEnd('/') + "/chat");
+        var list = await client.SendAsync(Caller(false, "view"), HttpMethod.Get, "agents?status=published", null, default);
+        Assert.Equal(200, list.Status);
+        Assert.Contains("ftl-qualify", list.Body);
+        Assert.Contains("document-preparation", list.Body);
+
+        // role -> permission enforcement is in the agents service: no action, no access; the proxy never sends tenant_admin
+        var denied = await client.SendAsync(Caller(false), HttpMethod.Get, "agents?status=published", null, default);
+        Assert.Equal(403, denied.Status);
+        var otherTenant = await client.SendAsync(new AgentBuilderCaller(Guid.NewGuid(), UserId.ToString("D"), false, new[] { "view" }, "c"), HttpMethod.Get, "agents", null, default);
+        Assert.DoesNotContain("ftl-qualify", otherTenant.Body); // another tenant never sees this tenant's agents
+
+        // a run as the tenant user (create action): synchronous, files inline, no blob storage involved
+        var body = "{\"agent\":\"document-preparation\",\"inputs\":{\"files\":[{\"name\":\"spec.txt\",\"content_b64\":\""
+                   + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Provide new roller guides for cars 1 to 3.\n")) + "\"}]},\"source\":{\"kind\":\"test\"}}";
+        var run = await client.SendAsync(Caller(false, "view", "create"), HttpMethod.Post, "agent-runs", body, default);
+        Assert.Equal(200, run.Status);
+        Assert.Contains("\"outcome\":\"READY\"", run.Body.Replace(" ", ""));
+
+        // the version summary the web reads for the layout carries the x-display hints
+        using var versions = System.Text.Json.JsonDocument.Parse((await client.SendAsync(Caller(false, "view"), HttpMethod.Get, "agents/ftl-qualify/versions", null, default)).Body);
+        var id = versions.RootElement.GetProperty("versions")[0].GetProperty("id").GetString();
+        var summary = await client.SendAsync(Caller(false, "view"), HttpMethod.Get, $"agent-versions/{id}/summary", null, default);
+        Assert.Equal(200, summary.Status);
+        Assert.Contains("x-display", summary.Body);
+    }
+
     private static string FindFixtures()
     {
         var dir = AppContext.BaseDirectory;
