@@ -162,6 +162,7 @@ public sealed class WorkflowLegacyMailboxQueryService : IWorkflowLegacyMailboxQu
             await EnrichAiInsightsAsync(
                 request.WorkflowId, request.CurrentUserId, items,
                 _ => request.Kind == LegacyMailboxTableKind.Inbox, cancellationToken);
+            await AgentTicketSummaryStore.AttachAsync(connection, items, cancellationToken);
             return new LegacyMailboxListResult(items, -1, page, pageSize, TableExists: true);
         }
 
@@ -179,6 +180,7 @@ public sealed class WorkflowLegacyMailboxQueryService : IWorkflowLegacyMailboxQu
         await EnrichAiInsightsAsync(
             request.WorkflowId, request.CurrentUserId, pageItems,
             _ => request.Kind == LegacyMailboxTableKind.Inbox, cancellationToken);
+        await AgentTicketSummaryStore.AttachAsync(connection, pageItems, cancellationToken);
 
         return new LegacyMailboxListResult(pageItems, totalCount, page, pageSize, TableExists: true);
     }
@@ -233,6 +235,7 @@ public sealed class WorkflowLegacyMailboxQueryService : IWorkflowLegacyMailboxQu
         await EnrichAiInsightsAsync(
             request.WorkflowId, request.CurrentUserId, items,
             row => string.Equals(row.Mailbox, "inbox", StringComparison.OrdinalIgnoreCase), cancellationToken);
+        await AgentTicketSummaryStore.AttachAsync(connection, items, cancellationToken);
 
         var tableExists = tickets.Count > 0
             || await MailboxTableExistsAsync(connection, suffix, fullWorkflowKey, cancellationToken);

@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Infrastructure.Services;
 
 namespace SaaSApp.Api.AgentBuilder;
 
@@ -11,7 +13,10 @@ public static class AgentTicketSummaryRegistration
 {
     public static IServiceCollection AddAgentTicketSummary(this IServiceCollection services, IConfiguration configuration)
     {
-        // P2-E (ticket summary projection): register here (and only here).
+        // P2-E: one store, scoped (it reads the per-request tenant connection), exposed through both contract interfaces.
+        services.AddScoped<AgentTicketSummaryStore>();
+        services.AddScoped<IAgentTicketSummaryWriter>(sp => sp.GetRequiredService<AgentTicketSummaryStore>());
+        services.AddScoped<IAgentTicketSummaryReader>(sp => sp.GetRequiredService<AgentTicketSummaryStore>());
         return services;
     }
 }

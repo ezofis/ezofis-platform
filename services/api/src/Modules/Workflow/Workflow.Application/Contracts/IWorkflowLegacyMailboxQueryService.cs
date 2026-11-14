@@ -109,7 +109,34 @@ public sealed record LegacyMailboxRowDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     bool? IsNewToday = null,
     /// <summary>Short AI insight (summary + next action) for the step the ticket is on. Null when none generated yet.</summary>
-    WorkflowInsightDto? AiInsight = null);
+    WorkflowInsightDto? AiInsight = null,
+    /// <summary>
+    /// Latest generic Agent Builder result for the ticket (outcome tag, one-line insight, headline amount, reference,
+    /// project, party, score), read from workflow.agent_ticket_summary. Omitted from the JSON (null) for tickets that
+    /// have none, so legacy tickets serialise exactly as before.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    LegacyMailboxAgentSummaryDto? AgentSummary = null);
+
+/// <summary>One DTO for the UI: the list-card view of a generic agent result (contract 4.5).</summary>
+public sealed record LegacyMailboxAgentSummaryDto(
+    string ActivityId,
+    string? NodeName,
+    string AgentSlug,
+    int AgentVersion,
+    string RunId,
+    /// <summary>succeeded | review | failed | running.</summary>
+    string Status,
+    /// <summary>QUALIFY | NEEDS_REVIEW | ... Null while running or when failed.</summary>
+    string? Outcome,
+    string? Insight,
+    decimal? HeadlineAmount,
+    string? Currency,
+    string? ReferenceNo,
+    string? Project,
+    string? Party,
+    decimal? Score,
+    DateTime UpdatedAtUtc);
 
 /// <summary>Repository archive item snapshot returned on mailbox rows (raise-ticket / attached file).</summary>
 public sealed record LegacyMailboxRepositoryItemDto(
