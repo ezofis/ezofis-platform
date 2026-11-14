@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Infrastructure.Services;
 
 namespace SaaSApp.Api.AgentBuilder;
 
@@ -12,6 +14,9 @@ public static class AgentMapperRegistration
     public static IServiceCollection AddAgentMapper(this IServiceCollection services, IConfiguration configuration)
     {
         // P2-C (output mapper, number series): register here (and only here).
+        services.AddScoped<IAgentFormStore, AgentFormWriter>();
+        services.AddScoped<IAgentNumberSeries, AgentNumberSeries>();
+        services.AddScoped<IAgentOutputMapper, AgentOutputMapper>();
         return services;
     }
 }
