@@ -121,6 +121,12 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
                 var toUser = actionUser ?? "user";
                 description = $"Forwarded to {toUser}";
             }
+            else if (AgentStepDetector.IsAgentStageType(tx.StageType))
+            {
+                // Generic Agent Builder step: the review text is the route label the engine chose (e.g. QUALIFY).
+                title = $"Agent — {stageDisplay}";
+                description = $"Review: {tx.Review}";
+            }
             else if (IsApAgentStage(tx))
             {
                 title = "AP Agent";

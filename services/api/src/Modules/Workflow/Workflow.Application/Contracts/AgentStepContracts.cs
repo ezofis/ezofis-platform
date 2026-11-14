@@ -1,0 +1,119 @@
+using SaaSApp.Workflow.Application.Workflows.Commands.MoveToNextStep;
+using SaaSApp.Workflow.Domain.Entities;
+
+namespace SaaSApp.Workflow.Application.Contracts;
+
+// Engine side of the generic Agent step (Phase 2, package P2-B). The run client, mapper and summary contracts live in IAgentRunClient.cs,
+// IAgentOutputMapper.cs and IAgentTicketSummary.cs; this file holds the job/step/environment seams the engine itself uses.
+
+/// <summary>Hangfire args of one Agent node run for one ticket. Mirrors <see cref="FtlAgentJobArgs"/> without the legacy mode.</summary>
+public sealed record AgentJobArgs(
+    Guid TenantId,
+    Guid UserId,
+    Guid WorkflowId,
+    Guid InstanceId,
+    string ActivityId,
+    string? FormId = null,
+    string? RepositoryId = null,
+    /// <summary>First attempt number of this job (1 for a normal arrival).</summary>
+    int Attempt = 1);
+
+public interface IAgentJobClient
+{
+    /// <summary>Queues the run and registers the progress row. Returns the Hangfire job id.</summary>
+    Task<string> EnqueueAsync(AgentJobArgs args, CancellationToken cancellationToken = default);
+
+    string? StatusUrl(string jobId);
+}
+
+/// <summary>A user asks for a new run of a node on a ticket (POST .../agent/rerun).</summary>
+public sealed record AgentRerunRequest(
+    Guid TenantId,
+    Guid UserId,
+    Guid WorkflowId,
+    Guid InstanceId,
+    string ActivityId,
+    bool ConfirmMove = false,
+    string? NodeNote = null);
+
+public sealed record AgentRerunMapping(
+    IReadOnlyList<string> Written,
+    IReadOnlyList<string> SkippedProtected,
+    IReadOnlyList<AgentMapWarning> Warnings);
+
+/// <summary>Body of the rerun endpoint (contracts/agent-builder/fixtures/responses/rerun.response.json).</summary>
+public sealed record AgentRerunResult(
+    string RunId,
+    int Attempt,
+    string Status,
+    string? Outcome,
+    bool Moved,
+    AgentRerunMapping Mapping,
+    AgentRunEnvelope Run);
+
+/// <summary>One node's latest run on a ticket (body item of GET .../instances/{id}/agent-runs).</summary>
+public sealed record AgentInstanceRun(
+    string ActivityId,
+    string? NodeName,
+    int Attempt,
+    DateTimeOffset CreatedAt,
+    AgentRunEnvelope Run);
+
+public interface IAgentStepService
+{
+    /// <summary>The whole node: inputs, run (with attempt+1 on transient failure), summary row, comment, mapping, route.</summary>
+    Task ExecuteAsync(AgentJobArgs args, string hangfireJobId, CancellationToken cancellationToken = default);
+
+    /// <summary>A new run on request. Writes the form (protected fields kept) and never moves the ticket unless <see cref="AgentRerunRequest.ConfirmMove"/> and the ticket is on the node.</summary>
+    Task<AgentRerunResult> RerunAsync(AgentRerunRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Latest run per Agent node of one ticket (all nodes, or just <paramref name="activityId"/>).</summary>
+    Task<IReadOnlyList<AgentInstanceRun>> ListInstanceRunsAsync(Guid workflowId, Guid instanceId, string? activityId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Everything the engine knows about one Agent step before it runs.</summary>
+public sealed record AgentStepContext(
+    WorkflowStep Step,
+    IReadOnlyList<WorkflowStep> AllSteps,
+    AgentNodeSettings Settings,
+    string? NodeName,
+    string? FormId,
+    Guid? FormEntryId,
+    string? RepositoryId);
+
+/// <summary>A ticket attachment as the engine sends it to the agents: the tenant blob path, not the bytes.</summary>
+public sealed record AgentInputFile(
+    Guid Id,
+    string Name,
+    string BlobPath,
+    long? SizeBytes,
+    string? ContentType,
+    DateTime CreatedAtUtc);
+
+/// <summary>
+/// The ticket-side operations the engine needs. One narrow seam so the step logic is testable without a database;
+/// the real implementation (<c>AgentStepEnvironment</c>) wraps the workflow repository, blob storage, mailbox sync and MediatR.
+/// </summary>
+public interface IAgentStepEnvironment
+{
+    Task<AgentStepContext?> LoadAsync(Guid workflowId, Guid instanceId, string activityId, string? formIdHint, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AgentInputFile>> ListFilesAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken);
+
+    /// <summary>The file's bytes when it is at most <paramref name="maxBytes"/>; null when larger or unreadable.</summary>
+    Task<byte[]?> TryReadSmallFileAsync(Guid tenantId, string blobPath, long maxBytes, CancellationToken cancellationToken);
+
+    /// <summary>Values for <c>ticket.subject|body|from|receivedAt</c> and <c>form.&lt;controlJsonId&gt;</c> sources; unknown or empty sources are absent.</summary>
+    Task<IReadOnlyDictionary<string, string>> LoadTicketValuesAsync(AgentStepContext context, Guid instanceId, IReadOnlyCollection<string> sources, CancellationToken cancellationToken);
+
+    /// <summary>False when the ticket has finished, was cancelled, or is no longer on this node (a late duplicate job must not move it again).</summary>
+    Task<bool> IsTicketOnActivityAsync(Guid instanceId, string activityId, CancellationToken cancellationToken);
+
+    Task<MoveToNextStepCommandResult> MoveAsync(MoveToNextStepCommand command, CancellationToken cancellationToken);
+
+    /// <summary>A plain ticket comment (used when the node stops and nothing moves).</summary>
+    Task AddCommentAsync(Guid workflowId, Guid instanceId, string comment, Guid createdBy, CancellationToken cancellationToken);
+
+    /// <summary>The "AI Agent" author (the tenant's pilot user), or null to fall back to the job user.</summary>
+    Task<Guid?> ResolveCommentAuthorAsync(Guid tenantId, CancellationToken cancellationToken);
+}

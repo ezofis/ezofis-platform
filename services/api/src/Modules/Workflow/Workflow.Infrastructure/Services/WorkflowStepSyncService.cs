@@ -299,7 +299,7 @@ WHERE si.id = i.id
         blockType.ToUpperInvariant() switch
         {
             "INTERNAL_ACTOR" or "APPROVAL" or "EXTERNAL_ACTOR" => StepType.Approval,
-            "AP_AGENT" or "OCR" or "AUTOMATION" or "API" => StepType.Automated,
+            "AP_AGENT" or "OCR" or "AUTOMATION" or "API" or "AGENT" => StepType.Automated,
             "RULES" or "CONDITION" => StepType.Condition,
             "NOTIFICATION" or "EMAIL" => StepType.Notification,
             "WAIT" or "WAIT_FOR_EVENT" => StepType.WaitForEvent,
