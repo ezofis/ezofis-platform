@@ -240,6 +240,15 @@ class Settings(BaseSettings):
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0
     agent_builder_reaper_interval_s: float = 600.0
+    # Runs created by the workflow engine (role workflow_engine) are abandoned sooner: a ticket waits on them.
+    agent_builder_engine_stale_run_s: float = 900.0
+    # Route -> required actions table override (JSON object, see app/agent_builder/api_common.py DEFAULT_ROUTE_ACTIONS), e.g.
+    # {"agent_import": ["edit"], "policy_write": ["manage"]}. Empty = defaults (every profile holds every action today).
+    agent_builder_route_actions: str = ""
+    # inputs.files[].blob_path: largest blob read for one file (bytes); a larger file becomes an `unreadable` document (file_too_large).
+    agent_builder_max_file_bytes: int = 100_000_000
+    # inputs.files[].path (agents container filesystem): refused unless true (local development only).
+    agent_builder_allow_local_paths: bool = False
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

@@ -428,12 +428,23 @@ output:
         - qualify
         - disqualify
         - needs_review
+        x-display:
+          section: Decision
+          order: 1
+          label: Decision
+          format: status
+          headline: true
       project_type:
         type: string
         enum:
         - modernization
         - new_construction
         - unknown
+        x-display:
+          section: Decision
+          order: 2
+          label: Project type
+          format: text
       matched_items:
         type: array
         items:
@@ -495,6 +506,32 @@ output:
                   type: string
                   minLength: 3
                   description: The exact words from the document.
+        x-display:
+          section: Matched items
+          order: 1
+          layout: table
+          editable: true
+          columns:
+          - path: item
+            label: Item
+            width: 35
+          - path: category
+            label: Category
+            width: 15
+          - path: match
+            label: Match
+            format: status
+            width: 10
+          - path: catalog_ref
+            label: Catalog ref
+            width: 15
+          - path: needs_engineering_review
+            label: Engineering review
+            format: boolean
+            width: 10
+          - path: note
+            label: Note
+            width: 15
       excluded_items:
         type: array
         items:
@@ -526,6 +563,17 @@ output:
                   type: string
                   minLength: 3
                   description: The exact words from the document.
+        x-display:
+          section: Excluded items
+          order: 1
+          layout: table
+          columns:
+          - path: item
+            label: Item
+            width: 40
+          - path: reason
+            label: Why excluded
+            width: 60
       reasons:
         type: array
         minItems: 1
@@ -559,34 +607,88 @@ output:
                   - 'null'
                 quote:
                   type: string
+        x-display:
+          section: Reasoning
+          order: 2
+          label: Cited reasons
+          layout: list
       rule_ids:
         type: array
         items:
           type: string
+        x-display:
+          section: Reasoning
+          order: 3
+          label: Rules applied
+          layout: chips
+          rule_id: true
       flags:
         type: array
         items:
           type: string
+        x-display:
+          section: Reasoning
+          order: 4
+          label: Flags
+          layout: chips
+          warning: true
       deadline:
         type:
         - string
         - 'null'
+        x-display:
+          section: Request
+          order: 3
+          label: Deadline
+          format: date
       project_name:
         type: string
+        x-display:
+          section: Request
+          order: 1
+          label: Project
+          format: text
       customer_name:
         type: string
+        x-display:
+          section: Request
+          order: 2
+          label: Customer
+          format: text
       reasoning:
         type: string
         minLength: 10
+        x-display:
+          section: Reasoning
+          order: 1
+          label: Reasoning
+          layout: text
       confidence:
         type: number
         minimum: 0
         maximum: 1
+        x-display:
+          section: Decision
+          order: 3
+          label: Confidence
+          format: percent
       missing_content:
         type: boolean
+        x-display:
+          section: Decision
+          order: 4
+          label: Content missing
+          format: boolean
+          warning: true
       ai_insight:
         type: string
         computed: clip(ai_insight, 120)
+        x-display:
+          section: Decision
+          order: 5
+          label: AI insight
+          layout: text
+          hidden: true
   routing:
     field: decision
     map:
@@ -692,3 +794,20 @@ on_failure:
   max_repairs: 2
   outcome: needs_review
   reason: validator_errors
+display:
+  tab_title: Qualifier
+  insight_field: ai_insight
+  summary_field: reasoning
+  score_field: confidence
+  project_field: project_name
+  party_field: customer_name
+  status_map:
+    QUALIFY:
+      label: Qualify
+      tone: success
+    NEEDS_REVIEW:
+      label: Needs review
+      tone: warning
+    DISQUALIFY:
+      label: Disqualify
+      tone: danger

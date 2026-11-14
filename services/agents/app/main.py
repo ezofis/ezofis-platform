@@ -823,10 +823,11 @@ async def lifespan(app: FastAPI):
             agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.sweep_catalog(
                 catalog_pool, base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
                 prefix=settings.ap_tenant_db_prefix, connect=_agent_builder_reaper_connect,
-                older_than_s=settings.agent_builder_stale_run_s)))
+                older_than_s=settings.agent_builder_stale_run_s,
+                engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
         agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.run_forever(
             tenant_pools, agent_builder_gate, older_than_s=settings.agent_builder_stale_run_s,
-            interval_s=settings.agent_builder_reaper_interval_s)))
+            interval_s=settings.agent_builder_reaper_interval_s, engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
 
     yield
 
@@ -869,8 +870,10 @@ from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
 
 app.include_router(byo_models_router)
 from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
+from app.agent_builder.catalog_api import router as agent_builder_catalog_router  # noqa: E402
 
 app.include_router(agent_builder_runs_router)
+app.include_router(agent_builder_catalog_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)

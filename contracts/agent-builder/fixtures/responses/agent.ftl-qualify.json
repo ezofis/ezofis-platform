@@ -1,7 +1,7 @@
 {
   "slug": "ftl-qualify",
   "name": "FTL Qualify",
-  "description": "Qualifies incoming RFQs: qualify, disqualify or needs_review, with grounded items and cited rules.",
+  "description": "Qualifies incoming elevator-parts RFQs for FTL Distribution (Wittur distributor): qualify, disqualify or needs_review, with grounded items and cited rules.",
   "kind": "decide",
   "status": "active",
   "current_version": 1,

@@ -153,7 +153,9 @@ def _strip_hints(node):
 def test_sample_output_schemas_equal_the_built_in_schema_plus_hints(slug):
     fixture = load(FIX / "schemas" / f"{slug}.output.schema.json")
     built = yaml.safe_load((BUILTIN / f"{slug}.yaml").read_text(encoding="utf-8"))["output"]["json_schema"]
-    assert _strip_hints(fixture) == built, "the fixture drifted from the built-in definition: update the fixture (and the contract) with it"
+    # P2-A moved the hints INTO the built-in YAML: the fixture equals the built-in schema exactly, hints included
+    assert fixture == built, "the fixture drifted from the built-in definition: update the fixture (and the contract) with it"
+    assert _strip_hints(fixture) == _strip_hints(built)
     # every hint validates against the x-display schema, and names a property that exists
     xv = validator("display.schema.json", "#/$defs/xDisplay")
     for prop, spec in fixture["properties"].items():

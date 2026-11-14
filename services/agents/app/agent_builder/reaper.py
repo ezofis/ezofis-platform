@@ -19,14 +19,14 @@ from app.agent_builder.store.provision import list_active_tenants, redact, resol
 logger = logging.getLogger("orchestrator.agent_builder")
 
 
-async def reap_pool(pool: Any, tenant_id: str, older_than_s: float) -> int:
+async def reap_pool(pool: Any, tenant_id: str, older_than_s: float, engine_older_than_s: Optional[float] = None) -> int:
     from app.agent_builder import observability
     from app.agent_builder.store import AgentBuilderRepository
 
     try:
         if not await pool.fetchval("SELECT to_regclass('agents.run') IS NOT NULL"):
             return 0  # tenant without the agents schema: nothing to reap, nothing to create
-        ids = await AgentBuilderRepository(pool, tenant_id).abandon_stale_runs(older_than_s)
+        ids = await AgentBuilderRepository(pool, tenant_id).abandon_stale_runs(older_than_s, engine_older_than_s=engine_older_than_s)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -38,7 +38,7 @@ async def reap_pool(pool: Any, tenant_id: str, older_than_s: float) -> int:
     return len(ids)
 
 
-async def sweep_catalog(catalog_pool: Any, *, base_url: str, prefix: str, connect: Callable[[str], Awaitable[Any]], older_than_s: float, concurrency: int = 2) -> int:
+async def sweep_catalog(catalog_pool: Any, *, base_url: str, prefix: str, connect: Callable[[str], Awaitable[Any]], older_than_s: float, concurrency: int = 2, engine_older_than_s: Optional[float] = None) -> int:
     """One pass over every active catalog tenant with short-lived pools. Returns how many runs were abandoned."""
     sem = asyncio.Semaphore(max(1, concurrency))
     total = 0
@@ -50,7 +50,7 @@ async def sweep_catalog(catalog_pool: Any, *, base_url: str, prefix: str, connec
             pool = None
             try:
                 pool = await connect(t.dsn)
-                return await reap_pool(pool, t.tenant_id, older_than_s)
+                return await reap_pool(pool, t.tenant_id, older_than_s, engine_older_than_s)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -75,7 +75,7 @@ async def sweep_catalog(catalog_pool: Any, *, base_url: str, prefix: str, connec
     return total
 
 
-async def reap_known(pools: Any, gate: Any, older_than_s: float) -> int:
+async def reap_known(pools: Any, gate: Any, older_than_s: float, engine_older_than_s: Optional[float] = None) -> int:
     """Tenants this process has used (their schema is known to be in place)."""
     total = 0
     for tid in list(gate.ready_tenant_ids()):
@@ -85,16 +85,17 @@ async def reap_known(pools: Any, gate: Any, older_than_s: float) -> int:
             raise
         except Exception:  # noqa: BLE001
             continue
-        total += await reap_pool(pool, tid, older_than_s)
+        total += await reap_pool(pool, tid, older_than_s, engine_older_than_s)
     return total
 
 
-async def run_forever(pools: Any, gate: Any, *, older_than_s: float, interval_s: float, sleep: Optional[Callable[[float], Awaitable[None]]] = None) -> None:
+async def run_forever(pools: Any, gate: Any, *, older_than_s: float, interval_s: float, sleep: Optional[Callable[[float], Awaitable[None]]] = None,
+                      engine_older_than_s: Optional[float] = None) -> None:
     sleep = sleep or asyncio.sleep
     while True:
         await sleep(max(1.0, interval_s))
         try:
-            await reap_known(pools, gate, older_than_s)
+            await reap_known(pools, gate, older_than_s, engine_older_than_s)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
