@@ -1,0 +1,246 @@
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import {
+  retentionApi,
+  type RetentionPolicy,
+  type RetentionPolicyInput,
+} from '@/api/v6/folder/retention'
+
+export const retentionKeys = {
+  all: ['retention'] as const,
+  approvals: (repositoryId: string) =>
+    [...retentionKeys.folder(repositoryId), 'approvals'] as const,
+  audit: (repositoryId: string, page: number) =>
+    [...retentionKeys.folder(repositoryId), 'audit', page] as const,
+  folder: (repositoryId: string) =>
+    [...retentionKeys.all, repositoryId] as const,
+  item: (repositoryId: string, itemId: string) =>
+    [...retentionKeys.folder(repositoryId), 'item', itemId] as const,
+  policies: (repositoryId: string) =>
+    [...retentionKeys.folder(repositoryId), 'policies'] as const,
+  preview: (repositoryId: string, draft: string) =>
+    [...retentionKeys.folder(repositoryId), 'preview', draft] as const,
+  sources: (repositoryId: string) =>
+    [...retentionKeys.folder(repositoryId), 'sources'] as const,
+  stored: (repositoryId: string) =>
+    [...retentionKeys.folder(repositoryId), 'stored'] as const,
+}
+
+export const useRetentionPolicies = (repositoryId: string) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    queryKey: retentionKeys.policies(repositoryId),
+    queryFn: () => retentionApi.listPolicies(repositoryId),
+  })
+
+export const useRetentionSources = (repositoryId: string) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    queryKey: retentionKeys.sources(repositoryId),
+    staleTime: 60_000,
+    queryFn: () => retentionApi.sources(repositoryId),
+  })
+
+/**
+ * Preview of what the next run would do. With `draft`, only the documents that draft would claim
+ * (evaluated in its place among the saved policies); without, the whole folder.
+ */
+export const useRetentionPreview = (
+  repositoryId: string,
+  options: {
+    draft?: null | RetentionPolicyInput
+    enabled?: boolean
+    policyId?: null | string
+  } = {},
+) => {
+  const { draft = null, enabled = true, policyId = null } = options
+  return useQuery({
+    enabled: Boolean(repositoryId) && enabled,
+    placeholderData: keepPreviousData,
+    queryKey: retentionKeys.preview(
+      repositoryId,
+      JSON.stringify({ draft, policyId }),
+    ),
+    retry: false,
+    queryFn: () =>
+      retentionApi.preview(repositoryId, {
+        limit: 100,
+        policy: draft ?? undefined,
+        policyId: policyId ?? undefined,
+      }),
+  })
+}
+
+export const useRetentionItemState = (
+  repositoryId: string,
+  itemId: string,
+  enabled = true,
+) =>
+  useQuery({
+    enabled: Boolean(repositoryId && itemId) && enabled,
+    queryKey: retentionKeys.item(repositoryId, itemId),
+    retry: false,
+    queryFn: () => retentionApi.itemState(repositoryId, itemId),
+  })
+
+export const useRetentionApprovals = (repositoryId: string) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    queryKey: retentionKeys.approvals(repositoryId),
+    queryFn: () => retentionApi.listApprovals(repositoryId),
+  })
+
+export const useRetentionStoredItems = (repositoryId: string) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    queryKey: retentionKeys.stored(repositoryId),
+    queryFn: () => retentionApi.hiddenAndBin(repositoryId),
+  })
+
+export const useRetentionAudit = (repositoryId: string, page: number) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    placeholderData: keepPreviousData,
+    queryKey: retentionKeys.audit(repositoryId, page),
+    queryFn: () => retentionApi.audit(repositoryId, page, 25),
+  })
+
+/** Every write can change policies, matches, the queue, the bin and the history: refresh the folder. */
+const useInvalidateFolder = (repositoryId: string) => {
+  const queryClient = useQueryClient()
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: retentionKeys.folder(repositoryId),
+    })
+}
+
+export const useSaveRetentionPolicy = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      input,
+      policyId,
+    }: {
+      input: RetentionPolicyInput
+      policyId?: null | string
+    }) =>
+      policyId
+        ? retentionApi.updatePolicy(repositoryId, policyId, input)
+        : retentionApi.createPolicy(repositoryId, input),
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteRetentionPolicy = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: (policyId: string) =>
+      retentionApi.deletePolicy(repositoryId, policyId),
+    onSuccess: invalidate,
+  })
+}
+
+export const useToggleRetentionPolicy = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      isEnabled,
+      policyId,
+    }: {
+      isEnabled: boolean
+      policyId: string
+    }) => retentionApi.setEnabled(repositoryId, policyId, isEnabled),
+    onSuccess: invalidate,
+  })
+}
+
+export const useReorderRetentionPolicies = (repositoryId: string) => {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation<
+    RetentionPolicy[],
+    unknown,
+    string[],
+    { previous?: RetentionPolicy[] }
+  >({
+    mutationFn: (policyIds: string[]) =>
+      retentionApi.reorder(repositoryId, policyIds),
+    onError: (_error, _ids, context) => {
+      if (context?.previous)
+        queryClient.setQueryData(
+          retentionKeys.policies(repositoryId),
+          context.previous,
+        )
+    },
+    // Show the new order straight away; the server's answer replaces it.
+    onMutate: (policyIds) => {
+      const key = retentionKeys.policies(repositoryId)
+      const previous = queryClient.getQueryData<RetentionPolicy[]>(key)
+      if (previous)
+        queryClient.setQueryData(
+          key,
+          policyIds
+            .map((id) => previous.find((p) => p.id === id))
+            .filter((p): p is RetentionPolicy => Boolean(p)),
+        )
+      return { previous }
+    },
+    onSettled: invalidate,
+  })
+}
+
+export const useDecideRetentionApproval = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      approvalId,
+      decision,
+      note,
+    }: {
+      approvalId: string
+      decision: 'approve' | 'reject'
+      note?: string
+    }) =>
+      decision === 'approve'
+        ? retentionApi.approve(approvalId, note)
+        : retentionApi.reject(approvalId, note),
+    onSuccess: invalidate,
+  })
+}
+
+export const useRetentionItemAction = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      action,
+      itemId,
+    }: {
+      action: 'restore' | 'unhide'
+      itemId: string
+    }) =>
+      action === 'restore'
+        ? retentionApi.restore(repositoryId, itemId)
+        : retentionApi.unhide(repositoryId, itemId),
+    onSuccess: invalidate,
+  })
+}
+
+export const useLegalHold = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      itemId,
+      on,
+      reason,
+    }: {
+      itemId: string
+      on: boolean
+      reason?: string
+    }) => retentionApi.setLegalHold(repositoryId, itemId, on, reason),
+    onSuccess: invalidate,
+  })
+}

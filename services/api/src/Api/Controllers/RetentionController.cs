@@ -98,6 +98,13 @@ public sealed class RetentionController : ControllerBase
             return Ok(results);
         });
 
+    /// <summary>A document's retention state (legal hold, exempt, hidden, in the bin). Read-only.</summary>
+    [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/retention-state")]
+    public Task<IActionResult> GetItemState(Guid id, Guid itemId, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _items.GetStateAsync(id, tenantId, itemId, cancellationToken) is { } s
+            ? Ok(s)
+            : NotFound(new { error = "Document not found." }));
+
     /// <summary>Legal hold: while it is on, no retention rule can hide or delete the document.</summary>
     [HttpPut("/api/repositories/{id:guid}/items/{itemId:guid}/legal-hold")]
     public Task<IActionResult> SetLegalHold(Guid id, Guid itemId, [FromBody] RetentionLegalHoldRequest request, CancellationToken cancellationToken) =>

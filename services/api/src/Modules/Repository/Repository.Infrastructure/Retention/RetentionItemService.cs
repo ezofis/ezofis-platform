@@ -30,6 +30,46 @@ public sealed class RetentionItemService : IRetentionItemService
         _clock = clock;
     }
 
+    public async Task<RetentionItemStateDto?> GetStateAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var repository = await _loadRepository(repositoryId, tenantId, cancellationToken)
+            ?? throw new InvalidOperationException("Repository not found.");
+        if (!RepositorySqlHelper.IsValidItemsTableName(repository.ItemsTableName))
+            return null;
+
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var columns = await RepositoryItemTableColumns.LoadAsync(connection, repository.ItemsTableName, cancellationToken);
+        if (columns.Count == 0)
+            return null;
+        var table = RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName);
+        if (!RetentionSchema.ItemColumns.All(columns.Contains))
+        {
+            await using var exists = new NpgsqlCommand($"SELECT 1 FROM {table} WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId;", connection);
+            exists.Parameters.AddWithValue("@ItemId", itemId);
+            exists.Parameters.AddWithValue("@TenantId", tenantId);
+            exists.Parameters.AddWithValue("@RepositoryId", repositoryId);
+            return await exists.ExecuteScalarAsync(cancellationToken) == null
+                ? null
+                : new RetentionItemStateDto(itemId, false, false, false, false);
+        }
+
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT legal_hold, retention_exempt, archived_at_utc IS NOT NULL AND is_deleted = false, is_deleted AND purge_after_utc IS NOT NULL
+            FROM {table} WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId;
+            """, connection);
+        cmd.Parameters.AddWithValue("@ItemId", itemId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+        await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+        return await r.ReadAsync(cancellationToken)
+            ? new RetentionItemStateDto(itemId, r.GetBoolean(0), r.GetBoolean(1), r.GetBoolean(2), r.GetBoolean(3))
+            : null;
+    }
+
     public async Task<RetentionItemStateDto?> SetLegalHoldAsync(
         Guid repositoryId, Guid tenantId, Guid itemId, bool on, string? reason, Guid? userId, CancellationToken cancellationToken = default)
     {

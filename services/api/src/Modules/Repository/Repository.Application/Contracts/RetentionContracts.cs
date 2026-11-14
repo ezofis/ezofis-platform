@@ -254,6 +254,8 @@ public interface IRetentionApprovalService
 
 public interface IRetentionItemService
 {
+    /// <summary>Read-only: never adds columns. A folder retention never touched reports no hold and nothing hidden.</summary>
+    Task<RetentionItemStateDto?> GetStateAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default);
     Task<RetentionItemStateDto?> SetLegalHoldAsync(Guid repositoryId, Guid tenantId, Guid itemId, bool on, string? reason, Guid? userId, CancellationToken cancellationToken = default);
     Task<RetentionItemStateDto?> UnhideAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
     Task<RetentionItemStateDto?> RestoreAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);

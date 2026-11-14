@@ -7,6 +7,11 @@ import {
 } from '@tanstack/react-table'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  retentionErrorMessage,
+  type RetentionPolicy,
+  type RetentionPolicyInput,
+} from '@/api/v6/folder/retention'
+import {
   type DocumentSecurityRule,
   type FolderPermissionFlags,
   type FolderSecurityPolicy,
@@ -42,7 +47,7 @@ import FolderRetention from './FolderRetention'
 import FolderRetentionPolicyWizard from './FolderRetentionPolicyWizard'
 import FolderSecurityPolicyWizard from './FolderSecurityPolicyWizard'
 import PiiUnredactedAccessSection from './PiiUnredactedAccessSection'
-import { type RetentionPolicy, seedPolicies } from './retentionMockData'
+import { useSaveRetentionPolicy } from './retention/queries'
 
 export type FolderSecurityProps = {
   folderName: string
@@ -100,50 +105,49 @@ export default function FolderSecurity({
   const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null)
   const [isRuleWizardOpen, setIsRuleWizardOpen] = useState(false)
 
-  // Retention policies state
-  const [retentionPolicies, setRetentionPolicies] = useState<RetentionPolicy[]>(
-    () => seedPolicies(folderName),
-  )
-  const [editingRetentionIndex, setEditingRetentionIndex] = useState<
-    number | null
-  >(null)
+  // Retention policies live in the API; this page only tracks which one the wizard edits.
+  const [editingRetentionPolicy, setEditingRetentionPolicy] =
+    useState<null | RetentionPolicy>(null)
   const [isRetentionWizardOpen, setIsRetentionWizardOpen] = useState(false)
+  const saveRetentionPolicy = useSaveRetentionPolicy(repositoryId)
 
   const handleAddRetentionPolicy = useCallback(() => {
-    setEditingRetentionIndex(null)
+    setEditingRetentionPolicy(null)
     setIsRetentionWizardOpen(true)
   }, [])
 
-  const handleEditRetentionPolicy = useCallback((index: number) => {
-    setEditingRetentionIndex(index)
+  const handleEditRetentionPolicy = useCallback((policy: RetentionPolicy) => {
+    setEditingRetentionPolicy(policy)
     setIsRetentionWizardOpen(true)
   }, [])
 
-  const handleDeleteRetentionPolicy = useCallback((index: number) => {
-    setRetentionPolicies((prev) => prev.filter((_, idx) => idx !== index))
-    showToast({ message: t`Retention policy deleted.`, variant: 'success' })
-  }, [])
-
-  const handleSaveRetentionPolicy = useCallback(
-    (policy: RetentionPolicy) => {
-      setRetentionPolicies((prev) => {
-        if (
-          editingRetentionIndex != null &&
-          editingRetentionIndex >= 0 &&
-          editingRetentionIndex < prev.length
-        ) {
-          return prev.map((p, idx) =>
-            idx === editingRetentionIndex ? policy : p,
-          )
-        }
-        return [...prev, policy]
-      })
-      setIsRetentionWizardOpen(false)
-      setEditingRetentionIndex(null)
-    },
-    [editingRetentionIndex],
-  )
-
+  const handleSaveRetentionPolicy = (
+    input: RetentionPolicyInput,
+    policyId: null | string,
+  ) =>
+    saveRetentionPolicy.mutate(
+      { input, policyId },
+      {
+        onError: (error) =>
+          showToast({
+            message: retentionErrorMessage(
+              error,
+              t`The retention policy could not be saved.`,
+            ),
+            variant: 'error',
+          }),
+        onSuccess: () => {
+          showToast({
+            message: policyId
+              ? t`Retention policy saved.`
+              : t`Retention policy activated.`,
+            variant: 'success',
+          })
+          setIsRetentionWizardOpen(false)
+          setEditingRetentionPolicy(null)
+        },
+      },
+    )
   // Table pagination
   const {
     page: policyPage,
@@ -757,18 +761,15 @@ export default function FolderSecurity({
 
   // If Wizard is open for Retention Policy
   if (activeTab === 'retention' && isRetentionWizardOpen) {
-    const initialPolicy =
-      editingRetentionIndex != null
-        ? retentionPolicies[editingRetentionIndex]
-        : null
     return (
       <FolderRetentionPolicyWizard
-        editingIndex={editingRetentionIndex}
         folderName={folderName}
-        initialPolicy={initialPolicy}
+        initialPolicy={editingRetentionPolicy}
+        isSaving={saveRetentionPolicy.isPending}
+        repositoryId={repositoryId}
         onClose={() => {
           setIsRetentionWizardOpen(false)
-          setEditingRetentionIndex(null)
+          setEditingRetentionPolicy(null)
         }}
         onSave={handleSaveRetentionPolicy}
       />
@@ -809,13 +810,18 @@ export default function FolderSecurity({
       {/* Main Content Area */}
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden p-4 md:p-6'>
         {activeTab === 'retention' ? (
-          <FolderRetention
-            folderName={folderName}
-            policies={retentionPolicies}
-            onAddPolicy={handleAddRetentionPolicy}
-            onDeletePolicy={handleDeleteRetentionPolicy}
-            onEditPolicy={handleEditRetentionPolicy}
-          />
+          repositoryId ? (
+            <FolderRetention
+              folderName={folderName}
+              repositoryId={repositoryId}
+              onAddPolicy={handleAddRetentionPolicy}
+              onEditPolicy={handleEditRetentionPolicy}
+            />
+          ) : (
+            <div className='rounded-lg border border-dashed border-[var(--border-default)] py-8 text-center text-xs text-gray-10'>
+              {t`Save the folder first to set up retention policies.`}
+            </div>
+          )
         ) : activeTab === 'pii' ? (
           <div className='flex min-h-0 flex-1 flex-col gap-4'>
             {repositoryId ? (

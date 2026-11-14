@@ -1,7 +1,14 @@
 import { t as staticT } from '@lingui/macro'
 import { useLingui } from '@lingui/react/macro'
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { useMemo, useState } from 'react'
+import type {
+  RetentionAction,
+  RetentionCondition,
+  RetentionMatchType,
+  RetentionPolicy,
+  RetentionPolicyInput,
+} from '@/api/v6/folder/retention'
 import Accordion from '@/components/base/accordion/Accordion'
 import AccordionItem from '@/components/base/accordion/AccordionItem'
 import Button from '@/components/base/button/Button'
@@ -17,7 +24,6 @@ import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Stepper from '@/components/base/Stepper'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
-import AiBrandIcon from '@/components/common/AiBrandIcon'
 import {
   AnimateFadeIn,
   AnimateScale,
@@ -25,29 +31,24 @@ import {
 } from '@/components/common/animations'
 import { RETENTION_POLICY_GUIDES } from '@/constants/pageGuides'
 import cn from '@/utils/cn'
+import { useRetentionPreview, useRetentionSources } from './retention/queries'
 import {
   ACTION_OPTIONS,
   actionMeta,
-  buildDefaultPolicy,
-  buildMockDocuments,
-  buildSummarySentence,
-  DATE_FIELD_KEYS,
+  conditionFieldLabel,
+  draftFromPolicy,
+  draftToInput,
   DURATION_UNIT_OPTIONS,
   emptyCondition,
-  fieldLabel,
-  matchesPolicy,
+  emptyDraft,
   OPERATOR_OPTIONS,
-  reasonText,
-  RETENTION_FIELDS,
-  type RetentionAction,
-  type RetentionCondition,
-  type RetentionDurationUnit,
-  type RetentionMatchType,
-  type RetentionPolicy,
-  suggestTriggerForAction,
-} from './retentionMockData'
-
-type RuleStage = 'choose' | 'form'
+  OUTCOME_LABELS,
+  type RetentionDraft,
+  suggestRule,
+  systemLabel,
+  thresholdDays,
+  triggerLabel,
+} from './retention/retentionModel'
 
 type Step = 0 | 1 | 2
 
@@ -72,89 +73,44 @@ const STEPPER_ITEMS = [
   },
 ]
 
-const TRIGGER_FIELD_OPTIONS = RETENTION_FIELDS.filter((f) =>
-  DATE_FIELD_KEYS.includes(f.key),
-)
-
-const AI_GENERATION_STATUS_WORDS = [
-  staticT`Analyzing folder metadata…`,
-  staticT`Reviewing available fields…`,
-  staticT`Choosing the best trigger field…`,
-  staticT`Drafting suggested conditions…`,
-]
-
-const AI_GENERATION_DURATION_MS = 2200
-
-const useAiStatusWord = (active: boolean) => {
-  const [statusIndex, setStatusIndex] = useState(0)
-
-  useEffect(() => {
-    if (!active) {
-      setStatusIndex(0)
-      return
-    }
-    const timer = window.setInterval(() => {
-      setStatusIndex((prev) => (prev + 1) % AI_GENERATION_STATUS_WORDS.length)
-    }, AI_GENERATION_DURATION_MS / AI_GENERATION_STATUS_WORDS.length)
-    return () => window.clearInterval(timer)
-  }, [active])
-
-  return AI_GENERATION_STATUS_WORDS[statusIndex]
-}
-
-const PulsingAiIcon = ({ className = 'size-4' }: { className?: string }) => (
-  <motion.div
-    className='inline-flex shrink-0 text-primary-9'
-    transition={{ duration: 1.4, ease: 'easeInOut', repeat: Infinity }}
-    animate={{
-      opacity: [0.55, 1, 0.55],
-      rotate: [0, 8, -8, 0],
-      scale: [0.92, 1.1, 0.92],
-    }}
-  >
-    <AiBrandIcon className={className} variant='outline-purple' />
-  </motion.div>
-)
-
 export default function FolderRetentionPolicyWizard({
-  editingIndex = null,
   folderName,
   initialPolicy = null,
+  isSaving = false,
+  repositoryId,
   onClose,
   onSave,
 }: {
-  editingIndex?: number | null
   folderName: string
-  initialPolicy?: RetentionPolicy | null
+  initialPolicy?: null | RetentionPolicy
+  isSaving?: boolean
+  repositoryId: string
   onClose: () => void
-  onSave: (policy: RetentionPolicy) => void
+  onSave: (input: RetentionPolicyInput, policyId: null | string) => void
 }) {
   const { i18n, t } = useLingui()
   const [step, setStep] = useState<Step>(0)
-  const [isSaving, setIsSaving] = useState(false)
-  const [isGeneratingConditions, setIsGeneratingConditions] = useState(false)
-  const [ruleStage, setRuleStage] = useState<RuleStage>(
-    initialPolicy ? 'form' : 'choose',
+  const [draft, setDraft] = useState<RetentionDraft>(() =>
+    initialPolicy ? draftFromPolicy(initialPolicy) : emptyDraft(),
   )
-  const [policy, setPolicy] = useState<RetentionPolicy>(
-    initialPolicy || buildDefaultPolicy(),
-  )
-  const aiStatusWord = useAiStatusWord(isGeneratingConditions)
+  const isEditing = Boolean(draft.id)
 
-  const mockDocuments = useMemo(
-    () => buildMockDocuments(folderName),
-    [folderName],
-  )
-  const matchedDocuments = useMemo(
-    () => mockDocuments.filter((doc) => matchesPolicy(doc, policy)),
-    [mockDocuments, policy],
-  )
+  const sourcesQuery = useRetentionSources(repositoryId)
+  const triggerSources = sourcesQuery.data?.triggerSources ?? []
+  const conditionFields = sourcesQuery.data?.conditionFields ?? []
 
-  const updatePolicy = (patch: Partial<RetentionPolicy>) =>
-    setPolicy((prev) => ({ ...prev, ...patch }))
+  const input = useMemo(() => draftToInput(draft), [draft])
+  const previewQuery = useRetentionPreview(repositoryId, {
+    draft: input,
+    enabled: step === 2 && Boolean(input),
+    policyId: draft.id,
+  })
+
+  const update = (patch: Partial<RetentionDraft>) =>
+    setDraft((prev) => ({ ...prev, ...patch }))
 
   const updateCondition = (idx: number, patch: Partial<RetentionCondition>) =>
-    setPolicy((prev) => ({
+    setDraft((prev) => ({
       ...prev,
       conditions: prev.conditions.map((c, i) =>
         i === idx ? { ...c, ...patch } : c,
@@ -162,132 +118,79 @@ export default function FolderRetentionPolicyWizard({
     }))
 
   const addCondition = () => {
-    const fallback =
-      RETENTION_FIELDS.find((f) => f.key !== policy.triggerField) ||
-      RETENTION_FIELDS[0]
-    setPolicy((prev) => ({
+    const first = conditionFields[0]
+    if (!first) return
+    setDraft((prev) => ({
       ...prev,
-      conditions: [...prev.conditions, emptyCondition(fallback.key)],
+      conditions: [...prev.conditions, emptyCondition(first)],
     }))
   }
 
   const removeCondition = (idx: number) =>
-    setPolicy((prev) => ({
+    setDraft((prev) => ({
       ...prev,
       conditions: prev.conditions.filter((_, i) => i !== idx),
     }))
 
-  const generateRuleWithAi = () => {
-    if (!policy.action) return
-    const action = policy.action
-
-    setIsGeneratingConditions(true)
-    setTimeout(() => {
-      const trigger = suggestTriggerForAction(action)
-
-      const statusField = RETENTION_FIELDS.find((f) => f.key === 'status')
-      const guessValue =
-        action === 'permanent_delete'
-          ? 'Terminated'
-          : action === 'soft_delete'
-            ? 'Expired'
-            : 'Expired'
-
-      const otherField = RETENTION_FIELDS.find(
-        (f) => f.key !== trigger.triggerField && f.key !== 'status',
-      )
-
-      const suggestedConditions: RetentionCondition[] = statusField
-        ? [{ field: statusField.key, op: 'equals', value: guessValue }]
-        : otherField
-          ? [emptyCondition(otherField.key)]
-          : []
-
-      updatePolicy({
-        aiGenerated: true,
-        conditions: suggestedConditions.length
-          ? suggestedConditions
-          : policy.conditions,
-        durationUnit: trigger.durationUnit,
-        durationValue: trigger.durationValue,
-        triggerField: trigger.triggerField,
-      })
-      setIsGeneratingConditions(false)
-      setRuleStage('form')
-      showToast({
-        message: t`AI suggested a trigger and conditions from your folder metadata — review before activating.`,
-        variant: 'success',
-      })
-    }, AI_GENERATION_DURATION_MS)
-  }
-
   const chooseAction = (action: RetentionAction) => {
-    updatePolicy({ action, aiGenerated: false })
+    // A new policy gets a sensible starting trigger; an edited one keeps its own.
+    if (!draft.triggerSource && triggerSources.length)
+      update({ action, ...suggestRule(action, triggerSources) })
+    else update({ action })
   }
 
-  const chooseManual = () => setRuleStage('form')
-
-  const chooseAi = () => {
-    generateRuleWithAi()
+  const applySuggestion = () => {
+    if (!draft.action) return
+    update(suggestRule(draft.action, triggerSources))
+    showToast({
+      message: t`Suggested a trigger from this folder's date fields. Review it before activating.`,
+      variant: 'success',
+    })
   }
 
-  const goToStep = (nextStep: Step) => {
-    if (nextStep > step && step === 0 && !policy.name.trim()) {
+  const goToStep = (next: Step) => {
+    if (next > step && step === 0 && !draft.name.trim()) {
+      showToast({ message: t`Please enter a policy name.`, variant: 'info' })
+      return
+    }
+    if (next > step && step === 1 && (!draft.action || !draft.triggerSource)) {
       showToast({
-        message: t`Please enter a policy name.`,
+        message: t`Please choose an action and the date that starts the retention period.`,
         variant: 'info',
       })
       return
     }
-    if (nextStep > step && step === 1 && ruleStage !== 'form') {
-      showToast({
-        message: t`Please choose what should happen and how the rule should work.`,
-        variant: 'info',
-      })
-      return
-    }
-    setStep(nextStep)
+    setStep(next)
   }
 
   const savePolicy = () => {
-    if (!policy.name.trim()) {
+    if (!input) {
       showToast({
-        message: t`Please enter a policy name.`,
+        message: t`Please complete the policy name, action and trigger.`,
         variant: 'info',
       })
-      setStep(0)
       return
     }
-    if (!policy.triggerField) {
-      showToast({
-        message: t`Please select the field that determines when this rule should apply.`,
-        variant: 'info',
-      })
-      setStep(1)
-      return
-    }
-
-    setIsSaving(true)
-    setTimeout(() => {
-      setIsSaving(false)
-      onSave(policy)
-      showToast({ message: t`Retention policy activated.`, variant: 'success' })
-    }, 500)
+    onSave(input, draft.id)
   }
 
-  const formattedSteps = STEPPER_ITEMS.map((s) => ({
-    ...s,
-    clickable: true,
-    disabled: false,
-  }))
+  const fieldOf = (key: string) => conditionFields.find((f) => f.key === key)
+  const operatorOptions = (key: string) => {
+    const allowed = fieldOf(key)?.operators ?? []
+    return OPERATOR_OPTIONS.filter((o) => allowed.includes(o.id)).map((o) => ({
+      id: o.id,
+      name: i18n._(o.name),
+    }))
+  }
 
   const conditionValueInput = (cond: RetentionCondition, idx: number) => {
-    const fld = RETENTION_FIELDS.find((f) => f.key === cond.field)
-    if (fld?.type === 'select') {
+    const field = fieldOf(cond.field)
+    if (field?.options.length) {
       return (
         <InputSelect
-          className='w-36'
-          options={(fld.options || []).map((o) => ({ id: o, name: o }))}
+          className='w-40'
+          options={field.options.map((o) => ({ id: o, name: o }))}
+          placeholder={t`Choose...`}
           value={cond.value ? { id: cond.value, name: cond.value } : null}
           onChange={(opt) =>
             opt && updateCondition(idx, { value: String(opt.id) })
@@ -297,13 +200,88 @@ export default function FolderRetentionPolicyWizard({
     }
     return (
       <InputText
-        className='w-36'
-        placeholder={t`Value...`}
+        className='w-40'
         value={cond.value}
+        placeholder={
+          field?.dataType === 'date'
+            ? t`yyyy-mm-dd`
+            : field?.key === 'system:owner'
+              ? t`User id`
+              : t`Value...`
+        }
         onChange={(v) => updateCondition(idx, { value: v })}
       />
     )
   }
+
+  const selectedAction = draft.action ? actionMeta(draft.action) : null
+  const isNoAction = draft.action === 'no_action'
+  const days = thresholdDays(draft.durationValue, draft.durationUnit)
+  const trigger = draft.triggerSource.startsWith('system:')
+    ? i18n._(systemLabel(draft.triggerSource))
+    : triggerLabel(draft.triggerSource, triggerSources)
+  const usableConditions = draft.conditions.filter((c) => c.value.trim())
+  const { durationUnit, durationValue } = draft
+  const total = previewQuery.data?.total ?? 0
+  const moreCount = total - 8
+
+  const daysOld = (ageDays: number) => t`${ageDays} days old`
+
+  const operatorName = (op: string) => {
+    const option = OPERATOR_OPTIONS.find((o) => o.id === op)
+    return (option ? i18n._(option.name) : op).toLowerCase()
+  }
+
+  const summary = () => {
+    if (!selectedAction) return ''
+    const conditionText = usableConditions
+      .map(
+        (c) =>
+          `${conditionFieldLabel(c.field, conditionFields)} ${operatorName(c.op)} "${c.value}"`,
+      )
+      .join(draft.matchType === 'any' ? ` ${t`or`} ` : ` ${t`and`} `)
+    const actionName = i18n._(selectedAction.name)
+    let sentence = isNoAction
+      ? t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old are left alone, and rules below this one will not touch them`
+      : t`Documents in "${folderName}" whose ${trigger} is more than ${durationValue} ${durationUnit} old (${days} days) get: ${actionName}`
+    if (conditionText) sentence += `, ${t`when`} ${conditionText}`
+    sentence += '.'
+    if (
+      !isNoAction &&
+      (draft.requireApproval || draft.action === 'permanent_delete')
+    )
+      sentence += ` ${t`Each document waits for an admin's approval first.`}`
+    if (!isNoAction && draft.notifyOwner)
+      sentence += ` ${t`The owner is told afterwards.`}`
+    return sentence
+  }
+
+  const formattedSteps = STEPPER_ITEMS.map((s) => ({
+    ...s,
+    clickable: true,
+    disabled: false,
+  }))
+
+  const matchButton = (
+    value: RetentionMatchType,
+    label: string,
+    tip: string,
+  ) => (
+    <Tooltip content={tip} position='top'>
+      <button
+        type='button'
+        className={cn(
+          'rounded px-2 py-0.5 text-[11px] font-semibold transition',
+          draft.matchType === value
+            ? 'bg-primary-9 text-white'
+            : 'text-gray-11 hover:text-gray-12 active:bg-gray-4',
+        )}
+        onClick={() => update({ matchType: value })}
+      >
+        {label}
+      </button>
+    </Tooltip>
+  )
 
   const renderStepContent = () => (
     <AnimatePresence initial={false} mode='wait'>
@@ -312,9 +290,7 @@ export default function FolderRetentionPolicyWizard({
           <div className='flex flex-col gap-4'>
             <div>
               <h2 className='text-15 font-semibold text-gray-13'>
-                {editingIndex != null
-                  ? t`Edit retention policy`
-                  : t`Policy Details`}
+                {isEditing ? t`Edit retention policy` : t`Policy Details`}
               </h2>
               <p className='mt-0.5 text-xs text-gray-11'>
                 {t`Name this policy and describe what it governs for folder "${folderName}".`}
@@ -327,15 +303,15 @@ export default function FolderRetentionPolicyWizard({
               <InputText
                 label={t`Policy Name *`}
                 placeholder={t`e.g. Expired Contracts Retention`}
-                value={policy.name}
-                onChange={(v) => updatePolicy({ name: v })}
+                value={draft.name}
+                onChange={(v) => update({ name: v })}
               />
               <InputTextarea
                 label={t`Description`}
                 minRows={3}
                 placeholder={t`Describe what this retention policy manages and why.`}
-                value={policy.description}
-                onChange={(v) => updatePolicy({ description: v })}
+                value={draft.description ?? ''}
+                onChange={(v) => update({ description: v })}
               />
             </div>
           </div>
@@ -351,67 +327,38 @@ export default function FolderRetentionPolicyWizard({
                   {t`Define Retention Rule`}
                 </h2>
                 <p className='mt-0.5 text-xs text-gray-11'>
-                  {ruleStage === 'choose' &&
-                    !policy.action &&
-                    t`Choose what should happen to matching documents.`}
-                  {ruleStage === 'choose' &&
-                    policy.action &&
-                    t`Choose how to set up the trigger and conditions.`}
-                  {ruleStage === 'form' &&
-                    t`Set the trigger and any additional conditions.`}
+                  {t`Choose what happens, the date that starts the retention period, and any extra conditions.`}
                 </p>
               </div>
-              {ruleStage === 'form' &&
-                (policy.aiGenerated ? (
-                  <span className='inline-flex shrink-0 items-center gap-1.5 rounded-md border border-primary-4 bg-primary-2 px-2.5 py-1.5 text-[11px] font-semibold text-primary-11'>
-                    <AiBrandIcon
-                      className='size-3.5'
-                      variant='outline-purple'
-                    />
-                    {t`AI Suggested`}
-                  </span>
-                ) : (
-                  <button
-                    className='inline-flex min-w-0 shrink-0 items-center gap-1.5 rounded-md border border-primary-4 bg-primary-2 px-2.5 py-1.5 text-[11px] font-semibold text-primary-11 transition hover:bg-primary-3 disabled:opacity-70'
-                    disabled={isGeneratingConditions}
-                    type='button'
-                    onClick={generateRuleWithAi}
-                  >
-                    {isGeneratingConditions ? (
-                      <>
-                        <PulsingAiIcon className='size-3.5' />
-                        <span className='truncate'>{aiStatusWord}</span>
-                      </>
-                    ) : (
-                      <>
-                        <AiBrandIcon
-                          className='size-3.5'
-                          variant='outline-purple'
-                        />
-                        {t`Generate with AI`}
-                      </>
-                    )}
-                  </button>
-                ))}
+              {draft.action && triggerSources.length > 0 && (
+                <button
+                  className='inline-flex shrink-0 items-center gap-1.5 rounded-md border border-primary-4 bg-primary-2 px-2.5 py-1.5 text-[11px] font-semibold text-primary-11 transition hover:bg-primary-3 active:bg-primary-4'
+                  type='button'
+                  onClick={applySuggestion}
+                >
+                  <Icon className='size-3.5' name='tabler:wand' />
+                  {t`Suggest from field names`}
+                </button>
+              )}
             </div>
 
             <Divider />
 
             <div className='space-y-3 rounded-lg border border-[var(--border-default)] bg-surface p-4 shadow-2xs'>
               <div className='text-15 font-semibold text-gray-13'>
-                {t`Destination action`}
+                {t`What should happen`}
               </div>
               <InputSelect
                 placeholder={t`Select an action...`}
                 options={ACTION_OPTIONS.map((a) => ({
                   id: a.id,
-                  name: a.name,
+                  name: i18n._(a.name),
                 }))}
                 value={
-                  policy.action
+                  selectedAction
                     ? {
-                        id: policy.action,
-                        name: actionMeta(policy.action).name,
+                        id: selectedAction.id,
+                        name: i18n._(selectedAction.name),
                       }
                     : null
                 }
@@ -419,282 +366,213 @@ export default function FolderRetentionPolicyWizard({
                   opt && chooseAction(opt.id as RetentionAction)
                 }
               />
-
-              {policy.action && ruleStage === 'choose' && (
-                <div className='space-y-2 border-t border-[var(--border-default)] pt-3'>
-                  <p className='text-13 leading-relaxed text-gray-12'>
-                    {t`How should the trigger and conditions be set up? Choose`}{' '}
-                    <b className='font-semibold text-gray-13'>
-                      {t`Build with AI`}
-                    </b>{' '}
-                    {t`or build them manually.`}
-                  </p>
-
-                  <div className='flex max-w-full flex-wrap items-center gap-2'>
-                    <button
-                      className='inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-surface px-3.5 py-2 text-[12px] font-semibold whitespace-nowrap text-gray-12 transition hover:border-primary-6 hover:bg-primary-2 hover:text-primary-11 active:bg-primary-3 disabled:opacity-50'
-                      disabled={isGeneratingConditions}
-                      type='button'
-                      onClick={chooseAi}
-                    >
-                      <AiBrandIcon
-                        className='size-3.5'
-                        variant='outline-purple'
-                      />
-                      {t`Build with AI`}
-                    </button>
-                    <button
-                      className='inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-surface px-3.5 py-2 text-[12px] font-semibold whitespace-nowrap text-gray-12 transition hover:border-primary-6 hover:bg-primary-2/30 disabled:opacity-50'
-                      disabled={isGeneratingConditions}
-                      type='button'
-                      onClick={chooseManual}
-                    >
-                      <Icon
-                        className='size-3.5 text-gray-11'
-                        name='tabler:pencil'
-                      />
-                      {t`Build Manually`}
-                    </button>
-                  </div>
-
-                  {isGeneratingConditions && (
-                    <div className='flex items-center gap-1.5 text-xs font-medium text-primary-11'>
-                      <PulsingAiIcon className='size-3.5' />
-                      {aiStatusWord}
-                    </div>
-                  )}
-                </div>
+              {selectedAction && (
+                <p className='text-xs leading-relaxed text-gray-11'>
+                  {i18n._(selectedAction.description)}
+                </p>
               )}
             </div>
 
-            {ruleStage === 'form' && (
-              <>
-                <div className='space-y-3 rounded-lg border border-[var(--border-default)] bg-surface p-4 shadow-2xs'>
-                  <div className='text-15 font-semibold text-gray-13'>
-                    {t`Retention trigger`}
+            <div className='space-y-3 rounded-lg border border-[var(--border-default)] bg-surface p-4 shadow-2xs'>
+              <div className='text-15 font-semibold text-gray-13'>
+                {t`Retention trigger`}
+              </div>
+              <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
+                <InputSelect
+                  label={t`Date`}
+                  options={triggerSources.map((s) => ({
+                    id: s.key,
+                    name:
+                      s.kind === 'field' ? s.label : i18n._(systemLabel(s.key)),
+                  }))}
+                  placeholder={
+                    sourcesQuery.isLoading ? t`Loading...` : t`Select a date...`
+                  }
+                  value={
+                    draft.triggerSource
+                      ? {
+                          id: draft.triggerSource,
+                          name:
+                            triggerSources.find(
+                              (s) => s.key === draft.triggerSource,
+                            )?.kind === 'field'
+                              ? trigger
+                              : i18n._(systemLabel(draft.triggerSource)),
+                        }
+                      : null
+                  }
+                  onChange={(opt) =>
+                    opt && update({ triggerSource: String(opt.id) })
+                  }
+                />
+                <InputNumber
+                  label={t`Older than`}
+                  min={1}
+                  value={draft.durationValue}
+                  onChange={(v) => update({ durationValue: Number(v) || 1 })}
+                />
+                <InputSelect
+                  label={t`Unit`}
+                  options={DURATION_UNIT_OPTIONS.map((o) => ({
+                    id: o.id,
+                    name: i18n._(o.name),
+                  }))}
+                  value={
+                    DURATION_UNIT_OPTIONS.filter(
+                      (o) => o.id === draft.durationUnit,
+                    ).map((o) => ({ id: o.id, name: i18n._(o.name) }))[0] ??
+                    null
+                  }
+                  onChange={(opt) =>
+                    opt &&
+                    update({
+                      durationUnit: opt.id as RetentionDraft['durationUnit'],
+                    })
+                  }
+                />
+              </div>
+              {triggerSources.length > 0 &&
+                !triggerSources.some((s) => s.kind === 'field') && (
+                  <p className='text-xs text-gray-10'>
+                    {t`This folder has no date fields, so only the upload date and the last activity date can be used.`}
+                  </p>
+                )}
+              <div className='rounded-md bg-surface-muted px-3 py-2 text-xs leading-relaxed text-gray-11'>
+                {t`Counted in whole days: a month is 30 days and a year is 365. "Older than ${days} days" means more than ${days} days, so a document exactly ${days} days old is not due yet.`}
+              </div>
+            </div>
+
+            <div className='space-y-3 rounded-lg border border-[var(--border-default)] bg-surface p-4 shadow-2xs'>
+              <div className='flex items-center justify-between'>
+                <div className='text-15 font-semibold text-gray-13'>
+                  {t`Additional conditions`}
+                </div>
+                <div className='flex items-center gap-1.5'>
+                  <span className='text-[10px] font-medium text-gray-10'>
+                    {t`Match:`}
+                  </span>
+                  <div className='flex items-center rounded-md bg-gray-3 p-0.5'>
+                    {matchButton(
+                      'all',
+                      t`All`,
+                      t`Match ALL conditions (AND logic)`,
+                    )}
+                    {matchButton(
+                      'any',
+                      t`Any`,
+                      t`Match ANY condition (OR logic)`,
+                    )}
                   </div>
-                  <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
+                </div>
+              </div>
+
+              <div className='space-y-2'>
+                {draft.conditions.map((cond, idx) => (
+                  <div className='flex flex-wrap items-center gap-2' key={idx}>
+                    <span className='w-12 shrink-0 text-[11px] font-bold tracking-wide text-gray-9 uppercase'>
+                      {idx === 0
+                        ? t`Where`
+                        : draft.matchType === 'any'
+                          ? t`Or`
+                          : t`And`}
+                    </span>
                     <InputSelect
-                      label={t`Trigger field`}
-                      placeholder={t`Select a field...`}
-                      options={TRIGGER_FIELD_OPTIONS.map((f) => ({
+                      className='w-48'
+                      options={conditionFields.map((f) => ({
                         id: f.key,
                         name: f.label,
                       }))}
                       value={
-                        policy.triggerField
+                        cond.field
                           ? {
-                              id: policy.triggerField,
-                              name: fieldLabel(policy.triggerField),
+                              id: cond.field,
+                              name: conditionFieldLabel(
+                                cond.field,
+                                conditionFields,
+                              ),
                             }
                           : null
                       }
-                      onChange={(opt) =>
-                        opt && updatePolicy({ triggerField: String(opt.id) })
-                      }
-                    />
-                    <InputNumber
-                      label={t`More than`}
-                      min={1}
-                      value={policy.durationValue}
-                      onChange={(v) =>
-                        updatePolicy({ durationValue: Number(v) || 1 })
-                      }
+                      onChange={(opt) => {
+                        const field = opt && fieldOf(String(opt.id))
+                        if (field) updateCondition(idx, emptyCondition(field))
+                      }}
                     />
                     <InputSelect
-                      label={t`Unit`}
-                      options={DURATION_UNIT_OPTIONS}
+                      className='w-36'
+                      options={operatorOptions(cond.field)}
                       value={
-                        DURATION_UNIT_OPTIONS.find(
-                          (o) => o.id === policy.durationUnit,
-                        ) || null
+                        operatorOptions(cond.field).find(
+                          (o) => o.id === cond.op,
+                        ) ?? null
                       }
                       onChange={(opt) =>
-                        opt &&
-                        updatePolicy({
-                          durationUnit: opt.id as RetentionDurationUnit,
-                        })
+                        opt && updateCondition(idx, { op: String(opt.id) })
                       }
                     />
+                    {conditionValueInput(cond, idx)}
+                    <button
+                      aria-label={t`Remove condition`}
+                      className='flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] text-gray-9 transition hover:border-red-6 hover:text-red-9 active:bg-red-2'
+                      type='button'
+                      onClick={() => removeCondition(idx)}
+                    >
+                      <Icon className='size-3.5' name='lucide:x' />
+                    </button>
                   </div>
-                  <div className='rounded-md bg-surface-muted px-3 py-2 text-xs leading-relaxed text-gray-11'>
-                    {t`Preview: documents where`}{' '}
-                    <b className='text-gray-13'>
-                      {policy.triggerField
-                        ? fieldLabel(policy.triggerField)
-                        : t`a trigger field`}
-                    </b>{' '}
-                    {t`is more than`}{' '}
-                    <b className='text-gray-13'>
-                      {policy.durationValue} {policy.durationUnit}
-                    </b>{' '}
-                    {t`old will be evaluated for`}{' '}
-                    {actionMeta(policy.action).name.toLowerCase()}.
+                ))}
+                {draft.conditions.length === 0 && (
+                  <div className='rounded-md border border-dashed border-[var(--border-default)] py-4 text-center text-xs text-gray-10'>
+                    {t`No additional conditions — the trigger alone decides the match.`}
                   </div>
-                </div>
+                )}
+              </div>
 
-                <div className='space-y-3 rounded-lg border border-[var(--border-default)] bg-surface p-4 shadow-2xs'>
-                  <div className='flex items-center justify-between'>
-                    <div className='text-15 font-semibold text-gray-13'>
-                      {t`Additional conditions`}
-                    </div>
-                    <div className='flex items-center gap-1.5'>
-                      <span className='text-[10px] font-medium text-gray-10'>
-                        {t`Match:`}
-                      </span>
-                      <div className='flex items-center rounded-md bg-gray-3 p-0.5 text-[11px] font-medium'>
-                        <Tooltip
-                          content={t`Match ALL conditions (AND logic)`}
-                          position='top'
-                        >
-                          <button
-                            type='button'
-                            className={cn(
-                              'rounded px-2 py-0.5 text-[11px] font-semibold transition',
-                              policy.matchType === 'all'
-                                ? 'bg-primary-9 text-white'
-                                : 'text-gray-11 hover:text-gray-12',
-                            )}
-                            onClick={() =>
-                              updatePolicy({
-                                matchType: 'all' as RetentionMatchType,
-                              })
-                            }
-                          >
-                            {t`All`}
-                          </button>
-                        </Tooltip>
-                        <Tooltip
-                          content={t`Match ANY condition (OR logic)`}
-                          position='top'
-                        >
-                          <button
-                            type='button'
-                            className={cn(
-                              'rounded px-2 py-0.5 text-[11px] font-semibold transition',
-                              policy.matchType === 'any'
-                                ? 'bg-primary-9 text-white'
-                                : 'text-gray-11 hover:text-gray-12',
-                            )}
-                            onClick={() =>
-                              updatePolicy({
-                                matchType: 'any' as RetentionMatchType,
-                              })
-                            }
-                          >
-                            {t`Any`}
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </div>
-                  </div>
+              <button
+                className='rounded-md border border-dashed border-primary-6 px-3 py-1.5 text-xs font-semibold text-primary-9 transition hover:bg-primary-2 active:bg-primary-3 disabled:opacity-50'
+                disabled={conditionFields.length === 0}
+                type='button'
+                onClick={addCondition}
+              >
+                {t`+ Add condition`}
+              </button>
+            </div>
 
-                  <div className='space-y-2'>
-                    {policy.conditions.map((cond, idx) => (
-                      <div
-                        className='flex flex-wrap items-center gap-2'
-                        key={idx}
-                      >
-                        <span className='w-12 shrink-0 text-[11px] font-bold tracking-wide text-gray-9 uppercase'>
-                          {idx === 0
-                            ? t`Where`
-                            : policy.matchType === 'any'
-                              ? t`Or`
-                              : t`And`}
-                        </span>
-                        <InputSelect
-                          className='w-44'
-                          options={RETENTION_FIELDS.map((f) => ({
-                            id: f.key,
-                            name: f.label,
-                          }))}
-                          value={
-                            cond.field
-                              ? { id: cond.field, name: fieldLabel(cond.field) }
-                              : null
-                          }
-                          onChange={(opt) => {
-                            if (!opt) return
-                            const fld = RETENTION_FIELDS.find(
-                              (f) => f.key === opt.id,
-                            )
-                            updateCondition(idx, {
-                              field: String(opt.id),
-                              op: 'equals',
-                              value:
-                                fld?.type === 'select'
-                                  ? fld.options?.[0] || ''
-                                  : '',
-                            })
-                          }}
-                        />
-                        <InputSelect
-                          className='w-36'
-                          options={OPERATOR_OPTIONS}
-                          value={
-                            OPERATOR_OPTIONS.find((o) => o.id === cond.op) ||
-                            OPERATOR_OPTIONS[0]
-                          }
-                          onChange={(opt) =>
-                            opt && updateCondition(idx, { op: String(opt.id) })
-                          }
-                        />
-                        {conditionValueInput(cond, idx)}
-                        <button
-                          aria-label={t`Remove condition`}
-                          className='flex size-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-default)] text-gray-9 transition hover:border-red-6 hover:text-red-9'
-                          type='button'
-                          onClick={() => removeCondition(idx)}
-                        >
-                          <Icon className='size-3.5' name='lucide:x' />
-                        </button>
-                      </div>
-                    ))}
-                    {policy.conditions.length === 0 && (
-                      <div className='rounded-md border border-dashed border-[var(--border-default)] py-4 text-center text-xs text-gray-10'>
-                        {t`No additional conditions — the trigger alone decides the match.`}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    className='rounded-md border border-dashed border-primary-6 px-3 py-1.5 text-xs font-semibold text-primary-9 transition hover:bg-primary-2'
-                    type='button'
-                    onClick={addCondition}
-                  >
-                    {t`+ Add condition`}
-                  </button>
-                </div>
-
+            {!isNoAction && (
+              <>
                 <div className='flex items-center justify-between rounded-lg border border-[var(--border-default)] bg-surface-muted px-4 py-3'>
                   <div>
                     <div className='text-13 font-semibold text-gray-13'>
-                      {t`Require manual confirmation before running`}
+                      {t`Needs admin approval`}
                     </div>
                     <div className='text-11.5 mt-0.5 text-gray-10'>
-                      {t`Lists every matched document for confirmation before the action runs.`}
+                      {draft.action === 'permanent_delete'
+                        ? t`Always on for Permanent Delete: every document waits in the approval list.`
+                        : t`Matched documents wait in the approval list until an admin approves or rejects each one.`}
                     </div>
                   </div>
                   <InputSwitch
-                    checked={policy.requireConfirm}
-                    onChange={(v) =>
-                      updatePolicy({ requireConfirm: Boolean(v) })
+                    disabled={draft.action === 'permanent_delete'}
+                    checked={
+                      draft.action === 'permanent_delete' ||
+                      draft.requireApproval
                     }
+                    onChange={(v) => update({ requireApproval: Boolean(v) })}
                   />
                 </div>
 
                 <div className='flex items-center justify-between rounded-lg border border-[var(--border-default)] bg-surface-muted px-4 py-3'>
                   <div>
                     <div className='text-13 font-semibold text-gray-13'>
-                      {t`Notify document owner beforehand`}
+                      {t`Notify the owner`}
                     </div>
                     <div className='text-11.5 mt-0.5 text-gray-10'>
-                      {t`Sends a heads-up to the owner listed on each document's metadata.`}
+                      {t`After the action, the person who uploaded each document gets one notice per run.`}
                     </div>
                   </div>
                   <InputSwitch
-                    checked={policy.notifyOwner}
-                    onChange={(v) => updatePolicy({ notifyOwner: Boolean(v) })}
+                    checked={draft.notifyOwner}
+                    onChange={(v) => update({ notifyOwner: Boolean(v) })}
                   />
                 </div>
               </>
@@ -718,96 +596,88 @@ export default function FolderRetentionPolicyWizard({
             <Divider />
 
             <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-3'>
-              <div className='rounded-lg border border-[var(--border-default)] bg-surface px-3 py-2.5 shadow-2xs'>
-                <div className='text-[11px] font-medium text-gray-11'>
-                  {t`Policy Name`}
-                </div>
-                <div className='mt-0.5 truncate text-13 font-semibold text-gray-13'>
-                  {policy.name || t`Untitled policy`}
-                </div>
-              </div>
-              <div className='rounded-lg border border-[var(--border-default)] bg-surface px-3 py-2.5 shadow-2xs'>
-                <div className='text-[11px] font-medium text-gray-11'>
-                  {t`Destination Action`}
-                </div>
-                <div className='mt-0.5 flex items-center gap-1.5 text-13 font-semibold text-gray-13'>
-                  <Icon
-                    className='size-3.5 text-primary-9'
-                    name={actionMeta(policy.action).icon}
-                  />
-                  {actionMeta(policy.action).name}
-                </div>
-              </div>
-              <div className='rounded-lg border border-[var(--border-default)] bg-surface px-3 py-2.5 shadow-2xs'>
-                <div className='text-[11px] font-medium text-gray-11'>
-                  {t`Trigger`}
-                </div>
-                <div className='mt-0.5 flex items-center gap-1.5 text-13 font-semibold text-gray-13'>
-                  <Icon
-                    className='size-3.5 text-primary-9'
-                    name='tabler:clock-hour-4'
-                  />
-                  {fieldLabel(policy.triggerField)} &gt; {policy.durationValue}{' '}
-                  {policy.durationUnit}
-                </div>
-              </div>
+              <SummaryCard
+                label={t`Policy Name`}
+                value={draft.name || t`Untitled policy`}
+              />
+              <SummaryCard
+                icon={selectedAction?.icon}
+                label={t`Action`}
+                value={selectedAction ? i18n._(selectedAction.name) : '—'}
+              />
+              <SummaryCard
+                icon='tabler:clock-hour-4'
+                label={t`Trigger`}
+                value={`${trigger || '—'} > ${draft.durationValue} ${draft.durationUnit}`}
+              />
             </div>
 
             <div className='space-y-2 rounded-lg border border-[var(--border-default)] bg-surface p-3.5 shadow-2xs'>
-              <div className='flex items-center justify-between border-b border-[var(--border-default)] pb-2.5'>
-                <div className='flex items-center gap-1.5 text-xs font-semibold text-gray-12'>
-                  <Icon
-                    className='size-3.5 text-primary-9'
-                    name='tabler:list-check'
-                  />
-                  {t`How this policy behaves`}
-                </div>
-                {policy.aiGenerated && (
-                  <span className='inline-flex items-center gap-1 rounded-md bg-primary-2 px-1.5 py-0.5 text-[10px] font-semibold text-primary-11'>
-                    <AiBrandIcon className='size-3' variant='outline-purple' />
-                    {t`Suggested by AI`}
-                  </span>
-                )}
+              <div className='flex items-center gap-1.5 border-b border-[var(--border-default)] pb-2.5 text-xs font-semibold text-gray-12'>
+                <Icon
+                  className='size-3.5 text-primary-9'
+                  name='tabler:list-check'
+                />
+                {t`How this policy behaves`}
               </div>
               <p className='text-13 leading-relaxed text-gray-12'>
-                {buildSummarySentence(folderName, policy)}
+                {summary()}
               </p>
             </div>
 
-            <Accordion>
+            <Accordion defaultValue='matched-documents'>
               <AccordionItem
-                label={t`Matched today: ${matchedDocuments.length} of ${mockDocuments.length} documents`}
                 value='matched-documents'
+                label={
+                  previewQuery.isFetching
+                    ? t`Checking which documents match today...`
+                    : t`Matched today: ${total} documents`
+                }
               >
                 <p className='mb-2 text-xs text-gray-10'>
-                  {t`These documents currently satisfy the rule and would move to`}{' '}
-                  {actionMeta(policy.action).name.toLowerCase()}{' '}
-                  {t`once activated.`}
+                  {t`This uses the same check as the daily run, with this policy in its place among the folder's other rules. Nothing is changed yet.`}
                 </p>
-                {matchedDocuments.length > 0 ? (
+                {previewQuery.isError && (
+                  <div className='rounded-md border border-red-4 bg-red-2 px-3 py-2 text-xs text-red-11'>
+                    {t`The preview could not be loaded. Check the policy settings and try again.`}
+                  </div>
+                )}
+                {(previewQuery.data?.warnings ?? []).map((w) => (
+                  <div
+                    className='border-amber-4 bg-amber-2 text-amber-11 mb-2 rounded-md border px-3 py-2 text-xs'
+                    key={w}
+                  >
+                    {w}
+                  </div>
+                ))}
+                {(previewQuery.data?.rows.length ?? 0) > 0 ? (
                   <div className='divide-y divide-[var(--border-default)] rounded-md border border-[var(--border-default)]'>
-                    {matchedDocuments.slice(0, 6).map((doc) => (
+                    {previewQuery.data!.rows.slice(0, 8).map((row) => (
                       <div
                         className='flex items-center justify-between gap-3 px-3 py-2 text-xs'
-                        key={doc.id}
+                        key={row.itemId}
                       >
                         <span className='truncate font-medium text-gray-13'>
-                          {doc.name}
+                          {row.fileName || t`(no name)`}
                         </span>
                         <span className='shrink-0 text-gray-10'>
-                          {reasonText(doc, policy)}
+                          {daysOld(row.ageDays)} ·{' '}
+                          {i18n._(OUTCOME_LABELS[row.outcome])}
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className='rounded-md border border-dashed border-[var(--border-default)] py-6 text-center text-xs text-gray-10'>
-                    {t`No documents currently match this rule.`}
-                  </div>
+                  !previewQuery.isFetching &&
+                  !previewQuery.isError && (
+                    <div className='rounded-md border border-dashed border-[var(--border-default)] py-6 text-center text-xs text-gray-10'>
+                      {t`No documents currently match this rule.`}
+                    </div>
+                  )
                 )}
-                {matchedDocuments.length > 6 && (
+                {(previewQuery.data?.total ?? 0) > 8 && (
                   <div className='mt-2 text-[11px] text-gray-10'>
-                    {t`+ ${matchedDocuments.length - 6} more`}
+                    {t`+ ${moreCount} more`}
                   </div>
                 )}
               </AccordionItem>
@@ -832,13 +702,11 @@ export default function FolderRetentionPolicyWizard({
           />
           <div className='flex flex-col gap-0.5'>
             <h2 className='text-15 font-semibold tracking-tight text-gray-13'>
-              {editingIndex != null
-                ? t`Edit Retention Policy`
-                : t`Retention Policy Setup`}{' '}
+              {isEditing ? t`Edit Retention Policy` : t`Retention Policy Setup`}{' '}
               — {folderName}
             </h2>
             <p className='text-xs text-gray-11'>
-              {t`AI-assisted lifecycle rules for folder "${folderName}"`}
+              {t`Lifecycle rules for folder "${folderName}"`}
             </p>
           </div>
         </div>
@@ -878,11 +746,17 @@ export default function FolderRetentionPolicyWizard({
 
               {step === 2 ? (
                 <Button
-                  disabled={isSaving}
-                  label={isSaving ? t`Activating...` : t`Activate Policy`}
+                  disabled={isSaving || !input}
                   loading={isSaving}
                   size='sm'
                   suffixIcon='tabler:arrow-right'
+                  label={
+                    isSaving
+                      ? t`Saving...`
+                      : isEditing
+                        ? t`Save Policy`
+                        : t`Activate Policy`
+                  }
                   onClick={savePolicy}
                 />
               ) : (
@@ -896,6 +770,26 @@ export default function FolderRetentionPolicyWizard({
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function SummaryCard({
+  icon,
+  label,
+  value,
+}: {
+  icon?: string
+  label: string
+  value: string
+}) {
+  return (
+    <div className='rounded-lg border border-[var(--border-default)] bg-surface px-3 py-2.5 shadow-2xs'>
+      <div className='text-[11px] font-medium text-gray-11'>{label}</div>
+      <div className='mt-0.5 flex items-center gap-1.5 truncate text-13 font-semibold text-gray-13'>
+        {icon && <Icon className='size-3.5 text-primary-9' name={icon} />}
+        {value}
       </div>
     </div>
   )
