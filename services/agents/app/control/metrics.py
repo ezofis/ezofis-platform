@@ -44,7 +44,7 @@ persistence in 4b, caching in 5b) rather than assumed away.
 import logging
 from typing import Optional
 
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 logger = logging.getLogger("orchestrator.metrics")
 
@@ -114,6 +114,56 @@ BURGR_DECISIONS_TOTAL = Counter(
     "orchestrator_burgr_decisions_total",
     "Burgr routing decisions, by outcome (routed, catalog, skipped_by_policy, breaker_open).",
     ["outcome"],
+    registry=registry,
+)
+
+# --- Agent Builder (app/agent_builder/observability.py is the only writer) --------------------------------
+# Labels are fixed vocabularies only: never a tenant, agent, run or outcome value taken from data.
+AGENT_BUILDER_RUNS_TOTAL = Counter(
+    "agent_builder_runs_total",
+    "Agent Builder runs that ended, by outcome = run status (succeeded, review, failed). Review rate = review / total.",
+    ["outcome"],
+    registry=registry,
+)
+AGENT_BUILDER_RUN_FAILURES_TOTAL = Counter(
+    "agent_builder_run_failures_total",
+    "Agent Builder runs that ended failed, by failure kind (a fixed list; anything else is 'other').",
+    ["kind"],
+    registry=registry,
+)
+AGENT_BUILDER_RUN_LATENCY_SECONDS = Histogram(
+    "agent_builder_run_latency_seconds",
+    "Agent Builder run duration in seconds, by outcome = run status.",
+    ["outcome"],
+    buckets=(0.5, 1, 2.5, 5, 10, 20, 40, 80, 160, 320),
+    registry=registry,
+)
+AGENT_BUILDER_TOKENS_TOTAL = Counter(
+    "agent_builder_tokens_total",
+    "Agent Builder model tokens, by kind (in/out).",
+    ["kind"],
+    registry=registry,
+)
+AGENT_BUILDER_VALIDATOR_FAILURES_TOTAL = Counter(
+    "agent_builder_validator_failures_total",
+    "Validator results that did not pass, by kind = severity (error = blocks the output, warn = recorded only).",
+    ["kind"],
+    registry=registry,
+)
+AGENT_BUILDER_REPAIRS_TOTAL = Counter(
+    "agent_builder_repairs_total",
+    "Repair rounds started after the model's output failed the schema or a validator.",
+    registry=registry,
+)
+AGENT_BUILDER_SCHEMA_ENSURE_TOTAL = Counter(
+    "agent_builder_schema_ensure_total",
+    "Tenant 'agents' schema checks, by outcome (ok, failed, skipped).",
+    ["outcome"],
+    registry=registry,
+)
+AGENT_BUILDER_ASYNC_RUNS_IN_FLIGHT = Gauge(
+    "agent_builder_async_runs_in_flight",
+    "Asynchronous Agent Builder runs accepted and not yet finished in this process.",
     registry=registry,
 )
 

@@ -209,6 +209,37 @@ class Settings(BaseSettings):
     # Key the API sends (X-Gateway-Key) to read decisions and change gateway settings. Unset or shorter than 24
     # characters means the internal admin endpoints answer 404, so they cannot end up open by mistake.
     gateway_admin_key: Optional[str] = None
+    # --- Agent Builder: tenant BYO model keys (app/agent_builder/byo) ---
+    # Master keys that seal tenant provider API keys at rest (AES-256-GCM). Format "kid:base64key[,kid:base64key...]"
+    # where each key is 32 random bytes (generate: python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())").
+    # Several ids allow rotation: new rows are sealed with BYO_MODEL_ACTIVE_KEY_ID (default: the LAST id listed); older ids
+    # stay listed until every row was re-encrypted. Unset = BYO key storage is off and every BYO call fails closed.
+    byo_model_master_keys: Optional[str] = None
+    byo_model_active_key_id: Optional[str] = None
+    # Allow BYO endpoints on private/loopback/link-local addresses or plain http (self-hosted gateways). Default false (SSRF guard).
+    byo_allow_private_endpoints: bool = False
+    # --- Agent Builder: tenant `agents` schema and run API (app/agent_builder) ---
+    # How the agents service makes sure schema `agents` exists in a tenant database:
+    #   lazy    (default) the first time that tenant's database is used by an Agent Builder endpoint; nothing at boot
+    #   startup lazy PLUS a background pass over every active catalog tenant after boot (never blocks or fails the boot)
+    #   off     the service never changes tenant databases; Agent Builder endpoints answer 503 until the schema is applied
+    #           by hand (scripts/apply_tenant_agents_schema.py)
+    agent_builder_schema_mode: str = "lazy"
+    agent_builder_schema_startup_concurrency: int = 2
+    # After a failed ensure for a tenant, wait this long before trying that tenant's database again (seconds).
+    agent_builder_schema_retry_s: float = 60.0
+    # Async runs (POST .../runs with mode=async): how many execute at once in this process, and the largest request body.
+    agent_builder_max_concurrent_runs: int = 4
+    agent_builder_max_input_bytes: int = 5_000_000
+    # Publish gate: a version can be published only when its latest stored evaluation passed (see app/agent_builder/publish.py).
+    agent_builder_publish_gate: bool = True
+    agent_builder_publish_min_critical_pass_rate: float = 1.0
+    agent_builder_publish_max_failed_rate: float = 0.0
+    agent_builder_publish_min_overall_match: Optional[float] = None
+    # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
+    agent_builder_reaper_enabled: bool = True
+    agent_builder_stale_run_s: float = 3600.0
+    agent_builder_reaper_interval_s: float = 600.0
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

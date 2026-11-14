@@ -1,0 +1,39 @@
+# Minimal toy agent: summarise a short text. No rule books, no resources.
+agent: toy-summarizer
+name: Toy summarizer
+description: Smallest useful definition, used in tests and docs.
+kind: generate
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 3
+    timeout_s: 60
+instructions: |
+  You summarise the text in ticket.body in at most three sentences.
+  Do not invent facts that are not in the text.
+tools:
+  - submit_output
+inputs:
+  fields:
+    - ticket.subject
+    - ticket.body
+output:
+  json_schema:
+    type: object
+    properties:
+      summary:
+        type: string
+      decision:
+        type: string
+        enum: [ok, needs_review]
+    required: [summary, decision]
+  routing:
+    field: decision
+    map:
+      ok: DONE
+      needs_review: NEEDS_REVIEW
+on_failure:
+  max_repairs: 1
+  outcome: needs_review
+  reason: validator_errors

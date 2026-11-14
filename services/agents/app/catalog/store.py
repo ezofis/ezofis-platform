@@ -20,7 +20,10 @@ _MIGRATIONS = (
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0008_create_agent_pack_tables.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0009_create_ap_pipeline_tables.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0012_add_catalog_fallback2_model.sql",
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "0014_add_catalog_model_api_style.sql",
 )
+API_STYLES = ("chat", "responses")
+REASONING_EFFORTS = ("none", "low", "medium", "high")
 # Preset ids include dots (gpt-4.1-nano). Letters, digits, dots, hyphens, underscores.
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
@@ -106,6 +109,8 @@ def _public_model(row: Any) -> dict[str, Any]:
         "api_version": _row_get(row, "api_version") or None,
         "region": _row_get(row, "region"),
         "model_version": _row_get(row, "model_version"),
+        "api_style": _row_get(row, "api_style") or "chat",
+        "reasoning_effort": _row_get(row, "reasoning_effort") or None,
         "enabled": bool(_row_get(row, "enabled")),
         "sort_order": int(_row_get(row, "sort_order") or 0),
         "has_api_key": bool(api_key),
@@ -126,7 +131,25 @@ def _internal_preset(row: Any) -> dict[str, Any]:
         "api_base": _row_get(row, "api_base") or "",
         "api_key": _row_get(row, "api_key") or "",
         "api_version": _row_get(row, "api_version") or "",
+        "api_style": _row_get(row, "api_style") or "chat",
+        "reasoning_effort": _row_get(row, "reasoning_effort") or None,
     }
+
+
+def validate_api_style(value: Optional[str]) -> str:
+    style = (value or "chat").strip().lower()
+    if style not in API_STYLES:
+        raise ValueError(f"api_style must be one of: {', '.join(API_STYLES)}.")
+    return style
+
+
+def validate_reasoning_effort(value: Optional[str]) -> Optional[str]:
+    effort = (value or "").strip().lower()
+    if not effort:
+        return None
+    if effort not in REASONING_EFFORTS:
+        raise ValueError(f"reasoning_effort must be one of: {', '.join(REASONING_EFFORTS)}.")
+    return effort
 
 
 def _split_sql(sql: str) -> list[str]:
@@ -293,9 +316,16 @@ class CatalogStore:
             api_base = resolve_api_base(preset)
             await self._run(
                 "execute",
-                "INSERT INTO catalog_models (id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) "
-                "ON CONFLICT (slug) DO NOTHING",
+                "INSERT INTO catalog_models (id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, "
+                "api_style, reasoning_effort) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) "
+                # Existing rows keep every admin edit. The one exception: a preset that needs the Responses API fills in the style
+                # and effort on a row that was never edited (updated_at = created_at) and still has the column defaults, so a row
+                # seeded before these columns existed is corrected without overwriting a deliberate choice.
+                "ON CONFLICT (slug) DO UPDATE SET api_style = EXCLUDED.api_style, "
+                "reasoning_effort = COALESCE(catalog_models.reasoning_effort, EXCLUDED.reasoning_effort) "
+                "WHERE EXCLUDED.api_style <> 'chat' AND catalog_models.api_style = 'chat' "
+                "AND catalog_models.reasoning_effort IS NULL AND catalog_models.updated_at = catalog_models.created_at",
                 uuid.uuid4(),
                 preset["id"],
                 preset["label"],
@@ -307,6 +337,8 @@ class CatalogStore:
                 preset.get("model_version"),
                 True,
                 index,
+                validate_api_style(preset.get("api_style")),
+                validate_reasoning_effort(preset.get("reasoning_effort")),
             )
         _ = now  # timestamps come from DB defaults
 
@@ -452,7 +484,7 @@ class CatalogStore:
     async def list_models(self) -> list[dict[str, Any]]:
         rows = await self._run(
             "fetch",
-            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, created_at, updated_at "
+            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at "
             "FROM catalog_models ORDER BY sort_order ASC, label ASC",
         )
         return [_public_model(row) for row in rows]
@@ -460,7 +492,7 @@ class CatalogStore:
     async def list_model_presets_internal(self) -> list[dict[str, Any]]:
         rows = await self._run(
             "fetch",
-            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, created_at, updated_at "
+            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at "
             "FROM catalog_models WHERE enabled = TRUE ORDER BY sort_order ASC, label ASC",
         )
         return [_internal_preset(row) for row in rows]
@@ -476,10 +508,14 @@ class CatalogStore:
         api_version: Optional[str] = None,
         region: Optional[str] = None,
         model_version: Optional[str] = None,
+        api_style: str = "chat",
+        reasoning_effort: Optional[str] = None,
         enabled: bool = True,
         sort_order: int = 100,
     ) -> dict[str, Any]:
         slug = normalize_slug(slug)
+        api_style = validate_api_style(api_style)
+        reasoning_effort = validate_reasoning_effort(reasoning_effort)
         label = (label or "").strip()
         model = (model or "").strip()
         if not label:
@@ -495,9 +531,10 @@ class CatalogStore:
             raise CatalogConflictError(f"A model with slug '{slug}' already exists.")
         row = await self._run(
             "fetchrow",
-            "INSERT INTO catalog_models (id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order) "
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) "
-            "RETURNING id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, created_at, updated_at",
+            "INSERT INTO catalog_models (id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, "
+            "api_style, reasoning_effort) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) "
+            "RETURNING id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at",
             uuid.uuid4(),
             slug,
             label,
@@ -509,6 +546,8 @@ class CatalogStore:
             model_version or None,
             enabled,
             sort_order,
+            api_style,
+            reasoning_effort,
         )
         return _public_model(row)
 
@@ -525,11 +564,14 @@ class CatalogStore:
         model_version: Optional[str] = None,
         enabled: Optional[bool] = None,
         sort_order: Optional[int] = None,
+        api_style: Optional[str] = None,
+        reasoning_effort: Optional[str] = None,
         clear_api_version: bool = False,
+        clear_reasoning_effort: bool = False,
     ) -> dict[str, Any]:
         row = await self._run(
             "fetchrow",
-            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, created_at, updated_at "
+            "SELECT id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at "
             "FROM catalog_models WHERE id = $1",
             uuid.UUID(str(model_id)),
         )
@@ -553,11 +595,16 @@ class CatalogStore:
         new_model_version = _row_get(row, "model_version") if model_version is None else model_version
         new_enabled = bool(_row_get(row, "enabled") if enabled is None else enabled)
         new_sort = int(_row_get(row, "sort_order") or 0) if sort_order is None else int(sort_order)
+        new_api_style = validate_api_style(_row_get(row, "api_style")) if api_style is None else validate_api_style(api_style)
+        new_effort = validate_reasoning_effort(_row_get(row, "reasoning_effort") if reasoning_effort is None else reasoning_effort)
+        if clear_reasoning_effort:
+            new_effort = None
         updated = await self._run(
             "fetchrow",
             "UPDATE catalog_models SET label = $1, model = $2, api_base = $3, api_key = $4, api_version = $5, "
-            "region = $6, model_version = $7, enabled = $8, sort_order = $9, updated_at = now() WHERE id = $10 "
-            "RETURNING id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, created_at, updated_at",
+            "region = $6, model_version = $7, enabled = $8, sort_order = $9, api_style = $10, reasoning_effort = $11, "
+            "updated_at = now() WHERE id = $12 "
+            "RETURNING id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at",
             new_label,
             new_model,
             new_api_base or "",
@@ -567,6 +614,8 @@ class CatalogStore:
             new_model_version or None,
             new_enabled,
             new_sort,
+            new_api_style,
+            new_effort,
             uuid.UUID(str(model_id)),
         )
         return _public_model(updated)

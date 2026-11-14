@@ -1,0 +1,291 @@
+"""Built-in tools (design section 6). Each returns a JSON-able dict; failures raise
+``ToolError`` (reported to the model). Tenant data is read only via ``ctx.repo``."""
+from __future__ import annotations
+
+import inspect
+import re
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from app.agent_builder.contracts import ValidationIssue, rule_is_active
+from app.agent_builder.tools import calculate as calc
+from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
+
+MAX_DOC_CHARS = 20000
+_WORD = re.compile(r"[a-z0-9]+")
+
+
+# ------------------------------------------------------------ submit_output
+def schema_issues(schema: dict[str, Any], output: Any) -> list[ValidationIssue]:
+    out = []
+    for e in sorted(Draft202012Validator(schema).iter_errors(output), key=lambda e: [str(p) for p in e.absolute_path]):
+        path = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in e.absolute_path).lstrip(".")
+        out.append(ValidationIssue("schema", e.message[:300], "error", path))
+    return out
+
+
+async def run_validator(ctx: ToolContext, output: dict[str, Any]) -> list[ValidationIssue]:
+    if ctx.validator is None:
+        return []
+    res = ctx.validator.validate(output, ctx.validation_context())
+    if inspect.isawaitable(res):
+        res = await res
+    return list(res)
+
+
+async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """The only way to finish. Checks the output schema, then the validators.
+    Errors come back structured so the model can repair; warnings are recorded."""
+    output = args.get("output")
+    if not isinstance(output, dict):
+        raise ToolError("call submit_output with {\"output\": {...}} where output is a JSON object")
+    issues = schema_issues(ctx.output_schema, output)
+    if not issues:  # semantic validators only make sense on a well-formed output
+        issues = await run_validator(ctx, output)
+    errors = [i for i in issues if i.severity == "error"]
+    warns = [i for i in issues if i.severity == "warn"]
+    ctx.events.append({"kind": "validator", "response": {"accepted": not errors, "issues": [i.to_dict() for i in issues]}})
+    if errors:
+        return {"accepted": False, "errors": [i.to_dict() for i in errors], "warnings": [i.to_dict() for i in warns],
+                "instruction": "Fix every error and call submit_output again with the corrected full output."}
+    final = output
+    fin = getattr(ctx.validator, "finalize", None)
+    if fin is not None:  # platform-computed fields are filled AFTER validation, before the result is stored
+        res = fin(output, ctx.validation_context())
+        if inspect.isawaitable(res):
+            res = await res
+        final = res.output
+        f_errors = [i for i in res.issues if i.severity == "error"]
+        if f_errors:
+            ctx.events[-1]["response"] = {"accepted": False, "issues": [i.to_dict() for i in [*issues, *res.issues]]}
+            return {"accepted": False, "errors": [i.to_dict() for i in f_errors], "warnings": [i.to_dict() for i in warns],
+                    "instruction": "Fix every error and call submit_output again with the corrected full output."}
+        ctx.events[-1]["response"]["computed"] = [k for k in final if final.get(k) != output.get(k)]
+    ctx.accepted_output = final
+    ctx.warnings = [{"rule": i.id, "level": "warn", "msg": i.message, "path": i.path} for i in warns]
+    return {"accepted": True, "warnings": [i.to_dict() for i in warns]}
+
+
+# ------------------------------------------------------------------- skills
+async def load_skill(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    name = args["name"]
+    for s in ctx.definition.skills:
+        if s.name == name and s.enabled:
+            return {"name": s.name, "body": s.body}
+    raise ToolError(f"no skill named {name!r}; available: {[s.name for s in ctx.definition.skills if s.enabled]}")
+
+
+async def load_rule(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    name = args["name"]
+    for r in ctx.definition.rules:
+        if r.name == name:
+            return {"name": r.name, "mode": r.mode, "body": r.body}
+    raise ToolError(f"no rule named {name!r}; available: {[r.name for r in ctx.definition.rules]}")
+
+
+# ---------------------------------------------------------------- rule books
+def _tokens(text: str) -> set[str]:
+    return set(_WORD.findall((text or "").lower()))
+
+
+def _rulebook(ctx: ToolContext, name: Any) -> list[dict[str, Any]]:
+    if name:
+        if name not in ctx.rulebooks:
+            raise ToolError(f"unknown rulebook {name!r}; available: {sorted(ctx.rulebooks)}")
+        return [ctx.rulebooks[name]]
+    if not ctx.rulebooks:
+        raise ToolError("this agent has no rulebooks")
+    return list(ctx.rulebooks.values())
+
+
+def source_label(rb: dict[str, Any]) -> str:
+    return f"{rb['name']} r{rb['revision']}"
+
+
+def _rule_view(row: dict[str, Any], rb: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "rulebook": rb["name"], "revision": rb["revision"], "source": source_label(rb), "rule_key": row["rule_key"],
+        "category": row.get("category"), "when": row.get("when_text"), "then": row.get("then_text"), "severity": row.get("severity"),
+    }
+
+
+def _norm_key(key: str) -> str:
+    return str(key).strip().upper()
+
+
+async def _rows_by_book(ctx: ToolContext) -> list[tuple[dict[str, Any], dict[str, dict[str, Any]]]]:
+    """All rule books in the DEFINITION'S ORDER (= precedence: the first book that has a rule id wins), each with its
+    rows keyed by normalised rule key."""
+    if not ctx.rulebooks:
+        raise ToolError("this agent has no rulebooks")
+    out = []
+    for rb in ctx.rulebooks.values():
+        out.append((rb, {_norm_key(r["rule_key"]): r for r in await ctx.repo.list_rulebook_rows(rb["id"])}))
+    return out
+
+
+def _precedence_notes(view: dict[str, Any], key: str, books: list[tuple[dict[str, Any], dict[str, dict[str, Any]]]], index: int) -> dict[str, Any]:
+    """``overrides``: later books that also define this id (this one wins). ``overridden_by``: earlier books that define
+    it (this one, picked explicitly, loses)."""
+    later = [source_label(rb) for rb, rows in books[index + 1:] if key in rows]
+    earlier = [source_label(rb) for rb, rows in books[:index] if key in rows]
+    if later:
+        view["overrides"] = later
+    if earlier:
+        view["overridden_by"] = earlier
+    return view
+
+
+async def search_rules(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    q = _tokens(args["query"])
+    top_k = int(args.get("top_k", 5))
+    books = await _rows_by_book(ctx)
+    if args.get("rulebook"):
+        _rulebook(ctx, args["rulebook"])  # validates the name
+    scored = []
+    seen: set[str] = set()
+    for idx, (rb, rows) in enumerate(books):
+        explicit = bool(args.get("rulebook"))
+        if explicit and rb["name"] != args["rulebook"]:
+            continue
+        for k, row in sorted(rows.items(), key=lambda kv: kv[1]["seq"]):
+            if not rule_is_active(row):
+                continue
+            if not explicit:
+                if k in seen:  # shadowed by an earlier book: reported on the winner's `overrides`
+                    continue
+                seen.add(k)
+            if args.get("severity") and row.get("severity") != args["severity"]:
+                continue
+            hay = " ".join(str(row.get(c) or "") for c in ("rule_key", "category", "when_text", "then_text"))
+            score = len(q & _tokens(hay))
+            if row["rule_key"].lower() in args["query"].lower():
+                score += 10  # an exact rule id in the query wins
+            if score:
+                scored.append((-score, idx, row["seq"], _precedence_notes(_rule_view(row, rb), k, books, idx)))
+    scored.sort(key=lambda t: t[:3])
+    return {"rules": [t[3] for t in scored[:top_k]], "total_matches": len(scored)}
+
+
+async def get_rule(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Exact rule by id. Without ``rulebook`` the books are tried in the definition's order and the first that has the id
+    wins; the result says which source it came from and which later books it overrides."""
+    key = args["rule_key"]
+    _rulebook(ctx, args.get("rulebook"))  # validates the name / that rule books exist
+    names = list(ctx.rulebooks)
+    books = [(rb, None) for rb in ctx.rulebooks.values()]
+    for idx, (rb, _) in enumerate(books):
+        if args.get("rulebook") and rb["name"] != args["rulebook"]:
+            continue
+        row = await ctx.repo.get_rule(rb["id"], key)
+        if row:
+            view = _rule_view(row, rb) | {"extra": row.get("extra") or {}}
+            later = [source_label(o) for o, _ in books[idx + 1:] if await ctx.repo.get_rule(o["id"], key)]
+            earlier = [source_label(o) for o, _ in books[:idx] if await ctx.repo.get_rule(o["id"], key)]
+            if later:
+                view["overrides"] = later
+            if earlier:
+                view["overridden_by"] = earlier
+            return view
+    raise ToolError(f"no rule {key!r} in rule books {names}")
+
+
+# ------------------------------------------------------------------- lookup
+async def lookup(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    table = args["table"]
+    if table not in ctx.tables:
+        raise ToolError(f"unknown table {table!r}; available: {sorted(ctx.tables)}")
+    if "key" not in args:
+        raise ToolError("provide 'key' (a value, or a list of values for a multi-column key)")
+    pin = ctx.tables[table]
+    info = await ctx.repo.get_lookup_table(ctx.agent_id, table, pin)
+    found = await ctx.repo.lookup(ctx.agent_id, table, args["key"], revision=pin)
+    return {"found": found is not None, "table": table, "revision": info["revision"] if info else None,
+            "key_columns": info["key_columns"] if info else None, "row": found["row"] if found else None}
+
+
+# ------------------------------------------------------------ read_document
+async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    doc_id = args["doc_id"]
+    doc = ctx.documents.get(doc_id)
+    if doc is None:
+        raise ToolError(f"unknown document {doc_id!r}; available: {sorted(ctx.documents)}")
+    pages = {int(p["page"]): str(p.get("text", "")) for p in doc.get("pages", [])}
+    sections = doc.get("sections", [])
+    if args.get("section"):
+        want = args["section"].lower()
+        hit = [s for s in sections if want in str(s.get("title", "")).lower()]
+        if not hit:
+            raise ToolError(f"no section matching {args['section']!r}; sections: {[s.get('title') for s in sections]}")
+        text, label = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in hit), {"section": args["section"]}
+    else:
+        if not pages:
+            text, label = str(doc.get("text", "")), {"pages": None}
+        else:
+            lo = int(args.get("page_start", args.get("page", min(pages))))
+            hi = int(args.get("page_end", lo))
+            if lo > hi:
+                raise ToolError("page_start must be <= page_end")
+            chosen = [p for p in sorted(pages) if lo <= p <= hi]
+            if not chosen:
+                raise ToolError(f"no pages in range {lo}-{hi}; the document has pages {min(pages)}-{max(pages)}")
+            text, label = "\n\n".join(f"[page {p}]\n{pages[p]}" for p in chosen), {"pages": [chosen[0], chosen[-1]]}
+    truncated = len(text) > MAX_DOC_CHARS
+    return {"doc_id": doc_id, **label, "text": text[:MAX_DOC_CHARS], "truncated": truncated,
+            "page_count": len(pages) or None}
+
+
+# ------------------------------------------------------------ search_memory
+# ts_rank normalised to 0..1 is small in absolute terms (a good 3-of-4-words match is about 0.04-0.06); heuristic, to be
+# recalibrated on real data when hybrid (vector + keyword) search arrives.
+LOW_CONFIDENCE_SCORE = 0.03
+
+
+async def search_memory(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    names = [args["collection"]] if args.get("collection") else None
+    declared = {r.name for r in ctx.definition.resources}
+    if names and names[0] not in declared:
+        raise ToolError(f"unknown collection {names[0]!r}; available: {sorted(declared)}")
+    names = names or (sorted(declared) or None)
+    rows = await ctx.repo.search_chunks(ctx.agent_id, args["query"], resource_names=names, top_k=int(args.get("top_k", 5)))
+    return {
+        "results": [{"text": r["text"], "source": r["resource"], "revision": r["revision"], "page": r["page"],
+                     "section": r["section"], "score": round(r["score"], 4)} for r in rows],
+        "low_confidence": (not rows) or rows[0]["score"] < LOW_CONFIDENCE_SCORE,
+        "search": "keyword",
+    }
+
+
+def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {"type": "object", "properties": props, "required": required, "additionalProperties": False}
+
+
+ALL_TOOLS: list[Tool] = [
+    Tool("submit_output", "Finish the task: submit the final structured output. The only way to complete. If it is rejected, fix the listed errors and submit again.",
+         _obj({"output": {"type": "object", "description": "The complete output object, matching the output contract."}}, ["output"]), submit_output),
+    Tool("calculate", "Exact decimal arithmetic. Use for every sum, product, tax, total or conversion instead of computing in your head.",
+         calc.PARAMETERS, calc.calculate, 10),
+    Tool("lookup", "Exact row lookup by key in a reference table (e.g. a price book). Returns the row and the table revision, or found=false.",
+         _obj({"table": {"type": "string"}, "key": {"description": "Key value, or a list of values for multi-column keys.", "anyOf": [{"type": "string"}, {"type": "number"}, {"type": "array"}]}}, ["table", "key"]), lookup),
+    Tool("search_rules", "Search the rule book for rules relevant to a situation. Cite the rule_key in your output.",
+         _obj({"query": {"type": "string"}, "rulebook": {"type": "string"}, "severity": {"type": "string", "enum": ["block", "review", "info"]}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]), search_rules),
+    Tool("get_rule", "Fetch one rule by its exact rule_key.",
+         _obj({"rule_key": {"type": "string"}, "rulebook": {"type": "string"}}, ["rule_key"]), get_rule),
+    Tool("load_skill", "Load the full text of an on-demand skill listed in the catalogue.", _obj({"name": {"type": "string"}}, ["name"]), load_skill),
+    Tool("load_rule", "Load the full text of an on-demand rule or example listed in the catalogue.", _obj({"name": {"type": "string"}}, ["name"]), load_rule),
+    Tool("read_document", "Read pages or a named section of a prepared input document.",
+         _obj({"doc_id": {"type": "string"}, "page": {"type": "integer", "minimum": 1}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "section": {"type": "string"}}, ["doc_id"]), read_document),
+    Tool("search_memory", "Keyword search over the agent's uploaded resources (manuals, catalogues, policies). Check low_confidence before relying on the result.",
+         _obj({"query": {"type": "string"}, "collection": {"type": "string"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]), search_memory),
+]
+from app.agent_builder.docprep.tools import DOCPREP_TOOLS  # noqa: E402  (text-layer tools of Document Preparation)
+
+ALL_TOOLS.extend(DOCPREP_TOOLS)
+IMPLEMENTED = {t.name for t in ALL_TOOLS}
+
+
+def registry_for(tool_names: list[str]) -> ToolRegistry:
+    """Registry with exactly the tools a definition enables. Unsupported names
+    (``call_agent``, ``http_connector``, prefixed tools) are reported by the caller."""
+    return ToolRegistry([t for t in ALL_TOOLS if t.name in tool_names])
