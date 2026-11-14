@@ -30,8 +30,18 @@ public sealed record AgentRunRequest
 /// <summary>The 202 answer of an async run (or the stored run when the idempotency key was seen before).</summary>
 public sealed record AgentRunStartResult(string RunId, bool Created, string Status, string? CorrelationId);
 
+/// <summary>A stored run: the envelope plus the bookkeeping fields of the run record that are not part of the envelope.</summary>
+public sealed record AgentStoredRun(AgentRunEnvelope Envelope, string? AgentVersionId, int? Attempt);
+
 public interface IAgentRunClient
 {
+    /// <summary>The run's envelope plus record fields (agent version id, attempt). The default reads the envelope only.</summary>
+    async Task<AgentStoredRun?> GetStoredAsync(string runId, CancellationToken cancellationToken = default)
+    {
+        var env = await GetAsync(runId, cancellationToken);
+        return env == null ? null : new AgentStoredRun(env, null, null);
+    }
+
     /// <summary>Starts an async run (mode async, role workflow_engine). Safe to call twice with the same idempotency key.</summary>
     Task<AgentRunStartResult> StartAsync(AgentRunRequest request, CancellationToken cancellationToken = default);
 

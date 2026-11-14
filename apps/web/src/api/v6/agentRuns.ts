@@ -85,6 +85,8 @@ export type InstanceAgentRun = {
   createdAt: string
   nodeName: string
   run: AgentRunEnvelope
+  /** Id of the agent version the run used; lets the view skip the version lookup. */
+  versionId?: string | null
 }
 
 const tenantHeaders = () => {
@@ -142,7 +144,9 @@ export const getAgentBuilderStatus = async (): Promise<AgentBuilderStatus> => {
 export const getAgentVersionSummary = async (
   slug: string,
   versionNumber: number,
+  versionId?: string | null,
 ): Promise<AgentVersionSummary | null> => {
+  if (versionId) return getAgentVersionSummaryById(versionId)
   const versions = await axiosV6({
     headers: tenantHeaders(),
     method: 'GET',
@@ -152,10 +156,16 @@ export const getAgentVersionSummary = async (
     (v: { id: string; number: number }) => v.number === versionNumber,
   )
   if (!row?.id) return null
+  return getAgentVersionSummaryById(row.id)
+}
+
+export const getAgentVersionSummaryById = async (
+  versionId: string,
+): Promise<AgentVersionSummary | null> => {
   const { data } = await axiosV6({
     headers: tenantHeaders(),
     method: 'GET',
-    url: `/agent-builder/agent-versions/${row.id}/summary`,
+    url: `/agent-builder/agent-versions/${versionId}/summary`,
   })
   return (data?.summary as AgentVersionSummary) ?? null
 }

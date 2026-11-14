@@ -9,15 +9,16 @@ import { getAgentVersionSummary } from '@/api/v6/agentRuns'
 export const useAgentVersionSummary = (
   slug: string | null | undefined,
   versionNumber: number | null | undefined,
+  versionId?: string | null,
 ) =>
   useQuery({
     enabled: !!slug && versionNumber != null,
-    queryKey: ['agent-version-summary', slug, versionNumber],
+    queryKey: ['agent-version-summary', slug, versionNumber, versionId ?? null],
     retry: false,
     // A published version never changes.
     staleTime: 10 * 60 * 1000,
     queryFn: () =>
-      getAgentVersionSummary(slug as string, versionNumber as number),
+      getAgentVersionSummary(slug as string, versionNumber as number, versionId),
   })
 
 export default useAgentVersionSummary

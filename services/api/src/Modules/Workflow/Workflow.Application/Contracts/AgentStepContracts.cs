@@ -57,7 +57,9 @@ public sealed record AgentInstanceRun(
     string? NodeName,
     int Attempt,
     DateTimeOffset CreatedAt,
-    AgentRunEnvelope Run);
+    AgentRunEnvelope Run,
+    /// <summary>Id of the agent version the run used (lets the ticket view fetch the output schema without a version lookup). Null when unknown.</summary>
+    string? VersionId = null);
 
 public interface IAgentStepService
 {

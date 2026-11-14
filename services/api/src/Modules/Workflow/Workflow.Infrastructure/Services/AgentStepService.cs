@@ -135,14 +135,14 @@ public sealed class AgentStepService : IAgentStepService
             .ToList();
         var fetched = await Task.WhenAll(wanted.Select(async r =>
         {
-            var env = r.RunId == Guid.Empty ? null : await _runs.GetAsync(r.RunId.ToString("D"), cancellationToken);
-            return (Row: r, Env: env);
+            var stored = r.RunId == Guid.Empty ? null : await _runs.GetStoredAsync(r.RunId.ToString("D"), cancellationToken);
+            return (Row: r, Env: stored?.Envelope, Stored: stored);
         }));
 
-        // Attempt is not stored on the summary row (contract 4.5), so a stored run reports attempt 1; rerun answers carry the real number.
+        // Attempt is not stored on the summary row (contract 4.5); it comes from the run record, 1 when the record does not say.
         return fetched
             .Where(x => x.Env != null)
-            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, 1, x.Row.UpdatedAt, x.Env!))
+            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env!, x.Stored?.AgentVersionId))
             .OrderBy(x => x.CreatedAt)
             .ToList();
     }

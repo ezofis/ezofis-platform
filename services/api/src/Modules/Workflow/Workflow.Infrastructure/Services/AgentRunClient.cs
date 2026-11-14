@@ -145,6 +145,28 @@ public sealed class AgentRunClient : IAgentRunClient
         return ParseEnvelope(text);
     }
 
+    public async Task<AgentStoredRun?> GetStoredAsync(string runId, CancellationToken cancellationToken = default)
+    {
+        using var message = Build(HttpMethod.Get, $"agent-runs/{Uri.EscapeDataString(runId)}", null);
+        var (status, text) = await SendAsync(message, cancellationToken);
+        if (status == (int)HttpStatusCode.NotFound)
+            return null;
+        if (status is < 200 or >= 300)
+            throw Failure(status, text);
+        var envelope = ParseEnvelope(text);
+        using var doc = JsonDocument.Parse(text);
+        string? versionId = null;
+        int? attempt = null;
+        if (doc.RootElement.TryGetProperty("record", out var record) && record.ValueKind == JsonValueKind.Object)
+        {
+            if (record.TryGetProperty("agent_version_id", out var v) && v.ValueKind == JsonValueKind.String)
+                versionId = v.GetString();
+            if (record.TryGetProperty("attempt", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt32(out var n))
+                attempt = n;
+        }
+        return new AgentStoredRun(envelope, versionId, attempt);
+    }
+
     public async Task<AgentRunEnvelope> WaitAsync(string runId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         var deadline = DateTime.UtcNow + timeout;

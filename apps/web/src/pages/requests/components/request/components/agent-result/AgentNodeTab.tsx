@@ -100,7 +100,11 @@ const AgentNodeTab = ({
   const queryClient = useQueryClient()
   const { can } = useAgentBuilderStatus()
   const env = run?.run
-  const summaryQuery = useAgentVersionSummary(env?.agent, env?.agent_version)
+  const summaryQuery = useAgentVersionSummary(
+    env?.agent,
+    env?.agent_version,
+    run?.versionId,
+  )
   const summary = summaryQuery.data as AgentVersionSummary | null | undefined
   const schema = summary?.output_schema as Parameters<typeof buildSections>[0]
   const statusMap = (summary?.display as { status_map?: StatusMap } | undefined)

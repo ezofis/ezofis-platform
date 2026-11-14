@@ -38,7 +38,7 @@
           "warnings": {"type": "array", "items": {"type": "object", "required": ["path", "message"]}}}},
         "run": {"$ref": "run-envelope.schema.json"}}},
     "instanceAgentRuns": {"type": "object", "additionalProperties": false, "required": ["runs"], "properties": {"runs": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-      "required": ["activityId", "nodeName", "attempt", "createdAt", "run"], "properties": {"activityId": {"type": "string"}, "nodeName": {"type": "string"}, "attempt": {"type": "integer"}, "createdAt": {"type": "string"}, "run": {"$ref": "run-envelope.schema.json"}}}}}},
+      "required": ["activityId", "nodeName", "attempt", "createdAt", "run"], "properties": {"activityId": {"type": "string"}, "nodeName": {"type": "string"}, "attempt": {"type": "integer"}, "createdAt": {"type": "string"}, "run": {"$ref": "run-envelope.schema.json"}, "versionId": {"type": ["string", "null"]}}}}}},
     "roleAgentActions": {"type": "object", "additionalProperties": false, "required": ["roleId", "category", "actions", "available"],
       "properties": {"roleId": {"type": "string"}, "category": {"const": "agent-builder"}, "actions": {"type": "array", "items": {"type": "string"}}, "available": {"type": "array", "items": {"type": "string"}}}},
     "publish": {"type": "object", "required": ["version", "gate"]},
