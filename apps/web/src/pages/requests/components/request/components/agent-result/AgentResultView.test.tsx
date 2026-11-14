@@ -229,7 +229,13 @@ describe('AgentNodeTab', () => {
         screen.getByRole('region', { name: 'Matched items' }),
       ).toBeTruthy(),
     )
-    expect(api.getAgentVersionSummary).toHaveBeenCalledWith('ftl-qualify', 1)
+    // The run item carries the version id, so the lookup can skip the versions list.
+    expect(api.getAgentVersionSummary).toHaveBeenCalledWith(
+      'ftl-qualify',
+      1,
+      run.versionId,
+    )
+    expect(run.versionId).toBeTruthy()
     const card = screen.getByRole('region', { name: 'Agent run' })
     expect(within(card).getByText('Qualify')).toBeTruthy()
     expect(within(card).getByText('92%')).toBeTruthy()
