@@ -101,3 +101,29 @@ export const costLabel = (cost?: null | number) => {
   if (cost === 0) return 'free'
   return cost < 0.01 ? `$${cost.toPrecision(2)}` : `$${cost.toFixed(3)}`
 }
+
+/** One line per resource of an FTL import, then whether the agent was published, then the issues. Plain text, no file content. */
+export const importSummaryLines = (result: {
+  issues: string[]
+  published: boolean
+  resources: Record<
+    string,
+    {
+      error?: null | string
+      ok: boolean
+      revision?: null | number
+      rows_kept?: null | number
+      warnings?: number
+    }
+  >
+}) => [
+  ...Object.entries(result.resources).map(([name, r]) =>
+    r.ok
+      ? `${name}: ok, revision ${r.revision ?? '?'}, ${r.rows_kept ?? '?'} rows${r.warnings ? `, ${r.warnings} warnings` : ''}`
+      : `${name}: failed. ${r.error ?? ''}`.trim(),
+  ),
+  ...result.issues.map((issue) => `Issue: ${issue}`),
+]
+
+/** The three FTL files the import takes, by form field. */
+export const FTL_FIELDS = ['rulebook', 'overrides', 'price_book'] as const
