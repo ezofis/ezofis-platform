@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
-import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW } from '../api.js';
+import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW } from '../api.js';
 import { prettyName } from '../wf.js';
 import { bgSession, bgAllowNotifications } from '../background.js';
 import { pushUnregister } from '../push.js';
@@ -384,7 +384,7 @@ export function Passcode() {
     if (hashPin(code, salt) === stored) nav('/app/home', { replace: true }); else fail('Wrong passcode. Try again.');
   };
   useEffect(() => { if (code.length === 4) { const t = setTimeout(verify, 250); return () => clearTimeout(t); } return undefined; }, [code]); // eslint-disable-line
-  const forgot = () => { pushUnregister(loadSession()); clearSession(); bgSession(null); writePin(null); nav('/login', { replace: true }); };
+  const forgot = () => { pushUnregister(loadSession()); revokeRefreshToken(); clearSession(); bgSession(null); writePin(null); nav('/login', { replace: true }); };
   const title = mode === 'create' ? (first ? 'Confirm passcode' : 'Create a passcode') : 'Enter passcode';
   const sub = mode === 'create' ? (first ? 'Enter the same 4 digits again.' : 'Choose a 4-digit passcode to unlock EZOFIS on this device.') : mode === 'demo' ? 'Sample-data mode: enter any 4 digits.' : 'Unlock EZOFIS with your 4-digit passcode.';
   return (

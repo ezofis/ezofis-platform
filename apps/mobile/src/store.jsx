@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { REQUESTS, ACTIONED, FILES, UPLOAD_POOL, NOTIFS } from './data.js';
-import { loadSession, rememberName } from './api.js';
+import { loadSession, rememberName, SESSION_REFRESHED } from './api.js';
 import { wfApi, clearWfCache } from './wf.js';
 import { repoApi } from './repo.js';
 import { bgSession, bgAllowNotifications } from './background.js';
@@ -54,6 +54,12 @@ export function StoreProvider({ children }) {
   // the background inbox check follows the session: it gets the token on sign-in and forgets it on sign-out
   // and, once per app start, Android asks for the notification permission if EZOFIS doesn't have it yet
   // server push (Firebase) registers this phone with EZOFIS when it's built in; the background check is the fallback
+  // A refreshed access token (api.js refreshSession): same user and organization, so keep caches and profile.
+  useEffect(() => {
+    const onRefreshed = () => setSession((prev) => { const n = loadSession(); return n && prev && n.tenantId === prev.tenantId ? n : prev; });
+    window.addEventListener(SESSION_REFRESHED, onRefreshed);
+    return () => window.removeEventListener(SESSION_REFRESHED, onRefreshed);
+  }, []);
   useEffect(() => { bgSession(session, phonePref()); if (session && phonePref()) { bgAllowNotifications(); pushRegister(session); } }, [session && session.accessToken, session && session.tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [me, setMe] = useState(null);
   const [liveTick, setLiveTick] = useState(0);
