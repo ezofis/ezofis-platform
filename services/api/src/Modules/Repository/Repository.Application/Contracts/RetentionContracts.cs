@@ -1,0 +1,152 @@
+namespace SaaSApp.Repository.Application.Contracts;
+
+/// <summary>What a retention policy does to a matched document.</summary>
+public static class RetentionActions
+{
+    /// <summary>Do nothing. Still claims the document, so rules below it do not touch it (first match wins).</summary>
+    public const string NoAction = "no_action";
+    /// <summary>Hide: sets <c>archived_at_utc</c>; the document leaves lists and search and can be unhidden.</summary>
+    public const string Archive = "archive";
+    /// <summary>Move to the 30-day bin.</summary>
+    public const string SoftDelete = "soft_delete";
+    /// <summary>Remove the file and row for good. Always needs admin approval.</summary>
+    public const string PermanentDelete = "permanent_delete";
+
+    public static readonly IReadOnlyList<string> All = new[] { NoAction, Archive, SoftDelete, PermanentDelete };
+}
+
+public static class RetentionDurationUnits
+{
+    public const string Days = "days";
+    public const string Months = "months";
+    public const string Years = "years";
+
+    public static readonly IReadOnlyList<string> All = new[] { Days, Months, Years };
+
+    /// <summary>Whole days: a month is 30 days, a year 365 (decision D3).</summary>
+    public static int ToDays(int value, string unit) => unit switch
+    {
+        Days => value,
+        Months => value * 30,
+        Years => value * 365,
+        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown duration unit.")
+    };
+}
+
+public static class RetentionMatchTypes
+{
+    public const string All = "all";
+    public const string Any = "any";
+}
+
+public static class RetentionOperators
+{
+    public const string EqualsOp = "equals";
+    public const string NotEquals = "not_equals";
+    public const string Contains = "contains";
+    public const string GreaterThan = "greater_than";
+    public const string LessThan = "less_than";
+
+    public static readonly IReadOnlyList<string> Text = new[] { EqualsOp, NotEquals, Contains };
+    public static readonly IReadOnlyList<string> Ordered = new[] { EqualsOp, NotEquals, GreaterThan, LessThan };
+    public static readonly IReadOnlyList<string> All = new[] { EqualsOp, NotEquals, Contains, GreaterThan, LessThan };
+}
+
+/// <summary>
+/// Keys for the date a policy measures age from, and for condition fields. A folder field is
+/// <c>field:&lt;RepositoryFieldId&gt;</c>, so renaming the field does not break the policy.
+/// </summary>
+public static class RetentionSourceKeys
+{
+    public const string Uploaded = "system:uploaded";
+    public const string LastActivity = "system:last_activity";
+    public const string Status = "system:status";
+    public const string Owner = "system:owner";
+    public const string FileType = "system:file_type";
+    public const string FieldPrefix = "field:";
+
+    public static string Field(Guid fieldId) => FieldPrefix + fieldId.ToString("D");
+
+    public static bool TryParseField(string? key, out Guid fieldId)
+    {
+        fieldId = Guid.Empty;
+        return key != null
+            && key.StartsWith(FieldPrefix, StringComparison.Ordinal)
+            && Guid.TryParse(key[FieldPrefix.Length..], out fieldId);
+    }
+}
+
+public sealed record RetentionConditionDto(string Field, string Op, string Value);
+
+public sealed record RetentionPolicyDto(
+    Guid Id,
+    Guid RepositoryId,
+    string Name,
+    string? Description,
+    string TriggerSource,
+    int DurationValue,
+    string DurationUnit,
+    string Action,
+    string MatchType,
+    IReadOnlyList<RetentionConditionDto> Conditions,
+    bool RequireApproval,
+    bool NotifyOwner,
+    bool IsEnabled,
+    int SortOrder,
+    bool AiGenerated,
+    DateTime CreatedAtUtc,
+    DateTime? ModifiedAtUtc);
+
+public sealed record RetentionPolicyUpsertRequest(
+    string Name,
+    string? Description,
+    string TriggerSource,
+    int DurationValue,
+    string DurationUnit,
+    string Action,
+    string MatchType,
+    IReadOnlyList<RetentionConditionDto>? Conditions,
+    bool RequireApproval,
+    bool NotifyOwner,
+    bool IsEnabled = true,
+    bool AiGenerated = false);
+
+public sealed record RetentionSetEnabledRequest(bool IsEnabled);
+
+public sealed record RetentionReorderRequest(IReadOnlyList<Guid> PolicyIds);
+
+/// <summary>A date a policy can measure age from. <c>SuggestedRole</c> = effective | expiry | null, guessed from the field name.</summary>
+public sealed record RetentionTriggerSourceDto(string Key, string Label, string Kind, string? SuggestedRole);
+
+/// <summary>A field a condition can test. <c>DataType</c> = text | number | date; <c>Options</c> lists known values when there are some.</summary>
+public sealed record RetentionConditionFieldDto(
+    string Key,
+    string Label,
+    string DataType,
+    IReadOnlyList<string> Operators,
+    IReadOnlyList<string> Options);
+
+public sealed record RetentionSourcesDto(
+    IReadOnlyList<RetentionTriggerSourceDto> TriggerSources,
+    IReadOnlyList<RetentionConditionFieldDto> ConditionFields);
+
+/// <summary>Thrown for a policy that fails validation; the API returns 400 with the messages.</summary>
+public sealed class RetentionValidationException : Exception
+{
+    public RetentionValidationException(IReadOnlyList<string> errors)
+        : base(string.Join(" ", errors)) => Errors = errors;
+
+    public IReadOnlyList<string> Errors { get; }
+}
+
+public interface IRetentionPolicyService
+{
+    Task<IReadOnlyList<RetentionPolicyDto>> ListAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
+    Task<RetentionPolicyDto?> GetAsync(Guid repositoryId, Guid tenantId, Guid policyId, CancellationToken cancellationToken = default);
+    Task<RetentionPolicyDto> CreateAsync(Guid repositoryId, Guid tenantId, RetentionPolicyUpsertRequest request, Guid? userId, CancellationToken cancellationToken = default);
+    Task<RetentionPolicyDto?> UpdateAsync(Guid repositoryId, Guid tenantId, Guid policyId, RetentionPolicyUpsertRequest request, Guid? userId, CancellationToken cancellationToken = default);
+    Task<RetentionPolicyDto?> SetEnabledAsync(Guid repositoryId, Guid tenantId, Guid policyId, bool isEnabled, Guid? userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RetentionPolicyDto>> ReorderAsync(Guid repositoryId, Guid tenantId, IReadOnlyList<Guid> policyIds, Guid? userId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid repositoryId, Guid tenantId, Guid policyId, Guid? userId, CancellationToken cancellationToken = default);
+    Task<RetentionSourcesDto> GetSourcesAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
+}

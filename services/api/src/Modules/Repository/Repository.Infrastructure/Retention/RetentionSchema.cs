@@ -29,8 +29,12 @@ internal static class RetentionSchema
         TablesApplied.TryAdd(key, 0);
     }
 
-    /// <summary>Adds the lifecycle columns to one items table if any is missing. Metadata-only ALTER.</summary>
-    public static async Task EnsureItemColumnsAsync(
+    /// <summary>
+    /// Adds the lifecycle columns to one items table if any is missing. Metadata-only ALTER.
+    /// Returns false when the folder has no items table yet (nothing uploaded); it gets the
+    /// columns the first time retention runs after that.
+    /// </summary>
+    public static async Task<bool> EnsureItemColumnsAsync(
         NpgsqlConnection connection,
         string itemsTableName,
         CancellationToken cancellationToken)
@@ -40,11 +44,11 @@ internal static class RetentionSchema
 
         var key = CacheKey(connection, itemsTableName);
         if (ColumnsApplied.ContainsKey(key))
-            return;
+            return true;
 
         var existing = await RepositoryItemTableColumns.LoadAsync(connection, itemsTableName, cancellationToken);
         if (existing.Count == 0)
-            throw new InvalidOperationException("Repository items table not found.");
+            return false;
 
         if (!ItemColumns.All(existing.Contains))
         {
@@ -61,6 +65,7 @@ internal static class RetentionSchema
         }
 
         ColumnsApplied.TryAdd(key, 0);
+        return true;
     }
 
     private static string CacheKey(NpgsqlConnection connection, string suffix) =>

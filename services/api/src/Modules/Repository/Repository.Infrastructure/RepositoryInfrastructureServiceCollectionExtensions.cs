@@ -44,6 +44,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(90);
         });
         services.AddScoped<IRepositorySchemaService, RepositorySchemaService>();
+        services.AddScoped<IRetentionPolicyService, Retention.RetentionPolicyService>();
         services.AddScoped<IRepositoryStorageSeedService, RepositoryStorageSeedService>();
         services.AddScoped<IStaticRepositoryProvisioner, StaticRepositoryProvisioner>();
         services.AddScoped<IRepositoryBrowseService, RepositoryBrowseService>();
