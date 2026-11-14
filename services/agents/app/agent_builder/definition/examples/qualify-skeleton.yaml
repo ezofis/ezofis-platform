@@ -1,0 +1,84 @@
+# Skeleton shaped like a "Qualify" agent (classify an inbound request as
+# qualify / disqualify / needs_review using a rule book and a catalogue).
+# ALL TEXT IS PLACEHOLDER. It contains no customer logic; real content is
+# written by the tenant in the builder.
+agent: qualify-skeleton
+name: Qualify (skeleton)
+description: Placeholder qualification agent used to exercise every part of the definition format.
+kind: decide
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 6
+    timeout_s: 120
+instructions: |
+  You are the qualification analyst for the tenant.
+  Goal: decide whether the incoming request is in scope, citing rule ids.
+  Non-goals: pricing, quoting, contacting the customer.
+  [PLACEHOLDER: replace with the tenant's role description.]
+skills:
+  - name: grounding-and-scope
+    mode: always
+    description: Stay inside the supplied documents.
+    body: "[PLACEHOLDER] Only use facts from the ticket and the documents. Say 'unknown' when a fact is missing."
+  - name: coupled-items
+    mode: on_demand
+    description: Items that must be considered together.
+    body: "[PLACEHOLDER] Describe which items are qualified as a package."
+rules:
+  - name: supported-categories
+    mode: on_demand
+    description: Categories that are in scope.
+    body: "[PLACEHOLDER] List of in-scope categories."
+  - name: worked-example-clear-case
+    mode: example
+    body: "[PLACEHOLDER] A short worked example with the expected decision."
+rulebooks:
+  - name: qualification-rulebook
+    revision: latest-active
+resources:
+  - name: item-catalogue
+    kind: catalog
+    revision: latest-active
+  - name: reference-documents
+    kind: document
+    revision: latest-active
+tools:
+  - search_memory
+  - lookup
+  - search_rules
+  - load_skill
+  - load_rule
+  - calculate
+  - read_document
+  - submit_output
+inputs:
+  documents:
+    - ticket.attachments
+  fields:
+    - ticket.subject
+    - ticket.from
+    - ticket.body
+output:
+  schema_ref: qualify-skeleton-output
+  routing:
+    field: decision
+    map:
+      qualify: QUALIFY
+      disqualify: DISQUALIFY
+      needs_review: NEEDS_REVIEW
+validators:
+  - id: V-EXAMPLE-1
+    severity: error
+    when: "project_type == 'out_of_scope'"
+    expect: "decision == 'disqualify'"
+    message: "RULE EXAMPLE-1: out-of-scope requests are disqualified"
+  - id: V-EXAMPLE-2
+    severity: warn
+    expect: "size(matched_items) > 0"
+    message: "No items were matched; consider needs_review"
+on_failure:
+  max_repairs: 2
+  outcome: needs_review
+  reason: validator_errors

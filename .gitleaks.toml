@@ -11,6 +11,8 @@ regexes = [
   '''REPLACE_ME[A-Za-z0-9_]*''',
   '''YOUR_[A-Z_]+''',
   '''fieldKey === .[A-Za-z0-9]{21}''',      # form-field id, not a secret
+  '''SECRET-KEY-123456''',                 # fake model key used by the Agent Builder tests
+  '''sk-(b-0123456789ab|other-key-1234567|replaced-key-000000)''',  # fake keys in the BYO tests
 ]
 paths = [
   '''package-lock\.json$''',
