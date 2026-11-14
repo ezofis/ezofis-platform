@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Any, Literal, Optional, Union
+from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -143,6 +143,114 @@ class OnFailure(_Strict):
     max_repairs: int = Field(2, ge=0, le=10)
     outcome: str = "needs_review"
     reason: str = "validator_errors"
+    # A node may loosen an `error` validator to `warn` only when true (None = false; kept out of the stored definition when unset).
+    allow_node_loosen: Optional[bool] = None
+
+
+Tone = Literal["neutral", "info", "success", "warning", "danger"]
+
+
+class StatusChip(_Strict):
+    label: str = Field(min_length=1)
+    tone: Tone
+
+
+class DisplaySpec(_Strict):
+    """Where the headline facts of an output are (contracts/agent-builder/display.schema.json#/$defs/agentDisplay). Every ``*_field`` is
+    a dotted path into the output; ``status_map`` maps an outcome value to a chip."""
+
+    tab_title: Optional[str] = Field(None, max_length=40)
+    insight_field: Optional[str] = None
+    summary_field: Optional[str] = None
+    headline_amount_field: Optional[str] = None
+    currency_field: Optional[str] = None
+    score_field: Optional[str] = None
+    reference_field: Optional[str] = None
+    project_field: Optional[str] = None
+    party_field: Optional[str] = None
+    status_map: dict[str, StatusChip] = Field(default_factory=dict)
+
+    PATH_FIELDS: ClassVar[tuple[str, ...]] = ("insight_field", "summary_field", "headline_amount_field", "currency_field", "score_field",
+                                              "reference_field", "project_field", "party_field")
+
+
+# ---------------------------------------------------------------- x-display hints (inside output.json_schema)
+_FORMATS = ("text", "number", "integer", "currency", "percent", "date", "datetime", "status", "boolean", "link")
+_LAYOUTS = ("text", "kv", "card", "cards", "table", "tabs", "chips", "list")
+XDISPLAY_KEYS = frozenset({"section", "order", "label", "layout", "format", "currency", "columns", "headline", "tone", "warning", "editable",
+                           "hidden", "evidence", "rule_id"})
+
+
+class _Column(_Strict):
+    path: str = Field(min_length=1)
+    label: Optional[str] = None
+    format: Optional[Literal[_FORMATS]] = None  # type: ignore[valid-type]
+    width: Optional[int] = Field(None, ge=1, le=100)
+
+
+class XDisplay(BaseModel):
+    """One ``x-display`` hint. Hints never change validation. An unknown key is a warning (see ``definition_warnings``), a bad value
+    of a known key is an error."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    section: Optional[str] = Field(None, max_length=60)
+    order: Optional[int] = None
+    label: Optional[str] = Field(None, max_length=80)
+    layout: Optional[Literal[_LAYOUTS]] = None  # type: ignore[valid-type]
+    format: Optional[Literal[_FORMATS]] = None  # type: ignore[valid-type]
+    currency: Optional[str] = Field(None, pattern=r"^[A-Z]{3}$")
+    columns: Optional[list[_Column]] = None
+    headline: Optional[bool] = None
+    tone: Optional[Tone] = None
+    warning: Optional[bool] = None
+    editable: Optional[bool] = None
+    hidden: Optional[bool] = None
+    evidence: Optional[bool] = None
+    rule_id: Optional[bool] = None
+
+
+def _iter_hints(schema: Any, path: str = "output.json_schema") -> Any:
+    """Yield ``(path, hint)`` for every ``x-display`` keyword in a JSON Schema tree (properties, items, combinators)."""
+    if isinstance(schema, dict):
+        for key, val in schema.items():
+            if key == "x-display":
+                yield path, val
+            elif key in ("properties", "$defs", "definitions", "patternProperties") and isinstance(val, dict):
+                for name, sub in val.items():
+                    yield from _iter_hints(sub, f"{path}.{key}.{name}" if key != "properties" else f"{path}.{name}")
+            elif key in ("items", "additionalProperties", "not", "if", "then", "else") and isinstance(val, dict):
+                yield from _iter_hints(val, f"{path}[]" if key == "items" else path)
+            elif key in ("allOf", "anyOf", "oneOf", "prefixItems") and isinstance(val, list):
+                for i, sub in enumerate(val):
+                    yield from _iter_hints(sub, f"{path}.{key}[{i}]")
+
+
+def _hint_problems(path: str, hint: Any) -> tuple[list[str], list[str]]:
+    if not isinstance(hint, dict):
+        return [f"{path}: x-display must be an object"], []
+    errors: list[str] = []
+    warnings = [f"{path}: unknown x-display hint {k!r} (ignored)" for k in sorted(set(hint) - XDISPLAY_KEYS)]
+    try:
+        XDisplay.model_validate(hint)
+    except Exception as exc:  # noqa: BLE001 - pydantic ValidationError
+        for e in getattr(exc, "errors", lambda: [])():
+            loc = ".".join(str(p) for p in e["loc"])
+            errors.append(f"{path}: x-display.{loc}: {e['msg']}")
+        if not errors:
+            errors.append(f"{path}: x-display is not valid")
+    return errors, warnings
+
+
+def _resolve_schema_path(schema: dict[str, Any], dotted: str) -> bool:
+    """True when the dotted path names a property chain of an object schema (arrays are not traversed)."""
+    node: Any = schema
+    for part in dotted.split("."):
+        props = node.get("properties") if isinstance(node, dict) else None
+        if not isinstance(props, dict) or part not in props:
+            return False
+        node = props[part]
+    return True
 
 
 class AgentDefinition(_Strict):
@@ -162,6 +270,7 @@ class AgentDefinition(_Strict):
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
     on_failure: OnFailure = Field(default_factory=OnFailure)
+    display: Optional[DisplaySpec] = None
 
     @field_validator("agent")
     @classmethod
@@ -215,6 +324,14 @@ class AgentDefinition(_Strict):
                 problems.append("output.json_schema must be an object schema with a 'properties' map")
             elif self.output.routing and self.output.routing.field not in js["properties"]:
                 problems.append(f"output.routing.field {self.output.routing.field!r} is not a property of output.json_schema")
+            else:
+                for hint_path, hint in _iter_hints(js):
+                    problems.extend(_hint_problems(hint_path, hint)[0])
+                if self.display is not None:
+                    for name in DisplaySpec.PATH_FIELDS:
+                        val = getattr(self.display, name)
+                        if val and not _resolve_schema_path(js, val):
+                            problems.append(f"display.{name} {val!r} is not a property path of output.json_schema")
         if problems:
             raise ValueError("; ".join(problems))
         return self
@@ -233,6 +350,12 @@ def content_hash(definition: dict[str, Any]) -> str:
     body = {k: v for k, v in definition.items() if k != "version"}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def definition_warnings(definition: "AgentDefinition") -> list[str]:
+    """Non-fatal findings: unknown ``x-display`` hint keys (hints never affect validation; a newer editor may know more)."""
+    js = definition.output.json_schema
+    return [w for path, hint in _iter_hints(js) for w in _hint_problems(path, hint)[1]] if js else []
 
 
 def json_schema() -> dict[str, Any]:

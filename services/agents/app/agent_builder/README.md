@@ -260,3 +260,13 @@ Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}`
   keys and tokens are masked). Logs never carry them.
 * Async runs execute in the service process only: a restart loses in-flight runs (the reaper later marks them abandoned; a clean
   shutdown records them as failed `interrupted`). There is no durable queue before Phase 2.
+
+
+## Phase 2 additions (P2-A)
+Contract: `contracts/agent-builder/agents-service-additions.md` (fixtures in `contracts/agent-builder/fixtures/`).
+* **Catalog endpoints** (`catalog_api.py`): `GET /agents`, `/agents/{slug}`, `/agents/{slug}/versions`, `/agent-versions/{id}/summary` (output schema, display, routing, inputs, validators; no prompts), `POST /agents/import` (a draft, `edit`), `POST /starter-agents/install` (staff; Document Preparation publishes, FTL Qualify stays a draft until its rule books are imported).
+* **Roles and permissions** (`api_common.authorize_route`): `staff`, `tenant_admin` (bound to `X-Tenant-Id`), `tenant_user` (actions from `X-Actor-Perms`), `workflow_engine` (run create/get/list only). The route -> required actions table is `DEFAULT_ROUTE_ACTIONS`, overridable with `AGENT_BUILDER_ROUTE_ACTIONS`. An endpoint without an entry in `ENDPOINT_ROUTES` answers 403.
+* **`display` + `x-display`** (`definition/schema.py`, `display.py`): the definition's `display` block says where the headline facts are; the envelope carries the resolved `display` and its `summary`/`insight` come from it. Unknown hint keys are warnings (`definition_warnings`), bad values are errors.
+* **Files** (`files.py`): `inputs.files[].blob_path` is read from the tenant container (`ezts{tenantId}`, the tenant of the request) with `AGENT_BUILDER_MAX_FILE_BYTES` (100 MB); over the cap is an `unreadable` document. `content_b64` stays for small files, `path` needs `AGENT_BUILDER_ALLOW_LOCAL_PATHS=true`. Agents that declare `inputs.documents` (FTL Qualify) get their files prepared server-side. Tests inject a reader with `app.state.agent_builder_blob_reader`.
+* **Overrides** (`overrides.py`): `overrides.node_note` and `overrides.validator_severity` per run, recorded in `run.input_refs.effective_config`.
+* Tests: `test_p2a_authz.py` (route x role matrix, 232 cases), `test_p2a_display.py`, `test_p2a_files.py`, `test_p2a_overrides.py`, `test_p2a_catalog_pg.py` (needs the scratch Postgres).
