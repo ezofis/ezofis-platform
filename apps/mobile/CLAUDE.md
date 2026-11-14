@@ -29,6 +29,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/scan.js`: QR / barcode from a camera photo (BarcodeDetector, else `@zxing/library` loaded on demand) and `forKind` to fit the scanned text to the field. `tests/e2e/fixtures/make_qr.cjs` writes test QR images.
 - `src/formRules.js`: show / read-only / mandatory conditions from the field settings (`enableSettings`, `readonlySettings`, `mandatorySettings`, `settings.logic`, form `settings.rules`), ported from the web `ruleEngine.ts`, for fields and sections (panels); rules may name fields by id, `jsonId` or `name`.
 - `src/formEngine.js`: New-request form with web-form parity: defaults, master-data options, cascades, formulas, conditional required, OCR fill, payload.
+- `src/i18n.js` + `src/locales/{ar,hi,fr}.js`: app languages (English, Arabic right to left, Hindi, French). `t('English text', vars)` with the English text as key; Settings → Language; `<html lang dir>`. Server content (workflow / form / folder names, action labels) is never translated. How to add or review texts: `docs/translations.md`.
 - `src/store.jsx`: app state. `live` = signed in, otherwise sample data from `src/data.js`. `bumpLive()` refreshes live screens.
 - `src/repo.js`: repository (Folders) client `repoApi`: browse tree, items query, metadata/delete, staged files (index list, save, export, delete), bulk upload jobs (tracked on the device per tenant). `docApi` (MOBILE_APP_REPOSITORY_API): intelligent upload (classify → OCR → stage → archive), AI summary + `parseSummary`, share / revoke / shared with me, sign requests and signing.
 - `src/notifications.js`: server notifications (MOBILE_APP_NOTIFICATIONS_API: GET /api/notifications, PATCH …/read, DELETE …), `relTime` for the `minutesAgo(N)` codes, `toItem`. The store's `notifs` is the server list when signed in (`refreshNotifs`, `markRead`, `removeNotif`).
@@ -74,6 +75,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - 960 px and up: split view.
   - Test at 320, 390 and 1024 px wide.
 - **File page:** the AI summary sits inside the page, between the file and its metadata; the floating AI Summary button scrolls to it. Overlays are only for the assistant chat. The file menu keeps only Delete (by permission).
+- **Text:** user-facing app text goes through `t()` (`src/i18n.js`) with an entry in all three locale files. Arabic is right to left: prefer layouts that mirror on their own (flex, gap); fixed left/right positions need a `[dir="rtl"]` rule (end of `styles.css`); arrows that point forward/back are flipped by `Icon`.
 - **Platform styles:** iOS and Android differ via `document.documentElement.dataset.platform`.
 - **Refresh buttons:** use `RefreshBtn` (`ui.jsx`). It spins from the tap until the API calls it started have answered (`apiBusy()` in `api.js`).
 - **Long text:** workflow action labels wrap (long ones get a wider column and up to three lines), then end with "…". Search text echoed on screen goes through `clip()` (50 characters, then "…").
