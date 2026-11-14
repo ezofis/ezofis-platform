@@ -76,6 +76,8 @@ public sealed class WorkflowsController : ControllerBase
     private readonly IWorkflowSecurityService _workflowSecurity;
     private readonly IFtlAgentPipelineService _ftlAgentPipeline;
     private readonly IEmlAttachmentExtractionService _emlAttachmentExtraction;
+    private readonly IAgentStepService? _agentSteps;
+    private readonly IAgentBuilderAuthorizer? _agentAuthorizer;
 
     public WorkflowsController(
         IMediator mediator,
@@ -97,7 +99,9 @@ public sealed class WorkflowsController : ControllerBase
         IWorkflowTicketSearchService ticketSearch,
         IWorkflowSecurityService workflowSecurity,
         IFtlAgentPipelineService ftlAgentPipeline,
-        IEmlAttachmentExtractionService emlAttachmentExtraction)
+        IEmlAttachmentExtractionService emlAttachmentExtraction,
+        IAgentStepService? agentSteps = null,
+        IAgentBuilderAuthorizer? agentAuthorizer = null)
     {
         _mediator = mediator;
         _workflowSchemaService = workflowSchemaService;
@@ -119,6 +123,8 @@ public sealed class WorkflowsController : ControllerBase
         _workflowSecurity = workflowSecurity;
         _ftlAgentPipeline = ftlAgentPipeline;
         _emlAttachmentExtraction = emlAttachmentExtraction;
+        _agentSteps = agentSteps;
+        _agentAuthorizer = agentAuthorizer;
     }
 
     /// <summary>
@@ -373,6 +379,82 @@ public sealed class WorkflowsController : ControllerBase
                     workflow.FormId),
                 cancellationToken);
             return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Agent Builder: the latest run of every Agent node on a ticket (or one node, <c>?activityId=</c>), read through the summary rows and the
+    /// agents service. The browser never calls the agents service. Requires the Agent Builder <c>view</c> action when the authorizer is registered.
+    /// </summary>
+    [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgentRuns(
+        Guid workflowId,
+        Guid instanceId,
+        [FromQuery] string? activityId,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
+
+        try
+        {
+            var runs = await _agentSteps.ListInstanceRunsAsync(workflowId, instanceId, activityId, cancellationToken);
+            return Ok(new { runs });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Agent Builder: start a new run of an Agent node on this ticket. Writes the result to the form (protected fields stay) and does NOT move
+    /// the ticket, unless <c>confirmMove</c> is true AND the ticket is currently on that node. Requires the Agent Builder <c>edit</c> action.
+    /// </summary>
+    [HttpPost("{workflowId:guid}/instances/{instanceId:guid}/agent/rerun")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(AgentRerunResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RerunAgent(
+        Guid workflowId,
+        Guid instanceId,
+        [FromBody] AgentRerunBody request,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (string.IsNullOrWhiteSpace(request.ActivityId))
+            return BadRequest(new { error = "activityId is required." });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.Edit, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to re-run agents." });
+
+        var tenantId = _tenantProvider.GetTenantId();
+        var userId = GetCurrentUserId();
+        if (tenantId is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+
+        try
+        {
+            var result = await _agentSteps.RerunAsync(
+                new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote),
+                cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -3016,6 +3098,8 @@ public record ExtractEmlAttachmentsRequest(Guid? RepositoryId = null, Guid? Item
 
 /// <summary>Activity id of the step the ticket is currently on (same convention as move-next).</summary>
 public record FtlRegenerateRequest(string ActivityId);
+public record AgentRerunBody(string ActivityId, bool ConfirmMove = false, AgentRerunOverrides? Overrides = null);
+public record AgentRerunOverrides([property: JsonPropertyName("node_note")] string? NodeNote = null);
 public record FtlClientFieldRequest(string FieldId, string? Value);
 
 /// <summary>Activity id of the End block the request finished on.</summary>
