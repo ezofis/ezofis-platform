@@ -26,6 +26,11 @@ const api = vi.hoisted(() => ({
 // Fully mocked: the real module pulls in axios and the env check.
 vi.mock('@/api/v6/agentRuns', () => ({ ...api }))
 vi.mock('@/components/base/toast/showToast', () => ({ default: vi.fn() }))
+// The real Icon loads icon data on a timer that can fire after jsdom is torn down ("window is not defined"); these tests do not look at icons.
+vi.mock('@iconify/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@iconify/react')>()),
+  Icon: () => <span />,
+}))
 
 const qSummary = versionSummary('ftl-qualify')
 const schema = qSummary.output_schema as never
