@@ -22,6 +22,15 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  allActions,
+  buildActionsPayload,
+  categoryHasActions,
+  readRoleActions,
+  type RoleActionsMap,
+  summarizeActions,
+  toggleAction,
+} from '@/api/v6/roleActions'
+import {
   createRole as createRoleApi,
   deleteRole as deleteRoleApi,
   getMenus,
@@ -64,6 +73,7 @@ import {
   useSettingsTableSearch,
 } from '../helpers/settingsDataTable'
 import { mapUsersToOptions } from '../helpers/userGroupMappers'
+import RoleActionChips from './RoleActionChips'
 import SettingsFormSection from './SettingsFormSection'
 import SettingsPageHeader, {
   type SettingsAddAction,
@@ -104,6 +114,7 @@ type Option = {
 }
 
 type PermissionRow = {
+  actions?: string[]
   category: string
   categoryKey: string
   enabled: boolean
@@ -167,6 +178,7 @@ const ROLE_PERMISSION_PAGES: RolePermissionPage[] = [
   { key: 'workflow-inbox', name: 'Workflow Inbox' },
   { key: 'folder', name: 'Folder' },
   { key: 'report', name: 'Reports' },
+  { key: 'agent-builder', name: 'Agent Builder' },
   { key: 'settings', name: 'Settings' },
   { key: 'workflow', name: 'Workflow', parentKey: 'settings' },
   { key: 'form', name: 'Form', parentKey: 'settings' },
@@ -393,7 +405,11 @@ export default function RolesPermissions({ onBack }: RoleUserProps) {
           getRolePermissionKeys(response.data),
         )
         setPermissionRows(
-          mapPermissionsToRows(role.permissions, menusWithVisibility),
+          mapPermissionsToRows(
+            role.permissions,
+            menusWithVisibility,
+            readRoleActions(response.data),
+          ),
         )
         setRoles((current) =>
           current.map((item) =>
@@ -434,7 +450,11 @@ export default function RolesPermissions({ onBack }: RoleUserProps) {
         ),
       ),
     )
-    const payload: UpsertV6RolePayload & { permissionKeys?: any[] } = {
+    const payload: UpsertV6RolePayload & {
+      actions?: RoleActionsMap
+      permissionKeys?: any[]
+    } = {
+      actions: buildActionsPayload(newPermissionRows),
       description:
         newRoleDescription.trim() || 'Custom role configured by administrator',
       permissionKeys: ROLE_PERMISSION_PAGES.map((page) => {
@@ -513,7 +533,11 @@ export default function RolesPermissions({ onBack }: RoleUserProps) {
         ),
       )
       setNewPermissionRows(
-        mapPermissionsToRows(role.permissions, updatedApiMenus),
+        mapPermissionsToRows(
+          role.permissions,
+          updatedApiMenus,
+          readRoleActions(response.data),
+        ),
       )
 
       setCreateStep(0)
@@ -552,6 +576,19 @@ export default function RolesPermissions({ onBack }: RoleUserProps) {
         return row
       })
     })
+  }
+
+  const toggleNewAction = (categoryKey: string, action: string) => {
+    setNewPermissionRows((current) =>
+      current.map((row) =>
+        row.categoryKey === categoryKey
+          ? {
+              ...row,
+              actions: toggleAction(row.actions ?? allActions(), action),
+            }
+          : row,
+      ),
+    )
   }
 
   const toggleMenu = (key: string) => {
@@ -624,6 +661,7 @@ export default function RolesPermissions({ onBack }: RoleUserProps) {
         onRoleNameChange={setNewRoleName}
         onSelectedUsersChange={setSelectedUsers}
         onStepChange={setCreateStep}
+        onToggleAction={toggleNewAction}
         onTogglePermission={toggleNewPermission}
       />
     )
@@ -730,6 +768,8 @@ function buildEmptyPermissionRows(menus: V6MenuItem[]): PermissionRow[] {
     )
     const meta = getPermissionPageMeta(key)
     return {
+      // A category with actions starts with every action (permissive default); narrow it with the chips.
+      ...(categoryHasActions(key) ? { actions: allActions() } : {}),
       category: name,
       categoryKey: key,
       enabled: menuItem ? menuItem.visible !== false : true,
@@ -807,9 +847,11 @@ function countEnabledPermissions(rows: PermissionRow[]) {
 function CreatePermissionMatrix({
   rows,
   onToggle,
+  onToggleAction,
 }: {
   rows: PermissionRow[]
   onToggle: (categoryKey: string) => void
+  onToggleAction: (categoryKey: string, action: string) => void
 }) {
   const { t } = useLingui()
   const settingsEnabled = Boolean(
@@ -845,6 +887,21 @@ function CreatePermissionMatrix({
                   />
                 </div>
               </div>
+
+              {categoryHasActions(row.categoryKey) && row.enabled ? (
+                <div className='border-t border-[var(--border-default)] bg-[var(--primary-1)]/60 px-4 py-3'>
+                  <p className='mb-2.5 text-[11px] font-semibold tracking-[0.08em] text-primary-9 uppercase'>
+                    {t`What this role can do`}
+                  </p>
+                  <RoleActionChips
+                    actions={row.actions ?? []}
+                    categoryName={row.category}
+                    onToggle={(action) =>
+                      onToggleAction(row.categoryKey, action)
+                    }
+                  />
+                </div>
+              ) : null}
 
               {isSettings && settingsEnabled ? (
                 <div className='border-t border-[var(--border-default)] bg-[var(--primary-1)]/60 px-4 py-3'>
@@ -918,6 +975,7 @@ function CreateRolePage({
   onRoleNameChange,
   onSelectedUsersChange,
   onStepChange,
+  onToggleAction,
   onTogglePermission,
 }: {
   activeStep: number
@@ -938,6 +996,7 @@ function CreateRolePage({
   onRoleNameChange: (value: string) => void
   onSelectedUsersChange: (value: Option[]) => void
   onStepChange: (step: number) => void
+  onToggleAction: (categoryKey: string, action: string) => void
   onTogglePermission: (categoryKey: string) => void
 }) {
   const { i18n, t } = useLingui()
@@ -1125,6 +1184,7 @@ function CreateRolePage({
                 <CreatePermissionMatrix
                   rows={permissionRows}
                   onToggle={onTogglePermission}
+                  onToggleAction={onToggleAction}
                 />
               </AnimateFadeIn>
             </SettingsFormSection>
@@ -1150,6 +1210,19 @@ function CreateRolePage({
                       value={t`${enabledCount} enabled`}
                     />
                   </AnimateFadeIn>
+                  {permissionRows
+                    .filter(
+                      (row) =>
+                        categoryHasActions(row.categoryKey) && row.enabled,
+                    )
+                    .map((row) => (
+                      <AnimateFadeIn delay={0.2} key={row.categoryKey}>
+                        <SummaryItem
+                          label={`${row.category}: ${t`Actions`}`}
+                          value={summarizeActions(row.actions) || t`None`}
+                        />
+                      </AnimateFadeIn>
+                    ))}
                   <AnimateFadeIn delay={0.21}>
                     <SummaryItem
                       label={t`Description`}
@@ -1278,6 +1351,7 @@ function mapPermissionRowsToPermissions(rows: PermissionRow[]): string[] {
 function mapPermissionsToRows(
   permissions: string[],
   menus: V6MenuItem[],
+  roleActions: RoleActionsMap = {},
 ): PermissionRow[] {
   const categories = buildPermissionCategoriesFromMenus(menus)
   const categoryKeys = new Set(categories.map((category) => category.key))
@@ -1308,6 +1382,10 @@ function mapPermissionsToRows(
       : isPermissionEnabledForCategory(category.key, permissions)
     const meta = getPermissionPageMeta(category.key)
     return {
+      // A role saved before actions existed has none stored: show it as all actions, like the server default.
+      ...(categoryHasActions(category.key)
+        ? { actions: roleActions[category.key] ?? allActions() }
+        : {}),
       category: category.name,
       categoryKey: category.key,
       enabled: isVisible,

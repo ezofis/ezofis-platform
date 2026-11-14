@@ -12,19 +12,23 @@ public record GetRoleByIdQueryResult(
     string? Description,
     DateTime CreatedAtUtc,
     IReadOnlyList<Guid> Users,
-    IReadOnlyList<PermissionKeyItem> PermissionKeys);
+    IReadOnlyList<PermissionKeyItem> PermissionKeys,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Actions = null);
 
 public sealed class GetRoleByIdQueryHandler : IRequestHandler<GetRoleByIdQuery, GetRoleByIdQueryResult?>
 {
     private readonly IRoleRepository _roleRepository;
     private readonly IPermissionCategoryRepository _categoryRepository;
+    private readonly IRoleActionRepository _actionRepository;
 
     public GetRoleByIdQueryHandler(
         IRoleRepository roleRepository,
-        IPermissionCategoryRepository categoryRepository)
+        IPermissionCategoryRepository categoryRepository,
+        IRoleActionRepository actionRepository)
     {
         _roleRepository = roleRepository;
         _categoryRepository = categoryRepository;
+        _actionRepository = actionRepository;
     }
 
     public async Task<GetRoleByIdQueryResult?> Handle(GetRoleByIdQuery request, CancellationToken cancellationToken)
@@ -44,6 +48,7 @@ public sealed class GetRoleByIdQueryHandler : IRequestHandler<GetRoleByIdQuery, 
             role.Description,
             role.CreatedAtUtc,
             role.UserIds,
-            permissionKeys);
+            permissionKeys,
+            await _actionRepository.GetForRoleAsync(role.Id, cancellationToken));
     }
 }

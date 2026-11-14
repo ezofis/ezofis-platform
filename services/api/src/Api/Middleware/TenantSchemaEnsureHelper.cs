@@ -84,8 +84,8 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            // Require the full default catalog, including form, folder-create, portal, and report-builder.
-            "users-permission-categories-v3",
+            // Require the full default catalog, including form, folder-create, portal, report-builder and agent-builder.
+            "users-permission-categories-v4",
             connectionString,
             """
             SELECT 1
@@ -93,14 +93,17 @@ internal static class TenantSchemaEnsureHelper
                 SELECT COUNT(*)
                 FROM users."PermissionCategories"
                 WHERE "IsActive" = true
-                  AND lower("Key") IN ('dashboard', 'workflow', 'folder', 'task', 'workspace', 'settings', 'form', 'folder-create', 'portal', 'report-builder')
-            ) >= 10
+                  AND lower("Key") IN ('dashboard', 'workflow', 'folder', 'task', 'workspace', 'settings', 'form', 'folder-create', 'portal', 'report-builder', 'agent-builder')
+            ) >= 11
             AND EXISTS (
                 SELECT 1 FROM users."PermissionCategories"
                 WHERE lower("Key") = 'folder-create' AND "Name" = 'Folder Create')
             AND EXISTS (
                 SELECT 1 FROM users."PermissionCategories"
                 WHERE lower("Key") = 'report-builder' AND "Name" = 'Report Builder')
+            AND EXISTS (
+                SELECT 1 FROM users."PermissionCategories"
+                WHERE lower("Key") = 'agent-builder' AND "Name" = 'Agent Builder')
             """,
             applySchema,
             cancellationToken);
@@ -174,7 +177,7 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "users-builtin-roles-v7",
+            "users-builtin-roles-v8",
             connectionString,
             """
             SELECT 1
@@ -218,6 +221,9 @@ internal static class TenantSchemaEnsureHelper
             -- some in Roles); new categories are granted to them once via the grant log, and the
             -- TenantAdmin check above re-runs provisioning whenever a new category appears.
             AND to_regclass('users."BuiltinRoleCategoryGrants"') IS NOT NULL
+            -- Agent Builder (v8): the action table exists, so the one-time "every role gets all actions" grant ran
+            -- (table creation and grant run in the same provisioning pass; the grant log keeps it once-only).
+            AND to_regclass('users."RoleCategoryActions"') IS NOT NULL
             AND NOT EXISTS (
                 SELECT 1
                 FROM users."Roles" r

@@ -1,6 +1,7 @@
 using MediatR;
 using SaaSApp.Users.Application.Contracts;
 using SaaSApp.Users.Application.Roles;
+using SaaSApp.Users.Domain;
 using SaaSApp.Users.Domain.Entities;
 
 namespace SaaSApp.Users.Application.Roles.Commands.UpdateRole;
@@ -14,19 +15,22 @@ public sealed class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand
     private readonly IPermissionCategoryRepository _categoryRepository;
     private readonly IUserTenantRoleSync _userTenantRoleSync;
     private readonly ITenantContext _tenantContext;
+    private readonly IRoleActionRepository _actionRepository;
 
     public UpdateRoleCommandHandler(
         IRoleRepository roleRepository,
         IUserRepository userRepository,
         IPermissionCategoryRepository categoryRepository,
         IUserTenantRoleSync userTenantRoleSync,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IRoleActionRepository actionRepository)
     {
         _roleRepository = roleRepository;
         _userRepository = userRepository;
         _categoryRepository = categoryRepository;
         _userTenantRoleSync = userTenantRoleSync;
         _tenantContext = tenantContext;
+        _actionRepository = actionRepository;
     }
 
     public async Task<UpdateRoleCommandResult> Handle(UpdateRoleCommand request, CancellationToken cancellationToken)
@@ -35,8 +39,9 @@ public sealed class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand
         var hasDescription = request.Description != null;
         var hasUsers = request.UserIds != null;
         var hasPermissions = request.PermissionKeys != null;
+        var hasActions = request.Actions != null;
 
-        if (!hasName && !hasDescription && !hasUsers && !hasPermissions)
+        if (!hasName && !hasDescription && !hasUsers && !hasPermissions && !hasActions)
             return Fail("No fields to update.");
 
         var role = await _roleRepository.GetByIdAsync(request.RoleId, cancellationToken);
@@ -145,10 +150,54 @@ public sealed class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand
                 categoryKeys = categoryKeys.Append(SettingsCategoryKey).ToList();
             }
 
+            // Actions sent together with the categories: validate against the categories being saved.
+            var (actionMap, actionError) = RoleActionPayload.Validate(request.Actions, categoryKeys);
+            if (actionError != null)
+                return Fail(actionError);
+
+            var existingActions = await _actionRepository.GetForRoleAsync(role.Id, cancellationToken);
             role.ReplacePermissions(categoryKeys);
+            await SyncActionsAsync(role, categoryKeys, actionMap, existingActions, cancellationToken);
+        }
+        else if (hasActions)
+        {
+            // Actions only: the role keeps its categories; actions may be set for categories it holds.
+            var held = role.Permissions.Select(p => p.PermissionKey).ToList();
+            var (actionMap, actionError) = RoleActionPayload.Validate(request.Actions, held);
+            if (actionError != null)
+                return Fail(actionError);
+
+            var existingActions = await _actionRepository.GetForRoleAsync(role.Id, cancellationToken);
+            await SyncActionsAsync(role, held, actionMap, existingActions, cancellationToken);
         }
 
         return new UpdateRoleCommandResult(Success: true, StatusCode: 204);
+    }
+
+    /// <summary>
+    /// Brings the action rows in line with the categories the role holds: a category taken away loses its actions; one with actions
+    /// in the payload gets exactly those; a category newly granted without actions in the payload gets ALL actions (permissive
+    /// default); everything else is left as it is.
+    /// </summary>
+    private async Task SyncActionsAsync(
+        Role role,
+        IReadOnlyCollection<string> heldCategoryKeys,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> payload,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> existing,
+        CancellationToken cancellationToken)
+    {
+        var held = new HashSet<string>(heldCategoryKeys, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in existing.Keys.Where(k => !held.Contains(k)))
+            await _actionRepository.RemoveCategoryAsync(role.Id, key, cancellationToken);
+
+        foreach (var key in heldCategoryKeys.Where(PermissionCategoryActionCatalog.SupportsActions))
+        {
+            if (payload.TryGetValue(key, out var chosen))
+                await _actionRepository.ReplaceAsync(role.TenantId, role.Id, key.ToLowerInvariant(), chosen, cancellationToken);
+            else if (!existing.ContainsKey(key))
+                await _actionRepository.ReplaceAsync(
+                    role.TenantId, role.Id, key.ToLowerInvariant(), PermissionCategoryActionCatalog.AllActionKeys, cancellationToken);
+        }
     }
 
     private static UpdateRoleCommandResult Fail(string error, int statusCode = 400) =>
