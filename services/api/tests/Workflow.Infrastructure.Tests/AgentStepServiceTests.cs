@@ -50,6 +50,33 @@ public sealed class AgentStepServiceTests
 
     // ---- routes end to end through the service (fake runs)
 
+    [Fact]
+    public async Task An_invalid_select_value_sends_a_qualified_ticket_to_review_with_the_reason()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        rig.Mapper!.Warnings = new[] { new AgentMapWarning("project_type", AgentMapCodes.Tag(AgentMapCodes.InvalidOption, "'retrofit' is not an option")) };
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "job-opt");
+        var move = Assert.Single(rig.Env.Moves);
+        Assert.Equal("Needs review", move.Review);
+        Assert.Contains("project_type", move.Comments);
+    }
+
+    [Fact]
+    public async Task Other_mapper_warnings_do_not_change_the_route()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "job-w");
+        Assert.Equal("Qualify", Assert.Single(rig.Env.Moves).Review);
+    }
+
+    [Fact]
+    public void A_timeout_is_never_retried_even_under_the_retry_policy()
+    {
+        var node = Node("act_qualify") with { OnFailed = new AgentNodeFailurePolicy { Policy = AgentFailurePolicies.Retry, RuleId = "r_needs_review", MaxAttempts = 3 } };
+        Assert.False(AgentFailure.ShouldRetry(node, 1, 1, "timeout: the agent did not finish within 300 seconds."));
+        Assert.True(AgentFailure.ShouldRetry(node, 1, 1, "model_error: 500"));
+    }
+
     [Theory]
     [InlineData("ftl-qualify.qualify", "Qualify")]
     [InlineData("ftl-qualify.needs_review", "Needs review")]

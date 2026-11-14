@@ -266,6 +266,17 @@ public sealed class AgentStepService : IAgentStepService
             }
         }
 
+        // A value the form cannot hold (select option not on the list) is a human's call: send the ticket to review, not along the agent's route.
+        if (decision.Decision == AgentDecision.Route && !decision.ViaFailurePolicy && map is { Warnings.Count: > 0 }
+            && map.Warnings.FirstOrDefault(w => AgentMapCodes.CodeOf(w) == AgentMapCodes.InvalidOption) is { } invalid)
+        {
+            var review = AgentOutcomeRouter.FailurePolicyRoute(
+                ctx.Settings, ctx.Step, ctx.AllSteps, WorkflowStepActionsHelper.ParseActions(ctx.Step.ActionsJson),
+                $"The agent's value for {invalid.Path} is not an option of the form field.");
+            if (review.Decision == AgentDecision.Route)
+                decision = review;
+        }
+
         var comment = BuildComment(ctx.Settings, env, decision, map);
         var author = await _env.ResolveCommentAuthorAsync(tenantId, cancellationToken);
         var mapping = new AgentRerunMapping(

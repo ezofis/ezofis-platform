@@ -2,6 +2,7 @@ using MediatR;
 using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
@@ -393,13 +394,6 @@ public sealed class WorkflowsController : ControllerBase
     /// Agent Builder: the latest run of every Agent node on a ticket (or one node, <c>?activityId=</c>), read through the summary rows and the
     /// agents service. The browser never calls the agents service. Requires the Agent Builder <c>view</c> action when the authorizer is registered.
     /// </summary>
-    /// <summary>The per-tenant Agent Builder switch, the same one the agent API and the run client use: off = the routes do not exist for this tenant.</summary>
-    private bool AgentBuilderOffForTenant()
-    {
-        var tenantId = _tenantProvider.GetTenantId();
-        return _configuration != null && (tenantId is null || !AgentBuilderFlag.IsEnabled(_configuration, tenantId.Value));
-    }
-
     [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAgentRuns(
@@ -414,6 +408,8 @@ public sealed class WorkflowsController : ControllerBase
             return NotFound(new { error = "agent_builder_disabled" });
         if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, GetCurrentUserId(), workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
 
         try
         {
@@ -454,6 +450,8 @@ public sealed class WorkflowsController : ControllerBase
         var userId = GetCurrentUserId();
         if (tenantId is null || userId is null)
             return BadRequest(new { error = "Tenant and authenticated user are required." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, userId, workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
 
         try
         {
@@ -474,6 +472,13 @@ public sealed class WorkflowsController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    /// <summary>The per-tenant Agent Builder switch, the same one the agent API and the run client use: off = the routes do not exist for this tenant.</summary>
+    private bool AgentBuilderOffForTenant()
+    {
+        var tenantId = _tenantProvider.GetTenantId();
+        return _configuration != null && (tenantId is null || !AgentBuilderFlag.IsEnabled(_configuration, tenantId.Value));
     }
 
     private static WorkflowStepItem? ResolveFtlStep(IReadOnlyList<WorkflowStepItem> steps, string activityId) =>

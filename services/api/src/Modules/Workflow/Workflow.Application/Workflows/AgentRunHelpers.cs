@@ -109,6 +109,10 @@ public static class AgentFailure
     /// </summary>
     public static bool ShouldRetry(AgentNodeSettings settings, int attempt, int firstAttempt, string? error)
     {
+        // A client-side timeout leaves the first run in flight on the agents (their reaper ends it); a second run beside it would double the cost.
+        if (string.Equals(Kind(error), "timeout", StringComparison.OrdinalIgnoreCase))
+            return false;
+
         var policy = settings.OnFailed?.Policy;
         if (string.Equals(policy, AgentFailurePolicies.Retry, StringComparison.OrdinalIgnoreCase))
         {

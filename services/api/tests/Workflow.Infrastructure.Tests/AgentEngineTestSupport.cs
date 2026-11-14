@@ -198,6 +198,7 @@ internal sealed class FakeMapper : IAgentOutputMapper
     public List<AgentMapRequest> Built { get; } = new();
     public List<AgentMapRequest> Written { get; } = new();
     public Exception? BuildThrows { get; set; }
+    public IReadOnlyList<AgentMapWarning> Warnings { get; set; } = new[] { new AgentMapWarning("matched_items[1].category", "not an option") };
 
     public Task<AgentMapResult> BuildAsync(AgentMapRequest request, CancellationToken cancellationToken = default)
     {
@@ -209,7 +210,7 @@ internal sealed class FakeMapper : IAgentOutputMapper
             FormDataFields = new Dictionary<string, string> { ["ctl_reasoning"] = "mapped" },
             FormLineItemsJson = "[]",
             SkippedProtected = new[] { "ctl_company" },
-            Warnings = new[] { new AgentMapWarning("matched_items[1].category", "not an option") },
+            Warnings = Warnings,
         });
     }
 
