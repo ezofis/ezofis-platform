@@ -129,6 +129,10 @@ async def _seed(pool: asyncpg.Pool) -> None:
 async def lifespan(app: FastAPI):
     if not DSN:
         raise RuntimeError("AGENT_BUILDER_LOCAL_DATABASE_URL is required (a scratch database).")
+    db_name = DSN.rsplit("/", 1)[-1].split("?")[0].lower()
+    if not any(w in db_name for w in ("scratch", "e2e", "test", "local")):
+        # _seed drops nothing but force-ensures the schema and imports agents with validators removed: never against a real database.
+        raise RuntimeError(f"Refusing to start: database {db_name!r} does not look like a scratch database (name must contain scratch, e2e, test or local).")
     pool = await asyncpg.create_pool(DSN, min_size=1, max_size=8)
     await _seed(pool)
     app.state.ap_tenant_pools = _Pools(pool)
