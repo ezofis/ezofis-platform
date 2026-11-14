@@ -13,6 +13,8 @@ public static class PermissionCategoryDefaults
     public static readonly Guid FolderCreateId = Guid.Parse("a1000001-0000-4000-8000-00000000000a");
     public static readonly Guid PortalId = Guid.Parse("a1000001-0000-4000-8000-00000000000b");
     public static readonly Guid ReportBuilderId = Guid.Parse("a1000001-0000-4000-8000-00000000000c");
+    // 0d, 0e and 0f are the request / report / workflow-inbox sidebar keys (UsersSchemaEnsurer).
+    public static readonly Guid AgentBuilderId = Guid.Parse("a1000001-0000-4000-8000-000000000010");
 
     public static IReadOnlyList<(Guid Id, string Key, string Name, int SortOrder)> All =>
     [
@@ -26,5 +28,6 @@ public static class PermissionCategoryDefaults
         (FolderCreateId, "folder-create", "Folder Create", 8),
         (PortalId, "portal", "Portal", 9),
         (ReportBuilderId, "report-builder", "Report Builder", 10),
+        (AgentBuilderId, "agent-builder", "Agent Builder", 14),
     ];
 }

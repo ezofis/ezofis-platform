@@ -1,17 +1,23 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SaaSApp.Api.Services;
+using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.AgentBuilder;
 
 /// <summary>
-/// DI registration of package P2-D (roles, agent API, flag). EMPTY STUB created by P2-0: P2-D (roles, agent API, flag) puts its registrations in the body of this method and in no other shared
-/// file. Typical: IAgentBuilderAuthorizer, AgentBuilderClient, the AgentBuilder options (Enabled, TenantIds, RouteActions).
+/// DI registration of package P2-D (roles, agent API, flag): options (Enabled, TenantIds, RouteActions), the authorizer built on
+/// role data, and the agents client. Nothing else registers these.
 /// </summary>
 public static class AgentBuilderAccessRegistration
 {
     public static IServiceCollection AddAgentBuilderAccess(this IServiceCollection services, IConfiguration configuration)
     {
-        // P2-D (roles, agent API, flag): register here (and only here).
+        services.Configure<AgentBuilderOptions>(configuration.GetSection(AgentBuilderOptions.SectionName));
+        services.AddHttpContextAccessor();
+        services.AddScoped<IAgentBuilderSchemaEnsurer, AgentBuilderSchemaEnsurer>();
+        services.AddScoped<IAgentBuilderAuthorizer, AgentBuilderAuthorizer>();
+        services.AddHttpClient<IAgentBuilderClient, AgentBuilderClient>();
         return services;
     }
 }

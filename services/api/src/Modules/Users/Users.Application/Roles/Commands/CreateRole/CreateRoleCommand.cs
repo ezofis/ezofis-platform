@@ -6,7 +6,8 @@ public record CreateRoleCommand(
     string Name,
     string? Description,
     IReadOnlyList<Guid> UserIds,
-    IReadOnlyList<string> PermissionKeys) : IRequest<CreateRoleCommandResult>;
+    IReadOnlyList<string> PermissionKeys,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Actions = null) : IRequest<CreateRoleCommandResult>;
 
 public record CreateRoleCommandResult(
     bool Success,

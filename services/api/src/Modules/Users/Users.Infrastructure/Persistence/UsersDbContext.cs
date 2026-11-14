@@ -20,6 +20,7 @@ public sealed class UsersDbContext : DbContext
     public DbSet<UserGroup> UserGroups => Set<UserGroup>();
     public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<RoleCategoryAction> RoleCategoryActions => Set<RoleCategoryAction>();
     public DbSet<PermissionCategory> PermissionCategories => Set<PermissionCategory>();
 
     public UsersDbContext(DbContextOptions<UsersDbContext> options, ITenantProvider tenantProvider)
@@ -155,6 +156,15 @@ public sealed class UsersDbContext : DbContext
             entity.Property(e => e.TenantId);
         });
 
+        modelBuilder.Entity<RoleCategoryAction>(entity =>
+        {
+            entity.ToTable("RoleCategoryActions");
+            entity.HasKey(e => new { e.RoleId, e.CategoryKey, e.Action });
+            entity.Property(e => e.CategoryKey).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Action).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.TenantId);
+        });
+
         modelBuilder.Entity<PermissionCategory>(entity =>
         {
             entity.ToTable("PermissionCategories");
@@ -192,6 +202,9 @@ public sealed class UsersDbContext : DbContext
             e.TenantId == (_tenantProvider.GetTenantId() ?? Guid.Empty));
 
         modelBuilder.Entity<RolePermission>().HasQueryFilter(e =>
+            e.TenantId == (_tenantProvider.GetTenantId() ?? Guid.Empty));
+
+        modelBuilder.Entity<RoleCategoryAction>().HasQueryFilter(e =>
             e.TenantId == (_tenantProvider.GetTenantId() ?? Guid.Empty));
     }
 
