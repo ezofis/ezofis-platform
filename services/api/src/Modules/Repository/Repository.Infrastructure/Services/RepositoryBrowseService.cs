@@ -165,7 +165,7 @@ public sealed class RepositoryBrowseService : IRepositoryBrowseService
         pageSize = Math.Clamp(pageSize, 1, 200);
         var offset = (page - 1) * pageSize;
 
-        var where = new List<string> { "repository_id = @RepositoryId", "is_deleted = false", $"{groupColRef} IS NOT NULL", $"TRIM({groupColRef}) <> ''" };
+        var where = new List<string> { "repository_id = @RepositoryId", $"{groupColRef} IS NOT NULL", $"TRIM({groupColRef}) <> ''" };
         var parameters = new List<NpgsqlParameter> { new("@RepositoryId", repositoryId) };
 
         foreach (var (key, value) in parentFilters)
@@ -212,6 +212,7 @@ public sealed class RepositoryBrowseService : IRepositoryBrowseService
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
+        where.Insert(1, await RepositoryItemVisibility.PredicateAsync(connection, repo.ItemsTableName, null, cancellationToken));
 
         var countSql = $"""
             SELECT COUNT(*) FROM (
