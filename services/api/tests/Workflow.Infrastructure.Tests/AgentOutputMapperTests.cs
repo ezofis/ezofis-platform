@@ -37,7 +37,7 @@ public sealed class AgentOutputMapperTests
         new(14, 0, "ctl_total", "Total", "CALCULATED", null, "Total"),
     ];
 
-    private static AgentNodeSettings QualifyNode() =>
+    internal static AgentNodeSettings QualifyNode() =>
         JsonSerializer.Deserialize<AgentNodeSettings>(File.ReadAllText(Path.Combine(Fixtures(), "node-settings", "qualify.agent-node.json")), Json)!;
 
     private static JsonElement QualifyOutput()
@@ -46,7 +46,7 @@ public sealed class AgentOutputMapperTests
         return doc.RootElement.GetProperty("output").Clone();
     }
 
-    private sealed class FakeStore : IAgentFormStore
+    internal sealed class FakeStore : IAgentFormStore
     {
         public List<AgentFormControl> Controls { get; init; } = QualifierForm();
         public string? Existing { get; set; }
