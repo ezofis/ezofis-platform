@@ -422,6 +422,8 @@ public sealed class WorkflowTicketSearchService : IWorkflowTicketSearchService
                 Action: 1));
         }
 
+        await AgentTicketSummaryStore.AttachAsync(connection, items, cancellationToken);
+
         return new WorkflowTicketSearchOutcome(
             WorkflowTicketSearchStatus.Found,
             ToGroupedResult(items, totalItems, page, pageSize, request.GroupBy, tableExists: true, controls, ezfbColumns, titles));
