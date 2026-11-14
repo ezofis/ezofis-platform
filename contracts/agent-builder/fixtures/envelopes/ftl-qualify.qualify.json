@@ -69,10 +69,10 @@
     "reasoning": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
     "confidence": 0.92,
     "missing_content": false,
-    "ai_insight": "Modernization, 4 cars: governors and roller guides requested. Qualify."
+    "ai_insight": "Pursue: modernization of 4 cars, governors and roller guides requested."
   },
   "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
-  "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+  "insight": "Pursue: modernization of 4 cars, governors and roller guides requested.",
   "warnings": [
     {
       "rule": "FTL-SIZE",
@@ -103,7 +103,7 @@
   "review": null,
   "display": {
     "tab_title": "Qualifier",
-    "insight": "Modernization, 4 cars: governors and roller guides requested. Qualify.",
+    "insight": "Pursue: modernization of 4 cars, governors and roller guides requested.",
     "summary": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
     "headline_amount": null,
     "currency": null,

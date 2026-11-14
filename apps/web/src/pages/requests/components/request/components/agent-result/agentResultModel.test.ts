@@ -190,7 +190,7 @@ describe('run level', () => {
   it('header facts: insight and score from the newest finished runs, amount null', () => {
     const facts = genericHeaderFacts(instanceRuns())
     expect(facts.insight).toBe(
-      'Modernization, 4 cars: governors and roller guides requested. Qualify.',
+      'Pursue: modernization of 4 cars, governors and roller guides requested.',
     )
     expect(facts.score).toBe(92)
     expect(facts.amount).toBeNull()

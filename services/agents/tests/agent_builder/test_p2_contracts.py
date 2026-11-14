@@ -330,3 +330,16 @@ def test_fake_server_checks_roles_loosely_but_checks_them(fake):
     assert c.post(f"{BASE}/starter-agents/install", headers=H(role="tenant_admin")).status_code == 403
     assert c.get(f"{BASE}/agents", headers=H(role="tenant_user", **{"X-Actor-Perms": "view"})).status_code == 200
     assert c.get(f"{BASE}/agent-runs/00000000-0000-4000-8000-000000000999", headers=H()).status_code == 404
+
+
+# ------------------------------------------------------------------ P2-I: fixtures obey the shipped validators too
+async def test_qualify_fixture_outputs_pass_the_shipped_validators():
+    """The fixtures are what the web and the engine are tested with; they must be outputs the real FTL Qualify would accept. Checks
+    that need customer data (price-book lookups, rule-book ids) cannot run here and are left out."""
+    from tests.agent_builder import ftl_support as F
+
+    v = F.Validate()
+    needs_customer_data = {"FTL-CATALOG", "FTL-RULE-IDS"}
+    for name in ("qualify", "needs_review", "disqualify"):
+        out = json.loads((FIX / "envelopes" / f"ftl-qualify.{name}.json").read_text())["output"]
+        assert set(await v.errors(out)) - needs_customer_data == set(), name

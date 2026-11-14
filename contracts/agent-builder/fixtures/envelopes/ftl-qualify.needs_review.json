@@ -32,10 +32,10 @@
     "reasoning": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
     "confidence": 0.55,
     "missing_content": true,
-    "ai_insight": "Schedule attachment unreadable: needs a person to look at the scan."
+    "ai_insight": "Review: the schedule attachment is unreadable, a person needs to look at the scan."
   },
   "summary": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
-  "insight": "Schedule attachment unreadable: needs a person to look at the scan.",
+  "insight": "Review: the schedule attachment is unreadable, a person needs to look at the scan.",
   "warnings": [],
   "usage": {
     "tokens_in": 31200,
@@ -59,7 +59,7 @@
   "review": null,
   "display": {
     "tab_title": "Qualifier",
-    "insight": "Schedule attachment unreadable: needs a person to look at the scan.",
+    "insight": "Review: the schedule attachment is unreadable, a person needs to look at the scan.",
     "summary": "The message asks for a quote against an attached equipment schedule that was not readable, so grounded items cannot be confirmed.",
     "headline_amount": null,
     "currency": null,

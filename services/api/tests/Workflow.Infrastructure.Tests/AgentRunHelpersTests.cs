@@ -119,7 +119,7 @@ public sealed class AgentRunHelpersTests
         Assert.Equal("ftl-qualify", row.AgentSlug);
         Assert.Equal("QUALIFY", row.Outcome);
         Assert.Equal(AgentRunStatuses.Succeeded, row.Status);
-        Assert.Equal("Modernization, 4 cars: governors and roller guides requested. Qualify.", row.Insight);
+        Assert.Equal("Pursue: modernization of 4 cars, governors and roller guides requested.", row.Insight);
         Assert.Equal(0.92m, row.Score);
         Assert.Equal("Example Tower Elevator Modernization", row.Project);
         Assert.Equal("Example Builders Ltd", row.Party);

@@ -40,10 +40,10 @@
     "reasoning": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
     "confidence": 0.95,
     "missing_content": false,
-    "ai_insight": "New construction (all-new 12-stop installation). Disqualify."
+    "ai_insight": "Skip: new construction (all-new 12-stop installation), nothing FTL sells is grounded."
   },
   "summary": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
-  "insight": "New construction (all-new 12-stop installation). Disqualify.",
+  "insight": "Skip: new construction (all-new 12-stop installation), nothing FTL sells is grounded.",
   "warnings": [],
   "usage": {
     "tokens_in": 41000,
@@ -67,7 +67,7 @@
   "review": null,
   "display": {
     "tab_title": "Qualifier",
-    "insight": "New construction (all-new 12-stop installation). Disqualify.",
+    "insight": "Skip: new construction (all-new 12-stop installation), nothing FTL sells is grounded.",
     "summary": "The specification describes an all-new elevator installation, which is outside the modernization scope.",
     "headline_amount": null,
     "currency": null,

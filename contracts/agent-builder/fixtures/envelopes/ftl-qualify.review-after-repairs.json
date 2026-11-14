@@ -109,7 +109,7 @@
       "reasoning": "This is a modernization of four existing elevators. The specification asks for new governors and roller guides, which are independent qualifying categories, so the request qualifies.",
       "confidence": 0.92,
       "missing_content": false,
-      "ai_insight": "Modernization, 4 cars: governors and roller guides requested. Qualify."
+      "ai_insight": "Pursue: modernization of 4 cars, governors and roller guides requested."
     },
     "note": "rejected_output FAILED validation and is shown for the reviewer only; it is not an accepted result"
   },
