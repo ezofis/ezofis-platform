@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import {
+  isAgentNodeAvailable,
   normalizeAgentList,
   normalizeStatus,
   normalizeSummary,
-  isAgentNodeAvailable,
 } from '@/api/v6/agentBuilder'
-import agentsList from '../../../../../../contracts/agent-builder/fixtures/responses/agents.list.json'
-import statusFixture from '../../../../../../contracts/agent-builder/fixtures/responses/status.json'
-import summaryFixture from '../../../../../../contracts/agent-builder/fixtures/responses/version-summary.ftl-qualify.json'
-import qualifyNode from '../../../../../../contracts/agent-builder/fixtures/node-settings/qualify.agent-node.json'
+import { loadContractFixture } from '@/test-utils/contractFixtures'
 vi.mock('@/api/axios', () => ({ axiosV6: {} }))
 
 import {
@@ -22,6 +19,13 @@ import {
 } from './agentNode'
 import { getAgentNodeErrors } from './validateWorkflowSettings'
 
+const agentsList = loadContractFixture('responses/agents.list.json')
+const statusFixture = loadContractFixture('responses/status.json')
+const summaryFixture = loadContractFixture(
+  'responses/version-summary.ftl-qualify.json',
+)
+const qualifyNode = loadContractFixture('node-settings/qualify.agent-node.json')
+
 const node = qualifyNode as unknown as AgentNodeSettings
 const summary = normalizeSummary({ summary: summaryFixture })
 const rules = ['r_qualify', 'r_needs_review', 'r_disqualify']
@@ -33,18 +37,27 @@ describe('agent builder API normalisers', () => {
     const status = normalizeStatus(statusFixture)
     expect(isAgentNodeAvailable(status)).toBe(true)
     expect(isAgentNodeAvailable({ ...status, enabled: false })).toBe(false)
-    expect(isAgentNodeAvailable({ ...status, tenantAllowed: false })).toBe(false)
-    expect(isAgentNodeAvailable({ ...status, permissions: ['edit'] })).toBe(false)
+    expect(isAgentNodeAvailable({ ...status, tenantAllowed: false })).toBe(
+      false,
+    )
+    expect(isAgentNodeAvailable({ ...status, permissions: ['edit'] })).toBe(
+      false,
+    )
     expect(isAgentNodeAvailable(null)).toBe(false)
   })
 
   it('reads snake_case and camelCase agent lists', () => {
     const list = normalizeAgentList(agentsList)
-    expect(list.map((a) => a.slug)).toEqual(['document-preparation', 'ftl-qualify'])
+    expect(list.map((a) => a.slug)).toEqual([
+      'document-preparation',
+      'ftl-qualify',
+    ])
     expect(list[1].currentVersion).toBe(1)
     expect(list[1].tabTitle).toBe('Qualifier')
     const camel = normalizeAgentList({
-      agents: [{ currentVersion: 3, display: { tabTitle: 'X' }, slug: 'a', name: 'A' }],
+      agents: [
+        { currentVersion: 3, display: { tabTitle: 'X' }, name: 'A', slug: 'a' },
+      ],
     })
     expect(camel[0]).toMatchObject({ currentVersion: 3, tabTitle: 'X' })
   })
@@ -74,7 +87,11 @@ describe('validateAgentNode', () => {
   })
 
   it('flags unrouted outcomes (error unless failures go to review)', () => {
-    const n = { ...node, onFailed: { policy: 'stop' as const }, outcomes: { QUALIFY: 'r_qualify' } }
+    const n = {
+      ...node,
+      outcomes: { QUALIFY: 'r_qualify' },
+      onFailed: { policy: 'stop' as const },
+    }
     const issues = validateAgentNode(n, { ruleIds: rules, summary })
     const unrouted = issues.filter((i) => i.code === 'unrouted_outcome')
     expect(unrouted.map((i) => i.path)).toEqual([
@@ -83,7 +100,10 @@ describe('validateAgentNode', () => {
     ])
     expect(unrouted.every((i) => i.severity === 'error')).toBe(true)
     const soft = validateAgentNode(
-      { ...n, onFailed: { policy: 'route_to_review', ruleId: 'r_needs_review' } },
+      {
+        ...n,
+        onFailed: { policy: 'route_to_review', ruleId: 'r_needs_review' },
+      },
       { ruleIds: rules, summary },
     ).filter((i) => i.code === 'unrouted_outcome')
     expect(soft.every((i) => i.severity === 'warning')).toBe(true)
@@ -106,7 +126,10 @@ describe('validateAgentNode', () => {
   })
 
   it('flags bad inputs', () => {
-    const n = { ...node, inputs: { fields: { a: 'oops' }, steps: { prep: '' } } }
+    const n = {
+      ...node,
+      inputs: { fields: { a: 'oops' }, steps: { prep: '' } },
+    }
     expect(codes(n).filter((c) => c === 'invalid_input')).toHaveLength(2)
   })
 
@@ -115,19 +138,29 @@ describe('validateAgentNode', () => {
       panels: [
         {
           fields: [
-            { id: 'ctl_project_type', label: 'Project type', type: 'SHORT_TEXT' },
+            {
+              id: 'ctl_project_type',
+              label: 'Project type',
+              type: 'SHORT_TEXT',
+            },
             {
               id: 'ctl_req',
               label: 'Customer ref',
-              settings: { validation: { required: true } },
               type: 'SHORT_TEXT',
+              settings: { validation: { required: true } },
             },
           ],
         },
       ],
     })
-    const issues = validateAgentNode(node, { controls, ruleIds: rules, summary })
-    expect(issues.filter((i) => i.code === 'unknown_control').length).toBeGreaterThan(0)
+    const issues = validateAgentNode(node, {
+      controls,
+      ruleIds: rules,
+      summary,
+    })
+    expect(
+      issues.filter((i) => i.code === 'unknown_control').length,
+    ).toBeGreaterThan(0)
     const req = issues.find((i) => i.code === 'unmapped_required_field')
     expect(req?.severity).toBe('warning')
     expect(req?.message).toContain('Customer ref')
@@ -137,7 +170,14 @@ describe('validateAgentNode', () => {
   it('getAgentNodeErrors only reports errors of agent nodes, prefixed with the label', () => {
     const errors = getAgentNodeErrors(
       [
-        { data: { label: 'Qualify', toolType: 'agent', agentNode: createAgentNode('ftl-qualify') }, id: 'a' },
+        {
+          data: {
+            agentNode: createAgentNode('ftl-qualify'),
+            label: 'Qualify',
+            toolType: 'agent',
+          },
+          id: 'a',
+        },
         { data: { label: 'Mail', toolType: 'gmail' }, id: 'b' },
       ],
       [],
@@ -158,6 +198,7 @@ describe('form controls and suggested mapping', () => {
           {
             id: 't1',
             label: 'Matched items',
+            type: 'TABLE',
             settings: {
               specific: {
                 tableColumns: [
@@ -166,7 +207,6 @@ describe('form controls and suggested mapping', () => {
                 ],
               },
             },
-            type: 'TABLE',
           },
         ],
       },
