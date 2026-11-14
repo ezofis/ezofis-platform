@@ -60,23 +60,8 @@ async def main():
         await pg.click('.bottombar button:has-text("Submit")'); await pg.wait_for_timeout(1500)
         fd=M.STATE['started'][-1]['formData'] if M.STATE['started'] else {}
         print('PAYLOAD:', fd.get('q-size'), fd.get('q-sup'), fd.get('q-doc'), fd.get('q-sku'), fd.get('q-qty'), [(r.get('q-lbl'), r.get('q-amt')) for r in fd.get('q-tbl', [])])
-        # folder: barcode field with scan, typed table columns from the field settings
-        await pg.goto(URL + '#/app/folders/r/repo-ap?tab=files'); await pg.wait_for_timeout(1000)
-        await pg.click('.file-row:has-text("INV-2026-4001")'); await pg.wait_for_timeout(1500)
-        await pg.click('.fv-actions button:has-text("Edit details")'); await pg.wait_for_timeout(1200)
-        await pg.set_input_files('.field:has([id="md-Asset Tag"]) input[type=file][capture]', qr_png('TAG-0099')); await pg.wait_for_timeout(2500)
-        print('META barcode scan:', await pg.input_value('[id="md-Asset Tag"]'))
-        await pg.click('.field:has-text("Charges") .mt-tools .chip:has-text("Add row")'); await pg.wait_for_timeout(200)
-        print('META typed cells:', await pg.locator('[id="mt-Charges-0-Cost"]').get_attribute('inputmode'), await pg.locator('[id="mt-Charges-0-Charged On"]').get_attribute('type'), 'Cost *' in (await pg.inner_text('.field:has-text("Charges")')).replace('\n', ' '))
-        await pg.click('.sheet .btn.primary:has-text("Save")'); await pg.wait_for_timeout(400)
-        print('META column required:', 'Row 1: Cost is required' in await pg.inner_text('.sheet'))
-        await pg.fill('[id="mt-Charges-0-Cost"]', 'abc'); await pg.click('.sheet .btn.primary:has-text("Save")'); await pg.wait_for_timeout(400)
-        print('META column rule:', 'Row 1: Cost · Enter a number' in await pg.inner_text('.sheet'))
-        await pg.fill('[id="mt-Charges-0-Cost"]', '75'); await pg.fill('[id="mt-Charges-0-Charged On"]', '2026-10-02')
-        await pg.screenshot(path=OUT+'p4-meta.png', full_page=True)
-        await pg.click('.sheet .btn.primary:has-text("Save")'); await pg.wait_for_timeout(800)
-        pb=(M.STATE.get('patches') or [{}])[-1]
-        print('META PATCH:', pb.get('AssetTag'), json.loads(pb.get('Charges', '{"data":[]}'))['data'])
+        # (The folder metadata barcode / table checks ran through Edit details, which is web-only now; the same
+        #  controls are covered on New request above and on Review & export in flow 16.)
         print('errors', errs)
         await b.close()
 asyncio.run(main())

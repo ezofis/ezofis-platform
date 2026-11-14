@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore, actionKind } from '../store.jsx';
-import { ActionBar, FileThumb, Icon, IconBtn, Pill, Progress, Sheet, TopBar, useSplit } from '../ui.jsx';
+import { ActionBar, FileThumb, Icon, IconBtn, Pill, Progress, Sheet, TopBar, useSplit, AssistantBtn } from '../ui.jsx';
 import { WORKFLOWS } from '../data.js';
 import { LiveInbox, LiveEdit, LiveDone } from './LiveWorkflow.jsx';
 
@@ -95,7 +95,7 @@ function Detail({ id, embedded }) {
       <header className="topbar white" style={{ gridTemplateColumns: embedded ? '1fr auto' : '44px 1fr auto' }}>
         {!embedded ? <button type="button" className="circle-btn" aria-label="Back" onClick={() => nav('/app/inbox')}><Icon name="back" size={20} stroke={2.2} /></button> : null}
         <div className="topbar-title" style={{ textAlign: 'left' }}><div className="t">{r.id}</div><div className="s">{r.workflow}</div></div>
-        <IconBtn name="share" label="Share request" onClick={() => showToast('Link to ' + r.id + ' copied')} />
+        <span style={{ display: 'flex', alignItems: 'center' }}>{!embedded ? <AssistantBtn /> : null}<IconBtn name="share" label="Share request" onClick={() => showToast('Link to ' + r.id + ' copied')} /></span>
       </header>
       <div style={{ padding: '0 var(--gutter)', background: '#fff', display: 'flex', flexDirection: 'column', gap: 8, borderBottom: '1px solid var(--line)' }}>
         <div className="row-between"><span style={{ fontSize: 15, fontWeight: 600, color: 'var(--deep)' }}>{r.stage}</span><span className="muted" style={{ fontSize: 12 }}>Step {r.current + 1} of {r.steps.length}</span></div>

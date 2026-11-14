@@ -99,7 +99,7 @@ import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import asyncpg
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
@@ -781,7 +781,64 @@ async def lifespan(app: FastAPI):
     if _report_agent_v2_app is not None:
         await report_agent_v2.startup(_report_agent_v2_app, llm_adapter, catalog_store)
 
+    # Agent Builder: tenant `agents` schema. Lazy by default (first use of a tenant database); with
+    # AGENT_BUILDER_SCHEMA_MODE=startup a background pass also covers every active catalog tenant. Never blocks or fails the boot.
+    from app.agent_builder.store.startup import TenantSchemaGate, ensure_known_tenants
+
+    agent_builder_gate = TenantSchemaGate(
+        settings.agent_builder_schema_mode, retry_after_s=settings.agent_builder_schema_retry_s
+    )
+    app.state.agent_builder_schema_gate = agent_builder_gate
+    agent_builder_startup_task = None
+    if agent_builder_gate.mode == "startup":
+        if catalog_pool is None:
+            logger.warning("agent_builder_schema_startup_skipped", extra={"reason": "no catalog database"})
+        else:
+            async def _agent_builder_connect(dsn: str):
+                return await asyncpg.create_pool(
+                    normalize_catalog_url(dsn), min_size=1, max_size=2, command_timeout=120, **catalog_pool_kwargs(dsn)
+                )
+
+            agent_builder_startup_task = asyncio.create_task(
+                ensure_known_tenants(
+                    catalog_pool,
+                    base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
+                    prefix=settings.ap_tenant_db_prefix,
+                    connect=_agent_builder_connect,
+                    concurrency=settings.agent_builder_schema_startup_concurrency,
+                    gate=agent_builder_gate,
+                )
+            )
+
+    agent_builder_reaper_tasks: list = []
+    if settings.agent_builder_reaper_enabled and agent_builder_gate.mode != "off":
+        from app.agent_builder import reaper as agent_builder_reaper
+
+        if catalog_pool is not None:
+            async def _agent_builder_reaper_connect(dsn: str):
+                return await asyncpg.create_pool(
+                    normalize_catalog_url(dsn), min_size=1, max_size=1, command_timeout=60, **catalog_pool_kwargs(dsn)
+                )
+
+            agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.sweep_catalog(
+                catalog_pool, base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
+                prefix=settings.ap_tenant_db_prefix, connect=_agent_builder_reaper_connect,
+                older_than_s=settings.agent_builder_stale_run_s)))
+        agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.run_forever(
+            tenant_pools, agent_builder_gate, older_than_s=settings.agent_builder_stale_run_s,
+            interval_s=settings.agent_builder_reaper_interval_s)))
+
     yield
+
+    for _t in agent_builder_reaper_tasks:
+        _t.cancel()
+    await asyncio.gather(*agent_builder_reaper_tasks, return_exceptions=True)
+    if agent_builder_startup_task is not None and not agent_builder_startup_task.done():
+        agent_builder_startup_task.cancel()
+        await asyncio.gather(agent_builder_startup_task, return_exceptions=True)
+    _ab_runs = getattr(app.state, "agent_builder_async_runs", None)
+    if _ab_runs is not None:
+        await _ab_runs.shutdown()
 
     if _report_agent_v2_app is not None:
         await report_agent_v2.shutdown(_report_agent_v2_app)
@@ -808,6 +865,12 @@ app.include_router(gateway_admin_router)
 from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
 
 app.include_router(gateway_tenants_router)
+from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
+
+app.include_router(byo_models_router)
+from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
+
+app.include_router(agent_builder_runs_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)
@@ -2116,6 +2179,8 @@ class CatalogModelCreate(BaseModel):
     api_version: Optional[str] = None
     region: Optional[str] = None
     model_version: Optional[str] = None
+    api_style: Literal["chat", "responses"] = "chat"  # "responses" = Responses API (function tools with reasoning)
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     enabled: bool = True
     sort_order: int = 100
 
@@ -2128,6 +2193,9 @@ class CatalogModelUpdate(BaseModel):
     api_version: Optional[str] = None
     region: Optional[str] = None
     model_version: Optional[str] = None
+    api_style: Optional[Literal["chat", "responses"]] = None
+    reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None  # send "" via clear_reasoning_effort to unset
+    clear_reasoning_effort: bool = False
     enabled: Optional[bool] = None
     sort_order: Optional[int] = None
 
@@ -2267,6 +2335,8 @@ async def create_catalog_model(payload: CatalogModelCreate, request: Request) ->
             api_version=payload.api_version,
             region=payload.region,
             model_version=payload.model_version,
+            api_style=payload.api_style,
+            reasoning_effort=payload.reasoning_effort,
             enabled=payload.enabled,
             sort_order=payload.sort_order,
         )
@@ -2292,7 +2362,10 @@ async def update_catalog_model(model_id: str, payload: CatalogModelUpdate, reque
             model_version=payload.model_version,
             enabled=payload.enabled,
             sort_order=payload.sort_order,
+            api_style=payload.api_style,
+            reasoning_effort=payload.reasoning_effort,
             clear_api_version=payload.api_version == "",
+            clear_reasoning_effort=payload.clear_reasoning_effort,
         )
     except Exception as exc:
         _raise_catalog_http(exc)

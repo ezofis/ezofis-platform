@@ -1,0 +1,255 @@
+"""Model layer for the generic runner (design section 5, spike S4).
+
+Deliberately separate from ``app.llm.adapter.LLMAdapter``: that adapter returns
+text only and forwards no ``tools``, ``temperature`` or ``seed``. The runner
+needs the whole assistant message (including tool calls), so it has its own
+small client path. Two seams:
+
+* ``ModelClient``   - one chat-completions turn with tools.
+* ``ModelResolver`` - which model a tenant's agent runs on ("tenant_default" now,
+  "tenant_byo" = the tenant's own default model from ``app.agent_builder.byo``).
+
+Secrets (API keys) live only inside ``ModelConfig`` and are never part of any
+``repr``, log line, run step or error text produced here.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Literal, Optional, Protocol, runtime_checkable
+
+logger = logging.getLogger("orchestrator.agent_builder")
+
+
+class ModelError(RuntimeError):
+    """A model call failed for good (after retries / fallbacks). The run becomes
+    ``failed``; no output is ever invented."""
+
+    def __init__(self, message: str, *, kind: str = "model_error", retryable: bool = False):
+        super().__init__(message)
+        self.kind = kind
+        self.retryable = retryable
+
+
+class ModelResolutionError(ModelError):
+    def __init__(self, message: str):
+        super().__init__(message, kind="model_resolution")
+
+
+# ----------------------------------------------------------------- data types
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str  # raw JSON text exactly as the model produced it
+
+
+@dataclass
+class ToolChoice:
+    """``auto`` | ``required`` (any tool) | ``tool`` (force the named tool)."""
+
+    mode: Literal["auto", "required", "tool"] = "auto"
+    name: Optional[str] = None
+
+
+@dataclass
+class ModelRequest:
+    messages: list[dict[str, Any]]
+    tools: list[dict[str, Any]] = field(default_factory=list)  # OpenAI function-tool definitions
+    tool_choice: ToolChoice = field(default_factory=ToolChoice)
+    temperature: Optional[float] = None
+    seed: Optional[int] = None
+    max_tokens: Optional[int] = None
+    timeout_s: Optional[float] = None
+    reasoning_effort: Optional[str] = None  # none | low | medium | high; None = the preset's default
+
+
+@dataclass
+class Usage:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.prompt_tokens + self.completion_tokens
+
+
+@dataclass
+class ModelResponse:
+    content: Optional[str]
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    model: str = ""  # model actually used for this call (may be a fallback)
+    finish_reason: Optional[str] = None
+    dropped_params: list[str] = field(default_factory=list)  # e.g. "temperature (reasoning model)"
+    latency_ms: int = 0
+    attempts: int = 1
+    fell_back: bool = False
+    system_fingerprint: Optional[str] = None
+    reasoning_tokens: int = 0
+    retry_waits_s: list[float] = field(default_factory=list)  # seconds slept between attempts (429/5xx backoff, Retry-After)
+    # Responses API: the output items to send back on the next call (reasoning items with encrypted content, function calls).
+    # Kept on the assistant message under ``_provider_items``; the chat client never sees them because only a Responses call sets them.
+    provider_items: Optional[list[dict[str, Any]]] = None
+
+    def assistant_message(self) -> dict[str, Any]:
+        msg: dict[str, Any] = {"role": "assistant", "content": self.content}
+        if self.provider_items:
+            msg["_provider_items"] = self.provider_items
+        if self.tool_calls:
+            msg["tool_calls"] = [
+                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
+                for c in self.tool_calls
+            ]
+        return msg
+
+
+@runtime_checkable
+class ModelClient(Protocol):
+    async def complete(self, request: ModelRequest) -> ModelResponse: ...
+
+
+# ---------------------------------------------------------------- resolution
+@dataclass
+class ModelCapabilities:
+    tools: bool = True
+    temperature: bool = True
+    seed: bool = True
+    reasoning: bool = False  # gpt-5* family: max_completion_tokens, no temperature
+
+
+@dataclass
+class ModelConfig:
+    """One concrete model endpoint. ``api_key`` is excluded from ``repr``."""
+
+    model: str  # provider model string, e.g. "azure/gpt-5.4-nano"
+    api_base: str = ""
+    api_version: str = ""
+    api_key: str = field(default="", repr=False)
+    preset: Optional[str] = None  # catalog slug when known
+    api_style: str = "chat"  # "chat" (chat completions) | "responses" (Responses API: function tools together with reasoning)
+    reasoning_effort: Optional[str] = None  # the preset's default effort
+    is_reasoning_model: Optional[bool] = None  # explicit capability from tenant settings; None = guess from the model name
+
+    def __repr__(self) -> str:  # never show the key, even by accident
+        return f"ModelConfig(model={self.model!r}, api_base={self.api_base!r}, preset={self.preset!r})"
+
+
+def capabilities_for(model: str, reasoning: Optional[bool] = None) -> ModelCapabilities:
+    """Capabilities by model family (spike S4). Self-hosted Qwen is NOT assumed to
+    support native tool calls (nobody verified the server flags)."""
+    name = (model or "").lower().split("/")[-1]
+    if reasoning is True:  # the tenant said so (custom Azure deployment names cannot be recognised)
+        return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
+    if reasoning is None and name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+        return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
+    if "qwen" in name:
+        return ModelCapabilities(tools=False, temperature=True, seed=True)
+    return ModelCapabilities()
+
+
+@dataclass
+class ResolvedModel:
+    label: str  # recorded as run.model_ref, e.g. "tenant_default:gpt-5.4-nano"
+    primary: ModelConfig
+    fallbacks: list[ModelConfig] = field(default_factory=list)
+
+    @property
+    def capabilities(self) -> ModelCapabilities:
+        return capabilities_for(self.primary.model, self.primary.is_reasoning_model)
+
+
+@runtime_checkable
+class ModelResolver(Protocol):
+    async def resolve(self, tenant_id: str, agent_slug: str, source: str) -> ResolvedModel: ...
+
+
+class StaticModelResolver:
+    """Always returns the same model (tests, CLI with an explicit preset)."""
+
+    def __init__(self, resolved: ResolvedModel):
+        self._resolved = resolved
+
+    async def resolve(self, tenant_id: str, agent_slug: str, source: str) -> ResolvedModel:
+        return self._resolved
+
+
+def _config_from_overrides(d: dict[str, Any], preset: Optional[str]) -> ModelConfig:
+    return ModelConfig(
+        model=str(d.get("model") or ""),
+        api_base=str(d.get("api_base") or ""),
+        api_version=str(d.get("api_version") or ""),
+        api_key=str(d.get("api_key") or ""),
+        preset=preset,
+        api_style=str(d.get("api_style") or "chat"),
+        reasoning_effort=d.get("reasoning_effort") or None,
+    )
+
+
+class TenantDefaultResolver:
+    """"tenant_default" through the existing preset mechanism in ``app/llm``.
+
+    * With a catalog store: the tenant's choice for the catalog agent slug
+      ``catalog_agent_slug`` (default ``agent-builder``) via
+      ``apply_tenant_agent_llm`` (tenant default model + its fallbacks). That
+      function never mutates the shared adapter.
+    * Without a catalog (CLI, tests) an explicit ``preset_id`` is required. We
+      never fall back silently to the console's process-wide default model:
+      what ran must be knowable (benchmarks).
+    * With ``byo_provider`` the tenant's own default model (Settings) wins over the catalog default; it has no fallbacks.
+    """
+
+    def __init__(
+        self, catalog: Any = None, *, preset_id: Optional[str] = None, catalog_agent_slug: str = "agent-builder",
+        byo_provider: Optional[Callable[[str], Awaitable[Optional[ResolvedModel]]]] = None,
+    ):
+        self._catalog = catalog
+        self._preset_id = preset_id
+        self._slug = catalog_agent_slug
+        self._byo = byo_provider
+
+    async def resolve(self, tenant_id: str, agent_slug: str, source: str) -> ResolvedModel:
+        """Order: explicit ``preset_id`` (run option) > the tenant's BYO default > the catalog default.
+        ``tenant_byo`` means the BYO default is REQUIRED (error when there is none); ``tenant_default`` uses it when present."""
+        if source not in ("tenant_default", "tenant_byo"):
+            raise ModelResolutionError(f"unknown model source {source!r}")
+        if not self._preset_id and self._byo is not None:
+            byo = await self._byo(tenant_id)
+            if byo is not None:
+                return byo
+        if source == "tenant_byo" and not self._preset_id:
+            raise ModelResolutionError("this agent needs the tenant's own model, but no default model is configured in Settings")
+        # lazy imports: keeps this module importable without the catalog/litellm stack
+        from app.llm.model_presets import resolve_preset_overrides
+
+        if self._preset_id:
+            ov = resolve_preset_overrides(self._preset_id)
+            if not ov:
+                raise ModelResolutionError(f"model preset {self._preset_id!r} is unknown or has no API key")
+            return ResolvedModel(
+                label=f"preset:{self._preset_id}", primary=_config_from_overrides(ov, self._preset_id), fallbacks=[]
+            )
+        if self._catalog is None:
+            raise ModelResolutionError("no catalog store and no explicit model preset: cannot resolve tenant_default")
+
+        from app.catalog.tenant_llm import apply_tenant_agent_llm
+
+        sel = await apply_tenant_agent_llm(self._catalog, tenant_id, self._slug)
+        ov = sel.get("overrides")
+        if not ov:
+            raise ModelResolutionError(
+                f"tenant has no usable default model for catalog agent {self._slug!r} (missing selection or API key)"
+            )
+        slug = sel.get("default_slug")
+        fallbacks = [_config_from_overrides(f, None) for f in (sel.get("fallback_chain") or []) if f.get("model")]
+        return ResolvedModel(
+            label=f"tenant_default:{slug or ov.get('model')}", primary=_config_from_overrides(ov, slug), fallbacks=fallbacks
+        )
+
+
+def redact(text: str, secrets: list[str]) -> str:
+    """Remove any secret value from ``text`` (SDK errors can echo request details)."""
+    for s in secrets:
+        if s and len(s) >= 6:
+            text = text.replace(s, "***")
+    return text

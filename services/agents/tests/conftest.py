@@ -7,12 +7,11 @@
   adapter's embed) are monkeypatched so tests never make a real network
   call to an LLM/embedding provider or need an API key.
 """
-import fakeredis.aioredis
 import pytest
-from fastapi.testclient import TestClient
 
-import app.main as main_module
-from tests.fakes import FakeDBPool
+# The heavy imports (fastapi, the whole app, fakeredis) are done inside the `client`
+# fixture so that test packages which never use it (tests/agent_builder) can be
+# collected in a bare environment. Behaviour for tests that use `client` is unchanged.
 
 # Test Console login (app/control/console_auth.py) — test-only values.
 CONSOLE_TEST_USER = "console-test"
@@ -37,11 +36,18 @@ class _IsolatedFakeRedis:
 
     @staticmethod
     def from_url(url, **kwargs):
+        import fakeredis.aioredis
+
         return fakeredis.aioredis.FakeRedis(**kwargs)
 
 
 @pytest.fixture
 def client(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import app.main as main_module
+    from tests.fakes import FakeDBPool
+
     monkeypatch.setattr(main_module, "Redis", _IsolatedFakeRedis)
 
     # Azure / Qwen preset keys for Test Console — never real secrets in tests.

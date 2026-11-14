@@ -3,7 +3,7 @@
 // full chat (/app/ask, Repository Assistant API) when signed in, and to the sample answers otherwise.
 // Every other page is in the side menu; the old Home with its figures is the Dashboard page.
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
 import { Icon, Sparkle, TopBar, IconBtn, displayName } from '../ui.jsx';
 import { wfApi } from '../wf.js';
@@ -30,8 +30,11 @@ export default function Assistant() {
   const [inbox, setInbox] = useState(null);
   const [q, setQ] = useState('');
   const [sample, setSample] = useState(null);
-  // The four first actions start hidden, like ChatGPT / Claude: + next to the message box shows them.
-  const [showActs, setShowActs] = useState(false);
+  // Opened with ✨ from another page (?from=folders | requests | dashboard): the + menu suggests things for that page
+  // and is open on arrival. Opened plainly, the generic first actions start hidden, like ChatGPT / Claude.
+  const [params] = useSearchParams();
+  const from = params.get('from') || '';
+  const [showActs, setShowActs] = useState(!!from);
   useEffect(() => {
     if (!showActs) return undefined;
     const k = (e) => { if (e.key === 'Escape') setShowActs(false); };
@@ -63,12 +66,36 @@ export default function Assistant() {
   };
   const send = (e) => { e.preventDefault(); if (!q.trim()) return; ask(q); setQ(''); };
 
-  const actions = [
+  const findDoc = () => (live ? nav('/app/ask') : hasFolders ? nav('/app/folders') : showToast('Sign in to search your documents.'));
+  const askAct = (icon, label) => ({ icon, label, go: () => ask(label) }); // asks the assistant this question
+  const generic = [
     { icon: 'inbox', label: 'Review my pending requests', go: () => nav('/app/inbox') },
     hasFolders ? { icon: 'upload', label: 'Upload a document', go: () => nav('/app/upload') } : null,
-    { icon: 'search', label: 'Find a document', go: () => (live ? nav('/app/ask') : hasFolders ? nav('/app/folders') : showToast('Sign in to search your documents.')) },
+    { icon: 'search', label: 'Find a document', go: findDoc },
     { icon: 'plus', label: 'Start a new request', go: () => nav('/app/new') },
-  ].filter(Boolean);
+  ];
+  const byPage = {
+    folders: { title: 'For your folders', list: [
+      hasFolders ? { icon: 'upload', label: 'Upload a document', go: () => nav('/app/upload') } : null,
+      { icon: 'search', label: 'Find a document', go: findDoc },
+      askAct('clock', 'Show documents uploaded this week'),
+      askAct('file', 'Find the latest invoice'),
+      askAct('doc', 'Which documents are waiting for review?'),
+    ] },
+    requests: { title: 'For your requests', list: [
+      { icon: 'inbox', label: 'Review my pending requests', go: () => nav('/app/inbox') },
+      askAct('warn', 'Which requests are overdue?'),
+      askAct('clock', 'What came in today?'),
+      { icon: 'plus', label: 'Start a new request', go: () => nav('/app/new') },
+    ] },
+    dashboard: { title: 'For your dashboard', list: [
+      askAct('checkCircle', 'What needs my approval today?'),
+      askAct('warn', 'Summarise overdue items'),
+      askAct('list', 'Which suppliers have open invoices?'),
+    ] },
+  };
+  const page = byPage[from] || null;
+  const actions = (page ? page.list : generic).filter(Boolean);
 
   return (
     <div className="screen asst">
@@ -81,7 +108,8 @@ export default function Assistant() {
           {lines ? <p className="asst-status" aria-live="polite">{lines.map((l, i) => <span key={i}>{l}</span>)}</p> : <p className="asst-status muted">Checking what's waiting…</p>}
         </div>
         {showActs ? (
-          <div className="asst-actions" id="asst-actions" role="menu" aria-label="Quick actions">
+          <div className="asst-actions" id="asst-actions" role="menu" aria-label={page ? page.title : 'Quick actions'}>
+            {page ? <div className="asst-acts-h">{page.title}</div> : null}
             {actions.map((a) => (
               <button key={a.label} type="button" role="menuitem" className="asst-act" onClick={() => { setShowActs(false); a.go(); }}>
                 <Icon name={a.icon} size={20} /><span>{a.label}</span>
