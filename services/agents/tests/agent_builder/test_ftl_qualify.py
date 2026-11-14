@@ -48,7 +48,7 @@ def test_prompt_is_short_and_states_the_policy_up_front():
 
     d = F.definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 16_500  # was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
+    assert len(prompt) < 16_700  # was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
     assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_000
     head = d.instructions
     assert head.index("Default: QUALIFY") < head.index("Decide in this order") < head.index("## How you work")
@@ -254,8 +254,9 @@ async def test_written_override_wins_over_the_rule_book_through_get_rule():
 # ---- P2-I replay fixes
 def test_a_message_that_is_not_a_request_is_missing_content_in_the_instructions():
     d = F.definition()
-    assert "not itself a request and has no specification" in d.instructions
+    assert "no specific unit request" in d.instructions and "not included or will follow" in d.instructions
     assert "set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY" in d.instructions
+    assert "leave missing_content false" in d.instructions
 
 
 def test_a_runaway_run_ends_as_a_review_through_a_token_budget():

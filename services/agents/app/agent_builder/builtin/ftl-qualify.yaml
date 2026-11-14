@@ -24,7 +24,7 @@ instructions: |-
   **Decide in this order, using your project_type (modernization, new_construction, unknown):**
   1. new_construction (a single consultant specification for an all-new installation, PART 1/2/3) -> DISQUALIFY, even when items are requested.
   2. unknown (you cannot tell) -> NEEDS_REVIEW if there is a grounded item or content is missing, otherwise DISQUALIFY.
-     A message that is not itself a request and has no specification (an internal forward, a question, forms or documents not included) is missing content: set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY.
+     A message with no specific unit request, or one that says the requested documents, forms or specification are not included or will follow, is missing content: set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY. Do not list missing documents in flags and leave missing_content false.
   3. modernization (a retrofit of existing equipment):
      - at least one grounded independent item (or an operator plus detector pair) -> QUALIFY. Unreadable or missing attachments do not change that.
      - no grounded item and nothing missing (only out-of-scope items, or a lone operator/detector) -> DISQUALIFY. A short or thin RFQ with a clear absence of FTL items is a confident disqualify, not a review.
