@@ -5,8 +5,6 @@ export type DashboardChatRequest = {
   kind: 'repository' | 'workflow'
   prompt: string
   sourceId: string
-  /** The name the chat used, to find the source when its id differs. */
-  sourceName?: string
 }
 
 /** A step the chat asks the open Dashboard Designer to do. */

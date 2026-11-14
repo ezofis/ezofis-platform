@@ -1320,7 +1320,6 @@ const AskAI = () => {
         kind: target.sourceKind,
         prompt: target.prompt,
         sourceId: target.sourceId,
-        sourceName: target.sourceName,
       })
       armWatchdog('The dashboard suggestions', '/', 2 * WATCHDOG_MS)
       void navigate({ to: '/' })

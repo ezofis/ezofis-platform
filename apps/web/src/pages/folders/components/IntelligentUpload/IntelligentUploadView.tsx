@@ -791,31 +791,12 @@ export default function IntelligentUploadView({
     const only = files[0]
     if (only.status === 'done') {
       chatReportedRef.current = true
-      // The two best matches (suggested, then relevant), so the chat can offer both.
-      const seen = new Set<string>()
-      const topTwo = (only.suggestions || [])
-        .filter((s) => {
-          const key = String(s.repositoryId || '').toLowerCase()
-          if (!key || seen.has(key)) return false
-          seen.add(key)
-          return true
-        })
-        .slice(0, 2)
-        .map((s) => ({
-          confidence: Math.round((Number(s.confidence) || 0) * 100),
-          repositoryId: s.repositoryId,
-          repositoryName:
-            candidateRepositories.find((r) => r.id === s.repositoryId)?.name ||
-            s.repositoryName ||
-            '',
-        }))
       useChatReportStore.getState().emit('upload_classified', {
         documentType: only.documentType || '',
         fileName: only.file.name,
         repositoryName:
           candidateRepositories.find((r) => r.id === only.selectedRepositoryId)
             ?.name || '',
-        suggestions: topTwo,
       })
     } else if (only.status === 'error') {
       chatReportedRef.current = true
