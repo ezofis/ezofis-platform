@@ -99,6 +99,20 @@ jobs:
     needs: changes
     if: needs.changes.outputs.agents == 'true'
     runs-on: ubuntu-latest
+    # Throwaway scratch Postgres (with pgvector) for the DB tests; no real database or secret is involved.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: agentbuilder_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d agentbuilder_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: services/agents
@@ -116,6 +130,9 @@ jobs:
       # These 4 tests already failed on main when the repos were merged
       # (29 Oct 2026). Remove each line once that test is fixed.
       - name: Run tests
+        env:
+          # The DB tests DROP and re-create schema `agents` in this database: it is the throwaway service container above.
+          AGENT_BUILDER_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/agentbuilder_test
         run: |
           pytest -q \
             --deselect tests/test_agent_packs.py::test_ftl_qualifier_pack_loads_from_disk \
