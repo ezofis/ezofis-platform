@@ -83,10 +83,20 @@ export function MenuButton({ className = '' }) {
   return <button type="button" className={'circle-btn menu-btn ' + className} aria-label="Open menu" aria-expanded={menu.isOpen} onClick={menu.open}><Icon name="menu" size={20} stroke={2.2} /></button>;
 }
 
+// The page the assistant was opened from, so its + menu can suggest things for that page (screens/Assistant.jsx).
+export function assistantFrom(pathname) {
+  if (/^\/app\/(folders|upload|shared)/.test(pathname)) return 'folders';
+  if (/^\/app\/(inbox|new|workflow)/.test(pathname)) return 'requests';
+  if (pathname.startsWith('/app/dashboard')) return 'dashboard';
+  return '';
+}
+
 export function AssistantBtn({ className = '' }) {
   const nav = useNavigate();
+  const { pathname } = useLocation();
+  const from = assistantFrom(pathname);
   return (
-    <button type="button" className={'asst-btn ' + className} aria-label="Open the EZOFIS Assistant" onClick={() => nav('/app/home')}>
+    <button type="button" className={'asst-btn ' + className} aria-label="Open the EZOFIS Assistant" onClick={() => nav('/app/home' + (from ? '?from=' + from : ''))}>
       <Sparkle size={20} color="currentColor" />
     </button>
   );

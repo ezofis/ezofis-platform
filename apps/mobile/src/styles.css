@@ -887,6 +887,7 @@ b.hl { color: var(--deep); background: linear-gradient(transparent 62%, rgba(92,
 .asst-scrim { position: fixed; inset: 0; z-index: 1; }
 .asst-plus { flex: none; width: 46px; height: 46px; border: 0; border-radius: 999px; background: var(--chip); color: var(--deep); display: flex; align-items: center; justify-content: center; transition: transform .18s ease, background .18s ease; }
 .asst-plus.open { transform: rotate(45deg); background: var(--tint-p); }
+.asst-acts-h { font-size: 12px; font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); padding: 0 4px 2px; }
 .asst-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 16px; border: 1px solid var(--line2); border-radius: 16px; background: #fff; color: var(--ink); font: inherit; font-size: 15px; font-weight: 500; text-align: left; }
 .asst-act svg { color: var(--deep); flex: none; }
 .asst-act:active { background: var(--tint-p); }

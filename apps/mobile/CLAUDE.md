@@ -36,7 +36,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
 - `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
 - `src/screens/`:
-  - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, four first actions, message box → `/app/ask`, sample answers when not signed in);
+  - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, first actions under +, message box → `/app/ask`, sample answers when not signed in). Opened with ✨ from another page (`?from=folders|requests|dashboard`, see `assistantFrom` in `ui.jsx`), the + menu suggests things for that page and is open on arrival;
   - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: only Updates for you, Quick actions and the Dashboard figures; the assistant lives on `/app/home`);
   - `LiveWorkflow.jsx`: inbox list, ticket detail, actions;
   - `NewRequest.jsx`: new request;

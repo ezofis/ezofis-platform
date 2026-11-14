@@ -49,7 +49,20 @@ async def main():
         await pg.click('.sheet .btn:has-text("Cancel")'); await pg.wait_for_timeout(300)
         for u in ('#/app/inbox', '#/app/folders', '#/app/settings', '#/app/dashboard'):
             await pg.goto(URL+u); await pg.wait_for_timeout(700); print('ASSISTANT ✨ on', u, await pg.locator('.asst-btn').count() >= 1)
-        await pg.click('.asst-btn'); await pg.wait_for_timeout(500); print('ASSISTANT ✨ opens the assistant:', pg.url.endswith('#/app/home'))
+        await pg.click('.asst-btn'); await pg.wait_for_timeout(500); print('ASSISTANT ✨ opens the assistant:', '#/app/home' in pg.url)
+        # suggestions follow the page the assistant was opened from (+ menu open on arrival)
+        async def acts(): return [' '.join(x.split()) for x in await pg.locator('.asst-act').all_inner_texts()]
+        for u, want, title in (('#/app/folders', 'Show documents uploaded this week', 'For your folders'), ('#/app/inbox', 'Which requests are overdue?', 'For your requests'), ('#/app/settings', 'Review my pending requests', None)):
+            await pg.goto(URL+u); await pg.wait_for_timeout(700); await pg.click('.asst-btn'); await pg.wait_for_timeout(500)
+            a=await acts(); h=await pg.locator('.asst-acts-h').all_inner_texts()
+            print('PAGE-AWARE', u, '| open on arrival:', bool(a) if title else not a, '| title:', (h[0].lower() == title.lower()) if title else h == [], '| suggestion:', want in a if title else True)
+            if title == 'For your folders': await pg.screenshot(path=OUT+'assistant-from-folders.png')
+            if not title: await pg.click('.asst-plus'); await pg.wait_for_timeout(300); print('PAGE-AWARE generic on +:', want in await acts())
+        n0=len(chats()); await pg.goto(URL+'#/app/folders'); await pg.wait_for_timeout(700); await pg.click('.asst-btn'); await pg.wait_for_timeout(500)
+        await pg.click('.asst-act:has-text("Show documents uploaded this week")'); await pg.wait_for_timeout(1500)
+        print('PAGE-AWARE question asked:', '#/app/ask' in pg.url, len(chats()) == n0 + 1 and chats()[-1].get('message') == 'Show documents uploaded this week')
+        await pg.screenshot(path=OUT+'assistant-asked.png')
+        await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700)
         await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
         await pg.click('.drawer-item:has-text("Dashboard")'); await pg.wait_for_timeout(1200)
         print('DASHBOARD old home:', pg.url.endswith('#/app/dashboard'), await pg.locator('.update-card').count() == 1)
