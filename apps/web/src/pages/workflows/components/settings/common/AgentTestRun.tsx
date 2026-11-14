@@ -2,9 +2,15 @@ import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import { agentBuilderApi } from '@/api/v6/agentBuilder'
+import {
+  type AgentRunEnvelope,
+  getAgentVersionSummaryById,
+} from '@/api/v6/agentRuns'
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
+import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import { useAgentBuilderStatus } from '../../../hooks/useAgentBuilder'
 import useAgentNode from '../../agent/useAgentNode'
 
@@ -25,7 +31,7 @@ export default function AgentTestRun({ node }: { node: Node }) {
     queryKey: ['agent-builder', 'run', runId],
     queryFn: () => agentBuilderApi.getRun(runId!),
     refetchInterval: (q) => {
-      const s = String((q.state.data?.run as any)?.status || '')
+      const s = String((q.state.data?.run as { status?: string } | undefined)?.status || '')
       return TERMINAL.has(s) ? false : 1500
     },
   })
@@ -91,95 +97,35 @@ export default function AgentTestRun({ node }: { node: Node }) {
         {t`Run test`}
       </Button>
       {run.data ? (
-        <TestRunResult record={run.data.record} run={run.data.run} />
+        <TestRunResult
+          run={run.data.run as unknown as AgentRunEnvelope}
+          versionId={versionId}
+        />
       ) : null}
     </div>
   )
 }
 
-/**
- * Read-only result of a test run. Fallback renderer (status, outcome, a
- * key/value list and tables); P2-G's schema-driven view replaces it once
- * merged.
- */
-export function TestRunResult({
-  record,
+/** Read-only result of a test run, drawn by the same schema-driven view as the ticket tab. */
+function TestRunResult({
   run,
+  versionId,
 }: {
-  record?: Record<string, unknown> | null
-  run?: Record<string, unknown> | null
+  run: AgentRunEnvelope
+  versionId?: string
 }) {
-  const { t } = useLingui()
-  const data = (run || record || {}) as Record<string, any>
-  const output = (data.output || {}) as Record<string, unknown>
-  const scalars = Object.entries(output).filter(
-    ([, v]) => v === null || typeof v !== 'object',
-  )
-  const tables = Object.entries(output).filter(
-    ([, v]) => Array.isArray(v) && v.length > 0 && typeof v[0] === 'object',
-  ) as Array<[string, Array<Record<string, unknown>>]>
-  return (
-    <div className='space-y-2 rounded-xl border border-gray-4 bg-surface p-3'>
-      <div className='flex flex-wrap items-center gap-2 text-12'>
-        <span className='rounded-full bg-gray-3 px-2 py-0.5 font-medium text-gray-12'>
-          {String(data.status || '')}
-        </span>
-        {data.outcome ? (
-          <span className='rounded-full bg-primary-3 px-2 py-0.5 font-medium text-primary-11'>
-            {String(data.outcome)}
-          </span>
-        ) : null}
-        {data.error ? (
-          <span className='text-red-10'>
-            {String(data.error?.message ?? data.error)}
-          </span>
-        ) : null}
-      </div>
-      {scalars.length > 0 ? (
-        <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-12'>
-          {scalars.map(([k, v]) => (
-            <div className='contents' key={k}>
-              <dt className='text-gray-9'>{k}</dt>
-              <dd className='break-words text-gray-12'>{String(v ?? '')}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {tables.map(([name, rows]) => {
-        const cols = Object.keys(rows[0]).filter(
-          (c) => typeof rows[0][c] !== 'object',
-        )
-        return (
-          <div className='overflow-x-auto' key={name}>
-            <div className='mb-1 text-12 font-medium text-gray-11'>{name}</div>
-            <table className='w-full text-11'>
-              <thead>
-                <tr>
-                  {cols.map((c) => (
-                    <th className='px-1.5 py-1 text-left text-gray-9' key={c}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, i) => (
-                  <tr className='border-t border-gray-3' key={i}>
-                    {cols.map((c) => (
-                      <td className='px-1.5 py-1 text-gray-12' key={c}>
-                        {String(row[c] ?? '')}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      })}
-      {scalars.length === 0 && tables.length === 0 ? (
-        <p className='text-12 text-gray-9 italic'>{t`No output yet.`}</p>
-      ) : null}
-    </div>
-  )
+  // A failure only costs the layout hints: the view infers a layout from the output.
+  const summary = useQuery({
+    enabled: Boolean(versionId),
+    queryKey: ['agent-version-summary-raw', versionId],
+    retry: false,
+    staleTime: 10 * 60 * 1000,
+    queryFn: () => getAgentVersionSummaryById(versionId as string),
+  })
+  const schema = summary.data?.output_schema as Parameters<
+    typeof AgentResultView
+  >[0]['schema']
+  const statusMap = (summary.data?.display as { status_map?: StatusMap })
+    ?.status_map
+  return <AgentResultView run={run} schema={schema} statusMap={statusMap} />
 }
