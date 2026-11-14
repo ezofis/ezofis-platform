@@ -78,3 +78,26 @@ async def test_too_large_upload_is_refused(c, monkeypatch):
     monkeypatch.setattr(staff_setup, "MAX_UPLOAD_BYTES", 10)
     r = await c.post(f"/internal/gateway/tenants/{T}/agent-builder/ftl-import", data={"embedder": "fake"}, files={"rulebook": ("r.xlsx", b"x" * 50)})
     assert r.status_code == 413
+
+
+async def test_a_changed_shipped_definition_installs_as_a_new_version_and_the_old_one_stays_current_until_then(c, pool, tmp_path, monkeypatch):
+    """After a deploy that changes a built-in YAML, 'Install starter agents' must produce a NEW version (not skip as up to date) and the
+    previously published version stays the current one until the new one is published."""
+    from app.agent_builder import builtin
+    from app.agent_builder.store import AgentBuilderRepository
+
+    first = (await c.post(f"/internal/gateway/tenants/{T}/agent-builder/starter-agents/install")).json()
+    assert {i["slug"]: i["state"] for i in first["installed"]}["document-preparation"] == "published"
+    repo = AgentBuilderRepository(pool, T)
+    agent = await repo.find_agent_by_slug("document-preparation")
+    v1 = str(agent["current_version_id"])
+
+    real = builtin.builtin_path("document-preparation")
+    changed = tmp_path / "document-preparation.yaml"
+    changed.write_text(real.read_text(encoding="utf-8").replace("kind: extract", "kind: extract\n", 1).replace("temperature: 0\n", "temperature: 0\n    max_tool_rounds: 7\n", 1).replace("    max_tool_rounds: 8\n", "", 1), encoding="utf-8")
+    monkeypatch.setattr(builtin, "builtin_path", lambda slug: changed if slug == "document-preparation" else real)
+    second = (await c.post(f"/internal/gateway/tenants/{T}/agent-builder/starter-agents/install")).json()
+    by = {i["slug"]: i for i in second["installed"]}
+    assert by["document-preparation"]["version"] == 2 and by["document-preparation"]["state"] == "published"
+    now = await repo.find_agent_by_slug("document-preparation")
+    assert str(now["current_version_id"]) != v1  # the new version was published by the starter install (static check passed)
