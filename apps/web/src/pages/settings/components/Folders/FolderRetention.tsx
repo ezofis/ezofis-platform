@@ -273,12 +273,13 @@ export default function FolderRetention({
         header: t`Trigger`,
         id: 'trigger',
         cell: (info) => (
-          <div className='flex items-center gap-1.5 py-1'>
+          // Wraps onto a second line in a narrow pane instead of being cut off.
+          <div className='flex min-w-[110px] items-start gap-1.5 py-1'>
             <Icon
-              className='size-4 shrink-0 text-gray-11'
+              className='mt-px size-4 shrink-0 text-gray-11'
               name='tabler:clock-hour-4'
             />
-            <span className='text-xs font-semibold text-gray-13'>
+            <span className='text-xs leading-snug font-semibold whitespace-normal text-gray-13'>
               {triggerText(info.getValue())}
             </span>
           </div>
@@ -331,7 +332,7 @@ export default function FolderRetention({
                 )}
               </span>
               {lines.length > 0 && (
-                <span className='flex max-w-[220px] items-center gap-1 text-[11px] text-gray-10'>
+                <span className='flex max-w-[220px] flex-wrap items-center gap-1 text-[11px] text-gray-10'>
                   <span className='truncate'>{lines[0]}</span>
                   {moreCount > 0 && (
                     <span className='shrink-0 rounded border border-gray-3 bg-gray-2 px-1 font-semibold text-gray-11'>
@@ -664,6 +665,21 @@ function HistorySection({ repositoryId: id }: { repositoryId: string }) {
   const [historyPage, setHistoryPage] = useState(1)
   const audit = useRetentionAudit(id, historyPage)
   const total = audit.data?.total ?? 0
+
+  /** A switch on/off is stored as policy_changed with { isEnabled }; say which instead of "Policy changed". */
+  const eventLabel = (event: string, detailsJson: null | string) => {
+    if (event === 'policy_changed' && detailsJson) {
+      try {
+        const details = JSON.parse(detailsJson) as { isEnabled?: boolean }
+        if (typeof details.isEnabled === 'boolean')
+          return details.isEnabled ? t`Policy turned on` : t`Policy turned off`
+      } catch {
+        // not a switch change; fall through to the general label
+      }
+    }
+    return EVENT_LABELS[event] ? i18n._(EVENT_LABELS[event]) : event
+  }
+
   return (
     <AnimateFadeIn>
       <div className='flex flex-col gap-3'>
@@ -684,7 +700,7 @@ function HistorySection({ repositoryId: id }: { repositoryId: string }) {
           rows={(audit.data?.entries ?? []).map((e) => ({
             key: String(e.id),
             left: `${formatDate(e.createdAtUtc)} · ${e.itemName || e.policyName || '—'}`,
-            right: `${EVENT_LABELS[e.event] ? i18n._(EVENT_LABELS[e.event]) : e.event}${e.policyName && e.itemName ? ` · ${e.policyName}` : ''} · ${e.actorKind === 'user' ? t`Admin` : t`Retention job`}${e.dryRun ? ` · ${t`practice`}` : ''}`,
+            right: `${eventLabel(e.event, e.detailsJson)}${e.policyName && e.itemName ? ` · ${e.policyName}` : ''} · ${e.actorKind === 'user' ? t`Admin` : t`Retention job`}${e.dryRun ? ` · ${t`practice`}` : ''}`,
           }))}
         />
         {total > 25 && (
