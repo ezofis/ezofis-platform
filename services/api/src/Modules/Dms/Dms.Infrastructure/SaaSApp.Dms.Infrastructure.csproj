@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <!-- Postgres (new) -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
   </ItemGroup>
 
