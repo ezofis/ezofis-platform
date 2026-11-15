@@ -1,6 +1,7 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import type { AgentNodeDisplay } from '../../../utils/agentNode'
@@ -42,6 +43,19 @@ export default function AgentRequestPageFields({ node }: { node: Node }) {
         label={t`Tab title`}
         value={display.tabTitle || ''}
         onChange={(value) => set('tabTitle', value)}
+      />
+      <InputSwitch
+        checked={display.showWithNext === true}
+        description={t`Shows this result as a section inside the tab of the next Agent step, so the request has one result tab. If the next step has no result yet, this step keeps its own tab.`}
+        label={t`Show together with the next Agent step`}
+        onChange={(checked) =>
+          update((prev) => {
+            const next: AgentNodeDisplay = { ...prev.display }
+            if (checked) next.showWithNext = true
+            else delete next.showWithNext
+            return { ...prev, display: next }
+          })
+        }
       />
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
         {PATH_FIELDS.map(({ key, label }) => {

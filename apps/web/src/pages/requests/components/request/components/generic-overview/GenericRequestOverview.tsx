@@ -40,6 +40,7 @@ import {
 } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import WorkflowFormRenderer from '@/pages/requests/components/workflow-request/WorkflowFormRenderer'
 import useAgentRuns from '@/pages/requests/hooks/useAgentRuns'
+import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useAttachmentPreviewUrl } from '@/pages/requests/hooks/useAttachmentPreviewUrl'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
 import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
@@ -78,6 +79,7 @@ import AgentSummaryBoxes, {
   type AgentBlock,
   formatAgentDisplayLabel,
   getAgentResponseTabs,
+  getMergedAgentBlocks,
   isShownInRequestPage,
 } from './AgentSummaryBoxes'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
@@ -609,9 +611,14 @@ const DocumentFormSplitLayout = ({
     undefined,
     {
       enabled: hasGenericAgents,
+      expectActivityId:
+        String(selectedItem?.stageType || '') === 'AGENT'
+          ? selectedItem?.activityId
+          : null,
       expectRun: String(selectedItem?.stageType || '') === 'AGENT',
     },
   )
+  useRefreshOnStepChange(selectedItem)
   const agentResponseTabs = useMemo(
     () =>
       getAgentResponseTabs(
@@ -646,6 +653,8 @@ const DocumentFormSplitLayout = ({
     initialAgentId ? `agent:${initialAgentId}` : 'summary',
   )
   const prevAgentResponseTabKey = useRef('')
+  // True once the person chose a tab themselves; a new agent result then no longer switches the tab for them.
+  const userPickedTabRef = useRef(false)
 
   // When a new agent response arrives (or on first load), open that tab first.
   // Do not re-open agent tabs when the user navigates to Attachments/Comments/History.
@@ -657,7 +666,8 @@ const DocumentFormSplitLayout = ({
     const isFirstLoad = prevKey === ''
     const isNewResponse = prevKey !== agentResponseTabKey
     prevAgentResponseTabKey.current = agentResponseTabKey
-    if (isFirstLoad || isNewResponse) {
+    // A newer result opens its tab by itself, unless the person already picked a tab on purpose (then it only shows up in the tab bar).
+    if (isFirstLoad || (isNewResponse && !userPickedTabRef.current)) {
       setSelectedAgentBlockId(newestId)
       setActiveTab(`agent:${newestId}`)
     }
@@ -706,6 +716,30 @@ const DocumentFormSplitLayout = ({
     if (!selectedAgentBlockId) return null
     return agentBlocks.find((b) => b.id === selectedAgentBlockId) || null
   }, [selectedAgentBlockId, agentBlocks])
+  // Earlier Agent nodes set to "show together with the next Agent step" appear as sections inside the selected node's tab.
+  const mergedAgents = useMemo(
+    () =>
+      selectedAgentBlock
+        ? getMergedAgentBlocks(
+            selectedAgentBlock.id,
+            agentBlocks,
+            selectedItem,
+            rawWorkflowData,
+            genericRuns.runsByActivity,
+          ).map((block) => ({
+            block,
+            run: genericRuns.runsByActivity[block.id],
+            title: formatAgentDisplayLabel(block),
+          }))
+        : [],
+    [
+      agentBlocks,
+      genericRuns.runsByActivity,
+      rawWorkflowData,
+      selectedAgentBlock,
+      selectedItem,
+    ],
+  )
 
   const standardTabs = useMemo(
     () =>
@@ -775,6 +809,7 @@ const DocumentFormSplitLayout = ({
   ])
 
   const selectTab = (tabId: string) => {
+    userPickedTabRef.current = true
     setActiveTab(tabId)
     if (tabId.startsWith('agent:')) {
       setSelectedAgentBlockId(tabId.slice('agent:'.length))
@@ -961,6 +996,7 @@ const DocumentFormSplitLayout = ({
                 <GenericAgentDetail
                   agentBlock={selectedAgentBlock}
                   isLoading={genericRuns.isLoading}
+                  merged={mergedAgents}
                   rawWorkflowData={rawWorkflowData}
                   requestData={selectedItem}
                   run={genericRuns.runsByActivity[selectedAgentBlock.id]}
@@ -1296,9 +1332,14 @@ const GenericRequestOverview = ({
     undefined,
     {
       enabled: hasGenericAgents,
+      expectActivityId:
+        String(selectedItem?.stageType || '') === 'AGENT'
+          ? selectedItem?.activityId
+          : null,
       expectRun: String(selectedItem?.stageType || '') === 'AGENT',
     },
   )
+  useRefreshOnStepChange(selectedItem)
 
   // Status cards at the top only for agents with "Show agent on request page".
   const summaryAgentBlocks = useMemo(

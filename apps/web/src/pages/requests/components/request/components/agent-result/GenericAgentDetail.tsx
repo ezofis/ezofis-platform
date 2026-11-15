@@ -1,15 +1,94 @@
+import { Icon } from '@iconify/react'
+import { useLingui } from '@lingui/react/macro'
+import { useState } from 'react'
 import type { InstanceAgentRun } from '@/api/v6/agentRuns'
 import AgentNodeTab from './AgentNodeTab'
+import { chipForRun } from './agentResultModel'
 
 type Block = { id: string; settings?: { agentNode?: unknown; label?: string } }
+
+/** An Agent node whose result is shown inside another node's tab (display.showWithNext). */
+export type MergedAgent = {
+  block: Block
+  run?: InstanceAgentRun
+  title: string
+}
+
+/** One merged node's result as a collapsible section of the host tab. Native details/summary: keyboard and screen reader friendly, no script. */
+const MergedSection = ({
+  defaultOpen,
+  instanceId,
+  isLoading,
+  merged,
+  nodeIsCurrent,
+  viewOnly,
+  workflowId,
+  onOpenForm,
+}: {
+  defaultOpen: boolean
+  instanceId: number | string
+  isLoading?: boolean
+  merged: MergedAgent
+  nodeIsCurrent: boolean
+  viewOnly?: boolean
+  workflowId: number | string
+  onOpenForm?: () => void
+}) => {
+  const { t } = useLingui()
+  const [open, setOpen] = useState(defaultOpen)
+  const env = merged.run?.run
+  const chip = env ? chipForRun(env) : null
+  return (
+    <details
+      className='mt-3 rounded-xl border border-gray-3 bg-surface'
+      data-testid={`merged-agent-${merged.block.id}`}
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary className='flex cursor-pointer items-center justify-between gap-2 p-3 text-13 font-semibold text-gray-13 select-none'>
+        <span className='flex items-center gap-2'>
+          <Icon
+            className='size-4 text-gray-10'
+            icon={open ? 'lucide:chevron-down' : 'lucide:chevron-right'}
+            aria-hidden
+          />
+          {merged.title}
+        </span>
+        {chip ? (
+          <span className='rounded-md border border-gray-3 bg-gray-2 px-2 py-0.5 text-11 font-semibold text-gray-11'>
+            {chip.label}
+          </span>
+        ) : (
+          <span className='text-11 text-gray-10'>{t`Pending`}</span>
+        )}
+      </summary>
+      <div className='border-t border-gray-3 p-2'>
+        <AgentNodeTab
+          activityId={merged.block.id}
+          instanceId={instanceId}
+          isLoading={isLoading}
+          nodeIsCurrent={nodeIsCurrent}
+          nodeName={merged.title}
+          run={merged.run}
+          viewOnly={viewOnly}
+          workflowId={workflowId}
+          onOpenForm={onOpenForm}
+        />
+      </div>
+    </details>
+  )
+}
 
 /**
  * Detail pane for a generic Agent node (type AGENT). GenericRequestOverview
  * renders this instead of the legacy AgentDetailPlaceholder for those nodes.
+ * `merged` are earlier nodes set to "show together with the next Agent step": their results are sections below this node's own result
+ * (collapsed once this node has a result, open while it has none yet).
  */
 const GenericAgentDetail = ({
   agentBlock,
   isLoading,
+  merged,
   rawWorkflowData,
   requestData,
   run,
@@ -19,6 +98,7 @@ const GenericAgentDetail = ({
 }: {
   agentBlock: Block
   isLoading?: boolean
+  merged?: MergedAgent[]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   rawWorkflowData?: any
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,18 +107,38 @@ const GenericAgentDetail = ({
   title: string
   viewOnly?: boolean
   onOpenForm?: () => void
-}) => (
-  <AgentNodeTab
-    activityId={agentBlock.id}
-    instanceId={requestData?.workflowInstanceId || requestData?.processId}
-    isLoading={isLoading}
-    nodeIsCurrent={String(requestData?.activityId || '') === agentBlock.id}
-    nodeName={title || run?.nodeName || agentBlock.settings?.label || ''}
-    run={run}
-    viewOnly={viewOnly}
-    workflowId={requestData?.workflowId || rawWorkflowData?.id}
-    onOpenForm={onOpenForm}
-  />
-)
+}) => {
+  const instanceId = requestData?.workflowInstanceId || requestData?.processId
+  const workflowId = requestData?.workflowId || rawWorkflowData?.id
+  const currentActivity = String(requestData?.activityId || '')
+  return (
+    <>
+      <AgentNodeTab
+        activityId={agentBlock.id}
+        instanceId={instanceId}
+        isLoading={isLoading}
+        nodeIsCurrent={currentActivity === agentBlock.id}
+        nodeName={title || run?.nodeName || agentBlock.settings?.label || ''}
+        run={run}
+        viewOnly={viewOnly}
+        workflowId={workflowId}
+        onOpenForm={onOpenForm}
+      />
+      {(merged || []).map((m) => (
+        <MergedSection
+          defaultOpen={!run}
+          instanceId={instanceId}
+          isLoading={isLoading}
+          key={m.block.id}
+          merged={m}
+          nodeIsCurrent={currentActivity === m.block.id}
+          viewOnly={viewOnly}
+          workflowId={workflowId}
+          onOpenForm={onOpenForm}
+        />
+      ))}
+    </>
+  )
+}
 
 export default GenericAgentDetail
