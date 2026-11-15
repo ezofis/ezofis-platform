@@ -23,4 +23,21 @@ public static class AgentStepDetector
     /// <summary>The activity id the engine uses for a step (designer block id, or the step id when none).</summary>
     public static string ActivityIdOf(WorkflowStep step) =>
         !string.IsNullOrWhiteSpace(step.ActivityId) ? step.ActivityId!.Trim() : step.Id.ToString("D");
+
+    /// <summary>
+    /// The Agent step to queue right after a manual/auto start. The start bootstrap submits the START step and moves the ticket on by
+    /// itself, so the step to run is the one the ticket is on NOW (its current step instance), which may be the second step. Falls back
+    /// to the first step when no current step instance is known. Returns null when that step is not an Agent step. Exactly one step is
+    /// ever returned, so a workflow whose first step is an Agent step is queued once, never twice.
+    /// </summary>
+    public static WorkflowStep? StepToQueueOnStart(IReadOnlyList<WorkflowStep> orderedSteps, WorkflowInstance instance)
+    {
+        var currentStepId = instance.StepInstances
+            .FirstOrDefault(s => s.Id == instance.CurrentStepInstanceId)?.WorkflowStepId;
+        var step = currentStepId is Guid id
+            ? orderedSteps.FirstOrDefault(s => s.Id == id)
+            : null;
+        step ??= orderedSteps.FirstOrDefault();
+        return IsAgentStep(step) ? step : null;
+    }
 }
