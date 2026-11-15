@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SaaSApp.SharedKernel.Options;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Infrastructure.Options;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -79,7 +80,7 @@ public sealed class AgentRunClient : IAgentRunClient
 
     /// <summary>The default idempotency key: <c>instance:activity:attempt</c>.</summary>
     public static string DefaultIdempotencyKey(Guid? instanceId, string? activityId, int attempt) =>
-        $"{instanceId?.ToString("D") ?? "-"}:{activityId ?? "-"}:{attempt}";
+        AgentRunKeys.IdempotencyKey(instanceId, activityId, attempt);
 
     public async Task<AgentRunStartResult> StartAsync(AgentRunRequest request, CancellationToken cancellationToken = default)
     {
@@ -88,19 +89,20 @@ public sealed class AgentRunClient : IAgentRunClient
             ["agent"] = request.AgentSlug,
             ["inputs"] = JsonNode.Parse(request.Inputs.ValueKind == JsonValueKind.Undefined ? "{}" : request.Inputs.GetRawText()),
             ["mode"] = "async",
-            ["idempotency_key"] = request.IdempotencyKey ?? DefaultIdempotencyKey(request.InstanceId, request.ActivityId, request.Attempt),
+            // The agents reject (422) an id with other characters or more than 80: whatever the caller built, send a valid one.
+            ["idempotency_key"] = AgentRunKeys.Safe(request.IdempotencyKey ?? DefaultIdempotencyKey(request.InstanceId, request.ActivityId, request.Attempt)),
             ["attempt"] = request.Attempt,
         };
         if (request.Version is { } version)
             body["version"] = version;
         if (!string.IsNullOrWhiteSpace(request.CorrelationId))
-            body["correlation_id"] = request.CorrelationId;
+            body["correlation_id"] = AgentRunKeys.Safe(request.CorrelationId);
         if (request.WorkflowId is { } wf)
             body["workflow_id"] = wf.ToString("D");
         if (request.InstanceId is { } inst)
             body["instance_id"] = inst.ToString("D");
         if (!string.IsNullOrWhiteSpace(request.ActivityId))
-            body["activity_id"] = request.ActivityId;
+            body["activity_id"] = AgentRunKeys.Safe(request.ActivityId);
 
         var overrides = new JsonObject();
         if (!string.IsNullOrWhiteSpace(request.NodeNote))
@@ -225,7 +227,7 @@ public sealed class AgentRunClient : IAgentRunClient
         message.Headers.Add("X-Actor-Role", ActorRole);
         message.Headers.Add("X-Tenant-Id", tenantId.ToString("D"));
         if (!string.IsNullOrWhiteSpace(correlationId))
-            message.Headers.TryAddWithoutValidation("X-Correlation-ID", correlationId);
+            message.Headers.TryAddWithoutValidation("X-Correlation-ID", AgentRunKeys.Safe(correlationId));
         return message;
     }
 

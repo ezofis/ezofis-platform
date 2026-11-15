@@ -537,7 +537,8 @@ public sealed class AgentStepServiceTests
         Assert.Empty(rig.Mapper.Built);
         var start = Assert.Single(rig.Runs.Starts);
         Assert.Equal("rerun", start.SourceKind);
-        Assert.Contains(":rerun-", start.IdempotencyKey); // a new run, never the stored one
+        Assert.Contains(":r-", start.IdempotencyKey); // a new run, never the stored one
+        Assert.True(AgentRunKeys.IsValid(start.IdempotencyKey)); // the agents answer 422 to anything else
         Assert.Equal(2, result.Attempt);
         Assert.Single(rig.Summary!.Upserts);
     }

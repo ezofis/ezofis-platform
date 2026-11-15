@@ -100,7 +100,7 @@ public sealed class AgentStepService : IAgentStepService
             throw new InvalidOperationException($"Step {request.ActivityId} is not an Agent step.");
 
         // Reruns are attempt 2+ by convention; the key carries a unique marker so each click is a new run, never the stored one.
-        var keyPrefix = $"{request.InstanceId:D}:{request.ActivityId}:rerun-{Guid.NewGuid():N}";
+        var keyPrefix = Guid.NewGuid().ToString("N"); // the re-run's unique marker; AgentRunKeys builds a valid key from it (the old instance:activity:rerun-guid:attempt was up to 102 characters and got a 422)
         var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, cancellationToken);
         var env = run.Envelope;
 
@@ -190,7 +190,7 @@ public sealed class AgentStepService : IAgentStepService
                     AgentSlug = settings.AgentSlug,
                     Version = string.Equals(settings.VersionPolicy, AgentVersionPolicies.Pinned, StringComparison.OrdinalIgnoreCase) ? settings.PinnedVersion : null,
                     Inputs = inputs,
-                    IdempotencyKey = keyPrefix == null ? $"{instanceId:D}:{activityId}:{attempt}" : $"{keyPrefix}:{attempt}",
+                    IdempotencyKey = AgentRunKeys.IdempotencyKey(instanceId, activityId, attempt, keyPrefix),
                     CorrelationId = correlationId,
                     WorkflowId = workflowId,
                     InstanceId = instanceId,

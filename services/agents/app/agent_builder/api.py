@@ -236,7 +236,8 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
     for name in ("idempotency_key", "workflow_id", "instance_id", "activity_id"):
         val = getattr(body, name)
         if val is not None and not _ID_RE.match(val):
-            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
+            why = f"it is {len(val)} characters long" if len(val) > 80 else "it has characters outside those"
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80); {why}")
     if not 1 <= body.attempt <= 1000:
         raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
     version = await _resolve_version(repo, body)
