@@ -30,6 +30,7 @@ from app.agent_builder.runner.model import (
     ModelRequest,
     ModelResponse,
     ResolvedModel,
+    request_stats,
     ToolCall,
     Usage,
     capabilities_for,
@@ -193,6 +194,9 @@ class OpenAIChatClient:
                 except Exception as exc:  # noqa: BLE001 - classified below
                     last = exc
                     entry["error"] = _describe(exc)
+                    if getattr(exc, "status_code", None) == 429:
+                        # Numbers only: the size of the request that was refused, to tell "too big for the limit" from "busy deployment".
+                        logger.warning("agent_builder_model_rate_limited", extra={"model": entry["model"], "attempt": attempt + 1, **request_stats(request)})
                     if is_deployment_missing(exc):
                         logger.error("agent_builder_model_deployment_missing", extra={"model": entry["model"], "fallback": idx > 0})
                     status = getattr(exc, "status_code", None)

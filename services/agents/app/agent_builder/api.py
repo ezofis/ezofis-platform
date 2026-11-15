@@ -386,6 +386,10 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             calls = [c.get("name") for c in resp.get("tool_calls", [])]
             info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
                     "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
+            if req.get("stats"):
+                info["stats"] = req["stats"]  # request size numbers: input_chars, input_tokens_estimate, n_messages, tools, max_output_tokens, reasoning_effort
+            if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
+                info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)
             model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
         elif kind == "tool_call":
