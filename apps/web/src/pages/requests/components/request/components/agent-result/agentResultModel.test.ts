@@ -9,6 +9,7 @@ import {
   humanize,
   latestRunByActivity,
   normaliseWarnings,
+  rerunToast,
   rowDiffers,
   scorePercent,
   toneForStatus,
@@ -258,5 +259,38 @@ describe('variants compare (sample data)', () => {
     ])
     expect(rows.map(rowDiffers)).toEqual([true, true])
     expect(rowDiffers({ key: 'x', label: 'x', values: ['a', 'a'] })).toBe(false)
+  })
+})
+
+describe('rerunToast', () => {
+  const base = { attempt: 2, moved: false, runId: 'r1' }
+  it('says success only for a run that did not fail or need review', () => {
+    expect(rerunToast({ ...base, status: 'succeeded' })).toEqual({
+      kind: 'started',
+      variant: 'success',
+    })
+  })
+  it('shows the failure text of a failed run as an error (the call still answered 200)', () => {
+    expect(
+      rerunToast({
+        ...base,
+        run: { error: 'model_error: model call failed' },
+        status: 'failed',
+      }),
+    ).toEqual({
+      detail: 'model_error: model call failed',
+      kind: 'failed',
+      variant: 'error',
+    })
+  })
+  it('warns for a run sent to review and copes with a missing error', () => {
+    expect(rerunToast({ ...base, status: 'review' })).toEqual({
+      detail: undefined,
+      kind: 'review',
+      variant: 'warning',
+    })
+    expect(
+      rerunToast({ ...base, run: { error: null }, status: 'FAILED' }).kind,
+    ).toBe('failed')
   })
 })
