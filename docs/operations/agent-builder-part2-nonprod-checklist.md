@@ -11,7 +11,7 @@ Do not start until the Phase 2 PR is merged and nonprod has deployed `main`. Too
 - [ ] Confirm the source workflow name ("RFQ Process") and that creating one new workflow on nonprod is allowed.
 
 ## Setup from the Staff console
-SSH is not enabled on nonprod, so the model assignment, the starter install and the FTL import are done in the Staff console (`https://dev.ezofis.com/staff` > **Tenants and models** > choose the customer): row *Agent Builder agents* in the Inference points table for the model, then the *Agent Builder setup* card for **Install starter agents** and **Import FTL rule books and price book**. `clone` and `replay-eml` need no container access (public API).
+SSH is not enabled on nonprod, so the model assignment, the starter install and the FTL import are done in the Staff console (`https://dev.ezofis.com/staff` > **Tenants and models** > choose the customer): row *Agent Builder agents* in the Inference points table for the model, then the *Agent Builder setup* card for **Install starter agents** and **Import FTL rule books and price book**. `replay-eml` and `clone` use the public API: sign in with a user of the FTL tenant (typed password prompt, kept in memory only). `replay-eml` is dry-run by default, runs `BATCH` tickets per `APPLY=1` run, writes one result file per ticket to `OUT_DIR` (outside the repo), stops at `MAX_TOKENS` and on the first failure; `report` builds the markdown report from those files.
 
 ## What will be written on nonprod (and nothing else)
 | Step | Writes | Command |

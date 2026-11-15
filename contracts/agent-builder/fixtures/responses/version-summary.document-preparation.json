@@ -373,19 +373,19 @@
       "id": "DP-PARTIAL",
       "severity": "error",
       "applies_to": "status",
-      "message": "status 'partial' means at least one document is ok and at least one is not"
+      "message": "status 'partial' means at least one document is ok and at least one is not, and not every PDF/DOCX attachment is unreadable (then the specification could not be read: use needs_ocr or failed)"
     },
     {
       "id": "DP-NEEDS-OCR",
       "severity": "error",
       "applies_to": "status",
-      "message": "status 'needs_ocr' means no document is ok and at least one has no usable text layer"
+      "message": "status 'needs_ocr' means the PDF/DOCX attachments are all unreadable and one of them has no usable text layer, or no document is ok and at least one has no usable text layer"
     },
     {
       "id": "DP-FAILED",
       "severity": "error",
       "applies_to": "status",
-      "message": "status 'failed' is only for the case where nothing is readable and no document can be fixed with OCR"
+      "message": "status 'failed' is only for the case where the specification (or everything) is unreadable and no document can be fixed with OCR"
     },
     {
       "id": "DP-OCR-LIST",

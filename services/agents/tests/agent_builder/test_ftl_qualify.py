@@ -48,7 +48,7 @@ def test_prompt_is_short_and_states_the_policy_up_front():
 
     d = F.definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 16_000  # was about 38,000 with every step and guide always on
+    assert len(prompt) < 16_700  # was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
     assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_000
     head = d.instructions
     assert head.index("Default: QUALIFY") < head.index("Decide in this order") < head.index("## How you work")
@@ -249,3 +249,23 @@ async def test_written_override_wins_over_the_rule_book_through_get_rule():
     assert got["source"] == "ftl-overrides r1" and got["then"] == "override text" and got["overrides"] == ["ftl-rulebook r1"]
     other = (await registry_for(["get_rule"]).execute("get_rule", json.dumps({"rule_key": "RT-014"}), ctx)).content
     assert other["source"] == "ftl-rulebook r1"
+
+
+# ---- P2-I replay fixes
+def test_a_message_that_is_not_a_request_is_missing_content_in_the_instructions():
+    d = F.definition()
+    assert "no specific unit request" in d.instructions and "not included or will follow" in d.instructions
+    assert "set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY" in d.instructions
+    assert "leave missing_content false" in d.instructions
+
+
+def test_a_runaway_run_ends_as_a_review_through_a_token_budget():
+    assert F.definition().model.params.token_budget == 120000
+
+
+async def test_unknown_type_with_missing_content_must_be_needs_review_not_disqualify():
+    V = F.Validate()
+    review = F.output("needs_review", "unknown", items=[], missing_content=True)
+    assert await V.errors(review) == []
+    disq = F.output("disqualify", "unknown", items=[], missing_content=True)
+    assert "FTL-UNKNOWN" in await V.errors(disq)
