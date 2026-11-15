@@ -25,10 +25,12 @@ class ModelError(RuntimeError):
     """A model call failed for good (after retries / fallbacks). The run becomes
     ``failed``; no output is ever invented."""
 
-    def __init__(self, message: str, *, kind: str = "model_error", retryable: bool = False):
+    def __init__(self, message: str, *, kind: str = "model_error", retryable: bool = False, tried: Optional[list[dict[str, Any]]] = None):
         super().__init__(message)
         self.kind = kind
         self.retryable = retryable
+        # One entry per model tried, in order: {"model": slug, "error": "RateLimitError(429)", "attempts": 4}. Never holds keys or hosts.
+        self.tried: list[dict[str, Any]] = list(tried or [])
 
 
 class ModelResolutionError(ModelError):

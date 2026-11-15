@@ -288,7 +288,15 @@ class AgentRunner:
             except asyncio.TimeoutError:
                 raise ModelError(f"model call exceeded the {p.timeout_s}s timeout", kind="model_timeout") from None
             except ModelError as exc:
-                raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable) from None
+                # A failed call leaves a trace row too: which model failed, how, after how many attempts (the successful ones are recorded below).
+                await self.repo.add_run_step(
+                    run_id, kind="model_call", tokens_in=0, tokens_out=0, ms=int((time.monotonic() - t0) * 1000),
+                    request={"n_messages": len(messages), "forced_final": forced},
+                    response={"status": "failed", "kind": exc.kind, "tried": exc.tried, "error": redact(str(exc), secrets)[:300]})
+                if exc.kind == "model_deployment_missing":
+                    logger.error("agent_builder_model_deployment_missing_run", extra={
+                        "run_id": run_id, "tenant_id": self.repo.tenant_id, "agent": definition.agent, "tried": [t.get("model") for t in exc.tried]})
+                raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable, tried=exc.tried) from None
             ms = int((time.monotonic() - t0) * 1000)
             stats["model_calls"] += 1
             usage["in"] += resp.usage.prompt_tokens
