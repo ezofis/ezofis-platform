@@ -5,6 +5,7 @@
 // labels to humanised names and layouts to the JSON type.
 import type {
   AgentChip,
+  AgentRerunResponse,
   AgentRunEnvelope,
   AgentTone,
   InstanceAgentRun,
@@ -523,4 +524,25 @@ export const genericHeaderFacts = (
     insight: String(first((r) => r.display?.insight ?? r.insight) ?? ''),
     score: scorePercent(score === null ? null : Number(score)),
   }
+}
+
+export type RerunToast = {
+  /** The failure text from the run (kind: message), when there is one. */
+  detail?: string
+  kind: 'failed' | 'review' | 'started'
+  variant: 'error' | 'success' | 'warning'
+}
+
+/**
+ * What to tell the person after a re-run call that answered 200: the call answers 200 even when the new run failed or went to review, so the
+ * toast follows the run's own status (success only for a succeeded run), never the HTTP status alone.
+ */
+export const rerunToast = (data: AgentRerunResponse): RerunToast => {
+  const status = String(data.status ?? '').toLowerCase()
+  const error = data.run?.error ?? undefined
+  if (status === 'failed')
+    return { detail: error || undefined, kind: 'failed', variant: 'error' }
+  if (status === 'review')
+    return { detail: error || undefined, kind: 'review', variant: 'warning' }
+  return { kind: 'started', variant: 'success' }
 }

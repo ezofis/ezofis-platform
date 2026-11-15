@@ -16,6 +16,8 @@ export type AgentRerunResponse = {
   attempt: number
   moved: boolean
   outcome?: string | null
+  /** The new run's envelope (its `error` says why a failed run failed). */
+  run?: { error?: string | null }
   runId: string
   status: string
 }

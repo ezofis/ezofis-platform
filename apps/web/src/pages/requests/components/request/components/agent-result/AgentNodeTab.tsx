@@ -18,6 +18,7 @@ import {
   buildSections,
   countAttention,
   isRunActive,
+  rerunToast,
   type StatusMap,
 } from './agentResultModel'
 import AgentResultView from './AgentResultView'
@@ -133,9 +134,17 @@ const AgentNodeTab = ({
       return
     }
     setConfirmOpen(false)
+    // The call answers 200 even when the new run failed or went to review: tell the person what actually happened.
+    const outcome = rerunToast(data)
+    const detail = outcome.detail ?? ''
     showToast({
-      message: t`A new result is being created.`,
-      variant: 'success',
+      message:
+        outcome.kind === 'failed'
+          ? t`The re-run failed. ${detail}`
+          : outcome.kind === 'review'
+            ? t`The re-run needs a person to review it. ${detail}`
+            : t`A new result is being created.`,
+      variant: outcome.variant,
     })
     // The new run (and any form values it fills) arrive through these.
     await queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
