@@ -196,6 +196,14 @@ def test_request_errors(client):
     assert client.get(f"{RUNS}/not-a-uuid", headers=hdr()).status_code == 422
 
 
+def test_a_rejected_id_says_why(client):
+    too_long = client.post(RUNS, json=run_body(idempotency_key="a:" * 51), headers=hdr())
+    assert too_long.status_code == 422 and "idempotency_key" in too_long.text and "102 characters long" in too_long.text
+    odd = client.post(RUNS, json=run_body(idempotency_key="has space"), headers=hdr())
+    assert odd.status_code == 422 and "characters outside those" in odd.text and "has space" not in odd.text  # the value is never echoed
+    assert client.post(RUNS, json=run_body(idempotency_key="i" * 36 + ":a:" + "b" * 41), headers=hdr()).status_code == 200  # exactly 80 is fine
+
+
 def test_unknown_run_is_404(repo):
     class Missing(ApiRepo):
         async def get_run(self, run_id):

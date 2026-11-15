@@ -225,3 +225,43 @@ public static class AgentSummaryRowBuilder
             now);
     }
 }
+
+/// <summary>
+/// Ids the agents service accepts on a run request (<c>idempotency_key</c>, <c>activity_id</c>, <c>correlation_id</c>...): letters, digits and
+/// <c>. _ : -</c>, 1 to 80 characters (agents <c>_ID_RE</c>). Longer or odd values get a 422 and the run never starts, so every such value
+/// the API sends goes through here.
+/// </summary>
+public static class AgentRunKeys
+{
+    public const int MaxLength = 80;
+
+    public static bool IsValid(string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length <= MaxLength && value.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '.' or '_' or ':' or '-');
+
+    /// <summary>The value itself when the agents accept it; otherwise a stable short stand-in (<c>h-</c> + 20 hex of its SHA-256), never a lossy "sanitised" copy that two different ids could share.</summary>
+    public static string Safe(string? value)
+    {
+        if (IsValid(value))
+            return value!;
+        return HashedId(value);
+    }
+
+    /// <summary>
+    /// The idempotency key of a run. Readable <c>instance:activity:attempt</c> while that is valid (the same key as before for every id that already worked, so
+    /// a retried job still finds its run), plus <c>:r-{unique}</c> for a re-run. When the readable form is too long or has other characters
+    /// (a long activity id, a re-run marker) the activity part is hashed and the marker shortened: always valid, always at most 80 characters.
+    /// <paramref name="unique"/> must differ per re-run and stay the same for the retries of one re-run.
+    /// </summary>
+    public static string IdempotencyKey(Guid? instanceId, string? activityId, int attempt, string? unique = null)
+    {
+        var marker = string.IsNullOrEmpty(unique) ? string.Empty : ":r-" + new string(unique.Where(char.IsLetterOrDigit).Take(16).ToArray());
+        var readable = $"{instanceId?.ToString("D") ?? "-"}:{activityId ?? "-"}:{attempt}{marker}";
+        if (IsValid(readable))
+            return readable;
+        // Compact form: 32 (instance, N) + 1 + 22 (hashed activity) + 1 + up to 4 (attempt <= 1000) + 19 (marker) = 79 at most.
+        return $"{instanceId?.ToString("N") ?? "-"}:{HashedId(activityId)}:{attempt}{marker}";
+    }
+
+    private static string HashedId(string? value) =>
+        "h-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value ?? string.Empty)))[..20].ToLowerInvariant();
+}
