@@ -5,7 +5,6 @@ import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import Modal from '@/components/base/Modal'
 
 type Props = {
-  isRunning: boolean
   /** The ticket is on this node now, so the new result may move it on. */
   nodeIsCurrent: boolean
   nodeName: string
@@ -16,7 +15,6 @@ type Props = {
 
 /** Confirmation before a re-run: it uses tokens and replaces mapped form values. */
 const AgentRerunDialog = ({
-  isRunning,
   nodeIsCurrent,
   nodeName,
   opened,
@@ -59,7 +57,6 @@ const AgentRerunDialog = ({
           />
           <Button
             label={t`Re-run`}
-            loading={isRunning}
             onClick={() => onConfirm(nodeIsCurrent && move)}
           />
         </div>
