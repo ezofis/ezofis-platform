@@ -74,6 +74,13 @@ describe('agent builder API normalisers', () => {
     expect(table?.columns?.map((c) => c.path)).toContain('catalog_ref')
     expect(summary.properties[0].path).toBe('decision')
   })
+
+  it('treats an array of strings (flags) as a list field, not a table; only an array of objects is a table', () => {
+    const props = summary.properties
+    expect(props.find((p) => p.path === 'flags')?.kind).toBe('string')
+    expect(props.find((p) => p.path === 'rule_ids')?.kind).toBe('string')
+    expect(props.find((p) => p.path === 'matched_items')?.kind).toBe('array')
+  })
 })
 
 describe('validateAgentNode', () => {

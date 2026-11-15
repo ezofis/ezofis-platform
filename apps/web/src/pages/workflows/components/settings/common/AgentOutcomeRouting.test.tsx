@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flattenOutputSchema } from '@/api/v6/agentBuilder'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import type {
   AgentMappingEntry,
@@ -171,6 +172,23 @@ describe('AgentMappingGrid', () => {
       { columnJsonId: 'k1', path: 'item' },
       { columnJsonId: '', path: '' },
     ])
+  })
+
+  it('shows an array-of-strings output (flags) mapped to a text control by its name, not as a missing control', () => {
+    const listProperties = flattenOutputSchema({
+      properties: { flags: { items: { type: 'string' }, type: 'array' } },
+      type: 'object',
+    })
+    expect(listProperties[0].kind).toBe('string')
+    renderWithProviders(
+      <AgentMappingGrid
+        controls={[{ id: 'f1', label: 'Flags', type: 'LONG_TEXT' }]}
+        mapping={[{ controlJsonId: 'f1', kind: 'field', path: 'flags' }]}
+        properties={listProperties}
+        onChange={vi.fn()}
+      />,
+    )
+    expect(picks(screen.getByTestId('mapping-row-flags'))[1]).toBe('Flags')
   })
 
   it('flags a mapped control that left the form', () => {

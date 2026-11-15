@@ -235,7 +235,13 @@ export const flattenOutputSchema = (schema: unknown): AgentOutputProperty[] => {
   const props = asRecord(asRecord(schema).properties)
   const rows = Object.entries(props).map(([key, value], index) => {
     const node = asRecord(value)
-    const kind = schemaKind(node)
+    // An array of strings (flags, rule_ids) is a LIST FIELD: it is written into one text control (the API joins it), not into a form
+    // table. Only an array of objects is a table. Treating both as tables left such rows showing "Missing control" in the editor.
+    const rawKind = schemaKind(node)
+    const kind =
+      rawKind === 'array' && schemaKind(asRecord(node.items)) !== 'object'
+        ? 'string'
+        : rawKind
     const order = Number(asRecord(node['x-display']).order)
     const property: AgentOutputProperty = {
       kind,
