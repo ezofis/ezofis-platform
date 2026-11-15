@@ -45,6 +45,17 @@ public sealed class AgentNodeJsonTests
         Assert.Equal("Qualifier", n.Display.TabTitle);
     }
 
+    [Fact]
+    public void Display_show_with_next_is_read_and_defaults_to_own_tab()
+    {
+        const string withFlag = """{"blocks":[{"id":"p","type":"AGENT","settings":{"agentNode":{"agentSlug":"s","display":{"tabTitle":"Documents","showWithNext":true}}}}]}""";
+        const string without = """{"blocks":[{"id":"p","type":"AGENT","settings":{"agentNode":{"agentSlug":"s","display":{"tabTitle":"Documents"}}}}]}""";
+        Assert.True(WorkflowAgentNodeJson.TryRead(withFlag, "p", out var a));
+        Assert.True(a.Display!.ShowWithNext);
+        Assert.True(WorkflowAgentNodeJson.TryRead(without, "p", out var b));
+        Assert.Null(b.Display!.ShowWithNext);
+    }
+
     [Theory]
     [InlineData("act_prep")]
     [InlineData("act_qualify")]

@@ -6,6 +6,7 @@ import {
   agentIsRunning,
   formatAgentDisplayLabel,
   getAgentResponseTabs,
+  getMergedAgentBlocks,
 } from '../generic-overview/AgentSummaryBoxes'
 import { latestRunByActivity } from './agentResultModel'
 import { instanceRuns } from './fixtures'
@@ -74,5 +75,111 @@ describe('generic Agent nodes in the ticket tabs', () => {
       quoteAgentResponse: { quote_result: {} },
     })
     expect(legacy.map((b) => b.id)).toEqual(['act_quote'])
+  })
+})
+
+describe('"show together with the next Agent step"', () => {
+  const merged = {
+    ...prep,
+    settings: {
+      ...prep.settings,
+      agentNode: { display: { showWithNext: true, tabTitle: 'Documents' } },
+    },
+  }
+  const both = { act_prep: runs.act_prep, act_qualify: runs.act_qualify }
+
+  it("one tab: the merged node goes into the next node's tab, which opens first", () => {
+    const tabs = getAgentResponseTabs(
+      [merged, qualify],
+      { activityId: 'x' },
+      undefined,
+      both,
+    )
+    expect(tabs.map((b) => b.id)).toEqual(['act_qualify'])
+    expect(
+      getMergedAgentBlocks(
+        'act_qualify',
+        [merged, qualify],
+        { activityId: 'x' },
+        undefined,
+        both,
+      ).map((b) => b.id),
+    ).toEqual(['act_prep'])
+  })
+
+  it('while the next node is only running it already hosts the merged result', () => {
+    const tabs = getAgentResponseTabs(
+      [merged, qualify],
+      { activityId: 'act_qualify' },
+      undefined,
+      { act_prep: runs.act_prep },
+    )
+    expect(tabs.map((b) => b.id)).toEqual(['act_qualify'])
+    expect(
+      getMergedAgentBlocks(
+        'act_qualify',
+        [merged, qualify],
+        { activityId: 'act_qualify' },
+        undefined,
+        { act_prep: runs.act_prep },
+      ).map((b) => b.id),
+    ).toEqual(['act_prep'])
+  })
+
+  it('keeps its own tab when the next node has no tab (never reached): a result is never hidden', () => {
+    const tabs = getAgentResponseTabs(
+      [merged, qualify],
+      { activityId: 'review' },
+      undefined,
+      { act_prep: runs.act_prep },
+    )
+    expect(tabs.map((b) => b.id)).toEqual(['act_prep'])
+    expect(
+      getMergedAgentBlocks(
+        'act_qualify',
+        [merged, qualify],
+        { activityId: 'review' },
+        undefined,
+        { act_prep: runs.act_prep },
+      ),
+    ).toEqual([])
+  })
+
+  it('a chain A -> B -> C ends up in C; a node without the setting is unchanged', () => {
+    const b = {
+      ...qualify,
+      id: 'act_b',
+      settings: { agentNode: { display: { showWithNext: true } }, label: 'B' },
+    }
+    const c = { id: 'act_c', type: 'AGENT', settings: { label: 'C' } }
+    const r = {
+      act_prep: runs.act_prep,
+      act_b: runs.act_qualify,
+      act_c: runs.act_qualify,
+    }
+    const tabs = getAgentResponseTabs(
+      [merged, b, c],
+      { activityId: 'x' },
+      undefined,
+      r,
+    )
+    expect(tabs.map((x) => x.id)).toEqual(['act_c'])
+    expect(
+      getMergedAgentBlocks(
+        'act_c',
+        [merged, b, c],
+        { activityId: 'x' },
+        undefined,
+        r,
+      ).map((x) => x.id),
+    ).toEqual(['act_prep', 'act_b'])
+    expect(
+      getAgentResponseTabs(
+        [prep, qualify],
+        { activityId: 'x' },
+        undefined,
+        both,
+      ).map((x) => x.id),
+    ).toEqual(['act_qualify', 'act_prep'])
   })
 })

@@ -25,6 +25,8 @@ export interface AgentNodeDisplay {
   partyPath?: string
   projectPath?: string
   scorePath?: string
+  /** Ticket view: show this node's result inside the next Agent step's tab instead of its own tab. */
+  showWithNext?: boolean
   summaryPath?: string
   tabTitle?: string
   [key: string]: unknown

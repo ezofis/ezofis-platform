@@ -100,6 +100,8 @@ public sealed record AgentNodeScoring
 public sealed record AgentNodeDisplay
 {
     [JsonPropertyName("tabTitle")] public string? TabTitle { get; init; }
+    /// <summary>Ticket view only: show this node's result inside the tab of the next Agent step instead of its own tab (null/false = own tab).</summary>
+    [JsonPropertyName("showWithNext")] public bool? ShowWithNext { get; init; }
     [JsonPropertyName("commentTemplate")] public string? CommentTemplate { get; init; }
     [JsonPropertyName("insightPath")] public string? InsightPath { get; init; }
     [JsonPropertyName("summaryPath")] public string? SummaryPath { get; init; }
