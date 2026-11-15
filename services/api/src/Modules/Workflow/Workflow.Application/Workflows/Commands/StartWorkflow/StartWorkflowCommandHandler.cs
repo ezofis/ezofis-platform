@@ -343,13 +343,14 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                 }
             }
 
-            // Generic Agent step as the FIRST step of the workflow: the ticket is already on it, so queue it now
-            // (any later Agent step is queued by move-next when the ticket arrives). A failed enqueue never fails the start.
+            // Generic Agent step the ticket is on right after the start: queue it now. The start bootstrap submits the START step and
+            // moves the ticket to the next step itself (move-next never runs), so this is usually the SECOND step; it is the first
+            // step only when the workflow has no START step in front of it. A later Agent step is queued by move-next when a person
+            // moves the ticket there. A failed enqueue never fails the start.
             if (_agentJobClient != null
                 && apAgentJobId == null
                 && dedicatedApAgent == null
-                && orderedSteps.FirstOrDefault() is { } firstAgentCandidate
-                && AgentStepDetector.IsAgentStep(firstAgentCandidate))
+                && AgentStepDetector.StepToQueueOnStart(orderedSteps, instance) is { } firstAgentCandidate)
             {
                 try
                 {
