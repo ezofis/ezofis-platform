@@ -25,11 +25,22 @@ def get_path(data: Any, path: str) -> Any:
     return cur
 
 
+def _prompt_files(files: Any) -> Any:
+    """The ``files`` input as the model sees it: names and blob paths only. ``content_b64`` (the caller's inline bytes for a small file) is
+    the file itself: put in the prompt it is hundreds of thousands of characters of base64 the model cannot use, and a request that big is
+    refused by Azure's rate limiter at admission (a 429 on an idle deployment). The model reads files through the tools."""
+    if not isinstance(files, list):
+        return files
+    return [{k: v for k, v in f.items() if k != "content_b64"} if isinstance(f, dict) else f for f in files]
+
+
 def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[str, Any]:
-    """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed."""
+    """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed. File bytes never go in."""
     if definition.inputs.fields:
-        return {p: get_path(inputs, p) for p in definition.inputs.fields}
-    return {k: v for k, v in inputs.items() if k != "documents"}
+        picked = {p: get_path(inputs, p) for p in definition.inputs.fields}
+    else:
+        picked = {k: v for k, v in inputs.items() if k != "documents"}
+    return {k: (_prompt_files(v) if k == "files" or k.startswith("files.") else v) for k, v in picked.items()}
 
 
 def document_text(doc: dict[str, Any]) -> str:

@@ -9,6 +9,9 @@ model:
     temperature: 0.0
     max_tool_rounds: 8
     timeout_s: 180
+    # Output cap per model call (reasoning tokens count against it). Structured decision + matched/excluded items; the replay's
+    # largest outputs were a fraction of this. Without a cap Azure counts the model's huge default against the deployment's per-minute limit.
+    max_tokens: 24000
     # A run that has used this many tokens without an accepted output ends as a review (a person looks), instead of running on. The
     # nonprod replay used 17k to 150k tokens per ticket; large specifications read page by page are the expensive ones.
     token_budget: 120000

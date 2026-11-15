@@ -41,6 +41,7 @@ from app.agent_builder.runner.model import (
     ResolvedModel,
     ToolChoice,
     redact,
+    request_stats,
 )
 from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message
@@ -291,7 +292,7 @@ class AgentRunner:
                 # A failed call leaves a trace row too: which model failed, how, after how many attempts (the successful ones are recorded below).
                 await self.repo.add_run_step(
                     run_id, kind="model_call", tokens_in=0, tokens_out=0, ms=int((time.monotonic() - t0) * 1000),
-                    request={"n_messages": len(messages), "forced_final": forced},
+                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req)},
                     response={"status": "failed", "kind": exc.kind, "tried": exc.tried, "error": redact(str(exc), secrets)[:300]})
                 if exc.kind == "model_deployment_missing":
                     logger.error("agent_builder_model_deployment_missing_run", extra={
@@ -304,7 +305,7 @@ class AgentRunner:
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced,
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,

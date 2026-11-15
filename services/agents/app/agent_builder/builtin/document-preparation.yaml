@@ -14,6 +14,9 @@ model:
     temperature: 0
     max_tool_rounds: 8
     timeout_s: 120
+    # The output is a small structured JSON (status per document + header fields). Without a cap the request carries the model's own
+    # (very large) default maximum, which counts against the deployment's tokens-per-minute limit when Azure admits the request.
+    max_tokens: 12000
     # Preparation copies platform-computed statuses and extracts header fields; it does not need to reason (about a quarter of the tokens of a ticket).
     reasoning_effort: none
 instructions: |

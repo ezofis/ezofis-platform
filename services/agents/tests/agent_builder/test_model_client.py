@@ -227,3 +227,22 @@ async def test_missing_deployment_on_the_primary_still_falls_back_and_logs_an_er
         r = await c.complete(ModelRequest(messages=[]))
     assert r.content == "ok" and r.fell_back is True
     assert any(rec.message == "agent_builder_model_deployment_missing" and rec.model == "gpt-6-luna" for rec in caplog.records)
+
+
+# ---- request size numbers (numbers only) and the 429 warning
+async def test_request_stats_are_numbers_only_and_flag_a_missing_cap():
+    from app.agent_builder.runner.model import request_stats
+
+    st = request_stats(ModelRequest(messages=[{"role": "user", "content": "x" * 400}], tools=TOOLS, max_tokens=None, reasoning_effort="none"))
+    assert st["n_messages"] == 1 and st["tools"] == 1 and st["max_output_tokens"] is None and st["reasoning_effort"] == "none"
+    assert st["input_chars"] > 400 and st["input_tokens_estimate"] == st["input_chars"] // 4
+    assert "x" * 50 not in str(st)  # no content
+    assert request_stats(ModelRequest(messages=[], max_tokens=8000))["max_output_tokens"] == 8000
+
+
+async def test_a_429_is_logged_with_the_request_size(caplog):
+    c, _ = client({"azure/gpt-6-luna": [APIError(429)] * 2}, [cfg("azure/gpt-6-luna")], attempts_per_model=2)
+    with caplog.at_level("WARNING", logger="orchestrator.agent_builder"), pytest.raises(ModelError):
+        await c.complete(ModelRequest(messages=[{"role": "user", "content": "hello"}], max_tokens=12000))
+    recs = [r for r in caplog.records if r.message == "agent_builder_model_rate_limited"]
+    assert len(recs) == 2 and recs[0].model == "gpt-6-luna" and recs[0].max_output_tokens == 12000 and recs[0].n_messages == 1

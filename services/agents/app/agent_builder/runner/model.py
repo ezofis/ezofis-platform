@@ -249,6 +249,21 @@ class TenantDefaultResolver:
         )
 
 
+def request_stats(req: ModelRequest) -> dict[str, Any]:
+    """Numbers only (no content) describing one model request: what size Azure's admission and rate limits see. ``input_tokens_estimate`` is
+    characters / 4 of the messages and tool schemas; ``max_output_tokens`` is None when no cap is sent (the model's own default applies)."""
+    import json
+
+    try:
+        chars = len(json.dumps(req.messages, ensure_ascii=False, default=str)) + len(json.dumps(req.tools, ensure_ascii=False, default=str))
+    except (TypeError, ValueError):
+        chars = -1
+    return {
+        "input_chars": chars, "input_tokens_estimate": chars // 4 if chars >= 0 else None, "n_messages": len(req.messages),
+        "tools": len(req.tools), "max_output_tokens": req.max_tokens, "reasoning_effort": req.reasoning_effort,
+    }
+
+
 def redact(text: str, secrets: list[str]) -> str:
     """Remove any secret value from ``text`` (SDK errors can echo request details)."""
     for s in secrets:
