@@ -567,12 +567,16 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         if (block.type === 'AGENT') {
           return (
             <AgentSummaryCard
+              activityId={block.id}
               color={block.color}
               icon={block.icon}
               key={block.id}
               label={label}
               pending={agentIsRunning(block, requestData, workflow, agentRuns)}
               run={agentRuns?.[block.id]}
+              instanceId={
+                requestData?.workflowInstanceId || requestData?.processId
+              }
             />
           )
         }
