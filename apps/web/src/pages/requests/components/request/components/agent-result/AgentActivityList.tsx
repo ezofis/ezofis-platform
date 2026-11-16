@@ -21,6 +21,9 @@ type Props = {
  * line (kind "current") has the spinner and a clock that counts from when this page first saw it, so the browser's and the server's clocks
  * never have to agree.
  */
+/** The panel shows at most this many lines: the newest ones. Older lines roll out, so a long run never grows into a long page. */
+export const MAX_VISIBLE_LINES = 4
+
 const AgentActivityList = ({ icon, name, startedAt, steps }: Props) => {
   const { t } = useLingui()
   const [now, setNow] = useState(() => Date.now())
@@ -40,6 +43,8 @@ const AgentActivityList = ({ icon, name, startedAt, steps }: Props) => {
   const total = Number.isNaN(started) ? null : Math.max(0, now - started)
   const lines =
     steps.length > 0 ? steps : [{ kind: 'current', label: t`Starting` }]
+  const offset = Math.max(0, lines.length - MAX_VISIBLE_LINES)
+  const visible = lines.slice(offset)
 
   return (
     <div
@@ -61,15 +66,15 @@ const AgentActivityList = ({ icon, name, startedAt, steps }: Props) => {
           </span>
         ) : null}
       </div>
-      <ol className='ml-3.5 flex flex-col border-l border-gray-4 py-0.5 pl-4'>
-        {lines.map((step, index) => {
-          const isCurrent = index === lines.length - 1
+      <ol className='ml-3.5 flex max-h-44 flex-col overflow-hidden border-l border-gray-4 py-0.5 pl-4'>
+        {visible.map((step, index) => {
+          const isCurrent = index === visible.length - 1
           const ms = isCurrent ? Math.max(0, now - seenAt) : (step.ms ?? null)
           return (
             <li
               className='relative flex min-w-0 items-start gap-2 py-1.5'
               data-state={isCurrent ? 'current' : 'done'}
-              key={`${index}-${step.label}`}
+              key={`${offset + index}-${step.label}`}
             >
               <span
                 className={cn(

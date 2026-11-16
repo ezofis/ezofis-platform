@@ -2,7 +2,7 @@
 import { act, cleanup, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
-import AgentActivityList from './AgentActivityList'
+import AgentActivityList, { MAX_VISIBLE_LINES } from './AgentActivityList'
 import { formatElapsed } from './formatElapsed'
 
 vi.mock('@iconify/react', async (importOriginal) => ({
@@ -78,5 +78,49 @@ describe('AgentActivityList', () => {
     )
     expect(screen.getByText(/^Starting…/)).toBeTruthy()
     expect(screen.queryByText(/·/)).toBeNull()
+  })
+
+  it('shows only the newest four lines: older ones roll out and the current one is always last', () => {
+    const many = [
+      ...Array.from({ length: 9 }, (_, i) => ({
+        kind: 'tool_call',
+        label: `Step ${i + 1}`,
+        ms: 1000,
+      })),
+      { kind: 'current', label: 'Thinking' },
+    ]
+    renderWithProviders(
+      <AgentActivityList
+        name='Quote Estimator'
+        startedAt='2026-11-15T10:00:00Z'
+        steps={many}
+      />,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(MAX_VISIBLE_LINES)
+    expect(MAX_VISIBLE_LINES).toBe(4)
+    expect(items.map((i) => i.textContent)).toEqual([
+      expect.stringContaining('Step 7'),
+      expect.stringContaining('Step 8'),
+      expect.stringContaining('Step 9'),
+      expect.stringContaining('Thinking…'),
+    ])
+    expect(screen.queryByText(/Step 6/)).toBeNull()
+    // the header clock still counts the whole run
+    expect(screen.getByText(/· 12s/)).toBeTruthy()
+    expect(items[3].getAttribute('data-state')).toBe('current')
+  })
+
+  it('shows every line while there are four or fewer', () => {
+    renderWithProviders(
+      <AgentActivityList
+        name='Quote Estimator'
+        steps={[
+          { kind: 'model_call', label: 'Thinking', ms: 1000 },
+          { kind: 'current', label: 'Starting' },
+        ]}
+      />,
+    )
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
   })
 })
