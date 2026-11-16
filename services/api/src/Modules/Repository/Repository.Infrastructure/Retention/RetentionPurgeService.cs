@@ -12,7 +12,8 @@ internal sealed class RetentionPurgeCounts
 
 /// <summary>
 /// The ONLY code that removes documents for good: rows retention put in the bin whose purge date has passed
-/// (<c>is_deleted AND purge_after_utc &lt;= now</c>), never on legal hold. Per document:
+/// (<c>is_deleted AND purge_after_utc &lt;= now</c>), or one archived/binned document an admin deletes now
+/// (<see cref="PurgeItemNowAsync"/>); never on legal hold. Per document:
 /// 1. skip (and log once) when it is in a workflow, has a sign request, or uses a storage other than EZOFIS;
 /// 2. write <c>purge_started</c> to the history;
 /// 3. delete the file, unless another row still uses the same file path (idempotent, safe to retry);
@@ -126,9 +127,91 @@ internal sealed class RetentionPurgeService
         return counts;
     }
 
+    /// <summary>
+    /// An admin's "Delete permanently" on one archived or binned document, right now, with the same steps and
+    /// safety checks as the daily removal (legal hold, workflow, sign request, other storage). Returns
+    /// (purged | held | skipped | not_found | failed, message).
+    /// </summary>
+    public async Task<(string Outcome, string? Message)> PurgeItemNowAsync(
+        NpgsqlConnection connection,
+        Guid tenantId,
+        RepositoryDetailDto repository,
+        Guid itemId,
+        Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        const string notFound = "The document is not archived or in the bin.";
+        if (!RepositorySqlHelper.IsValidItemsTableName(repository.ItemsTableName))
+            return ("not_found", notFound);
+        var columns = await RetentionEvaluator.LoadColumnTypesAsync(connection, repository.ItemsTableName, cancellationToken);
+        if (!columns.ContainsKey("purge_after_utc"))
+            return ("not_found", notFound);
+
+        var table = RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName);
+        (string? FileName, string? FilePath, Guid? WorkflowId, bool Hold)? item = null;
+        await using (var cmd = new NpgsqlCommand($"""
+            SELECT file_name, {(columns.ContainsKey("file_path") ? "file_path" : "NULL::text")},
+                   {(columns.ContainsKey("workflow_instance_id") ? "workflow_instance_id" : "NULL::uuid")}, legal_hold
+            FROM {table}
+            WHERE id = @ItemId AND repository_id = @RepositoryId AND tenant_id = @TenantId
+              AND ((is_deleted = true AND purge_after_utc IS NOT NULL) OR (is_deleted = false AND archived_at_utc IS NOT NULL));
+            """, connection))
+        {
+            cmd.Parameters.AddWithValue("@ItemId", itemId);
+            cmd.Parameters.AddWithValue("@RepositoryId", repository.Id);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (await r.ReadAsync(cancellationToken))
+                item = (r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1),
+                    r.IsDBNull(2) ? null : r.GetGuid(2), !r.IsDBNull(3) && r.GetBoolean(3));
+        }
+
+        if (item is not { } found)
+            return ("not_found", notFound);
+        if (found.Hold)
+            return ("held", "The document is on legal hold. Release the hold first.");
+
+        var tables = await ExistingTablesAsync(connection, repository, cancellationToken);
+        var provider = string.IsNullOrWhiteSpace(repository.StorageProviderCode) ? "EZOFIS" : repository.StorageProviderCode!;
+        var reason = found.WorkflowId != null ? "The document is part of a workflow."
+            : tables.Contains("SignRequests") && await HasSignRequestAsync(connection, tenantId, itemId, cancellationToken) ? "The document has a sign request."
+            : !string.IsNullOrWhiteSpace(found.FilePath) && !string.Equals(provider, "EZOFIS", StringComparison.OrdinalIgnoreCase) ? $"Storage '{provider}' cannot be cleaned up by retention."
+            : null;
+        if (reason != null)
+        {
+            await AuditAsync(connection, null, tenantId, repository.Id, itemId, found.FileName, PurgeSkipped, null, new { reason }, cancellationToken, userId);
+            return ("skipped", reason);
+        }
+
+        try
+        {
+            await AuditAsync(connection, null, tenantId, repository.Id, itemId, found.FileName, PurgeStarted, null,
+                new { filePath = found.FilePath, provider }, cancellationToken, userId);
+            var fileDeleted = false;
+            if (!string.IsNullOrWhiteSpace(found.FilePath)
+                && !await FileStillUsedAsync(connection, repository, tables, itemId, found.FilePath!, cancellationToken))
+            {
+                await _deleteFile(tenantId, found.FilePath!, provider, cancellationToken);
+                fileDeleted = true;
+            }
+
+            await DeleteRowsAsync(connection, tenantId, repository, tables, itemId, found.FileName, null, fileDeleted, cancellationToken,
+                userId, allowArchived: true);
+            await _revokeShares(tenantId, itemId, cancellationToken);
+            return ("purged", null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await AuditAsync(connection, null, tenantId, repository.Id, itemId, found.FileName, PurgeFailed, null,
+                new { error = ex.GetType().Name + ": " + ex.Message }, cancellationToken, userId);
+            return ("failed", "The document could not be deleted. See History for details.");
+        }
+    }
+
     private static async Task DeleteRowsAsync(
         NpgsqlConnection connection, Guid tenantId, RepositoryDetailDto repository, HashSet<string> tables,
-        Guid itemId, string? fileName, Guid runId, bool fileDeleted, CancellationToken cancellationToken)
+        Guid itemId, string? fileName, Guid? runId, bool fileDeleted, CancellationToken cancellationToken,
+        Guid? userId = null, bool allowArchived = false)
     {
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
         async Task ExecAsync(string sql)
@@ -143,7 +226,8 @@ internal sealed class RetentionPurgeService
         // Row first: its DELETE trigger copies it into _history, which is cleared right after, in the same transaction.
         await ExecAsync($"""
             DELETE FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)}
-            WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId AND is_deleted = true AND legal_hold = false;
+            WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId AND legal_hold = false
+              AND {(allowArchived ? "(is_deleted = true OR archived_at_utc IS NOT NULL)" : "is_deleted = true")};
             """);
         var history = RepositorySqlHelper.HistoryTableName(repository.Id);
         if (tables.Contains(history))
@@ -162,7 +246,7 @@ internal sealed class RetentionPurgeService
             UPDATE repository."RetentionApprovals" SET "Status" = 'done'
             WHERE "ItemId" = @ItemId AND "TenantId" = @TenantId AND "Status" = 'approved';
             """);
-        await AuditAsync(connection, tx, tenantId, repository.Id, itemId, fileName, Purged, runId, new { fileDeleted }, cancellationToken);
+        await AuditAsync(connection, tx, tenantId, repository.Id, itemId, fileName, Purged, runId, new { fileDeleted }, cancellationToken, userId);
         await tx.CommitAsync(cancellationToken);
     }
 
@@ -228,7 +312,7 @@ internal sealed class RetentionPurgeService
 
     private static Task AuditAsync(
         NpgsqlConnection connection, NpgsqlTransaction? tx, Guid tenantId, Guid repositoryId, Guid itemId, string? fileName,
-        string eventName, Guid runId, object details, CancellationToken cancellationToken) =>
+        string eventName, Guid? runId, object details, CancellationToken cancellationToken, Guid? userId = null) =>
         RetentionAuditWriter.WriteAsync(connection, tx, new RetentionAuditEntry(
-            tenantId, repositoryId, eventName, null, ItemId: itemId, ItemName: fileName, RunId: runId, Details: details), cancellationToken);
+            tenantId, repositoryId, eventName, userId, ItemId: itemId, ItemName: fileName, RunId: runId, Details: details), cancellationToken);
 }

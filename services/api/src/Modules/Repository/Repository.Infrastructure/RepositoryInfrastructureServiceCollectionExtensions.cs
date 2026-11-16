@@ -52,6 +52,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRetentionItemService, Retention.RetentionItemService>();
         services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
         services.AddScoped<Retention.RetentionRunnerFactory>();
+        services.AddScoped<IRetentionDeleteNowService, Retention.RetentionDeleteNowService>();
         services.AddScoped<IRetentionManualRunService, Retention.RetentionManualRunService>();
         // The daily sweep is OFF unless Retention:Enabled=true (unlike WorkflowSla, which defaults on).
         if (configuration.GetValue($"{RetentionOptions.SectionName}:Enabled", false))

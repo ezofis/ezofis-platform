@@ -311,6 +311,15 @@ public sealed record RetentionRunSummary(
 
 public sealed record RetentionManualRunRequest(bool DryRun = true);
 
+/// <summary>
+/// "Delete permanently" on one archived or binned document, now. Outcome = purged | held | skipped | not_found |
+/// failed | disabled (Retention:PurgeEnabled is off), with the reason in Message.
+/// </summary>
+public interface IRetentionDeleteNowService
+{
+    Task<RetentionDecisionResult> DeleteNowAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Runs retention for the current tenant now (admin, when <c>Retention:AllowManualRun</c> is on).</summary>
 public interface IRetentionManualRunService
 {

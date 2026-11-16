@@ -22,6 +22,7 @@ public sealed class RetentionController : ControllerBase
     private readonly IRetentionItemService _items;
     private readonly IRetentionManualRunService _manualRun;
     private readonly IRetentionAiService _ai;
+    private readonly IRetentionDeleteNowService _deleteNow;
 
     public RetentionController(
         ITenantProvider tenantProvider,
@@ -30,7 +31,8 @@ public sealed class RetentionController : ControllerBase
         IRetentionApprovalService approvals,
         IRetentionItemService items,
         IRetentionManualRunService manualRun,
-        IRetentionAiService ai)
+        IRetentionAiService ai,
+        IRetentionDeleteNowService deleteNow)
     {
         _tenantProvider = tenantProvider;
         _policies = policies;
@@ -39,6 +41,7 @@ public sealed class RetentionController : ControllerBase
         _items = items;
         _manualRun = manualRun;
         _ai = ai;
+        _deleteNow = deleteNow;
     }
 
     /// <summary>
@@ -127,6 +130,23 @@ public sealed class RetentionController : ControllerBase
         Run(async tenantId => await _items.RestoreAsync(id, tenantId, itemId, GetUserId(), cancellationToken) is { } s
             ? Ok(s)
             : NotFound(new { error = "Document not found." }));
+
+    /// <summary>
+    /// Delete one archived or binned document permanently, now (file and row), with the same checks as the daily
+    /// removal. 409 with the reason when it is on legal hold, in a workflow, has a sign request, or deletion is off.
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/items/{itemId:guid}/delete-permanently")]
+    public Task<IActionResult> DeletePermanently(Guid id, Guid itemId, CancellationToken cancellationToken) =>
+        Run(async tenantId =>
+        {
+            var result = await _deleteNow.DeleteNowAsync(id, tenantId, itemId, GetUserId(), cancellationToken);
+            return result.Outcome switch
+            {
+                "purged" => Ok(result),
+                "not_found" => NotFound(new { error = result.Message }),
+                _ => Conflict(new { error = result.Message }),
+            };
+        });
 
     /// <summary>Documents retention has hidden or put in the bin. <c>kind</c> = hidden | bin (default both).</summary>
     [HttpGet("/api/repositories/{id:guid}/retention/hidden-and-bin")]

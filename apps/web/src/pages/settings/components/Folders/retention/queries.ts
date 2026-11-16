@@ -299,6 +299,15 @@ export const useRetentionItemAction = (repositoryId: string) => {
   })
 }
 
+export const useDeleteRetentionItem = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: (itemId: string) =>
+      retentionApi.deletePermanently(repositoryId, itemId),
+    onSuccess: invalidate,
+  })
+}
+
 export const useLegalHold = (repositoryId: string) => {
   const invalidate = useInvalidateFolder(repositoryId)
   return useMutation({

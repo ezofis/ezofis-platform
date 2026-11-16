@@ -22,13 +22,14 @@ internal sealed class RetentionRunnerFactory(
 {
     public RetentionOptions Options => options.Value;
 
-    public RetentionTenantRunner Create() => new(
-        provisioner.GetRepositoryAsync,
-        new RetentionPurgeService(
-            (tenantId, path, provider, ct) => fileStorage.DeleteAsync(tenantId, path, provider, ct),
-            RevokeSharesAsync),
-        options.Value,
-        clock);
+    public RetentionTenantRunner Create() => new(provisioner.GetRepositoryAsync, CreatePurge(), options.Value, clock);
+
+    public RetentionPurgeService CreatePurge() => new(
+        (tenantId, path, provider, ct) => fileStorage.DeleteAsync(tenantId, path, provider, ct),
+        RevokeSharesAsync);
+
+    public Task<RepositoryDetailDto?> LoadRepositoryAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken) =>
+        provisioner.GetRepositoryAsync(repositoryId, tenantId, cancellationToken);
 
     private async Task RevokeSharesAsync(Guid tenantId, Guid itemId, CancellationToken cancellationToken)
     {
@@ -36,6 +37,30 @@ internal sealed class RetentionRunnerFactory(
         await db.RepositoryItemShares
             .Where(s => s.SourceTenantId == tenantId && s.SourceItemId == itemId && s.Status == ShareStatuses.Active)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ShareStatuses.Revoked), cancellationToken);
+    }
+}
+
+/// <summary>An admin's "Delete permanently" on one archived or binned document (needs <c>Retention:PurgeEnabled</c>).</summary>
+internal sealed class RetentionDeleteNowService(
+    RetentionRunnerFactory factory,
+    ITenantConnectionProvider connectionProvider) : IRetentionDeleteNowService
+{
+    public async Task<RetentionDecisionResult> DeleteNowAsync(
+        Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default)
+    {
+        if (!factory.Options.PurgeEnabled)
+            return new RetentionDecisionResult(itemId, "disabled",
+                "Permanent deletion is switched off in this environment (Retention:PurgeEnabled).");
+        var repository = await factory.LoadRepositoryAsync(repositoryId, tenantId, cancellationToken)
+            ?? throw new InvalidOperationException("Repository not found.");
+        var connectionString = connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await RetentionSchema.EnsureTablesAsync(connection, cancellationToken);
+        var (outcome, message) = await factory.CreatePurge()
+            .PurgeItemNowAsync(connection, tenantId, repository, itemId, userId, cancellationToken);
+        return new RetentionDecisionResult(itemId, outcome, message);
     }
 }
 

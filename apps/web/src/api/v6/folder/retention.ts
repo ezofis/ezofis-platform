@@ -273,6 +273,14 @@ export const retentionApi = {
       )
     ).data,
 
+  /** Removes one archived or binned document for good (file and record). */
+  deletePermanently: async (repositoryId: string, itemId: string) =>
+    (
+      await axiosV6.post<RetentionDecisionResult>(
+        `/repositories/${encodeURIComponent(repositoryId)}/items/${encodeURIComponent(itemId)}/delete-permanently`,
+      )
+    ).data,
+
   deletePolicy: async (repositoryId: string, policyId: string) => {
     await axiosV6.delete(
       `${base(repositoryId)}/policies/${encodeURIComponent(policyId)}`,

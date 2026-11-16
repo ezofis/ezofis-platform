@@ -16,6 +16,7 @@ import {
 } from '@/api/v6/folder/retention'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import ConfirmDialog from '@/components/base/ConfirmDialog'
 import DataTable from '@/components/base/data-table/DataTable'
 import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
@@ -31,6 +32,7 @@ import {
 import {
   useBulkDecideRetentionApprovals,
   useDecideRetentionApproval,
+  useDeleteRetentionItem,
   useRetentionApprovals,
   useRetentionAudit,
   useRetentionItemAction,
@@ -568,6 +570,8 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
       ),
     [stored.data, t],
   )
+  const deletePrompt = (name: string) =>
+    t`"${name}" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards.`
   const daysLeftText = (days: number) =>
     days === 1 ? t`1 day` : t`${days} days`
 
@@ -583,7 +587,30 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
           }),
       },
     )
-  const live = { bringBack, busy: act.isPending }
+  const remove = useDeleteRetentionItem(id)
+  const [confirmDelete, setConfirmDelete] = useState<null | {
+    itemId: string
+    name: string
+  }>(null)
+  const deleteNow = () => {
+    if (!confirmDelete) return
+    remove.mutate(confirmDelete.itemId, {
+      onError: (e) => fail(e, t`The document could not be deleted.`),
+      onSuccess: () => {
+        setConfirmDelete(null)
+        showToast({
+          message: t`The document was deleted permanently.`,
+          variant: 'success',
+        })
+      },
+    })
+  }
+  const live = {
+    bringBack,
+    busy: act.isPending || remove.isPending,
+    askDelete: (itemId: string, name: string) =>
+      setConfirmDelete({ itemId, name }),
+  }
 
   const columns = useMemo<ColumnDef<LooseRow, LooseRow>[]>(
     () => [
@@ -645,15 +672,22 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
               items={[
                 s.state === 'bin'
                   ? {
-                      icon: 'tabler:restore',
+                      icon: 'lucide:rotate-ccw',
                       label: t`Restore`,
                       onClick: () => live.bringBack(s.itemId, s.state),
                     }
                   : {
-                      icon: 'tabler:archive-off',
+                      icon: 'lucide:archive-restore',
                       label: t`Unarchive`,
                       onClick: () => live.bringBack(s.itemId, s.state),
                     },
+                {
+                  danger: true,
+                  icon: 'lucide:trash-2',
+                  label: t`Delete permanently`,
+                  onClick: () =>
+                    live.askDelete(s.itemId, s.fileName || t`(no name)`),
+                },
               ]}
             />
           )
@@ -661,7 +695,7 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, act.isPending],
+    [t, act.isPending, remove.isPending],
   )
 
   return (
@@ -685,6 +719,17 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
         isFetching={stored.isFetching}
         isLoading={stored.isLoading}
         onReload={() => void stored.refetch()}
+      />
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Delete permanently`}
+        description={deletePrompt(confirmDelete?.name ?? '')}
+        isConfirming={remove.isPending}
+        opened={Boolean(confirmDelete)}
+        title={t`Delete permanently?`}
+        variant='danger'
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={deleteNow}
       />
     </SectionShell>
   )
@@ -883,7 +928,12 @@ function RowMenu({
   items,
 }: {
   disabled?: boolean
-  items: { icon: string; label: string; onClick: () => void }[]
+  items: {
+    danger?: boolean
+    icon: string
+    label: string
+    onClick: () => void
+  }[]
 }) {
   return (
     <div
@@ -892,7 +942,7 @@ function RowMenu({
     >
       <Menu
         position='bottom-end'
-        width={160}
+        width={200}
         withinPortal
         target={
           <IconButton
@@ -906,7 +956,9 @@ function RowMenu({
       >
         {items.map((item) => (
           <MenuItem
+            className={item.danger ? 'text-red-11' : undefined}
             icon={item.icon}
+            iconClass={item.danger ? 'text-red-11' : undefined}
             key={item.label}
             label={item.label}
             onClick={item.onClick}
