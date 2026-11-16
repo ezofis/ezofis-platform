@@ -11,6 +11,7 @@ Sign-in is typed at a prompt (same Session as the other Agent Builder scripts; t
                                                                      # --emit saves the would-be designer JSON to a LOCAL file)
 
 What the change is (all derived from the clone's current designer JSON; nothing is guessed):
+  * (v2, output schema of main 2026-11-16: freight, subtotal, hst, total are computed by the platform and written as plain numbers; ship_to_place is not mapped)
   * a new AGENT block "FTL Quote" (agent ftl-quote, latest, timeoutSec 900, inputs.steps.qualify = the Qualify node, form mapping from
     contracts/agent-builder/quote/mapping.rfq-787372d8.json, numberSeries EST on Order Number, scoring.reviewBelow 0.6, display block);
   * the three human steps that today end the ticket with "(quote later)" (Qualify, DisQualify, Needs Review) go to FTL Quote again, with their
@@ -33,6 +34,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 MAPPING_FILE = ROOT / "contracts" / "agent-builder" / "quote" / "mapping.rfq-787372d8.json"
+SCHEMA_FILE = ROOT / "contracts" / "agent-builder" / "quote" / "output.schema.json"
+PRICE_BOOK = ROOT / "services" / "agents" / "app" / "agent_builder" / "builtin" / "ftl_quote_assets" / "ftl-quote-price-book.csv"
 SNAPSHOT = ROOT / "contracts" / "agent-builder" / "quote" / "fixtures" / "rfq-form-787372d8.controls.json"  # (jsonId, name, type, parent) rows, 2026-11
 
 GENERIC_NAME = "RFQ Process (generic)"
@@ -120,12 +123,13 @@ def quote_node() -> dict:
         "display": {
             "tabTitle": "Quote Estimator",
             "commentTemplate": "AI Agent: {{outcome}} ({{confidence}}). {{summary}}",
-            "insightPath": "internal_notes",   # UNVERIFIED: the P3-DEF output schema owns the real summary-line field; confirm when it lands
+            "insightPath": "ai_insight",
             "summaryPath": "internal_notes",
             "headlineAmountPath": "quote_1_total",
             "scorePath": "confidence",
             "referencePath": "estimate_number",
             "partyPath": "header.company_name",
+            "projectPath": "project_name",
         },
     }
 
@@ -387,6 +391,84 @@ def options_report(controls: dict[str, dict], node: dict | None = None) -> list[
     return out
 
 
+def schema_path_problems(paths: list[str], schema: dict | None = None) -> list[str]:
+    """Every output path (dotted, with [n] indexes) must exist in the Quote output schema (properties / array items)."""
+    import re
+    schema = schema or json.loads(SCHEMA_FILE.read_text())
+    bad = []
+    for path in paths:
+        node, ok = schema, True
+        for part in re.findall(r"[^.\[\]]+|\[\d+\]", path):
+            if part.startswith("["):
+                node = node.get("items") if node.get("type") == "array" else None
+            else:
+                node = (node.get("properties") or {}).get(part) if isinstance(node, dict) and node.get("type") == "object" else None
+            if node is None:
+                ok = False
+                break
+        if not ok:
+            bad.append(path)
+    return bad
+
+
+def node_paths(node: dict) -> list[str]:
+    """Output paths the node reads: mapping paths (and table column paths below the table path) and the display paths."""
+    out = []
+    for m in node["form"]["mapping"]:
+        out.append(m["path"])
+        out += [f"{m['path']}[0].{c['path']}" for c in m.get("columns", [])]
+    d = node["display"]
+    out += [d[k] for k in ("insightPath", "summaryPath", "headlineAmountPath", "scorePath", "referencePath", "partyPath", "projectPath") if d.get(k)]
+    out.append(node["scoring"]["confidencePath"])
+    return out
+
+
+def price_book_rows() -> list[dict]:
+    import csv
+    with PRICE_BOOK.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def _norm(x: str) -> str:
+    return " ".join(str(x).lower().split())
+
+
+def product_option_report(options: list[str], rows: list[dict]) -> dict:
+    """Which price-book key the Product options use. Mapped value is the line `code`; the single-select guard refuses a value that is not an option
+    (case-insensitive, trimmed). Returns, per candidate key (code, description, sku, alias), how many quotable price-book rows have a matching option,
+    and the codes with no matching option when keyed by code."""
+    opts = {_norm(o) for o in options}
+    quotable = [r for r in rows if r.get("price_cad")]
+    out = {"options": len(options), "quotable_rows": len(quotable), "by_key": {}, "missing_codes": []}
+    for key in ("code", "description", "sku", "aliases"):
+        out["by_key"][key] = sum(1 for r in quotable if r.get(key) and _norm(r[key]) in opts)
+    out["missing_codes"] = sorted(r["code"] for r in quotable if _norm(r["code"]) not in opts)
+    return out
+
+
+def single_select_guard(options: list[str], value: str) -> str | None:
+    """Port of AgentMapperCore's top-level guard: the option as spelled on the form, or None (refused with an invalid_option warning)."""
+    for o in options:
+        if o.strip().lower() == value.strip().lower():
+            return o.strip()
+    return None
+
+
+RUNBOOK = """\
+Runbook for Seth (nonprod; nothing below was run by this script; the password is typed by you at each prompt):
+  1. Staff console (https://dev.ezofis.com/staff > Tenants and models > Agent Builder setup): import the ftl-quote agent for the FTL tenant (definition
+     + rule books + price book / freight / recommendations tables) and publish it. Command-line equivalent for whoever has the agents DSN:
+     python -m app.agent_builder.builtin.ftl_quote_import --tenant <FTL tenant> --dsn <orchestrator DSN>   (button names on the page: not checked)
+  2. python3 scripts/agent-builder-nonprod-part2.py preflight        # read-only: agent-builder status, ftl-quote listed as published
+  3. API_BASE=<nonprod api> HIGHEST_EST=<highest EST number already issued> python3 scripts/agent-builder-rfq-quote.py plan
+       check: "mapping check" has no PROBLEMS; the Product options report says which key the options use and lists price-book codes with no option
+       (fix the form options or the price book BEFORE any run: an unknown code in a table cell is written as is, see the PR)
+  4. Set the EST number series start to the value `plan` prints (highest used + 1): separate step, no endpoint known to this script.
+  5. Writing the new definition to "RFQ Process (generic)" (PUT /Workflows/{id}, Admin, unpublished clone) is NOT in this script yet: a later step once 1 to 4 are clean.
+  6. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml (REAL MODEL CALLS) and read the Quote Estimator tab.
+"""
+
+
 # ------------------------------------------------------------------ synthetic clone (shape of the output of the clone script) for the offline checks
 def synthetic_clone() -> dict:
     def blk(i, typ, label, left, top, **extra):
@@ -450,6 +532,7 @@ def selftest(emit: str | None) -> int:
     if emit:
         Path(emit).write_text(json.dumps({"note": "Built from a synthetic copy of the clone; `plan` builds the real one from the live clone.", "agentNode": node, "routes": summary(out), "designerJson": out}, indent=2))
         print("wrote", emit)
+    assert not schema_path_problems(node_paths(quote_node())), schema_path_problems(node_paths(quote_node()))
     print("selftest OK")
     return 0
 
@@ -492,6 +575,16 @@ def plan(emit: str | None) -> int:
     problems, _ = check_mapping(controls)
     print("mapping check:", "every id exists, no calculated control mapped" if not problems else "PROBLEMS:", *[f"  - {p}" for p in problems], sep="\n" if problems else " ")
     print("single-select options the mapper will enforce:", *[f"  {x}" for x in options_report(controls)], sep="\n")
+    bad_paths = schema_path_problems(node_paths(node))
+    print("output paths vs output.schema.json:", "all exist" if not bad_paths else f"MISSING {bad_paths}")
+    problems += [f"path not in the output schema: {x}" for x in bad_paths]
+    prod = controls.get(next(c["columnJsonId"] for m in node["form"]["mapping"] if m["path"] == "quotes[0].lines" for c in m["columns"] if c["path"] == "code"), {})
+    if prod.get("options"):
+        rep = product_option_report(prod["options"], price_book_rows())
+        print(f"Product options vs price book: {rep['options']} option(s), {rep['quotable_rows']} priced price-book rows; rows matched by key {rep['by_key']}")
+        print(f"  price-book codes with NO matching Product option ({len(rep['missing_codes'])}): {rep['missing_codes']}")
+    else:
+        print("Product options vs price book: options not readable from the live form JSON; read them on the form designer and compare by hand")
     hi = os.environ.get("HIGHEST_EST", "").strip()
     if hi.isdigit():
         print(f"EST series: highest used {hi} -> configure the series start at {int(hi) + 1} (separate step; the node setting cannot carry it)")
@@ -500,6 +593,7 @@ def plan(emit: str | None) -> int:
     if emit:
         Path(emit).write_text(json.dumps(out, indent=2))
         print("wrote the would-be designer JSON to the LOCAL file", emit, "(nothing was sent anywhere)")
+    print(RUNBOOK)
     print("plan done: nothing was written to nonprod")
     return 1 if problems else 0
 
