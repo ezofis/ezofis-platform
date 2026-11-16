@@ -1,0 +1,38 @@
+# V1 group: price equals the price-book price; an unknown, unpriced or held code is a hold, not a price.
+# A lookup returns the row as a map (price_cad_cents = integer cents, added by the table import next to price_cad; status in automation_status;
+# aliases = old codes resolve to the current code's row). `has_row` is false for an absent row (never an error). Rows without a price
+# (WRG_MOTION_GEAR150HD) have no price_cad_cents: they are holds.
+validators:
+- id: Q1-CODE-KNOWN
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, has_row('ftl-price-book', l.code)))
+  message: "Every line code must be a code of the price book (confirm each with lookup on ftl-price-book; old codes are aliases and resolve). A code that is not in the price book is a HOLD item (needed - FTL to confirm code and price), never a priced line; remove the line and add the hold item."
+  applies_to: quotes
+- id: Q1-PRICED
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, !has_row('ftl-price-book', l.code) || has(lookup('ftl-price-book', l.code).price_cad_cents)))
+  message: "A price-book row without an approved price (no price_cad) is a HOLD item, never a line - never guess a price."
+  applies_to: quotes
+- id: Q1-PRICE
+  severity: error
+  expect: >-
+    quotes.all(q, q.lines.all(l, !has_row('ftl-price-book', l.code) || !has(lookup('ftl-price-book', l.code).price_cad_cents) ||
+    money(l.unit_price) == lookup('ftl-price-book', l.code).price_cad_cents))
+  message: "Each unit_price must equal the price-book price of its code exactly (dollars, from lookup). Never carry a price from a past quote, an inFlow note or memory; price book v1.1 is authoritative."
+  applies_to: quotes
+- id: Q1-CODE-NOT-HELD
+  severity: error
+  expect: >-
+    quotes.all(q, q.lines.all(l, !has_row('ftl-price-book', l.code) || !has(lookup('ftl-price-book', l.code).automation_status) ||
+    !(lookup('ftl-price-book', l.code).automation_status in ['HOLD', 'DO NOT AUTO-ADD', 'REPLACEMENT ONLY'])))
+  message: "This code has automation_status HOLD, DO NOT AUTO-ADD or REPLACEMENT ONLY in the price book (safeties, OL100 tension assembly, unpriced guides, detector power supply, spare parts). It is never an automatic line: remove it and add a hold item."
+  applies_to: quotes
+- id: Q1-CATEGORY
+  severity: error
+  expect: >-
+    quotes.all(q, q.lines.all(l, !has_row('ftl-price-book', l.code) || !has(lookup('ftl-price-book', l.code).category) ||
+    lookup('ftl-price-book', l.code).category == l.category ||
+    (l.category == 'restriction_function' && l.code == 'SGV2_CAR_DOOR_RESTRICTOR') ||
+    (l.category == 'governor_tension' && lookup('ftl-price-book', l.code).category == 'governor')))
+  message: "The line category must be the price book's category of the code (door_operator, clutch, panel_adaptor, car_door_panel, door_protective_device, door_tools, governor, roller_guide, other); restriction_function and governor_tension are the only renamed ones."
+  applies_to: quotes

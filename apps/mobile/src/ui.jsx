@@ -5,6 +5,7 @@ import { useStore, actionKind } from './store.jsx';
 import { USER } from './data.js';
 import { useSignOut } from './signOut.js';
 import { apiBusy } from './api.js';
+import { t } from './i18n.js';
 import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
 
@@ -33,9 +34,11 @@ const P = {
   phone: 'M7 2h10a1 1 0 011 1v18a1 1 0 01-1 1H7a1 1 0 01-1-1V3a1 1 0 011-1zM11 18h2',
 };
 
+// Icons that point forward or back; they turn round in Arabic (right to left, see styles.css).
+const DIRECTIONAL = new Set(['back', 'chevR', 'send', 'logout']);
 export function Icon({ name, size = 22, color = 'currentColor', stroke = 2, fill = 'none', style }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
+    <svg className={DIRECTIONAL.has(name) ? 'ic-dir' : undefined} width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}>
       <path d={P[name]} />
     </svg>
   );
@@ -80,7 +83,7 @@ export function displayName(me, session) {
 export function MenuButton({ className = '' }) {
   const menu = useMenu();
   if (!menu) return null;
-  return <button type="button" className={'circle-btn menu-btn ' + className} aria-label="Open menu" aria-expanded={menu.isOpen} onClick={menu.open}><Icon name="menu" size={20} stroke={2.2} /></button>;
+  return <button type="button" className={'circle-btn menu-btn ' + className} aria-label={t('Open menu')} aria-expanded={menu.isOpen} onClick={menu.open}><Icon name="menu" size={20} stroke={2.2} /></button>;
 }
 
 // The page the assistant was opened from, so its + menu can suggest things for that page (screens/Assistant.jsx).
@@ -96,7 +99,7 @@ export function AssistantBtn({ className = '' }) {
   const { pathname } = useLocation();
   const from = assistantFrom(pathname);
   return (
-    <button type="button" className={'asst-btn ' + className} aria-label="Open the EZOFIS Assistant" onClick={() => nav('/app/home' + (from ? '?from=' + from : ''))}>
+    <button type="button" className={'asst-btn ' + className} aria-label={t('Open the EZOFIS Assistant')} onClick={() => nav('/app/home' + (from ? '?from=' + from : ''))}>
       <Sparkle size={20} color="currentColor" />
     </button>
   );
@@ -115,7 +118,7 @@ export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
     <header className={'topbar ' + tone}>
       {atRoot ? <MenuButton /> : null}
       {back !== false && back !== undefined ? (
-        <button type="button" className={'circle-btn' + (atRoot ? ' wide-only' : '')} aria-label="Back" onClick={goBack}><Icon name="back" size={20} stroke={2.2} /></button>
+        <button type="button" className={'circle-btn' + (atRoot ? ' wide-only' : '')} aria-label={t('Back')} onClick={goBack}><Icon name="back" size={20} stroke={2.2} /></button>
       ) : <span className={'topbar-spacer' + (atRoot ? ' wide-only' : '')} />}
       <div className="topbar-title">
         <div className="t">{title}</div>
@@ -131,7 +134,7 @@ export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
 // Search text echoed back on screen: more than 50 characters ends with "…" so it can't stretch the layout.
 export const clip = (s, n = 50) => { const t = String(s == null ? '' : s).trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 
-export function RefreshBtn({ label = 'Refresh', onClick }) {
+export function RefreshBtn({ label, onClick }) {
   const [spin, setSpin] = useState(false);
   const alive = React.useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -148,7 +151,7 @@ export function RefreshBtn({ label = 'Refresh', onClick }) {
     setTimeout(check, 150);
   };
   return (
-    <button type="button" className={'icon-btn' + (spin ? ' spinning' : '')} aria-label={spin ? 'Refreshing' : label} aria-busy={spin} onClick={tap}>
+    <button type="button" className={'icon-btn' + (spin ? ' spinning' : '')} aria-label={spin ? t('Refreshing') : label || t('Refresh')} aria-busy={spin} onClick={tap}>
       <Icon name="refresh" size={22} />
     </button>
   );
@@ -186,54 +189,54 @@ export function SideMenu({ open, onClose }) {
   const name = displayName(me, session);
   const inbox = live ? inboxCount || 0 : requests.length;
   const items = [
-    { to: '/app/home', icon: 'chat', label: 'Assistant' },
-    { to: '/app/dashboard', icon: 'grid', label: 'Dashboard' },
-    { to: '/app/inbox', icon: 'inbox', label: 'Inbox', badge: inbox },
-    { to: '/app/new', icon: 'plus', label: 'New request' },
-    hasFolders ? { to: '/app/folders', icon: 'folder', label: 'Folders' } : null,
+    { to: '/app/home', icon: 'chat', label: t('Assistant') },
+    { to: '/app/dashboard', icon: 'grid', label: t('Dashboard') },
+    { to: '/app/inbox', icon: 'inbox', label: t('Inbox'), badge: inbox },
+    { to: '/app/new', icon: 'plus', label: t('New request') },
+    hasFolders ? { to: '/app/folders', icon: 'folder', label: t('Folders') } : null,
   ].filter(Boolean);
   const [confirmOut, setConfirmOut] = useState(false);
   const signOut = useSignOut();
-  const item = (t) => {
-    const active = loc.pathname === t.to || (t.to !== '/app/home' && loc.pathname.startsWith(t.to + '/'));
+  const item = (it) => {
+    const active = loc.pathname === it.to || (it.to !== '/app/home' && loc.pathname.startsWith(it.to + '/'));
     return (
-      <button key={t.to} type="button" className={'drawer-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => go(t.to)}>
-        <Icon name={t.icon} size={22} stroke={active ? 2.2 : 1.8} /><span className="grow">{t.label}</span>
-        {t.badge ? <span className="badge">{t.badge > 99 ? '99+' : t.badge}</span> : null}
+      <button key={it.to} type="button" className={'drawer-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => go(it.to)}>
+        <Icon name={it.icon} size={22} stroke={active ? 2.2 : 1.8} /><span className="grow">{it.label}</span>
+        {it.badge ? <span className="badge">{it.badge > 99 ? '99+' : it.badge}</span> : null}
       </button>
     );
   };
   return (
     <div className={'drawer-wrap' + (open ? ' open' : '')} aria-hidden={!open}>
       <div className="drawer-dim" onClick={onClose} />
-      <nav className="drawer" aria-label="Menu" inert={open ? undefined : ''}>
+      <nav className="drawer" aria-label={t('Menu')} inert={open ? undefined : ''}>
         <div className="drawer-head">
-          <button type="button" className="drawer-me" onClick={() => go('/app/settings')} aria-label={`${name}, open settings`}>
+          <button type="button" className="drawer-me" onClick={() => go('/app/settings')} aria-label={t('{name}, open settings', { name })}>
             <span className="drawer-ava" aria-hidden="true">{(name[0] || 'E').toUpperCase()}</span>
             <span className="drawer-who">
               <span className="drawer-name">{name}</span>
-              <span className="drawer-sub">{session ? session.tenantName || session.email : 'Sample data'}</span>
+              <span className="drawer-sub">{session ? session.tenantName || session.email : t('Sample data')}</span>
             </span>
           </button>
           <span className="drawer-tools">
-            <button type="button" className="drawer-tool" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} onClick={() => go('/app/notifications')}>
+            <button type="button" className="drawer-tool" aria-label={unread ? t('Notifications, {n} new', { n: unread }) : t('Notifications')} onClick={() => go('/app/notifications')}>
               <Icon name="bell" size={20} />{unread ? <span className="badge">{unread > 99 ? '99+' : unread}</span> : null}
             </button>
-            <button type="button" className="drawer-tool" aria-label="Settings" onClick={() => go('/app/settings')}><Icon name="settings" size={20} /></button>
+            <button type="button" className="drawer-tool" aria-label={t('Settings')} onClick={() => go('/app/settings')}><Icon name="settings" size={20} /></button>
           </span>
         </div>
         <div className="drawer-list">{items.map(item)}</div>
         <div className="drawer-foot">
           <button type="button" className="drawer-item signout" onClick={() => setConfirmOut(true)}>
-            <Icon name="logout" size={22} stroke={1.8} /><span className="grow">Sign out</span>
+            <Icon name="logout" size={22} stroke={1.8} /><span className="grow">{t('Sign out')}</span>
           </button>
         </div>
       </nav>
-      <Sheet open={confirmOut} onClose={() => setConfirmOut(false)} title="Sign out of EZOFIS?">
-        <p className="muted" style={{ margin: '0 0 16px', fontSize: 14 }}>You'll need to sign in again to see your requests and folders.</p>
+      <Sheet open={confirmOut} onClose={() => setConfirmOut(false)} title={t('Sign out of EZOFIS?')}>
+        <p className="muted" style={{ margin: '0 0 16px', fontSize: 14 }}>{t("You'll need to sign in again to see your requests and folders.")}</p>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="btn outline-grey" style={{ flex: 1 }} onClick={() => setConfirmOut(false)}>Cancel</button>
-          <button type="button" className="btn danger" style={{ flex: 1 }} onClick={() => { setConfirmOut(false); onClose(); signOut(); }}>Sign out</button>
+          <button type="button" className="btn outline-grey" style={{ flex: 1 }} onClick={() => setConfirmOut(false)}>{t('Cancel')}</button>
+          <button type="button" className="btn danger" style={{ flex: 1 }} onClick={() => { setConfirmOut(false); onClose(); signOut(); }}>{t('Sign out')}</button>
         </div>
       </Sheet>
     </div>
@@ -246,17 +249,17 @@ export function Rail() {
   const { requests, unread, live, inboxCount, hasFolders } = useStore();
   const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
   return (
-    <nav className="rail" aria-label="Main">
+    <nav className="rail" aria-label={t('Main')}>
       <img src={markColor} alt="EZOFIS" className="rail-logo" />
       <img src={lockup} alt="ezofis" className="rail-brand" />
-      {hasFolders ? <button type="button" className="rail-fab" aria-label="Upload documents" onClick={() => nav('/app/upload')}><Icon name="upload" size={22} color="#fff" stroke={2.2} /><span>Upload</span></button> : null}
-      {items.map((t) => {
-        const active = loc.pathname.startsWith(t.to);
-        const badge = t.icon === 'inbox' ? (live ? inboxCount || 0 : requests.length) : t.icon === 'bell' ? unread : 0;
+      {hasFolders ? <button type="button" className="rail-fab" aria-label={t('Upload documents')} onClick={() => nav('/app/upload')}><Icon name="upload" size={22} color="#fff" stroke={2.2} /><span>{t('Upload')}</span></button> : null}
+      {items.map((it) => {
+        const active = loc.pathname.startsWith(it.to);
+        const badge = it.icon === 'inbox' ? (live ? inboxCount || 0 : requests.length) : it.icon === 'bell' ? unread : 0;
         return (
-          <button key={t.to} type="button" className={'rail-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => nav(t.to)}>
-            <span className="rail-ic"><Icon name={t.icon} size={24} stroke={active ? 2.2 : 1.8} />{badge ? <span className="badge">{badge > 99 ? '99+' : badge}</span> : null}</span>
-            <span className="rail-l">{t.label}</span>
+          <button key={it.to} type="button" className={'rail-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => nav(it.to)}>
+            <span className="rail-ic"><Icon name={it.icon} size={24} stroke={active ? 2.2 : 1.8} />{badge ? <span className="badge">{badge > 99 ? '99+' : badge}</span> : null}</span>
+            <span className="rail-l">{t(it.label)}</span>
           </button>
         );
       })}
@@ -275,7 +278,7 @@ export function Sheet({ open, onClose, title, children }) {
   // Rendered on <body> so a sheet opened inside a scrolling panel (e.g. the file viewer) is never clipped.
   return createPortal(
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" className="sheet-backdrop" aria-label="Close" onClick={onClose} />
+      <button type="button" className="sheet-backdrop" aria-label={t('Close')} onClick={onClose} />
       <div className="sheet">
         <span className="grabber" />
         {title ? <div className="sheet-title">{title}</div> : null}
@@ -334,10 +337,10 @@ export function ActionBar({ actions, onAction }) {
     <>
       {/* A long label gets a wider column (up to 2x), so it needs fewer lines. */}
       <div className="actionbar" style={{ gridTemplateColumns: (overflow.length ? '54px ' : '') + (visible.length ? visible.map((a) => `minmax(0, ${Math.min(2, Math.max(1, a.label.length / 12)).toFixed(2)}fr)`).join(' ') : 'minmax(0, 1fr)') }}>
-        {overflow.length ? <button type="button" className="btn outline-grey" aria-label="More actions" onClick={() => setMore(true)}><MoreDots /></button> : null}
+        {overflow.length ? <button type="button" className="btn outline-grey" aria-label={t('More actions')} onClick={() => setMore(true)}><MoreDots /></button> : null}
         {visible.map((a) => <button key={a.label} type="button" title={a.label} className={'btn act-btn ' + (a.style ? 'colored' : a.kind) + (a.label.length > 14 ? ' long' : '')} style={a.style || undefined} onClick={() => onAction(a.label)}><span className="act-label">{a.label}</span></button>)}
       </div>
-      <Sheet open={more} onClose={() => setMore(false)} title="More actions">
+      <Sheet open={more} onClose={() => setMore(false)} title={t('More actions')}>
         <div className="sheet-list">
           {overflow.map((a) => <button key={a.label} type="button" className={'btn act-btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => { setMore(false); onAction(a.label); }}><span className="act-label">{a.label}</span></button>)}
         </div>

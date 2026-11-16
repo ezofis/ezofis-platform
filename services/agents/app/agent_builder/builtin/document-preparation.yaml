@@ -14,6 +14,11 @@ model:
     temperature: 0
     max_tool_rounds: 8
     timeout_s: 120
+    # The output is a small structured JSON (status per document + header fields). Without a cap the request carries the model's own
+    # (very large) default maximum, which counts against the deployment's tokens-per-minute limit when Azure admits the request.
+    max_tokens: 12000
+    # Preparation copies platform-computed statuses and extracts header fields; it does not need to reason (about a quarter of the tokens of a ticket).
+    reasoning_effort: none
 instructions: |
   You prepare incoming documents for the next agent in a workflow. You do not decide anything about the business request.
 
@@ -30,10 +35,14 @@ instructions: |
   5. Submit the PreparedDocument with submit_output.
 
   Status of the whole preparation (set it exactly like this):
+  A PDF or DOCX attachment is the specification. If there is at least one and NONE of them is ok, the specification could not be
+  read, whatever the message says: report needs_ocr (when one of them is needs_ocr) or failed. Otherwise:
   - prepared: every document is ok.
-  - partial: at least one document is ok and at least one is needs_ocr or unreadable.
-  - needs_ocr: no document is ok and at least one needs_ocr. Recommend adding the platform OCR agent before this agent.
-  - failed: no document is ok and none can be fixed with OCR.
+  - partial: at least one document is ok and at least one is needs_ocr or unreadable (for example a readable specification plus a
+    scanned drawing, or a readable message plus a photo).
+  - needs_ocr: no document is ok and at least one needs_ocr, or the PDF/DOCX attachments are all unreadable and one needs_ocr.
+    Recommend adding the platform OCR agent before this agent.
+  - failed: no document is ok (or the PDF/DOCX attachments are all unreadable) and none can be fixed with OCR.
   List every document that needs OCR in `needs_ocr` and every unreadable one in `unreadable`, each with the reason from the platform.
 skills:
 - name: choose-the-specification
@@ -296,19 +305,24 @@ validators:
 - id: DP-PARTIAL
   applies_to: status
   when: status == 'partial'
-  expect: documents.exists(d, d.status == 'ok') && documents.exists(d, d.status != 'ok')
-  message: status 'partial' means at least one document is ok and at least one is not
+  expect: 'documents.exists(d, d.status == ''ok'') && documents.exists(d, d.status != ''ok'') && (!documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) || documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok''))'
+  message: >-
+    status 'partial' means at least one document is ok and at least one is not, and not every PDF/DOCX attachment is unreadable (then the specification could not be read: use needs_ocr or failed)
+
 - id: DP-NEEDS-OCR
   applies_to: status
   when: status == 'needs_ocr'
-  expect: '!documents.exists(d, d.status == ''ok'') && documents.exists(d, d.status == ''needs_ocr'')'
-  message: status 'needs_ocr' means no document is ok and at least one has no usable text layer
+  expect: '(documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) && !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok'')) ? documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''needs_ocr'') : (!documents.exists(d, d.status == ''ok'') && documents.exists(d, d.status == ''needs_ocr''))'
+  message: >-
+    status 'needs_ocr' means the PDF/DOCX attachments are all unreadable and one of them has no usable text layer, or no document is ok and at least one has no usable text layer
+
 - id: DP-FAILED
   applies_to: status
   when: status == 'failed'
-  expect: '!documents.exists(d, d.status == ''ok'' || d.status == ''needs_ocr'')'
-  message: status 'failed' is only for the case where nothing is readable and no document can be fixed
-    with OCR
+  expect: '(documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) && !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok'')) ? !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''needs_ocr'') : !documents.exists(d, d.status == ''ok'' || d.status == ''needs_ocr'')'
+  message: >-
+    status 'failed' is only for the case where the specification (or everything) is unreadable and no document can be fixed with OCR
+
 - id: DP-OCR-LIST
   applies_to: needs_ocr
   expect: size(needs_ocr) == size(documents.filter(d, d.status == 'needs_ocr')) && documents.filter(d,

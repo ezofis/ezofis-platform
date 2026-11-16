@@ -1,0 +1,23 @@
+family,model_type,parameter,approved_range_value,conditions_notes,source
+SGV2,1S,Clear opening,32-48 in,Stock price list currently 36 and 42 in only,SGV Catalogue sheet 09
+SGV2,2C,Clear opening,36-60 in,Stock price list currently 36/42/48 in,SGV Catalogue sheet 09
+SGV2,2T,Clear opening,30-72 in,Stock price list currently 42/48 in,SGV Catalogue sheet 09
+SGV2,All,Max panel weight,275 lb / 125 kg,Per panel,SGV Catalogue sheet 12
+SGV2,SUPRA,Power,115-230 VAC operator supply,Detector IPD is separate +24 VDC max 150 mA,SGV sheet 11 + SUPRA sheet 10
+WRG,WRG80,Max nominal speed,Car: not rated; CWT: 500 fpm,"Passenger elevator, balanced",WRG sheet 03
+WRG,WRG100,Max nominal speed,Car: 350; CWT: 800 fpm,"Passenger elevator, balanced",WRG sheet 03
+WRG,WRG125,Max nominal speed,Car: 500; CWT: 1400 fpm,"Passenger elevator, balanced",WRG sheet 03
+WRG,WRG150,Max nominal speed,Car: 800; CWT: 1400 fpm,"Passenger elevator, balanced",WRG sheet 03
+WRG,WRG150HD,Max nominal speed,Car: 700; CWT: not rated,No FTL list price,WRG sheet 03
+WRG,WRG200,Max nominal speed,Car: 1000; CWT: 2000 fpm,"Passenger elevator, balanced",WRG sheet 03
+WRG,WRG300,Max nominal speed,Car: 2000; CWT: not rated,"Passenger elevator, balanced",WRG sheet 03
+WRG,All,Rail condition,Dry only,Do not use on roll-formed HT rails,WRG sheets 02-03
+OL35-NA,12 in pulley,Rated speed,100-500 fpm,Rope 6 or 9.5 mm; encoder available,D700CDEGB.3
+OL35-NA,8 in pulley,Rated speed,200 fpm only,Remote mandatory; encoder unavailable,D700CDEGB.3/.37
+OL100,Static/live shaft,Rated speed,0.51-10 m/s,Travel: 150 m static; 400 m live,TC.7.000533.DE.04
+Safety SGB,SGB05,Fmax range,"Oiled 1,388-3,924 lb; dry 1,388-3,527 lb",Nominal <=500 fpm; trip <=625 fpm,TC.7.004750.EN.03
+Safety SGB,SGB01,Fmax range,"Oiled 3,924-6,746 lb; dry 3,527-7,936 lb",Nominal <=500 fpm; trip <=625 fpm,TC.7.004750.EN.03
+Safety SGB,SGB02,Fmax range,"Oiled 6,746-12,566 lb; dry 7,936-12,566 lb",Nominal <=500 fpm; trip <=625 fpm,TC.7.004750.EN.03
+Safety SGB,SGB03,Fmax range,"Oiled 12,566-18,430 lb; dry 12,566-18,265 lb",Nominal <=500 fpm; trip <=625 fpm,TC.7.004750.EN.03
+Safety SGB,SGB03 Duplex,Fmax range,"Oiled 18,430-34,061 lb; dry 18,265-34,061 lb",Nominal <=500 fpm; trip <=625 fpm,TC.7.004750.EN.03
+Formula VisionPlus,FZU-1442US01,Basic electrical connectivity,18-30 VDC; NPN normally-closed control signal switched to ground,Controller-less/direct-connect design depending on model; separate PSU not automatic on SGV2,Formula Vision Plus FZU-1442US01 guide pp.3/6

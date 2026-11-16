@@ -1,12 +1,16 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import connectorApi, { type OAuthProviderCode } from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
-import connectorApi from '@/api/connector'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
+import {
+  rememberConnectorOAuthReturn,
+  takeConnectorOAuthResult,
+} from '@/lib/connectorOAuthReturn'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 
@@ -21,6 +25,12 @@ export type CloudStorageOption = {
   title: string
 }
 
+type ConnectionItem = {
+  label: string
+  needsReconnect: boolean
+  value: string
+}
+
 type Props = {
   connectorId: string | null
   connectorLabel: string | null
@@ -33,6 +43,9 @@ type Props = {
   ) => void
 }
 
+/** Connector statuses that need a new sign-in before the folder can read or write files. */
+const RECONNECT_STATUSES = new Set(['NEEDSREAUTH', 'REVOKED', 'ERROR'])
+
 const buildConnectionName = (provider: string) => {
   const now = new Date()
   const day = now.getDate().toString().padStart(2, '0')
@@ -42,6 +55,35 @@ const buildConnectionName = (provider: string) => {
   const minutes = now.getMinutes().toString().padStart(2, '0')
 
   return `${provider}-${day}${month}${year}-${hours}${minutes}`
+}
+
+/** OAuth provider code the API knows for a storage option (ONE_DRIVE in the UI is ONEDRIVE in the API). */
+const toOAuthProviderCode = (option: CloudStorageOption): OAuthProviderCode => {
+  const code = option.storageProviderCode.toUpperCase().replace(/[\s-]+/g, '_')
+  if (code === 'ONE_DRIVE' || code === 'ONEDRIVE') return 'ONEDRIVE'
+  if (code === 'GOOGLE_DRIVE' || code === 'GOOGLEDRIVE') return 'GOOGLE_DRIVE'
+  return 'GCP'
+}
+
+const isGcpOption = (option: CloudStorageOption) =>
+  toOAuthProviderCode(option) === 'GCP'
+
+/** Checks the pasted / uploaded file is a Google service-account key; returns an error or null. */
+const validateServiceAccountKey = (text: string): string | null => {
+  try {
+    const key = JSON.parse(text)
+    if (
+      !key ||
+      typeof key !== 'object' ||
+      typeof key.client_email !== 'string' ||
+      typeof key.private_key !== 'string'
+    ) {
+      return 'missing'
+    }
+    return null
+  } catch {
+    return 'invalid'
+  }
 }
 
 export default function FolderStorageConnectorPanel({
@@ -62,61 +104,131 @@ export default function FolderStorageConnectorPanel({
   const [pendingConnectionName, setPendingConnectionName] = useState<
     string | null
   >(null)
+  const [pendingConnectorId, setPendingConnectorId] = useState<string | null>(
+    null,
+  )
+  // GCP Storage: bucket + service-account key instead of a sign-in popup.
+  const [gcpBucket, setGcpBucket] = useState('')
+  const [gcpPrefix, setGcpPrefix] = useState('')
+  const [gcpKeyText, setGcpKeyText] = useState('')
+  const [gcpKeyFileName, setGcpKeyFileName] = useState('')
+  const [gcpError, setGcpError] = useState('')
+
+  const isGcp = isGcpOption(option)
+  const optionTitle = option.title
 
   const { data: apiConnections, isLoading } = useQuery(
     getConnectionQueryOptions(option.connectorType),
   )
 
   const connectionOptions = useMemo(() => {
-    const options: Array<{ label: string; value: string }> = []
+    const options: ConnectionItem[] = []
     const seen = new Set<string>()
 
     if (Array.isArray(apiConnections)) {
-      apiConnections.forEach((item: { id: string | number; name: string }) => {
-        const value = String(item.id || '').trim()
-        const label = String(item.name || '').trim()
-        if (!value || !label || seen.has(value)) return
-        options.push({ label, value })
-        seen.add(value)
-      })
+      apiConnections.forEach(
+        (item: {
+          id: string | number
+          name: string
+          oAuthStatus?: string
+          OAuthStatus?: string
+        }) => {
+          const value = String(item.id || '').trim()
+          const label = String(item.name || '').trim()
+          if (!value || !label || seen.has(value)) return
+          const status = String(
+            item.oAuthStatus ?? item.OAuthStatus ?? '',
+          ).toUpperCase()
+          options.push({
+            label,
+            needsReconnect: RECONNECT_STATUSES.has(status),
+            value,
+          })
+          seen.add(value)
+        },
+      )
     }
 
     if (connectorId && connectorLabel && !seen.has(connectorId)) {
-      options.unshift({ label: connectorLabel, value: connectorId })
+      options.unshift({
+        label: connectorLabel,
+        needsReconnect: false,
+        value: connectorId,
+      })
     }
 
     return options
   }, [apiConnections, connectorId, connectorLabel])
 
-  const selectedLabel =
-    connectionOptions.find((item) => item.value === connectorId)?.label ||
-    connectorLabel ||
-    ''
+  const selected = connectionOptions.find((item) => item.value === connectorId)
+  const selectedLabel = selected?.label || connectorLabel || ''
 
-  useEffect(() => {
-    setIsOpen(false)
+  const resetForm = () => {
     setIsCreatingConnection(false)
     setIsConnecting(false)
     setNewConnectionName('')
     setPendingConnectionName(null)
-  }, [option.connectorType])
+    setPendingConnectorId(null)
+    setGcpBucket('')
+    setGcpPrefix('')
+    setGcpKeyText('')
+    setGcpKeyFileName('')
+    setGcpError('')
+  }
 
   useEffect(() => {
-    if (!pendingConnectionName || !Array.isArray(apiConnections)) return
+    setIsOpen(false)
+    resetForm()
+  }, [option.connectorType])
+
+  // Back from the provider's sign-in (same tab, see startSignIn): select the new connection, or say why not.
+  useEffect(() => {
+    const result = takeConnectorOAuthResult(option.connectorType)
+    if (!result) return
+
+    if (result.succeeded && result.connectorId) {
+      void queryClient.invalidateQueries({
+        queryKey: ['connections', option.connectorType],
+      })
+      onConnectorChange(result.connectorId, result.connectorName || optionTitle)
+      showToast({
+        message: t`${optionTitle} connected successfully.`,
+        variant: 'success',
+      })
+      return
+    }
+
+    const reason = result.error || ''
+    showToast({
+      message: reason
+        ? t`${optionTitle} connection failed: ${reason}`
+        : t`${optionTitle} connection failed. Please try again.`,
+      variant: 'error',
+    })
+    // Runs once when the panel mounts for this storage option.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [option.connectorType])
+
+  // After a popup sign-in (older flow) reports success, select the new (or reconnected) connector once listed.
+  useEffect(() => {
+    if (
+      (!pendingConnectorId && !pendingConnectionName) ||
+      !Array.isArray(apiConnections)
+    )
+      return
 
     const found = apiConnections.find(
-      (item: { name: string }) => item.name === pendingConnectionName,
+      (item: { id: string | number; name: string }) =>
+        (pendingConnectorId && String(item.id) === pendingConnectorId) ||
+        (!pendingConnectorId && item.name === pendingConnectionName),
     )
     if (!found) return
 
     onConnectorChange(String(found.id), found.name)
-    setPendingConnectionName(null)
-    setIsConnecting(false)
-    setIsCreatingConnection(false)
     setIsOpen(false)
-    setNewConnectionName('')
+    resetForm()
     showToast({
-      message: t`${option.title} connected successfully.`,
+      message: t`${optionTitle} connected successfully.`,
       variant: 'success',
     })
   }, [
@@ -124,20 +236,24 @@ export default function FolderStorageConnectorPanel({
     onConnectorChange,
     option.title,
     pendingConnectionName,
+    pendingConnectorId,
     t,
   ])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return
-      if (event.data.type !== 'CONNECTION_SUCCESS') return
+      if (event.data?.type !== 'CONNECTION_SUCCESS') return
 
-      const connectorName =
-        event.data.connector ||
-        event.data.connectorName ||
-        pendingConnectionName
-
-      if (connectorName) setPendingConnectionName(String(connectorName))
+      if (event.data.connectorId) {
+        setPendingConnectorId(String(event.data.connectorId))
+      } else {
+        const connectorName =
+          event.data.connector ||
+          event.data.connectorName ||
+          pendingConnectionName
+        if (connectorName) setPendingConnectionName(String(connectorName))
+      }
 
       void queryClient.invalidateQueries({
         queryKey: ['connections', option.connectorType],
@@ -148,7 +264,11 @@ export default function FolderStorageConnectorPanel({
     return () => window.removeEventListener('message', handleMessage)
   }, [option.connectorType, pendingConnectionName, queryClient])
 
-  const handleAuthorize = async () => {
+  /** OneDrive / Google Drive: sign in through the EZOFIS API (new connector, or reconnect an existing one). */
+  const startSignIn = async (
+    connectionName: string,
+    existingConnectorId?: string,
+  ) => {
     if (!session?.tenantId) {
       showToast({
         message: t`We couldn't connect to the service. Please try again or contact your administrator.`,
@@ -157,38 +277,122 @@ export default function FolderStorageConnectorPanel({
       return
     }
 
-    const connectionName =
-      newConnectionName.trim() || buildConnectionName(option.oauthProvider)
-
     setIsConnecting(true)
-    setNewConnectionName(connectionName)
+    const resp = await connectorApi.authorizeOAuth({
+      connectorId: existingConnectorId,
+      name: connectionName,
+      providerCode: toOAuthProviderCode(option),
+      successRedirectUrl: `${window.location.origin}/auth`,
+    })
 
-    if (
-      option.connectorType === 'GCP' ||
-      option.storageProviderCode === 'GCP' ||
-      option.oauthProvider === 'gcp'
-    ) {
-      const resp = await connectorApi.authorizeOAuth({
-        name: connectionName,
-        providerCode: 'GCP',
-        successRedirectUrl: `${window.location.origin}/auth`,
+    if (resp.error || !resp.payload) {
+      setIsConnecting(false)
+      showToast({
+        message: t`We couldn't start the ${optionTitle} sign-in. Please try again or contact your administrator.`,
+        variant: 'error',
       })
-      if (!resp.error && resp.payload) {
-        window.open(resp.payload, '_blank')
-        setPendingConnectionName(connectionName)
-        return
-      }
+      return
     }
 
-    const url = `https://ezcloudauth.azurewebsites.net/api/authorize?tenantid=${session.tenantId}&envtype=trial&connectorname=${encodeURIComponent(connectionName)}&provider=${option.oauthProvider}&resulturl=${window.location.origin}/auth/`
-    window.open(url, '_blank')
-    setPendingConnectionName(connectionName)
+    // Sign in in this same tab. A popup loses its link to this page after Microsoft/Google sign-in, so it
+    // could not report back. /auth returns here; the wizard keeps its step and fields in sessionStorage,
+    // and the effect above selects the new connection.
+    rememberConnectorOAuthReturn(option.connectorType)
+    window.location.assign(resp.payload)
+  }
+
+  const handleAuthorize = async () => {
+    const connectionName =
+      newConnectionName.trim() || buildConnectionName(option.oauthProvider)
+    setNewConnectionName(connectionName)
+    await startSignIn(connectionName)
+  }
+
+  const handleReconnect = async (item: ConnectionItem) => {
+    if (isGcp) {
+      showToast({
+        message: t`Add a new GCP connection with a valid service-account key.`,
+        variant: 'error',
+      })
+      return
+    }
+    await startSignIn(item.label, item.value)
+  }
+
+  const handleGcpKeyFile = async (file: File | undefined) => {
+    setGcpError('')
+    if (!file) return
+    const text = await file.text()
+    setGcpKeyText(text)
+    setGcpKeyFileName(file.name)
+  }
+
+  /** GCP Storage: save the connector (the key is encrypted by the API), then prove it can write to the bucket. */
+  const handleGcpConnect = async () => {
+    const name =
+      newConnectionName.trim() || buildConnectionName(option.oauthProvider)
+    const bucket = gcpBucket.trim()
+    if (!bucket) {
+      setGcpError(t`Enter the bucket name.`)
+      return
+    }
+    const keyError = validateServiceAccountKey(gcpKeyText)
+    if (keyError) {
+      setGcpError(
+        keyError === 'missing'
+          ? t`The key file needs client_email and private_key. Download a JSON key for the service account.`
+          : t`The key file is not valid JSON.`,
+      )
+      return
+    }
+
+    setGcpError('')
+    setIsConnecting(true)
+    const created = await connectorApi.addConnector({
+      configJson: JSON.stringify({
+        bucket,
+        prefix: gcpPrefix.trim() || undefined,
+        serviceAccountKey: gcpKeyText,
+      }),
+      name,
+      providerCode: 'GCP',
+    })
+    const newId = String(
+      created.payload?.id ?? created.payload?.data?.id ?? '',
+    ).trim()
+
+    if (created.error || !newId) {
+      setIsConnecting(false)
+      setGcpError(t`We couldn't save the GCP connection. Please try again.`)
+      return
+    }
+
+    const check = await connectorApi.testStorageConnection('GCP', newId)
+    setIsConnecting(false)
+    void queryClient.invalidateQueries({
+      queryKey: ['connections', option.connectorType],
+    })
+
+    if (check.error || !check.payload?.succeeded) {
+      const reason = check.payload?.error || check.error
+      setGcpError(t`EZOFIS could not write to this bucket: ${reason}`)
+      return
+    }
+
+    onConnectorChange(newId, name)
+    setIsOpen(false)
+    resetForm()
+    showToast({
+      message: t`${optionTitle} connected successfully.`,
+      variant: 'success',
+    })
   }
 
   const closeDropdown = () => {
     setIsOpen(false)
     setIsCreatingConnection(false)
     setNewConnectionName('')
+    setGcpError('')
   }
 
   return (
@@ -217,7 +421,7 @@ export default function FolderStorageConnectorPanel({
             )}
           >
             {selectedLabel ||
-              (isLoading ? t`Loading...` : t`Select ${option.title} connector`)}
+              (isLoading ? t`Loading...` : t`Select ${optionTitle} connector`)}
           </span>
           <Icon
             className='size-4 shrink-0 text-gray-8'
@@ -237,22 +441,40 @@ export default function FolderStorageConnectorPanel({
               {!isCreatingConnection ? (
                 <>
                   {connectionOptions.map((item) => (
-                    <button
+                    <div
                       key={item.value}
-                      type='button'
                       className={cn(
-                        'w-full px-3 py-2 text-left text-sm transition-colors',
+                        'flex items-center gap-2 px-3 py-2 text-sm transition-colors',
                         connectorId === item.value
                           ? 'bg-primary-1 font-medium text-primary-9'
                           : 'text-gray-13 hover:bg-gray-2',
                       )}
-                      onClick={() => {
-                        onConnectorChange(item.value, item.label)
-                        closeDropdown()
-                      }}
                     >
-                      {item.label}
-                    </button>
+                      <button
+                        className='min-w-0 flex-1 truncate text-left'
+                        type='button'
+                        onClick={() => {
+                          onConnectorChange(item.value, item.label)
+                          closeDropdown()
+                        }}
+                      >
+                        {item.label}
+                        {item.needsReconnect ? (
+                          <span className='ml-2 text-12 font-normal text-red-11'>
+                            {t`Sign-in expired`}
+                          </span>
+                        ) : null}
+                      </button>
+                      {item.needsReconnect && !isGcp ? (
+                        <button
+                          className='shrink-0 text-12 font-medium text-primary-9 hover:underline'
+                          type='button'
+                          onClick={() => void handleReconnect(item)}
+                        >
+                          {t`Reconnect`}
+                        </button>
+                      ) : null}
+                    </div>
                   ))}
 
                   {connectionOptions.length > 0 ? (
@@ -281,25 +503,56 @@ export default function FolderStorageConnectorPanel({
                     value={newConnectionName}
                     onChange={setNewConnectionName}
                   />
+                  {isGcp ? (
+                    <>
+                      <InputText
+                        label={t`Bucket`}
+                        placeholder='my-company-documents'
+                        value={gcpBucket}
+                        onChange={setGcpBucket}
+                      />
+                      <InputText
+                        label={t`Folder prefix (optional)`}
+                        placeholder='ezofis'
+                        value={gcpPrefix}
+                        onChange={setGcpPrefix}
+                      />
+                      <div className='space-y-1'>
+                        <label className='text-13 font-medium text-gray-11'>
+                          {t`Service-account key (JSON)`}
+                        </label>
+                        <input
+                          accept='application/json,.json'
+                          className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
+                          type='file'
+                          onChange={(e) =>
+                            void handleGcpKeyFile(e.target.files?.[0])
+                          }
+                        />
+                        <p className='text-12 text-gray-9'>
+                          {gcpKeyFileName ||
+                            t`A key for a service account with Storage Object Admin on this bucket.`}
+                        </p>
+                      </div>
+                      {gcpError ? (
+                        <p className='text-13 text-red-11'>{gcpError}</p>
+                      ) : null}
+                    </>
+                  ) : null}
                   <div className='flex items-center justify-end gap-2'>
                     <Button
                       color='gray'
                       label={t`Cancel`}
                       size='sm'
                       variant='outline'
-                      onClick={() => {
-                        setIsCreatingConnection(false)
-                        setIsConnecting(false)
-                        setNewConnectionName('')
-                        setPendingConnectionName(null)
-                      }}
+                      onClick={resetForm}
                     />
                     <Button
                       icon='lucide:plug'
                       label={t`Connect`}
                       loading={isConnecting}
                       size='sm'
-                      onClick={handleAuthorize}
+                      onClick={isGcp ? handleGcpConnect : handleAuthorize}
                     />
                   </div>
                 </div>
@@ -308,6 +561,11 @@ export default function FolderStorageConnectorPanel({
           </>
         ) : null}
       </div>
+      {selected?.needsReconnect ? (
+        <p className='mt-2 text-13 text-red-11'>
+          {t`The ${optionTitle} sign-in for this connector has expired. Reconnect it to keep using this folder.`}
+        </p>
+      ) : null}
       {error ? <p className='mt-2 text-13 text-red-11'>{error}</p> : null}
     </div>
   )

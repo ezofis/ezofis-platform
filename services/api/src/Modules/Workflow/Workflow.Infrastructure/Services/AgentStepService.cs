@@ -100,7 +100,7 @@ public sealed class AgentStepService : IAgentStepService
             throw new InvalidOperationException($"Step {request.ActivityId} is not an Agent step.");
 
         // Reruns are attempt 2+ by convention; the key carries a unique marker so each click is a new run, never the stored one.
-        var keyPrefix = $"{request.InstanceId:D}:{request.ActivityId}:rerun-{Guid.NewGuid():N}";
+        var keyPrefix = Guid.NewGuid().ToString("N"); // the re-run's unique marker; AgentRunKeys builds a valid key from it (the old instance:activity:rerun-guid:attempt was up to 102 characters and got a 422)
         var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, cancellationToken);
         var env = run.Envelope;
 
@@ -136,16 +136,19 @@ public sealed class AgentStepService : IAgentStepService
         var fetched = await Task.WhenAll(wanted.Select(async r =>
         {
             var stored = r.RunId == Guid.Empty ? null : await _runs.GetStoredAsync(r.RunId.ToString("D"), cancellationToken);
-            return (Row: r, Env: stored?.Envelope, Stored: stored);
+            // A row whose run record cannot be fetched is never dropped: the ticket shows it from the row itself (status, outcome, agent) with a note.
+            return (Row: r, Env: stored?.Envelope ?? FromSummaryRow(r), Stored: stored);
         }));
 
         // Attempt is not stored on the summary row (contract 4.5); it comes from the run record, 1 when the record does not say.
         return fetched
-            .Where(x => x.Env != null)
-            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env!, x.Stored?.AgentVersionId))
+            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env, x.Stored?.AgentVersionId))
             .OrderBy(x => x.CreatedAt)
             .ToList();
     }
+
+    public Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
+        _runs.GetLiveAsync(instanceId, activityId, cancellationToken);
 
     // ------------------------------------------------------------------ the run (inputs, start, poll, attempt+1)
 
@@ -190,7 +193,7 @@ public sealed class AgentStepService : IAgentStepService
                     AgentSlug = settings.AgentSlug,
                     Version = string.Equals(settings.VersionPolicy, AgentVersionPolicies.Pinned, StringComparison.OrdinalIgnoreCase) ? settings.PinnedVersion : null,
                     Inputs = inputs,
-                    IdempotencyKey = keyPrefix == null ? $"{instanceId:D}:{activityId}:{attempt}" : $"{keyPrefix}:{attempt}",
+                    IdempotencyKey = AgentRunKeys.IdempotencyKey(instanceId, activityId, attempt, keyPrefix),
                     CorrelationId = correlationId,
                     WorkflowId = workflowId,
                     InstanceId = instanceId,
@@ -220,6 +223,26 @@ public sealed class AgentStepService : IAgentStepService
 
             return new RunOutcome(env, attempt);
         }
+    }
+
+    /// <summary>The run as far as the summary row knows it, for a row whose run record is not available (never started, or no longer readable).</summary>
+    internal static AgentRunEnvelope FromSummaryRow(AgentTicketSummaryRow r)
+    {
+        var noRecord = r.RunId == Guid.Empty;
+        const string Note = "The run record is not available, so only the summary is shown.";
+        return new AgentRunEnvelope
+        {
+            RunId = noRecord ? string.Empty : r.RunId.ToString("D"),
+            Agent = r.AgentSlug,
+            AgentVersion = r.AgentVersion,
+            Status = r.Status,
+            Outcome = r.Outcome,
+            Insight = r.Insight,
+            Error = string.Equals(r.Status, AgentRunStatuses.Failed, StringComparison.OrdinalIgnoreCase)
+                ? (noRecord ? "run_not_started: the agent could not be started or its result could not be read. Re-run the node to try again." : "run_record_unavailable: " + Note)
+                : null,
+            Warnings = new List<AgentRunWarning> { new() { Level = "warn", Msg = Note, Path = string.Empty } },
+        };
     }
 
     private static AgentRunEnvelope Failed(AgentNodeSettings settings, string error) => new()
@@ -365,6 +388,20 @@ public sealed class AgentStepService : IAgentStepService
             return;
         try
         {
+            // A failure that never produced a run record (empty run id: the agents were unreachable, bad input...) must not replace a row that
+            // points at a real run: the ticket would lose its last good result. The caller still gets the error (rerun response, job log).
+            if (!Guid.TryParse(env.RunId, out var envRunId) || envRunId == Guid.Empty)
+            {
+                var existing = _summaryReader == null ? null : await _summaryReader.GetAsync(instanceId, activityId, cancellationToken);
+                if (existing != null && existing.RunId != Guid.Empty)
+                {
+                    _logger.LogWarning(
+                        "Agent run for instance {InstanceId} activity {ActivityId} failed without a run record ({Error}); the previous summary row (run {RunId}) is kept.",
+                        instanceId, activityId, env.Error, existing.RunId);
+                    return;
+                }
+            }
+
             await _summaryWriter.UpsertAsync(
                 AgentSummaryRowBuilder.Build(workflowId, instanceId, activityId, ctx.NodeName, ctx.Settings, env, _time.GetUtcNow()),
                 cancellationToken);

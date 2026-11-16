@@ -116,10 +116,6 @@ def like_patterns(query: str) -> tuple[list[str], list[str]]:
     if not text:
         return [], []
     raw = [_escape_like(text)]
-    words = text.split()
-    if len(words) > 1:
-        # File names join words with _ or -: '_' matches any one character between them.
-        raw.append("_".join(_escape_like(w) for w in words))
     compact = _compact(text)
     stripped: list[str] = []
     if compact.casefold() != text.casefold():

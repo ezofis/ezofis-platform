@@ -1,0 +1,80 @@
+{
+  "generated_from": "services/agents/app/ftl/quote_estimator/data (legacy JSON; no FTL workbook needed)",
+  "rulebook": "FTL AI Estimating Knowledge Base v1.1 (2026-10-16)",
+  "price_book": "FTL Contractor Price Book (Wittur Products 2026 Catalogue & Price List), REV. 09.2026 (REV. 09.2026)",
+  "inflow_snapshot": "inFlow_ProductDetails.csv snapshot 2026-10-16",
+  "files": {
+    "ftl-freight.csv": {
+      "rows": 75,
+      "sha256": "de06d25c3d4b00868e529c310285c92d95c8dfeebe95ae3974f5ada2bd77aad3"
+    },
+    "ftl-inflow.csv": {
+      "rows": 146,
+      "sha256": "33dd7a4f649dad5fa6b41dcfad298f7d40c36c3edec4832b6eba5af90ad9d96b"
+    },
+    "ftl-overrides/Decision Rules.csv": {
+      "rows": 2,
+      "sha256": "e56ccf5381e21e5b5d7dee867775798f43de88ab197d304a972fe9da7fee6b44"
+    },
+    "ftl-overrides/Overrides.csv": {
+      "rows": 1,
+      "sha256": "7ada163e2ecd1b9758d1996774f4aaa55aeb585c338f5e1b510d09e539e95853"
+    },
+    "ftl-overrides/Review Triggers.csv": {
+      "rows": 1,
+      "sha256": "5cfb3c2f7c2e9678833088217c9a80fbb8c1731ec7635274bd5181abd2a98e3a"
+    },
+    "ftl-overrides/Source Register.csv": {
+      "rows": 1,
+      "sha256": "2bbfd92e6197ae778b1d3190a40113cc244cb73185182494f3da0ed48838b63c"
+    },
+    "ftl-quote-price-book.csv": {
+      "rows": 104,
+      "sha256": "f2003b8389b5f97da1d32398edc4f1c7e7da5a46285c1f59074bb75a732f51d8"
+    },
+    "ftl-recommendations.csv": {
+      "rows": 3,
+      "sha256": "938827e99a7af259ca07d034137fe74612f8bea0d3e34bc7238fee5a07fb3dbd"
+    },
+    "ftl-rulebook/Conflicts.csv": {
+      "rows": 21,
+      "sha256": "de4712ef9887616ec65b03a84a7a457a9d0b0395a03797aaac41a26aa253348f"
+    },
+    "ftl-rulebook/Decision Rules.csv": {
+      "rows": 64,
+      "sha256": "07c8436a6b49cb8ffdbf15c5db343c0bdd49a8a7d08aace0fba043420a2b5408"
+    },
+    "ftl-rulebook/Pricing Control.csv": {
+      "rows": 7,
+      "sha256": "d3186a38353f109c64a460d855dd186ea6d460b00633b4cae440d2c145179465"
+    },
+    "ftl-rulebook/Quote Logic.csv": {
+      "rows": 4,
+      "sha256": "f662c7034ab31eafd1fb56b09b7290cb6eb4bd82937a6d568884f064ea253497"
+    },
+    "ftl-rulebook/Required Inputs.csv": {
+      "rows": 49,
+      "sha256": "3862a985040ee555876ba3af81f281b18377958400ec6b4bbeb0e39aa63bf829"
+    },
+    "ftl-rulebook/Review Triggers.csv": {
+      "rows": 18,
+      "sha256": "ab9a4c04500989690897c0068faba7de8713f29e8c7d35031127f43886f48c81"
+    },
+    "ftl-rulebook/Source Register.csv": {
+      "rows": 37,
+      "sha256": "2293d394be8b8e097fcb665e48ed8f337108e0637dd7f106f7708dee05a71a93"
+    },
+    "ftl-rulebook/Technical Limits.csv": {
+      "rows": 22,
+      "sha256": "d2e57d226bf998dc490c02b3a959578bca4968de10574e886e596dbd87bda87e"
+    },
+    "ftl-rulebook/Training Examples.csv": {
+      "rows": 16,
+      "sha256": "9278ea93dc1a9c27949cd5f73d905ec4ab62e87d2c71f4e4a4f42a9b0caf0615"
+    },
+    "ftl-training-cases.json": {
+      "rows": 16,
+      "sha256": "60b695d06e0db2352ee1e87e80bd0d20a9cf9af7bb7c19a7ff81fe19b883480a"
+    }
+  }
+}

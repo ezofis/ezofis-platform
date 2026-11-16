@@ -71,6 +71,16 @@ internal sealed class RepositoryLargeUploadService : IRepositoryLargeUploadServi
             tenantId, repo.StorageProviderId, null, cancellationToken);
         var providerCode = await ResolveProviderCodeAsync(tenantId, storageProviderId, cancellationToken);
 
+        // Cloud folders (GCP / OneDrive / Google Drive): the browser's parallel chunks are staged in EZOFIS
+        // storage, as for every folder; archiving the draft then writes the file into the folder's own storage
+        // (RepositoryArchiveFileUploadService streams it there) and removes the staged copy.
+        if (!StorageRef.From(providerCode).IsEzofis)
+        {
+            storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(
+                tenantId, null, StorageRef.EzofisCode, cancellationToken);
+            providerCode = StorageRef.EzofisCode;
+        }
+
         var relativePath = RepositoryFilePathHelper.BuildMonitorRelativePath(request.RepositoryId, fileName);
         var mode = _storage.ResolveMode(providerCode);
 

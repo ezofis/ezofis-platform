@@ -1,0 +1,12 @@
+# P3-V3 starter (small checks). Still to write: governor count equals car count, OL100 scope gate, guides only when called for.
+validators:
+- id: Q3-TENSION-PER-GOVERNOR
+  severity: error
+  expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'governor'), 'qty') == sum_by(q.lines.filter(l, l.category == 'governor_tension'), 'qty'))
+  message: "Every governor needs its own separate tension line (WG_OL35_TENSION_SHEAVE_SWINGARM): the tension quantity must equal the governor quantity. OL100 and its tension assembly are held, not priced."
+  applies_to: quotes
+- id: Q3-GUIDE-SETS-OF-4
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, l.category != 'roller_guide' || l.qty % 4 == 0))
+  message: "Roller guides are priced per piece and ordered in sets of 4 (one car or counterweight): the quantity must be a multiple of 4."
+  applies_to: quotes

@@ -20,7 +20,7 @@ public sealed class SignupController : ControllerBase
     /// TenantId is optional (auto-generated). Provide Name and optionally Email, OrganizationName.
     /// </summary>
     [HttpPost]
-    [ProducesResponseType(typeof(TenantSignupResult), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(SignupResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Signup([FromBody] SignupRequest request, CancellationToken cancellationToken)
@@ -46,7 +46,11 @@ public sealed class SignupController : ControllerBase
                     request.Platform,
                     request.AppVersion),
                 cancellationToken);
-            return CreatedAtAction(nameof(Signup), new { id = result.TenantId }, result);
+            // This endpoint is anonymous: never return the tenant database connection string (it carries the server credentials).
+            return CreatedAtAction(
+                nameof(Signup),
+                new { id = result.TenantId },
+                new SignupResponse(result.TenantId, result.Name, result.DatabaseName));
         }
         catch (InvalidOperationException ex) when (
             ex.Message.Contains("already registered", StringComparison.OrdinalIgnoreCase) ||
@@ -64,6 +68,9 @@ public sealed class SignupController : ControllerBase
         }
     }
 }
+
+/// <summary>What the anonymous sign-up call returns: the new tenant's id, name and database name. No secrets.</summary>
+public record SignupResponse(Guid TenantId, string Name, string DatabaseName);
 
 /// <summary>Signup request. No JWT required for this endpoint.</summary>
 public record SignupRequest(

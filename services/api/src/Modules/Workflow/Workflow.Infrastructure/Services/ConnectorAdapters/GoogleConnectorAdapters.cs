@@ -132,6 +132,27 @@ internal sealed class GcpConnectorAdapter : ConnectorProviderAdapterBase
     }
 }
 
+/// <summary>
+/// Google Drive sign-in (scope drive.file + email) for repository folders stored in the user's Drive.
+/// File operations live in the repository storage provider (GoogleDriveStorageProvider), not here.
+/// </summary>
+internal sealed class GoogleDriveConnectorAdapter : ConnectorProviderAdapterBase
+{
+    public GoogleDriveConnectorAdapter(IHttpClientFactory httpClientFactory) : base(httpClientFactory) { }
+
+    public override string ProviderCode => "GOOGLE_DRIVE";
+    public override bool SupportsFiles => false;
+    public override bool SupportsGmail => false;
+
+    public override async Task<ConnectorOAuthTokenResult> ExchangeCodeAsync(
+        ConnectorProviderConfig config, string code, CancellationToken cancellationToken = default)
+    {
+        var token = await base.ExchangeCodeAsync(config, code, cancellationToken);
+        var email = await GcpConnectorAdapter.TryGetGoogleEmailAsync(token.AccessToken, cancellationToken);
+        return token with { ExternalAccountEmail = email };
+    }
+}
+
 internal sealed class GmailConnectorAdapter : ConnectorProviderAdapterBase
 {
     public GmailConnectorAdapter(IHttpClientFactory httpClientFactory) : base(httpClientFactory) { }

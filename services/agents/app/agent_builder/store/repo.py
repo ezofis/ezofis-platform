@@ -660,6 +660,19 @@ class AgentBuilderRepository:
         out = _row(rec)
         return {"revision": out["revision"], "row": out["data"]}  # type: ignore[index]
 
+    async def list_lookup_rows(
+        self, agent_id: str, table: str, *, revision: Optional[int] = None, limit: int = 20000
+    ) -> Optional[dict[str, Any]]:
+        """All rows of the ACTIVE revision (or a pinned ``revision``) in import order, for the keyword search tool.
+        Returns ``{revision, key_columns, rows: [data...]}`` or None when the table does not exist. Read-only."""
+        t = await self.get_lookup_table(agent_id, table, revision)
+        if t is None:
+            return None
+        recs = await self._pool.fetch(
+            "SELECT data FROM agents.lookup_row WHERE lookup_table_id = $1::uuid ORDER BY seq LIMIT $2", t["id"], limit
+        )
+        return {"revision": t["revision"], "key_columns": t["key_columns"], "rows": [_row(r)["data"] for r in recs]}  # type: ignore[index]
+
     # ------------------------------------------------------------ test sets
     async def create_test_set(self, agent_id: str, *, name: str, description: str = "", created_by: Optional[str] = None) -> dict[str, Any]:
         await self.get_agent(agent_id)
@@ -813,6 +826,7 @@ class AgentBuilderRepository:
     async def list_runs(
         self, *, agent_id: Optional[str] = None, version_id: Optional[str] = None, status: Optional[str] = None,
         outcome: Optional[str] = None, limit: int = 50, before: Optional[tuple[Any, str]] = None,
+        instance_id: Optional[str] = None, activity_id: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         """Run summaries (no output, no steps), newest first, tenant-scoped. ``before`` is a ``(started_at, run_id)`` keyset
         cursor: only runs older than it are returned."""
@@ -831,6 +845,10 @@ class AgentBuilderRepository:
             add("r.status = ?", status)
         if outcome:
             add("r.outcome = ?", outcome)
+        if instance_id:  # one ticket's runs (the ticket's live progress); run_instance_idx
+            add("r.instance_id = ?", instance_id)
+        if activity_id:
+            add("r.activity_id = ?", activity_id)
         if before is not None:
             args.extend([before[0], before[1]])
             where.append(f"(r.started_at, r.id) < (${len(args) - 1}::timestamptz, ${len(args)}::uuid)")

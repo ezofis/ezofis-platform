@@ -505,24 +505,80 @@ export const agentIsRunning = (
  * Document Generate is status-only (cards); it is never listed as a tab.
  * PDF for that stage is shown in the agent detail / left recent document.
  */
-export const getAgentResponseTabs = (
+/** Generic Agent node set to "Show together with the next Agent step" (agentNode.display.showWithNext). */
+export const isShownWithNext = (block: AgentBlock) =>
+  block.type === 'AGENT' &&
+  (block.settings as any)?.agentNode?.display?.showWithNext === true
+
+/**
+ * Which visible Agent block hosts each merged block's result. A block that is shown with the next Agent step goes into the tab of the next
+ * visible Agent block after it (following the chain when that one is itself merged). A block whose next step has no tab (yet) keeps its own
+ * tab, so a result is never hidden: e.g. Document Preparation that ended in needs_ocr and never reached Qualify.
+ * Returns hostId -> merged blocks in flow order.
+ */
+const mergeTargets = (visible: AgentBlock[]) => {
+  const host = new Map<string, string>()
+  for (let i = 0; i < visible.length; i++) {
+    const block = visible[i]
+    if (!isShownWithNext(block)) continue
+    const next = visible.slice(i + 1).find((b) => b.type === 'AGENT')
+    if (next) host.set(block.id, next.id)
+  }
+  const resolve = (id: string): string => {
+    const seen = new Set<string>()
+    let cur = id
+    while (host.has(cur) && !seen.has(cur)) {
+      seen.add(cur)
+      cur = host.get(cur) as string
+    }
+    return cur
+  }
+  return { host, resolve }
+}
+
+const visibleAgentBlocks = (
   agentBlocks: AgentBlock[],
   requestData: any,
   workflow?: WorkflowLike,
   agentRuns?: AgentRunsByActivity,
-) => {
-  const visible = agentBlocks.filter((block) => {
+) =>
+  agentBlocks.filter((block) => {
     if (isDocGenBlock(block)) return false
     return (
       agentHasResponse(block, requestData, workflow, agentRuns) ||
       agentIsRunning(block, requestData, workflow, agentRuns)
     )
   })
-  if (visible.length > 0) return [...visible].reverse()
+
+export const getAgentResponseTabs = (
+  agentBlocks: AgentBlock[],
+  requestData: any,
+  workflow?: WorkflowLike,
+  agentRuns?: AgentRunsByActivity,
+) => {
+  const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
+  if (visible.length > 0) {
+    const { host } = mergeTargets(visible)
+    // A merged block has no tab of its own: it sits inside its host's tab.
+    return visible.filter((b) => !host.has(b.id)).reverse()
+  }
 
   const fallback = agentBlocks.find((block) => !isDocGenBlock(block))
   if (fallback) return [fallback]
   return []
+}
+
+/** The blocks whose results are shown inside the tab of `hostId` (flow order), see {@link isShownWithNext}. */
+export const getMergedAgentBlocks = (
+  hostId: string,
+  agentBlocks: AgentBlock[],
+  requestData: any,
+  workflow?: WorkflowLike,
+  agentRuns?: AgentRunsByActivity,
+) => {
+  const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
+  const { host, resolve } = mergeTargets(visible)
+  return visible.filter((b) => host.has(b.id) && resolve(b.id) === hostId)
 }
 
 interface AgentSummaryBoxesProps {
@@ -567,12 +623,16 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         if (block.type === 'AGENT') {
           return (
             <AgentSummaryCard
+              activityId={block.id}
               color={block.color}
               icon={block.icon}
               key={block.id}
               label={label}
               pending={agentIsRunning(block, requestData, workflow, agentRuns)}
               run={agentRuns?.[block.id]}
+              instanceId={
+                requestData?.workflowInstanceId || requestData?.processId
+              }
             />
           )
         }

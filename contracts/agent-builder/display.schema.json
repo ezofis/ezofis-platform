@@ -27,6 +27,7 @@
       "additionalProperties": false,
       "properties": {
         "tabTitle": {"type": "string", "maxLength": 40},
+        "showWithNext": {"type": "boolean", "description": "Ticket view only. true: this node's result is shown as a section inside the tab of the next Agent step (when that step has a result or is running) instead of its own tab; if the next step has no tab yet the node keeps its own tab. Default false (own tab)."},
         "commentTemplate": {"type": "string", "maxLength": 2000, "description": "Template for the 'AI Agent' ticket comment. Placeholders: {{summary}}, {{insight}}, {{outcome}}, {{status}}, {{confidence}}, {{agent}}, {{version}}, {{output.<dotted.path>}}. Unknown placeholders render empty."},
         "insightPath": {"type": ["string", "null"]},
         "summaryPath": {"type": ["string", "null"]},

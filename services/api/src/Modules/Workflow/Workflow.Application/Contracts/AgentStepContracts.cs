@@ -71,6 +71,10 @@ public interface IAgentStepService
 
     /// <summary>Latest run per Agent node of one ticket (all nodes, or just <paramref name="activityId"/>).</summary>
     Task<IReadOnlyList<AgentInstanceRun>> ListInstanceRunsAsync(Guid workflowId, Guid instanceId, string? activityId, CancellationToken cancellationToken = default);
+
+    /// <summary>Progress of the node's run while it is running (null when nothing of that node is running). Read-only; the summary row is not touched.</summary>
+    Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AgentLiveRun?>(null);
 }
 
 /// <summary>Everything the engine knows about one Agent step before it runs.</summary>

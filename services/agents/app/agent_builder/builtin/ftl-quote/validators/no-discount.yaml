@@ -1,0 +1,20 @@
+# V1 group: no automatic discounts, no free lines, no placeholder lines (rule 4 of FTL rules v1.1).
+validators:
+- id: Q1-NO-DISCOUNT
+  severity: error
+  expect: quotes.all(q, money(q.discount) == 0 && q.lines.all(l, money(l.discount) == 0))
+  message: "No discount is ever applied unless the RFQ states it, and the quote has no field to say so. Set every discount to 0; mention a requested discount in internal_notes for the estimator."
+  applies_to: quotes
+- id: Q1-NO-FREE-LINES
+  severity: error
+  expect: >-
+    quotes.all(q, q.lines.all(l, l.category == 'restriction_function' ?
+    (l.code == 'SGV2_CAR_DOOR_RESTRICTOR' && money(l.unit_price) == 0) :
+    (money(l.unit_price) > 0 && l.qty > 0)))
+  message: "The only legal $0 line is the car door restriction function line (code SGV2_CAR_DOOR_RESTRICTOR, category restriction_function). Every other line needs a price above 0 and a quantity of at least 1; an item you decided not to quote has no line at all (explain it in internal_notes)."
+  applies_to: quotes
+- id: Q1-NO-DISCOUNT-WORDS
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, !l.description.matches("(?i)\\b(discount|rebate|free of charge|complimentary|no charge|free)\\b")))
+  message: "A line may not be described as a discount, rebate, free or no-charge item. FTL does not discount automatically."
+  applies_to: quotes

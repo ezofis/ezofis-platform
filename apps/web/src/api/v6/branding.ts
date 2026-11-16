@@ -280,35 +280,3 @@ export const getBrandingByEncryptedName = async (encryptedName: string) => {
 
   return response
 }
-
-export const getTenantBranding = async () => {
-  const response: { data: BrandingDetailsResponse | null; error: string } = {
-    data: null,
-    error: '',
-  }
-
-  try {
-    const tenantId = resolveTenantId()
-    const { data, status } = await axiosV6({
-      headers: tenantHeaders(tenantId),
-      method: 'GET',
-      skipCancellation: true,
-      url: '/branding',
-    })
-
-    if (status !== 200 && status !== 201) {
-      throw new Error('invalid status code')
-    }
-
-    response.data = (data ?? null) as BrandingDetailsResponse | null
-  } catch (e: unknown) {
-    const err = e as { response?: { data?: unknown } }
-    console.error(e)
-    response.error = getV6ApiErrorMessage(
-      err?.response?.data,
-      'Failed to load branding',
-    )
-  }
-
-  return response
-}

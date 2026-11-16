@@ -423,6 +423,40 @@ public sealed class WorkflowsController : ControllerBase
     }
 
     /// <summary>
+    /// Agent Builder: progress of the Agent node's run WHILE IT RUNS (finished steps as short labels, plus the step in progress). Read-only: it reads the
+    /// agents service and never touches the summary row. <c>live</c> is null when no run of that node is running. Same access rules as <c>agent-runs</c>.
+    /// </summary>
+    [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs/live")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgentRunLive(
+        Guid workflowId,
+        Guid instanceId,
+        [FromQuery] string? activityId,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
+        if (string.IsNullOrWhiteSpace(activityId))
+            return BadRequest(new { error = "activityId is required." });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, GetCurrentUserId(), workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
+
+        try
+        {
+            var live = await _agentSteps.GetLiveRunAsync(instanceId, activityId.Trim(), cancellationToken);
+            return Ok(new { live });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Agent Builder: start a new run of an Agent node on this ticket. Writes the result to the form (protected fields stay) and does NOT move
     /// the ticket, unless <c>confirmMove</c> is true AND the ticket is currently on that node. Requires the Agent Builder <c>edit</c> action.
     /// </summary>

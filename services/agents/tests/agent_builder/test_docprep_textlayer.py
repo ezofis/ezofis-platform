@@ -71,9 +71,32 @@ def test_eml_with_mixed_attachments_gives_statuses_per_attachment():
     assert [x["status"] for x in summarize(p)].count("ok") == 2  # message + spec
 
 
-def test_eml_with_only_scanned_attachment_but_a_body_is_partial_not_prepared():
+def test_eml_with_only_a_scanned_pdf_and_a_readable_body_is_needs_ocr_not_partial():
+    """Found in the nonprod replay: the readable message made scanned-PDF RFQs `partial`, so they went on to Qualify. The specification
+    could not be read, so the preparation needs OCR whatever the message says."""
     p = prep(("rfq.eml", S.eml([("scan.pdf", S.scanned_pdf(), "application/pdf")])))
+    assert p["documents"]["email"]["status"] == "ok"
+    assert overall_status(p) == "needs_ocr"
+
+
+def test_a_readable_pdf_plus_a_scan_stays_partial():
+    p = prep(("rfq.eml", S.eml([("spec.pdf", S.text_pdf(), "application/pdf"), ("scan.pdf", S.scanned_pdf(), "application/pdf")])))
     assert overall_status(p) == "partial"
+
+
+def test_images_only_with_a_readable_body_stay_partial_so_signatures_and_photos_do_not_stop_a_ticket():
+    p = prep(("rfq.eml", S.eml([("logo.jpg", S.PNG_1X1, "image/jpeg"), ("site.png", S.PNG_1X1, "image/png")])))
+    assert overall_status(p) == "partial"
+
+
+def test_a_password_protected_or_broken_pdf_with_a_body_is_failed_not_needs_ocr():
+    p = prep(("rfq.eml", S.eml([("broken.pdf", b"not a pdf at all", "application/pdf")])))
+    assert overall_status(p) == "failed"
+
+
+def test_a_message_without_any_attachment_is_prepared():
+    p = prep(("rfq.eml", S.eml([])))
+    assert overall_status(p) == "prepared"
 
 
 def test_several_files_get_prefixes_and_missing_file_is_a_document_not_a_crash():

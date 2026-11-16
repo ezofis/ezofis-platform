@@ -28,7 +28,7 @@ public sealed record CreateRepositoryRequest(
     string Name,
     string? Description = null,
     Guid? StorageProviderId = null,
-    /// <summary>Alternative to StorageProviderId — e.g. EZOFIS, GCP, ONEDRIVE (case-insensitive).</summary>
+    /// <summary>Alternative to StorageProviderId — e.g. EZOFIS, GCP, ONEDRIVE, GOOGLE_DRIVE (case-insensitive).</summary>
     string? StorageProviderCode = null,
     string? StorageDrive = null,
     /// <summary>When true (default), repository definition is system/default and should not be edited in UI.</summary>
@@ -39,7 +39,9 @@ public sealed record CreateRepositoryRequest(
     IReadOnlyList<string>? PiiRedactionFieldIds = null,
     IReadOnlyList<Guid>? PiiRedactionUserIds = null,
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
-    string? PiiRedactionLevel = null);
+    string? PiiRedactionLevel = null,
+    /// <summary>Cloud connector (dbo."connector"."Id") for GCP / OneDrive / Google Drive folders.</summary>
+    Guid? StorageConnectorId = null);
 
 public sealed record StorageProviderDto(Guid Id, string Code, string Name, bool IsActive);
 
@@ -56,7 +58,9 @@ public sealed record UpdateRepositoryRequest(
     IReadOnlyList<string>? PiiRedactionFieldIds = null,
     IReadOnlyList<Guid>? PiiRedactionUserIds = null,
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
-    string? PiiRedactionLevel = null);
+    string? PiiRedactionLevel = null,
+    /// <summary>Cloud connector for GCP / OneDrive / Google Drive (see CreateRepositoryRequest).</summary>
+    Guid? StorageConnectorId = null);
 
 public sealed record RepositoryFieldDefinitionDto(
     string Name,

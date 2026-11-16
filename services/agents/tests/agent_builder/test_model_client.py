@@ -192,3 +192,57 @@ async def test_resolver_tenant_default_via_catalog(monkeypatch):
     monkeypatch.setattr(tl, "apply_tenant_agent_llm", none)
     with pytest.raises(ModelResolutionError):
         await TenantDefaultResolver(catalog=object()).resolve("t", "a", "tenant_default")
+
+
+# ---- the failure names every model tried (a fallback's 404 must not hide the primary's failure)
+MISSING = "Error code: 404 - {'error': {'code': 'DeploymentNotFound', 'message': 'The API deployment for this resource does not exist.'}}"
+
+
+async def test_chain_failure_names_each_model_and_flags_a_missing_deployment():
+    c, sdks = client(
+        {"azure/gpt-6-luna": [APIError(429)] * 4, "azure/gpt-5-nano": [APIError(404, MISSING)]},
+        [cfg("azure/gpt-6-luna"), cfg("azure/gpt-5-nano", "k2-secret-key")],
+    )
+    with pytest.raises(ModelError) as ei:
+        await c.complete(ModelRequest(messages=[]))
+    e = ei.value
+    assert e.kind == "model_deployment_missing" and "5 attempt" in str(e)
+    assert "gpt-6-luna: APIError(429) x4" in str(e) and "gpt-5-nano: APIError(404) DeploymentNotFound" in str(e)
+    assert [(t["model"], t["attempts"]) for t in e.tried] == [("gpt-6-luna", 4), ("gpt-5-nano", 1)]
+    assert len(sdks["azure/gpt-5-nano"].sent) == 1  # 404 is never retried
+    assert "k2-secret-key" not in str(e) and KEY not in str(e)
+
+
+async def test_plain_failure_keeps_the_generic_kind_and_lists_the_model():
+    c, _ = client({"azure/gpt-4.1": [APIError(500), APIError(500)]}, [cfg("azure/gpt-4.1")], attempts_per_model=2)
+    with pytest.raises(ModelError) as ei:
+        await c.complete(ModelRequest(messages=[]))
+    assert ei.value.kind == "model_error" and "gpt-4.1: APIError(500) x2" in str(ei.value)
+
+
+async def test_missing_deployment_on_the_primary_still_falls_back_and_logs_an_error(caplog):
+    c, _ = client({"azure/gpt-6-luna": [APIError(404, MISSING)], "azure/gpt-5.4-nano": [raw("ok")]},
+                  [cfg("azure/gpt-6-luna"), cfg("azure/gpt-5.4-nano")])
+    with caplog.at_level("ERROR", logger="orchestrator.agent_builder"):
+        r = await c.complete(ModelRequest(messages=[]))
+    assert r.content == "ok" and r.fell_back is True
+    assert any(rec.message == "agent_builder_model_deployment_missing" and rec.model == "gpt-6-luna" for rec in caplog.records)
+
+
+# ---- request size numbers (numbers only) and the 429 warning
+async def test_request_stats_are_numbers_only_and_flag_a_missing_cap():
+    from app.agent_builder.runner.model import request_stats
+
+    st = request_stats(ModelRequest(messages=[{"role": "user", "content": "x" * 400}], tools=TOOLS, max_tokens=None, reasoning_effort="none"))
+    assert st["n_messages"] == 1 and st["tools"] == 1 and st["max_output_tokens"] is None and st["reasoning_effort"] == "none"
+    assert st["input_chars"] > 400 and st["input_tokens_estimate"] == st["input_chars"] // 4
+    assert "x" * 50 not in str(st)  # no content
+    assert request_stats(ModelRequest(messages=[], max_tokens=8000))["max_output_tokens"] == 8000
+
+
+async def test_a_429_is_logged_with_the_request_size(caplog):
+    c, _ = client({"azure/gpt-6-luna": [APIError(429)] * 2}, [cfg("azure/gpt-6-luna")], attempts_per_model=2)
+    with caplog.at_level("WARNING", logger="orchestrator.agent_builder"), pytest.raises(ModelError):
+        await c.complete(ModelRequest(messages=[{"role": "user", "content": "hello"}], max_tokens=12000))
+    recs = [r for r in caplog.records if r.message == "agent_builder_model_rate_limited"]
+    assert len(recs) == 2 and recs[0].model == "gpt-6-luna" and recs[0].max_output_tokens == 12000 and recs[0].n_messages == 1

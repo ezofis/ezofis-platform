@@ -5,6 +5,7 @@ import { bgSession } from '../background.js';
 import { autoRefreshOn, setAutoRefresh } from '../LiveWatcher.jsx';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../store.jsx';
+import { LANGUAGES, langInfo, setLang as setAppLang, t, useLang } from '../i18n.js';
 import { Icon, Sheet, TopBar } from '../ui.jsx';
 import { USER } from '../data.js';
 import { authed, loadSession, clearSession } from '../api.js';
@@ -46,42 +47,42 @@ export function Notifications() {
   useEffect(() => { permission().then(setPerm); }, []);
   // signed in: the list is the server's (GET /api/notifications), read again whenever this screen opens
   useEffect(() => { if (!live) return; setLoading(true); refreshNotifs().finally(() => setLoading(false)); }, [live, refreshNotifs]);
-  const allow = async () => { const p = await requestPermission(); setPerm(p); if (p === 'granted') { setPhonePref(true); showToast('Phone notifications are on'); } else if (p === 'denied') showToast('Allow notifications for EZOFIS in your phone settings.', { tone: 'bad' }); };
+  const allow = async () => { const p = await requestPermission(); setPerm(p); if (p === 'granted') { setPhonePref(true); showToast(t('Phone notifications are on')); } else if (p === 'denied') showToast(t('Allow notifications for EZOFIS in your phone settings.'), { tone: 'bad' }); };
   const list = notifs.filter((n) => f === 'all' || (f === 'unread' ? n.unread : n.type === f));
   const isToday = (n) => (n.server ? n.today : !/yesterday/i.test(n.time));
   const today = list.filter(isToday);
   const earlier = list.filter((n) => !isToday(n));
   const Item = ({ n }) => (
     <div className="notif-row">
-    <button type="button" className={'card' + (n.unread ? '' : ' read')} aria-label={`${n.unread ? 'Unread: ' : ''}${n.title}`} onClick={() => { markRead(n.id); nav(n.to); }} style={{ background: n.unread ? TONE_BG[n.tone] : '#fff', display: 'flex', gap: 12, position: 'relative', flex: 1, minWidth: 0, textAlign: 'left' }}>
+    <button type="button" className={'card' + (n.unread ? '' : ' read')} aria-label={n.unread ? t('Unread: {title}', { title: n.title }) : n.title} onClick={() => { markRead(n.id); nav(n.to); }} style={{ background: n.unread ? TONE_BG[n.tone] : '#fff', display: 'flex', gap: 12, position: 'relative', flex: 1, minWidth: 0, textAlign: 'left' }}>
       <span style={{ flex: 'none', width: 38, height: 38, borderRadius: 999, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 12, height: 12, borderRadius: 999, background: n.unread ? TONE_DOT[n.tone] : '#D6D0E2' }} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span className="row-between"><span style={{ fontSize: 14, fontWeight: n.unread ? 600 : 500, color: n.unread ? TONE_FG[n.tone] : 'var(--body)' }}>{n.title}</span><span className="muted" style={{ flex: 'none', fontSize: 11 }}>{n.time}</span></span>
         <span style={{ display: 'block', fontSize: 13, color: 'var(--body)', marginTop: 2, lineHeight: 1.4 }}>{n.body}</span>
       </span>
-      {n.unread ? <span aria-label="Unread" style={{ position: 'absolute', left: 6, top: 6, width: 8, height: 8, borderRadius: 999, background: '#8300E6' }} /> : null}
+      {n.unread ? <span aria-label={t('Unread')} style={{ position: 'absolute', left: 6, top: 6, width: 8, height: 8, borderRadius: 999, background: '#8300E6' }} /> : null}
     </button>
-    {n.server ? <button type="button" className="icon-btn notif-del" aria-label={`Delete ${n.title}`} onClick={() => { removeNotif(n.id); showToast('Notification deleted'); }}><Icon name="close" size={16} color="#9C96AB" /></button> : null}
+    {n.server ? <button type="button" className="icon-btn notif-del" aria-label={t('Delete {title}', { title: n.title })} onClick={() => { removeNotif(n.id); showToast(t('Notification deleted')); }}><Icon name="close" size={16} color="#9C96AB" /></button> : null}
     </div>
   );
   return (
     <div className="screen">
-      <TopBar title="Notifications" back right={<button type="button" className="text-btn" onClick={markAllRead} disabled={!unread}>Mark all read</button>} />
+      <TopBar title={t('Notifications')} back right={<button type="button" className="text-btn" onClick={markAllRead} disabled={!unread}>{t('Mark all read')}</button>} />
       <div style={{ background: 'var(--surface)', padding: '0 var(--gutter) 14px' }}>
         <div className="chips">
-          {(live ? [['all', 'All'], ['unread', `Unread${unread ? ' · ' + unread : ''}`], ['wf', 'Workflow']] : [['all', `All${unread ? ' · ' + unread + ' new' : ''}`], ['wf', 'Workflow'], ['files', 'Files']]).map(([k, l]) => <button key={k} type="button" className={'chip' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{l}</button>)}
+          {(live ? [['all', t('All')], ['unread', t('Unread') + (unread ? ' · ' + unread : '')], ['wf', t('Workflow')]] : [['all', t('All') + (unread ? ' · ' + t('{n} new', { n: unread }) : '')], ['wf', t('Workflow')], ['files', t('Files')]]).map(([k, l]) => <button key={k} type="button" className={'chip' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{l}</button>)}
         </div>
       </div>
       <div className="content">
         {live && perm === 'prompt' ? (
-          <div className="notice info" style={{ alignItems: "center" }}><Icon name="bell" size={18} /><span className="grow">Get new requests on your phone, even when EZOFIS is closed.</span><button type="button" onClick={allow}>Turn on</button></div>
+          <div className="notice info" style={{ alignItems: "center" }}><Icon name="bell" size={18} /><span className="grow">{t('Get new requests on your phone, even when EZOFIS is closed.')}</span><button type="button" onClick={allow}>{t('Turn on')}</button></div>
         ) : null}
-        {today.length ? <div className="sec-label">Today</div> : null}
+        {today.length ? <div className="sec-label">{t('Today')}</div> : null}
         {today.map((n) => <Item key={n.id} n={n} />)}
-        {earlier.length ? <div className="sec-label">Earlier</div> : null}
+        {earlier.length ? <div className="sec-label">{t('Earlier')}</div> : null}
         {earlier.map((n) => <Item key={n.id} n={n} />)}
-        {loading && !notifs.length ? <div className="notice info"><span className="spinner" /><span className="grow">Loading notifications…</span></div> : null}
-        {!list.length && !loading ? <div className="empty"><Icon name="bell" size={40} color="#CFC8DC" />{f === 'unread' ? "You're all caught up." : 'No notifications here.'}</div> : null}
+        {loading && !notifs.length ? <div className="notice info"><span className="spinner" /><span className="grow">{t('Loading notifications…')}</span></div> : null}
+        {!list.length && !loading ? <div className="empty"><Icon name="bell" size={40} color="#CFC8DC" />{f === 'unread' ? t("You're all caught up.") : t('No notifications here.')}</div> : null}
       </div>
     </div>
   );
@@ -102,52 +103,53 @@ export function Settings() {
     let p = perm;
     if (p !== 'granted') p = await requestPermission();
     setPerm(p);
-    if (p === 'granted') { setPhonePref(true); setPhoneOn(true); bgSession(loadSession(), true); pushRegister(loadSession()); phoneNotify('Phone notifications are on', 'You\'ll be told here when a new request is waiting for you.'); }
-    else if (p === 'unsupported') showToast('This preview can\'t show phone notifications. Use the app on your phone.');
-    else showToast('Notifications are blocked. Allow them for EZOFIS in your phone settings.', { tone: 'bad' });
+    if (p === 'granted') { setPhonePref(true); setPhoneOn(true); bgSession(loadSession(), true); pushRegister(loadSession()); phoneNotify(t('Phone notifications are on'), t("You'll be told here when a new request is waiting for you.")); }
+    else if (p === 'unsupported') showToast(t("This preview can't show phone notifications. Use the app on your phone."));
+    else showToast(t('Notifications are blocked. Allow them for EZOFIS in your phone settings.'), { tone: 'bad' });
   };
-  const phoneSub = perm === 'unsupported' ? 'Not available in this preview' : perm === 'denied' ? 'Blocked in phone settings' : phoneActive ? 'New requests, even when the app is closed' : 'Off · tap to allow';
+  const phoneSub = t(perm === 'unsupported' ? 'Not available in this preview' : perm === 'denied' ? 'Blocked in phone settings' : phoneActive ? 'New requests, even when the app is closed' : 'Off · tap to allow');
   const [lang, setLang] = useState(false);
-  const [language, setLanguage] = useState('English');
+  const language = useLang();
   const [session] = useState(() => loadSession());
   const brand = useTenantBrand(session);
   // Help center opens in the phone's browser (Capacitor hands window.open with _blank to the system browser)
-  const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { showToast('Open ' + HELP_URL + ' in your browser'); } };
+  const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { showToast(t('Open {url} in your browser', { url: HELP_URL })); } };
   const signOut = useSignOut();
   const name = me && me.displayName ? me.displayName : session ? session.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : USER.name;
   return (
     <div className="screen">
-      <TopBar title="Settings" back right={<span />} />
+      <TopBar title={t('Settings')} back right={<span />} />
       <div className="content">
         <div className="card p" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24 }}>{name[0]}</span>
-          <div style={{ minWidth: 0 }}><div className="ct">{name}</div><div className="cb" style={{ wordBreak: 'break-all' }}>{session ? [session.email, (me && me.role) || session.role || 'Member', me && (me.jobTitle || me['Job Title'] || me.department)].filter(Boolean).join(' · ') : `${USER.email} · sample data`}</div></div>
+          <div style={{ minWidth: 0 }}><div className="ct">{name}</div><div className="cb" style={{ wordBreak: 'break-all' }}>{session ? [session.email, (me && me.role) || session.role || t('Member'), me && (me.jobTitle || me['Job Title'] || me.department)].filter(Boolean).join(' · ') : `${USER.email} · ${t('sample data')}`}</div></div>
         </div>
-        <div className="sec-label">Organization</div>
+        <div className="sec-label">{t('Organization')}</div>
         {session ? (
           <div className="org-card">
             <span className="org-logo">{brand.logo ? <img src={brand.logo} alt={brand.name || session.tenantName} /> : <b>{initialsOf(brand.name || session.tenantName)}</b>}</span>
             <span className="grow">
               <span className="org-n">{brand.name || session.tenantName}</span>
-              <span className="org-m">{[(me && me.role) || session.role, me && me.department].filter(Boolean).join(' · ') || 'Member'}</span>
+              <span className="org-m">{[(me && me.role) || session.role, me && me.department].filter(Boolean).join(' · ') || t('Member')}</span>
               <span className="org-m">{session.email}</span>
             </span>
           </div>
         ) : (
-          <button type="button" className="setting-row" onClick={() => nav('/login')}><span className="ic"><Icon name="user" size={20} /></span><span className="tx">Sign in to your organization<small>You're exploring sample data</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+          <button type="button" className="setting-row" onClick={() => nav('/login')}><span className="ic"><Icon name="user" size={20} /></span><span className="tx">{t('Sign in to your organization')}<small>{t("You're exploring sample data")}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
         )}
-        <div className="sec-label">Preferences</div>
+        <div className="sec-label">{t('Preferences')}</div>
         <div>
-          <div className="setting-row"><span className="ic"><Icon name="bell" size={20} /></span><span className="tx">Phone notifications<small>{phoneSub}</small></span><button type="button" role="switch" aria-checked={phoneActive} aria-label="Phone notifications" className="switch" onClick={togglePhone} /></div>
-          <div className="setting-row"><span className="ic"><Icon name="refresh" size={20} /></span><span className="tx">Auto-refresh<small>{auto ? 'Checks for new requests every 45 seconds' : 'Off · pull to refresh manually'}</small></span><button type="button" role="switch" aria-checked={auto} aria-label="Auto-refresh" className="switch" onClick={() => { setAutoRefresh(!auto); setAuto(!auto); }} /></div>
-          <button type="button" className="setting-row" onClick={() => setLang(true)}><span className="ic"><Icon name="globe" size={20} /></span><span className="tx">Language<small>{language}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
-          <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">Help center<small>Guides for inbox, folders and uploads</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
-          <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>Sign out</span></button>
+          <div className="setting-row"><span className="ic"><Icon name="bell" size={20} /></span><span className="tx">{t('Phone notifications')}<small>{phoneSub}</small></span><button type="button" role="switch" aria-checked={phoneActive} aria-label={t('Phone notifications')} className="switch" onClick={togglePhone} /></div>
+          <div className="setting-row"><span className="ic"><Icon name="refresh" size={20} /></span><span className="tx">{t('Auto-refresh')}<small>{auto ? t('Checks for new requests every 45 seconds') : t('Off · pull to refresh manually')}</small></span><button type="button" role="switch" aria-checked={auto} aria-label={t('Auto-refresh')} className="switch" onClick={() => { setAutoRefresh(!auto); setAuto(!auto); }} /></div>
+          <button type="button" className="setting-row" onClick={() => setLang(true)}><span className="ic"><Icon name="globe" size={20} /></span><span className="tx">{t('Language')}<small>{langInfo(language).name}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+          <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">{t('Help center')}<small>{t('Guides for inbox, folders and uploads')}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+          <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>{t('Sign out')}</span></button>
         </div>
         <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.1.0</p>
       </div>
-      <Sheet open={lang} onClose={() => setLang(false)} title="Language">
-        <div className="sheet-list">{['English', 'Tamil', 'Hindi', 'Arabic', 'French'].map((l) => <button key={l} type="button" className={'opt' + (l === language ? ' on' : '')} onClick={() => { setLanguage(l); setLang(false); }}>{l}</button>)}</div>
+      <Sheet open={lang} onClose={() => setLang(false)} title={t('Choose the app language')}>
+        <div className="sheet-list">{LANGUAGES.map((l) => <button key={l.code} type="button" lang={l.code} dir={l.dir || 'ltr'} className={'opt' + (l.code === language ? ' on' : '')} onClick={() => { setAppLang(l.code); setLang(false); }}>{l.name}{l.code !== 'en' ? <small className="opt-sub" lang="en" dir="ltr">{l.english}</small> : null}</button>)}</div>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('Workflow, form and folder names stay as entered in EZOFIS.')}</p>
       </Sheet>
     </div>
   );

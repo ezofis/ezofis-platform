@@ -21,6 +21,8 @@ BUILTIN_TOOLS = frozenset(
     {
         "search_memory",
         "lookup",
+        "lookup_many",
+        "search_table",
         "search_rules",
         "get_rule",
         "load_skill",
@@ -314,6 +316,8 @@ class AgentDefinition(_Strict):
             problems.append("skills with mode 'on_demand' need the 'load_skill' tool")
         if any(r.mode == "on_demand" for r in self.rules) and not ({"load_rule", "load_skill", "search_rules"} & set(self.tools)):
             problems.append("rules with mode 'on_demand' need the 'load_rule' (or 'search_rules') tool")
+        if ({"lookup_many", "search_table"} & set(self.tools)) and not any(r.kind in ("table", "catalog") for r in self.resources):
+            problems.append("tools 'lookup_many' and 'search_table' read lookup tables; add a resource of kind 'table'")
         if self.rulebooks and not ({"search_rules", "get_rule"} & set(self.tools)):
             problems.append("rulebooks are used through the 'search_rules' / 'get_rule' tools; enable one")
         if self.output.schema_ref and self.output.json_schema:

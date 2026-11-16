@@ -236,7 +236,8 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
     for name in ("idempotency_key", "workflow_id", "instance_id", "activity_id"):
         val = getattr(body, name)
         if val is not None and not _ID_RE.match(val):
-            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
+            why = f"it is {len(val)} characters long" if len(val) > 80 else "it has characters outside those"
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80); {why}")
     if not 1 <= body.attempt <= 1000:
         raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
     version = await _resolve_version(repo, body)
@@ -385,6 +386,10 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             calls = [c.get("name") for c in resp.get("tool_calls", [])]
             info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
                     "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
+            if req.get("stats"):
+                info["stats"] = req["stats"]  # request size numbers: input_chars, input_tokens_estimate, n_messages, tools, max_output_tokens, reasoning_effort
+            if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
+                info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)
             model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
         elif kind == "tool_call":
@@ -451,13 +456,16 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
 
 @router.get("/tenants/{tenant_id}/agent-runs")
 async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = None, status: Optional[str] = None, outcome: Optional[str] = None,
-                    limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+                    instance_id: Optional[str] = None, activity_id: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     if status is not None and status not in STATUSES:
         raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(STATUSES)}")
     if outcome is not None and len(outcome) > 40:
         raise HTTPException(status_code=422, detail="outcome is too long")
     if not 1 <= limit <= 200:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+    for name, val in (("instance_id", instance_id), ("activity_id", activity_id)):
+        if val is not None and not _ID_RE.match(val):
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
     agent_id = None
     if agent:
         found = await repo.find_agent_by_slug(agent)
@@ -465,7 +473,8 @@ async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = Non
             return {"runs": [], "next_cursor": None}
         agent_id = str(found["id"])
     before = _decode_cursor(cursor) if cursor else None
-    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before)
+    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before,
+                                instance_id=instance_id, activity_id=activity_id)
     page = rows[:limit]
     nxt = _encode_cursor(page[-1]["started_at"], str(page[-1]["id"])) if len(rows) > limit and page else None
     return {"runs": [_jsonable(r) for r in page], "next_cursor": nxt}

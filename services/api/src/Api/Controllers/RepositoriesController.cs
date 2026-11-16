@@ -107,6 +107,24 @@ public sealed class RepositoriesController : ControllerBase
         return Ok(providers);
     }
 
+    /// <summary>
+    /// Checks a cloud connector before a folder uses it: writes, reads back and deletes a small check file in
+    /// that account (GCP bucket, OneDrive, Google Drive). 200 with <c>succeeded</c> false and the reason on failure.
+    /// </summary>
+    [HttpPost("/api/repositories/storage-providers/test")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> TestStorageConnection(
+        [FromBody] StorageConnectionTestRequest body,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(body.StorageProviderCode) || body.StorageConnectorId is not Guid connectorId)
+            return BadRequest(new { error = "storageProviderCode and storageConnectorId are required." });
+
+        var tester = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageConnectionTester>();
+        var result = await tester.TestAsync(RequireTenantId(), body.StorageProviderCode, connectorId, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost("/api/repositories")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     public async Task<IActionResult> Create([FromBody] CreateRepositoryRequest body, CancellationToken cancellationToken)
@@ -1307,7 +1325,7 @@ public sealed class RepositoriesController : ControllerBase
             {
                 // One storage request for exactly these bytes (no separate properties call).
                 var bytes = await storage.ReadRangeAsync(
-                    tenantId, known.FilePath, known.ProviderCode, start, count, cancellationToken);
+                    tenantId, known.FilePath, known.Storage, start, count, cancellationToken);
                 Response.StatusCode = StatusCodes.Status206PartialContent;
                 Response.ContentType = known.ContentType;
                 Response.Headers.AcceptRanges = "bytes";
@@ -1317,7 +1335,7 @@ public sealed class RepositoriesController : ControllerBase
                 return new EmptyResult();
             }
 
-            var cachedStream = await storage.OpenReadAsync(tenantId, known.FilePath, known.ProviderCode, cancellationToken);
+            var cachedStream = await storage.OpenReadAsync(tenantId, known.FilePath, known.Storage, cancellationToken);
             return new FileStreamResult(cachedStream, known.ContentType)
             {
                 FileDownloadName = inline ? null : known.FileName,
@@ -1353,7 +1371,7 @@ public sealed class RepositoriesController : ControllerBase
                     cacheKey,
                     new CachedItemFile(
                         item.FilePath,
-                        string.IsNullOrWhiteSpace(item.StorageProviderCode) ? "EZOFIS" : item.StorageProviderCode,
+                        StorageRef.From(item.StorageProviderCode, item.StorageProviderId),
                         content.ContentType,
                         content.FileName,
                         content.Stream.CanSeek ? content.Stream.Length : null),
@@ -1376,7 +1394,7 @@ public sealed class RepositoriesController : ControllerBase
 
     /// <summary>Where an item's file is, once the caller was allowed to read it unredacted.</summary>
     private sealed record CachedItemFile(
-        string FilePath, string ProviderCode, string ContentType, string FileName, long? Length);
+        string FilePath, StorageRef Storage, string ContentType, string FileName, long? Length);
 
     /// <summary>Largest range answered with one direct storage read; bigger ones use the streamed path.</summary>
     private const int MaxDirectRangeBytes = 8 * 1024 * 1024;

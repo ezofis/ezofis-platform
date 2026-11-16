@@ -1,0 +1,32 @@
+# V1 group: shape of the three variants and the routing outcome. Needs nothing from the eng PR.
+validators:
+- id: Q1-VARIANTS
+  severity: error
+  expect: size(quotes) == 3 && quotes[0].variant == 1 && quotes[1].variant == 2 && quotes[2].variant == 3
+  message: "quotes must hold exactly three items, in the order variant 1, 2, 3. An unused variant is still present, with status no_valid_option and no lines."
+  applies_to: quotes
+- id: Q1-UNUSED-EMPTY
+  severity: error
+  expect: quotes.all(q, q.status != 'no_valid_option' || (size(q.lines) == 0 && money(q.freight) == 0 && money(q.total) == 0))
+  message: "A variant with status no_valid_option must have no lines, freight 0 and total 0, so a re-run empties its table in the form."
+  applies_to: quotes
+- id: Q1-GENERATED-HAS-LINES
+  severity: error
+  expect: quotes.all(q, q.status != 'generated' || size(q.lines) > 0)
+  message: "A variant with status generated must have at least one line. Use no_valid_option when nothing can be quoted."
+  applies_to: quotes
+- id: Q1-OUTCOME
+  severity: error
+  expect: (outcome != 'NO_QUOTE' || quotes.all(q, q.status == 'no_valid_option')) && (outcome != 'QUOTED' || (quotes[0].status == 'generated' && size(quotes[0].lines) > 0))
+  message: "QUOTED needs Quote 1 generated with lines; NO_QUOTE needs all three variants no_valid_option. When everything is held, use NEEDS_REVIEW with hold_items."
+  applies_to: outcome
+- id: Q1-VARIANT-RULES
+  severity: error
+  expect: quotes.all(q, q.variant == 1 || q.status != 'generated' || size(q.rule_ids) > 0)
+  message: "Quote 2 and Quote 3 may be generated only from an approved rule; cite its id in the variant's rule_ids, otherwise use no_valid_option."
+  applies_to: quotes
+- id: Q1-HEADER-AMOUNT
+  severity: error
+  expect: money(quote_1_total) == money(quotes[0].total)
+  message: "quote_1_total must equal the total of Quote 1 (the platform computes it; fix the lines)."
+  applies_to: quote_1_total

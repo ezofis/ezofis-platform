@@ -475,7 +475,7 @@ def test_model_routes_text_search_and_writes_the_reply(client, monkeypatch):
     assert ("search_repo_metadata", "APEX") in called
     assert ("search_repo_rag", "APEX") in called
     assert ("search_tickets", "APEX") in called
-    cards = next(b for b in body["chatbot_result"]["text"]["blocks"] if b["type"] == "cards")
+    cards = next(b for b in body["chatbot_result"]["text"]["blocks"] if b["type"] == "result_list")
     assert cards["items"][0]["title"] == "HR_01.pdf"
 
 
@@ -698,9 +698,10 @@ def test_need_document_from_apex_searches_every_repository(client, monkeypatch):
     assert ("search_repo_metadata", "APEX", "") in called
     assert ("search_tickets", "APEX", "") in called
     assert not any(name == "search_repositories" for name, *_rest in called)
-    cards = next(b for b in body["chatbot_result"]["text"]["blocks"] if b["type"] == "cards")
+    cards = next(b for b in body["chatbot_result"]["text"]["blocks"] if b["type"] == "result_list")
     assert cards["items"][0]["title"] == "APEX.pdf"
-    assert repo_id not in str(next(b for b in body["chatbot_result"]["text"]["blocks"] if "Filter" in str(b.get("title"))))
+    visible = [(i["title"], i["subtitle"]) for i in cards["items"]]
+    assert repo_id not in str(visible)  # the id stays on the row for navigation, never in the shown text
 
 
 def test_request_follow_up_searches_workflows_with_the_earlier_value(client, monkeypatch):

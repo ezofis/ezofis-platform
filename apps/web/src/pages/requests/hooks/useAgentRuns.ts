@@ -14,6 +14,22 @@ type Options = {
   enabled?: boolean
   /** Poll even when there is no run yet: the ticket sits on an AGENT step. */
   expectRun?: boolean
+  /**
+   * The Agent node the ticket is on right now. Polls (for a limited time) until a run of THAT node is in the list, also when runs of
+   * earlier nodes are already there: after Document Preparation finishes the list is not empty, but Qualify's run is still to come.
+   */
+  expectActivityId?: string | null
+}
+
+/** Whether a run of the node the ticket waits on is missing from the list (so the list is about to change). */
+export const awaitsNodeRun = (
+  data: InstanceAgentRun[] | undefined,
+  expectRun: boolean,
+  expectActivityId?: string | null,
+) => {
+  if (expectActivityId)
+    return !data?.some((r) => String(r.activityId) === String(expectActivityId))
+  return expectRun && (!data || data.length === 0)
 }
 
 /**
@@ -26,7 +42,7 @@ export const useAgentRuns = (
   workflowId: number | string | null | undefined,
   instanceId: number | string | null | undefined,
   activityId?: string | null,
-  { enabled = true, expectRun = false }: Options = {},
+  { enabled = true, expectActivityId, expectRun = false }: Options = {},
 ) => {
   const query = useQuery({
     enabled: enabled && !!workflowId && !!instanceId,
@@ -41,7 +57,7 @@ export const useAgentRuns = (
     refetchInterval: (q) => {
       const data = q.state.data as InstanceAgentRun[] | undefined
       if (data?.some((r) => isRunActive(r.run))) return POLL_MS
-      if (expectRun && (!data || data.length === 0))
+      if (awaitsNodeRun(data, expectRun, expectActivityId))
         return q.state.dataUpdateCount < MAX_EMPTY_POLLS ? POLL_MS : false
       return false
     },

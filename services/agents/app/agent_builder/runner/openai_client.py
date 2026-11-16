@@ -16,6 +16,7 @@ API style per model config: ``cfg.api_style == "responses"`` calls ``sdk.respons
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from typing import Any, Awaitable, Callable, Optional
@@ -29,11 +30,14 @@ from app.agent_builder.runner.model import (
     ModelRequest,
     ModelResponse,
     ResolvedModel,
+    request_stats,
     ToolCall,
     Usage,
     capabilities_for,
     redact,
 )
+
+logger = logging.getLogger("orchestrator.agent_builder")
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 _RETRY_IN_TEXT = re.compile(r"retry after (\d+(?:\.\d+)?) second", re.IGNORECASE)
@@ -51,6 +55,21 @@ def retry_after_s(exc: Exception) -> Optional[float]:
             continue
     m = _RETRY_IN_TEXT.search(str(exc))
     return float(m.group(1)) if m else None
+
+
+def is_deployment_missing(exc: Exception) -> bool:
+    """Azure answers 404 ``DeploymentNotFound`` when the model's deployment does not exist on the resource: a configuration error that no retry fixes."""
+    if getattr(exc, "status_code", None) != 404:
+        return False
+    text = f"{getattr(exc, 'code', '')} {exc}".lower()
+    return "deploymentnotfound" in text or "deployment for this resource does not exist" in text
+
+
+def _describe(exc: Exception) -> str:
+    """Short, secret-free label of a failure: the exception type, the HTTP status and, for a missing deployment, its Azure code."""
+    status = getattr(exc, "status_code", None)
+    label = type(exc).__name__ + (f"({status})" if status else "")
+    return label + " DeploymentNotFound" if is_deployment_missing(exc) else label
 
 
 def _deployment(model: str) -> str:
@@ -152,21 +171,34 @@ class OpenAIChatClient:
         attempts = 0
         started = time.monotonic()
         waits: list[float] = []
+        tried: list[dict[str, Any]] = []  # one entry per model tried: which model failed, how, after how many attempts
         for idx, cfg in enumerate(chain):
             try:
                 style, kwargs, dropped = self._build(cfg, request)
                 sdk = self._factory(cfg, timeout)
             except ModelError as exc:
                 last = exc
+                tried.append({"model": _deployment(cfg.model), "error": f"{exc.kind}", "attempts": 0})
                 continue
+            model_attempts = 0
+            entry: dict[str, Any] = {"model": _deployment(cfg.model), "error": "", "attempts": 0}
+            tried.append(entry)
             for attempt in range(self._attempts):
                 attempts += 1
+                model_attempts += 1
+                entry["attempts"] = model_attempts
                 t0 = time.monotonic()
                 try:
                     call = sdk.responses.create(**kwargs) if style == "responses" else sdk.chat.completions.create(**kwargs)
                     raw = await asyncio.wait_for(call, timeout=timeout)
                 except Exception as exc:  # noqa: BLE001 - classified below
                     last = exc
+                    entry["error"] = _describe(exc)
+                    if getattr(exc, "status_code", None) == 429:
+                        # Numbers only: the size of the request that was refused, to tell "too big for the limit" from "busy deployment".
+                        logger.warning("agent_builder_model_rate_limited", extra={"model": entry["model"], "attempt": attempt + 1, **request_stats(request)})
+                    if is_deployment_missing(exc):
+                        logger.error("agent_builder_model_deployment_missing", extra={"model": entry["model"], "fallback": idx > 0})
                     status = getattr(exc, "status_code", None)
                     transient = isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or status in RETRYABLE_STATUS \
                         or type(exc).__name__ in {"APITimeoutError", "APIConnectionError", "RateLimitError"}
@@ -184,9 +216,15 @@ class OpenAIChatClient:
                 resp = self._to_response(raw, cfg, dropped, ms, attempts, fell_back=idx > 0)
                 resp.retry_waits_s = list(waits)
                 return resp
-        msg = redact(f"{type(last).__name__}: {last}" if last else "no model available", secrets)
+        trail = "; ".join(f"{t['model']}: {t['error'] or 'failed'}" + (f" x{t['attempts']}" if t["attempts"] > 1 else "") for t in tried)
+        missing = any("DeploymentNotFound" in str(t["error"]) for t in tried)
+        detail = redact(f"{type(last).__name__}: {last}" if last else "no model available", secrets)
+        if missing:
+            trail += " (a model's deployment does not exist on its resource: check the tenant's model and fallback settings)"
         retryable = isinstance(last, (asyncio.TimeoutError, TimeoutError))
-        raise ModelError(f"model call failed after {attempts} attempt(s): {msg}"[:500], kind="model_error", retryable=retryable) from None
+        # The trail names every model tried (not just the last error), so a fallback's 404 cannot hide the primary's real failure.
+        raise ModelError(f"model call failed after {attempts} attempt(s): {trail}. Last error: {detail}"[:500],
+                         kind="model_deployment_missing" if missing else "model_error", retryable=retryable, tried=tried) from None
 
     @staticmethod
     def _to_response(raw: Any, cfg: ModelConfig, dropped: list[str], ms: int, attempts: int, *, fell_back: bool) -> ModelResponse:

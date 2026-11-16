@@ -1,18 +1,19 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
   type AgentVersionSummary,
   getAgentRunRecord,
   type InstanceAgentRun,
-  rerunAgent,
 } from '@/api/v6/agentRuns'
 import Button from '@/components/base/button/Button'
 import Modal from '@/components/base/Modal'
-import showToast from '@/components/base/toast/showToast'
 import useAgentBuilderStatus from '@/pages/requests/hooks/useAgentBuilderStatus'
+import useAgentLive from '@/pages/requests/hooks/useAgentLive'
+import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
+import AgentActivityList from './AgentActivityList'
 import AgentRerunDialog from './AgentRerunDialog'
 import {
   buildSections,
@@ -97,7 +98,6 @@ const AgentNodeTab = ({
   onOpenForm,
 }: Props) => {
   const { t } = useLingui()
-  const queryClient = useQueryClient()
   const { can } = useAgentBuilderStatus()
   const env = run?.run
   const summaryQuery = useAgentVersionSummary(
@@ -115,31 +115,22 @@ const AgentNodeTab = ({
   )
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [rerunning, setRerunning] = useState(false)
+  const [dismissedAt, setDismissedAt] = useState(0)
   const canEdit = can('edit') && !viewOnly
+  // The re-run is one synchronous request (10 to 300 s) run in the background of the page: the dialog closes at once, this tab and the node's
+  // card show "Re-running", the earlier result stays until the new one replaces it.
+  const rerun = useAgentRerun(workflowId, instanceId, activityId)
+  // What the agent is doing right now, while it runs: the node is waiting for its first run, a run is stored as running, or a re-run is in flight.
+  const working = (nodeIsCurrent && !env) || isRunActive(env) || rerun.running
+  const { live } = useAgentLive(workflowId, instanceId, activityId, working)
+  const banner =
+    rerun.outcome && rerun.outcome.submittedAt > dismissedAt
+      ? rerun.outcome
+      : null
 
-  const onConfirm = async (confirmMove: boolean) => {
-    setRerunning(true)
-    const { data, error } = await rerunAgent(workflowId, instanceId, {
-      activityId,
-      confirmMove,
-    })
-    setRerunning(false)
-    if (error || !data) {
-      showToast({
-        message: error || t`The agent could not be re-run.`,
-        variant: 'error',
-      })
-      return
-    }
+  const onConfirm = (confirmMove: boolean) => {
     setConfirmOpen(false)
-    showToast({
-      message: t`A new result is being created.`,
-      variant: 'success',
-    })
-    // The new run (and any form values it fills) arrive through these.
-    await queryClient.invalidateQueries({ queryKey: ['agent-runs'] })
-    await queryClient.invalidateQueries({ queryKey: ['request-detail'] })
+    rerun.start(confirmMove)
   }
 
   if (isLoading && !env) {
@@ -147,6 +138,18 @@ const AgentNodeTab = ({
       <p className='p-4 text-13 text-gray-10' role='status'>
         {t`Loading the agent result…`}
       </p>
+    )
+  }
+
+  if (!env && nodeIsCurrent && live) {
+    return (
+      <div className='p-4' data-testid='agent-node-working'>
+        <AgentActivityList
+          name={nodeName}
+          startedAt={live.startedAt}
+          steps={live.steps}
+        />
+      </div>
     )
   }
 
@@ -173,36 +176,95 @@ const AgentNodeTab = ({
   }
 
   return (
-    <div className='flex flex-col gap-3 p-1'>
+    <div
+      aria-busy={rerun.running}
+      className='flex flex-col gap-3 p-1'
+      data-testid='agent-node-tab'
+    >
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
         {canEdit ? (
           <Button
             color='gray'
-            disabled={isRunActive(env)}
+            disabled={isRunActive(env) || rerun.running}
             icon='lucide:refresh-cw'
-            label={t`Re-run`}
+            label={rerun.running ? t`Running` : t`Re-run`}
+            loading={rerun.running}
             size='sm'
             variant='outline'
             onClick={() => setConfirmOpen(true)}
           />
         ) : null}
       </div>
-      <AgentRunCard
-        attempt={run?.attempt}
-        attention={countAttention(env, sections)}
-        run={env}
-        statusMap={statusMap}
-        onOpenTrace={can('view') ? () => setDetailsOpen(true) : undefined}
-      />
-      <AgentResultView
-        run={env}
-        schema={schema}
-        statusMap={statusMap}
-        onOpenForm={onOpenForm}
-      />
+      <div aria-live='polite' role='status'>
+        {rerun.running ? (
+          <div className='flex items-start gap-2 rounded-lg border border-orange-3 bg-orange-2 p-3 text-13 text-orange-11'>
+            <Icon
+              className='mt-0.5 size-4 shrink-0 animate-spin'
+              icon='lucide:loader-circle'
+              aria-hidden
+            />
+            <div>
+              <p className='font-semibold'>{t`Re-running…`}</p>
+              <p>{t`The agent is working on this again. The earlier result stays below until the new one is ready.`}</p>
+              {live ? (
+                <div className='mt-2'>
+                  <AgentActivityList
+                    name={nodeName}
+                    startedAt={live.startedAt}
+                    steps={live.steps}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {banner ? (
+        <div
+          className='flex items-start justify-between gap-2 rounded-lg border border-red-3 bg-red-2 p-3 text-13 text-red-11'
+          role='alert'
+        >
+          <div>
+            <p className='font-semibold'>
+              {banner.kind === 'review'
+                ? t`The re-run needs a person to review it.`
+                : t`The re-run failed.`}
+            </p>
+            {banner.detail ? (
+              <p className='break-words'>{banner.detail}</p>
+            ) : null}
+            <p>{t`The earlier result is shown below.`}</p>
+          </div>
+          <Button
+            color='gray'
+            label={t`Dismiss`}
+            size='sm'
+            variant='outline'
+            onClick={() => setDismissedAt(banner.submittedAt)}
+          />
+        </div>
+      ) : null}
+      <div
+        className={rerun.running ? 'pointer-events-none opacity-60' : undefined}
+      >
+        <AgentRunCard
+          attempt={run?.attempt}
+          attention={countAttention(env, sections)}
+          run={env}
+          statusMap={statusMap}
+          onOpenTrace={can('view') ? () => setDetailsOpen(true) : undefined}
+        />
+        <div className='mt-3'>
+          <AgentResultView
+            run={env}
+            schema={schema}
+            statusMap={statusMap}
+            onOpenForm={onOpenForm}
+          />
+        </div>
+      </div>
       <AgentRerunDialog
-        isRunning={rerunning}
         nodeIsCurrent={nodeIsCurrent}
         nodeName={nodeName}
         opened={confirmOpen}

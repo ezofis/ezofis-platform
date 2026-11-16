@@ -1,0 +1,121 @@
+{
+ "format": 1,
+ "set": "ftl-quote",
+ "method": "stratified by manifest counts, seeded sha256 order, assign_splits()",
+ "seed": 42,
+ "fraction": 0.333333,
+ "cases": {
+  "ftl-quote-001": {
+   "split": "dev",
+   "stratum": "quote|text-estimate"
+  },
+  "ftl-quote-002": {
+   "split": "dev",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-003": {
+   "split": "holdout",
+   "stratum": "quote|text-estimate|multi"
+  },
+  "ftl-quote-004": {
+   "split": "dev",
+   "stratum": "quote|text-estimate|multi"
+  },
+  "ftl-quote-005": {
+   "split": "dev",
+   "stratum": "quote|image-only|multi"
+  },
+  "ftl-quote-006": {
+   "split": "holdout",
+   "stratum": "quote|text-estimate|multi"
+  },
+  "ftl-quote-007": {
+   "split": "dev",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-008": {
+   "split": "dev",
+   "stratum": "quote|text-estimate"
+  },
+  "ftl-quote-009": {
+   "split": "dev",
+   "stratum": "quote|text-estimate"
+  },
+  "ftl-quote-010": {
+   "split": "holdout",
+   "stratum": "quote|text-estimate"
+  },
+  "ftl-quote-011": {
+   "split": "holdout",
+   "stratum": "quote|text-estimate"
+  },
+  "ftl-quote-012": {
+   "split": "dev",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-013": {
+   "split": "holdout",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-014": {
+   "split": "dev",
+   "stratum": "quote|text-estimate|multi"
+  },
+  "ftl-quote-015": {
+   "split": "dev",
+   "stratum": "quote|text-estimate|multi"
+  },
+  "ftl-quote-016": {
+   "split": "holdout",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-017": {
+   "split": "holdout",
+   "stratum": "quote|no-estimate"
+  },
+  "ftl-quote-018": {
+   "split": "dev",
+   "stratum": "quote|no-estimate"
+  },
+  "ftl-quote-019": {
+   "split": "dev",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-020": {
+   "split": "dev",
+   "stratum": "quote|image-only"
+  },
+  "ftl-quote-021": {
+   "split": "dev",
+   "stratum": "quote|text-estimate"
+  }
+ },
+ "sha256": "169127abcda622074d4d8667b12be37fcab6ff7ac8ef88a49ccc004d1f45363f",
+ "dev_label_hashes": {
+  "ftl-quote-001": "1512f38def64b9d3",
+  "ftl-quote-002": "b8005b1993d37cd7",
+  "ftl-quote-004": "bc4fb4a01f54678b",
+  "ftl-quote-005": "4a934e4df1f4a166",
+  "ftl-quote-007": "05909d63bb438753",
+  "ftl-quote-008": "143de0eddfd52e74",
+  "ftl-quote-009": "c6483eb8b45e02c9",
+  "ftl-quote-012": "7dbb8bb88bcf04e1",
+  "ftl-quote-014": "348f4bd3eac57c85",
+  "ftl-quote-015": "3a588893a9e99a27",
+  "ftl-quote-018": "3685ffea0649ea84",
+  "ftl-quote-019": "ddb8aafefb3bfc2c",
+  "ftl-quote-020": "f5d5be9e8b1f8d9a",
+  "ftl-quote-021": "277ba435c844c698"
+ },
+ "excluded": {
+  "ftl-quote-018": "no issued estimate PDF for this enquiry (recorded legacy runs exist but no label); out of scoring, baseline and gate counts, kept in the manifest",
+  "ftl-quote-021": "issued estimate exists but the enquiry email is missing from the folder, so there is no input to run; out of scoring, baseline and gate counts, kept in the manifest"
+ },
+ "counts": {
+  "dev_total": 14,
+  "dev_scored": 12,
+  "holdout_total": 7,
+  "holdout_scorable": 6
+ },
+ "notes": "excluded and counts are outside the hash; the assignment is unchanged"
+}

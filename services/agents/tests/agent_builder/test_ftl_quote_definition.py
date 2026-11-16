@@ -1,0 +1,341 @@
+"""FTL Quote (Phase 3, P3-DEF): the directory-form definition, the output contract and the first validator set (V1).
+
+Runs the shipped validators and the computed fields through the REAL CEL engine with a synthetic price book and freight table (no FTL data)."""
+import copy
+import json
+import re
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+from typing import Any, Optional
+
+import pytest
+
+pytest.importorskip("cel_expr_python")
+
+import jsonschema  # noqa: E402
+
+from app.agent_builder.builtin import BUILTIN_DIR, builtin_definition, builtin_definition_dict, builtin_definition_text, builtin_path  # noqa: E402
+from app.agent_builder.builtin.directory import DirectoryDefinitionError, load_directory_dict  # noqa: E402
+from app.agent_builder.contracts import ValidationContext  # noqa: E402
+from app.agent_builder.definition import definition_from_dict, load_definition  # noqa: E402
+from app.agent_builder.validators.adapter import CelValidator  # noqa: E402
+from app.agent_builder.validators.integration import check_definition_validators  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[4]
+TABLES = {"ftl-price-book", "ftl-freight", "ftl-recommendations"}
+RULE_IDS = {"QUAL-001", "RT-014", "DOOR-004", "DOOR-005", "DOOR-006", "DET-001", "QUOTE-002", "QUOTE-003"}
+# synthetic rows as the table import produces them: price_cad_cents next to price_cad, category, automation_status (no price = no price_cad_cents)
+BOOK = {
+    "SGV2_DOOR_OP_1S42_L": (150000, "door_operator", "ACTIVE"), "SGV2_CLUTCH_OTIS_L": (40000, "clutch", "CONDITIONAL"),
+    "SGV2(1S)_PANEL_ADAPTOR_GAL42_LH": (26432, "panel_adaptor", "CONDITIONAL"), "SGV2_DOOR_TOOLS": (69850, "door_tools", "CONDITIONAL"),
+    "SGV2_CAR_DOOR_RESTRICTOR": (0, "other", "REQUIRED COMPANION"), "WG_OL35_GOVERNOR_RC": (210000, "governor", "CONDITIONAL"),
+    "WG_OL35_TENSION_SHEAVE_SWINGARM": (184900, "governor", "REQUIRED COMPANION"), "TBD_OL100_TENSION_ASSEMBLY": (295000, "governor", "HOLD"),
+    "WS_CSGB_CAR_SAFETIES": (400000, "car_safety", "HOLD"), "WRG_MOTION_GEAR150HD": (None, "roller_guide", "HOLD"),
+    "WRG_MOTION_GEAR150": (78500, "roller_guide", "CONDITIONAL"), "1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84": (179760, "car_door_panel", "CONDITIONAL"),
+    "2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)": (170520, "car_door_panel", "REVIEW"), "SGV2_DOOR_OP_2C42_L": (160000, "door_operator", "ACTIVE"),
+    "FS_VISIONPLUS_3D_CAR_DOOR_DET": (95000, "door_protective_device", "CONDITIONAL"),
+}
+FREIGHT = {"mississauga": 37500, "guelph": 45000}
+
+
+def definition():
+    return builtin_definition("ftl-quote")
+
+
+class Harness:
+    def __init__(self):
+        self.d = definition()
+        self.v = CelValidator(self.d)
+
+        async def lookup(table, key):
+            if table == "ftl-freight":
+                return {"revision": 1, "row": {"place": key, "rate_cad_cents": FREIGHT[key]}} if key in FREIGHT else None
+            if key not in BOOK:
+                return None
+            cents_, cat, status = BOOK[key]
+            row = {"code": key, "category": cat, "automation_status": status}
+            if cents_ is not None:
+                row["price_cad_cents"] = cents_
+            return {"revision": 1, "row": row}
+
+        self.ctx = ValidationContext(agent=self.d.agent, lookup=lookup, rule_ids=frozenset(RULE_IDS), tables=frozenset(TABLES))
+
+    async def finalized(self, out):
+        return (await self.v.finalize(copy.deepcopy(out), self.ctx)).output
+
+    async def errors(self, out):
+        return sorted({i.id for i in await self.v.validate(copy.deepcopy(out), self.ctx) if i.severity == "error"})
+
+
+# ------------------------------------------------------------------ fixtures
+def cents(x: float) -> int:
+    return int(Decimal(str(x)) * 100)
+
+
+def line(code: str, category: str, qty: int = 1, price: Optional[float] = None, desc: str = "", **over: Any) -> dict[str, Any]:
+    price = BOOK[code][0] / 100 if price is None else price
+    out = {"code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
+           "rule_ids": [], "trace": {"source_quote": "New door operator, car 1", "doc_id": "email-att1", "page": 2}}
+    out.update(over)
+    return out
+
+
+def totals(lines: list, freight: float = 0) -> dict[str, Any]:
+    sub = sum(cents(l["qty"] * l["unit_price"]) for l in lines)
+    hst = int((Decimal(sub + cents(freight)) * 13 / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    return {"freight": freight, "subtotal": sub / 100, "discount": 0, "hst": hst / 100, "total": (sub + cents(freight) + hst) / 100}
+
+
+def quote(variant: int = 1, lines: Optional[list] = None, freight: float = 0, **over: Any) -> dict[str, Any]:
+    if lines is None:
+        return {"variant": variant, "status": "no_valid_option", "reason": "No approved FTL rule applies to this RFQ.", "rule_ids": [], "lines": [],
+                "freight": 0, "subtotal": 0, "discount": 0, "hst": 0, "total": 0, "remarks": "", "order_number": ""}
+    q = {"variant": variant, "status": "generated", "reason": "Customer specification", "rule_ids": [], "lines": lines, "remarks": "Confirm door hand before release",
+         "order_number": "", **totals(lines, freight)}
+    q.update(over)
+    return q
+
+
+def valid_output() -> dict[str, Any]:
+    lines = [line("SGV2_DOOR_OP_1S42_L", "door_operator"), line("SGV2(1S)_PANEL_ADAPTOR_GAL42_LH", "panel_adaptor"), line("SGV2_CLUTCH_OTIS_L", "clutch"),
+             line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", desc="SGV2 Car Door Restriction Function - Included"),
+             line("SGV2_DOOR_TOOLS", "door_tools")]
+    q1 = quote(1, lines, freight=375)
+    return {
+        "outcome": "QUOTED", "quotes": [q1, quote(2), quote(3)], "quote_1_total": q1["total"], "estimate_number": "", "ship_to_place": "mississauga",
+        "header": {"company_name": "Example Elevator Co", "contact": "Pat Example", "email": "pat@example.com", "phone": "416-555-0100", "date": "2026-11-01",
+                   "billing_address": "", "shipping_address": "10 Example Street, Toronto", "invoice_type": "", "payment_terms": ""},
+        "hold_items": [{"item": "Car safeties", "reason": "Never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "Speed, load, rail type, Fmax, linkage"}],
+        "estimator_alignment": {"aligned": True, "items": [
+            {"item": "New door operator", "category": "door_operator", "result": "quoted", "reason": "", "rule_ids": []},
+            {"item": "Car safeties", "category": "car_safety", "result": "held", "reason": "Technical review required", "rule_ids": ["RT-014"]}]},
+        "release_status": "HOLD", "rulebook_version": "v1.1", "price_basis": "price book 2026-09", "car_door_decision": "default_adaptor",
+        "internal_notes": "Hand not stated: LH used for all.", "warnings": [], "confidence": 0.8, "ai_insight": "Quote 1 total ready; safeties held for review.",
+        "project_name": "10 Example Street",
+    }
+
+
+# ------------------------------------------------------------------ definition and contract
+def test_definition_loads_as_a_directory_and_matches_the_contract():
+    d = definition()
+    assert builtin_path("ftl-quote").is_dir() and d.agent == "ftl-quote" and d.kind == "generate" and d.model.source == "tenant_default"
+    assert [r.name for r in d.rulebooks] == ["ftl-overrides", "ftl-rulebook"]  # ORDER = precedence, as in Qualify
+    assert {r.name for r in d.resources} == TABLES
+    assert d.inputs.fields == ["email", "steps.qualify"]
+    from app.agent_builder.tools import IMPLEMENTED
+
+    assert set(d.tools) <= IMPLEMENTED and {"submit_output", "lookup", "lookup_many", "search_table"} <= set(d.tools) and "search_memory" not in d.tools
+    contract = json.loads((REPO / "contracts/agent-builder/quote/output.schema.json").read_text())
+    assert contract == d.output.json_schema  # the contract file and the shipped schema are one document
+    assert d.display.headline_amount_field == "quote_1_total" and d.display.reference_field == "estimate_number"
+    assert d.output.routing.map == {"QUOTED": "QUOTED", "NEEDS_REVIEW": "NEEDS_REVIEW", "NO_QUOTE": "NO_QUOTE"}
+
+
+def test_output_schema_is_the_frozen_contract():
+    s = definition().output.json_schema
+    jsonschema.Draft202012Validator.check_schema(s)
+    top = set(s["properties"])
+    assert {"outcome", "quotes", "quote_1_total", "estimate_number", "ship_to_place", "header", "hold_items", "estimator_alignment", "release_status", "rulebook_version",
+            "price_basis", "car_door_decision", "internal_notes", "warnings", "confidence"} <= top
+    q = s["properties"]["quotes"]
+    assert q["minItems"] == q["maxItems"] == 3
+    assert set(q["items"]["properties"]) == {"variant", "status", "reason", "rule_ids", "lines", "freight", "subtotal", "discount", "hst", "total", "remarks", "order_number"}
+    assert q["items"]["properties"]["status"]["enum"] == ["generated", "no_valid_option", "alternate_manual"]
+    assert set(q["items"]["properties"]["lines"]["items"]["properties"]) == {"code", "description", "qty", "unit_price", "discount", "line_total", "category", "rule_ids", "trace"}
+    assert s["properties"]["outcome"]["enum"] == ["QUOTED", "NEEDS_REVIEW", "NO_QUOTE"]
+    assert s["properties"]["release_status"]["enum"] == ["CLEAR", "REVIEW", "HOLD"]
+    assert set(s["properties"]["header"]["properties"]) == {"company_name", "contact", "email", "phone", "date", "billing_address", "shipping_address", "invoice_type", "payment_terms"}
+    assert "car_safety" not in q["items"]["properties"]["lines"]["items"]["properties"]["category"]["enum"]  # safeties are never lines
+    qp = q["items"]["properties"]
+    assert all(qp[k].get("computed") for k in ("freight", "subtotal", "hst", "total")) and qp["lines"]["items"]["properties"]["line_total"].get("computed")
+    assert s["properties"]["quote_1_total"]["computed"] and s["properties"]["release_status"]["computed"]
+    cats = qp["lines"]["items"]["properties"]["category"]["enum"]
+    assert {"door_protective_device", "door_tools", "restriction_function", "governor_tension"} <= set(cats) and "detector" not in cats
+
+
+def test_valid_output_fits_the_schema_and_the_empty_variants_do_too():
+    jsonschema.validate(valid_output(), definition().output.json_schema)
+    only_held = valid_output()
+    only_held["outcome"] = "NO_QUOTE"
+    only_held["quotes"] = [quote(1), quote(2), quote(3)]
+    jsonschema.validate(only_held, definition().output.json_schema)
+
+
+def test_text_is_generic_and_the_prompt_is_bounded():
+    from app.agent_builder.runner.prompt import build_system_prompt
+
+    d = definition()
+    prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
+    assert len(prompt) < 30_000  # about 7k tokens; the output schema is about half of it
+    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_500
+    text = " ".join([d.instructions, *[s.body for s in d.skills], *[r.body for r in d.rules]])
+    for needle in ("Telegram", "Hurontario", "Bloor", "Lorne", "EST-26", "SO-26", "search_pricelist", "submit_quote", "_enforce"):
+        assert needle not in text, needle
+    assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 6
+    assert {"price-book-and-codes", "output-fields"} == {s.name for s in d.skills if s.mode == "always"}
+    assert "load_skill" in d.tools and "search_memory" not in text
+
+
+def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
+    a = builtin_definition_dict("ftl-quote")
+    b = load_directory_dict(BUILTIN_DIR / "ftl-quote")
+    assert a == b
+    assert load_definition(builtin_definition_text("ftl-quote")).to_dict() == definition().to_dict()  # the text the import recipe will store
+    ids = [v["id"] for v in a["validators"]]
+    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-4]-[A-Z0-9-]+$", i) for i in ids)
+    # a duplicate validator id across two files is refused
+    d = tmp_path / "x"
+    (d / "validators").mkdir(parents=True)
+    (d / "agent.yaml").write_text("agent: x\n")
+    (d / "instructions.md").write_text("hello")
+    for n in ("a", "b"):
+        (d / "validators" / f"{n}.yaml").write_text("validators:\n- id: DUP\n  expect: 'true'\n")
+    with pytest.raises(DirectoryDefinitionError):
+        load_directory_dict(d)
+
+
+def test_static_publish_check():
+    assert [str(i) for i in check_definition_validators(definition(), known_rule_ids=RULE_IDS, known_tables=TABLES)] == []
+
+
+# ------------------------------------------------------------------ validators
+V = Harness()
+
+
+async def test_valid_output_passes_every_validator_and_computed_fields_agree():
+    out = valid_output()
+    assert await V.errors(out) == []
+    done = await V.finalized(out)
+    assert done["quote_1_total"] == out["quotes"][0]["total"] and done["release_status"] == "HOLD"
+    done["hold_items"] = []
+    assert (await V.finalized(done))["release_status"] == "CLEAR"
+    done["hold_items"] = [{**out["hold_items"][0], "level": "REVIEW"}]
+    assert (await V.finalized(done))["release_status"] == "REVIEW"
+
+
+async def test_nested_computed_fields_replace_the_models_figures():
+    out = valid_output()
+    q = out["quotes"][0]
+    q["lines"][0]["line_total"], q["subtotal"], q["hst"], q["total"], q["freight"] = 1.0, 1.0, 1.0, 1.0, 450  # all wrong on purpose
+    out["quote_1_total"] = 1.0
+    done = await V.finalized(out)
+    expect = valid_output()["quotes"][0]
+    assert done["quotes"][0] == expect  # line totals, freight 375 (one package, mississauga), subtotal, HST half up, total
+    assert done["quote_1_total"] == expect["total"]
+    assert done["quotes"][1]["subtotal"] == 0 and done["quotes"][1]["freight"] == 0 and done["quotes"][1]["total"] == 0  # an empty variant
+    assert await V.errors(done) == []
+
+
+async def test_freight_is_zero_beyond_one_package_or_for_an_unknown_place():
+    out = valid_output()
+    out["quotes"][0]["lines"] += [line("WG_OL35_GOVERNOR_RC", "governor"), line("WG_OL35_TENSION_SHEAVE_SWINGARM", "governor_tension")]
+    assert (await V.finalized(out))["quotes"][0]["freight"] == 0
+    out = valid_output()
+    out["ship_to_place"] = "guelph"
+    assert (await V.finalized(out))["quotes"][0]["freight"] == 450
+    out["ship_to_place"] = "calgary"  # not in the table: manual review
+    assert (await V.finalized(out))["quotes"][0]["freight"] == 0
+
+
+def _set(path, value):
+    def mut(o):
+        cur = o
+        for p in path[:-1]:
+            cur = cur[p]
+        cur[path[-1]] = value
+    return mut
+
+
+def _replace_lines(lines, freight=375, **top):
+    def mut(o):
+        o["quotes"][0] = quote(1, lines, freight=freight)
+        o["quote_1_total"] = o["quotes"][0]["total"]
+        o.update(top)
+    return mut
+
+
+BASE = valid_output()["quotes"][0]["lines"]
+RESTRICTOR = BASE[3]
+TENSION = lambda: line("WG_OL35_TENSION_SHEAVE_SWINGARM", "governor_tension")  # noqa: E731
+GOV = lambda: line("WG_OL35_GOVERNOR_RC", "governor")  # noqa: E731
+CASES = {  # validator id -> (mutation of the valid output, [ids that must fail])
+    "Q1-VARIANTS": (lambda o: o["quotes"].reverse(), ["Q1-VARIANTS"]),
+    "Q1-UNUSED-EMPTY": (_set(["quotes", 1, "freight"], 375), ["Q1-UNUSED-EMPTY"]),
+    "Q1-GENERATED-HAS-LINES": (lambda o: o["quotes"][1].update(status="generated"), ["Q1-GENERATED-HAS-LINES", "Q1-VARIANT-RULES"]),
+    "Q1-OUTCOME": (_set(["outcome"], "NO_QUOTE"), ["Q1-OUTCOME"]),
+    "Q1-VARIANT-RULES": (lambda o: o["quotes"][1].update(quote(2, [line("SGV2_DOOR_TOOLS", "door_tools")], rule_ids=[])), ["Q1-VARIANT-RULES"]),
+    "Q1-HEADER-AMOUNT": (_set(["quote_1_total"], 1.0), ["Q1-HEADER-AMOUNT"]),
+    "Q1-CODE-KNOWN": (_replace_lines(BASE + [{**line("SGV2_DOOR_TOOLS", "other", price=12.0), "code": "NOT_IN_THE_BOOK"}]), ["Q1-CODE-KNOWN"]),
+    "Q1-PRICED": (_replace_lines(BASE + [line("WRG_MOTION_GEAR150HD", "roller_guide", qty=4, price=900.0)]), ["Q1-PRICED"]),
+    "Q1-PRICE": (_replace_lines([line("SGV2_DOOR_OP_1S42_L", "door_operator", price=1400.0), *BASE[1:]]), ["Q1-PRICE"]),
+    "Q1-CODE-NOT-HELD": (_replace_lines(BASE + [line("TBD_OL100_TENSION_ASSEMBLY", "governor")]), ["Q1-CODE-NOT-HELD"]),
+    "Q1-CATEGORY": (_replace_lines([BASE[0], BASE[1], line("SGV2_CLUTCH_OTIS_L", "door_operator"), RESTRICTOR, BASE[4]]), ["Q1-CATEGORY"]),
+    "Q1-NO-DISCOUNT": (lambda o: o["quotes"][0]["lines"][0].update(discount=50), ["Q1-NO-DISCOUNT"]),
+    "Q1-NO-FREE-LINES": (_replace_lines(BASE + [line("SGV2_DOOR_TOOLS", "door_tools", price=0)]), ["Q1-NO-FREE-LINES", "Q1-PRICE"]),
+    "Q1-NO-DISCOUNT-WORDS": (lambda o: o["quotes"][0]["lines"][1].update(description="Panel adaptor, no charge"), ["Q1-NO-DISCOUNT-WORDS"]),
+    "Q1-FREIGHT-SET": (_replace_lines(BASE, freight=300), ["Q1-FREIGHT-SET"]),
+    "Q1-FREIGHT-CONTROLLED": (_replace_lines(BASE + [GOV(), TENSION()]), ["Q1-FREIGHT-CONTROLLED"]),
+    "Q4-FREIGHT-ZONE": (_set(["ship_to_place"], "guelph"), ["Q4-FREIGHT-ZONE"]),
+    "Q4-FREIGHT-UNKNOWN-PLACE": (_replace_lines(BASE, freight=0, ship_to_place=""), ["Q4-FREIGHT-UNKNOWN-PLACE"]),
+    "Q1-LINE-TOTAL": (lambda o: o["quotes"][0]["lines"][0].update(line_total=1.0), ["Q1-LINE-TOTAL"]),
+    "Q1-SUBTOTAL": (lambda o: o["quotes"][0].update(subtotal=1.0), ["Q1-SUBTOTAL"]),
+    "Q1-HST": (lambda o: o["quotes"][0].update(hst=1.0), ["Q1-HST", "Q1-TOTAL"]),
+    "Q1-TOTAL": (lambda o: o["quotes"][0].update(total=1.0), ["Q1-TOTAL", "Q1-HEADER-AMOUNT"]),
+    "Q1-CLUTCH-PER-OPERATOR": (_replace_lines([BASE[0], BASE[1], RESTRICTOR, BASE[4]]), ["Q1-CLUTCH-PER-OPERATOR"]),
+    "Q1-CLUTCH-OWN-CODE": (_replace_lines([BASE[0], BASE[1], line("SGV2_DOOR_OP_1S42_L", "clutch"), RESTRICTOR, BASE[4]]), ["Q1-CLUTCH-OWN-CODE"]),
+    "Q1-SAFETY-NEVER-PRICED": (_replace_lines(BASE + [line("WS_CSGB_CAR_SAFETIES", "other")]), ["Q1-SAFETY-NEVER-PRICED"]),
+    "Q1-SAFETY-HELD": (_set(["estimator_alignment", "items", 1, "result"], "quoted"), ["Q1-SAFETY-HELD"]),
+    "Q1-SAFETY-HOLD-ITEM": (_set(["hold_items"], []), ["Q1-SAFETY-HOLD-ITEM"]),
+    "Q1-HOLD-COMPLETE": (_set(["hold_items", 0, "needed"], ""), ["Q1-HOLD-COMPLETE"]),
+    "Q1-ALIGNED-FLAG": (_set(["estimator_alignment", "aligned"], False), ["Q1-ALIGNED-FLAG"]),
+    "Q1-ALIGNMENT-REASON": (_set(["estimator_alignment", "items", 1, "reason"], ""), ["Q1-ALIGNMENT-REASON"]),
+    "Q2-RESTRICTION-PER-OPERATOR": (_replace_lines([BASE[0], BASE[1], BASE[2], BASE[4]]), ["Q2-RESTRICTION-PER-OPERATOR"]),
+    "Q2-ONE-PROGRAMMING-TOOL": (_replace_lines(BASE + [line("SGV2_DOOR_TOOLS", "door_tools")]), ["Q2-ONE-PROGRAMMING-TOOL"]),
+    "Q2-TOOL-WITH-OPERATOR": (_replace_lines([BASE[4]]), ["Q2-TOOL-WITH-OPERATOR"]),
+    "Q2-NO-OPEN-UOM-PANELS": (_replace_lines(BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=2)]), ["Q2-NO-OPEN-UOM-PANELS"]),
+    "Q3-TENSION-PER-GOVERNOR": (_replace_lines(BASE + [GOV()], freight=0), ["Q3-TENSION-PER-GOVERNOR"]),
+    "Q3-GUIDE-SETS-OF-4": (_replace_lines(BASE + [line("WRG_MOTION_GEAR150", "roller_guide", qty=6)], freight=0), ["Q3-GUIDE-SETS-OF-4"]),
+    "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
+}
+
+
+def test_every_shipped_validator_has_a_negative_case():
+    assert set(CASES) == {v.id for v in definition().validators}
+
+
+@pytest.mark.parametrize("vid", sorted(CASES))
+async def test_validator_fails_its_negative_case(vid):
+    mutate, must_fail = CASES[vid]
+    out = valid_output()
+    mutate(out)
+    errs = await V.errors(out)
+    assert vid in errs, (vid, errs)
+    assert set(must_fail) <= set(errs), (must_fail, errs)
+
+
+async def test_the_legal_zero_line_one_s_panels_and_a_governor_with_tension_pass():
+    out = valid_output()
+    assert any(l["unit_price"] == 0 for l in out["quotes"][0]["lines"])  # the restriction line
+    _replace_lines([*BASE, line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", qty=2), GOV(), TENSION(), line("WRG_MOTION_GEAR150", "roller_guide", qty=4)], freight=0)(out)
+    assert await V.errors(out) == []
+
+
+async def test_computed_fields_do_not_depend_on_the_key_order_of_the_stored_schema():
+    """PostgreSQL JSONB stores object keys sorted by length, not in the written order: a computed field that reads a sibling computed field
+    would then fail the publish check (found by the PG test). Every computed expression here must work with the keys in any order."""
+    def jsonb_order(node):
+        if isinstance(node, dict):
+            return {k: jsonb_order(v) for k, v in sorted(node.items(), key=lambda kv: (len(kv[0]), kv[0]))}
+        if isinstance(node, list):
+            return [jsonb_order(v) for v in node]
+        return node
+
+    raw = definition().to_dict()
+    raw["output"]["json_schema"] = jsonb_order(raw["output"]["json_schema"])
+    d = definition_from_dict(raw)
+    assert [str(i) for i in check_definition_validators(d, known_rule_ids=RULE_IDS, known_tables=TABLES)] == []
+    h = Harness()
+    h.d = d
+    h.v = CelValidator(d)
+    done = await h.finalized(valid_output())
+    assert done["quotes"][0] == valid_output()["quotes"][0] and done["quote_1_total"] == valid_output()["quotes"][0]["total"]

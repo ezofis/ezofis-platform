@@ -20,6 +20,7 @@ export type Identity = {
   tokenType?: string
 }
 export type Session = {
+  branding?: null | SessionBranding
   configuration?: number | string
   email: string
   firstName: string
@@ -29,6 +30,12 @@ export type Session = {
   permissionKeys?: SessionPermission[] | null
   role?: string
   tenantId: string
+}
+/** What the user session says about the tenant's saved branding. The images are loaded by name only when it changed. */
+export type SessionBranding = {
+  brandingName: string
+  encryptedBrandingName: string
+  updatedAtUtc: string
 }
 export type SessionPermission = {
   [key: string]: unknown

@@ -1,0 +1,22 @@
+# V1 group: the arithmetic, in integer cents, half up (the platform also computes these fields; this proves the lines agree).
+validators:
+- id: Q1-LINE-TOTAL
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, money(l.line_total) == sum_by([l], 'qty', 'unit_price')))
+  message: "line_total must be qty x unit_price."
+  applies_to: quotes
+- id: Q1-SUBTOTAL
+  severity: error
+  expect: quotes.all(q, money(q.subtotal) == sum_by(q.lines, 'qty', 'unit_price'))
+  message: "subtotal must be the sum of qty x unit_price over the lines."
+  applies_to: quotes
+- id: Q1-HST
+  severity: error
+  expect: quotes.all(q, money(q.hst) == round2_div((money(q.subtotal) - money(q.discount) + money(q.freight)) * 13, 100))
+  message: "HST is 13 % of (subtotal - discount + freight), rounded half up to the cent."
+  applies_to: quotes
+- id: Q1-TOTAL
+  severity: error
+  expect: quotes.all(q, money(q.total) == money(q.subtotal) - money(q.discount) + money(q.freight) + money(q.hst))
+  message: "total must be subtotal - discount + freight + HST."
+  applies_to: quotes

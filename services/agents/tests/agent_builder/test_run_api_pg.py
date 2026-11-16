@@ -88,6 +88,16 @@ async def test_real_router_run_get_list_and_pagination(c, pool):
     assert "output" not in first["runs"][0]  # list rows are summaries
 
 
+async def test_list_filters_by_instance_and_activity(c, pool):
+    await seed(pool, A)
+    for inst, act in (("inst-1", "n1"), ("inst-1", "n2"), ("inst-2", "n1")):
+        assert (await run(c, A, workflow_id="wf-1", instance_id=inst, activity_id=act)).status_code == 200
+    rows = (await c.get(f"{base(A)}/agent-runs?instance_id=inst-1&activity_id=n1", headers=hdr(A))).json()["runs"]
+    assert [(r["instance_id"], r["activity_id"]) for r in rows] == [("inst-1", "n1")]
+    assert len((await c.get(f"{base(A)}/agent-runs?instance_id=inst-1", headers=hdr(A))).json()["runs"]) == 2
+    assert (await c.get(f"{base(B)}/agent-runs?instance_id=inst-1", headers=hdr(B))).json()["runs"] == []  # tenant scoped
+
+
 async def test_tenant_isolation_in_list_get_and_run(c, pool):
     await seed(pool, A)
     rid = (await run(c, A)).json()["run_id"]

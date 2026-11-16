@@ -1,11 +1,10 @@
 using Microsoft.Extensions.Options;
 using SaaSApp.Repository.Infrastructure.Options;
 
-using SaaSApp.Repository.Application.Contracts;
-
 namespace SaaSApp.Repository.Infrastructure.Storage;
 
-internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
+/// <summary>Repository files on local disk (dev without blob storage). Used through <see cref="EzofisStorageProvider"/>.</summary>
+internal sealed class LocalRepositoryFileStorage
 {
     private readonly RepositoryFileStorageOptions _options;
 
@@ -14,19 +13,10 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
 
     public async Task<string> SaveAsync(
         Guid tenantId,
-        Guid repositoryId,
-        Guid itemId,
-        string fileName,
+        string relativePath,
         Stream content,
-        string storageProviderCode,
-        string? storageRelativePath = null,
         CancellationToken cancellationToken = default)
     {
-        if (!IsLocalProvider(storageProviderCode))
-            throw new NotSupportedException($"Storage provider '{storageProviderCode}' file save is not implemented. Use EZOFIS for local dev.");
-
-        var relativePath = storageRelativePath
-            ?? RepositoryFilePathHelper.BuildFlatRelativePath(repositoryId, itemId, fileName);
         var fullPath = GetFullPath(tenantId, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
@@ -39,12 +29,8 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
     public Task<Stream> OpenReadAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        if (!IsLocalProvider(storageProviderCode))
-            throw new NotSupportedException($"Storage provider '{storageProviderCode}' file read is not implemented.");
-
         var fullPath = GetFullPath(tenantId, relativePath);
         if (!File.Exists(fullPath))
             throw new FileNotFoundException("Repository file not found on disk.", fullPath);
@@ -53,15 +39,32 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
         return Task.FromResult(stream);
     }
 
+    /// <summary>Reads <paramref name="length"/> bytes from <paramref name="offset"/> (fewer at the end of the file).</summary>
+    public async Task<byte[]> ReadRangeAsync(
+        Guid tenantId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = await OpenReadAsync(tenantId, relativePath, cancellationToken);
+        stream.Seek(offset, SeekOrigin.Begin);
+        var buffer = new byte[length];
+        var read = 0;
+        while (read < length)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(read, length - read), cancellationToken);
+            if (n == 0) break;
+            read += n;
+        }
+        return read == length ? buffer : buffer[..read];
+    }
+
     public Task DeleteAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        if (!IsLocalProvider(storageProviderCode))
-            throw new NotSupportedException($"Storage provider '{storageProviderCode}' file delete is not implemented.");
-
         if (string.IsNullOrWhiteSpace(relativePath))
             return Task.CompletedTask;
 
@@ -92,12 +95,8 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
         Guid tenantId,
         string sourceRelativePath,
         string destinationRelativePath,
-        string storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        if (!IsLocalProvider(storageProviderCode))
-            throw new NotSupportedException($"Storage provider '{storageProviderCode}' file copy is not implemented.");
-
         var sourcePath = GetFullPath(tenantId, sourceRelativePath);
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException("Repository file not found on disk.", sourcePath);
@@ -115,8 +114,6 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
         return NormalizeRelativePath(destinationRelativePath);
     }
 
-    public bool CanRead(string storageProviderCode) => IsLocalProvider(storageProviderCode);
-
     /// <summary>Absolute disk path for a tenant-relative path (guards against escaping the root).</summary>
     internal string GetFullPath(Guid tenantId, string relativePath)
     {
@@ -129,9 +126,6 @@ internal sealed class LocalRepositoryFileStorage : IRepositoryFileStorage
             throw new InvalidOperationException("Invalid file path.");
         return combined;
     }
-
-    private static bool IsLocalProvider(string code) =>
-        string.Equals(code, "EZOFIS", StringComparison.OrdinalIgnoreCase);
 
     private static string NormalizeRelativePath(string path) =>
         path.Replace('\\', '/');

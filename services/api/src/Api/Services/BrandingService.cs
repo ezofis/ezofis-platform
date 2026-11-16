@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
+using SaaSApp.Users.Application.Users;
 
 namespace SaaSApp.Api.Services;
 
@@ -10,6 +11,9 @@ public interface IBrandingService
 {
     Task<BrandingDto> SaveAsync(SaveBrandingRequest request, CancellationToken cancellationToken = default);
     Task<BrandingDto?> GetByBrandingNameAsync(string brandingName, CancellationToken cancellationToken = default);
+
+    /// <summary>Name and last-change time of one tenant's latest branding, without the images; null when it has none.</summary>
+    Task<BrandingSummary?> GetSummaryForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }
 
 public sealed record SaveBrandingRequest(
@@ -33,13 +37,20 @@ public sealed class BrandingService : IBrandingService
 {
     private readonly IDbContextFactory<CatalogDbContext> _dbFactory;
     private readonly IConfiguration _configuration;
+    private readonly IBrandingCryptoService _crypto;
+
+    // The table is created once per process. The session endpoint reads branding on every call, so it must not run the
+    // CREATE TABLE statements each time.
+    private static volatile bool _schemaEnsured;
 
     public BrandingService(
         IDbContextFactory<CatalogDbContext> dbFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IBrandingCryptoService crypto)
     {
         _dbFactory = dbFactory;
         _configuration = configuration;
+        _crypto = crypto;
     }
 
     public async Task<BrandingDto> SaveAsync(SaveBrandingRequest request, CancellationToken cancellationToken = default)
@@ -108,11 +119,35 @@ public sealed class BrandingService : IBrandingService
         return row == null ? null : Map(row);
     }
 
+    public async Task<BrandingSummary?> GetSummaryForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty)
+            return null;
+
+        await EnsureSchemaAsync(cancellationToken);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        // Only the name and the date: the branding JSON carries the logo and favicon images.
+        var row = await db.Brandings
+            .AsNoTracking()
+            .Where(b => !b.IsDeleted && b.TenantId == tenantId)
+            .OrderByDescending(b => b.ModifiedAtUtc ?? b.CreatedAtUtc)
+            .Select(b => new { b.BrandingName, UpdatedAtUtc = b.ModifiedAtUtc ?? b.CreatedAtUtc })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return row == null
+            ? null
+            : new BrandingSummary(row.BrandingName, _crypto.Encrypt(row.BrandingName), row.UpdatedAtUtc);
+    }
+
     private static BrandingDto Map(Branding row) =>
         new(row.Id, row.TenantId, row.UserId, row.UserEmail, row.BrandingName, row.BrandingJson, row.CreatedAtUtc, row.ModifiedAtUtc);
 
     private async Task EnsureSchemaAsync(CancellationToken cancellationToken)
     {
+        if (_schemaEnsured)
+            return;
+
         var cs = _configuration.GetConnectionString("DefaultConnection")
             ?? _configuration.GetConnectionString("CatalogConnection")
             ?? throw new InvalidOperationException("Catalog connection string not configured.");
@@ -121,6 +156,7 @@ public sealed class BrandingService : IBrandingService
         await connection.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(EnsureSchemaSql, connection) { CommandTimeout = 120 };
         await cmd.ExecuteNonQueryAsync(cancellationToken);
+        _schemaEnsured = true;
     }
 
     private const string EnsureSchemaSql = """

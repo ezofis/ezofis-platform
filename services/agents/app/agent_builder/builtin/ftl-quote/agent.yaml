@@ -1,0 +1,81 @@
+# Built-in agent: FTL Quote (Agent Builder Phase 3). DIRECTORY form: see ../directory.py. One file per concern, so later work
+# packages never share a file: instructions.md, skills/, rules/, validators/<group>.yaml, output.schema.json.
+# Nothing here is a tenant secret. Platform code stays generic; FTL specifics live only in this agent's own text and data.
+agent: ftl-quote
+name: FTL Quote
+description: Builds the priced Sales Estimate (Quote 1, plus Quote 2 and 3 when an approved rule allows them) for an already-qualified
+  elevator-parts RFQ of FTL Distribution, from the FTL price book, with every price checked against the book.
+kind: generate
+model:
+  source: tenant_default
+  params:
+    temperature: 0.0
+    max_tool_rounds: 12
+    timeout_s: 600
+    # Output cap per call (reasoning tokens count against it). Three variants with line tables are the largest output.
+    max_tokens: 32000
+    # A run that has used this many tokens without an accepted output ends as a review. Estimate: 220k central, 400k high (large spec).
+    token_budget: 450000
+resources:
+- name: ftl-price-book
+  kind: table
+  revision: latest-active
+- name: ftl-freight
+  kind: table
+  revision: latest-active
+- name: ftl-recommendations
+  kind: table
+  revision: latest-active
+rulebooks:
+- name: ftl-overrides
+  revision: latest-active
+- name: ftl-rulebook
+  revision: latest-active
+tools:
+- lookup
+- lookup_many
+- search_table
+- search_rules
+- get_rule
+- read_document
+- load_skill
+- load_rule
+- submit_output
+inputs:
+  documents:
+  - documents
+  # steps.qualify = the stored output of the Qualify step (set on the node: inputs.steps.qualify). It gives the customer hint and the
+  # matched_items the estimator_alignment field is built from.
+  fields:
+  - email
+  - steps.qualify
+output:
+  routing:
+    field: outcome
+    map:
+      QUOTED: QUOTED
+      NEEDS_REVIEW: NEEDS_REVIEW
+      NO_QUOTE: NO_QUOTE
+on_failure:
+  max_repairs: 3
+  outcome: needs_review
+  reason: validator_errors
+display:
+  tab_title: Quote Estimator
+  insight_field: ai_insight
+  summary_field: internal_notes
+  headline_amount_field: quote_1_total
+  reference_field: estimate_number
+  score_field: confidence
+  project_field: project_name
+  party_field: header.company_name
+  status_map:
+    QUOTED:
+      label: Quoted
+      tone: success
+    NEEDS_REVIEW:
+      label: Needs review
+      tone: warning
+    NO_QUOTE:
+      label: No quote
+      tone: danger

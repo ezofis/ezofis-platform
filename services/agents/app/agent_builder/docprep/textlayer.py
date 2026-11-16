@@ -435,12 +435,29 @@ def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
             for k, d in (prepared.get("documents") or {}).items()]
 
 
+# A PDF or Word attachment is the specification an RFQ stands on. When every one of them is unreadable the preparation cannot be
+# `partial`: the message text being readable does not make up for a specification nobody could read (found in the nonprod replay:
+# scanned PDFs plus a readable email came out `partial` and went on to Qualify). Other attachments (images, spreadsheets, unsupported
+# types) do not decide this: signature graphics and site photos must not stop a ticket.
+SPEC_KINDS = ("pdf", "docx")
+
+
+def spec_unreadable(docs: list[dict[str, Any]]) -> bool:
+    """True when there is at least one PDF/DOCX attachment and none of them is readable."""
+    spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+    return bool(spec) and not any(d["status"] == "ok" for d in spec)
+
+
 def overall_status(prepared: dict[str, Any]) -> str:
     """The status the agent must report: ``prepared`` (all readable), ``partial`` (some readable, some not),
-    ``needs_ocr`` (nothing readable and at least one file needs OCR), ``failed`` (nothing readable, no OCR remedy)."""
+    ``needs_ocr`` (the specification is unreadable and a file needs OCR, or nothing is readable and at least one file needs OCR),
+    ``failed`` (nothing readable / no readable specification, no OCR remedy)."""
     docs = list((prepared.get("documents") or {}).values())
     ok = [d for d in docs if d["status"] == "ok"]
     bad = [d for d in docs if d["status"] != "ok"]
+    if spec_unreadable(docs):
+        spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+        return "needs_ocr" if any(d["status"] == "needs_ocr" for d in spec) else "failed"
     if ok and not bad:
         return "prepared"
     if ok and bad:

@@ -66,6 +66,17 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRepositoryItemActivityService, RepositoryItemActivityService>();
         services.AddScoped<LocalRepositoryFileStorage>();
         services.AddScoped<EzofisBlobRepositoryFileStorage>();
+        // Storage providers, picked by code in RepositoryFileStorageRouter. Add one line per new provider.
+        services.AddScoped<IStorageProvider, EzofisStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.GcsStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.OneDriveStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.GoogleDriveStorageProvider>();
+        services.AddScoped<StorageBindingResolver>();
+        services.AddScoped<IRepositoryStorageConnectionTester, StorageConnectionTester>();
+        services.AddScoped<IRepositoryAgentFileLinks, RepositoryAgentFileLinks>();
+        services.AddHttpClient("repository-cloud-storage");
+        // The Workflow module (connectors) registers the real one; this keeps other hosts resolvable.
+        services.TryAddScoped<IStorageConnectorAccess, Storage.Cloud.UnavailableStorageConnectorAccess>();
         services.AddScoped<IRepositoryFileStorage, RepositoryFileStorageRouter>();
         services.AddScoped<RepositoryWorkflowAttachService>();
         services.AddScoped<IRepositoryFileUploadService, RepositoryFileUploadService>();

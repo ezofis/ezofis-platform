@@ -2,6 +2,7 @@ import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import type { InstanceAgentRun } from '@/api/v6/agentRuns'
 import Tooltip from '@/components/base/Tooltip'
+import { useAgentRerunRunning } from '@/pages/requests/hooks/useAgentRerun'
 import cn from '@/utils/cn'
 import { chipForRun, isRunActive } from './agentResultModel'
 
@@ -15,8 +16,11 @@ const toneClass = {
 } as const
 
 type Props = {
+  /** With `instanceId`: lets the card show a re-run of this node that is running in the background. */
+  activityId?: string
   color?: string
   icon?: string
+  instanceId?: number | string
   label: string
   /** The ticket is on this node and no run has been stored yet. */
   pending?: boolean
@@ -28,10 +32,20 @@ type Props = {
  * AgentSummaryBoxes: node label, status chip from the run's display chip, and
  * the run's one-line insight.
  */
-const AgentSummaryCard = ({ color, icon, label, pending, run }: Props) => {
+const AgentSummaryCard = ({
+  activityId,
+  color,
+  icon,
+  instanceId,
+  label,
+  pending,
+  run,
+}: Props) => {
   const { t } = useLingui()
   const env = run?.run
-  const active = pending || isRunActive(env)
+  const rerunning = useAgentRerunRunning(instanceId, activityId)
+  const working = pending || isRunActive(env)
+  const active = working || rerunning
   const chip = env
     ? chipForRun(env)
     : {
@@ -39,7 +53,11 @@ const AgentSummaryCard = ({ color, icon, label, pending, run }: Props) => {
         tone: pending ? 'info' : 'neutral',
       }
   const value = env?.display?.insight || env?.insight || env?.summary || ''
-  const statusLabel = active && env ? t`Processing` : chip.label
+  const statusLabel = rerunning
+    ? t`Re-running`
+    : active && env
+      ? t`Processing`
+      : chip.label
   const tone = active ? 'info' : chip.tone
   return (
     <div className='relative flex min-w-0 flex-1 cursor-default flex-col gap-1.5 overflow-hidden rounded-xl border border-gray-3 bg-surface p-2.5 text-left select-none'>
@@ -66,7 +84,7 @@ const AgentSummaryCard = ({ color, icon, label, pending, run }: Props) => {
         <span className='truncate text-[11px] leading-none font-semibold tracking-tight text-[var(--gray-11)]'>
           {label}
         </span>
-        {active ? (
+        {working && !rerunning ? (
           <div
             className='mt-1 h-4 w-4/5 animate-pulse rounded bg-gray-3'
             aria-hidden
@@ -77,7 +95,13 @@ const AgentSummaryCard = ({ color, icon, label, pending, run }: Props) => {
             content={value}
             disabled={!value}
           >
-            <div className='w-full truncate text-[13px] leading-tight font-semibold text-[var(--gray-13)]'>
+            <div
+              aria-busy={rerunning}
+              className={cn(
+                'w-full truncate text-[13px] leading-tight font-semibold text-[var(--gray-13)]',
+                rerunning && 'opacity-60',
+              )}
+            >
               {value || '---'}
             </div>
           </Tooltip>

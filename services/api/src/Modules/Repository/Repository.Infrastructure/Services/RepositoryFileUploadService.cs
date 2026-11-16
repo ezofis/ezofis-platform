@@ -58,6 +58,7 @@ public sealed class RepositoryFileUploadService : IRepositoryFileUploadService
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == storageProviderId).Code;
+        var storage = StorageRef.From(providerCode, storageProviderId);
 
         var connectionString = _connectionProvider.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
@@ -83,7 +84,7 @@ public sealed class RepositoryFileUploadService : IRepositoryFileUploadService
             itemId,
             request.FileName,
             request.FileStream,
-            providerCode,
+            storage,
             storageRelativePath: null,
             cancellationToken);
 

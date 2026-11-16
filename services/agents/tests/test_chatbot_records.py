@@ -121,11 +121,11 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 invoice is due exactly 12 days from now" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    cards = [b for b in blocks if b["type"] == "cards"]
+    cards = [b for b in blocks if b["type"] == "result_list"]
     assert cards[0]["items"][0]["title"] == "INV-2026-6001"
-    assert "APEX INDUSTRIES" in cards[0]["items"][0]["description"]
+    assert "APEX INDUSTRIES" in cards[0]["items"][0]["subtitle"]
     assert cards[0]["items"][0]["type"] == "ticket"  # clicking opens the workflow request
-    assert any(b["type"] == "choices" and b["items"] for b in blocks)
+    assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
     assert body["chatbot_result"]["conversation"][0]["content"] == "how many invoices are due in 12 days?"
 
@@ -386,3 +386,129 @@ async def test_form_entry_resolves_through_process_form_table():
 
     await resolve_request_links(Db(), [rec])
     assert rec.link["instanceId"] == "inst-9"
+
+
+def test_how_many_invoices_without_the_model_counts_invoices_not_a_keyword():
+    plan = plan_from_rules("how many invoices are there?")
+    assert plan.mode == "records" and plan.aggregate == "count"
+    assert plan.filters == (RecordFilter("due_date", "any", ""),)
+
+
+async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fails(monkeypatch):
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5-nano"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            if kw.get("model"):
+                raise RuntimeError("DeploymentNotFound")
+            return {"content": "{}", "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
+    assert out["content"] == "{}" and calls == ["azure/gpt-5-nano", None]
+
+
+async def test_planner_raises_only_when_the_default_model_fails_too(monkeypatch):
+    import pytest
+
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {})
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            raise RuntimeError("down")
+
+    with pytest.raises(RuntimeError):
+        await sp.chat_with_keyword_preset(Llm(), [], event="t")
+
+
+class _WfDb:
+    """Two workflows: RFQ Process (3 requests, 2 loaded) and Expense Reimbursement (1)."""
+
+    TABLES = {"workflow_instances_aaaa1111": ("RFQ Process (generic)", 3), "workflow_instances_bbbb2222": ("Expense Reimbursement", 1)}
+
+    async def fetch(self, sql, *args):
+        if "information_schema.tables" in sql:
+            if "workflow_instances_" in sql or "workflowinstances_" in sql:
+                return [{"table_schema": "workflow", "table_name": t} for t in self.TABLES]
+            return []
+        if "information_schema.columns" in sql:
+            cols = ["id", "reference_number", "status", "created_at", "is_deleted", "name"]
+            return [{"column_name": c, "data_type": "text", "udt_name": "text"} for c in cols]
+        if sql.startswith("SELECT * FROM"):
+            t = next(t for t in self.TABLES if t in sql)
+            n = self.TABLES[t][1]
+            return [{"id": f"{t}-{i}", "reference_number": f"REQ-{i}", "status": "Qualify" if i % 2 else "Done",
+                     "created_at": f"2026-11-1{i}", "is_deleted": False, "name": f"Job {i}"} for i in range(min(n, 2))]
+        return []
+
+    async def fetchrow(self, sql, *args):
+        if "COUNT(*)" in sql:
+            t = next(t for t in self.TABLES if t in sql)
+            return {"n": self.TABLES[t][1]}
+        if "FROM" in sql and "LIKE $1" in sql and "wworkflow" in sql.lower():
+            return None
+        return {"workflow_id": "wf-" + str(args[0]) if args else "wf"}
+
+
+async def test_any_workflow_is_countable_by_name(monkeypatch):
+    from app.global_search import records as rec
+
+    async def fake_name(db, *, table_candidates, entity_id, prefer_schemas, cache):
+        return {"wf-aaaa1111": "RFQ Process (generic)", "wf-bbbb2222": "Expense Reimbursement"}.get(entity_id, "")
+
+    async def fake_wf_id(db, suffix):
+        return f"wf-{suffix}"
+
+    monkeypatch.setattr(rec, "_lookup_name", fake_name)
+    monkeypatch.setattr(rec, "_lookup_workflow_id_by_suffix", fake_wf_id)
+    res = await rec.query_records(_WfDb(), filters=[RecordFilter("workflow", "contains", "RFQ")], today=TODAY)
+    assert res.computed["count"] == 3            # exact total, even though only 2 rows were loaded
+    assert res.forms == ["RFQ Process (generic)"]  # the other workflow was not read
+    assert res.records[0].workflow == "RFQ Process (generic)"
+    assert res.records[0].link["workflowId"] == "wf-aaaa1111"
+    assert res.computed["status_breakdown"]
+
+
+def test_plain_nouns_map_to_a_workflow_by_catalog_rules_and_text_is_generic():
+    from app.chatbot.answer import fallback_text, not_found_blocks
+    from app.chatbot.question_plan import plan_from_rules
+
+    catalog = {"workflows": ["Accounts Payable", "RFQ Process (generic)", "RFQ Process"], "folders": ["Legal Contracts"]}
+    plan = plan_from_rules("how many enquiries are in the RFQ Process workflow?", catalog)
+    assert plan.filters == (RecordFilter("workflow", "contains", "RFQ Process (generic)".replace(" (generic)", "")),) or \
+        plan.filters[0].field == "workflow"
+    assert plan.aggregate == "count"
+    assert plan_from_rules("how many enquiries are there?", catalog) is None  # noun alone: the model maps it
+    data = {"computed": {"count": 14, "by_workflow": {"RFQ Process": 14}, "status_breakdown": {"Qualify": 9, "Done": 5}},
+            "forms": ["RFQ Process"], "scanned": 14}
+    text = fallback_text(data, "count", {"contains"}, [], [], ["RFQ Process"])
+    assert text.startswith("There are 14 requests in RFQ Process.") and "9 Qualify" in text
+    assert "invoice" not in text.lower()
+    nf, _b = not_found_blocks("enquiries", "how many enquiries are there?")
+    assert "invoice" not in nf.lower() and "vendor" not in nf.lower()
+
+
+async def test_planner_receives_the_workflow_catalog_and_skill_explains_the_mapping(monkeypatch):
+    import json as _j
+
+    from app.chatbot import question_plan as qp
+
+    monkeypatch.setattr(qp, "search_llm_enabled", lambda: True)
+    seen = {}
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            seen["system"] = messages[0]["content"]
+            seen["payload"] = _j.loads(messages[-1]["content"])
+            return {"content": '{"mode":"records","aggregate":"count","filters":[{"field":"workflow","op":"contains","value":"RFQ Process"}]}', "usage": None}
+
+    catalog = {"workflows": ["RFQ Process", "Expense Reimbursement"], "folders": ["Legal Contracts"]}
+    plan = await qp.plan_question(Llm(), message="how many enquiries are there?", catalog=catalog)
+    assert seen["payload"]["catalog"] == catalog
+    assert "enquiries" in seen["system"] and "catalog" in seen["system"]
+    assert plan.mode == "records" and plan.filters == (RecordFilter("workflow", "contains", "RFQ Process"),)

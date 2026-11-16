@@ -44,6 +44,14 @@ Reply with ONLY one JSON object (no markdown):
   `[{"field":"text","op":"contains","value":"partner agreement"},{"field":"status","op":"contains","value":"active"}]`.
   Put the kind of thing asked for in a `text` filter and any status word the user
   says in a `status` filter.
+- The request includes `catalog`: the tenant's real `workflows` and `folders`
+  (names). The user's nouns are not always workflow names: "enquiries" or "RFQs"
+  may mean the workflow "RFQ Process", "expenses" → "Expense Reimbursement",
+  "quotes" → "Quote Request Process". Pick the closest workflow name from
+  `catalog` and use `{"field":"workflow","op":"contains","value":"<that name>"}`
+  (aggregate count for "how many", list otherwise). Add a `status` filter if the
+  user also names a stage or status. Only use a name that exists in `catalog`.
+  Never assume the tenant runs invoices: use the workflow the user is asking about.
 - `lookup` = the user wants to find a named thing (file name, ticket number,
   vendor name, phrase inside a document). `keyword` is ONLY that value
   ("Apex", "INV-2026-6001"). Never put question words in `keyword`.

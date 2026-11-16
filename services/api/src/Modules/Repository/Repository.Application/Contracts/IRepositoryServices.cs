@@ -11,6 +11,19 @@ public interface IRepositoryStorageSeedService
     Task EnsureDefaultProvidersAsync(string connectionString, Guid tenantId, Guid? createdBy, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StorageProviderDto>> ListProvidersAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task<Guid> ResolveStorageProviderIdAsync(Guid tenantId, Guid? storageProviderId, string? storageProviderCode, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Storage binding for a folder create/update: EZOFIS → the built-in row; a cloud provider → the row for that
+    /// connector (created on first use), after checking the connector is this provider's and is connected.
+    /// <paramref name="storageProviderId"/> may also carry the connector id (older folder wizard).
+    /// </summary>
+    Task<Guid> ResolveStorageBindingAsync(
+        Guid tenantId,
+        Guid? storageProviderId,
+        string? storageProviderCode,
+        Guid? storageConnectorId,
+        Guid? createdBy,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IStaticRepositoryProvisioner

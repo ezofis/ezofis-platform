@@ -1,5 +1,10 @@
 namespace SaaSApp.Repository.Application.Contracts;
 
+/// <summary>
+/// The one entry point for repository file bytes. Every upload, read, delete and copy goes through here;
+/// the implementation dispatches to the storage provider named by <see cref="StorageRef"/>
+/// (EZOFIS blob today; cloud providers plug in behind the same calls).
+/// </summary>
 public interface IRepositoryFileStorage
 {
     Task<string> SaveAsync(
@@ -8,21 +13,21 @@ public interface IRepositoryFileStorage
         Guid itemId,
         string fileName,
         Stream content,
-        string storageProviderCode,
+        StorageRef storage,
         string? storageRelativePath = null,
         CancellationToken cancellationToken = default);
 
     Task<Stream> OpenReadAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
+        StorageRef storage,
         CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a blob/file at <paramref name="relativePath"/> if it exists (best-effort for monitor cleanup).</summary>
     Task DeleteAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
+        StorageRef storage,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -34,33 +39,20 @@ public interface IRepositoryFileStorage
         Guid tenantId,
         string sourceRelativePath,
         string destinationRelativePath,
-        string storageProviderCode,
+        StorageRef storage,
         CancellationToken cancellationToken = default);
 
-    bool CanRead(string storageProviderCode);
+    bool CanRead(StorageRef storage);
 
     /// <summary>
     /// Reads <paramref name="length"/> bytes from <paramref name="offset"/> (fewer at the end of the file).
     /// Blob storage reads just that range in one request, for the page-by-page PDF viewer.
     /// </summary>
-    async Task<byte[]> ReadRangeAsync(
+    Task<byte[]> ReadRangeAsync(
         Guid tenantId,
         string relativePath,
-        string storageProviderCode,
+        StorageRef storage,
         long offset,
         int length,
-        CancellationToken cancellationToken = default)
-    {
-        await using var stream = await OpenReadAsync(tenantId, relativePath, storageProviderCode, cancellationToken);
-        stream.Seek(offset, SeekOrigin.Begin);
-        var buffer = new byte[length];
-        var read = 0;
-        while (read < length)
-        {
-            var n = await stream.ReadAsync(buffer.AsMemory(read, length - read), cancellationToken);
-            if (n == 0) break;
-            read += n;
-        }
-        return read == length ? buffer : buffer[..read];
-    }
+        CancellationToken cancellationToken = default);
 }

@@ -1,0 +1,8 @@
+control,required_rule,agent_behaviour,release_gate,owner,status
+Live price source,Live inFlow item record,Retrieve exact current price; do not copy a historical quote or workbook snapshot,Exact active inFlow product/SKU verified,Estimator,REQUIRED
+Workbook price,Reference snapshot only,May support regression testing; never treated as locked price,Compare against inFlow,Knowledge-base owner,VERIFY
+Catalogue coverage,Approved Stage 2 subset only,Do not assume all FTL products are included,Exact approved row exists,Product owner,CONTROLLED
+Price conflict,inFlow overrides workbook snapshot,Flag difference and use approved live value,Conflict documented,Estimator,REVIEW
+Customer discount,Manual estimator approval only,"Never infer or apply a discount automatically from customer history, prior quotes, or catalogue bundle percentages",Approval recorded,Estimator,MANUAL
+Missing price/SKU,No automatic quote line,Block and request review,Resolved before release,Estimator,HOLD
+Freight - single SGV2,GTA $375; approx. <=150 km outside downtown Toronto $450; beyond/larger projects manual,Apply only when shipment class/location meet the controlled rule,Ship-to + shipment class confirmed,Estimator,CONTROLLED

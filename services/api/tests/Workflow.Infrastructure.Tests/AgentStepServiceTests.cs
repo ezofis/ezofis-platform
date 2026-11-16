@@ -537,7 +537,8 @@ public sealed class AgentStepServiceTests
         Assert.Empty(rig.Mapper.Built);
         var start = Assert.Single(rig.Runs.Starts);
         Assert.Equal("rerun", start.SourceKind);
-        Assert.Contains(":rerun-", start.IdempotencyKey); // a new run, never the stored one
+        Assert.Contains(":r-", start.IdempotencyKey); // a new run, never the stored one
+        Assert.True(AgentRunKeys.IsValid(start.IdempotencyKey)); // the agents answer 422 to anything else
         Assert.Equal(2, result.Attempt);
         Assert.Single(rig.Summary!.Upserts);
     }
@@ -606,6 +607,71 @@ public sealed class AgentStepServiceTests
         var one = Assert.Single(await rig.Service.ListInstanceRunsAsync(Wf, Inst, "act_qualify"));
         Assert.Equal("QUALIFY", one.Run.Outcome);
         Assert.Empty(await rig.Service.ListInstanceRunsAsync(Wf, Guid.NewGuid(), null));
+    }
+
+    // ---- a run-less failure never replaces a good summary row; a row without a readable run is never dropped
+
+    private static AgentTicketSummaryRow GoodRow(Guid runId) =>
+        new(Inst, "act_qualify", Wf, "Qualify", "ftl-qualify", 2, runId, "succeeded", "QUALIFY", null, null, null, null, null, null, 0.9m, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(-5));
+
+    [Fact]
+    public async Task A_rerun_that_fails_without_a_run_record_keeps_the_previous_row_and_reports_the_error()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        var goodRun = Guid.Parse(rig.Runs.Seed(Envelope("ftl-qualify.qualify")));
+        rig.Summary!.Rows[(Inst, "act_qualify")] = GoodRow(goodRun);
+        rig.Runs.StartThrows = new AgentRunClientException("agents_unavailable", "the agents service refused the request", 502);
+
+        var result = await rig.Service.RerunAsync(new AgentRerunRequest(Tenant, User, Wf, Inst, "act_qualify"));
+
+        Assert.Equal(AgentRunStatuses.Failed, result.Status);
+        Assert.Contains("agents_unavailable", result.Run.Error);
+        Assert.Empty(rig.Summary.Upserts);                                  // nothing overwritten
+        Assert.Equal(goodRun, rig.Summary.Rows[(Inst, "act_qualify")].RunId); // the last good result stays on the ticket
+        var run = Assert.Single(await rig.Service.ListInstanceRunsAsync(Wf, Inst, "act_qualify"));
+        Assert.Equal("QUALIFY", run.Run.Outcome);
+    }
+
+    [Fact]
+    public async Task The_job_path_also_keeps_the_previous_row_when_a_run_fails_without_a_record()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        var goodRun = Guid.Parse(rig.Runs.Seed(Envelope("ftl-qualify.qualify")));
+        rig.Summary!.Rows[(Inst, "act_qualify")] = GoodRow(goodRun);
+        rig.Runs.StartThrows = new AgentRunClientException("agents_unavailable", "down", 503);
+
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "job-late");
+
+        Assert.Empty(rig.Summary.Upserts);
+        Assert.Equal(goodRun, rig.Summary.Rows[(Inst, "act_qualify")].RunId);
+    }
+
+    [Fact]
+    public async Task A_first_run_that_fails_without_a_record_is_stored_and_shown_as_failed_not_hidden()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        rig.Runs.StartThrows = new AgentRunClientException("agents_unavailable", "down", 503);
+
+        await rig.Service.RerunAsync(new AgentRerunRequest(Tenant, User, Wf, Inst, "act_qualify"));
+
+        var row = Assert.Single(rig.Summary!.Upserts);
+        Assert.Equal(Guid.Empty, row.RunId);
+        var run = Assert.Single(await rig.Service.ListInstanceRunsAsync(Wf, Inst, "act_qualify"));
+        Assert.Equal(AgentRunStatuses.Failed, run.Run.Status);
+        Assert.StartsWith("run_not_started", run.Run.Error);
+        Assert.Equal("ftl-qualify", run.Run.Agent);
+    }
+
+    [Fact]
+    public async Task A_row_whose_run_record_cannot_be_read_is_listed_from_the_row()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.qualify"));
+        rig.Summary!.Rows[(Inst, "act_qualify")] = GoodRow(Guid.NewGuid()); // no such run in the agents
+        var run = Assert.Single(await rig.Service.ListInstanceRunsAsync(Wf, Inst, "act_qualify"));
+        Assert.Equal("succeeded", run.Run.Status);
+        Assert.Equal("QUALIFY", run.Run.Outcome);
+        Assert.Equal(2, run.Run.AgentVersion);
+        Assert.Contains(run.Run.Warnings, w => w.Msg!.Contains("not available"));
     }
 
     // ---- comment builder (pure)

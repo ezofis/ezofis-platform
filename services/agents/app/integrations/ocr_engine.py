@@ -39,6 +39,30 @@ class OcrEngineError(Exception):
     """Raised when blob download or extract_text fails."""
 
 
+
+SIGNED_STORAGE_LINK_SEGMENT = "/storage/signed/"
+
+
+def is_signed_storage_link(path: str, settings: Settings) -> bool:
+    """True for a signed file link under this environment's EZOFIS API (never another host)."""
+    base = (settings.ezofis_api_base or "").strip().rstrip("/")
+    if not base or not path:
+        return False
+    return path.startswith(base + SIGNED_STORAGE_LINK_SEGMENT) and len(path) > len(base) + len(SIGNED_STORAGE_LINK_SEGMENT)
+
+
+def _filename_from_disposition(header: Optional[str]) -> Optional[str]:
+    if not header:
+        return None
+    match = re.search(r"filename\*=UTF-8''([^;]+)", header, re.IGNORECASE)
+    if match:
+        from urllib.parse import unquote
+
+        return unquote(match.group(1).strip().strip('"'))
+    match = re.search(r'filename="?([^";]+)"?', header, re.IGNORECASE)
+    return match.group(1).strip() if match else None
+
+
 class OcrEngineClient:
     def __init__(self, settings: Optional[Settings] = None):
         self._settings = settings
@@ -359,6 +383,15 @@ class OcrEngineClient:
             # Deterministic placeholder for old unit tests without remote OCR.
             return b"", path, "application/octet-stream"
 
+        # Files in cloud folders (GCP / OneDrive / Google Drive) arrive as a short-lived signed link to the
+        # EZOFIS API, which streams them from the folder's storage. Only links under EZOFIS_API_BASE are fetched.
+        if is_signed_storage_link(path, settings):
+            data, link_name, link_type = await self._download_signed_link(
+                path, max_bytes=max_bytes, timeout=settings.ocr_download_timeout_seconds
+            )
+            name = filename or link_name or "document"
+            return data, name, content_type or link_type or guess_content_type(name)
+
         suffixes = [s.strip() for s in (settings.ocr_allowed_host_suffixes or "").split(",") if s.strip()]
         try:
             blob_ref = parse_blob_filepath(
@@ -373,6 +406,36 @@ class OcrEngineClient:
         data = await self._download_blob(blob_ref, max_bytes=max_bytes, timeout=settings.ocr_download_timeout_seconds)
         name = filename or filename_from_blob_name(blob_ref.blob_name)
         return data, name, content_type or guess_content_type(name)
+
+    async def _download_signed_link(
+        self, url: str, *, max_bytes: int, timeout: float
+    ) -> tuple[bytes, Optional[str], Optional[str]]:
+        """GET a signed /storage/signed/{token} link; refuses files over max_bytes before reading them."""
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+                async with client.stream("GET", url) as response:
+                    response.raise_for_status()
+                    declared = response.headers.get("content-length")
+                    if declared and declared.isdigit() and int(declared) > max_bytes:
+                        raise OcrEngineError("Downloaded file exceeds size limit.")
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise OcrEngineError("Downloaded file exceeds size limit.")
+                        chunks.append(chunk)
+                    data = b"".join(chunks)
+                    name = _filename_from_disposition(response.headers.get("content-disposition"))
+                    content_type = (response.headers.get("content-type") or "").split(";")[0].strip() or None
+        except OcrEngineError:
+            raise
+        except Exception as exc:
+            logger.warning("signed_link_download_failed", extra={"error_type": type(exc).__name__})
+            raise OcrEngineError("Failed to download the document from EZOFIS storage.") from exc
+        if not data:
+            raise OcrEngineError("Downloaded file is empty.")
+        return data, name, content_type
 
     async def _download_blob(self, blob_ref: BlobRef, *, max_bytes: int, timeout: float) -> bytes:
         settings = self._cfg()

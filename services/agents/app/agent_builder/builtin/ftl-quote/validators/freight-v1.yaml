@@ -1,0 +1,15 @@
+# V1 group: freight in {0, 375, 450} and the controlled-freight eligibility (rule 8). The zone check against the ftl-freight table is a later
+# group (P3-V4, validators/freight-release.yaml); this file only covers the allowed set and the one-package condition.
+validators:
+- id: Q1-FREIGHT-SET
+  severity: error
+  expect: quotes.all(q, q.freight in [0, 375, 450])
+  message: "Freight may only be 0, 375 or 450. Never copy a freight figure from a past quote."
+  applies_to: quotes
+- id: Q1-FREIGHT-CONTROLLED
+  severity: error
+  expect: >-
+    quotes.all(q, q.freight == 0 || (sum_by(q.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 &&
+    !q.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])))
+  message: "375 or 450 freight applies only when exactly one SGV2 door package ships, with no governors or guides. Anything else (several operators, governors, guides, unknown or distant ship-to) is manual review - set freight 0 and add a REVIEW hold item \"freight\"."
+  applies_to: quotes
