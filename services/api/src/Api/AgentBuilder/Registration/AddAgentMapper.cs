@@ -16,6 +16,7 @@ public static class AgentMapperRegistration
         // P2-C (output mapper, number series): register here (and only here).
         services.AddScoped<IAgentFormStore, AgentFormWriter>();
         services.AddScoped<IAgentNumberSeries, AgentNumberSeries>();
+        services.AddScoped<SaaSApp.Api.Services.IAgentSeriesSetup, SaaSApp.Api.Services.AgentSeriesSetup>(); // Staff console: a bundle's number series in another customer's database
         services.AddScoped<IAgentOutputMapper, AgentOutputMapper>();
         return services;
     }

@@ -308,3 +308,74 @@ export const importAgentBuilderFtl = async (
       { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300_000 },
     )
   ).data
+
+// ---- Agent bundle install for one customer (an agent, its tables and rule documents, its number series) ----
+
+export type BundleInstallBody = {
+  apply: boolean
+  /** The highest number already issued under a series name; replaces the scan of the customer's tickets. */
+  highestNumbers?: Record<string, number>
+  /** Also replace data and agents the customer changed (otherwise they are kept and reported). */
+  overwriteTenantEdits?: boolean
+}
+
+export type BundleInstallResult = {
+  agent: {
+    action: string
+    published_version?: null | number
+    slug: string
+    state: string
+  }
+  apply: boolean
+  bundle: string
+  checklist: {
+    published_version: null | number
+    rule_books: Record<string, null | number | undefined>
+    tables: Record<string, null | number | undefined>
+  }
+  issues: string[]
+  label: string
+  number_series: BundleSeries[]
+  resources: BundlePart[]
+  summary: Record<string, number>
+  warnings: string[]
+}
+
+export type BundlePart = {
+  action: string
+  error?: string
+  kind: string
+  name: string
+  ok?: boolean
+  revision?: number
+  rows_active?: null | number
+  rows_in_bundle?: number
+  state: string
+}
+
+export type BundleSeries = {
+  action?: string
+  actual_format?: string
+  format: string
+  highest_found?: null | number
+  highest_source?: string
+  last_number?: null | number
+  name: string
+  note?: string
+  start_at?: number
+  state: string
+}
+
+/** Dry run (`apply: false`) says what each part would do and changes nothing; `apply: true` does it. Can take a minute. */
+export const installAgentBundle = async (
+  id: string,
+  bundle: string,
+  body: BundleInstallBody,
+): Promise<BundleInstallResult> =>
+  (
+    await axiosV6.post<BundleInstallResult>(
+      `${tenantBase}/${seg(id)}/agent-builder/bundles/${seg(bundle)}/install`,
+      body,
+      { timeout: 300_000 },
+    )
+  ).data

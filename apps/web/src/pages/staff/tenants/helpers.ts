@@ -1,5 +1,6 @@
 import type {
   AgentModelBody,
+  BundleInstallResult,
   CatalogModelOption,
   InferencePoint,
   PolicyField,
@@ -127,3 +128,43 @@ export const importSummaryLines = (result: {
 
 /** The three FTL files the import takes, by form field. */
 export const FTL_FIELDS = ['rulebook', 'overrides', 'price_book'] as const
+
+const PART_ACTIONS: Record<string, string> = {
+  created: 'created',
+  draft_saved: 'saved as a draft, not published',
+  kept: 'kept as the customer has it',
+  none: 'already up to date',
+  published: 'installed and published',
+  updated: 'updated',
+  would_create: 'would be created',
+  would_update: 'would be updated',
+}
+
+/** One line per part of a bundle install (agent, each table or rule book, each number series), plain text: what was done, or what would be. */
+export const bundleInstallLines = (r: BundleInstallResult): string[] => {
+  const act = (a: string) => PART_ACTIONS[a] ?? a
+  const lines = [
+    `Agent ${r.agent.slug}: ${act(r.agent.action)}${r.agent.published_version ? `, published version ${r.agent.published_version}` : ''}`,
+  ]
+  for (const p of r.resources) {
+    const rows = p.rows_active ?? p.rows_in_bundle
+    lines.push(
+      p.ok === false
+        ? `${p.name}: failed. ${p.error ?? ''}`.trim()
+        : `${p.name}: ${act(p.action)}${rows === undefined || rows === null ? '' : `, ${rows} rows`}`,
+    )
+  }
+  for (const s of r.number_series) {
+    if (s.state === 'exists')
+      lines.push(
+        `Number series ${s.name}: ${s.action === 'created' ? `created, starts at ${s.start_at}` : `already there (${s.actual_format ?? s.format}, last number ${s.last_number ?? 'none yet'}), not changed`}`,
+      )
+    else if (s.state === 'missing')
+      lines.push(
+        `Number series ${s.name}: would be created (${s.format}), starts at ${s.start_at}${s.highest_found === null || s.highest_found === undefined ? '' : ` after ${s.highest_found}`}`,
+      )
+    else lines.push(`Number series ${s.name}: ${s.state}`)
+    if (s.note) lines.push(`  ${s.note}`)
+  }
+  return lines
+}

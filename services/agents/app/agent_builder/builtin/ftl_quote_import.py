@@ -58,6 +58,7 @@ class ResourceSpec:
     filename: str
     data: bytes
     options: Callable[[], IngestOptions]
+    digest: str = ""  # sha256 of the bundled source files (the generated workbook bytes are not stable): what "up to date" is compared with
 
 
 def _read_csv(path: Path) -> list[list[str]]:
@@ -92,9 +93,31 @@ def _table(path: Path, title: str) -> bytes:
     return sheets_to_xlsx({title: _read_csv(path)})
 
 
+def _digest(*paths: Path) -> str:
+    """Digest of source files and folders (a folder: every *.csv in name order, with the file names)."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for path in paths:
+        files = sorted(path.glob("*.csv")) if path.is_dir() else [path]
+        for f in files:
+            h.update(f.name.encode("utf-8"))
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
 def resource_specs(assets: Optional[Path] = None) -> list[ResourceSpec]:
     """Everything to import, in precedence order. Pure: reads files, touches no database."""
     root = Path(assets) if assets else ASSETS_DIR
+    specs = _resource_specs(root)
+    sources = {"ftl-overrides": root / "ftl-overrides", "ftl-rulebook": root / "ftl-rulebook", PRICE_BOOK_TABLE: root / "ftl-quote-price-book.csv",
+               FREIGHT_TABLE: root / "ftl-freight.csv", RECOMMENDATIONS_TABLE: root / "ftl-recommendations.csv", INFLOW_TABLE: root / "ftl-inflow.csv"}
+    for spec in specs:
+        spec.digest = _digest(sources[spec.name])
+    return specs
+
+
+def _resource_specs(root: Path) -> list[ResourceSpec]:
     return [
         ResourceSpec("ftl-overrides", "ftl-written-overrides.xlsx", sheets_to_xlsx(_folder_sheets(root / "ftl-overrides", OVERRIDE_SHEETS)),
                      lambda: IngestOptions(kind="rulebook")),
