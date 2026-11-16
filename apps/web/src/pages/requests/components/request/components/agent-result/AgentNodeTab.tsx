@@ -13,7 +13,9 @@ import useAgentBuilderStatus from '@/pages/requests/hooks/useAgentBuilderStatus'
 import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
+import type { AgentFormView } from './formView'
 import AgentActivityList from './AgentActivityList'
+import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
 import {
   buildSections,
@@ -26,11 +28,17 @@ import AgentRunCard from './AgentRunCard'
 
 type Props = {
   activityId: string
+  /** The Agent node's block (settings.agentNode.display.renderer picks the quote screen). */
+  agentBlock?: { id: string; settings?: Record<string, unknown>; type: string }
+  /** Form values and setters of the ticket: needed by the form-backed (quote) screen. */
+  formView?: AgentFormView
   instanceId: number | string
   isLoading?: boolean
   /** The ticket is on this node right now. */
   nodeIsCurrent: boolean
   nodeName: string
+  rawWorkflowData?: unknown
+  requestData?: unknown
   run?: InstanceAgentRun
   viewOnly?: boolean
   workflowId: number | string
@@ -88,10 +96,14 @@ const RunDetailsModal = ({
 /** Body of one generic Agent node's tab on the ticket. */
 const AgentNodeTab = ({
   activityId,
+  agentBlock,
+  formView,
   instanceId,
   isLoading,
   nodeIsCurrent,
   nodeName,
+  rawWorkflowData,
+  requestData,
   run,
   viewOnly,
   workflowId,
@@ -113,6 +125,13 @@ const AgentNodeTab = ({
     () => buildSections(schema, env?.output),
     [schema, env?.output],
   )
+  const renderer = (
+    agentBlock?.settings?.agentNode as
+      undefined | { display?: { renderer?: string } }
+  )?.display?.renderer
+  const quoteScreen =
+    renderer === 'quote-form' && Boolean(formView) && Boolean(env?.output)
+  const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
@@ -182,8 +201,22 @@ const AgentNodeTab = ({
       data-testid='agent-node-tab'
     >
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
-        {canEdit ? (
+        <div className='flex min-w-0 items-baseline gap-3'>
+          <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
+          {quoteScreen && quoteTotal !== null ? (
+            <span
+              className='text-13 font-semibold text-gray-12 tabular-nums'
+              data-testid='quote-total'
+            >
+              {t`Quote Total`}{' '}
+              {quoteTotal.toLocaleString('en-CA', {
+                currency: 'CAD',
+                style: 'currency',
+              })}
+            </span>
+          ) : null}
+        </div>
+        {canEdit && !quoteScreen ? (
           <Button
             color='gray'
             disabled={isRunActive(env) || rerun.running}
@@ -245,6 +278,22 @@ const AgentNodeTab = ({
           />
         </div>
       ) : null}
+      {quoteScreen && canEdit && !rerun.running ? (
+        <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-3 bg-surface-primary px-4 py-2.5'>
+          <p className='min-w-0 flex-1 text-12 text-gray-10'>
+            {t`Need a fresh price? Run the Quote Agent again. Fields you filled in yourself are kept.`}
+          </p>
+          <Button
+            color='gray'
+            disabled={isRunActive(env)}
+            icon='lucide:refresh-cw'
+            label={t`Re-quote`}
+            size='sm'
+            variant='outline'
+            onClick={() => setConfirmOpen(true)}
+          />
+        </div>
+      ) : null}
       <div
         className={rerun.running ? 'pointer-events-none opacity-60' : undefined}
       >
@@ -256,12 +305,24 @@ const AgentNodeTab = ({
           onOpenTrace={can('view') ? () => setDetailsOpen(true) : undefined}
         />
         <div className='mt-3'>
-          <AgentResultView
-            run={env}
-            schema={schema}
-            statusMap={statusMap}
-            onOpenForm={onOpenForm}
-          />
+          {quoteScreen && agentBlock && formView ? (
+            <AgentQuoteForm
+              agentBlock={agentBlock}
+              formView={formView}
+              readOnly={!canEdit}
+              requestData={requestData}
+              run={env}
+              workflow={rawWorkflowData}
+              onQuoteTotalChange={setQuoteTotal}
+            />
+          ) : (
+            <AgentResultView
+              run={env}
+              schema={schema}
+              statusMap={statusMap}
+              onOpenForm={onOpenForm}
+            />
+          )}
         </div>
       </div>
       <AgentRerunDialog

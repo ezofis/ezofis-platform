@@ -40,9 +40,9 @@ import {
 } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import WorkflowFormRenderer from '@/pages/requests/components/workflow-request/WorkflowFormRenderer'
 import useAgentRuns from '@/pages/requests/hooks/useAgentRuns'
-import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useAttachmentPreviewUrl } from '@/pages/requests/hooks/useAttachmentPreviewUrl'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
+import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import { setFieldForAttachment } from '@/pages/requests/utils/fieldAttachmentMap'
@@ -1002,6 +1002,13 @@ const DocumentFormSplitLayout = ({
                   run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                   title={formatAgentDisplayLabel(selectedAgentBlock)}
                   viewOnly={viewOnly}
+                  formView={{
+                    formModel,
+                    hiddenFieldIds,
+                    readOnlyFieldIds,
+                    onFieldChange,
+                    onFieldsChange,
+                  }}
                   onOpenForm={() => selectTab('summary')}
                 />
               ) : (
@@ -1870,6 +1877,13 @@ const GenericRequestOverview = ({
                         run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                         title={formatAgentDisplayLabel(selectedAgentBlock)}
                         viewOnly={viewOnly}
+                        formView={{
+                          formModel,
+                          hiddenFieldIds,
+                          readOnlyFieldIds,
+                          onFieldChange,
+                          onFieldsChange,
+                        }}
                         onOpenForm={() => setSelectedAgentBlockId(null)}
                       />
                     ) : (

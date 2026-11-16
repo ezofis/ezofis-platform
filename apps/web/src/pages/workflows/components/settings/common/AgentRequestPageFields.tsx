@@ -57,6 +57,19 @@ export default function AgentRequestPageFields({ node }: { node: Node }) {
           })
         }
       />
+      <InputSwitch
+        checked={display.renderer === 'quote-form'}
+        description={t`Shows the result as the quote screen (Quote 1, 2 and 3, editable line items, totals, remarks) over the form this step fills in, instead of the plain result view. Only for a step that maps its result into a form.`}
+        label={t`Show as a quote screen`}
+        onChange={(checked) =>
+          update((prev) => {
+            const next: AgentNodeDisplay = { ...prev.display }
+            if (checked) next.renderer = 'quote-form'
+            else delete next.renderer
+            return { ...prev, display: next }
+          })
+        }
+      />
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
         {PATH_FIELDS.map(({ key, label }) => {
           const current = (display[key] as string | null | undefined) || ''

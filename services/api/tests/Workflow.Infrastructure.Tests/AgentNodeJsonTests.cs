@@ -56,6 +56,19 @@ public sealed class AgentNodeJsonTests
         Assert.Null(b.Display!.ShowWithNext);
     }
 
+    [Fact]
+    public void Display_renderer_is_read_written_and_absent_by_default()
+    {
+        const string quote = """{"blocks":[{"id":"q","type":"AGENT","settings":{"agentNode":{"agentSlug":"s","display":{"tabTitle":"Quote","renderer":"quote-form"}}}}]}""";
+        const string plain = """{"blocks":[{"id":"q","type":"AGENT","settings":{"agentNode":{"agentSlug":"s","display":{"tabTitle":"Quote"}}}}]}""";
+        Assert.True(WorkflowAgentNodeJson.TryRead(quote, "q", out var a));
+        Assert.Equal("quote-form", a.Display!.Renderer);
+        Assert.Contains("\"renderer\":\"quote-form\"", WorkflowAgentNodeJson.Serialize(a));
+        Assert.True(WorkflowAgentNodeJson.TryRead(plain, "q", out var b));
+        Assert.Null(b.Display!.Renderer);
+        Assert.DoesNotContain("renderer", WorkflowAgentNodeJson.Serialize(b));
+    }
+
     [Theory]
     [InlineData("act_prep")]
     [InlineData("act_qualify")]

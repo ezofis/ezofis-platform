@@ -2,10 +2,9 @@ import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { InstanceAgentRun } from '@/api/v6/agentRuns'
+import type { AgentFormView } from './formView'
 import AgentNodeTab from './AgentNodeTab'
 import { chipForRun } from './agentResultModel'
-
-type Block = { id: string; settings?: { agentNode?: unknown; label?: string } }
 
 /** An Agent node whose result is shown inside another node's tab (display.showWithNext). */
 export type MergedAgent = {
@@ -13,6 +12,8 @@ export type MergedAgent = {
   run?: InstanceAgentRun
   title: string
 }
+
+type Block = { id: string; settings?: { agentNode?: unknown; label?: string } }
 
 /** One merged node's result as a collapsible section of the host tab. Native details/summary: keyboard and screen reader friendly, no script. */
 const MergedSection = ({
@@ -87,6 +88,7 @@ const MergedSection = ({
  */
 const GenericAgentDetail = ({
   agentBlock,
+  formView,
   isLoading,
   merged,
   rawWorkflowData,
@@ -97,6 +99,8 @@ const GenericAgentDetail = ({
   onOpenForm,
 }: {
   agentBlock: Block
+  /** Form values and setters of the ticket (the quote screen of a node with display.renderer "quote-form" needs them). */
+  formView?: AgentFormView
   isLoading?: boolean
   merged?: MergedAgent[]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -115,10 +119,14 @@ const GenericAgentDetail = ({
     <>
       <AgentNodeTab
         activityId={agentBlock.id}
+        agentBlock={agentBlock as never}
+        formView={formView}
         instanceId={instanceId}
         isLoading={isLoading}
         nodeIsCurrent={currentActivity === agentBlock.id}
         nodeName={title || run?.nodeName || agentBlock.settings?.label || ''}
+        rawWorkflowData={rawWorkflowData}
+        requestData={requestData}
         run={run}
         viewOnly={viewOnly}
         workflowId={workflowId}
