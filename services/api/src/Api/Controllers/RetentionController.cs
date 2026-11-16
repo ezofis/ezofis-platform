@@ -21,6 +21,7 @@ public sealed class RetentionController : ControllerBase
     private readonly IRetentionApprovalService _approvals;
     private readonly IRetentionItemService _items;
     private readonly IRetentionManualRunService _manualRun;
+    private readonly IRetentionAiService _ai;
 
     public RetentionController(
         ITenantProvider tenantProvider,
@@ -28,7 +29,8 @@ public sealed class RetentionController : ControllerBase
         IRetentionPreviewService preview,
         IRetentionApprovalService approvals,
         IRetentionItemService items,
-        IRetentionManualRunService manualRun)
+        IRetentionManualRunService manualRun,
+        IRetentionAiService ai)
     {
         _tenantProvider = tenantProvider;
         _policies = policies;
@@ -36,6 +38,7 @@ public sealed class RetentionController : ControllerBase
         _approvals = approvals;
         _items = items;
         _manualRun = manualRun;
+        _ai = ai;
     }
 
     /// <summary>
@@ -134,6 +137,29 @@ public sealed class RetentionController : ControllerBase
     [HttpGet("/api/repositories/{id:guid}/retention/audit")]
     public Task<IActionResult> Audit(Guid id, [FromQuery] Guid? itemId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default) =>
         Run(async tenantId => Ok(await _items.ListAuditAsync(id, tenantId, itemId, page, pageSize, cancellationToken)));
+
+    /// <summary>
+    /// AI drafts for this folder (the wizard's Suggest). Nothing is saved: drafts come back checked, counted and turned
+    /// off for the admin to review. 503 when AI suggestions are off or the agents service cannot answer.
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/retention/ai/draft")]
+    public Task<IActionResult> AiDraft(Guid id, [FromBody] RetentionAiDraftRequest? request, CancellationToken cancellationToken) =>
+        Run(async tenantId =>
+        {
+            try
+            {
+                return Ok(await _ai.DraftAsync(id, tenantId, GetUserId(), request ?? new RetentionAiDraftRequest(), cancellationToken));
+            }
+            catch (RetentionAiUnavailableException ex)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
+            }
+        });
+
+    /// <summary>The folder's latest runs, newest first: per policy, how many documents and which ones.</summary>
+    [HttpGet("/api/repositories/{id:guid}/retention/runs")]
+    public Task<IActionResult> Runs(Guid id, [FromQuery] int take = 20, CancellationToken cancellationToken = default) =>
+        Run(async tenantId => Ok(await _items.ListRunsAsync(id, tenantId, take, cancellationToken)));
 
     /// <summary>
     /// What the next run would do, changing nothing. Empty body = the folder's enabled policies; with <c>policy</c> =

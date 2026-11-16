@@ -114,6 +114,8 @@ from app.agents.catalog_agent import CatalogAgent
 from app.models.form_sync import FormSyncRequest, FormSyncResponse
 from app.services.form_sync_service import FormSyncService
 from app.agents.form_sync_agent import FormSyncAgent
+from app.retention_agent.schemas import DraftRequest as RetentionDraftRequest
+from app.retention_agent.service import RetentionDraftService
 from app.agents.chat_agent import ChatAgent
 from app.catalog.store import CatalogConflictError, CatalogStore, CatalogStoreUnavailableError
 from app.catalog.tenant_llm import apply_tenant_agent_llm, fallback_override_chain, restore_runtime_llm
@@ -1206,6 +1208,28 @@ async def api_form_sync(
             llm = LLMAdapter(get_settings())
         service = FormSyncService(llm)
     return await service.sync_forms(payload)
+
+
+@app.post("/api/agents/retention/draft")
+async def api_retention_draft(payload: RetentionDraftRequest, request: Request):
+    """Draft retention policies from a folder's field list (called by the API, never by the browser).
+
+    Nothing is saved here: the API checks and previews the drafts, and an admin reviews them.
+    """
+    service = getattr(request.app.state, "retention_draft_service", None)
+    if service is None:
+        llm = getattr(request.app.state, "llm_adapter", None)
+        if llm is None:
+            from app.config import get_settings
+            from app.llm.adapter import LLMAdapter
+            llm = LLMAdapter(get_settings())
+        service = RetentionDraftService(llm, getattr(request.app.state, "catalog_store", None))
+        request.app.state.retention_draft_service = service
+    try:
+        result = await service.draft(payload)
+    except LLMAdapterError:
+        return JSONResponse(status_code=503, content={"error": "The AI service is not available right now."})
+    return result.model_dump(by_alias=True)
 
 
 @app.post("/api/agents/convert/tiff-to-pdf")

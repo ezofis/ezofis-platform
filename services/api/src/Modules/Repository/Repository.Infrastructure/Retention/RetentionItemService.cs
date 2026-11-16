@@ -166,9 +166,20 @@ public sealed class RetentionItemService : IRetentionItemService
                 "bin" or "trash" => "i.is_deleted = true AND i.purge_after_utc IS NOT NULL",
                 _ => "((i.archived_at_utc IS NOT NULL AND i.is_deleted = false) OR (i.is_deleted = true AND i.purge_after_utc IS NOT NULL))"
             };
+            await RetentionSchema.EnsureTablesAsync(connection, cancellationToken);
+            // The policy that hid or binned the document: its latest hidden / trashed / approved-removal event.
             var sql = $"""
-                SELECT i.id, i.file_name, i.is_deleted, COALESCE(i.deleted_at_utc, i.archived_at_utc), i.purge_after_utc, i.legal_hold
+                SELECT i.id, i.file_name, i.is_deleted, COALESCE(i.deleted_at_utc, i.archived_at_utc), i.purge_after_utc, i.legal_hold,
+                       p."PolicyId", p."PolicyName"
                 FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)} i
+                LEFT JOIN LATERAL (
+                    SELECT a."PolicyId", a."PolicyName"
+                    FROM repository."RetentionAudit" a
+                    WHERE a."TenantId" = @TenantId AND a."RepositoryId" = @RepositoryId AND a."ItemId" = i.id
+                      AND a."PolicyId" IS NOT NULL AND a."DryRun" = false
+                      AND a."Event" IN ('{RetentionAuditEvents.Hidden}', '{RetentionAuditEvents.Trashed}', '{RetentionAuditEvents.PurgeScheduled}')
+                    ORDER BY a."CreatedAtUtc" DESC, a."Id" DESC
+                    LIMIT 1) p ON true
                 WHERE i.repository_id = @RepositoryId AND i.tenant_id = @TenantId AND {filter}
                 ORDER BY COALESCE(i.deleted_at_utc, i.archived_at_utc) DESC, i.id
                 LIMIT 1000;
@@ -190,7 +201,9 @@ public sealed class RetentionItemService : IRetentionItemService
                     reader.IsDBNull(3) ? now : reader.GetDateTime(3),
                     inBin ? purge : null,
                     inBin && purge.HasValue ? Math.Max(0, (int)Math.Ceiling((purge.Value - now).TotalDays)) : null,
-                    reader.GetBoolean(5)));
+                    reader.GetBoolean(5),
+                    reader.IsDBNull(6) ? null : reader.GetGuid(6),
+                    reader.IsDBNull(7) ? null : reader.GetString(7)));
             }
 
             return list;
@@ -244,6 +257,66 @@ public sealed class RetentionItemService : IRetentionItemService
         }
 
         return new RetentionAuditPage(page, pageSize, total, entries);
+    }
+
+    public async Task<IReadOnlyList<RetentionRunDto>> ListRunsAsync(
+        Guid repositoryId, Guid tenantId, int take, CancellationToken cancellationToken = default)
+    {
+        _ = await _loadRepository(repositoryId, tenantId, cancellationToken) ?? throw new InvalidOperationException("Repository not found.");
+        take = Math.Clamp(take, 1, 50);
+        await using var connection = await OpenAsync(cancellationToken);
+
+        // A run's time comes from its own audit rows: the RetentionRuns row is reused by a later run the same day.
+        const string sql = """
+            WITH runs AS (
+                SELECT "RunId", min("CreatedAtUtc") AS started, max("CreatedAtUtc") AS ended, bool_or("DryRun") AS dry
+                FROM repository."RetentionAudit"
+                WHERE "TenantId" = @TenantId AND "RepositoryId" = @RepositoryId AND "RunId" IS NOT NULL
+                GROUP BY "RunId"
+                ORDER BY started DESC
+                LIMIT @Take)
+            SELECT runs."RunId", runs.started, runs.ended, runs.dry, rr."Kind",
+                   a."PolicyId", a."PolicyName", a."ItemId", a."ItemName", a."Event", a."CreatedAtUtc"
+            FROM runs
+            JOIN repository."RetentionAudit" a
+              ON a."RunId" = runs."RunId" AND a."TenantId" = @TenantId AND a."RepositoryId" = @RepositoryId
+            LEFT JOIN repository."RetentionRuns" rr ON rr."Id" = runs."RunId"
+            ORDER BY runs.started DESC, a."CreatedAtUtc", a."Id"
+            LIMIT 10000;
+            """;
+        var rows = new List<(Guid RunId, DateTime Started, DateTime Ended, bool Dry, string? Kind, Guid? PolicyId, string? PolicyName, RetentionRunItemDto Item)>();
+        await using (var cmd = new NpgsqlCommand(sql, connection))
+        {
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+            cmd.Parameters.AddWithValue("@Take", take);
+            await using var r = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await r.ReadAsync(cancellationToken))
+                rows.Add((r.GetGuid(0), r.GetDateTime(1), r.GetDateTime(2), r.GetBoolean(3), r.IsDBNull(4) ? null : r.GetString(4),
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetString(6),
+                    new RetentionRunItemDto(r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetString(9), r.GetDateTime(10))));
+        }
+
+        return rows
+            .GroupBy(x => x.RunId)
+            .Select(run =>
+            {
+                var first = run.First();
+                var policies = run
+                    .GroupBy(x => x.PolicyId)
+                    .Select(p => new RetentionRunPolicyDto(
+                        p.Key,
+                        p.Select(x => x.PolicyName).LastOrDefault(n => !string.IsNullOrEmpty(n)),
+                        p.Select(x => x.Item.ItemId).Where(id => id.HasValue).Distinct().Count(),
+                        p.Select(x => x.Item).ToList()))
+                    .OrderByDescending(p => p.PolicyId.HasValue)
+                    .ThenBy(p => p.PolicyName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var kind = first.Kind ?? (policies.All(p => p.PolicyId == null) ? "purge" : null);
+                return new RetentionRunDto(run.Key, kind, first.Dry, first.Started, first.Ended,
+                    run.Select(x => x.Item.ItemId).Where(id => id.HasValue).Distinct().Count(), policies);
+            })
+            .ToList();
     }
 
     private sealed record UpdateResult(bool Found, bool Changed, string? FileName);

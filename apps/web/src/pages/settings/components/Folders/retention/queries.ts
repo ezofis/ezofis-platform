@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  type RetentionAiDraftRequest,
   retentionApi,
   type RetentionPolicy,
   type RetentionPolicyInput,
@@ -24,6 +25,8 @@ export const retentionKeys = {
     [...retentionKeys.folder(repositoryId), 'policies'] as const,
   preview: (repositoryId: string, draft: string) =>
     [...retentionKeys.folder(repositoryId), 'preview', draft] as const,
+  runs: (repositoryId: string) =>
+    [...retentionKeys.folder(repositoryId), 'runs'] as const,
   sources: (repositoryId: string) =>
     [...retentionKeys.folder(repositoryId), 'sources'] as const,
   stored: (repositoryId: string) =>
@@ -127,6 +130,13 @@ export const useRetentionAudit = (repositoryId: string, page: number) =>
     placeholderData: keepPreviousData,
     queryKey: retentionKeys.audit(repositoryId, page),
     queryFn: () => retentionApi.audit(repositoryId, page, 25),
+  })
+
+export const useRetentionRuns = (repositoryId: string) =>
+  useQuery({
+    enabled: Boolean(repositoryId),
+    queryKey: retentionKeys.runs(repositoryId),
+    queryFn: () => retentionApi.runs(repositoryId),
   })
 
 /** Every write can change policies, matches, the queue, the bin and the history: refresh the folder. */
@@ -247,6 +257,27 @@ export const useDecideRetentionApproval = (repositoryId: string) => {
       decision === 'approve'
         ? retentionApi.approve(approvalId, note)
         : retentionApi.reject(approvalId, note),
+    onSuccess: invalidate,
+  })
+}
+
+/** Ask the AI for drafts; nothing is saved, so no cache needs refreshing. */
+export const useRetentionAiDraft = (repositoryId: string) =>
+  useMutation({
+    mutationFn: (body: RetentionAiDraftRequest) =>
+      retentionApi.aiDraft(repositoryId, body),
+  })
+
+export const useBulkDecideRetentionApprovals = (repositoryId: string) => {
+  const invalidate = useInvalidateFolder(repositoryId)
+  return useMutation({
+    mutationFn: ({
+      decision,
+      ids,
+    }: {
+      decision: 'approve' | 'reject'
+      ids: string[]
+    }) => retentionApi.bulkDecide(ids, decision),
     onSuccess: invalidate,
   })
 }

@@ -24,6 +24,8 @@ import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Stepper from '@/components/base/Stepper'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
+import AiDisclaimer from '@/components/common/AiDisclaimer'
 import {
   AnimateFadeIn,
   AnimateScale,
@@ -32,7 +34,11 @@ import {
 import { RETENTION_POLICY_GUIDES } from '@/constants/pageGuides'
 import cn from '@/utils/cn'
 import ConditionValueInput from './retention/ConditionValueInput'
-import { useRetentionPreview, useRetentionSources } from './retention/queries'
+import {
+  useRetentionAiDraft,
+  useRetentionPreview,
+  useRetentionSources,
+} from './retention/queries'
 import {
   ACTION_OPTIONS,
   actionMeta,
@@ -140,13 +146,69 @@ export default function FolderRetentionPolicyWizard({
     else update({ action })
   }
 
-  const applySuggestion = () => {
+  const aiDraft = useRetentionAiDraft(repositoryId)
+  const [aiNote, setAiNote] = useState<null | {
+    matchCount: number
+    question: null | string
+    reason: string
+  }>(null)
+
+  /** Falls back to the plain field-name rule when the AI is off or cannot answer. */
+  const suggestLocally = (message: string) => {
     if (!draft.action) return
     update(suggestRule(draft.action, triggerSources))
-    showToast({
-      message: t`Suggested a trigger from this folder's date fields. Review it before activating.`,
-      variant: 'success',
-    })
+    setAiNote(null)
+    showToast({ message, variant: 'info' })
+  }
+
+  const applySuggestion = () => {
+    if (!draft.action) return
+    aiDraft.mutate(
+      {
+        action: draft.action,
+        folderName,
+        locale: i18n.locale,
+        mode: 'suggest',
+      },
+      {
+        onError: () =>
+          suggestLocally(
+            t`AI suggestions are not available right now, so a trigger was picked from the date field names. Review it before activating.`,
+          ),
+        onSuccess: (result) => {
+          const best = result.drafts[0]
+          if (!best) {
+            suggestLocally(
+              result.warnings[0] ||
+                t`The AI had no suggestion for this folder, so a trigger was picked from the date field names.`,
+            )
+            return
+          }
+          const p = best.policy
+          setDraft((prev) => ({
+            ...prev,
+            aiGenerated: true,
+            conditions: p.conditions,
+            // Keep what the admin already typed on the first step.
+            description: prev.description?.trim()
+              ? prev.description
+              : p.description,
+            durationUnit: p.durationUnit,
+            durationValue: p.durationValue,
+            matchType: p.matchType,
+            name: prev.name.trim() ? prev.name : p.name,
+            notifyOwner: p.notifyOwner,
+            requireApproval: p.requireApproval,
+            triggerSource: p.triggerSource,
+          }))
+          setAiNote({
+            matchCount: best.matchCount,
+            question: result.question,
+            reason: best.reason,
+          })
+        },
+      },
+    )
   }
 
   const goToStep = (next: Step) => {
@@ -221,6 +283,8 @@ export default function FolderRetentionPolicyWizard({
   const moreCount = total - 8
 
   const daysOld = (ageDays: number) => t`${ageDays} days old`
+  const matchText = (count: number) =>
+    t`Matches ${count} document(s) in this folder today. Check every field below before saving.`
 
   const operatorName = (op: string) => {
     const option = OPERATOR_OPTIONS.find((o) => o.id === op)
@@ -327,15 +391,58 @@ export default function FolderRetentionPolicyWizard({
               </div>
               {draft.action && triggerSources.length > 0 && (
                 <button
-                  className='inline-flex shrink-0 items-center gap-1.5 rounded-md border border-primary-4 bg-primary-2 px-2.5 py-1.5 text-[11px] font-semibold text-primary-11 transition hover:bg-primary-3 active:bg-primary-4'
+                  className='inline-flex shrink-0 items-center gap-1.5 rounded-md border border-primary-4 bg-primary-2 px-2.5 py-1.5 text-[11px] font-semibold text-primary-11 transition hover:bg-primary-3 active:bg-primary-4 disabled:cursor-wait disabled:opacity-70'
+                  disabled={aiDraft.isPending}
                   type='button'
                   onClick={applySuggestion}
                 >
-                  <Icon className='size-3.5' name='tabler:wand' />
-                  {t`Suggest from field names`}
+                  {aiDraft.isPending ? (
+                    <Icon
+                      className='size-3.5 animate-spin'
+                      name='tabler:loader-2'
+                    />
+                  ) : (
+                    <AiBrandIcon className='size-3.5' />
+                  )}
+                  {aiDraft.isPending
+                    ? t`Suggesting...`
+                    : t`Suggest from field names`}
                 </button>
               )}
             </div>
+
+            {aiNote && (
+              <AnimateFadeIn>
+                <div className='flex flex-col gap-2 rounded-lg border border-primary-3 bg-primary-1 px-4 py-3'>
+                  <div className='flex items-start gap-2'>
+                    <AiBrandIcon className='mt-0.5 size-4 shrink-0' />
+                    <div className='flex flex-col gap-1 text-xs text-gray-12'>
+                      <span>
+                        <span className='font-semibold'>{t`Why:`}</span>{' '}
+                        {aiNote.reason}
+                      </span>
+                      <span className='text-gray-10'>
+                        {matchText(aiNote.matchCount)}
+                      </span>
+                      {aiNote.question && (
+                        <span className='rounded-md border border-yellow-3 bg-yellow-2 px-2 py-1 text-yellow-11'>
+                          {aiNote.question}
+                        </span>
+                      )}
+                    </div>
+                    <IconButton
+                      ariaLabel={t`Dismiss`}
+                      color='gray'
+                      icon='lucide:x'
+                      size='xs'
+                      variant='ghost'
+                      onClick={() => setAiNote(null)}
+                    />
+                  </div>
+                  <AiDisclaimer compact />
+                </div>
+              </AnimateFadeIn>
+            )}
 
             <Divider />
 
@@ -375,6 +482,8 @@ export default function FolderRetentionPolicyWizard({
               <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
                 <InputSelect
                   label={t`Date`}
+                  searchPlaceholder={t`Search dates...`}
+                  searchable
                   options={triggerSources.map((s) => ({
                     id: s.key,
                     name:
@@ -473,6 +582,8 @@ export default function FolderRetentionPolicyWizard({
                     </span>
                     <InputSelect
                       className='w-48'
+                      searchPlaceholder={t`Search fields...`}
+                      searchable
                       options={conditionFields.map((f) => ({
                         id: f.key,
                         name: f.label,

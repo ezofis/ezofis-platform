@@ -9,6 +9,26 @@ import { getV6ApiErrorMessage } from '../auth'
 
 export type RetentionAction =
   'archive' | 'no_action' | 'permanent_delete' | 'soft_delete'
+/** One AI draft, checked against the folder and counted; it is never saved by the AI and arrives turned off. */
+export interface RetentionAiDraft {
+  confidence: number
+  matchCount: number
+  policy: RetentionPolicyInput
+  reason: string
+}
+export interface RetentionAiDraftRequest {
+  mode: 'prompt' | 'suggest'
+  action?: RetentionAction
+  folderName?: string
+  locale?: string
+  maxDrafts?: number
+  prompt?: string
+}
+export interface RetentionAiDraftResult {
+  drafts: RetentionAiDraft[]
+  question: null | string
+  warnings: string[]
+}
 export interface RetentionApproval {
   action: RetentionAction
   decidedAtUtc: null | string
@@ -24,6 +44,7 @@ export interface RetentionApproval {
   requestedAtUtc: string
   status: string
 }
+
 export interface RetentionAuditEntry {
   actorKind: 'system' | 'user'
   actorUserId: null | string
@@ -39,12 +60,14 @@ export interface RetentionAuditEntry {
   repositoryId: string
   runId: null | string
 }
+
 export interface RetentionAuditPage {
   entries: RetentionAuditEntry[]
   page: number
   pageSize: number
   total: number
 }
+
 export interface RetentionCondition {
   field: string
   op: RetentionOperator | string
@@ -136,6 +159,33 @@ export interface RetentionPreviewRow {
   triggerDate: null | string
 }
 
+/** One retention run in a folder, grouped by policy with the documents each touched. */
+export interface RetentionRun {
+  dryRun: boolean
+  endedAtUtc: string
+  /** sweep | manual | purge; null when a later run the same day replaced the run record. */
+  kind: null | string
+  policies: RetentionRunPolicy[]
+  runId: string
+  startedAtUtc: string
+  total: number
+}
+
+export interface RetentionRunItem {
+  atUtc: string
+  event: string
+  itemId: null | string
+  itemName: null | string
+}
+
+export interface RetentionRunPolicy {
+  count: number
+  items: RetentionRunItem[]
+  /** null = permanent removal (not tied to one policy). */
+  policyId: null | string
+  policyName: null | string
+}
+
 export interface RetentionSources {
   conditionFields: RetentionConditionField[]
   triggerSources: RetentionTriggerSource[]
@@ -149,6 +199,8 @@ export interface RetentionStoredItem {
   purgeAfterUtc: null | string
   since: string
   state: 'bin' | 'hidden'
+  policyId?: null | string
+  policyName?: null | string
 }
 
 export interface RetentionTriggerSource {
@@ -174,6 +226,16 @@ const base = (repositoryId: string) =>
   `/repositories/${encodeURIComponent(repositoryId)}/retention`
 
 export const retentionApi = {
+  /** AI drafts for this folder (503 when AI suggestions are off or unavailable). */
+  aiDraft: async (repositoryId: string, body: RetentionAiDraftRequest) =>
+    (
+      await axiosV6.post<RetentionAiDraftResult>(
+        `${base(repositoryId)}/ai/draft`,
+        body,
+        { skipCancellation: true },
+      )
+    ).data,
+
   approve: async (approvalId: string, note?: string) =>
     (
       await axiosV6.post<RetentionDecisionResult>(
@@ -192,6 +254,15 @@ export const retentionApi = {
       await axiosV6.get<RetentionAuditPage>(`${base(repositoryId)}/audit`, {
         params: { itemId, page, pageSize },
       })
+    ).data,
+
+  /** Approve or reject several requests at once; each is decided on its own. */
+  bulkDecide: async (ids: string[], decision: 'approve' | 'reject') =>
+    (
+      await axiosV6.post<RetentionDecisionResult[]>(
+        '/retention/approvals/bulk',
+        { decision, ids },
+      )
     ).data,
 
   createPolicy: async (repositoryId: string, input: RetentionPolicyInput) =>
@@ -270,6 +341,13 @@ export const retentionApi = {
       await axiosV6.post<RetentionItemState>(
         `/repositories/${encodeURIComponent(repositoryId)}/items/${encodeURIComponent(itemId)}/restore`,
       )
+    ).data,
+
+  runs: async (repositoryId: string, take = 20) =>
+    (
+      await axiosV6.get<RetentionRun[]>(`${base(repositoryId)}/runs`, {
+        params: { take },
+      })
     ).data,
 
   sources: async (repositoryId: string) =>

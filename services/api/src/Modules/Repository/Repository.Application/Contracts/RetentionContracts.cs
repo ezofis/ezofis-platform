@@ -224,7 +224,28 @@ public sealed record RetentionStoredItemDto(
     DateTime Since,
     DateTime? PurgeAfterUtc,
     int? DaysLeft,
-    bool LegalHold);
+    bool LegalHold,
+    Guid? PolicyId = null,
+    string? PolicyName = null);
+
+/// <summary>One document a run touched. <c>Event</c> is the audit event (hidden, trashed, queued, dry_run_match, purged, …).</summary>
+public sealed record RetentionRunItemDto(Guid? ItemId, string? ItemName, string Event, DateTime AtUtc);
+
+/// <summary>What one policy did in one run: how many documents and which ones. No policy = permanent removal.</summary>
+public sealed record RetentionRunPolicyDto(Guid? PolicyId, string? PolicyName, int Count, IReadOnlyList<RetentionRunItemDto> Items);
+
+/// <summary>
+/// One retention run in a folder, built from its audit rows. <c>Kind</c> = sweep | manual | purge (null when the run
+/// record was replaced by a later run the same day).
+/// </summary>
+public sealed record RetentionRunDto(
+    Guid RunId,
+    string? Kind,
+    bool DryRun,
+    DateTime StartedAtUtc,
+    DateTime EndedAtUtc,
+    int Total,
+    IReadOnlyList<RetentionRunPolicyDto> Policies);
 
 public sealed record RetentionItemStateDto(Guid ItemId, bool LegalHold, bool RetentionExempt, bool Hidden, bool InBin);
 
@@ -261,6 +282,8 @@ public interface IRetentionItemService
     Task<RetentionItemStateDto?> RestoreAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RetentionStoredItemDto>> ListHiddenAndBinAsync(Guid repositoryId, Guid tenantId, string? kind, CancellationToken cancellationToken = default);
     Task<RetentionAuditPage> ListAuditAsync(Guid repositoryId, Guid tenantId, Guid? itemId, int page, int pageSize, CancellationToken cancellationToken = default);
+    /// <summary>The folder's latest runs, newest first, each grouped by policy with the documents it touched.</summary>
+    Task<IReadOnlyList<RetentionRunDto>> ListRunsAsync(Guid repositoryId, Guid tenantId, int take, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -311,3 +334,32 @@ public interface IRetentionPolicyService
     /// </summary>
     Task<IReadOnlyList<string>> GetValuesAsync(Guid repositoryId, Guid tenantId, string field, string? search, int limit, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Ask the AI to draft a policy for a folder. <c>Mode</c> = suggest (from the field names, for <c>Action</c> when given)
+/// | prompt (from the admin's sentence in <c>Prompt</c>). <c>FolderName</c> is only shown to the model.
+/// </summary>
+public sealed record RetentionAiDraftRequest(
+    string? Mode = "suggest",
+    string? Action = null,
+    string? Prompt = null,
+    string? FolderName = null,
+    string? Locale = null,
+    int MaxDrafts = 1);
+
+/// <summary>One AI draft, already checked against the folder. It is never saved by the AI and arrives turned off.</summary>
+public sealed record RetentionAiDraft(RetentionPolicyUpsertRequest Policy, string Reason, double Confidence, int MatchCount);
+
+public sealed record RetentionAiDraftResult(IReadOnlyList<RetentionAiDraft> Drafts, string? Question, IReadOnlyList<string> Warnings);
+
+/// <summary>Thrown when AI drafting is turned off or the agents service cannot answer; the API returns 503.</summary>
+public sealed class RetentionAiUnavailableException : Exception
+{
+    public RetentionAiUnavailableException(string message) : base(message) { }
+}
+
+public interface IRetentionAiService
+{
+    Task<RetentionAiDraftResult> DraftAsync(Guid repositoryId, Guid tenantId, Guid? userId, RetentionAiDraftRequest request, CancellationToken cancellationToken = default);
+}
+
