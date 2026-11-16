@@ -16,6 +16,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IWorkflowApAgentMoveNextService _apAgentMoveNext;
     private readonly IWorkflowEzfbFormDataLoader _ezfbFormDataLoader;
     private readonly IWorkflowPdfGenerationService _pdfGeneration;
+    private readonly IWorkflowAttachmentPdfConversionService? _attachmentPdfConversion;
     private readonly IWorkflowMoveNotificationService _moveNotifications;
     private readonly IHanaCloudPurchaseOrderService _hanaPurchaseOrders;
     private readonly IWorkflowJsonStorageService _workflowJsonStorage;
@@ -54,8 +55,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowConditionRouter conditionRouter,
         IWorkflowConnectorRunner connectorRunner,
         ILogger<MoveToNextStepCommandHandler> logger,
-        IAgentJobClient? agentJobClient = null)
+        IAgentJobClient? agentJobClient = null,
+        IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null)
     {
+        _attachmentPdfConversion = attachmentPdfConversion;
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
         _legacyTransactionSync = legacyTransactionSync;
@@ -353,6 +356,25 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     legacySync.CurrentTransactionId,
                     cancellationToken,
                     submittedFormDataJson: request.SubmittedFormDataJson);
+            }
+
+            // Stage option "Convert attachments to PDF": Word attachments get a PDF copy as the
+            // latest attachment. Best effort: a conversion problem never blocks the action.
+            if (!request.IsReinitiate && _attachmentPdfConversion != null)
+            {
+                try
+                {
+                    await _attachmentPdfConversion.ConvertOnStepCompleteAsync(
+                        instance.WorkflowId,
+                        instance.Id,
+                        targetDefinitionStep.ActivityId,
+                        userId,
+                        cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Attachment PDF conversion failed for instance {InstanceId}.", instance.Id);
+                }
             }
 
             // PDF is archived after the first mailbox sync — re-sync so itemId / FILE binds appear.

@@ -137,6 +137,7 @@ builder.Services.AddScoped<ILegacyWorkflowTransactionService, LegacyWorkflowTran
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowStartAttachmentUploader, WorkflowStartAttachmentUploader>();
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentArchiveService, WorkflowAttachmentArchiveService>();
 builder.Services.AddScoped<IWorkflowAttachmentEditService, WorkflowAttachmentEditService>();
+builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentPdfConversionService, WorkflowAttachmentPdfConversionService>();
 builder.Services.AddMemoryCache();
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
 if (!string.IsNullOrWhiteSpace(redisConnectionString))

@@ -156,6 +156,35 @@ app.post("/upload", auth.requireCaller(CALLER_KEYS), upload.single("document"), 
   }
 });
 
+// ------------------------------------------------------------ convert
+// One-shot conversion to PDF (e.g. a workflow step that turns Word attachments into PDFs).
+// Caller key only, like /upload. Nothing is stored: the file goes to Collabora's convert-to
+// service and the PDF comes straight back.
+app.post("/convert/pdf", auth.requireCaller(CALLER_KEYS), upload.single("document"), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded." });
+  const staged = req.file.path;
+  try {
+    const bytes = await fsp.readFile(staged);
+    const form = new FormData();
+    form.append("data", new Blob([bytes]), req.file.originalname);
+    const answer = await fetch(`${COLLABORA_URL}/cool/convert-to/pdf`, { method: "POST", body: form });
+    if (!answer.ok) {
+      const detail = (await answer.text().catch(() => "")).slice(0, 300);
+      console.error(`[convert] ${req.file.originalname}: Collabora answered ${answer.status} ${detail}`);
+      return res.status(502).json({ error: "The file could not be converted to PDF." });
+    }
+    const pdf = Buffer.from(await answer.arrayBuffer());
+    if (pdf.length === 0) return res.status(502).json({ error: "The converted PDF is empty." });
+    console.log(`[convert] ${req.file.originalname} -> pdf (${pdf.length} bytes) by ${req.caller}`);
+    res.type("application/pdf").send(pdf);
+  } catch (err) {
+    console.error(`[convert] ${req.file.originalname} failed:`, err.message);
+    res.status(502).json({ error: "The file could not be converted to PDF." });
+  } finally {
+    fsp.unlink(staged).catch(() => {});
+  }
+});
+
 // ---------------------------------------------------------------- WOPI
 // Called by Collabora with the file token in the address. The token is always required, and the file must exist on disk.
 

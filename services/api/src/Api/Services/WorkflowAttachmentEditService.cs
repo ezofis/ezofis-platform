@@ -655,7 +655,7 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
     }
 
     /// <summary>The current version's repository field values, keyed by column name.</summary>
-    private static string? BuildMetadataJson(
+    internal static string? BuildMetadataJson(
         IReadOnlyList<RepositoryFieldDto> fields,
         IReadOnlyDictionary<string, object?> values)
     {

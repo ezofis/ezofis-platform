@@ -137,6 +137,9 @@ public record WorkflowBlockSettingsDto(
     JsonElement? PdfTemplate = null,
     [property: JsonPropertyName("generatePDFFields")]
     string[]? GeneratePDFFields = null,
+    /// <summary>On step complete, convert the request's Word attachments to PDF and attach the PDFs.</summary>
+    [property: JsonPropertyName("convertAttachmentsToPdf")]
+    bool? ConvertAttachmentsToPdf = null,
     /// <summary>Designer Data Integration: copy mapped fields onto a master form on step complete.</summary>
     [property: JsonPropertyName("endSync")]
     WorkflowEndSyncSettingsDto? EndSync = null,
