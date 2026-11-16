@@ -73,8 +73,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SaaSApp.Reporting.Infrastru
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SaaSApp.Api.Tests", "tests\Api.Tests\SaaSApp.Api.Tests.csproj", "{102C282F-CCB5-4B5B-A66C-5EDDA494D4B4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SaaSApp.Repository.Infrastructure.Tests", "tests\Repository.Infrastructure.Tests\SaaSApp.Repository.Infrastructure.Tests.csproj", "{8C9BB42B-E9C5-4CA3-A0C2-677228113465}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -433,18 +431,6 @@ Global
 		{102C282F-CCB5-4B5B-A66C-5EDDA494D4B4}.Release|x64.Build.0 = Release|Any CPU
 		{102C282F-CCB5-4B5B-A66C-5EDDA494D4B4}.Release|x86.ActiveCfg = Release|Any CPU
 		{102C282F-CCB5-4B5B-A66C-5EDDA494D4B4}.Release|x86.Build.0 = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|x64.Build.0 = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Debug|x86.Build.0 = Debug|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|Any CPU.Build.0 = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|x64.ActiveCfg = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|x64.Build.0 = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|x86.ActiveCfg = Release|Any CPU
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -461,6 +447,5 @@ Global
 		{AF862FF6-A562-F040-E19A-A5270241AFE9} = {B41B88C0-B691-4CE9-87BA-BEEE1441A5BA}
 		{E2FC4779-8DB3-4E8F-B686-458CE5B5E36E} = {AF862FF6-A562-F040-E19A-A5270241AFE9}
 		{102C282F-CCB5-4B5B-A66C-5EDDA494D4B4} = {B41B88C0-B691-4CE9-87BA-BEEE1441A5BA}
-		{8C9BB42B-E9C5-4CA3-A0C2-677228113465} = {B41B88C0-B691-4CE9-87BA-BEEE1441A5BA}
 	EndGlobalSection
 EndGlobal
