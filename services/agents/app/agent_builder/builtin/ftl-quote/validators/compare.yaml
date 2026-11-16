@@ -1,0 +1,28 @@
+# The Compare card (Quote 1 vs 2 / 3): added / removed must agree with the lines. total_delta is computed.
+validators:
+- id: Q5-COMPARE-SHAPE
+  severity: error
+  expect: size(compare) == 2 && compare[0].variant == 2 && compare[1].variant == 3
+  message: "compare has exactly two items: variant 2 then variant 3."
+  applies_to: compare
+- id: Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED
+  severity: error
+  expect: compare.all(c, quotes[c.variant - 1].status == 'generated' || (size(c.added) == 0 && size(c.removed) == 0 && size(c.changed) == 0))
+  message: "A variant that is not generated has nothing to compare: added, removed and changed are empty."
+  applies_to: compare
+- id: Q5-COMPARE-ADDED
+  severity: error
+  expect: >-
+    compare.all(c, quotes[c.variant - 1].status != 'generated' || (
+    c.added.all(a, quotes[c.variant - 1].lines.exists(l, l.code == a.code) && !quotes[0].lines.exists(m, m.code == a.code)) &&
+    quotes[c.variant - 1].lines.all(l, quotes[0].lines.exists(m, m.code == l.code) || c.added.exists(a, a.code == l.code))))
+  message: "compare.added must list exactly the lines of the variant that are not in Quote 1."
+  applies_to: compare
+- id: Q5-COMPARE-REMOVED
+  severity: error
+  expect: >-
+    compare.all(c, quotes[c.variant - 1].status != 'generated' || (
+    c.removed.all(r, quotes[0].lines.exists(m, m.code == r.code) && !quotes[c.variant - 1].lines.exists(l, l.code == r.code)) &&
+    quotes[0].lines.all(m, quotes[c.variant - 1].lines.exists(l, l.code == m.code) || c.removed.exists(r, r.code == m.code))))
+  message: "compare.removed must list exactly the lines of Quote 1 that are not in the variant."
+  applies_to: compare

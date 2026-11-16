@@ -22,3 +22,6 @@ Tables `ftl-price-book` (key `code`; aliases resolve; `price_cad_cents`, `catego
 
 ## Computed fields
 Nested `computed` (eng PR): `line_total`, `freight`, `subtotal`, `hst`, `total` per variant, `quote_1_total` and `release_status` at the top. `line_no` is `index + 1` (1-based row in its quote; written to the form's # column). `hst` and `total` read `item.subtotal` / `item.freight`: the engine orders computed fields by dependency, not key order (JSONB does not keep key order); a test shuffles the key order to keep that true.
+
+## Parity with the hard-coded agent (track 2)
+Priced with review flags: an unconfirmed detail is a priced line with `needs_engineering_review` + `note` (skill `flag-dont-hold`); a line is a HOLD only when the price book has no code/price/HOLD status or the rule book says hold (safeties, OL100, 2C/2T panels while I-004 is open, governors/guides not called for). New output fields (additive): per line `needs_engineering_review`, `note`, `trace.why`, `trace.quantity_source`; top level `assumptions[]`, `release_reasons[]` (computed), `compare[]` (variants 2 and 3: `total_delta` computed, `added`, `removed`, `changed`, `summary`). `release_status` is REVIEW when any Quote 1 line is flagged. Quote 2 = Quote 1 + approved branches only (`validators/variants.yaml`); `validators/compare.yaml` keeps the Compare card consistent with the lines.

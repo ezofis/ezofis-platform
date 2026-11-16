@@ -75,7 +75,8 @@ def cents(x: float) -> int:
 def line(code: str, category: str, qty: int = 1, price: Optional[float] = None, desc: str = "", **over: Any) -> dict[str, Any]:
     price = BOOK[code][0] / 100 if price is None else price
     out = {"line_no": 1, "code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
-           "rule_ids": [], "trace": {"source_quote": "New door operator, car 1", "doc_id": "email-att1", "page": 2}}
+           "needs_engineering_review": False, "note": "", "rule_ids": [],
+           "trace": {"source_quote": "New door operator, car 1", "doc_id": "email-att1", "page": 2, "why": "RFQ scope calls for it", "quantity_source": "1 per operator"}}
     out.update(over)
     return out
 
@@ -98,8 +99,12 @@ def quote(variant: int = 1, lines: Optional[list] = None, freight: float = 0, **
     return q
 
 
+def NO_COMPARE():
+    return [{"variant": v, "total_delta": 0, "added": [], "removed": [], "changed": [], "summary": "No valid option."} for v in (2, 3)]
+
+
 def valid_output() -> dict[str, Any]:
-    lines = [line("SGV2_DOOR_OP_1S42_L", "door_operator"), line("SGV2(1S)_PANEL_ADAPTOR_GAL42_LH", "panel_adaptor"), line("SGV2_CLUTCH_OTIS_L", "clutch"),
+    lines = [line("SGV2_DOOR_OP_1S42_L", "door_operator"), line("SGV2(1S)_PANEL_ADAPTOR_GAL42_LH", "panel_adaptor", needs_engineering_review=True, note="DEFAULT adaptor per FTL: existing OEM not stated, GAL assumed"), line("SGV2_CLUTCH_OTIS_L", "clutch"),
              line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", desc="SGV2 Car Door Restriction Function - Included"),
              line("SGV2_DOOR_TOOLS", "door_tools")]
     q1 = quote(1, lines, freight=375)
@@ -107,11 +112,12 @@ def valid_output() -> dict[str, Any]:
         "outcome": "QUOTED", "quotes": [q1, quote(2), quote(3)], "quote_1_total": q1["total"], "estimate_number": "", "ship_to_place": "mississauga",
         "header": {"company_name": "Example Elevator Co", "contact": "Pat Example", "email": "pat@example.com", "phone": "416-555-0100", "date": "2026-11-01",
                    "billing_address": "", "shipping_address": "10 Example Street, Toronto", "invoice_type": "", "payment_terms": ""},
-        "hold_items": [{"item": "Car safeties", "reason": "Never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "Speed, load, rail type, Fmax, linkage"}],
+        "hold_items": [{"item": "Car safeties", "reason": "Never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "Speed, load, rail type, Fmax, linkage"},
+                       {"item": "Car doors - default adaptor priced", "reason": "Existing OEM not stated", "rule_ids": ["DOOR-006"], "level": "REVIEW", "needed": "Confirm the existing car-door OEM"}],
         "estimator_alignment": {"aligned": True, "items": [
             {"item": "New door operator", "category": "door_operator", "result": "quoted", "reason": "", "rule_ids": []},
             {"item": "Car safeties", "category": "car_safety", "result": "held", "reason": "Technical review required", "rule_ids": ["RT-014"]}]},
-        "release_status": "HOLD", "rulebook_version": "v1.1", "price_basis": "price book 2026-09", "car_door_decision": "default_adaptor",
+        "release_status": "HOLD", "release_reasons": ["Car safeties - Never auto-quoted"], "assumptions": [], "compare": NO_COMPARE(), "rulebook_version": "v1.1", "price_basis": "price book 2026-09", "car_door_decision": "default_adaptor",
         "internal_notes": "Hand not stated: LH used for all.", "warnings": [], "confidence": 0.8, "ai_insight": "Quote 1 total ready; safeties held for review.",
         "project_name": "10 Example Street",
     }
@@ -138,12 +144,12 @@ def test_output_schema_is_the_frozen_contract():
     jsonschema.Draft202012Validator.check_schema(s)
     top = set(s["properties"])
     assert {"outcome", "quotes", "quote_1_total", "estimate_number", "ship_to_place", "header", "hold_items", "estimator_alignment", "release_status", "rulebook_version",
-            "price_basis", "car_door_decision", "internal_notes", "warnings", "confidence"} <= top
+            "price_basis", "car_door_decision", "internal_notes", "warnings", "confidence", "assumptions", "release_reasons", "compare"} <= top
     q = s["properties"]["quotes"]
     assert q["minItems"] == q["maxItems"] == 3
     assert set(q["items"]["properties"]) == {"variant", "status", "reason", "rule_ids", "lines", "freight", "subtotal", "discount", "hst", "total", "remarks", "order_number"}
     assert q["items"]["properties"]["status"]["enum"] == ["generated", "no_valid_option", "alternate_manual"]
-    assert set(q["items"]["properties"]["lines"]["items"]["properties"]) == {"line_no", "code", "description", "qty", "unit_price", "discount", "line_total", "category", "rule_ids", "trace"}
+    assert set(q["items"]["properties"]["lines"]["items"]["properties"]) == {"line_no", "code", "description", "qty", "unit_price", "discount", "line_total", "category", "needs_engineering_review", "note", "rule_ids", "trace"}
     assert s["properties"]["outcome"]["enum"] == ["QUOTED", "NEEDS_REVIEW", "NO_QUOTE"]
     assert s["properties"]["release_status"]["enum"] == ["CLEAR", "REVIEW", "HOLD"]
     assert set(s["properties"]["header"]["properties"]) == {"company_name", "contact", "email", "phone", "date", "billing_address", "shipping_address", "invoice_type", "payment_terms"}
@@ -168,12 +174,12 @@ def test_text_is_generic_and_the_prompt_is_bounded():
 
     d = definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 30_000  # about 7k tokens; the output schema is about half of it
+    assert len(prompt) < 38_000  # about 7k tokens; the output schema is about half of it
     assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_500
     text = " ".join([d.instructions, *[s.body for s in d.skills], *[r.body for r in d.rules]])
     for needle in ("Telegram", "Hurontario", "Bloor", "Lorne", "EST-26", "SO-26", "search_pricelist", "submit_quote", "_enforce"):
         assert needle not in text, needle
-    assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 6
+    assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 7
     assert {"price-book-and-codes", "output-fields"} == {s.name for s in d.skills if s.mode == "always"}
     assert "load_skill" in d.tools and "search_memory" not in text
 
@@ -184,7 +190,7 @@ def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
     assert a == b
     assert load_definition(builtin_definition_text("ftl-quote")).to_dict() == definition().to_dict()  # the text the import recipe will store
     ids = [v["id"] for v in a["validators"]]
-    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-4]-[A-Z0-9-]+$", i) for i in ids)
+    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-5]-[A-Z0-9-]+$", i) for i in ids)
     # a duplicate validator id across two files is refused
     d = tmp_path / "x"
     (d / "validators").mkdir(parents=True)
@@ -210,7 +216,13 @@ async def test_valid_output_passes_every_validator_and_computed_fields_agree():
     done = await V.finalized(out)
     assert done["quote_1_total"] == out["quotes"][0]["total"] and done["release_status"] == "HOLD"
     done["hold_items"] = []
+    assert (await V.finalized(done))["release_status"] == "REVIEW"  # a flagged Quote 1 line (the default adaptor) cannot auto-release
+    for l in done["quotes"][0]["lines"]:
+        l["needs_engineering_review"] = False
     assert (await V.finalized(done))["release_status"] == "CLEAR"
+    fin = await V.finalized(out)
+    assert fin["release_reasons"] == ["Car safeties - Never auto-quoted", "Car doors - default adaptor priced - Existing OEM not stated",
+                                      "Line SGV2(1S)_PANEL_ADAPTOR_GAL42_LH cannot auto-release."]
     done["hold_items"] = [{**out["hold_items"][0], "level": "REVIEW"}]
     assert (await V.finalized(done))["release_status"] == "REVIEW"
 
@@ -256,6 +268,33 @@ def _replace_lines(lines, freight=375, **top):
     return mut
 
 
+def with_q2(o):
+    """Quote 2 = Quote 1 with the adaptor replaced by the 1S universal door (approved branch DOOR-005), plus its compare entry."""
+    q1 = o["quotes"][0]
+    panel = {**line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", needs_engineering_review=True, note="Height 84 in and finish #4 brushed assumed; confirm")}
+    adaptor = next(l for l in q1["lines"] if l["category"] == "panel_adaptor")
+    lines = [copy.deepcopy(panel) if l is adaptor else copy.deepcopy(l) for l in q1["lines"]]
+    o["quotes"][1] = quote(2, lines, freight=375, rule_ids=["QUOTE-002", "DOOR-005"], reason="Quote 1 plus universal car doors")
+    o["compare"][0] = {"variant": 2, "total_delta": o["quotes"][1]["total"] - q1["total"],
+                       "added": [{"code": panel["code"], "description": panel["description"], "qty": 1, "unit_price": panel["unit_price"]}],
+                       "removed": [{"code": adaptor["code"], "description": adaptor["description"], "qty": 1, "unit_price": adaptor["unit_price"]}],
+                       "changed": [{"what": "Car door", "from": "panel adaptor", "to": "universal car door"}], "summary": "Universal door instead of the adaptor"}
+
+
+def _after_q2(*muts):
+    def mut(o):
+        with_q2(o)
+        for m in muts:
+            m(o)
+    return mut
+
+
+def _q2_lines(f):
+    def mut(o):
+        f(o["quotes"][1]["lines"])
+    return mut
+
+
 BASE = valid_output()["quotes"][0]["lines"]
 RESTRICTOR = BASE[3]
 TENSION = lambda: line("WG_OL35_TENSION_SHEAVE_SWINGARM", "governor_tension")  # noqa: E731
@@ -297,6 +336,19 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q2-NO-OPEN-UOM-PANELS": (_replace_lines(BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=2)]), ["Q2-NO-OPEN-UOM-PANELS"]),
     "Q3-TENSION-PER-GOVERNOR": (_replace_lines(BASE + [GOV()], freight=0), ["Q3-TENSION-PER-GOVERNOR"]),
     "Q3-GUIDE-SETS-OF-4": (_replace_lines(BASE + [line("WRG_MOTION_GEAR150", "roller_guide", qty=6)], freight=0), ["Q3-GUIDE-SETS-OF-4"]),
+    "Q5-FLAG-NOTE": (_set(["quotes", 0, "lines", 1, "note"], ""), ["Q5-FLAG-NOTE"]),
+    "Q5-TRACE-COMPLETE": (_set(["quotes", 0, "lines", 0, "trace", "why"], ""), ["Q5-TRACE-COMPLETE"]),
+    "Q5-DEFAULT-ADAPTOR": (_set(["quotes", 0, "lines", 1, "needs_engineering_review"], False), ["Q5-DEFAULT-ADAPTOR"]),
+    "Q5-WHOLE-HOLD-NEEDS-CAUSE": (lambda o: (o.update(outcome="NO_QUOTE"), [h.update(rule_ids=[]) for h in o["hold_items"]]), []),  # severity warn: checked in its own test
+    "Q5-Q2-ONLY-APPROVED-CHANGES": (_after_q2(_q2_lines(lambda ls: ls[2].update(qty=2))), ["Q5-Q2-ONLY-APPROVED-CHANGES"]),
+    "Q5-Q2-BRANCH-CONDITIONS": (_after_q2(_q2_lines(lambda ls: ls.append(line("SGV2(1S)_PANEL_ADAPTOR_GAL42_LH", "panel_adaptor")))), ["Q5-Q2-BRANCH-CONDITIONS"]),
+    "Q5-Q2-REAL-DIFFERENCE": (lambda o: o["quotes"].__setitem__(1, quote(2, copy.deepcopy(o["quotes"][0]["lines"]), freight=375, rule_ids=["QUOTE-002"])), ["Q5-Q2-REAL-DIFFERENCE"]),
+    "Q5-Q2-CITES-RULE": (_after_q2(_set(["quotes", 1, "rule_ids"], ["DOOR-005"])), ["Q5-Q2-CITES-RULE"]),
+    "Q5-Q3-CITES-RULE": (lambda o: o["quotes"].__setitem__(2, quote(3, copy.deepcopy(o["quotes"][0]["lines"]), freight=375, rule_ids=["X-1"])), ["Q5-Q3-CITES-RULE"]),
+    "Q5-COMPARE-SHAPE": (lambda o: o["compare"].reverse(), ["Q5-COMPARE-SHAPE"]),
+    "Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED": (_set(["compare", 0, "added"], [{"code": "X", "description": "x", "qty": 1, "unit_price": 1.0}]), ["Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED"]),
+    "Q5-COMPARE-ADDED": (_after_q2(_set(["compare", 0, "added"], [])), ["Q5-COMPARE-ADDED"]),
+    "Q5-COMPARE-REMOVED": (_after_q2(_set(["compare", 0, "removed"], [])), ["Q5-COMPARE-REMOVED"]),
     "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
 }
 
@@ -311,6 +363,10 @@ async def test_validator_fails_its_negative_case(vid):
     out = valid_output()
     mutate(out)
     errs = await V.errors(out)
+    if vid == "Q5-WHOLE-HOLD-NEEDS-CAUSE":
+        warn = {i.id for i in await V.v.validate(out, V.ctx) if i.severity == "warn"}
+        assert vid in warn
+        return
     assert vid in errs, (vid, errs)
     assert set(must_fail) <= set(errs), (must_fail, errs)
 
@@ -358,3 +414,13 @@ def test_line_no_is_in_the_schema_as_a_computed_integer_and_in_the_table_columns
     li = definition().output.json_schema["properties"]["quotes"]["items"]["properties"]["lines"]["items"]
     assert li["properties"]["line_no"] == {"type": "integer", "computed": "index + 1", "description": li["properties"]["line_no"]["description"]}
     assert "line_no" in li["required"] and li["x-display"]["columns"][0]["path"] == "line_no"
+
+
+async def test_a_valid_quote_2_passes_and_the_compare_total_delta_is_computed():
+    out = valid_output()
+    with_q2(out)
+    out["compare"][0]["total_delta"] = 0.0  # wrong on purpose; computed
+    done = await V.finalized(out)
+    assert done["compare"][0]["total_delta"] == pytest.approx(out["quotes"][1]["total"] - out["quotes"][0]["total"])
+    assert done["compare"][1]["total_delta"] == pytest.approx(-out["quotes"][0]["total"])  # Quote 3 is empty: its total is 0
+    assert await V.errors(done) == []
