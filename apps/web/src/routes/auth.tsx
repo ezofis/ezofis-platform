@@ -7,6 +7,12 @@ import {
   AnimateScale,
   AnimateSlideUp,
 } from '@/components/common/animations'
+import {
+  clearConnectorOAuthReturn,
+  type ConnectorOAuthReturn,
+  peekConnectorOAuthReturn,
+  saveConnectorOAuthResult,
+} from '@/lib/connectorOAuthReturn'
 
 const Sparkles = () => {
   const sparkles = [
@@ -93,12 +99,44 @@ function AuthPage() {
     return 'error'
   })
   const [connectedEmail, setConnectedEmail] = useState('')
+  // True while this tab goes back to the folder wizard it came from.
+  const [returning, setReturning] = useState(false)
   const [errorMessage, setErrorMessage] = useState(
-    error || (connectorOAuth === 'error' ? 'Authorization was denied or failed.' : ''),
+    error ||
+      (connectorOAuth === 'error' ? 'Authorization was denied or failed.' : ''),
   )
 
   useEffect(() => {
     if (hasCompleted.current) return
+
+    // Sign-in started from the folder wizard in this same tab: go back there instead of closing.
+    const returnInfo: ConnectorOAuthReturn | null = window.opener
+      ? null
+      : peekConnectorOAuthReturn()
+
+    const returnToWizard = (result: {
+      connectorId?: string
+      connectorName?: string
+      error?: string
+      externalAccountEmail?: string
+      succeeded: boolean
+    }) => {
+      if (!returnInfo) return false
+      hasCompleted.current = true
+      saveConnectorOAuthResult({
+        ...result,
+        connectorType: returnInfo.connectorType,
+      })
+      clearConnectorOAuthReturn()
+      setStatus(result.succeeded ? 'success' : 'error')
+      if (result.error) setErrorMessage(result.error)
+      setReturning(true)
+      const timer = setTimeout(
+        () => window.location.replace(returnInfo.returnTo),
+        result.succeeded ? 900 : 1800,
+      )
+      return () => clearTimeout(timer)
+    }
 
     const notifyAndClose = (payload: {
       connector?: string
@@ -145,6 +183,13 @@ function AuthPage() {
         if (cancelled) return
 
         if (response.error || !response.payload) {
+          if (
+            returnToWizard({
+              error: response.error || 'Failed to fetch connector details.',
+              succeeded: false,
+            })
+          )
+            return
           hasCompleted.current = true
           setStatus('error')
           setErrorMessage(
@@ -178,6 +223,16 @@ function AuthPage() {
           }
         }
 
+        if (
+          returnToWizard({
+            connectorId: details.id,
+            connectorName: details.name || connectorId,
+            externalAccountEmail: email,
+            succeeded: true,
+          })
+        )
+          return
+
         notifyAndClose({
           connector: details.name || connectorId,
           connectorId: details.id,
@@ -195,6 +250,14 @@ function AuthPage() {
         cancelled = true
       }
     }
+
+    if (
+      returnToWizard({
+        error: error || 'Authorization was denied or failed.',
+        succeeded: false,
+      })
+    )
+      return
 
     hasCompleted.current = true
     setStatus('error')
@@ -250,9 +313,13 @@ function AuthPage() {
           </AnimateSlideUp>
           <AnimateFadeIn delay={0.3}>
             <p className='text-gray-11'>
-              {connectedEmail
-                ? `Connected as ${connectedEmail}. Closing this tab...`
-                : 'You can close this tab and return to the editor.'}
+              {returning
+                ? connectedEmail
+                  ? `Connected as ${connectedEmail}. Taking you back...`
+                  : 'Taking you back...'
+                : connectedEmail
+                  ? `Connected as ${connectedEmail}. Closing this tab...`
+                  : 'You can close this tab and return to the editor.'}
             </p>
           </AnimateFadeIn>
         </>
