@@ -126,6 +126,13 @@ class MemoryRepo:
                 return {"revision": t["revision"], "row": copy.deepcopy(r["data"])}
         return None
 
+    async def list_lookup_rows(self, agent_id, table, *, revision=None, limit=20000):
+        t = await self.get_lookup_table(agent_id, table, revision)
+        if t is None:
+            return None
+        return {"revision": t["revision"], "key_columns": t["key_columns"],
+                "rows": [copy.deepcopy(r["data"]) for r in self.table_rows[t["id"]]][:limit]}
+
     async def get_active_resource(self, agent_id, name):
         return next((r for r in self.resources if r["agent_id"] == agent_id and r["name"] == name and r["status"] == "active"), None)
 

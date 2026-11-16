@@ -282,6 +282,9 @@ ALL_TOOLS: list[Tool] = [
 from app.agent_builder.docprep.tools import DOCPREP_TOOLS  # noqa: E402  (text-layer tools of Document Preparation)
 
 ALL_TOOLS.extend(DOCPREP_TOOLS)
+from app.agent_builder.tools.tables import TABLE_TOOLS  # noqa: E402  (lookup_many, search_table)
+
+ALL_TOOLS.extend(TABLE_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 
