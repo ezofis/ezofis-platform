@@ -8,11 +8,20 @@ type Line = {
   line_no?: number
   line_total?: number
   needs_engineering_review?: boolean
+  /** The note of the review flag (contract field `note`). */
+  note?: string
   qty?: number
+  /** Older runs: before trace.quantity_source / the note existed. */
   qty_source?: string
   review_note?: string
   rule_ids?: string[]
-  trace?: { doc_id?: string; page?: null | number; source_quote?: string }
+  trace?: {
+    doc_id?: string
+    page?: null | number
+    quantity_source?: string
+    source_quote?: string
+    why?: string
+  }
   unit_price?: number
   why?: string
 }
@@ -64,15 +73,19 @@ const lineRow = (line: Line): Row => {
     'Qty': line.qty ?? 0,
     'Subtotal': line.line_total ?? (line.qty ?? 0) * (line.unit_price ?? 0),
   }
+  const note = text(line.note) || text(line.review_note)
   if (line.needs_engineering_review === true)
-    row['Needs Engineering Review'] = text(line.review_note) || true
+    row['Needs Engineering Review'] = true
+  // The screen shows the note under the line (red while the flag is not approved).
+  if (note) row.Note = note
   return row
 }
 
 /** One row per line: why it is there and where its quantity comes from (what the agent recorded; nothing is invented). */
 const traceRow = (line: Line): null | Row => {
-  const why = text(line.why) || text(line.trace?.source_quote)
-  const qtySource = text(line.qty_source)
+  const why =
+    text(line.trace?.why) || text(line.why) || text(line.trace?.source_quote)
+  const qtySource = text(line.trace?.quantity_source) || text(line.qty_source)
   const rules = list(line.rule_ids).join(', ')
   if (!why && !qtySource && !rules) return null
   const row: Row = { Line: line.line_no ?? '', Product: text(line.code) }
@@ -130,6 +143,41 @@ const compareFor = (
   return out
 }
 
+type CompareEntry = {
+  added?: Array<Record<string, unknown>>
+  changed?: Array<Record<string, unknown>>
+  removed?: Array<Record<string, unknown>>
+  summary?: string
+  total_delta?: number
+  variant?: number
+}
+
+/** The agent's own comparison of Quote 2 / 3 with Quote 1 (contract field `compare`), as short facts and flat tables. */
+const compareFromAgent = (entry: CompareEntry): Record<string, unknown> => {
+  const out: Record<string, unknown> = {}
+  const delta = num(entry.total_delta)
+  if (delta !== undefined)
+    out['Total vs Quote 1'] =
+      Math.abs(delta) < 0.005 ? 'no change' : money(delta)
+  if (text(entry.summary)) out.Summary = text(entry.summary)
+  const rows = (items: Array<Record<string, unknown>> | undefined) =>
+    (items ?? []).map((i) => ({
+      Description: text(i.description),
+      Price: num(i.unit_price) ?? 0,
+      Product: text(i.code),
+      Qty: num(i.qty) ?? 0,
+    }))
+  if (entry.added?.length) out['Lines added'] = rows(entry.added)
+  if (entry.removed?.length) out['Lines removed'] = rows(entry.removed)
+  if (entry.changed?.length)
+    out['What changed'] = entry.changed.map((c) => ({
+      From: text(c.from),
+      To: text(c.to),
+      What: text(c.what),
+    }))
+  return out
+}
+
 export const quoteRunToLegacyResult = (output: unknown): Out => {
   const o = (output && typeof output === 'object' ? output : {}) as Record<
     string,
@@ -140,6 +188,19 @@ export const quoteRunToLegacyResult = (output: unknown): Out => {
     quotes.map((q, i) => [q.variant ?? i + 1, q]),
   )
   const result: Out = {}
+  const agentCompare = new Map<number, CompareEntry>(
+    (Array.isArray(o.compare) ? (o.compare as CompareEntry[]) : [])
+      .filter((c) => c && typeof c.variant === 'number')
+      .map((c) => [c.variant as number, c]),
+  )
+  for (const [variant, entry] of agentCompare) {
+    const compare = compareFromAgent(entry)
+    if (Object.keys(compare).length)
+      result.compare = {
+        ...(result.compare as object),
+        [`quote_${variant}`]: compare,
+      }
+  }
 
   for (const [variant, quote] of byVariant) {
     const p = PREFIX[variant]
@@ -170,7 +231,8 @@ export const quoteRunToLegacyResult = (output: unknown): Out => {
         Status: text(quote.status).replace(/_/g, ' '),
       }
     }
-    if (variant !== 1) {
+    if (variant !== 1 && !agentCompare.has(variant)) {
+      // Older runs have no `compare`: derive it from the lines.
       const compare = compareFor(byVariant.get(1), quote)
       if (compare)
         result.compare = {
