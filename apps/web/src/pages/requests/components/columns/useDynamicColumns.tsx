@@ -40,6 +40,8 @@ import type { WorkflowOption } from '../../types'
 import requestStore from '../../stores/useRequestStore'
 import GenericStagePill from '../GenericStagePill'
 import HoverExpandableText from '../HoverExpandableText'
+import LiveRunningTime from '../LiveRunningTime'
+import RequestSlaBadge from '../RequestSlaBadge'
 import DynamicTableCell from './components/DynamicTableCell'
 // ✅ Your generic FileSheet (React version)
 // import FileSheet from '@/components/common/file-sheet/FileSheet'
@@ -1809,22 +1811,37 @@ const getBaseColumns = (
             else runningStr = 'Just now'
           }
           return (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
-                isEnd
-                  ? 'border-green-3 bg-green-1 text-green-11'
-                  : 'border-orange-3 bg-orange-1 text-orange-11',
+            <span className='inline-flex flex-wrap items-center gap-1.5'>
+              {isEnd ? null : (
+                <RequestSlaBadge
+                  activityId={row?.activityId}
+                  instanceId={row?.workflowInstanceId}
+                  requestLabel={row?.referenceNumber || undefined}
+                  variant='icon'
+                  workflowId={row?.workflowId || workflow?.id}
+                />
               )}
-            >
-              <Icon
-                name={isEnd ? 'tabler:circle-check' : 'tabler:clock'}
+              <span
                 className={cn(
-                  'size-3',
-                  isEnd ? 'text-green-9' : 'text-orange-9',
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
+                  isEnd
+                    ? 'border-green-3 bg-green-1 text-green-11'
+                    : 'border-orange-3 bg-orange-1 text-orange-11',
                 )}
-              />
-              <span>{runningStr}</span>
+              >
+                <Icon
+                  name={isEnd ? 'tabler:circle-check' : 'tabler:clock'}
+                  className={cn(
+                    'size-3',
+                    isEnd ? 'text-green-9' : 'text-orange-9',
+                  )}
+                />
+                {parsedLastActionAt ? (
+                  <LiveRunningTime date={lastActionAt} />
+                ) : (
+                  <span>{runningStr}</span>
+                )}
+              </span>
             </span>
           )
         },
