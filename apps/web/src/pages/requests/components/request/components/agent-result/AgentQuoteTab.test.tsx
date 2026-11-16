@@ -2,7 +2,7 @@
 //
 // A node whose display.renderer is "quote-form" draws the quote screen (the legacy Quote components) over the form the mapper wrote:
 // Quote cards, the editable line items with totals, the Re-quote banner and the Quote Total in the tab header. Other nodes are unchanged.
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentNodeTab from './AgentNodeTab'
@@ -58,6 +58,11 @@ const workflow = {
           field('f-hst', 'HST', 'NUMBER'),
           field('f-frt', 'Freight', 'NUMBER'),
           field('f-rem', 'Remarks', 'LONG_TEXT'),
+          field('h-pt', 'Project type', 'SHORT_TEXT'),
+          field('h-co', 'Company Name', 'SHORT_TEXT'),
+          field('h-bill', 'Billing Address', 'SHORT_TEXT'),
+          field('h-mail', 'Email', 'EMAIL'),
+          field('h-contact', 'Contact', 'SHORT_TEXT'),
         ],
       },
     ],
@@ -206,5 +211,107 @@ describe('quote-form renderer', () => {
     expect(await screen.findByRole('button', { name: 'Re-run' })).toBeTruthy()
     expect(screen.queryByText(/Need a fresh price/)).toBeNull()
     expect(screen.queryByTestId('quote-total')).toBeNull()
+  })
+
+  const withHeader = (output: Record<string, unknown>) => ({
+    ...quoteRun,
+    run: {
+      ...quoteRun.run,
+      output: { ...(quoteRun.run.output as object), ...output },
+    },
+  })
+  const form = {
+    formModel: {
+      'f-hst': 130,
+      'f-sub': 1000,
+      'h-pt': 'modernization',
+      't1': [
+        {
+          Description: 'Door operator',
+          Discount: 0,
+          Price: 1000,
+          Product: 'SGV2_DOOR_OP',
+          Qty: 1,
+        },
+      ],
+    },
+    onFieldChange: vi.fn(),
+  }
+
+  it('shows the header form fields above the quotes: from the output header, and Project type from the form', async () => {
+    renderWithProviders(
+      <AgentNodeTab
+        {...base}
+        agentBlock={block}
+        formView={form}
+        rawWorkflowData={workflow}
+        requestData={{}}
+        run={
+          withHeader({
+            header: {
+              billing_address: '1 Main St',
+              company_name: 'Acme Elevators',
+              contact: 'Julie House',
+              email: 'julie@example.com',
+            },
+          }) as never
+        }
+      />,
+    )
+    await waitFor(() =>
+      expect(screen.getAllByText(/Acme Elevators/).length).toBeGreaterThan(0),
+    )
+    const text = document.body.textContent ?? ''
+    for (const label of [
+      'Project type',
+      'Company Name',
+      'Billing Address',
+      'Email',
+      'Contact',
+    ])
+      expect(text).toContain(label)
+    for (const value of [
+      'modernization',
+      'Acme Elevators',
+      '1 Main St',
+      'julie@example.com',
+      'Julie House',
+    ])
+      expect(text).toContain(value)
+    // the header block comes before the Quotes cards
+    expect(text.indexOf('Company Name')).toBeLessThan(
+      text.indexOf('Quote Preview'),
+    )
+  })
+
+  it('Held Items (no form control for them) are read-only with no Add Row; the line items keep theirs', async () => {
+    renderWithProviders(
+      <AgentNodeTab
+        {...base}
+        agentBlock={block}
+        formView={form}
+        rawWorkflowData={workflow}
+        requestData={{}}
+        run={
+          withHeader({
+            hold_items: [
+              {
+                item: 'Freight',
+                level: 'REVIEW',
+                needed: 'approval',
+                reason: 'addresses disagree',
+                rule_ids: ['RT-015'],
+              },
+            ],
+          }) as never
+        }
+      />,
+    )
+    const heading = await screen.findByText(/Held Items \(1\)/)
+    const table = heading.closest('div')?.parentElement as HTMLElement
+    expect(table.textContent).toContain('addresses disagree')
+    expect(within(table).queryByText(/Add Row/)).toBeNull()
+    // Add Row is still there for the line items
+    await waitFor(() => expect(screen.queryAllByText(/Add Row/).length).toBe(1))
   })
 })

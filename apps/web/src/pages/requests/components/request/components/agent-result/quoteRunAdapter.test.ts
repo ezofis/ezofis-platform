@@ -402,3 +402,35 @@ describe('quoteRunToLegacyResult on the 82 Lorne run', () => {
     ).toBeDefined()
   })
 })
+
+describe('header block', () => {
+  it('writes the output header under the headings of the form fields it fills', () => {
+    const r = quoteRunToLegacyResult({
+      header: {
+        billing_address: '1 Main St, Toronto',
+        company_name: 'Acme Elevators',
+        contact: 'Julie House',
+        date: '2026-11-16',
+        email: 'julie@example.com',
+        invoice_type: 'Quote',
+        phone: '555-0100',
+        shipping_address: '84 Lorne St, Sudbury',
+      },
+    })
+    expect(r).toMatchObject({
+      'Billing Address': '1 Main St, Toronto',
+      'Company Name': 'Acme Elevators',
+      'Contact': 'Julie House',
+      'Date': '2026-11-16',
+      'Email': 'julie@example.com',
+      'Invoice Type': 'Quote',
+      'Phone Number': '555-0100',
+      'Shipping Address': '84 Lorne St, Sudbury',
+    })
+  })
+  it('leaves out header values the agent left empty', () => {
+    expect(
+      quoteRunToLegacyResult({ header: { company_name: ' ', email: '' } }),
+    ).toEqual({})
+  })
+})
