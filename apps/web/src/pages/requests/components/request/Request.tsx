@@ -2195,8 +2195,9 @@ const Request = ({
     )
     return String(block?.type || '').toUpperCase() === 'END'
   }, [currentActivityId, workflowGraph])
-  // Only on the End block the request finished on, when its setting is on.
-  const canReinitiate = useMemo(() => {
+  // Only on the End block the request finished on, when its setting is on,
+  // and only for users who actioned the request at the stages it allows.
+  const isReinitiateEnabled = useMemo(() => {
     if (hideActions || !currentActivityId) return false
     return canReinitiateFromBlock(
       (workflowGraph.blocks || []).find(
@@ -2204,6 +2205,22 @@ const Request = ({
       ),
     )
   }, [currentActivityId, hideActions, workflowGraph])
+  const reinitiateInstanceId =
+    selectedItem?.workflowInstanceId || request?.workflowInstanceId
+  const { data: isReinitiateAllowed = false } = useQuery({
+    enabled: isReinitiateEnabled && !!reinitiateInstanceId,
+    queryKey: [
+      'reinitiate-eligibility',
+      reinitiateInstanceId,
+      String(currentActivityId),
+    ],
+    queryFn: () =>
+      workflowsApiV6.getReinitiateEligibility(
+        String(reinitiateInstanceId),
+        String(currentActivityId),
+      ),
+  })
+  const canReinitiate = isReinitiateEnabled && isReinitiateAllowed
 
   // Workflow Initiator on the current step: "Initiate - <child>" opens the
   // child's new-request form in place of this request and links the result.

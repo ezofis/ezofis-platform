@@ -9,9 +9,12 @@ const InputRadio = forwardRef<HTMLInputElement, Props>(
       description: 'mt-1 pl-2 text-xs text-gray-10',
       icon: 'text-white',
       inner: 'size-5 flex items-center justify-center',
-      label: 'pl-2 text-13 font-medium text-gray-12',
+      label: cn(
+        'pl-2 text-13 font-medium text-gray-12',
+        rest.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+      ),
       radio: cn(
-        'border-gray-6 bg-transparent checked:border-primary-9 checked:bg-primary-9 focus-within:outline-primary-8 disabled:opacity-50',
+        'cursor-pointer border-gray-6 bg-transparent checked:border-primary-9 checked:bg-primary-9 focus-within:outline-primary-8 disabled:cursor-not-allowed disabled:opacity-50',
         Boolean(error) && 'border-red-9',
       ),
     }

@@ -1081,6 +1081,16 @@ EXISTS (
       AND {assigneeMatch}
 )
 """;
+        // A request that reached End is Completed, never Inbox (even if a step row was left open).
+        yield return $"""
+NOT EXISTS (
+    SELECT 1
+    FROM {transactionTable} tx_end
+    WHERE tx_end.is_deleted = false
+      AND tx_end.workflow_instance_id = {TryCastInstanceId("m.workflow_instance_id")}
+      AND {WorkflowStepTransitionHelper.FinishedEndRowSql("tx_end")}
+)
+""";
     }
 
     /// <summary>Hide sent rows when the current user still has the same instance in inbox (self-assign).</summary>
