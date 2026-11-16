@@ -18,6 +18,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
+from .split import SPLIT_FILE, SplitError, assignment as split_assignment, load_split
+
 KINDS = ("qualifier", "quote")
 SPLITS = ("dev", "holdout")
 
@@ -88,6 +90,12 @@ def load_cases(directory: str, *, kinds: Optional[Iterable[str]] = None, split: 
     if not os.path.isdir(directory):
         raise CaseError(f"cases directory not found: {directory}")
     wanted_kinds = tuple(kinds) if kinds else KINDS
+    frozen = None
+    if os.path.isfile(os.path.join(directory, SPLIT_FILE)):  # a frozen, hashed split wins over the split in the case records
+        try:
+            frozen = split_assignment(load_split(os.path.join(directory, SPLIT_FILE)))
+        except SplitError as exc:
+            raise CaseError(str(exc)) from None
     want_tags, want_ids = set(tags or []), set(case_ids or [])
     out: list[EvalCase] = []
     seen: set[str] = set()
@@ -103,6 +111,8 @@ def load_cases(directory: str, *, kinds: Optional[Iterable[str]] = None, split: 
             if case.case_id in seen:
                 raise CaseError(f"{path}: duplicate case_id {case.case_id!r}")
             seen.add(case.case_id)
+            if frozen and case.case_id in frozen:
+                case.split = frozen[case.case_id]
             if split and case.split != split:
                 continue
             if want_tags and not want_tags & set(case.tags):
