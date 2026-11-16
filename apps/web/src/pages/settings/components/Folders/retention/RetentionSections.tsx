@@ -24,6 +24,7 @@ import MenuItem from '@/components/base/menu/MenuItem'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
+import { getFileIcon } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import cn from '@/utils/cn'
 import {
   settingsHeaderMeta,
@@ -206,12 +207,10 @@ const textCell = (value: ReactNode) => (
   <span className='text-sm text-[var(--gray-12)]'>{value}</span>
 )
 
+/** Same file-type icon (PDF, Word, Excel, image, …) and size as the Folders file list. */
 const fileCell = (name: string) => (
-  <span className='inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--gray-13)]'>
-    <Icon
-      className='size-4 shrink-0 text-[var(--gray-9)]'
-      name='tabler:file-text'
-    />
+  <span className='inline-flex min-w-0 items-center gap-2.5 text-sm font-semibold text-[var(--gray-13)]'>
+    <Icon className='size-5 shrink-0' name={getFileIcon(name)} />
     <span className='truncate'>{name}</span>
   </span>
 )

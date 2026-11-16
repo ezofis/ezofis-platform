@@ -32,6 +32,7 @@ import {
   AnimateSlideUp,
 } from '@/components/common/animations'
 import { RETENTION_POLICY_GUIDES } from '@/constants/pageGuides'
+import { getFileIcon } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import cn from '@/utils/cn'
 import ConditionValueInput from './retention/ConditionValueInput'
 import {
@@ -763,8 +764,15 @@ export default function FolderRetentionPolicyWizard({
                         className='flex items-center justify-between gap-3 px-3 py-2 text-xs'
                         key={row.itemId}
                       >
-                        <span className='truncate font-medium text-gray-13'>
-                          {row.fileName || t`(no name)`}
+                        <span className='flex min-w-0 items-center gap-2 font-medium text-gray-13'>
+                          {/* Same file-type icon as the Folders file list. */}
+                          <Icon
+                            className='size-4 shrink-0'
+                            name={getFileIcon(row.fileName || '')}
+                          />
+                          <span className='truncate'>
+                            {row.fileName || t`(no name)`}
+                          </span>
                         </span>
                         <span className='shrink-0 text-gray-10'>
                           {daysOld(row.ageDays)} ·{' '}
