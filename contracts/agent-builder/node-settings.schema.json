@@ -144,6 +144,36 @@
             "controlJsonId": {
               "type": "string",
               "minLength": 1
+            },
+            "derived": {
+              "description": "Numbers derived from the series number: <number>-<suffix> is written to controlJsonId when whenPath (an output path) equals whenEquals, or is non-empty when whenEquals is absent. Otherwise the control is left alone.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "controlJsonId",
+                  "suffix",
+                  "whenPath"
+                ],
+                "properties": {
+                  "controlJsonId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "suffix": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "whenPath": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "whenEquals": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         }

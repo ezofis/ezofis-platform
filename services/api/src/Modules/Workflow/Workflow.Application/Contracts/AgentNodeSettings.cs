@@ -80,6 +80,20 @@ public sealed record AgentNumberSeriesRef
 {
     [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
     [JsonPropertyName("controlJsonId")] public string ControlJsonId { get; init; } = string.Empty;
+    /// <summary>Numbers derived from the series number (e.g. <c>EST-0007</c> -> <c>EST-0007-Q2</c> on another control).</summary>
+    [JsonPropertyName("derived")] public List<AgentDerivedNumber>? Derived { get; init; }
+}
+
+/// <summary>
+/// A control that gets <c>&lt;series number&gt;-&lt;Suffix&gt;</c> when the output says so: <see cref="WhenPath"/> must resolve to a value equal to
+/// <see cref="WhenEquals"/> (case-insensitive), or to any non-empty value when <see cref="WhenEquals"/> is null. Otherwise the control is left alone.
+/// </summary>
+public sealed record AgentDerivedNumber
+{
+    [JsonPropertyName("controlJsonId")] public string ControlJsonId { get; init; } = string.Empty;
+    [JsonPropertyName("suffix")] public string Suffix { get; init; } = string.Empty;
+    [JsonPropertyName("whenPath")] public string WhenPath { get; init; } = string.Empty;
+    [JsonPropertyName("whenEquals")] public string? WhenEquals { get; init; }
 }
 
 public sealed record AgentNodeFailurePolicy
