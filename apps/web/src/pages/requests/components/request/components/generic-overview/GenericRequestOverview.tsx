@@ -40,9 +40,9 @@ import {
 } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import WorkflowFormRenderer from '@/pages/requests/components/workflow-request/WorkflowFormRenderer'
 import useAgentRuns from '@/pages/requests/hooks/useAgentRuns'
-import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useAttachmentPreviewUrl } from '@/pages/requests/hooks/useAttachmentPreviewUrl'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
+import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import { setFieldForAttachment } from '@/pages/requests/utils/fieldAttachmentMap'
@@ -82,6 +82,7 @@ import AgentSummaryBoxes, {
   getMergedAgentBlocks,
   isShownInRequestPage,
 } from './AgentSummaryBoxes'
+import AttachmentEditAction from './AttachmentEditAction'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
 import AttachmentSplitView from './AttachmentSplitView'
 import LeftViewerAttachmentStrip, {
@@ -380,6 +381,7 @@ const DocumentFormSplitLayout = ({
   selectedItem,
   taskNode,
   viewOnly,
+  onAttachmentsChanged,
   onFieldChange,
   onFieldsChange,
 }: {
@@ -400,10 +402,17 @@ const DocumentFormSplitLayout = ({
   selectedItem: any
   taskNode: ReactNode
   viewOnly?: boolean
+  onAttachmentsChanged?: () => void
   onFieldChange?: (fieldId: string, value: any) => void
   onFieldsChange?: (patch: Record<string, any>) => void
 }) => {
   const { t } = useLingui()
+  const viewerInstanceId =
+    selectedItem?.workflowInstanceId ||
+    selectedItem?.instanceId ||
+    selectedItem?.processId ||
+    selectedItem?.id ||
+    ''
   // The viewer centres on the request's original file(s) (isOriginal). Older
   // data without the flag falls back to every attachment.
   const originalAttachments = useMemo(() => {
@@ -909,6 +918,16 @@ const DocumentFormSplitLayout = ({
           )}
         >
           <div className='relative h-full min-h-0 overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-2xs'>
+            {!viewOnly && viewerAttachment ? (
+              <div className='absolute top-2 right-2 z-10'>
+                <AttachmentEditAction
+                  attachment={viewerAttachment}
+                  instanceId={viewerInstanceId}
+                  workflowId={rawWorkflowData?.id}
+                  onSaved={onAttachmentsChanged}
+                />
+              </div>
+            ) : null}
             {previewAttachment || waitingForAttachments ? (
               <DocumentPreviewViewer
                 fileName={viewerFileName}
@@ -1842,6 +1861,7 @@ const GenericRequestOverview = ({
                   onSignatureToggle={onSignatureToggle}
                 />
               }
+              onAttachmentsChanged={onAttachmentsChanged}
               onFieldChange={onFieldChange}
               onFieldsChange={onFieldsChange}
             />
@@ -1975,6 +1995,20 @@ const GenericRequestOverview = ({
               folderFields={folderFields}
               repositoryId={repositoryId}
               title={openedAttachment.name || t`Attachment`}
+              headerActions={
+                viewOnly ? null : (
+                  <AttachmentEditAction
+                    attachment={openedAttachment}
+                    instanceId={instanceId}
+                    workflowId={workflowId}
+                    onSaved={() => {
+                      // Same as V5: the viewer closes after a save.
+                      setOpenedAttachment(null)
+                      onAttachmentsChanged?.()
+                    }}
+                  />
+                )
+              }
               onClose={() => setOpenedAttachment(null)}
             />
           </div>
