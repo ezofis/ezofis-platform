@@ -80,28 +80,53 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
 
         // Number series: allocated once per (run, field). A rerun never takes a second number while the field still holds one.
         var series = form.NumberSeries;
-        if (series is not null && _numberSeries is not null
+        if (series is null)
+            return mapped;
+
+        var existingData = AgentFormText.ParseFormData(existing);
+        var seriesControl = AgentMapperCore.FindControl(controls, series.ControlJsonId);
+        if (seriesControl is null)
+        {
+            return mapped with
+            {
+                Warnings = mapped.Warnings.Append(new AgentMapWarning(series.ControlJsonId, AgentMapCodes.Tag(AgentMapCodes.UnknownControl, $"Number series control '{series.ControlJsonId}' is not on the form."))).ToList(),
+            };
+        }
+
+        var data = mapped.FormData.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        var warnings = mapped.Warnings.ToList();
+        existingData.TryGetValue(seriesControl.JsonId, out var heldNumber);
+        var number = AgentFormText.IsEmptyFormValue(heldNumber) ? null : heldNumber!.Trim();
+        if (number is null && _numberSeries is not null
             && !string.IsNullOrWhiteSpace(series.Name) && !string.IsNullOrWhiteSpace(series.ControlJsonId))
         {
-            var control = AgentMapperCore.FindControl(controls, series.ControlJsonId);
-            var hasNumber = control is not null && AgentFormText.NonEmptyFormKeys(existing).Contains(control.JsonId);
-            if (control is null)
-            {
-                return mapped with
-                {
-                    Warnings = mapped.Warnings.Append(new AgentMapWarning(series.ControlJsonId, AgentMapCodes.Tag(AgentMapCodes.UnknownControl, $"Number series control '{series.ControlJsonId}' is not on the form."))).ToList(),
-                };
-            }
+            number = await _numberSeries.AllocateAsync(series.Name, request.RunId, seriesControl.JsonId, null, cancellationToken);
+            data[seriesControl.JsonId] = number;
+        }
 
-            if (!hasNumber)
+        // Derived numbers (e.g. Quote 2/3: "<number>-Q2") follow the series number, which is the one on the ticket or the one just allocated,
+        // so a rerun neither burns a number nor lets the derived ones drift. A condition that is not met leaves the control alone.
+        if (number is not null && series.Derived is { Count: > 0 })
+        {
+            var protectedIds = new HashSet<string>(form.ProtectedFields ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var derived in series.Derived)
             {
-                var number = await _numberSeries.AllocateAsync(series.Name, request.RunId, control.JsonId, null, cancellationToken);
-                var data = mapped.FormData.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-                data[control.JsonId] = number;
-                mapped = mapped with { FormData = data };
+                var control = AgentMapperCore.FindControl(controls, derived.ControlJsonId);
+                if (control is null)
+                {
+                    warnings.Add(new AgentMapWarning(derived.ControlJsonId, AgentMapCodes.Tag(AgentMapCodes.UnknownControl, $"Derived number control '{derived.ControlJsonId}' is not on the form.")));
+                    continue;
+                }
+
+                if (!AgentMapperCore.WhenMet(request.Output, derived.WhenPath, derived.WhenEquals))
+                    continue;
+                if (protectedIds.Contains(control.JsonId) && existingData.TryGetValue(control.JsonId, out var held) && !AgentFormText.IsEmptyFormValue(held))
+                    continue;
+                data[control.JsonId] = $"{number}-{derived.Suffix.Trim()}";
             }
         }
 
+        mapped = mapped with { FormData = data, Warnings = warnings };
         return mapped;
     }
 }
@@ -121,6 +146,17 @@ internal static class AgentMapperCore
         return top.FirstOrDefault(c => string.Equals(c.JsonId, reference, StringComparison.OrdinalIgnoreCase))
             ?? top.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Name) && string.Equals(c.Name, reference, StringComparison.OrdinalIgnoreCase))
             ?? top.FirstOrDefault(c => AgentFormText.Normalize(c.Label) == AgentFormText.Normalize(reference));
+    }
+
+    /// <summary>True when <paramref name="path"/> resolves to <paramref name="equals"/> (case-insensitive), or to any non-empty value when <paramref name="equals"/> is null.</summary>
+    public static bool WhenMet(JsonElement output, string? path, string? equals)
+    {
+        if (!AgentOutputPath.TryGet(output, path, out var value))
+            return false;
+        var text = AgentFormText.ToText(value);
+        if (text is null)
+            return false;
+        return equals is null || string.Equals(text.Trim(), equals.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     public static AgentMappedForm Map(
@@ -294,8 +330,10 @@ internal static class AgentMapperCore
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartArray();
+            var rowNo = 0;
             foreach (var row in rows.EnumerateArray())
             {
+                rowNo++;
                 var cells = new List<(string Key, string Value)>();
                 if (row.ValueKind == JsonValueKind.String)
                 {
@@ -304,7 +342,7 @@ internal static class AgentMapperCore
                     if (string.IsNullOrWhiteSpace(text))
                         continue;
                     foreach (var (child, i) in children.Select((c, i) => (c, i)))
-                        cells.Add((child.JsonId, i == 0 ? text : string.Empty));
+                        cells.Add((child.JsonId, i == 0 ? GuardCell(child, text, $"{entry.Path}[{rowNo - 1}]", rowNo, warnings) ?? string.Empty : string.Empty));
                 }
                 else if (row.ValueKind == JsonValueKind.Object)
                 {
@@ -321,7 +359,8 @@ internal static class AgentMapperCore
                             cell = ReadCellByName(row, child);
                         }
 
-                        cells.Add((child.JsonId, cell ?? string.Empty));
+                        var at = sources.TryGetValue(child.JsonId, out var srcPath) ? srcPath : child.JsonId;
+                        cells.Add((child.JsonId, GuardCell(child, cell, $"{entry.Path}[{rowNo - 1}].{at}", rowNo, warnings) ?? string.Empty));
                     }
                 }
                 else
@@ -347,6 +386,28 @@ internal static class AgentMapperCore
         }
 
         return wrote ? Encoding.UTF8.GetString(stream.ToArray()) : null;
+    }
+
+    /// <summary>
+    /// Single-select guard for table cells (the same rule as top-level fields): a value that is not one of the column's options is never written;
+    /// the cell stays empty and a warning names row, column and value. The option is written in the form's own spelling.
+    /// </summary>
+    private static string? GuardCell(AgentFormControl column, string? text, string path, int rowNo, List<AgentMapWarning> warnings)
+    {
+        if (text is null || !AgentFormText.IsSingleSelect(column.Type) || column.Options is not { Count: > 0 })
+            return text;
+
+        var option = column.Options.FirstOrDefault(o => string.Equals(o.Trim(), text.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (option is not null)
+            return option.Trim();
+
+        var shown = column.Options.Count <= 10
+            ? string.Join(", ", column.Options)
+            : string.Join(", ", column.Options.Take(10)) + $", ... ({column.Options.Count} options)";
+        warnings.Add(new AgentMapWarning(path, AgentMapCodes.Tag(
+            AgentMapCodes.InvalidOption,
+            $"Row {rowNo}, column '{column.Label}': '{text}' is not an option (allowed: {shown}). Left empty.")));
+        return null;
     }
 
     /// <summary>Auto mode: a row property whose normalised name equals the column's jsonId, name or label.</summary>
