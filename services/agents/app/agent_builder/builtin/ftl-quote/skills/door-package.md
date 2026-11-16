@@ -13,7 +13,7 @@ Car doors (the RFQ's own wording decides):
 - new or skinned doors in the base scope: universal car door panels (opening type, width x height, finish); no adaptor;
 - existing doors definitely retained: the correct OEM panel adaptor (needs OEM, configuration, hand and the complete top-of-door bolt pattern); no universal panel;
 - replacement only as an alternate: Quote 1 keeps the existing doors;
-- silent: the default adaptor rule: every operator gets a GAL adaptor of its door type (1S/2T/2C) and width and its own hand (LH when unknown) on the line directly below it; add a REVIEW hold item "default adaptor" with the rule id; do not hold the estimate for it;
+- silent: the default adaptor rule (priced and flagged; see `flag-dont-hold`): every operator gets a GAL adaptor of its door type (1S/2T/2C) and width and its own hand (LH when unknown) on the line directly below it; add a REVIEW hold item "default adaptor" with the rule id; do not hold the estimate for it;
 - contradictory: do NOT choose; hold the car-door decision.
 Never put an adaptor and a universal door on the same opening.
 

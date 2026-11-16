@@ -1,0 +1,24 @@
+# P3 parity: priced-with-flags. A fact that is unconfirmed makes a FLAGGED line, not a missing package.
+validators:
+- id: Q5-FLAG-NOTE
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, !l.needs_engineering_review || size(l.note) > 0))
+  message: "A line flagged needs_engineering_review must say in note what to confirm (for example 'GAL clutch is the best guess for the GAL/ECI interface - confirm the OEM')."
+  applies_to: quotes
+- id: Q5-TRACE-COMPLETE
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, size(l.trace.why) > 0 && size(l.trace.quantity_source) > 0))
+  message: "Every line needs trace.why (why it is on the quote) and trace.quantity_source (where its quantity comes from)."
+  applies_to: quotes
+- id: Q5-DEFAULT-ADAPTOR
+  severity: error
+  expect: >-
+    car_door_decision != 'default_adaptor' || (quotes[0].lines.filter(l, l.category == 'panel_adaptor').all(l, l.needs_engineering_review) &&
+    hold_items.exists(h, 'DOOR-006' in h.rule_ids && h.level == 'REVIEW'))
+  message: "The default adaptor (FTL written rule, DOOR-006) is priced but flagged: every adaptor line needs needs_engineering_review true and a REVIEW hold item citing DOOR-006."
+  applies_to: hold_items
+- id: Q5-WHOLE-HOLD-NEEDS-CAUSE
+  severity: warn
+  expect: outcome != 'NO_QUOTE' || hold_items.exists(h, size(h.rule_ids) > 0)
+  message: "Quote nothing at all only when the price book has no code or price, or the rule book says hold. An ambiguity (clutch interface, hand, OEM, survey conflict) is a flagged priced line, not a held package."
+  applies_to: outcome

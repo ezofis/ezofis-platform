@@ -1,0 +1,8 @@
+---
+mode: example
+description: "Worked example: a one-operator survey priced with flags, and its Quote 2."
+---
+A filled survey for one 1S 42 in left-hand operator, clutch interface GAL/ECI, retain the existing car door panel (10a = 0), 10b blank, detector VisionPlus requested, programming tool 1; the survey's contact is not the email sender; shipping and project addresses differ.
+Quote 1 (6 lines, gross $8,375.04, HST $1,088.76, total $9,463.80): operator `SGV2_DOOR_OP_1S42_L` $4,955.28 (flagged: hand as written on the form); `SGV2(1S)_PANEL_ADAPTOR_GAL42_LH` $264.32 (flagged: DEFAULT adaptor per FTL, existing OEM not stated); `SGV2_CLUTCH_G.M.D._L` $1,161.94 (flagged: GAL best guess, confirm the OEM family); `SGV2_DOOR_TOOLS` $698.50 (flagged: per-project decision); `SGV2_CAR_DOOR_RESTRICTOR` $0.00 (BUNDLE-001); `FS_VISIONPLUS_3D_CAR_DOOR_DET` $1,295.00. Freight 0: shipping and project addresses disagree (REVIEW hold, RT-015). Governor and roller-guide lines are not on the quote (assumptions: not stated, add back manually if in scope). REVIEW hold items: default adaptor (DOOR-006, DOOR-008), operator mounting 'Custom' (RT-001), custom clutch page versus standard interface (OTIS-001, RT-004), contact differs from the survey, freight addresses. Release: REVIEW (estimator sign-off).
+Quote 2 (same 6 lines but the adaptor is replaced by `1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84` $1,797.60, rules QUOTE-002, DOOR-005): $1,533.28 more before HST. Quote 3: no_valid_option.
+The wrong answer held the whole package because the clutch "looked custom" and returned no lines and a $0 total.
