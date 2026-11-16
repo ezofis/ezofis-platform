@@ -57,11 +57,12 @@ _PLAN_SYSTEM = (
 )
 
 _REPLY_SYSTEM = (
-    "Write one or two plain sentences about these search hits for the user. "
-    "Use only the query and the hit names, types, and request numbers provided. "
-    "Say whether they are documents or tickets. "
-    "If hits is empty, say nothing was found for the query. "
-    "Do not invent files, tickets, or ids. No JSON. No markdown."
+    "Reply to the user in one or two friendly, plain sentences about these search hits, like a "
+    "helpful colleague. Use only the query and the hit names, types, and request numbers provided. "
+    "Say whether they are documents or tickets. If hits is empty, say nothing was found. "
+    "Do not invent files, tickets, or ids. Reply as JSON only: "
+    '{"answer": "<your reply>", "follow_ups": ["<short useful next question>", ...]} '
+    "with 0-2 follow_ups about these results, never repeating the user's question. No markdown."
 )
 
 _TARGET_ALIASES = {
@@ -490,10 +491,13 @@ async def friendly_search_reply(
     query: str,
     hits: list[dict[str, Any]],
     fallback: str,
-) -> tuple[str, Optional[dict]]:
-    """One short sentence from real hits. Keep fallback text if the model fails."""
+) -> tuple[str, Optional[dict], list[str]]:
+    """A short friendly reply and follow-up questions from real hits.
+
+    Keeps the fallback text (and no follow-ups) if the model fails.
+    """
     if not search_llm_enabled():
-        return fallback, None
+        return fallback, None, []
     payload = {"query": query, "hit_count": len(hits or []), "hits": _compact_hits(hits)}
     try:
         result = await llm.chat_completion(
@@ -504,12 +508,18 @@ async def friendly_search_reply(
         )
     except Exception:
         logger.warning("chatbot_search_reply_failed")
-        return fallback, None
-    text = str(result.get("content") or "").strip()
-    if not text or text.startswith("{") or len(text) > 500:
-        return fallback, None
+        return fallback, None, []
+    raw = str(result.get("content") or "").strip()
     usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
-    return text, usage
+    data = _parse_json_object(raw) if raw.startswith(("{", "`")) or '"answer"' in raw else None
+    if isinstance(data, dict) and data.get("answer"):
+        text = str(data["answer"]).strip()
+        ups = [str(u).strip() for u in (data.get("follow_ups") or []) if str(u).strip()][:2]
+    else:
+        text, ups = ("" if raw.startswith("{") else raw), []
+    if not text or len(text) > 500:
+        return fallback, None, []
+    return text, usage, ups
 
 
 def merge_usage(left: Optional[dict], right: Optional[dict]) -> Optional[dict]:

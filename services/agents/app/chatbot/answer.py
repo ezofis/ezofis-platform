@@ -7,6 +7,7 @@ the deterministic text below is used, so the answer is always correct.
 from __future__ import annotations
 
 import json
+import re
 import logging
 from typing import Any, Optional, Sequence
 
@@ -436,3 +437,75 @@ def ask_blocks(
     ups = [u for u in follow_ups if u.casefold() != asked]
     blocks.extend(suggestion_block(ups))
     return blocks
+
+
+def _row_from_card(card: dict[str, Any]) -> dict[str, Any]:
+    """Compact row from a search-hit card: title plus where it lives."""
+    ids = card.get("id") if isinstance(card.get("id"), dict) else {}
+    kind = str(card.get("type") or "")
+    if kind == "document":
+        where = [ids.get("repositoryName")]
+    elif kind in {"ticket", "request", "workflow"}:
+        where = [ids.get("workflowName"), ids.get("requestNo")]
+    elif kind in {"form", "master"}:
+        where = [ids.get("formName")]
+    else:
+        where = [card.get("subtitle")]
+    subtitle = " · ".join(str(w) for w in where if w)
+    return {"title": card.get("title") or "", "subtitle": subtitle, "type": kind, "id": card.get("id")}
+
+
+def search_result_blocks(
+    reply: str,
+    blocks: list[dict[str, Any]],
+    can_view_all: bool,
+    follow_ups: list[str],
+    question: str,
+) -> list[dict[str, Any]]:
+    """Keyword-search answer in the same compact style as the data answers.
+
+    Replaces the big grouped cards and the filters box with one slim list
+    (five rows, View all for the rest) and the model's follow-ups.
+    """
+    cards: list[dict[str, Any]] = []
+    for block in blocks:
+        if block.get("type") == "cards":
+            cards.extend(c for c in (block.get("items") or []) if isinstance(c, dict))
+    out: list[dict[str, Any]] = [{"type": "paragraph", "text": reply}]
+    if cards:
+        rows = [_row_from_card(c) for c in cards]
+        out.append(
+            {
+                "type": "result_list",
+                "items": rows[:_SHOWN],
+                "total": len(rows),
+                "viewAll": bool(can_view_all and len(rows) > _SHOWN),
+            }
+        )
+    asked = question.strip().casefold()
+    out.extend(suggestion_block([u for u in follow_ups if u.casefold() != asked]))
+    return out
+
+
+_QUESTION_START = re.compile(
+    r"^(how|what|which|who|where|when|why|is|are|was|were|did|does|do|can|could|tell|show me)\b", re.I
+)
+
+
+def not_found_blocks(query: str = "", question: str = "") -> tuple[str, list[dict[str, Any]]]:
+    """Plain not-found reply.
+
+    Names the searched value only for a lookup the user typed as a value
+    ("documents from APEX"), never for a sentence, where the keyword is just
+    what was left after stripping words ("many").
+    """
+    typed = (question or "").strip()
+    is_question = typed.endswith("?") or bool(_QUESTION_START.match(typed))
+    if query and not is_question:
+        head = f"I couldn't find anything for \u201c{query}\u201d."
+    else:
+        head = "I couldn't find anything that matches that."
+    text = f"{head} Try a name, a document or request number, or ask me what's available."
+    blocks = [{"type": "paragraph", "text": text}]
+    blocks.extend(suggestion_block(["What repositories are available?", "What workflows are available?"]))
+    return text, blocks
