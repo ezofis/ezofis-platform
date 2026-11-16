@@ -59,9 +59,30 @@ _PENDING_RE = re.compile(r"\b(pending|outstanding|unpaid|not\s+paid)\b", re.I)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
 
-def plan_from_rules(message: str) -> Optional[QuestionPlan]:
-    """Cover common due-date questions when no model is available."""
+_COUNT_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|total|list|show)\b", re.I)
+
+
+def workflow_in_message(message: str, catalog: Optional[dict[str, list[str]]]) -> str:
+    """The tenant workflow the user named ("RFQ Process"), longest name first."""
+    text = (message or "").casefold()
+    for name in sorted((catalog or {}).get("workflows") or [], key=len, reverse=True):
+        key = name.casefold().strip()
+        if len(key) >= 3 and key in text:
+            return name
+    return ""
+
+
+def plan_from_rules(message: str, catalog: Optional[dict[str, list[str]]] = None) -> Optional[QuestionPlan]:
+    """Cover common questions when no model is available."""
     text = message or ""
+    named = workflow_in_message(text, catalog)
+    if named and _COUNT_ANY_RE.search(text):
+        return QuestionPlan(
+            mode="records",
+            aggregate="count" if re.search(r"how\s+many|count|number\s+of|total", text, re.I) else "list",
+            filters=(RecordFilter("workflow", "contains", named),),
+            source="rules",
+        )
     filters: list[RecordFilter] = []
     if m := _IN_DAYS_RE.search(text):
         filters.append(RecordFilter("due_date", "in_days", m.group(1)))
@@ -148,6 +169,7 @@ async def plan_question(
     history: Optional[list[dict[str, str]]] = None,
     today: Optional[date] = None,
     focus: Optional[dict[str, str]] = None,
+    catalog: Optional[dict[str, list[str]]] = None,
 ) -> Optional[QuestionPlan]:
     """Model plan guided by the chatbot skill pack; rules if it is unavailable.
 
@@ -155,7 +177,7 @@ async def plan_question(
     caller keeps its existing keyword flow.
     """
     today = today or date.today()
-    rules = plan_from_rules(message)
+    rules = plan_from_rules(message, catalog)
     if not search_llm_enabled():
         return rules
     try:
@@ -168,6 +190,7 @@ async def plan_question(
         "message": message,
         "history": _history_snippet(history),
         "focus": focus,
+        "catalog": catalog or {},
     }
     try:
         result = await chat_with_keyword_preset(

@@ -48,9 +48,22 @@ def fallback_text(
     ops: set[str],
     terms: Sequence[str] = (),
     statuses: Sequence[str] = (),
+    workflows: Sequence[str] = (),
 ) -> str:
     computed = data.get("computed") or {}
     count = int(computed.get("count") or 0)
+    if workflows:
+        names = ", ".join(data.get("forms") or []) or workflows[0]
+        if count == 0 and not computed.get("by_workflow"):
+            return f"I couldn't find a workflow matching \u201c{workflows[0]}\u201d. Ask me what workflows are available."
+        if statuses and count == 0:
+            have = ", ".join(f"{k} ({v})" for k, v in (computed.get("status_breakdown") or {}).items())
+            return f"None with that status in {names}." + (f" Statuses I can see: {have}." if have else "")
+        text = f"There {_plural(count, 'is', 'are')} {count} {_plural(count, 'request', 'requests')} in {names}."
+        breakdown = computed.get("status_breakdown") or {}
+        if count and breakdown and len(breakdown) > 1:
+            text += " " + ", ".join(f"{n} {k}" for k, n in list(breakdown.items())[:4]) + "."
+        return text
     breakdown = computed.get("status_breakdown") or {}
     if statuses and count == 0 and not breakdown:
         return "I couldn't find anything that matches that. Try the name, a number, or ask what's in a folder."
@@ -65,7 +78,7 @@ def fallback_text(
         if count == 0:
             return (
                 f'I couldn\'t find anything matching "{terms[0]}". '
-                "Try the vendor name, an invoice number or a request number."
+                "Try a name, a number or a request number, or ask me what's available."
             )
         return f'I found {count} {_plural(count, "match", "matches")} for "{terms[0]}".'
     exact = computed.get("due_exactly_in_days")
@@ -110,8 +123,9 @@ async def compose_records_answer(
     ops: set[str],
     terms: Sequence[str] = (),
     statuses: Sequence[str] = (),
+    workflows: Sequence[str] = (),
 ) -> tuple[str, Optional[dict], list[str]]:
-    fallback = fallback_text(data, aggregate, ops, terms, statuses)
+    fallback = fallback_text(data, aggregate, ops, terms, statuses, workflows)
     if not search_llm_enabled():
         return fallback, None, []
     try:
@@ -197,6 +211,11 @@ def result_row(rec: dict[str, Any]) -> dict[str, Any]:
             (v for k, v in details.items() if "type" in k.lower() and "file" not in k.lower()), ""
         )
         subtitle = " · ".join(p for p in (rec.get("form") or "", str(extra)) if p)
+    elif rec.get("workflow"):
+        details = rec.get("details") or {}
+        title_text = details.get("Title") or ""
+        stage = rec.get("status") or details.get("Stage") or ""
+        subtitle = " · ".join(p for p in (title_text, stage) if p)
     else:
         parts = [rec.get("vendor") or "", _money(rec.get("amount"))]
         if rec.get("due_date"):
@@ -365,8 +384,8 @@ def casual_ask_fallback(records: list[dict[str, Any]], docs: list[dict[str, Any]
     if docs:
         return "I found the document, but it doesn't have any readable text stored yet."
     return (
-        f'I couldn\'t find anything for "{terms}". Try the vendor name, an invoice number '
-        "or a request number, or ask me what's in a repository."
+        f'I couldn\'t find anything for "{terms}". Try a name, a number or a request number, '
+        "or ask me what's in a folder."
     )
 
 

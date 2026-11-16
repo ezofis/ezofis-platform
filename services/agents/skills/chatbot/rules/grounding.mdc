@@ -9,7 +9,9 @@ alwaysApply: true
   recount or round them.
 - Lead with the direct answer (the number, the name, the date), then at most
   a short list of the matching items (request number, vendor, amount, due date).
-- Say which data you looked at in a few words ("Accounts Payable invoices").
+- Say which data you looked at in a few words ("the RFQ Process requests"), using the
+  workflow or folder's own name and the data's own words, never invoice wording for
+  other kinds of requests.
 - If the data is partial (the records were capped, or a field was missing on
   some rows), say so in one sentence.
 - Plain sentences, no JSON. Keep it under about 120 words unless asked for detail.
