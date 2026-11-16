@@ -14,11 +14,15 @@ Where a ``computed`` may sit:
   element or object, or the whole output for a first-level item) and ``index`` (0-based position in the nearest
   enclosing array; 0 for a plain nested object).
 
-Evaluation order is the schema order, depth first: an object's properties go in the order written, and an object
-or array property is descended into (every element) before the property's own ``computed``. So a line's total is
-set before the quote's subtotal that sums the lines, and a top-level ``quote_1_total`` written after ``quotes`` can
-read ``quotes[0].total``. A nested expression that reads a LATER computed sibling through ``item`` is a publish
-error. An array or object that is absent, null or empty simply has nothing to compute.
+Evaluation order is by DEPENDENCY, never by key order (a JSONB round trip does not keep the key order of a stored
+schema). Each expression is scanned for the fields it reads (``item.x``, ``parent.x``, ``output.a.b``, a top-level
+name, ``quotes[0].total``, through array items); a field that reads another computed field is evaluated after it.
+Reading a container (``item.lines``) depends on the computed fields inside it whose NAME appears in the expression
+(``sum_by(item.lines, "line_total")``, ``l.line_total``). Fields with no dependency between them keep the schema's
+declared order (children of an object/array before the property's own ``computed``). Every field is evaluated for
+all its elements before the next one. A loop (``a`` reads ``b`` reads ``a``) is a publish error naming the fields
+and, at run time, an issue on each field in it. Not seen by the scan: reads through a bare ``output`` / ``item`` /
+``parent`` passed whole to a function (use a named field).
 """
 from __future__ import annotations
 
@@ -44,32 +48,148 @@ class ComputedResult:
         return not self.issues
 
 
-def _used_before_computed(entry: ComputedEntry) -> list[str]:
-    """Siblings read through ``item.<name>`` that are computed later (or are this very field)."""
-    owner = entry.item_schema
-    if owner is None:
-        return []
-    props = list(owner.get("properties", {}))
-    me = props.index(entry.name) if entry.name in props else -1
-    later = {
-        n
-        for i, n in enumerate(props)
-        if isinstance(owner["properties"][n], Mapping) and isinstance(owner["properties"][n].get("computed"), str) and i >= me
-    }
+_ROOT = ()
+
+
+def _node_items(node: Any) -> Optional[Mapping[str, Any]]:
+    items = node.get("items") if isinstance(node, Mapping) else None
+    return items if isinstance(node, Mapping) and node.get("type") == "array" and isinstance(items, Mapping) else None
+
+
+def _parent_path(item_path: tuple[str, ...]) -> tuple[str, ...]:
+    p = item_path[:-1] if item_path and item_path[-1] == "[]" else item_path
+    return p[:-1]
+
+
+def _reads(entry: ComputedEntry, schema: OutputSchema) -> tuple[list[tuple[str, ...]], set[str]]:
+    """(schema paths the expression reads, names/strings mentioned in it)."""
     toks = tokenize(entry.expression)
-    bad = []
-    for i, t in enumerate(toks[:-2]):
-        if t.kind == "ident" and t.text == "item" and (i == 0 or toks[i - 1].text != ".") and toks[i + 1].text == "." and toks[i + 2].kind == "ident":
-            if toks[i + 2].text in later and toks[i + 2].text not in bad:
-                bad.append(toks[i + 2].text)
-    return bad
+    root = schema.json_schema or {}
+    props = schema.properties
+    mentioned = {t.text for t in toks if t.kind == "ident"} | {t.text.strip("'\"") for t in toks if t.kind == "str"}
+    item_path = entry.path[:-1]
+    starts: dict[str, tuple[Any, tuple[str, ...]]] = {"output": (root, _ROOT)}
+    if entry.nested:
+        starts["item"] = (entry.item_schema, item_path)
+        starts["parent"] = (entry.parent_schema or root, _parent_path(item_path))
+    reads: list[tuple[str, ...]] = []
+    n = len(toks)
+    for i, t in enumerate(toks):
+        if t.kind != "ident" or (i > 0 and toks[i - 1].text == "."):
+            continue
+        if t.text in starts:
+            node, path = starts[t.text]
+        elif t.text in props and not (entry.nested and t.text in ("item", "parent", "index")) and not (i + 1 < n and toks[i + 1].text == "("):
+            node, path = props[t.text], (t.text,)
+        else:
+            continue
+        j = i + 1
+        while j < n:
+            if toks[j].text == "[":  # index: skip to the closing bracket
+                depth = 0
+                while j < n:
+                    depth += (toks[j].text == "[") - (toks[j].text == "]")
+                    j += 1
+                    if depth == 0:
+                        break
+                continue
+            if toks[j].text == "." and j + 1 < n and toks[j + 1].kind == "ident" and not (j + 2 < n and toks[j + 2].text == "("):
+                seg = toks[j + 1].text
+                items = _node_items(node)
+                if items is not None:
+                    node, path = items, path + ("[]",)
+                props_here = node.get("properties") if isinstance(node, Mapping) else None
+                if not isinstance(props_here, Mapping) or seg not in props_here:
+                    break
+                node, path = props_here[seg], path + (seg,)
+                j += 2
+                continue
+            break
+        reads.append(path)
+    return reads, mentioned
+
+
+def computed_dependencies(schema: OutputSchema, entries: Optional[list[ComputedEntry]] = None) -> dict[tuple[str, ...], set[tuple[str, ...]]]:
+    """``{entry path: paths of the computed entries it reads}`` (never itself)."""
+    entries = entries if entries is not None else schema.computed_entries()
+    out: dict[tuple[str, ...], set[tuple[str, ...]]] = {}
+    for e in entries:
+        reads, mentioned = _reads(e, schema)
+        deps: set[tuple[str, ...]] = set()
+        for f in entries:
+            if f.path == e.path:
+                continue
+            for r in reads:
+                if f.path == r or r[: len(f.path)] == f.path:  # reads F itself, or something inside F's value
+                    deps.add(f.path)
+                elif f.path[: len(r)] == r and f.name in mentioned:  # reads a container that holds F, and names it
+                    deps.add(f.path)
+        out[e.path] = deps
+    return out
+
+
+def _label(path: tuple[str, ...]) -> str:
+    out = ""
+    for seg in path:
+        out += seg if seg == "[]" else (("." if out else "") + seg)
+    return out
+
+
+def order_computed(schema: OutputSchema) -> tuple[list[ComputedEntry], list[list[str]]]:
+    """(entries in evaluation order, loops). A loop is the list of field labels in it, first label repeated at the end.
+    Entries in a loop are returned last, in declared order."""
+    entries = schema.computed_entries()
+    deps = computed_dependencies(schema, entries)
+    pos = {e.path: i for i, e in enumerate(entries)}
+    by_path = {e.path: e for e in entries}
+    done: list[tuple[str, ...]] = []
+    placed: set[tuple[str, ...]] = set()
+    remaining = [e.path for e in entries]
+    while remaining:
+        ready = [p for p in remaining if deps[p] <= placed]
+        if not ready:
+            break
+        p = min(ready, key=pos.__getitem__)  # declared order among the independent ones
+        done.append(p)
+        placed.add(p)
+        remaining.remove(p)
+    loops: list[list[str]] = []
+    if remaining:
+        left = set(remaining)
+        seen: set[tuple[str, ...]] = set()
+        for start in remaining:
+            if start in seen:
+                continue
+            trail: list[tuple[str, ...]] = []
+            cur = start
+            while cur not in trail:
+                trail.append(cur)
+                nxt = sorted((d for d in deps[cur] if d in left), key=pos.__getitem__)
+                if not nxt:
+                    break
+                cur = nxt[0]
+            else:
+                loop = trail[trail.index(cur):]
+                loops.append([_label(p) for p in loop] + [_label(loop[0])])
+                seen.update(loop)
+            seen.add(start)
+        done.extend(remaining)
+    return [by_path[p] for p in done], loops
 
 
 def check_computed(
     schema: OutputSchema, engine: ExpressionEngine, *, known_rule_ids=None, known_tables=None
 ) -> list[ValidatorIssue]:
     out: list[ValidatorIssue] = []
-    for e in schema.computed_entries():
+    ordered, loops = order_computed(schema)
+    by_label = {e.label: e for e in ordered}
+    for loop in loops:
+        first = by_label[loop[0]]
+        out.append(ValidatorIssue(
+            f"computed:{first.json_pointer_path}", "computed",
+            ExpressionIssue("computed fields depend on each other in a loop: " + " -> ".join(loop), code="cycle"),
+        ))
+    for e in ordered:
         # validator_id carries the schema path of the property so the publish issue points at
         # output.json_schema.properties.<validator_id after "computed:">.computed (nested: ...quotes.items.properties.x.computed)
         vid = f"computed:{e.json_pointer_path}"
@@ -83,13 +203,6 @@ def check_computed(
             expect_bool=False, scope=scope,
         ):
             out.append(ValidatorIssue(vid, "computed", issue))
-        for name in _used_before_computed(e):
-            out.append(
-                ValidatorIssue(
-                    vid, "computed",
-                    ExpressionIssue(f"item.{name} is computed after (or is) this field; write '{name}' above '{e.name}' in the schema", code="order"),
-                )
-            )
     return out
 
 
@@ -112,6 +225,26 @@ def _join(prefix: str, name: str) -> str:
     return f"{prefix}.{name}" if prefix else name
 
 
+def _containers(entry: ComputedEntry, result: dict[str, Any]):
+    """(container, scope objects outermost first, index, display path) for every element that holds the field."""
+
+    def rec(obj, scope_objs, segs, index, disp):
+        if not segs:
+            yield obj, scope_objs, index, disp
+            return
+        name, rest = segs[0], segs[1:]
+        val = obj.get(name)
+        if rest and rest[0] == "[]":
+            if isinstance(val, list):
+                for i, el in enumerate(val):
+                    if isinstance(el, dict):
+                        yield from rec(el, scope_objs + [el], rest[1:], i, f"{_join(disp, name)}[{i}]")
+        elif isinstance(val, dict):
+            yield from rec(val, scope_objs + [val], rest, index, _join(disp, name))
+
+    yield from rec(result, [result], entry.path[:-1], 0, "")
+
+
 def compute_fields(
     schema: OutputSchema,
     output: Mapping[str, Any],
@@ -121,57 +254,41 @@ def compute_fields(
     result = copy.deepcopy(dict(output))
     issues: list[dict[str, str]] = []
     changed: list[str] = []
-    entries = {e.path: e for e in schema.computed_entries()}
-    compiled: dict[tuple[str, ...], Any] = {}  # one compile per property, not per element
-    broken: set[tuple[str, ...]] = set()
+    ordered, loops = order_computed(schema)
+    in_loop = {label for loop in loops for label in loop}
+    for loop in loops:
+        for label in dict.fromkeys(loop):
+            issues.append({"rule_id": f"computed:{label}", "path": label,
+                           "message": "could not be computed: computed fields depend on each other in a loop: " + " -> ".join(loop)})
 
-    def run_one(e: ComputedEntry, container: dict[str, Any], scope_objs: list[Any], index: int, disp: str) -> None:
+    for e in ordered:
+        if e.label in in_loop:
+            continue
         rule_id = f"computed:{e.label}"
-        path = _join(disp, e.name)
-        if e.path in broken:
-            return
-        if e.path not in compiled:
-            try:
-                compiled[e.path] = engine.compile(e.expression, schema.expression_schema(scoped=e.nested))
-            except Exception as exc:  # compile problems are publish-time errors; report, do not crash a run
-                broken.add(e.path)
-                issues.append({"rule_id": rule_id, "path": path, "message": f"expression is invalid: {exc}"})
-                return
-        data = schema.bind(result)
-        if e.nested:
-            data["item"] = container
-            data["parent"] = scope_objs[-2] if len(scope_objs) > 1 else result
-            data["index"] = index
-        res = engine.evaluate(compiled[e.path], engine.activation(data, context))
-        if res.is_error:
-            issues.append({"rule_id": rule_id, "path": path, "message": f"could not be computed: {res.error.message}"})  # type: ignore[union-attr]
-            return
-        value = res.value
-        problem = _fits(e.spec, value)
-        if problem:
-            issues.append({"rule_id": rule_id, "path": path, "message": f"computed value {problem}"})
-            return
-        if isinstance(value, float) and value.is_integer() and e.spec.get("type") == "integer":
-            value = int(value)
-        if container.get(e.name) != value:
-            changed.append(path)
-        container[e.name] = value
-
-    def walk(node: Mapping[str, Any], container: dict[str, Any], scope_objs: list[Any], schema_path: tuple[str, ...], index: int, disp: str) -> None:
-        for name, spec in node.get("properties", {}).items():
-            child, is_array = _object_node(spec)
-            if child is not None:
-                value = container.get(name)
-                if is_array and isinstance(value, list):
-                    for i, el in enumerate(value):
-                        if isinstance(el, dict):
-                            walk(child, el, scope_objs + [el], schema_path + (name, "[]"), i, f"{_join(disp, name)}[{i}]")
-                elif not is_array and isinstance(value, dict):
-                    walk(child, value, scope_objs + [value], schema_path + (name,), 0, _join(disp, name))
-            e = entries.get(schema_path + (name,))
-            if e is not None:
-                run_one(e, container, scope_objs, index, disp)
-
-    if schema.json_schema:
-        walk(schema.json_schema, result, [result], (), 0, "")
+        try:  # one compile per property, not per element; bad expressions are publish-time errors, report here
+            compiled = engine.compile(e.expression, schema.expression_schema(scoped=e.nested))
+        except Exception as exc:
+            issues.append({"rule_id": rule_id, "path": e.label, "message": f"expression is invalid: {exc}"})
+            continue
+        for container, scope_objs, index, disp in _containers(e, result):
+            path = _join(disp, e.name)
+            data = schema.bind(result)
+            if e.nested:
+                data["item"] = container
+                data["parent"] = scope_objs[-2] if len(scope_objs) > 1 else result
+                data["index"] = index
+            res = engine.evaluate(compiled, engine.activation(data, context))
+            if res.is_error:
+                issues.append({"rule_id": rule_id, "path": path, "message": f"could not be computed: {res.error.message}"})  # type: ignore[union-attr]
+                continue
+            value = res.value
+            problem = _fits(e.spec, value)
+            if problem:
+                issues.append({"rule_id": rule_id, "path": path, "message": f"computed value {problem}"})
+                continue
+            if isinstance(value, float) and value.is_integer() and e.spec.get("type") == "integer":
+                value = int(value)
+            if container.get(e.name) != value:
+                changed.append(path)
+            container[e.name] = value
     return ComputedResult(result, tuple(issues), tuple(changed))
