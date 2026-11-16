@@ -209,7 +209,9 @@ export default function FolderRetention({
           </span>
         ),
       }),
-      columnHelper.accessor((row) => triggerText(row), {
+      // Worked out when the cell draws (not as a cached row value), so the date field's name appears once the
+      // folder's fields have loaded instead of staying "Missing date field".
+      columnHelper.display({
         header: t`Trigger`,
         id: 'trigger',
         meta: { ...settingsHeaderMeta.start, label: t`Trigger` },
@@ -217,7 +219,7 @@ export default function FolderRetention({
         size: 210,
         cell: (info) => (
           <span className='text-sm text-[var(--gray-12)]'>
-            {info.getValue()}
+            {triggerText(info.row.original)}
           </span>
         ),
       }),
@@ -373,7 +375,13 @@ export default function FolderRetention({
         />
       </div>
 
-      <Tabs value={section} onChange={(v) => v && setSection(v as Section)}>
+      {/* Purple like the Folder Security / Document Security / Retention Policy tabs above. */}
+      <Tabs
+        color='primary'
+        tabClassName='h-13 data-[active]:!font-semibold data-[active]:!text-[var(--primary-9)] data-[active]:[&_svg]:!text-[var(--primary-9)]'
+        value={section}
+        onChange={(v) => v && setSection(v as Section)}
+      >
         <Tab icon='tabler:list-numbers' label={t`Policies`} value='policies' />
         <Tab icon='tabler:player-play' label={t`Next run`} value='next-run' />
         <Tab
