@@ -5,11 +5,9 @@ import Icon from '@/components/base/icon/Icon'
 import Popover from '@/components/base/Popover'
 import cn from '@/utils/cn'
 
-const VISIBLE = 2
-
 /**
- * Conditions of a policy as small "field is value" chips joined by and/or, with a hover card that lists every
- * condition in full (long names and values are never cut off there).
+ * Conditions of a policy on one line (the first one and "+N"), with a hover card that lists every condition in
+ * full (long names and values are never cut off there).
  */
 export default function ConditionsCell({
   conditions,
@@ -35,8 +33,6 @@ export default function ConditionsCell({
     )
 
   const joiner = matchType === 'any' ? t`or` : t`and`
-  const shown = conditions.slice(0, VISIBLE)
-  const hidden = conditions.length - shown.length
   const count = conditions.length
 
   const show = () => {
@@ -48,18 +44,8 @@ export default function ConditionsCell({
     closeTimer.current = window.setTimeout(() => setOpen(false), 120)
   }
 
-  const chip = (c: RetentionCondition, key: number) => (
-    <span
-      className='inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-gray-3 bg-surface px-2 py-0.5 text-[11px] leading-4 shadow-2xs transition group-hover:border-primary-4'
-      key={key}
-    >
-      <span className='shrink-0 text-gray-10'>{fieldLabel(c.field)}</span>
-      <span className='shrink-0 text-gray-9'>{operatorLabel(c.op)}</span>
-      <span className='min-w-0 truncate font-semibold text-gray-13'>
-        {c.value}
-      </span>
-    </span>
-  )
+  const first = conditions[0]
+  const more = count - 1
 
   return (
     <div onMouseEnter={show} onMouseLeave={hide}>
@@ -69,20 +55,20 @@ export default function ConditionsCell({
         position='bottom-start'
         width={320}
         target={
-          <div className='group flex max-w-[260px] min-w-0 cursor-default flex-col items-start gap-1 py-1'>
-            {shown.map((c, i) => (
-              <Fragment key={i}>
-                {i > 0 && (
-                  <span className='pl-2 text-[10px] font-semibold tracking-wide text-gray-9 uppercase'>
-                    {joiner}
-                  </span>
-                )}
-                {chip(c, i)}
-              </Fragment>
-            ))}
-            {hidden > 0 && (
-              <span className='rounded-full border border-primary-3 bg-primary-2 px-2 py-0.5 text-[11px] font-semibold text-primary-11 transition group-hover:bg-primary-3'>
-                {t`+${hidden} more`}
+          // One line like the other cells: the first condition, then "+N"; hover lists them all.
+          <div className='flex max-w-[260px] min-w-0 cursor-default items-center gap-1.5'>
+            <span className='min-w-0 truncate text-sm text-[var(--gray-12)]'>
+              {fieldLabel(first.field)}{' '}
+              <span className='text-[var(--gray-9)]'>
+                {operatorLabel(first.op)}
+              </span>{' '}
+              <span className='font-medium text-[var(--gray-13)]'>
+                {first.value}
+              </span>
+            </span>
+            {more > 0 && (
+              <span className='inline-flex shrink-0 items-center rounded-[10px] border border-[var(--border-default)] bg-surface px-2 py-0.5 text-xs text-[var(--gray-11)] transition hover:border-[var(--primary-5)] hover:text-[var(--primary-11)]'>
+                {matchType === 'any' ? t`+${more} or` : t`+${more} and`}
               </span>
             )}
           </div>

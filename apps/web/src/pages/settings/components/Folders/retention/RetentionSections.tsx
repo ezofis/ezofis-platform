@@ -28,17 +28,26 @@ import {
 import { actionMeta, OUTCOME_LABELS } from './retentionModel'
 
 /** Same badge pattern as the Folder Security tables (border -3, background -2, text -11, icon -9). */
+/** Same pill as the Folder Configuration list (rounded 10px, border -5, background -2, text -11). */
 const ACTION_BADGE_CLASS: Record<string, { badge: string; icon: string }> = {
-  gray: { badge: 'border-gray-3 bg-gray-2 text-gray-11', icon: 'text-gray-9' },
+  gray: {
+    badge: 'border-[var(--gray-4)] bg-[var(--gray-2)] text-[var(--gray-11)]',
+    icon: 'text-[var(--gray-9)]',
+  },
   orange: {
-    badge: 'border-orange-3 bg-orange-2 text-orange-11',
-    icon: 'text-orange-9',
+    badge:
+      'border-[var(--orange-5)] bg-[var(--orange-2)] text-[var(--orange-11)]',
+    icon: 'text-[var(--orange-9)]',
   },
   primary: {
-    badge: 'border-primary-3 bg-primary-2 text-primary-11',
-    icon: 'text-primary-9',
+    badge:
+      'border-[var(--primary-5)] bg-[var(--primary-2)] text-[var(--primary-11)]',
+    icon: 'text-[var(--primary-9)]',
   },
-  red: { badge: 'border-red-3 bg-red-2 text-red-11', icon: 'text-red-9' },
+  red: {
+    badge: 'border-[var(--red-5)] bg-[var(--red-2)] text-[var(--red-11)]',
+    icon: 'text-[var(--red-9)]',
+  },
 }
 
 const badgeOf = (color: string) =>
@@ -113,12 +122,12 @@ export function ActionBadge({
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-md border font-semibold whitespace-nowrap',
-        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
+        'inline-flex shrink-0 items-center gap-1 rounded-[10px] border font-normal whitespace-nowrap',
+        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs',
         colors.badge,
       )}
     >
-      <Icon className={cn('size-3.5', colors.icon)} name={meta.icon} />
+      <Icon className={cn('size-3', colors.icon)} name={meta.icon} />
       {i18n._(meta.name)}
     </span>
   )

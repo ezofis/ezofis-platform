@@ -9,19 +9,19 @@ import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import DataTable from '@/components/base/data-table/DataTable'
 import Divider from '@/components/base/Divider'
-import Icon from '@/components/base/icon/Icon'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import Pagination from '@/components/base/pagination/Pagination'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
-import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
 import cn from '@/utils/cn'
 import {
   settingsHeaderMeta,
   settingsTableCoreOptions,
+  useSettingsTablePagination,
 } from '../../helpers/settingsDataTable'
 import SettingsSortableDataTable from '../SettingsSortableDataTable'
 import useSettingsTableToolbar from '../useSettingsTableToolbar'
@@ -84,12 +84,25 @@ export default function FolderRetention({
   const remove = useDeleteRetentionPolicy(repositoryId)
   const [isManualReload, setIsManualReload] = useState(false)
 
-  /** Drag-and-drop: save the new run order (the list updates at once). */
-  const saveOrder = (next: RetentionPolicy[]) =>
-    reorder.mutate(
-      next.map((p) => p.id),
-      { onError: (e) => fail(e, t`The order could not be saved.`) },
-    )
+  const {
+    page,
+    pageSize,
+    pagination,
+    paginationModel,
+    onPageChange,
+    onPageSizeChange,
+    onPaginationChange,
+  } = useSettingsTablePagination(10)
+
+  /** Drag-and-drop within the shown page: put that page back into the full run order and save it. */
+  const saveOrder = (pageRows: RetentionPolicy[]) => {
+    const start = pagination.pageIndex * pagination.pageSize
+    const ids = policies.map((p) => p.id)
+    ids.splice(start, pageRows.length, ...pageRows.map((p) => p.id))
+    reorder.mutate(ids, {
+      onError: (e) => fail(e, t`The order could not be saved.`),
+    })
+  }
 
   const setEnabled = (policyId: string, isEnabled: boolean) =>
     toggle.mutate(
@@ -131,6 +144,17 @@ export default function FolderRetention({
     return `${label} > ${p.durationValue} ${p.durationUnit}`
   }
 
+  /** What a policy does when no description was written. */
+  const behaviour = (p: RetentionPolicy) =>
+    p.action === 'no_action'
+      ? t`Never changes the document; shields it from rules below`
+      : `${
+          p.requireApproval || p.action === 'permanent_delete'
+            ? t`Needs admin approval`
+            : t`Runs without approval`
+        }${p.notifyOwner ? `, ${t`notifies owner`}` : ''}`
+
+  // Same column look as the Folder Configuration list: one line per cell, full text on hover.
   const columnHelper = useMemo(() => createColumnHelper<RetentionPolicy>(), [])
   const columns = useMemo(
     () => [
@@ -147,75 +171,78 @@ export default function FolderRetention({
       columnHelper.display({
         header: t`Order`,
         id: 'order',
-        meta: settingsHeaderMeta.start,
-        size: 64,
+        meta: { ...settingsHeaderMeta.start, label: t`Order` },
+        minSize: 56,
+        size: 72,
         cell: (info) => (
-          <span className='inline-flex size-6 items-center justify-center rounded-md border border-gray-3 bg-gray-2 text-xs font-semibold text-gray-11'>
-            {info.row.index + 1}
+          <span className='text-sm text-[var(--gray-11)]'>
+            {pagination.pageIndex * pagination.pageSize + info.row.index + 1}
           </span>
         ),
       }),
-      columnHelper.accessor((row) => row, {
+      columnHelper.accessor('name', {
         header: t`Policy`,
         id: 'name',
-        cell: (info) => {
-          const p = info.getValue()
-          return (
-            // Wraps instead of cutting off; the policy's own description shows on hover.
-            <Tooltip
-              color='white'
-              content={p.description ?? ''}
-              position='bottom-start'
-              width={300}
-            >
-              <div className='flex min-w-0 flex-col gap-0.5 py-1 whitespace-normal'>
-                <span className='flex items-center gap-1.5 text-xs leading-snug font-semibold break-words text-gray-13'>
-                  {p.name}
-                  {p.aiGenerated && (
-                    <span className='shrink-0 rounded border border-primary-3 bg-primary-2 px-1 text-[10px] font-semibold text-primary-11'>
-                      {t`AI`}
-                    </span>
-                  )}
-                </span>
-                <span className='text-[11px] leading-snug break-words text-gray-10'>
-                  {p.action === 'no_action'
-                    ? t`Never changes the document; shields it from rules below`
-                    : p.requireApproval || p.action === 'permanent_delete'
-                      ? t`Needs admin approval`
-                      : t`Runs without approval`}
-                  {p.notifyOwner && p.action !== 'no_action'
-                    ? `, ${t`notifies owner`}`
-                    : ''}
-                </span>
-              </div>
-            </Tooltip>
-          )
-        },
+        meta: { ...settingsHeaderMeta.start, label: t`Policy` },
+        minSize: 120,
+        size: 220,
+        cell: (info) => (
+          <span className='text-sm font-semibold text-[var(--gray-13)]'>
+            {info.getValue()}
+            {info.row.original.aiGenerated && (
+              <span className='ml-1.5 rounded-[6px] border border-[var(--primary-5)] bg-[var(--primary-2)] px-1 align-middle text-[10px] font-semibold text-[var(--primary-11)]'>
+                {t`AI`}
+              </span>
+            )}
+          </span>
+        ),
       }),
-      columnHelper.accessor((row) => row, {
+      columnHelper.accessor((row) => row.description || behaviour(row), {
+        header: t`Description`,
+        id: 'description',
+        meta: { ...settingsHeaderMeta.start, label: t`Description` },
+        minSize: 120,
+        size: 230,
+        cell: (info) => (
+          <span className='text-sm text-[var(--gray-12)]'>
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      columnHelper.accessor((row) => triggerText(row), {
         header: t`Trigger`,
         id: 'trigger',
+        meta: { ...settingsHeaderMeta.start, label: t`Trigger` },
+        minSize: 120,
+        size: 210,
         cell: (info) => (
-          // Wraps onto a second line in a narrow pane instead of being cut off.
-          <div className='flex min-w-[110px] items-start gap-1.5 py-1'>
-            <Icon
-              className='mt-px size-4 shrink-0 text-gray-11'
-              name='tabler:clock-hour-4'
-            />
-            <span className='text-xs leading-snug font-semibold whitespace-normal text-gray-13'>
-              {triggerText(info.getValue())}
-            </span>
-          </div>
+          <span className='text-sm text-[var(--gray-12)]'>
+            {info.getValue()}
+          </span>
         ),
       }),
       columnHelper.accessor('action', {
         header: t`Action`,
         id: 'action',
+        meta: {
+          ...settingsHeaderMeta.start,
+          disableEllipsis: true,
+          label: t`Action`,
+        },
+        minSize: 110,
+        size: 130,
         cell: (info) => <ActionBadge action={info.getValue()} />,
       }),
       columnHelper.accessor((row) => row, {
         header: t`Conditions`,
         id: 'conditions',
+        meta: {
+          ...settingsHeaderMeta.start,
+          disableEllipsis: true,
+          label: t`Conditions`,
+        },
+        minSize: 140,
+        size: 230,
         cell: (info) => {
           const p = info.getValue()
           return (
@@ -234,6 +261,9 @@ export default function FolderRetention({
       columnHelper.accessor((row) => row, {
         header: t`Status`,
         id: 'status',
+        meta: { ...settingsHeaderMeta.start, label: t`Status` },
+        minSize: 130,
+        size: 140,
         cell: (info) => {
           const p = info.getValue()
           return (
@@ -249,21 +279,12 @@ export default function FolderRetention({
               {/* Same status pill as the Folder Configuration list. */}
               <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold',
+                  'inline-flex items-center rounded-[10px] border px-2.5 py-0.5 text-xs font-normal',
                   p.isEnabled
-                    ? 'border-green-3 bg-green-2 text-green-11'
-                    : 'border-gray-3 bg-gray-2 text-gray-10',
+                    ? 'border-[var(--green-5)] bg-[var(--green-3)] text-[var(--green-11)]'
+                    : 'border-[var(--gray-4)] bg-[var(--gray-2)] text-[var(--gray-10)]',
                 )}
               >
-                <Icon
-                  className={cn(
-                    'size-3.5',
-                    p.isEnabled ? 'text-green-9' : 'text-gray-9',
-                  )}
-                  name={
-                    p.isEnabled ? 'tabler:circle-check' : 'tabler:circle-off'
-                  }
-                />
                 {p.isEnabled ? t`Active` : t`Off`}
               </span>
             </div>
@@ -273,6 +294,8 @@ export default function FolderRetention({
       columnHelper.display({
         header: '',
         id: 'actions',
+        maxSize: 56,
+        minSize: 56,
         size: 56,
         cell: (info) => (
           <div
@@ -310,15 +333,17 @@ export default function FolderRetention({
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [columnHelper, t, sourcesQuery.data],
+    [columnHelper, t, sourcesQuery.data, pagination],
   )
 
-  // No paging: every policy is on screen so any row can be dragged to any place.
   const table = useReactTable({
     ...settingsTableCoreOptions,
+    ...paginationModel,
     columns,
     data: policies,
+    state: { pagination },
     getRowId: (row) => row.id,
+    onPaginationChange,
   })
 
   const { rowSize, onRowSizeChange } = useSettingsTableToolbar({
@@ -416,10 +441,12 @@ export default function FolderRetention({
           )}
 
           {policies.length > 0 ? (
-            <div className='min-h-0 flex-1 overflow-y-auto'>
+            <div className='min-h-0 flex-1 overflow-hidden'>
               <SettingsSortableDataTable
                 disabled={reorder.isPending}
                 table={table}
+                ellipsis
+                fillHeight
                 onReorder={saveOrder}
               />
             </div>
@@ -442,6 +469,17 @@ export default function FolderRetention({
               />
             </div>
           )}
+
+          <Pagination
+            className='mt-4 shrink-0'
+            itemLabel={t`Policies`}
+            page={page}
+            pageSize={pageSize}
+            showPageNumbers={false}
+            totalItems={policies.length}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+          />
         </div>
       )}
 
