@@ -9,7 +9,7 @@ Prepared document::
 
     {"doc_id", "name", "source", "kind", "status": "ok" | "needs_ocr" | "unreadable", "reason", "detail",
      "page_count", "text_chars", "pages": [{"page", "text"}] | None, "text": str | None,
-     "sections": [{"title", "text"}], "headings": [{"page", "level", "text"}], "form_fields": [{"page", "name", "value"}]}
+     "sections": [{"title", "text"}], "headings": [{"page", "level", "text"}], "form_fields": [{"page", "name", "label", "group", "section", "type", "value", "state"}]}   (see formfields.py)
 
 ``prepare_files`` takes ``[{"name", "path" | "content_b64"}]`` and returns ``{"email", "documents"}`` in the shape the runner's
 ``read_document`` tool and prompt expect (``unreadable`` is set for every document that is not ``ok``). Results are cached by
@@ -30,6 +30,8 @@ import threading
 from collections import OrderedDict
 from html.parser import HTMLParser
 from typing import Any, Optional
+
+from app.agent_builder.docprep import formfields
 
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
@@ -198,14 +200,15 @@ def read_pdf(data: bytes, name: str, source: str) -> dict[str, Any]:
             for i, page in enumerate(doc, start=1):
                 if i > MAX_PAGES:
                     break
-                pages.append(page.get_text("text"))
+                text = page.get_text("text")
                 try:
-                    for w in page.widgets() or []:
-                        val = w.field_value
-                        if val not in (None, "", "Off"):
-                            fields.append({"page": i, "name": str(w.field_name or ""), "value": str(val)})
-                except Exception:  # noqa: BLE001 - widgets are optional
-                    pass
+                    page_fields = formfields.page_fields(page, i)
+                except Exception:  # noqa: BLE001 - form fields are optional
+                    page_fields = []
+                if page_fields:  # the answers live in the widgets, not in the printed text: put them next to it
+                    fields.extend(page_fields)
+                    text = text.rstrip() + "\n\n" + formfields.render_page_block(page_fields)
+                pages.append(text)
     except Exception as exc:  # noqa: BLE001
         err = f"{type(exc).__name__}: {exc}"
         try:
@@ -431,7 +434,7 @@ def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
     """Per-document facts for the agent and for reports (no page text)."""
     return [{"doc_id": k, "name": d.get("name"), "kind": d.get("kind"), "status": d.get("status"), "reason": d.get("reason"),
              "page_count": d.get("page_count"), "text_chars": d.get("text_chars", 0),
-             "form_fields": len(d.get("form_fields") or []), "pages_needing_ocr": d.get("pages_needing_ocr") or []}
+             "form_fields": sum(1 for f in (d.get("form_fields") or []) if formfields.is_answered(f)), "form_fields_total": len(d.get("form_fields") or []), "pages_needing_ocr": d.get("pages_needing_ocr") or []}
             for k, d in (prepared.get("documents") or {}).items()]
 
 

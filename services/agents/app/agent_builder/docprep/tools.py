@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.agent_builder.docprep import textlayer as tl
+from app.agent_builder.docprep import formfields, textlayer as tl
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError
 
 MAX_READ_CHARS = 20000
@@ -97,8 +97,25 @@ async def detect_headings(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
 
 
 async def read_form_fields(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Answers of the PDF form with their printed captions: ``form_fields`` (filled boxes and selected check boxes / radio buttons, each
+    ``{page, label, group, section, type, option, value, state}``), ``not_selected`` (captions of unselected boxes) and ``unfilled`` (captions of
+    empty boxes with their columns), so an empty field is never mistaken for a missing one."""
     d = _doc(_prepared(ctx), args["doc_id"])
-    return {"doc_id": args["doc_id"], "status": d["status"], "form_fields": (d.get("form_fields") or [])[:300]}
+    fields = d.get("form_fields") or []
+    keep = ("page", "label", "group", "section", "type", "option", "value", "state")
+    answered = [{k: f.get(k) for k in keep} | {"name": f.get("name")} for f in fields if formfields.is_answered(f)]
+    for f in answered:
+        f["label"] = f["label"] or f["name"]
+
+    def grouped(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        by: dict[tuple[Any, str], list[str]] = {}
+        for f in rows:
+            by.setdefault((f.get("page"), f.get("label") or f.get("name") or ""), []).append(f.get("group") or "")
+        return [{"page": p, "label": lab, "columns": [g for g in cols if g]} for (p, lab), cols in list(by.items())[:200]]
+
+    return {"doc_id": args["doc_id"], "status": d["status"], "form_fields": answered[:300], "answered": len(answered),
+            "not_selected": grouped([f for f in fields if f.get("state") == "not_selected"]),
+            "unfilled": grouped([f for f in fields if f.get("state") == "empty"]), "total_fields": len(fields)}
 
 
 def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -113,6 +130,6 @@ DOCPREP_TOOLS: list[Tool] = [
     Tool("read_attachment", "Read the text of one document (optionally a page range, with [page n] markers). A document that needs OCR returns no text.",
          _obj({**_DOC, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "max_chars": {"type": "integer", "minimum": 100}}, ["doc_id"]), read_attachment),
     Tool("detect_headings", "Heading index (page, level, text) of a document, to find the specification sections.", _obj(_DOC, ["doc_id"]), detect_headings),
-    Tool("read_form_fields", "Typed values in the PDF form fields of a document (e.g. a filled survey form).", _obj(_DOC, ["doc_id"]), read_form_fields),
+    Tool("read_form_fields", "Answers typed into the PDF form fields of a document (e.g. a filled survey form): caption, column, value, selected / not selected for check boxes and radio buttons, and what is left unfilled. The same answers are also appended to the page text.", _obj(_DOC, ["doc_id"]), read_form_fields),
 ]
 DOCPREP_TOOL_NAMES = frozenset(t.name for t in DOCPREP_TOOLS)

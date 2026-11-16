@@ -57,7 +57,8 @@ def test_docx_text_tables_and_headings():
 def test_pdf_form_field_values_are_read():
     d = prep(("form.pdf", S.form_pdf()))["documents"]["file"]
     assert d["status"] == "ok"
-    assert {"page": 1, "name": "operator_qty", "value": "4"} in d["form_fields"]
+    f = next(f for f in d["form_fields"] if f["name"] == "operator_qty")
+    assert (f["page"], f["value"], f["state"], f["type"]) == (1, "4", "filled", "text")
 
 
 def test_eml_with_mixed_attachments_gives_statuses_per_attachment():
