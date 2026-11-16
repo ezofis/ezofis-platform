@@ -11,15 +11,26 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// <see cref="WorkflowSlaAdvancedEvaluator"/> and <see cref="WorkflowBusinessCalendar"/>, the same code the
 /// timers run with, and reads the SLA Master entries through <see cref="WorkflowSlaTimerService"/>.
 /// </summary>
-public sealed class WorkflowSlaInsightService : IWorkflowSlaInsightService
+public sealed partial class WorkflowSlaInsightService : IWorkflowSlaInsightService
 {
     private readonly ITenantContext _tenantContext;
     private readonly WorkflowSlaTimerService _timers;
+    private readonly IWorkflowJsonStorageService _jsonStorage;
+    private readonly IWorkflowLegacyMailboxSyncService _mailboxSync;
+    private readonly IWorkflowEzfbFormDataLoader _formDataLoader;
 
-    public WorkflowSlaInsightService(ITenantContext tenantContext, WorkflowSlaTimerService timers)
+    public WorkflowSlaInsightService(
+        ITenantContext tenantContext,
+        WorkflowSlaTimerService timers,
+        IWorkflowJsonStorageService jsonStorage,
+        IWorkflowLegacyMailboxSyncService mailboxSync,
+        IWorkflowEzfbFormDataLoader formDataLoader)
     {
         _tenantContext = tenantContext;
         _timers = timers;
+        _jsonStorage = jsonStorage;
+        _mailboxSync = mailboxSync;
+        _formDataLoader = formDataLoader;
     }
 
     public async Task<WorkflowSlaPreviewResult> PreviewAsync(

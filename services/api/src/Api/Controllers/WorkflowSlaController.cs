@@ -47,6 +47,30 @@ public sealed class WorkflowSlaController : ControllerBase
     public async Task<IActionResult> FormUsage(CancellationToken cancellationToken) =>
         Ok(await _insight.GetFormUsageAsync(cancellationToken));
 
+    /// <summary>Which workflows have a response SLA (on a stage) and / or a resolution SLA, for the workflow list.</summary>
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(IReadOnlyList<WorkflowSlaOverviewRow>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Overview(CancellationToken cancellationToken) =>
+        Ok(await _insight.GetOverviewAsync(cancellationToken));
+
+    /// <summary>The workflow's SLA timers per request (response per stage, resolution) and the emails / SMS they sent.</summary>
+    [HttpGet("{workflowId:guid}/report")]
+    [ProducesResponseType(typeof(WorkflowSlaReportResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Report(Guid workflowId, CancellationToken cancellationToken) =>
+        Ok(await _insight.GetReportAsync(workflowId, cancellationToken));
+
+    /// <summary>One request's SLA timeline: its timers (response per stage, resolution) and what they sent.</summary>
+    [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/report")]
+    [ProducesResponseType(typeof(WorkflowSlaReportResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> InstanceReport(Guid workflowId, Guid instanceId, CancellationToken cancellationToken) =>
+        Ok(await _insight.GetInstanceReportAsync(workflowId, instanceId, cancellationToken));
+
+    /// <summary>Running and triggered SLA timers of the listed requests (at most 200), for the request list countdown.</summary>
+    [HttpPost("live")]
+    [ProducesResponseType(typeof(IReadOnlyList<WorkflowSlaLiveTimer>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Live([FromBody] List<WorkflowSlaLiveRequest>? body, CancellationToken cancellationToken) =>
+        Ok(await _insight.GetLiveAsync(body ?? [], cancellationToken));
+
     /// <summary>A ticket's SLA timers (with what each did) and its Advanced SLA evaluation.</summary>
     [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/history")]
     [ProducesResponseType(typeof(WorkflowSlaHistoryResult), StatusCodes.Status200OK)]

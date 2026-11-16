@@ -10,6 +10,7 @@ import {
   type WorkflowBrowsePayload,
 } from '@/api/v6/workflows'
 import workflowsApiV6 from '@/api/v6/workflows'
+import { slaOverviewQueryOptions } from '@/api/v6/workflowSla'
 import { getWorkflowListQueryOptions } from '@/api/workflow/queries'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
@@ -35,6 +36,7 @@ import {
   matchesDateRangeValue,
   parseFilterValues,
 } from '@/utils/filterUtils'
+import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
 interface TableProps {
   onCreate?: () => void
@@ -49,25 +51,73 @@ const Table = ({ onCreate }: TableProps) => {
     : session?.email || '-'
   const [deletingWorkflow, setDeletingWorkflow] = useState<any | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [slaWorkflow, setSlaWorkflow] = useState<{
+    id: string
+    name: string
+  } | null>(null)
+  const { data: slaOverview } = useQuery(slaOverviewQueryOptions())
+  const slaWorkflowIds = useMemo(
+    () => new Set((slaOverview ?? []).map((row) => row.workflowId)),
+    [slaOverview],
+  )
 
   const columns: Column[] = useMemo(
     () => [
+      // SLA column (no header): only when at least one workflow has an SLA.
+      ...(slaWorkflowIds.size > 0
+        ? [
+            {
+              className: 'p-1 first:pl-3',
+              enableSorting: false,
+              hideHeader: true,
+              id: 'sla',
+              isDisplayColumn: true,
+              label: t`SLA`,
+              showMenu: false,
+              size: 52,
+              renderCell: (row: Record<string, unknown>) =>
+                slaWorkflowIds.has(String(row.id)) ? (
+                  <div className='flex items-center justify-center'>
+                    <IconButton
+                      aria-label={t`View SLA`}
+                      className='text-accent-primary focus:outline-none'
+                      color='gray'
+                      icon='lucide:timer'
+                      size='sm'
+                      tooltip={t`View SLA`}
+                      variant='ghost'
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setSlaWorkflow({
+                          id: String(row.id),
+                          name: String(row.name),
+                        })
+                      }}
+                    />
+                  </div>
+                ) : null,
+            } satisfies Column,
+          ]
+        : []),
       {
         id: 'name',
         label: t`Name`,
         size: 200,
         renderCell: (row) => (
-          <span
-            className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
-            onClick={() =>
-              navigate({
-                params: { workflowId: String((row as any).id) },
-                to: '/workflow-builder/$workflowId',
-              })
-            }
-          >
-            {String(row.name)}
-          </span>
+          <div className='flex min-w-0 items-center'>
+            <span
+              className='min-w-0 cursor-pointer truncate font-medium transition-colors hover:text-gray-13 hover:underline'
+              title={String(row.name)}
+              onClick={() =>
+                navigate({
+                  params: { workflowId: String((row as any).id) },
+                  to: '/workflow-builder/$workflowId',
+                })
+              }
+            >
+              {String(row.name)}
+            </span>
+          </div>
         ),
       },
       {
@@ -165,7 +215,7 @@ const Table = ({ onCreate }: TableProps) => {
         ),
       },
     ],
-    [loggedInUser, navigate, setDeletingWorkflow, t],
+    [loggedInUser, navigate, setDeletingWorkflow, slaWorkflowIds, t],
   )
 
   const initialVisibilityState = {
@@ -571,6 +621,12 @@ const Table = ({ onCreate }: TableProps) => {
         totalItems={data?.meta?.totalItems || 0}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
+      />
+      <WorkflowSlaReportModal
+        opened={Boolean(slaWorkflow)}
+        workflowId={slaWorkflow?.id ?? null}
+        workflowName={slaWorkflow?.name}
+        onClose={() => setSlaWorkflow(null)}
       />
       <ConfirmDialog
         cancelLabel={t`Cancel`}

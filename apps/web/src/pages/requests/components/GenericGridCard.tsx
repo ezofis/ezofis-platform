@@ -11,7 +11,6 @@ import { getSubProcessStatus } from '@/features/sub-workflow'
 import useRowSubProcesses from '@/features/sub-workflow/hooks/useRowSubProcesses'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
 import requestStore from '@/pages/requests/stores/useRequestStore'
-import { formatRunningTime } from '@/pages/requests/utils/formatRunningTime'
 import { isInboxRowOverdue } from '@/pages/requests/utils/inboxItemDisplay'
 import { resolveApAgentJobMessage } from '@/pages/requests/utils/resolveApAgentJobMessage'
 import { getGenericStageInfo } from '@/pages/requests/utils/workflow.utils'
@@ -27,6 +26,8 @@ import {
 } from './columns/useDynamicColumns'
 import GenericStagePill from './GenericStagePill'
 import HoverExpandableText from './HoverExpandableText'
+import LiveRunningTime from './LiveRunningTime'
+import RequestSlaBadge from './RequestSlaBadge'
 import SubProcessRows from './sub-workflow/SubProcessRows'
 
 /** Card icon colors for a connection's button color (stage trail colors). */
@@ -481,7 +482,18 @@ const GenericGridCard = ({
             )}
           </div>
 
-          <div className='flex flex-col items-end gap-0.5 text-right'>
+          <div className='flex items-center gap-2'>
+            {isEnd ? null : (
+              <RequestSlaBadge
+                activityId={row?.activityId}
+                instanceId={row?.workflowInstanceId}
+                requestLabel={requestNo || undefined}
+                variant='icon'
+                workflowId={
+                  row?.workflowId || (workflow?.id ? String(workflow.id) : null)
+                }
+              />
+            )}
             {lastActionAt && (
               <Tooltip
                 position='bottom'
@@ -507,7 +519,7 @@ const GenericGridCard = ({
                       isEnd ? 'text-green-9' : 'text-orange-9',
                     )}
                   />
-                  <span>{formatRunningTime(lastActionAt)}</span>
+                  <LiveRunningTime date={lastActionAt} />
                 </span>
               </Tooltip>
             )}
