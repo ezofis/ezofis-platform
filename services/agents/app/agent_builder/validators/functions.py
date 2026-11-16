@@ -14,6 +14,8 @@ arithmetic.
     sum_by(list, qty, price) sum of qty * money(price) -> integer cents
     count(list)              number of items
     lookup(table, key)       value of an exact row; error when the row is absent
+    has_row(table, key)      true when the table has an exact row for the key, false when not (never an error for
+                             a missing row; an unknown table is still an error). Use it to guard `lookup`.
     clip(text, n)            text cut to at most n characters, ending in '...' when cut (display strings only)
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
@@ -45,6 +47,10 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
     FunctionSpec(
         "lookup",
         ((("string", "string"), "dyn"), (("string", "int"), "dyn"), (("string", "double"), "dyn")),
+    ),
+    FunctionSpec(
+        "has_row",
+        ((("string", "string"), "bool"), (("string", "int"), "bool"), (("string", "double"), "bool")),
     ),
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
     FunctionSpec("clip", ((("string", "int"), "string"),)),
@@ -196,6 +202,15 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
                 continue
         raise PlatformFunctionError(_no_row(table, key))
 
+    def has_row(table: Any, key: Any) -> bool:
+        try:
+            lookup(table, key)
+        except PlatformFunctionError as exc:
+            if str(exc).startswith("lookup: no row"):
+                return False
+            raise
+        return True
+
     def has_rule(output: Any, rule_id: Any) -> bool:
         rule_id = _plain(rule_id)
         if rule_ids is not None and rule_id not in rule_ids:
@@ -216,6 +231,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
         "sum_by": sum_by,
         "count": count,
         "lookup": lookup,
+        "has_row": has_row,
         "has_rule": has_rule,
     }
     return {name: guarded(fn) for name, fn in impls.items()}

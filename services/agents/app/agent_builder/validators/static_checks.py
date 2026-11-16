@@ -7,7 +7,7 @@
    the list they iterate. Chains that leave the known schema are not checked.
 3. Unknown rule ids: string literals in ``has_rule(output, "X")`` must be in the
    supplied set of rule ids (when given).
-4. Unknown tables: first argument of ``lookup("T", ...)`` when a set is given.
+4. Unknown tables: first argument of ``lookup("T", ...)`` and ``has_row("T", ...)`` when a set is given.
 """
 from __future__ import annotations
 
@@ -86,13 +86,16 @@ def _field_issue(expr: str, tok: _Tok, name: str, owner: str, props: Mapping[str
     return ExpressionIssue(msg, line, col, "unknown_field")
 
 
-def check_fields(expr: str, schema: OutputSchema) -> list[ExpressionIssue]:
+def check_fields(
+    expr: str, schema: OutputSchema, scope: Optional[Mapping[str, Any]] = None
+) -> list[ExpressionIssue]:
+    """``scope``: extra variables bound to schema nodes (``item``, ``parent`` of a nested computed field)."""
     if not schema.known:
         return []
     toks = tokenize(expr)
     root: Mapping[str, Any] = schema.json_schema or {}
     props = schema.properties
-    bound: dict[str, Any] = {}
+    bound: dict[str, Any] = dict(scope or {})
     issues: list[ExpressionIssue] = []
     n = len(toks)
     i = 0
@@ -174,10 +177,11 @@ def check_references(
                 line, col = line_col(expr, tok.pos)
                 issues.append(ExpressionIssue(f"unknown rule id '{lit}'", line, col, "unknown_rule"))
     if known_tables is not None:
-        for arg, lit, tok in _literal_args(expr, "lookup"):
-            if arg == 0 and lit not in known_tables:
-                line, col = line_col(expr, tok.pos)
-                issues.append(ExpressionIssue(f"unknown table '{lit}'", line, col, "unknown_table"))
+        for func in ("lookup", "has_row"):
+            for arg, lit, tok in _literal_args(expr, func):
+                if arg == 0 and lit not in known_tables:
+                    line, col = line_col(expr, tok.pos)
+                    issues.append(ExpressionIssue(f"unknown table '{lit}'", line, col, "unknown_table"))
     return issues
 
 
@@ -200,13 +204,16 @@ def check_expression(
     known_rule_ids: Optional[Collection[str]] = None,
     known_tables: Optional[Collection[str]] = None,
     expect_bool: bool = True,
+    scope: Optional[Mapping[str, Any]] = None,
 ) -> list[ExpressionIssue]:
-    """All static problems of one expression (empty list = fine)."""
+    """All static problems of one expression (empty list = fine). ``scope``: schema nodes for ``item`` / ``parent``
+    when the expression belongs to a nested or array-item computed field (then ``item``, ``parent`` and ``index``
+    are declared)."""
     try:
-        compiled = engine.compile(expression, schema.expression_schema())
+        compiled = engine.compile(expression, schema.expression_schema(scoped=scope is not None))
     except ExpressionCompileError as exc:
         return [_with_hint(i, schema) for i in exc.issues]
-    issues = check_fields(expression, schema) + check_references(expression, known_rule_ids, known_tables)
+    issues = check_fields(expression, schema, scope) + check_references(expression, known_rule_ids, known_tables)
     if expect_bool and compiled.return_type not in ("bool", "dyn"):
         issues.append(
             ExpressionIssue(

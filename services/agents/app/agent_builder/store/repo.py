@@ -660,6 +660,19 @@ class AgentBuilderRepository:
         out = _row(rec)
         return {"revision": out["revision"], "row": out["data"]}  # type: ignore[index]
 
+    async def list_lookup_rows(
+        self, agent_id: str, table: str, *, revision: Optional[int] = None, limit: int = 20000
+    ) -> Optional[dict[str, Any]]:
+        """All rows of the ACTIVE revision (or a pinned ``revision``) in import order, for the keyword search tool.
+        Returns ``{revision, key_columns, rows: [data...]}`` or None when the table does not exist. Read-only."""
+        t = await self.get_lookup_table(agent_id, table, revision)
+        if t is None:
+            return None
+        recs = await self._pool.fetch(
+            "SELECT data FROM agents.lookup_row WHERE lookup_table_id = $1::uuid ORDER BY seq LIMIT $2", t["id"], limit
+        )
+        return {"revision": t["revision"], "key_columns": t["key_columns"], "rows": [_row(r)["data"] for r in recs]}  # type: ignore[index]
+
     # ------------------------------------------------------------ test sets
     async def create_test_set(self, agent_id: str, *, name: str, description: str = "", created_by: Optional[str] = None) -> dict[str, Any]:
         await self.get_agent(agent_id)
