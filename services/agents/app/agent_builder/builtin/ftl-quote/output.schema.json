@@ -1,0 +1,514 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FTL Quote output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outcome",
+    "quotes",
+    "quote_1_total",
+    "estimate_number",
+    "header",
+    "hold_items",
+    "estimator_alignment",
+    "release_status",
+    "rulebook_version",
+    "price_basis",
+    "car_door_decision",
+    "internal_notes",
+    "warnings",
+    "confidence",
+    "ai_insight",
+    "project_name"
+  ],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "QUOTED",
+        "NEEDS_REVIEW",
+        "NO_QUOTE"
+      ],
+      "x-display": {
+        "section": "Decision",
+        "order": 1,
+        "label": "Outcome",
+        "format": "status",
+        "headline": true
+      }
+    },
+    "quotes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "variant",
+          "status",
+          "reason",
+          "rule_ids",
+          "lines",
+          "freight",
+          "subtotal",
+          "discount",
+          "hst",
+          "total",
+          "remarks",
+          "order_number"
+        ],
+        "properties": {
+          "variant": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "no_valid_option",
+              "alternate_manual"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this variant exists, or the standard 'no valid option' text."
+          },
+          "rule_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Rule ids cited (real ids from the rule books only)."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "description",
+                "qty",
+                "unit_price",
+                "discount",
+                "line_total",
+                "category",
+                "rule_ids",
+                "trace"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Price-book code, copied exactly from a lookup/search_table result. Never invented."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "unit_price": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Dollars. Must equal the price-book price (per panel for 2C/2T universal door panels)."
+                },
+                "discount": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Always 0: FTL never discounts automatically."
+                },
+                "line_total": {
+                  "type": "number",
+                  "computed": "double(sum_by([item], 'qty', 'unit_price')) / 100.0",
+                  "description": "Platform-computed: qty x unit_price."
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "door_operator",
+                    "clutch",
+                    "restriction_function",
+                    "panel_adaptor",
+                    "car_door_panel",
+                    "detector",
+                    "programming_tool",
+                    "governor",
+                    "governor_tension",
+                    "roller_guide",
+                    "power_supply",
+                    "other"
+                  ],
+                  "description": "Car safeties are never priced and have no category here: they go to hold_items."
+                },
+                "rule_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Rule ids cited (real ids from the rule books only)."
+                },
+                "trace": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source_quote",
+                    "doc_id",
+                    "page"
+                  ],
+                  "properties": {
+                    "source_quote": {
+                      "type": "string",
+                      "description": "The words of the RFQ that call for this line ('' for a rule-derived line)."
+                    },
+                    "doc_id": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "x-display": {
+                "columns": [
+                  {
+                    "path": "code",
+                    "label": "Code"
+                  },
+                  {
+                    "path": "description",
+                    "label": "Description"
+                  },
+                  {
+                    "path": "qty",
+                    "label": "Qty",
+                    "format": "integer"
+                  },
+                  {
+                    "path": "unit_price",
+                    "label": "Unit price",
+                    "format": "currency"
+                  },
+                  {
+                    "path": "line_total",
+                    "label": "Total",
+                    "format": "currency"
+                  }
+                ]
+              }
+            }
+          },
+          "freight": {
+            "type": "number",
+            "minimum": 0,
+            "description": "0, 375 or 450 only, under the controlled-freight rule."
+          },
+          "subtotal": {
+            "type": "number",
+            "computed": "double(sum_by(item.lines, 'qty', 'unit_price')) / 100.0"
+          },
+          "discount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Always 0."
+          },
+          "hst": {
+            "type": "number",
+            "computed": "double(round2_div((money(item.subtotal) - money(item.discount) + money(item.freight)) * 13, 100)) / 100.0",
+            "description": "13 % on subtotal - discount + freight, half up."
+          },
+          "total": {
+            "type": "number",
+            "computed": "double(money(item.subtotal) - money(item.discount) + money(item.freight) + money(item.hst)) / 100.0"
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "order_number": {
+            "type": "string",
+            "description": "Left '' for the platform's number series."
+          }
+        },
+        "x-display": {
+          "layout": "tabs"
+        }
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "x-display": {
+        "section": "Quotes",
+        "order": 2,
+        "layout": "tabs",
+        "label": "Quotes"
+      }
+    },
+    "quote_1_total": {
+      "type": "number",
+      "computed": "quotes[0].total",
+      "x-display": {
+        "section": "Decision",
+        "order": 3,
+        "format": "currency",
+        "currency": "CAD",
+        "label": "Quote 1 total"
+      }
+    },
+    "estimate_number": {
+      "type": "string",
+      "x-display": {
+        "section": "Decision",
+        "order": 4,
+        "label": "Estimate number"
+      }
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "company_name",
+        "contact",
+        "email",
+        "phone",
+        "date",
+        "billing_address",
+        "shipping_address",
+        "invoice_type",
+        "payment_terms"
+      ],
+      "properties": {
+        "company_name": {
+          "type": "string"
+        },
+        "contact": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "billing_address": {
+          "type": "string"
+        },
+        "shipping_address": {
+          "type": "string"
+        },
+        "invoice_type": {
+          "type": "string"
+        },
+        "payment_terms": {
+          "type": "string"
+        }
+      },
+      "description": "Customer details exactly as the RFQ states them; '' when truly not stated (never TBD). payment_terms stays '' unless the RFQ states terms.",
+      "x-display": {
+        "section": "Customer",
+        "order": 5,
+        "layout": "kv",
+        "label": "Customer"
+      }
+    },
+    "hold_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "reason",
+          "rule_ids",
+          "level",
+          "needed"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rule_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Rule ids cited (real ids from the rule books only)."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "REVIEW"
+            ]
+          },
+          "needed": {
+            "type": "string",
+            "description": "What must be known or done to release this item."
+          }
+        }
+      },
+      "description": "In scope but never auto-quoted (car safeties, OL100, unknown codes, conflicts, freight outside the zones).",
+      "x-display": {
+        "section": "On hold",
+        "order": 6,
+        "layout": "cards",
+        "label": "Hold items",
+        "warning": true
+      }
+    },
+    "estimator_alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "aligned",
+        "items"
+      ],
+      "properties": {
+        "aligned": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item",
+              "category",
+              "result",
+              "reason",
+              "rule_ids"
+            ],
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string",
+                "enum": [
+                  "quoted",
+                  "held",
+                  "dropped"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "rule_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Rule ids cited (real ids from the rule books only)."
+              }
+            }
+          }
+        }
+      },
+      "description": "For every matched_items row of the Qualify step: was it quoted, held or dropped.",
+      "x-display": {
+        "section": "Alignment",
+        "order": 7,
+        "label": "Aligned with estimator scope"
+      }
+    },
+    "release_status": {
+      "type": "string",
+      "enum": [
+        "CLEAR",
+        "REVIEW",
+        "HOLD"
+      ],
+      "computed": "hold_items.exists(h, h.level == 'HOLD') ? 'HOLD' : (size(hold_items) > 0 ? 'REVIEW' : 'CLEAR')",
+      "x-display": {
+        "section": "Decision",
+        "order": 8,
+        "label": "Release",
+        "format": "status"
+      }
+    },
+    "rulebook_version": {
+      "type": "string"
+    },
+    "price_basis": {
+      "type": "string",
+      "description": "Which price book revision the prices come from."
+    },
+    "car_door_decision": {
+      "type": "string",
+      "enum": [
+        "universal_doors",
+        "panel_adaptor",
+        "default_adaptor",
+        "retain_existing",
+        "unresolved",
+        "not_applicable"
+      ]
+    },
+    "internal_notes": {
+      "type": "string",
+      "description": "What was confirmed from the RFQ, what is unknown, what needs technical review, what survey information is still needed."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "message"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "x-display": {
+        "section": "Warnings",
+        "order": 9,
+        "warning": true
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-display": {
+        "label": "Confidence",
+        "format": "percent"
+      }
+    },
+    "ai_insight": {
+      "type": "string",
+      "description": "One sentence for the inbox row (about 100 characters): the quote total or what is held, and the next step.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "project_name": {
+      "type": "string",
+      "x-display": {
+        "hidden": true
+      }
+    }
+  }
+}

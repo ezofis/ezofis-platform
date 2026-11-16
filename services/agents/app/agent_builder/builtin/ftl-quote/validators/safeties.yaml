@@ -1,0 +1,17 @@
+# V1 group: car safeties are never priced (rule 6, RT-014). Tension lines per governor and OL100 are P3-V3: validators/governors-guides.yaml.
+validators:
+- id: Q1-SAFETY-NEVER-PRICED
+  severity: error
+  expect: quotes.all(q, !q.lines.exists(l, l.code.matches("(?i)(^|_)C?SGB") || l.code.matches("(?i)CAR_SAFET") || l.description.matches("(?i)car safet")))
+  message: Car safeties (SGB / CSGB) are never auto-selected or priced. Remove the line and add a HOLD item "technical review required" listing what is needed (speed, load, rail type, Fmax, linkage).
+  applies_to: quotes
+- id: Q1-SAFETY-HELD
+  severity: error
+  expect: estimator_alignment.items.all(i, i.category != 'car_safety' || i.result == 'held')
+  message: A Qualify car safety item is always held in estimator_alignment (never quoted, never dropped).
+  applies_to: estimator_alignment
+- id: Q1-SAFETY-HOLD-ITEM
+  severity: error
+  expect: "!estimator_alignment.items.exists(i, i.category == 'car_safety') || hold_items.exists(h, h.level == 'HOLD')"
+  message: A car safety in scope needs a HOLD item in hold_items (technical review required, with what is needed).
+  applies_to: hold_items
