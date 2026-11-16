@@ -324,3 +324,36 @@ def make_read_documents_handler(
         return await fetch_document_texts(db, docs, question=question, extra_passages=passages)
 
     return handler
+
+
+CATALOG_NAMES_SCHEMA = ToolSchema(
+    name="catalog_names",
+    description="Names of the tenant's workflows and folders (repositories), for mapping a user's words to real names.",
+    parameters={
+        "type": "object",
+        "properties": {"tenant_id": {"type": "string"}, "limit": {"type": "integer"}},
+        "required": ["tenant_id"],
+    },
+)
+
+
+def make_catalog_names_handler(tenant_pools: Any, catalog_store: Any = None):
+    acquire = _search_db(tenant_pools, catalog_store)
+
+    async def handler(*, tenant_id: str, limit: int = 60) -> dict[str, list[str]]:
+        db = await acquire(tenant_id)
+        out: dict[str, list[str]] = {"workflows": [], "folders": []}
+        for key, fn in (("workflows", search_workflows), ("folders", search_repositories)):
+            try:
+                hits = await fn(db, "", limit=limit)
+            except Exception:
+                continue
+            names: list[str] = []
+            for hit in hits:
+                name = (hit.entity_name or hit.name or "").strip()
+                if name and name not in names:
+                    names.append(name)
+            out[key] = names
+        return out
+
+    return handler

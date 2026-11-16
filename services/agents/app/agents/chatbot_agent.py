@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any, Optional
 
 from app.chatbot.actions import proposal_blocks, validate_propose_action
@@ -63,6 +64,7 @@ class ChatbotAgent:
         redis_client: Any = None,
     ):
         self._focus = FocusStore(redis_client)
+        self._catalog_cache: dict[str, tuple[float, dict[str, list[str]]]] = {}
         self._dispatcher = dispatcher
         self._pending_actions = pending_action_store
         self._llm = llm_adapter
@@ -166,7 +168,10 @@ class ChatbotAgent:
             )
 
         focus = await self._focus.get(session_id)
-        question = await plan_question(self._llm, message=user_text, history=history, focus=focus)
+        catalog = await self._catalog(tenant_id)
+        question = await plan_question(
+            self._llm, message=user_text, history=history, focus=focus, catalog=catalog
+        )
         question = resolve_followup(question, user_text, history, focus)
         ask_text = ""
         if question is not None and question.mode == "records":
@@ -274,6 +279,29 @@ class ChatbotAgent:
             usage=merge_usage(plan.usage, reply_usage),
         )
 
+    async def _catalog(self, tenant_id: str) -> dict[str, list[str]]:
+        """The tenant's workflow and folder names, so a noun like "enquiries" can be tied to a workflow.
+
+        Cached for five minutes per tenant; empty when the lookup fails.
+        """
+        cached = self._catalog_cache.get(tenant_id)
+        now = time.monotonic()
+        if cached and now - cached[0] < 300:
+            return cached[1]
+        out: dict[str, list[str]] = {"workflows": [], "folders": []}
+        try:
+            raw = await self._dispatcher.dispatch("catalog_names", {"tenant_id": tenant_id, "limit": 60})
+        except (ToolExecutionError, ToolNotFoundError):
+            raw = None
+        if isinstance(raw, dict):
+            out = {
+                "workflows": [str(n) for n in raw.get("workflows") or []],
+                "folders": [str(n) for n in raw.get("folders") or []],
+            }
+        if out["workflows"] or out["folders"]:
+            self._catalog_cache[tenant_id] = (now, out)
+        return out
+
     async def _answer_records(
         self, *, session_id: str, user_text: str, tenant_id: str, question: Any
     ) -> dict:
@@ -311,6 +339,7 @@ class ChatbotAgent:
             ops={f.op for f in question.filters},
             terms=[f.value for f in question.filters if f.field == "text" and f.value],
             statuses=[f.value for f in question.filters if f.field == "status" and f.value],
+            workflows=[f.value for f in question.filters if f.field == "workflow" and f.value],
         )
         await self._focus.set(session_id, focus_from_records(data.get("records") or []))
         return self._pack(
