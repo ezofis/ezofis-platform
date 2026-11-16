@@ -18,7 +18,11 @@ What the change is (all derived from the clone's current designer JSON; nothing 
     contracts/agent-builder/quote/mapping.rfq-787372d8.json, numberSeries EST (+ derived Q2/Q3), scoring.reviewBelow 0.6, display block);
   * the three human steps that today end the ticket with "(quote later)" (Qualify, DisQualify, Needs Review) go to FTL Quote again, with their original labels;
   * FTL Quote --QUOTED / NEEDS_REVIEW--> Quote Verifier (the human step, copied from the legacy "RFQ Process"), --NO_QUOTE and any failure--> the human
-    Needs Review step. Quote Verifier then ends the ticket (Document Generate and the Approver come back in wave 3).
+    Needs Review step. Quote Verifier then ends the ticket (the temporary state of the first apply);
+  * the Document Generate step is re-attached as in the hard-coded workflow, copied from the legacy workflow (settings, assignees, labels kept):
+    Quote Verifier --"Generate PDF"--> Document Generate Agent --"Generated"--> Quotation Approver --"Approve"--> Quotation Ready. The Document Generate stage is
+    detected by its type (FtlAgentStepDetector) and renders from the ticket's form data (control names kept), which the Quote node's mapping fills.
+  `apply` adds whatever is missing and is idempotent: on a clone that already has both, it reports that and does nothing (no backup, no write).
 
 Safety rules of `apply` (each refuses with a message, nothing is written):
   the workflow found by name must have id WORKFLOW_ID; it must be a draft (status 0) on form 787372d8; it must not already have an ftl-quote node; the agent ftl-quote
@@ -52,6 +56,9 @@ DEFAULT_WORKFLOW_ID = "82b0b561-dd4f-41d0-ad36-6db93bc3bf31"   # "RFQ Process (g
 QUOTE_ID = "agb-ftl-quote"
 QUALIFY_ID = "agb-ftl-qualify"
 R = {"quoted": "agb-quote-quoted", "review": "agb-quote-needs-review", "noquote": "agb-quote-no-quote", "verifier_end": "agb-verifier-end"}
+DOCGEN_TYPE = "DOCUMENT_GENERATE_AGENT"
+APPROVER_NAME = "Quotation Approver"
+VERIFIER_END_LABEL = "Approve (generate PDF later)"   # the label build_quote gives the Quote Verifier's rule to END until Document Generate is attached
 LATER = " (quote later)"   # suffix the clone script put on the human steps' rules that used to go to Quote
 
 
@@ -246,6 +253,100 @@ def build_quote(generic: dict, legacy: dict) -> tuple[dict, list[str]]:
     if problems:
         raise QuoteError("the result failed its own checks:\n  - " + "\n  - ".join(problems))
     return j, notes
+
+
+def has_quote_node(j: dict) -> bool:
+    return any(btype(b) == "AGENT" and pick(pick(pick(b, "settings", {}), "agentNode", {}), "agentSlug") == "ftl-quote" for b in blocks_of(j))
+
+
+def has_docgen(j: dict) -> bool:
+    return any(btype(b) == DOCGEN_TYPE for b in blocks_of(j))
+
+
+def build_docgen(generic: dict, legacy: dict) -> tuple[dict, list[str]]:
+    """Re-attach the legacy Document Generate step after Quote Verifier, as the hard-coded workflow has it:
+         Quote Verifier --<legacy label, "Generate PDF">--> Document Generate Agent --<"Generated">--> Quotation Approver --<"Approve">--> END
+    Blocks (DOCUMENT_GENERATE_AGENT and the Quotation Approver human step) and their rules are COPIED from the legacy workflow (settings, assignees, labels and rule
+    options kept, legacy ids kept); only the rule ends are re-pointed at the clone's Quote Verifier and END. The clone's temporary Quote Verifier -> END rule
+    is removed. Nothing else changes. The Document Generate stage is detected by its type (FtlAgentStepDetector), so the block copy is all it needs."""
+    j = copy.deepcopy(generic)
+    blocks, rules = blocks_of(j), rules_of(j)
+    if has_docgen(j):
+        raise QuoteError("the clone already has a Document Generate step: nothing to add")
+    qv = find_block(blocks, name="Quote Verifier")
+    ends = [b for b in blocks if btype(b) == "END"]
+    if len(ends) != 1:
+        raise QuoteError(f"expected one END block in the clone, found {len(ends)}")
+    end_id, qv_id = pick(ends[0], "id"), pick(qv, "id")
+    temp = [r for r in rules if pick(r, "fromBlockId") == qv_id]
+    if len(temp) != 1 or pick(temp[0], "toBlockId") != end_id or str(pick(temp[0], "proceedAction")) != VERIFIER_END_LABEL:
+        raise QuoteError(f"expected exactly one rule out of Quote Verifier, to END, labelled {VERIFIER_END_LABEL!r}; found "
+                         f"{[(pick(r, 'proceedAction'), pick(r, 'toBlockId')) for r in temp]}: edit by hand")
+    lb, lr = blocks_of(legacy), rules_of(legacy)
+    dg = find_block(lb, typ=DOCGEN_TYPE)
+    qa = find_block(lb, name=APPROVER_NAME)
+    lqv = find_block(lb, name="Quote Verifier")
+    lend = [b for b in lb if btype(b) == "END"]
+    if btype(qa) != "INTERNAL_ACTOR" or len(lend) != 1:
+        raise QuoteError("the legacy workflow does not have the expected Quotation Approver (INTERNAL_ACTOR) and one END")
+
+    def legacy_rule(src, dst):
+        hits = [r for r in lr if pick(r, "fromBlockId") == pick(src, "id") and pick(r, "toBlockId") == pick(dst, "id")]
+        if len(hits) != 1:
+            raise QuoteError(f"expected one legacy rule {bname(src)} -> {bname(dst)}, found {len(hits)}")
+        return hits[0]
+    r_dg, r_qa, r_end = legacy_rule(lqv, dg), legacy_rule(dg, qa), legacy_rule(qa, lend[0])
+    taken = {pick(b, "id") for b in blocks}
+    if pick(dg, "id") in taken or pick(qa, "id") in taken or {pick(r, "id") for r in (r_dg, r_qa, r_end)} & {pick(r, "id") for r in rules}:
+        raise QuoteError("a legacy block or rule id is already used in the clone")
+    dgb, qab = copy.deepcopy(dg), copy.deepcopy(qa)
+    left = pick(qv, "left")
+    if isinstance(left, (int, float)):
+        put(dgb, "left", left + 300.0)
+        put(qab, "left", left + 600.0)
+        for b in (dgb, qab):
+            if isinstance(pick(qv, "top"), (int, float)):
+                put(b, "top", pick(qv, "top"))
+
+    def retarget(r, src_id, dst_id):
+        r = copy.deepcopy(r)
+        put(r, "fromBlockId", src_id)
+        put(r, "toBlockId", dst_id)
+        return r
+    rules = [r for r in rules if pick(r, "id") != pick(temp[0], "id")]
+    rules += [retarget(r_dg, qv_id, pick(dgb, "id")), retarget(r_qa, pick(dgb, "id"), pick(qab, "id")), retarget(r_end, pick(qab, "id"), end_id)]
+    idx = next(i for i, b in enumerate(blocks) if pick(b, "id") == end_id)
+    blocks[idx:idx] = [dgb, qab]
+    put(j, "blocks", blocks)
+    put(j, "rules", rules)
+    notes = [f"Document Generate and {APPROVER_NAME} copied from the legacy workflow (settings and assignees kept); rules: "
+             f"Quote Verifier --{pick(r_dg, 'proceedAction')}--> Document Generate --{pick(r_qa, 'proceedAction')}--> {APPROVER_NAME} --{pick(r_end, 'proceedAction')}--> END",
+             f"the temporary Quote Verifier -> END rule ({VERIFIER_END_LABEL!r}) was removed"]
+    st = pick(j, "settings", {}) or {}
+    gen = pick(st, "general")
+    if isinstance(gen, dict):
+        put(gen, "description", "Generic Agent Builder version of RFQ Process: Document Preparation, FTL Qualify and FTL Quote as Agent nodes, then Quote Verifier, Document Generate and the Approver as in the hard-coded workflow.")
+    problems = validate(j)
+    if problems:
+        raise QuoteError("the result failed its own checks:\n  - " + "\n  - ".join(problems))
+    return j, notes
+
+
+def build_all(generic: dict, legacy: dict) -> tuple[dict | None, list[str], list[str]]:
+    """(designer JSON, notes, steps added). Adds whatever is missing: the Quote node (`quote`), then the Document Generate step (`docgen`).
+    Nothing missing -> (None, [...], [])."""
+    j, notes, steps = generic, [], []
+    if not has_quote_node(j):
+        j, n = build_quote(j, legacy)
+        notes += n
+        steps.append("quote")
+    if not has_docgen(j):
+        j, n = build_docgen(j, legacy)
+        notes += n
+        steps.append("docgen")
+    if not steps:
+        return None, ["the clone already has the FTL Quote node and the Document Generate step: nothing to add"], []
+    return j, notes, steps
 
 
 def validate(j: dict) -> list[str]:
@@ -555,6 +656,8 @@ Runbook (nonprod only; the password is typed by the person running each command,
        The report also says which price-book key the options match and what the agent must emit.
   2. API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply                 # dry run: shows the write and the backup path
   3. APPLY=1 API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply        # backup, PUT, read back, verify. Keep the backup path it prints.
+     The clone must be a DRAFT (status 0) for apply; if it was published, set it back to draft in the designer first (the script never changes publishing).
+     Tickets Pending/Running on it stop apply unless FORCE=1 (their current step is not changed by the PUT, but check that none sits on Quote Verifier).
   4. Open "RFQ Process (generic)" in the designer and look at the new FTL Quote step. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml
      (REAL MODEL CALLS) and read the Quote Estimator tab.
   Undo: APPLY=1 API_BASE=... python3 scripts/agent-builder-rfq-quote.py rollback   (restores the newest backup; BACKUP_FILE=path to choose one)
@@ -585,8 +688,18 @@ def synthetic_clone() -> dict:
 
 
 def synthetic_legacy() -> dict:
-    qv = {"id": "voa4kidmS8LwxCuyNr3Q4", "type": "INTERNAL_ACTOR", "settings": {"label": "Quote Verifier", "users": ["u1"], "groups": []}, "left": 1200, "top": 0}
-    return {"blocks": [qv], "rules": []}
+    """The part of the legacy RFQ Process that matters here (names, types and rule labels as in the real workflow; ids are the real block / rule ids)."""
+    def blk(i, typ, label, left, users=()):
+        return {"id": i, "type": typ, "settings": {"label": label, "users": list(users), "groups": [], **({"toolType": "documentGenerate", "template": "t1"} if typ == DOCGEN_TYPE else {})}, "left": left, "top": 0}
+
+    def rule(i, f, t, label):
+        return {"id": i, "fromBlockId": f, "toBlockId": t, "proceedAction": label, "action": label, "left": 0, "top": 0, "confirm": False, "remarks": False, "signature": False, "passwordAccess": False}
+    b = [blk("voa4kidmS8LwxCuyNr3Q4", "INTERNAL_ACTOR", "Quote Verifier", 1200, ["u1"]), blk("AI5kFBfl5BtdN44uh0gzc", DOCGEN_TYPE, "Document Generate Agent", 1350),
+         blk("w6IzhVmPU210jZ6twq1S8", "INTERNAL_ACTOR", APPROVER_NAME, 1450, ["u2"]), blk("jQJgDpb0KddEfBQ4dV9YD", "END", "Quotation Ready", 1500)]
+    r = [rule("GqDnrgQBrEc7awel7Rlll", "voa4kidmS8LwxCuyNr3Q4", "AI5kFBfl5BtdN44uh0gzc", "Generate PDF"),
+         rule("FE1Pn5yitiJnr40DqfT1e", "AI5kFBfl5BtdN44uh0gzc", "w6IzhVmPU210jZ6twq1S8", "Generated"),
+         rule("mANy6WryhXRot7F8qjgew", "w6IzhVmPU210jZ6twq1S8", "jQJgDpb0KddEfBQ4dV9YD", "Approve")]
+    return {"blocks": b, "rules": r}
 
 
 # ------------------------------------------------------------------ commands
@@ -737,9 +850,10 @@ def gather(s, part2) -> Env:
     lwf, _ = resolve_workflow(s, part2, LEGACY_NAME, os.environ.get("LEGACY_WORKFLOW_ID") or None)
     e.legacy, _ = part2.designer_json(lwf)
     e.errors = []
-    e.out, e.notes = None, []
+    e.out, e.notes, e.steps, e.built = None, [], [], False
     try:
-        e.out, e.notes = build_quote(e.generic, e.legacy)
+        e.out, e.notes, e.steps = build_all(e.generic, e.legacy)
+        e.built = True
     except QuoteError as ex:
         e.errors.append(f"cannot build the change: {ex}")
     if str(pick(e.wf, "formId")).lower() != FORM_ID:
@@ -767,8 +881,10 @@ def print_env(e: Env) -> None:
     for slug, v in (e.agents or {}).items():
         print(f"  {slug}: " + ("NOT published / not installed" if v is None else f"{v['status']} v{v['version']}"))
     print("notes:", *e.notes, sep="\n  ")
+    print("would add:", ", ".join({"quote": "the FTL Quote node + its routes", "docgen": "Document Generate + Quotation Approver after Quote Verifier"}[x] for x in e.steps) if e.steps else "NOTHING (already complete)")
     if e.out is not None:
         print("routes after the change:", *summary(e.out), sep="\n")
+    if "quote" in e.steps:
         node = pick(pick(find_block(blocks_of(e.out), bid=QUOTE_ID), "settings"), "agentNode")
         print("FTL Quote node settings (mapping list shortened):")
         print(json.dumps({k: v for k, v in node.items() if k != "form"} | {"form": {k: v for k, v in node["form"].items() if k != "mapping"} | {"mappingEntries": len(node["form"]["mapping"])}}, indent=2))
@@ -794,7 +910,9 @@ def print_env(e: Env) -> None:
 
 def blockers(e: Env) -> list[str]:
     out = list(e.errors) + list(e.mapping_problems)
-    if e.agents is None:
+    if "quote" not in e.steps:
+        pass                                   # the agent is only needed to ADD the Quote node
+    elif e.agents is None:
         out.append(f"cannot read the agents list (HTTP {e.agents_http})")
     elif not e.agents.get("ftl-quote") or str(e.agents["ftl-quote"]["status"]).lower() not in ("active", "published"):
         out.append("agent ftl-quote is not installed and published for this tenant (run the Staff console install first)")
@@ -810,6 +928,11 @@ def plan(emit: str | None) -> int:
     if emit and e.out is not None:
         Path(emit).write_text(json.dumps(e.out, indent=2))
         print("wrote the would-be designer JSON to the LOCAL file", emit, "(nothing was sent anywhere)")
+    if e.built and not e.steps:
+        print("apply would do nothing: the clone already has everything this script adds.")
+        print(RUNBOOK)
+        print("plan done: nothing was written to nonprod")
+        return 0
     b = blockers(e)
     print("apply would be refused because:" if b else "apply would be allowed (checks above are clean).", *[f"  - {x}" for x in b], sep="\n" if b else " ")
     print(RUNBOOK)
@@ -844,12 +967,15 @@ def apply() -> int:
     s = part2.Session()
     e = gather(s, part2)
     print_env(e)
+    if e.built and not e.steps:
+        print("nothing to do: the clone already has everything this script adds. Nothing written, no backup made.")
+        return 0
     b = blockers(e)
     if b:
         print("REFUSED, nothing written:", *[f"  - {x}" for x in b], sep="\n")
         return 1
     path = backup_dir() / f"rfq-generic-{e.wid}-<timestamp>.json"
-    if not part2.write_gate(f"PUT /Workflows/{e.wid} with the designer JSON that adds the FTL Quote node to '{GENERIC_NAME}' (unpublished; backup first at {path}; '{LEGACY_NAME}' is not touched)"):
+    if not part2.write_gate(f"PUT /Workflows/{e.wid} with the designer JSON that adds {' and '.join(e.steps)} to '{GENERIC_NAME}' (the Quote node and/or the Document Generate step; unpublished; backup first at {path}; '{LEGACY_NAME}' is not touched)"):
         return 0
     path = save_backup(e.wid, e.generic)
     print("backup saved:", path)
@@ -862,7 +988,7 @@ def apply() -> int:
     if problems:
         print("VERIFY FAILED after the write:", *[f"  - {x}" for x in problems], f"Restore with: APPLY=1 BACKUP_FILE={path} python3 scripts/agent-builder-rfq-quote.py rollback", sep="\n")
         return 1
-    print("verified: the saved workflow contains the FTL Quote node and the other nodes and rules are as planned. Undo with: rollback (backup", path, ")")
+    print("verified: the saved workflow contains what was added (" + ", ".join(e.steps) + ") and the other nodes and rules are as planned. Undo with: rollback (backup", path, ")")
     return 0
 
 

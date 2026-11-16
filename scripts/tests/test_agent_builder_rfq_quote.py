@@ -244,10 +244,10 @@ LEGACY_WID = "11111111-0000-4000-8000-000000000001"
 class FakeSession:
     """Stands in for part2.Session: an in-memory API. Records every call so tests can assert what was (not) written."""
 
-    def __init__(self, *, status=0, published_agents=("document-preparation", "ftl-qualify", "ftl-quote"), instances=(), put_code=200, mangle=None, visible=(WID, LEGACY_WID)):
+    def __init__(self, *, status=0, published_agents=("document-preparation", "ftl-qualify", "ftl-quote"), instances=(), put_code=200, mangle=None, visible=(WID, LEGACY_WID), clone=None):
         self.calls = []
         self.visible = set(visible)          # ids this login may see: the API hides the rest from the list and answers 404 by id
-        self.wf = {"id": WID, "name": q.GENERIC_NAME, "formId": q.FORM_ID, "status": status, "workflowJson": json.dumps(q.synthetic_clone())}
+        self.wf = {"id": WID, "name": q.GENERIC_NAME, "formId": q.FORM_ID, "status": status, "workflowJson": json.dumps(clone if clone is not None else q.synthetic_clone())}
         self.legacy = {"id": LEGACY_WID, "name": q.LEGACY_NAME, "formId": q.FORM_ID, "status": 1, "workflowJson": json.dumps(q.synthetic_legacy())}
         self.agents = [{"slug": s, "status": "active", "current_version": 1} for s in published_agents]
         self.instances, self.put_code, self.mangle = list(instances), put_code, mangle
@@ -584,3 +584,121 @@ def test_plan_prints_diagnostics_when_the_options_are_dynamic(part2, monkeypatch
     run_with(fake, monkeypatch, part2, lambda: q.plan(None))
     out = capsys.readouterr().out
     assert "DIAG" in out and "masterFormId" in out and "NOT COMPARED" in out
+
+
+# ---------------------------------------------------------------- Document Generate re-attached after Quote Verifier
+def quote_applied_clone():
+    """The clone as it is on nonprod after the 2026-11-16 apply: Quote node in, Quote Verifier --Approve (generate PDF later)--> END."""
+    return q.build_quote(q.synthetic_clone(), q.synthetic_legacy())[0]
+
+
+def test_docgen_is_copied_from_the_legacy_with_its_labels_and_routes_to_end():
+    clone, legacy = quote_applied_clone(), q.synthetic_legacy()
+    out, notes = q.build_docgen(clone, legacy)
+    assert clone == quote_applied_clone() and legacy == q.synthetic_legacy()                    # inputs untouched
+    names = {q.bname(b): b for b in q.blocks_of(out)}
+    assert q.btype(names["Document Generate Agent"]) == q.DOCGEN_TYPE and q.btype(names[q.APPROVER_NAME]) == "INTERNAL_ACTOR"
+    assert q.pick(names["Document Generate Agent"]["settings"], "template") == "t1"           # settings kept
+    assert names[q.APPROVER_NAME]["settings"]["users"] == ["u2"]                              # assignees kept
+    route = {(q.pick(r, "fromBlockId"), q.pick(r, "toBlockId")): str(q.pick(r, "proceedAction")) for r in q.rules_of(out)}
+    qv, dg, qa, end = (q.pick(names[n], "id") for n in ("Quote Verifier", "Document Generate Agent", q.APPROVER_NAME, "Quotation Ready"))
+    assert route[(qv, dg)] == "Generate PDF" and route[(dg, qa)] == "Generated" and route[(qa, end)] == "Approve"
+    assert (qv, end) not in route                                                              # the temporary rule is gone
+    assert q.validate(out) == [] and notes
+
+
+def test_docgen_changes_nothing_else():
+    clone = quote_applied_clone()
+    out, _ = q.build_docgen(clone, q.synthetic_legacy())
+    assert q.block_sig(clone) < q.block_sig(out) and len(q.block_sig(out)) == len(q.block_sig(clone)) + 2
+    removed = q.rule_sig(clone) - q.rule_sig(out)
+    assert len(removed) == 1 and next(iter(removed))[3] == q.VERIFIER_END_LABEL
+    assert q.agent_nodes(clone) == q.agent_nodes(out)                                          # Document Preparation, FTL Qualify, FTL Quote untouched
+    keep = {r for r in q.rule_sig(clone) if r[3] != q.VERIFIER_END_LABEL}
+    assert keep <= q.rule_sig(out)
+
+
+def test_docgen_refuses_when_present_or_when_the_clone_or_legacy_is_not_as_expected():
+    out, _ = q.build_docgen(quote_applied_clone(), q.synthetic_legacy())
+    with pytest.raises(q.QuoteError, match="already has"):
+        q.build_docgen(out, q.synthetic_legacy())
+    bad = quote_applied_clone()
+    for r in bad["rules"]:
+        if q.pick(r, "id") == q.R["verifier_end"]:
+            r["proceedAction"] = "Something else"
+    with pytest.raises(q.QuoteError, match="edit by hand"):
+        q.build_docgen(bad, q.synthetic_legacy())
+    no_dg = q.synthetic_legacy()
+    no_dg["blocks"] = [b for b in no_dg["blocks"] if q.btype(b) != q.DOCGEN_TYPE]
+    with pytest.raises(q.QuoteError):
+        q.build_docgen(quote_applied_clone(), no_dg)
+
+
+def test_build_all_adds_only_what_is_missing_and_is_idempotent():
+    fresh, _, steps = q.build_all(q.synthetic_clone(), q.synthetic_legacy())
+    assert steps == ["quote", "docgen"] and q.has_quote_node(fresh) and q.has_docgen(fresh)
+    mid, _, steps = q.build_all(quote_applied_clone(), q.synthetic_legacy())
+    assert steps == ["docgen"] and json.dumps(mid, sort_keys=True) == json.dumps(fresh, sort_keys=True)     # same result whichever state it starts from
+    done, notes, steps = q.build_all(fresh, q.synthetic_legacy())
+    assert done is None and steps == [] and "nothing to add" in notes[0]
+
+
+def test_plan_says_what_it_would_add_on_the_already_modified_clone(part2, monkeypatch, capsys):
+    fake = FakeSession(clone=quote_applied_clone())
+    assert run_with(fake, monkeypatch, part2, lambda: q.plan(None)) == 0
+    out = capsys.readouterr().out
+    assert "Document Generate + Quotation Approver after Quote Verifier" in out and "the FTL Quote node + its routes" not in out
+    assert "Quote Verifier [INTERNAL_ACTOR]  --Generate PDF-->  Document Generate Agent" in out and fake.writes() == []
+
+
+def test_apply_on_the_modified_clone_adds_docgen_with_backup_and_verification(part2, monkeypatch, tmp_path):
+    monkeypatch.setattr(part2, "APPLY", True)
+    before = quote_applied_clone()
+    fake = FakeSession(clone=before, published_agents=("document-preparation", "ftl-qualify"))     # ftl-quote not needed to add only Document Generate
+    assert run_with(fake, monkeypatch, part2, q.apply) == 0
+    assert fake.writes() == [("PUT", f"/Workflows/{WID}")]
+    backup = next((tmp_path / "bk").glob("*.json"))
+    assert json.loads(backup.read_text()) == before
+    saved = json.loads(fake.wf["workflowJson"])
+    assert q.has_docgen(saved) and q.agent_nodes(saved) == q.agent_nodes(before)
+    # a second apply is a no-op: no backup, no write
+    n_backups, n_writes = len(list((tmp_path / "bk").glob("*.json"))), len(fake.writes())
+    assert run_with(fake, monkeypatch, part2, q.apply) == 0
+    assert len(list((tmp_path / "bk").glob("*.json"))) == n_backups and len(fake.writes()) == n_writes
+
+
+def test_apply_when_everything_is_there_does_nothing_even_if_published(part2, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(part2, "APPLY", True)
+    done = q.build_all(q.synthetic_clone(), q.synthetic_legacy())[0]
+    fake = FakeSession(clone=done, status=1, instances=[{"id": "t", "status": 1}])
+    assert run_with(fake, monkeypatch, part2, q.apply) == 0
+    assert fake.writes() == [] and not (tmp_path / "bk").exists() and "nothing to do" in capsys.readouterr().out
+
+
+def test_docgen_apply_still_needs_a_draft_and_no_running_tickets(part2, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(part2, "APPLY", True)
+    published = FakeSession(clone=quote_applied_clone(), status=1)
+    assert run_with(published, monkeypatch, part2, q.apply) == 1 and published.writes() == [] and "not a draft" in capsys.readouterr().out
+    busy = FakeSession(clone=quote_applied_clone(), instances=[{"id": "t", "status": 1}])
+    assert run_with(busy, monkeypatch, part2, q.apply) == 1 and busy.writes() == []
+    monkeypatch.setenv("FORCE", "1")
+    assert run_with(FakeSession(clone=quote_applied_clone(), instances=[{"id": "t", "status": 1}]), monkeypatch, part2, q.apply) == 0
+
+
+def test_rollback_after_docgen_restores_the_modified_clone(part2, monkeypatch):
+    monkeypatch.setattr(part2, "APPLY", True)
+    before = quote_applied_clone()
+    fake = FakeSession(clone=before)
+    run_with(fake, monkeypatch, part2, q.apply)
+    assert q.has_docgen(json.loads(fake.wf["workflowJson"]))
+    assert run_with(fake, monkeypatch, part2, q.rollback) == 0
+    assert json.loads(fake.wf["workflowJson"]) == before
+
+
+def test_verification_catches_a_server_that_drops_the_docgen_step(part2, monkeypatch, capsys):
+    monkeypatch.setattr(part2, "APPLY", True)
+
+    def drop(saved):
+        saved["blocks"] = [b for b in saved["blocks"] if q.btype(b) != q.DOCGEN_TYPE]
+    assert run_with(FakeSession(clone=quote_applied_clone(), mangle=drop), monkeypatch, part2, q.apply) == 1
+    assert "VERIFY FAILED" in capsys.readouterr().out
