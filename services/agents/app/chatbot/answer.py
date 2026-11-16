@@ -212,10 +212,12 @@ def result_row(rec: dict[str, Any]) -> dict[str, Any]:
         )
         subtitle = " · ".join(p for p in (rec.get("form") or "", str(extra)) if p)
     elif rec.get("workflow"):
+        # What a person recognises a request by: what it is, where it is, who it is for.
         details = rec.get("details") or {}
-        title_text = details.get("Title") or ""
-        stage = rec.get("status") or details.get("Stage") or ""
-        subtitle = " · ".join(p for p in (title_text, stage) if p)
+        parts = [details.get("Title"), rec.get("status") or details.get("Stage"), rec.get("vendor")]
+        if len([p for p in parts if p]) < 3 and rec.get("amount"):
+            parts.append(_money(rec.get("amount")))
+        subtitle = " · ".join(str(p) for p in parts if p)
     else:
         parts = [rec.get("vendor") or "", _money(rec.get("amount"))]
         if rec.get("due_date"):

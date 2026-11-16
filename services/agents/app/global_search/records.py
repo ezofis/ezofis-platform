@@ -97,6 +97,7 @@ class FormRecord:
     link: dict[str, Any] = field(default_factory=dict)
     status_label: str = ""
     workflow: str = ""  # set for workflow requests (tickets)
+    suffix: str = ""  # workflow table suffix (requests only)
 
     def details(self, limit: int = 40) -> dict[str, str]:
         """A few labelled fields so the answer can speak to dates, terms, etc."""
@@ -540,6 +541,46 @@ async def _links_from_process_form(db: Any, wanted: dict[str, FormRecord]) -> No
                 wanted.pop(key, None)
 
 
+# Workflow instance status codes (WorkflowInstanceStatus in the API).
+INSTANCE_STATUS = {"0": "Not started", "1": "In progress", "2": "Paused", "3": "Completed", "4": "Failed", "5": "Cancelled"}
+
+_HIGHLIGHT_WORDS: dict[str, tuple[str, ...]] = {
+    "title": ("title", "subject", "project", "request name", "name", "description", "summary", "topic"),
+    "party": ("customer", "client", "vendor", "supplier", "company", "applicant", "requester", "employee", "contact"),
+    "amount": ("amount", "total", "value", "price", "cost", "budget"),
+    "due": ("due date", "due", "deadline", "required by", "needed by"),
+}
+
+
+def pick_highlights(fields: dict[str, Any]) -> dict[str, str]:
+    """The few fields of a request a person would recognise it by (title, who, amount, due date).
+
+    Chosen by label words, so any workflow's form works; ids, long text and
+    empty values are skipped.
+    """
+    out: dict[str, str] = {}
+    usable = {
+        str(k): str(v).strip()
+        for k, v in fields.items()
+        if v not in (None, "") and not isinstance(v, (bytes, bytearray, dict, list, bool))
+        and str(v).strip() and not re.match(r"^[0-9a-f]{8}-?[0-9a-f]{4}-", str(v).strip(), re.I)
+    }
+    taken: set[str] = set()
+    for kind, words in _HIGHLIGHT_WORDS.items():
+        for word in words:
+            hit = next(
+                (k for k in usable if k not in taken and re.search(rf"\b{re.escape(word)}\b", _norm(k))), None
+            )
+            if hit:
+                value = usable[hit]
+                if kind == "title" and len(value) > 90:
+                    value = value[:87] + "..."
+                out[kind] = value
+                taken.add(hit)
+                break
+    return out
+
+
 _REQUEST_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Request No", ("reference_number", "referencenumber", "request_no", "requestno")),
     ("Title", ("name", "title", "subject", "workflow_name")),
@@ -609,6 +650,7 @@ async def fetch_request_records(
             capped = True
             rows = rows[:row_cap]
         id_col = pick_id_column(by_lower) or by_lower.get("id")
+        batch: list[FormRecord] = []
         for row in rows or []:
             data = dict(row) if not isinstance(row, dict) else row
             fields: dict[str, Any] = {}
@@ -617,13 +659,171 @@ async def fetch_request_records(
                 value = data.get(col) if col else None
                 if value not in (None, "") and not isinstance(value, (bytes, bytearray, dict, list)):
                     fields[label] = str(value)[:120]
+            if fields.get("Status") in INSTANCE_STATUS:
+                fields["Status"] = INSTANCE_STATUS[fields["Status"]]
+            if fields.get("Title") and fields["Title"].casefold() == wf_name.casefold():
+                fields.pop("Title")  # the instance is only named after its workflow
             instance_id = str(data.get(id_col) or "") if id_col else ""
             link = {"workflowId": wf_id, "instanceId": instance_id, "requestNo": fields.get("Request No", "")}
             rec = build_record(wf_name, instance_id, fields, link)
             rec.workflow = wf_name
+            rec.suffix = suffix
             rec.number = rec.number or fields.get("Request No", "") or fields.get("Title", "")
-            records.append(rec)
+            batch.append(rec)
+        await _add_stages(db, suffix, batch)
+        records.extend(batch)
+        batch = []
     return records, totals, capped
+
+
+async def _add_stages(db: Any, suffix: str, records: list[FormRecord]) -> None:
+    """Current stage (and the AI note / who started it) of each request, from its mailbox tables."""
+    wanted = {r.record_id.replace("-", "").lower(): r for r in records if r.record_id}
+    if not wanted:
+        return
+    for prefix in ("inbox", "sent", "completed"):
+        if not wanted:
+            return
+        located = await find_table(db, (f"{prefix}_{suffix}",), prefer_schemas=("workflow", "dbo", "public"))
+        if located is None:
+            continue
+        schema, table = located
+        try:
+            by_lower, _t = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        inst = _col(by_lower, "workflowinstanceid", "workflow_instance_id", "instanceid", "instance_id")
+        stage = _col(by_lower, "stage", "stage_name", "stagename")
+        if not inst or not stage:
+            continue
+        review = _col(by_lower, "review")
+        by = _col(by_lower, "createdbyname", "created_by_name")
+        when = _col(by_lower, "transaction_createdat", "createdatutc", "created_at")
+        cols = [f"CAST({quote_ident(inst)} AS text) AS inst", f"CAST({quote_ident(stage)} AS text) AS stage"]
+        cols.append(f"CAST({quote_ident(review)} AS text) AS review" if review else "'' AS review")
+        cols.append(f"CAST({quote_ident(by)} AS text) AS by_name" if by else "'' AS by_name")
+        sql = (
+            f"SELECT {', '.join(cols)} FROM {qualified(schema, table)} "
+            f"WHERE lower(replace(CAST({quote_ident(inst)} AS text), '-', '')) = ANY($1::text[])"
+        )
+        if when:
+            sql += f" ORDER BY {quote_ident(when)} DESC"
+        try:
+            rows = await db.fetch(sql, list(wanted))
+        except Exception:
+            continue
+        done: set[str] = set()
+        for row in rows or []:
+            key = str(row_get(row, "inst") or "").replace("-", "").lower()
+            rec = wanted.get(key)
+            if rec is None or key in done:
+                continue
+            done.add(key)
+            stage_name = str(row_get(row, "stage") or "").strip()
+            if stage_name:
+                rec.fields["Stage"] = stage_name
+                rec.status = stage_name
+            note = str(row_get(row, "review") or "").strip()
+            if note:
+                rec.fields["AI note"] = note[:140]
+            who = str(row_get(row, "by_name") or "").strip()
+            if who:
+                rec.fields["Started by"] = who
+        for key in done:
+            wanted.pop(key, None)
+
+
+async def enrich_request_details(db: Any, records: list[FormRecord]) -> None:
+    """Title, party, amount and due date from each request's own form, for the requests shown.
+
+    process_form_{workflow} ties a request to its form entry; the entry's
+    labelled fields are read and the recognisable ones become details.
+    """
+    by_suffix: dict[str, dict[str, FormRecord]] = {}
+    for r in records:
+        if r.suffix and r.record_id:
+            by_suffix.setdefault(r.suffix, {})[r.record_id.replace("-", "").lower()] = r
+    if not by_suffix:
+        return
+    ezfb = {name.lower(): (schema, name) for schema, name in await find_ezfb_tables(db, limit=60)}
+    for suffix, wanted in by_suffix.items():
+        located = await find_table(db, (f"process_form_{suffix}",), prefer_schemas=("workflow", "dbo", "public"))
+        if located is None:
+            continue
+        schema, table = located
+        try:
+            by_lower, _t = await fetch_columns(db, schema, table)
+            form_col = _col(by_lower, "w_form_id", "wformid", "form_id")
+            entry_col = _col(by_lower, "form_entry_id", "formentryid")
+            inst_col = _col(by_lower, "workflow_instance_id", "workflowinstanceid", "instance_id")
+            if not (form_col and entry_col and inst_col):
+                continue
+            links = await db.fetch(
+                f"SELECT CAST({quote_ident(inst_col)} AS text) AS inst, CAST({quote_ident(form_col)} AS text) AS form, "
+                f"CAST({quote_ident(entry_col)} AS text) AS entry FROM {qualified(schema, table)} "
+                f"WHERE lower(replace(CAST({quote_ident(inst_col)} AS text), '-', '')) = ANY($1::text[])",
+                list(wanted),
+            )
+        except Exception:
+            continue
+        entries: dict[str, dict[str, FormRecord]] = {}
+        for row in links or []:
+            rec = wanted.get(str(row_get(row, "inst") or "").replace("-", "").lower())
+            form_id = str(row_get(row, "form") or "").replace("-", "").lower()
+            entry = str(row_get(row, "entry") or "").replace("-", "").lower()
+            if rec is None or not form_id or not entry:
+                continue
+            token = next((n[5:-6] for n in ezfb if n.startswith("ezfb_") and form_id.startswith(n[5:-6].replace("-", ""))), "")
+            if token:
+                entries.setdefault(token, {})[entry] = rec
+        for token, items in entries.items():
+            ez_schema, ez_table = ezfb[f"ezfb_{token}_items".lower()]
+            try:
+                ez_cols, _t2 = await fetch_columns(db, ez_schema, ez_table)
+                id_col = _col(ez_cols, "item_id", "id")
+                if not id_col:
+                    continue
+                rows = await db.fetch(
+                    f"SELECT * FROM {qualified(ez_schema, ez_table)} "
+                    f"WHERE lower(replace(CAST({quote_ident(id_col)} AS text), '-', '')) = ANY($1::text[])",
+                    list(items),
+                )
+            except Exception:
+                continue
+            labels = await _field_labels(db, token)
+            for row in rows or []:
+                data = dict(row) if not isinstance(row, dict) else row
+                rec = items.get(str(data.get(id_col) or "").replace("-", "").lower())
+                if rec is None:
+                    continue
+                labelled = {
+                    labels.get(str(c).lower(), str(c)): v for c, v in data.items() if str(c).lower() not in _SYSTEM_COLUMNS
+                }
+                _apply_highlights(rec, pick_highlights(labelled))
+
+
+def _apply_highlights(rec: FormRecord, found: dict[str, str]) -> None:
+    ordered: dict[str, Any] = {}
+    if found.get("title") and found["title"].casefold() != rec.workflow.casefold():
+        ordered["Title"] = found["title"]
+    if rec.fields.get("Stage"):
+        ordered["Stage"] = rec.fields["Stage"]
+    if rec.fields.get("Status"):
+        ordered["Status"] = rec.fields["Status"]
+    if found.get("party"):
+        ordered["Party"] = found["party"]
+        rec.vendor = found["party"]
+    if found.get("amount"):
+        ordered["Amount"] = found["amount"]
+        rec.amount = rec.amount or parse_amount(found["amount"])
+    if found.get("due"):
+        ordered["Due"] = found["due"]
+        rec.due_date = rec.due_date or parse_date(found["due"])
+    for key in ("Created", "Started by", "AI note", "Request No"):
+        if rec.fields.get(key):
+            ordered[key] = rec.fields[key]
+    rec.fields = ordered
+    rec.number = rec.number or rec.fields.get("Request No", "")
 
 
 async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
@@ -696,6 +896,7 @@ async def query_records(
         matched = apply_filters(reqs, filters, today)
         matched.sort(key=lambda r: (r.created_sort(), r.number), reverse=True)
         shown = matched[: max(1, limit)]
+        await enrich_request_details(db, shown)
         computed = summarize(matched, reqs, filters, today)
         only_workflow = all(f.field == "workflow" for f in filters)
         if only_workflow and totals:
