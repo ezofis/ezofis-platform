@@ -9,6 +9,9 @@ import '@fontsource/poppins/latin-600.css';
 import '@fontsource/poppins/latin-700.css';
 import './styles.css';
 import App from './App.jsx';
+import { applyLang } from './i18n.js';
+
+applyLang(); // <html lang dir> before the first paint, so Arabic starts right to left
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
 import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW } from '../api.js';
 import { prettyName } from '../wf.js';
+import { t } from '../i18n.js';
 import { bgSession, bgAllowNotifications } from '../background.js';
 import { pushUnregister } from '../push.js';
 import { getProviderEmail, socialShown, SocialUnavailable, SocialCancelled } from '../social.js';
@@ -41,11 +42,11 @@ export function Loader() {
   }, [i, nav]);
   return (
     <div className="splash">
-      <button type="button" onClick={() => nav(loadSession() ? '/app/home' : '/welcome', { replace: true })} style={{ position: 'absolute', top: 'calc(var(--sat) + 16px)', right: 16, border: 0, background: 'transparent', color: 'rgba(255,255,255,.85)', fontWeight: 500, fontSize: 14, padding: 10 }}>Skip</button>
-      <div className="loader-line" key={i} aria-live="polite">{LINES[i][0]}</div>
+      <button type="button" onClick={() => nav(loadSession() ? '/app/home' : '/welcome', { replace: true })} style={{ position: 'absolute', top: 'calc(var(--sat) + 16px)', right: 16, border: 0, background: 'transparent', color: 'rgba(255,255,255,.85)', fontWeight: 500, fontSize: 14, padding: 10 }}>{t('Skip')}</button>
+      <div className="loader-line" key={i} aria-live="polite">{t(LINES[i][0])}</div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
         <div className="loader-bar"><span style={{ width: (i + 1) * 25 + '%' }} /></div>
-        <div style={{ fontSize: 12, color: 'rgba(255,255,255,.75)' }}>{LINES[i][1]}</div>
+        <div style={{ fontSize: 12, color: 'rgba(255,255,255,.75)' }}>{t(LINES[i][1])}</div>
       </div>
       <img src={lockupWhite} alt="ezofis" style={{ position: 'absolute', bottom: 'calc(var(--sab) + 40px)', width: 120 }} />
     </div>
@@ -78,24 +79,24 @@ function WelcomeNew() {
     const t = setInterval(() => setI((x) => (x + 1) % WELCOME_LINES.length), 4500);
     return () => clearInterval(t);
   }, []);
-  const [h, p] = WELCOME_LINES[i];
+  const [h, p] = WELCOME_LINES[i].map((s) => t(s));
   return (
     <div className="screen wl">
       <div className="wl-hero">
         <span className="wl-mark" aria-hidden="true"><Sparkle size={40} color="#fff" /></span>
         <div className="wl-msg" key={i} aria-live="polite"><h1 className="wl-h">{h}</h1><p className="wl-p">{p}</p></div>
-        <div className="wl-dots" role="tablist" aria-label="About EZOFIS">{WELCOME_LINES.map((_, j) => <button key={j} type="button" role="tab" aria-selected={j === i} aria-label={'Message ' + (j + 1)} className={j === i ? 'on' : ''} onClick={() => setI(j)} />)}</div>
+        <div className="wl-dots" role="tablist" aria-label={t('About EZOFIS')}>{WELCOME_LINES.map((_, j) => <button key={j} type="button" role="tab" aria-selected={j === i} aria-label={t('Message {n}', { n: j + 1 })} className={j === i ? 'on' : ''} onClick={() => setI(j)} />)}</div>
       </div>
       <div className="wl-actions">
         {socialShown() ? (
           <>
-            <button type="button" className="sso" onClick={() => nav('/login?via=google')}><GoogleLogo />Continue with Google</button>
-            <button type="button" className="sso ms" onClick={() => nav('/login?via=microsoft')}><MicrosoftLogo />Continue with Microsoft</button>
+            <button type="button" className="sso" onClick={() => nav('/login?via=google')}><GoogleLogo />{t('Continue with Google')}</button>
+            <button type="button" className="sso ms" onClick={() => nav('/login?via=microsoft')}><MicrosoftLogo />{t('Continue with Microsoft')}</button>
           </>
         ) : null}
-        <button type="button" className="btn primary" onClick={() => nav('/login')}>Continue with email</button>
+        <button type="button" className="btn primary" onClick={() => nav('/login')}>{t('Continue with email')}</button>
       </div>
-      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>Help center</button></div>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help center')}</button></div>
     </div>
   );
 }
@@ -108,17 +109,17 @@ function WelcomeBack({ last, onOther }) {
     <div className="screen wl back">
       <div className="wl-hero">
         <span className="wl-av" aria-hidden="true">{(first || '?')[0].toUpperCase()}</span>
-        <h1 className="wl-h">{first ? `Welcome back, ${first}` : 'Welcome back'}</h1>
+        <h1 className="wl-h">{first ? t('Welcome back, {name}', { name: first }) : t('Welcome back')}</h1>
         <p className="wl-p wl-who"><span>{last.email}</span>{last.tenantName ? <span>{last.tenantName}</span> : null}</p>
       </div>
       <div className="wl-actions">
         <button type="button" className="btn wl-continue" onClick={() => nav('/login?continue=1')}>
           {last.via === 'google' ? <GoogleLogo /> : last.via === 'microsoft' ? <MicrosoftLogo /> : null}
-          <span className="wl-as">{first ? `Continue as ${first}` : 'Continue'}</span>
+          <span className="wl-as">{first ? t('Continue as {name}', { name: first }) : t('Continue')}</span>
         </button>
-        <button type="button" className="text-btn wl-other" onClick={onOther}>Use a different account</button>
+        <button type="button" className="text-btn wl-other" onClick={onOther}>{t('Use a different account')}</button>
       </div>
-      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>Help center</button></div>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help center')}</button></div>
     </div>
   );
 }
@@ -146,7 +147,7 @@ function MicrosoftLogo() {
 function OtpInput({ value, onChange, length = 6 }) {
   return (
     <div style={{ position: 'relative' }}>
-      <input id="otp" aria-label={`${length}-digit code`} inputMode="numeric" autoComplete="one-time-code" maxLength={length} value={value}
+      <input id="otp" aria-label={t('{n}-digit code', { n: length })} inputMode="numeric" autoComplete="one-time-code" maxLength={length} value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, length))}
         style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', fontSize: 16 }} autoFocus />
       <div className="pin-row" aria-hidden="true" style={{ gap: 8 }}>
@@ -185,17 +186,17 @@ export function Login() {
   const run = async (fn) => { setErr(''); setBusy(true); try { await fn(); } finally { setBusy(false); } };
 
   const afterTenants = async (list, mode, verifiedEmail) => {
-    if (!list.tenants.length) { setErr(mode === 'password' ? 'No EZOFIS account uses this email. Check it, or ask your administrator for an invite.' : `No EZOFIS organization has ${verifiedEmail}.`); return; }
+    if (!list.tenants.length) { setErr(mode === 'password' ? t('No EZOFIS account uses this email. Check it, or ask your administrator for an invite.') : t('No EZOFIS organization has {email}.', { email: verifiedEmail })); return; }
     setTenants(list.tenants);
     // "Continue as …" from Welcome back: go straight to the organization used last time on this phone.
-    const prev = cont.current && list.tenants.find((t) => t.tenantId === lastLogin().tenantId);
+    const prev = cont.current && list.tenants.find((tn) => tn.tenantId === lastLogin().tenantId);
     if (prev) { await chooseTenant(prev, mode, verifiedEmail); return; }
     if (list.requiresOrgSelection || list.tenants.length > 1) { setStep('org'); return; }
     await chooseTenant(list.tenants[0], mode, verifiedEmail);
   };
 
-  const chooseTenant = async (t, mode = via, verifiedEmail = email) => {
-    setTenant(t);
+  const chooseTenant = async (tn, mode = via, verifiedEmail = email) => {
+    setTenant(tn);
     if (mode === 'password') { setStep('password'); return; }
     try {
       const login = await authApi.social(verifiedEmail, mode, t.tenantId, socialIdToken.current);
@@ -205,14 +206,14 @@ export function Login() {
 
   const submitEmail = (e) => {
     e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setErr('Enter your work email, for example name@company.com.'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setErr(t('Enter your work email, for example name@company.com.')); return; }
     setVia('password');
     run(async () => { try { await afterTenants(await authApi.tenants(email), 'password'); } catch (x) { setErr(loginErrorMessage(x)); } });
   };
 
   const submitPassword = (e) => {
     e && e.preventDefault();
-    if (!pw) { setErr('Enter your password.'); return; }
+    if (!pw) { setErr(t('Enter your password.')); return; }
     run(async () => {
       try {
         const r = await authApi.login(email, pw, tenant.tenantId);
@@ -225,7 +226,7 @@ export function Login() {
 
   const submitOtp = (e) => {
     e && e.preventDefault();
-    if (code.length < 6) { setErr('Enter the 6-digit code.'); return; }
+    if (code.length < 6) { setErr(t('Enter the 6-digit code.')); return; }
     run(async () => {
       try { done(await authApi.complete2fa(challenge.tempToken, code, challenge.tenantId || tenant.tenantId), tenant, 'password'); }
       catch (x) { setErr(loginErrorMessage(x, '2fa')); }
@@ -263,9 +264,8 @@ export function Login() {
     if (step === 'password' || step === 'org') { setStep('email'); setPw(''); return; }
     nav('/welcome');
   };
-  const titles = { email: 'Sign in', org: 'Choose organization', password: 'Enter password', otp: 'Verify it\'s you', guest: 'Set your password' };
+  const titles = { email: t('Sign in'), org: t('Choose organization'), password: t('Enter password'), otp: t("Verify it's you"), guest: t('Set your password') };
   const spinner = <span className="spinner" style={{ borderColor: 'rgba(255,255,255,.4)', borderTopColor: '#fff' }} />;
-  const providerName = (p) => (p === 'google' ? 'Google' : 'Microsoft');
 
   return (
     <div className="screen" style={{ minHeight: '100dvh' }}>
@@ -274,22 +274,22 @@ export function Login() {
         {step === 'email' ? (
           <form onSubmit={submitEmail} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <img src={lockup} alt="ezofis" style={{ width: 168, marginTop: 6 }} />
-            <p style={{ margin: 0, fontSize: 15, color: 'var(--muted)', lineHeight: 1.5 }}>Sign in with your EZOFIS work account.</p>
-            {IS_BROWSER_PREVIEW ? <div className="notice info" role="note"><span className="grow">You're viewing the web preview. Sign-in works in the Android app (APK). Here, use <b>Explore with sample data</b> below to try every screen.</span></div> : null}
+            <p style={{ margin: 0, fontSize: 15, color: 'var(--muted)', lineHeight: 1.5 }}>{t('Sign in with your EZOFIS work account.')}</p>
+            {IS_BROWSER_PREVIEW ? <div className="notice info" role="note"><span className="grow">{t("You're viewing the web preview. Sign-in works in the Android app (APK). Here, use Explore with sample data below to try every screen.")}</span></div> : null}
             <div className="field">
-              <label htmlFor="em">Work email <span className="req">*</span></label>
+              <label htmlFor="em">{t('Work email')} <span className="req">*</span></label>
               <input id="em" className={'input' + (err ? ' error' : '')} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setErr(''); }} />
-              {err ? <span className="err" role="alert">{err}</span> : null}
+              {err ? <span className="err" role="alert">{t(err)}</span> : null}
             </div>
-            <button type="submit" className="btn primary" disabled={busy}>{busy && via === 'password' ? spinner : 'Continue'}</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy && via === 'password' ? spinner : t('Continue')}</button>
             {socialShown() ? (
               <>
                 <div className="or">or</div>
-                <button type="button" className="sso" onClick={() => social('google')} disabled={busy}><GoogleLogo />{busy && via === 'google' ? 'Signing in…' : 'Sign in with Google'}</button>
-                <button type="button" className="sso ms" onClick={() => social('microsoft')} disabled={busy}><MicrosoftLogo />{busy && via === 'microsoft' ? 'Signing in…' : 'Sign in with Microsoft'}</button>
+                <button type="button" className="sso" onClick={() => social('google')} disabled={busy}><GoogleLogo />{busy && via === 'google' ? t('Signing in…') : t('Sign in with Google')}</button>
+                <button type="button" className="sso ms" onClick={() => social('microsoft')} disabled={busy}><MicrosoftLogo />{busy && via === 'microsoft' ? t('Signing in…') : t('Sign in with Microsoft')}</button>
               </>
             ) : null}
-            <button type="button" className="text-btn" style={{ alignSelf: 'center', color: 'var(--muted)', fontWeight: 500 }} onClick={() => nav('/app/home', { replace: true })}>Explore with sample data instead</button>
+            <button type="button" className="text-btn" style={{ alignSelf: 'center', color: 'var(--muted)', fontWeight: 500 }} onClick={() => nav('/app/home', { replace: true })}>{t('Explore with sample data instead')}</button>
           </form>
         ) : null}
 
@@ -297,15 +297,15 @@ export function Login() {
           <>
             <p style={{ margin: 0, fontSize: 15, color: 'var(--muted)', lineHeight: 1.5 }}><b style={{ color: 'var(--ink)' }}>{email}</b> belongs to {tenants.length} organizations. Choose one to sign in to.</p>
             <div className="sheet-list">
-              {tenants.map((t) => (
-                <button key={t.tenantId} type="button" className="opt" disabled={busy} onClick={() => run(() => chooseTenant(t))}>
+              {tenants.map((tn) => (
+                <button key={tn.tenantId} type="button" className="opt" disabled={busy} onClick={() => run(() => chooseTenant(tn))}>
                   <span className="ic" style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--tint-p)', color: 'var(--purple)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="building" size={18} /></span>
-                  <span style={{ flex: 1 }}><span style={{ display: 'block', fontWeight: 600 }}>{t.name}</span><span className="muted" style={{ fontSize: 12 }}>{t.role}</span></span>
+                  <span style={{ flex: 1 }}><span style={{ display: 'block', fontWeight: 600 }}>{tn.name}</span><span className="muted" style={{ fontSize: 12 }}>{tn.role}</span></span>
                   <Icon name="chevR" size={18} color="#5E5873" />
                 </button>
               ))}
             </div>
-            {err ? <span className="err" role="alert">{err}</span> : null}
+            {err ? <span className="err" role="alert">{t(err)}</span> : null}
           </>
         ) : null}
 
@@ -313,42 +313,42 @@ export function Login() {
           <form onSubmit={submitPassword} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="id-card">
               <span style={{ fontWeight: 600 }}><Icon name="user" size={20} color="#8300E6" />{email}</span>
-              <span className="muted"><Icon name="building" size={20} color="#8300E6" />{tenant && tenant.name}{tenants.length > 1 ? <button type="button" className="text-btn" style={{ height: 28, marginLeft: 'auto' }} onClick={() => setStep('org')}>Change</button> : null}</span>
+              <span className="muted"><Icon name="building" size={20} color="#8300E6" />{tenant && tenant.name}{tenants.length > 1 ? <button type="button" className="text-btn" style={{ height: 28, marginLeft: 'auto' }} onClick={() => setStep('org')}>{t('Change')}</button> : null}</span>
             </div>
             <div className="field">
-              <label htmlFor="pw">Password <span className="req">*</span></label>
+              <label htmlFor="pw">{t('Password')} <span className="req">*</span></label>
               <div style={{ position: 'relative' }}>
-                <input id="pw" className={'input' + (err ? ' error' : '')} type={show ? 'text' : 'password'} autoComplete="current-password" autoFocus placeholder="Password" value={pw} onChange={(e) => { setPw(e.target.value); setErr(''); }} style={{ paddingRight: 52 }} />
-                <button type="button" className="icon-btn" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)} style={{ position: 'absolute', right: 4, top: 4 }}><Icon name="eye" size={20} color="#5E5873" /></button>
+                <input id="pw" className={'input' + (err ? ' error' : '')} type={show ? 'text' : 'password'} autoComplete="current-password" autoFocus placeholder={t('Password')} value={pw} onChange={(e) => { setPw(e.target.value); setErr(''); }} style={{ paddingRight: 52 }} />
+                <button type="button" className="icon-btn" aria-label={show ? t('Hide password') : t('Show password')} onClick={() => setShow(!show)} style={{ position: 'absolute', right: 4, top: 4 }}><Icon name="eye" size={20} color="#5E5873" /></button>
               </div>
-              {err ? <span className="err" role="alert">{err}</span> : null}
-              <span className="muted" style={{ fontSize: 12 }}>Forgot your password? Reset it from cloud.ezofis.com or ask your administrator.</span>
+              {err ? <span className="err" role="alert">{t(err)}</span> : null}
+              <span className="muted" style={{ fontSize: 12 }}>{t('Forgot your password? Reset it from cloud.ezofis.com or ask your administrator.')}</span>
             </div>
-            <button type="submit" className="btn primary" disabled={busy}>{busy ? spinner : 'Sign in'}</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? spinner : t('Sign in')}</button>
           </form>
         ) : null}
 
         {step === 'otp' && challenge ? (
           <form onSubmit={submitOtp} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <p style={{ margin: 0, fontSize: 15, color: 'var(--muted)', lineHeight: 1.5 }}>
-              {/authenticator/i.test(challenge.method || '') ? 'Open your authenticator app and enter the 6-digit code for EZOFIS.' : (challenge.message || 'A code was sent to your email.') + ' Enter it below.'}
+              {/authenticator/i.test(challenge.method || '') ? t('Open your authenticator app and enter the 6-digit code for EZOFIS.') : t(challenge.message || 'A code was sent to your email.') + ' ' + t('Enter it below.')}
             </p>
             <OtpInput value={code} onChange={(v) => { setCode(v); setErr(''); }} />
             {err ? <span className="err" role="alert" style={{ textAlign: 'center' }}>{err}</span> : null}
-            <div className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{left > 0 ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Code expired.'}</div>
-            <button type="submit" className="btn primary" disabled={busy || code.length < 6}>{busy ? spinner : 'Verify'}</button>
-            {!/authenticator/i.test(challenge.method || '') ? <button type="button" className="text-btn" style={{ alignSelf: 'center', fontSize: 14 }} disabled={busy} onClick={() => submitPassword()}>Send a new code</button> : null}
+            <div className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{left > 0 ? t('Code expires in {time}', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` }) : t('Code expired.')}</div>
+            <button type="submit" className="btn primary" disabled={busy || code.length < 6}>{busy ? spinner : t('Verify')}</button>
+            {!/authenticator/i.test(challenge.method || '') ? <button type="button" className="text-btn" style={{ alignSelf: 'center', fontSize: 14 }} disabled={busy} onClick={() => submitPassword()}>{t('Send a new code')}</button> : null}
           </form>
         ) : null}
 
         {step === 'guest' ? (
-          <div className="card a"><div className="ct">Set a password first</div><div className="cb">You were invited as a guest. Open the invitation link from your email to set your password, then sign in here.</div></div>
+          <div className="card a"><div className="ct">{t('Set a password first')}</div><div className="cb">{t('You were invited as a guest. Open the invitation link from your email to set your password, then sign in here.')}</div></div>
         ) : null}
       </div>
 
-      <Sheet open={!!socialInfo} onClose={() => setSocialInfo(null)} title={socialInfo ? `Sign in with ${providerName(socialInfo)}` : ''}>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: 'var(--body)' }}>{socialInfo ? `${providerName(socialInfo)} sign-in works in the official EZOFIS Android build once ${socialInfo === 'google' ? 'Google sign-in' : 'Microsoft sign-in (MSAL)'} is configured. For now, sign in with your email and password.` : ''}</p>
-        <button type="button" className="btn primary" onClick={() => setSocialInfo(null)}>Use email and password</button>
+      <Sheet open={!!socialInfo} onClose={() => setSocialInfo(null)} title={socialInfo ? t(socialInfo === 'google' ? 'Sign in with Google' : 'Sign in with Microsoft') : ''}>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: 'var(--body)' }}>{socialInfo ? t(socialInfo === 'google' ? 'Google sign-in works in the official EZOFIS Android app. For now, sign in with your email and password.' : 'Microsoft sign-in works in the official EZOFIS Android app. For now, sign in with your email and password.') : ''}</p>
+        <button type="button" className="btn primary" onClick={() => setSocialInfo(null)}>{t('Use email and password')}</button>
       </Sheet>
     </div>
   );
@@ -374,19 +374,19 @@ export function Passcode() {
   const fail = (m) => { setMsg(m); setShake(true); setTimeout(() => { setShake(false); setCode(''); }, 400); };
   const press = (d) => { setMsg(''); setCode((c) => (c.length < 4 ? c + d : c)); };
   const verify = () => {
-    if (code.length < 4) { fail('Enter all 4 digits.'); return; }
+    if (code.length < 4) { fail(t('Enter all 4 digits.')); return; }
     if (mode === 'demo') { nav('/app/home', { replace: true }); return; }
     if (mode === 'create') {
       if (!first) { setFirst(code); setCode(''); return; }
-      if (first !== code) { setFirst(null); fail("Passcodes didn't match. Start again."); return; }
+      if (first !== code) { setFirst(null); fail(t("Passcodes didn't match. Start again.")); return; }
       writePin(hashPin(code, salt)); nav('/app/home', { replace: true }); return;
     }
-    if (hashPin(code, salt) === stored) nav('/app/home', { replace: true }); else fail('Wrong passcode. Try again.');
+    if (hashPin(code, salt) === stored) nav('/app/home', { replace: true }); else fail(t('Wrong passcode. Try again.'));
   };
   useEffect(() => { if (code.length === 4) { const t = setTimeout(verify, 250); return () => clearTimeout(t); } return undefined; }, [code]); // eslint-disable-line
   const forgot = () => { pushUnregister(loadSession()); revokeRefreshToken(); clearSession(); bgSession(null); writePin(null); nav('/login', { replace: true }); };
-  const title = mode === 'create' ? (first ? 'Confirm passcode' : 'Create a passcode') : 'Enter passcode';
-  const sub = mode === 'create' ? (first ? 'Enter the same 4 digits again.' : 'Choose a 4-digit passcode to unlock EZOFIS on this device.') : mode === 'demo' ? 'Sample-data mode: enter any 4 digits.' : 'Unlock EZOFIS with your 4-digit passcode.';
+  const title = t(mode === 'create' ? (first ? 'Confirm passcode' : 'Create a passcode') : 'Enter passcode');
+  const sub = t(mode === 'create' ? (first ? 'Enter the same 4 digits again.' : 'Choose a 4-digit passcode to unlock EZOFIS on this device.') : mode === 'demo' ? 'Sample-data mode: enter any 4 digits.' : 'Unlock EZOFIS with your 4-digit passcode.');
   return (
     <div className="screen" style={{ minHeight: '100dvh' }}>
       <TopBar title={title} back={mode === 'unlock' ? false : '/login'} right={<span />} />
@@ -394,20 +394,20 @@ export function Passcode() {
         <p style={{ margin: 0, fontSize: 15, color: 'var(--muted)' }}>{sub}</p>
         <div className="id-card">
           <span style={{ fontWeight: 600, fontSize: 15 }}><Icon name="mail" size={20} color="#8300E6" />{session ? session.email : USER.email}</span>
-          <span className="muted"><Icon name="building" size={20} color="#8300E6" />{session ? session.tenantName : 'Sample organization'}</span>
+          <span className="muted"><Icon name="building" size={20} color="#8300E6" />{session ? session.tenantName : t('Sample organization')}</span>
         </div>
-        <div className={'pin-row' + (shake ? ' shake' : '')} aria-label={`${code.length} of 4 digits entered`}>
+        <div className={'pin-row' + (shake ? ' shake' : '')} aria-label={t('{n} of 4 digits entered', { n: code.length })}>
           {[0, 1, 2, 3].map((i) => <span key={i} className={'pin' + (i === code.length ? ' on' : '')}>{i < code.length ? <i /> : null}</span>)}
         </div>
         {msg ? <span className="err" role="alert" style={{ textAlign: 'center' }}>{msg}</span> : null}
-        {mode === 'unlock' ? <button type="button" className="text-btn" style={{ alignSelf: 'center', fontSize: 15 }} onClick={forgot}>Forgot passcode? Sign in again</button> : null}
+        {mode === 'unlock' ? <button type="button" className="text-btn" style={{ alignSelf: 'center', fontSize: 15 }} onClick={forgot}>{t('Forgot passcode? Sign in again')}</button> : null}
         <div className="keypad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" onClick={() => press(d)}>{d}</button>)}
           <span />
           <button type="button" onClick={() => press('0')}>0</button>
-          <button type="button" aria-label="Delete" onClick={() => setCode((c) => c.slice(0, -1))}><Icon name="back" size={22} /></button>
+          <button type="button" aria-label={t('Delete')} onClick={() => setCode((c) => c.slice(0, -1))}><Icon name="back" size={22} /></button>
         </div>
-        <button type="button" className="btn primary" onClick={verify}>{mode === 'create' && !first ? 'Next' : 'Verify'}</button>
+        <button type="button" className="btn primary" onClick={verify}>{mode === 'create' && !first ? t('Next') : t('Verify')}</button>
       </div>
     </div>
   );
