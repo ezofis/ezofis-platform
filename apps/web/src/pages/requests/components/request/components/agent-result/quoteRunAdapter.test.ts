@@ -93,7 +93,8 @@ describe('quoteRunToLegacyResult', () => {
         '#': 1,
         'Description': 'OP description',
         'Discount': 0,
-        'Needs Engineering Review': 'door hand as written',
+        'Needs Engineering Review': true,
+        'Note': 'door hand as written',
         'Price': 4955.28,
         'Product': 'OP',
         'Qty': 1,
@@ -193,5 +194,211 @@ describe('quoteRunToLegacyResult', () => {
     expect(
       quoteRunToLegacyResult({ hold_items: 3, quotes: 'x', warnings: 'x' }),
     ).toEqual({})
+  })
+})
+
+// The shape of the 82 Lorne run of the quote agent (contract fields added by the parity work).
+const lorneLine = (
+  n: number,
+  code: string,
+  price: number,
+  extra: Record<string, unknown> = {},
+) => ({
+  category: 'other',
+  code,
+  description: `${code} description`,
+  discount: 0,
+  line_no: n,
+  line_total: price,
+  qty: 1,
+  rule_ids: ['BUNDLE-001'],
+  trace: {
+    quantity_source: `1 taken from the door schedule (${code})`,
+    source_quote: `${code} requested`,
+    why: `RFQ scope calls for ${code}`,
+  },
+  unit_price: price,
+  ...extra,
+})
+
+const lorne = {
+  assumptions: [
+    'operator qty 1, door family 1S, hand L',
+    'clutch priced as the GAL variant, please confirm the OEM',
+  ],
+  compare: [
+    {
+      added: [
+        {
+          code: 'SGV2_GOV',
+          description: 'Governor',
+          qty: 1,
+          unit_price: 1732.61,
+        },
+      ],
+      changed: [{ from: 'none', to: 'recommended governor', what: 'Governor' }],
+      removed: [],
+      summary: 'Quote 2 adds the recommended governor',
+      total_delta: 1732.61,
+      variant: 2,
+    },
+  ],
+  hold_items: [
+    {
+      item: 'Car doors default adaptor priced',
+      level: 'REVIEW',
+      needed: 'confirm OEM',
+      reason: 'DOOR-006',
+      rule_ids: ['DOOR-006', 'DOOR-008'],
+    },
+    {
+      item: 'Freight',
+      level: 'REVIEW',
+      needed: 'estimator approval',
+      reason: 'shipping and project address disagree',
+      rule_ids: ['RT-015'],
+    },
+  ],
+  quotes: [
+    {
+      discount: 0,
+      freight: 0,
+      hst: 1088.76,
+      lines: [
+        lorneLine(1, 'SGV2_DOOR_OP_1S42_L', 4955.28, {
+          needs_engineering_review: true,
+          note: 'door hand as written on the form',
+        }),
+        lorneLine(2, 'SGV2(1S)_PANEL_ADAPTOR_GAL42_LH', 264.32, {
+          needs_engineering_review: true,
+          note: 'DEFAULT adaptor per FTL',
+        }),
+        lorneLine(3, 'SGV2_CLUTCH_G.M.D._L', 1161.94, {
+          needs_engineering_review: true,
+          note: 'confirm OTIS/WEST/GAL family',
+        }),
+        lorneLine(4, 'SGV2_DOOR_TOOLS', 698.5, {
+          needs_engineering_review: true,
+          note: 'chargeable programming tool',
+        }),
+        lorneLine(5, 'SGV2_CAR_DOOR_RESTRICTOR', 0),
+        lorneLine(6, 'FS_VISIONPLUS_3D_CAR_DOOR_DET', 1295),
+      ],
+      remarks: 'Quotation based on 84 Lorne St - Sudbury',
+      status: 'generated',
+      subtotal: 8375.04,
+      total: 9463.8,
+      variant: 1,
+    },
+    {
+      discount: 0,
+      freight: 0,
+      hst: 1437.4,
+      lines: [lorneLine(1, 'SGV2_DOOR_OP_1S42_L', 4955.28)],
+      status: 'generated',
+      subtotal: 9807.65,
+      total: 11196.41,
+      variant: 2,
+    },
+    { reason: 'No valid third option', status: 'no_valid_option', variant: 3 },
+  ],
+  release_reasons: [
+    'car doors default adaptor priced (DOOR-006)',
+    'freight: shipping and project address disagree',
+  ],
+  release_status: 'REVIEW',
+}
+
+describe('quoteRunToLegacyResult on the 82 Lorne run', () => {
+  const r = quoteRunToLegacyResult(lorne)
+  const rows = r['Line Item'] as Array<Record<string, unknown>>
+
+  it('has the six lines with their prices and the Quote 1 totals', () => {
+    expect(rows.map((x) => x.Price)).toEqual([
+      4955.28, 264.32, 1161.94, 698.5, 0, 1295,
+    ])
+    expect(rows.reduce((a, x) => a + (x.Subtotal as number), 0)).toBeCloseTo(
+      8375.04,
+      2,
+    )
+    expect([r.Subtotal, r.HST, r.Total]).toEqual([8375.04, 1088.76, 9463.8])
+  })
+
+  it("flags the four lines that need engineering review, with the agent's note, and not the others", () => {
+    expect(rows.map((x) => x['Needs Engineering Review'])).toEqual([
+      true,
+      true,
+      true,
+      true,
+      undefined,
+      undefined,
+    ])
+    expect(rows.map((x) => x.Note)).toEqual([
+      'door hand as written on the form',
+      'DEFAULT adaptor per FTL',
+      'confirm OTIS/WEST/GAL family',
+      'chargeable programming tool',
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('reads Line Traceability from trace.why and trace.quantity_source', () => {
+    const trace = r['Line Traceability'] as Array<Record<string, unknown>>
+    expect(trace).toHaveLength(6)
+    expect(trace[0]).toMatchObject({
+      'Line': 1,
+      'Quantity Source': '1 taken from the door schedule (SGV2_DOOR_OP_1S42_L)',
+      'Why': 'RFQ scope calls for SGV2_DOOR_OP_1S42_L',
+    })
+  })
+
+  it("uses the agent's assumptions, release reasons and compare as they are", () => {
+    expect(r.Assumptions).toEqual(lorne.assumptions)
+    expect(r['Release Reasons']).toEqual(lorne.release_reasons)
+    expect(
+      (r.compare as Record<string, Record<string, unknown>>).quote_2,
+    ).toEqual({
+      'Lines added': [
+        {
+          Description: 'Governor',
+          Price: 1732.61,
+          Product: 'SGV2_GOV',
+          Qty: 1,
+        },
+      ],
+      'Summary': 'Quote 2 adds the recommended governor',
+      'Total vs Quote 1': '+$1,732.61',
+      'What changed': [
+        { From: 'none', To: 'recommended governor', What: 'Governor' },
+      ],
+    })
+    expect(r.quote_3).toEqual({
+      Reason: 'No valid third option',
+      Status: 'no valid option',
+    })
+    expect(r['Held Items']).toHaveLength(2)
+  })
+
+  it('an older run (no compare, no release_reasons, no trace.why) still gets the earlier fallbacks', () => {
+    const old = quoteRunToLegacyResult({
+      quotes: lorne.quotes.map((q) => ({
+        ...q,
+        lines: q.lines?.map((l) => ({
+          ...l,
+          trace: { source_quote: 'asked for' },
+        })),
+      })),
+      warnings: [{ message: 'freight addresses disagree', rule: 'RT-015' }],
+    })
+    expect(
+      (old['Line Traceability'] as Array<Record<string, unknown>>)[0].Why,
+    ).toBe('asked for')
+    expect(old['Release Reasons']).toEqual(['freight addresses disagree'])
+    expect(
+      (old.compare as Record<string, Record<string, unknown>>).quote_2[
+        'Total vs Quote 1'
+      ],
+    ).toBeDefined()
   })
 })

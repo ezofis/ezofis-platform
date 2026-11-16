@@ -91,6 +91,8 @@ const quoteRun = (() => {
                 description: 'Door operator',
                 line_no: 1,
                 line_total: 1000,
+                needs_engineering_review: true,
+                note: 'door hand as written',
                 qty: 1,
                 unit_price: 1000,
               },
@@ -175,7 +177,14 @@ describe('quote-form renderer', () => {
         '1,130.00',
       ),
     )
+    // the red flag of a line the agent marked for engineering review, with its note
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/needs engineering review/i).length,
+      ).toBeGreaterThan(0),
+    )
     // no raw JSON anywhere on the screen
+    expect(document.body.textContent).toContain('door hand as written')
     expect(document.body.textContent).not.toMatch(/[{]\s*"/)
   })
 
