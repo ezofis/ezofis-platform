@@ -25,6 +25,8 @@ from app.chatbot.answer import (
     browse_action,
     compose_ask_answer,
     compose_records_answer,
+    not_found_blocks,
+    search_result_blocks,
 )
 from app.global_search.records import RecordFilter
 from app.chatbot.focus import FocusStore, focus_from_records, resolve_followup
@@ -234,8 +236,9 @@ class ChatbotAgent:
             workspace_id=workspace_id,
             specific_id="",
         )
+        follow_ups: list[str] = []
         if formatted["hits"]:
-            reply, reply_usage = await friendly_search_reply(
+            reply, reply_usage, follow_ups = await friendly_search_reply(
                 self._llm,
                 query=query,
                 hits=formatted["hits"],
@@ -248,9 +251,16 @@ class ChatbotAgent:
             name = str(doc_hits[0].get("ifileName") or doc_hits[0].get("name") or "")
             if name:
                 await self._focus.set(session_id, {"text": name, "label": name})
-        blocks = formatted["text"]["blocks"]
-        if reply != formatted["reply"] and blocks and blocks[0].get("type") == "paragraph":
-            blocks[0]["text"] = reply
+        if formatted["hits"]:
+            blocks = search_result_blocks(
+                reply,
+                formatted["text"]["blocks"],
+                bool(formatted.get("action")),
+                follow_ups,
+                user_text,
+            )
+        else:
+            reply, blocks = not_found_blocks(query, user_text)
         return self._pack(
             user_text=user_text,
             reply=reply,
