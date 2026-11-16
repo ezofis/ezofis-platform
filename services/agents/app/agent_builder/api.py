@@ -456,13 +456,16 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
 
 @router.get("/tenants/{tenant_id}/agent-runs")
 async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = None, status: Optional[str] = None, outcome: Optional[str] = None,
-                    limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+                    instance_id: Optional[str] = None, activity_id: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     if status is not None and status not in STATUSES:
         raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(STATUSES)}")
     if outcome is not None and len(outcome) > 40:
         raise HTTPException(status_code=422, detail="outcome is too long")
     if not 1 <= limit <= 200:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+    for name, val in (("instance_id", instance_id), ("activity_id", activity_id)):
+        if val is not None and not _ID_RE.match(val):
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
     agent_id = None
     if agent:
         found = await repo.find_agent_by_slug(agent)
@@ -470,7 +473,8 @@ async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = Non
             return {"runs": [], "next_cursor": None}
         agent_id = str(found["id"])
     before = _decode_cursor(cursor) if cursor else None
-    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before)
+    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before,
+                                instance_id=instance_id, activity_id=activity_id)
     page = rows[:limit]
     nxt = _encode_cursor(page[-1]["started_at"], str(page[-1]["id"])) if len(rows) > limit and page else None
     return {"runs": [_jsonable(r) for r in page], "next_cursor": nxt}

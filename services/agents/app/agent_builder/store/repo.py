@@ -813,6 +813,7 @@ class AgentBuilderRepository:
     async def list_runs(
         self, *, agent_id: Optional[str] = None, version_id: Optional[str] = None, status: Optional[str] = None,
         outcome: Optional[str] = None, limit: int = 50, before: Optional[tuple[Any, str]] = None,
+        instance_id: Optional[str] = None, activity_id: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         """Run summaries (no output, no steps), newest first, tenant-scoped. ``before`` is a ``(started_at, run_id)`` keyset
         cursor: only runs older than it are returned."""
@@ -831,6 +832,10 @@ class AgentBuilderRepository:
             add("r.status = ?", status)
         if outcome:
             add("r.outcome = ?", outcome)
+        if instance_id:  # one ticket's runs (the ticket's live progress); run_instance_idx
+            add("r.instance_id = ?", instance_id)
+        if activity_id:
+            add("r.activity_id = ?", activity_id)
         if before is not None:
             args.extend([before[0], before[1]])
             where.append(f"(r.started_at, r.id) < (${len(args) - 1}::timestamptz, ${len(args)}::uuid)")
