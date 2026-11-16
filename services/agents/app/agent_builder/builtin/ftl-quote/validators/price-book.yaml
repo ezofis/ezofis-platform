@@ -1,0 +1,17 @@
+# V1 group: price equals the price-book price; an unknown code is a hold, not a price.
+# NEEDS THE ENG PR: `has_row(table, key)` (CEL). Until it merges, the publish check rejects the unknown function (and `lookup` alone raises on
+# an absent row). A lookup returns the row as a map; the price is its `price_cad_cents` (integer cents, added by the table import next to the `price_cad` column - P3-DATA must keep that column name); aliases (old codes) resolve to the row of the current code.
+validators:
+- id: Q1-CODE-KNOWN
+  severity: error
+  expect: quotes.all(q, q.lines.all(l, l.category == 'restriction_function' || has_row('ftl-price-book', l.code)))
+  message: Every line code must be a code of the price book (confirm each with lookup on ftl-price-book). A code that is not in the price book is a HOLD item (needed - FTL to confirm code and price), never a priced line; remove the line and add the hold item.
+  applies_to: quotes
+- id: Q1-PRICE
+  severity: error
+  expect: >-
+    quotes.all(q, q.lines.all(l, l.category == 'restriction_function' || !has_row('ftl-price-book', l.code) ||
+    money(l.unit_price) == lookup('ftl-price-book', l.code).price_cad_cents ||
+    (l.category == 'car_door_panel' && (2 * money(l.unit_price) - lookup('ftl-price-book', l.code).price_cad_cents) in [-1, 0, 1])))
+  message: Each unit_price must equal the price-book price of its code exactly (dollars, from lookup). Only a 2C/2T universal car door panel is billed per panel, at half the 2-door set price. Never carry a price from a past quote or from memory.
+  applies_to: quotes

@@ -1,0 +1,17 @@
+# V1 group: hold_items and estimator_alignment are complete and consistent.
+validators:
+- id: Q1-HOLD-COMPLETE
+  severity: error
+  expect: hold_items.all(h, size(h.item) > 0 && size(h.reason) > 0 && size(h.needed) > 0)
+  message: Every hold item needs the item, the reason and what is needed to release it.
+  applies_to: hold_items
+- id: Q1-ALIGNED-FLAG
+  severity: error
+  expect: estimator_alignment.aligned == !estimator_alignment.items.exists(i, i.result == 'dropped')
+  message: estimator_alignment.aligned is true only when no Qualify item was dropped (quoted or held items are aligned).
+  applies_to: estimator_alignment
+- id: Q1-ALIGNMENT-REASON
+  severity: error
+  expect: estimator_alignment.items.all(i, i.result == 'quoted' || size(i.reason) > 0)
+  message: A held or dropped Qualify item needs the reason.
+  applies_to: estimator_alignment
