@@ -35,6 +35,7 @@ tools:
 - lookup
 - lookup_many
 - search_table
+- derive_variant
 - search_rules
 - get_rule
 - read_document

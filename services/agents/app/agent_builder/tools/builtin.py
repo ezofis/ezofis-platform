@@ -285,6 +285,9 @@ ALL_TOOLS.extend(DOCPREP_TOOLS)
 from app.agent_builder.tools.tables import TABLE_TOOLS  # noqa: E402  (lookup_many, search_table)
 
 ALL_TOOLS.extend(TABLE_TOOLS)
+from app.agent_builder.tools.variants import VARIANT_TOOLS  # noqa: E402  (derive_variant)
+
+ALL_TOOLS.extend(VARIANT_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 
