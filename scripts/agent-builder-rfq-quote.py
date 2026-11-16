@@ -27,7 +27,7 @@ Safety rules of `apply` (each refuses with a message, nothing is written):
   and agent node unchanged; the rules equal to the plan).
 
 Settings: API_BASE (e.g. https://dev.ezofis.com/api; nonprod only), TENANT_ID (default the FTL tenant), LOGIN_EMAIL, WORKFLOW_ID (default the clone's id),
-SOURCE_WORKFLOW (default "RFQ Process"), BACKUP_DIR (default ~/agent-builder-backups, keep it OUTSIDE the repo), BACKUP_FILE (rollback: default the newest backup), FORCE.
+SOURCE_WORKFLOW (default "RFQ Process"), LEGACY_WORKFLOW_ID (the legacy workflow by id, if the list cannot show it), BACKUP_DIR (default ~/agent-builder-backups, keep it OUTSIDE the repo), BACKUP_FILE (rollback: default the newest backup), FORCE.
 """
 from __future__ import annotations
 
@@ -608,6 +608,50 @@ def verify_saved(expected: dict, saved: dict) -> list[str]:
     return out
 
 
+def list_items(data) -> list:
+    """GET /Workflows answers {"items": [ListWorkflowsItem...]} (camelCase: id, name, status, ...); older shapes are tolerated."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for k in ("items", "workflows", "data", "results"):
+            if isinstance(data.get(k), list):
+                return data[k]
+    return []
+
+
+ACCESS_HINT = (
+    "GET /Workflows (and GET /Workflows/{id}) only return workflows the signed-in user may access: an unrestricted user (by role) sees all, anyone else only the "
+    "workflows they created or were given security on. The tenant is also taken from TENANT_ID (X-Tenant-Id). So 'not found' usually means this login cannot see the "
+    "workflow (not the creator / not an admin) or the wrong TENANT_ID, not that it does not exist. Sign in as the user who created it, or an admin of the FTL tenant."
+)
+
+
+def resolve_workflow(s, part2, name: str, wid: str | None) -> tuple[dict, str]:
+    """(GET /Workflows/{id} body, id). By id when given (the name is then only CHECKED); otherwise by name from the list. On failure exits with what was seen
+    (counts and workflow NAMES of the list, never ids) and why that can happen."""
+    seen: list[str] = []
+    if wid:
+        code, wf = s.call("GET", f"/Workflows/{wid}")
+        if code == 200 and isinstance(wf, dict):
+            got = str(pick(wf, "name") or "").strip()
+            if got and got.lower() != name.lower():
+                sys.exit(f"workflow {wid} is named {got!r}, expected {name!r}: nothing done")
+            return wf, wid
+        print(f"GET /Workflows/{wid} answered HTTP {code}; trying the list by name", file=sys.stderr)
+    code, data = s.call("GET", "/Workflows")
+    items = list_items(data)
+    seen = sorted({str(pick(w, "name") or "?") for w in items if isinstance(w, dict)})
+    hits = [w for w in items if isinstance(w, dict) and str(pick(w, "name") or "").strip().lower() == name.lower()]
+    if len(hits) == 1:
+        rid = str(pick(hits[0], "id"))
+        code, wf = s.call("GET", f"/Workflows/{rid}")
+        if code == 200 and isinstance(wf, dict):
+            return wf, rid
+        sys.exit(f"found {name!r} in the list but GET /Workflows/{rid} answered HTTP {code}")
+    sys.exit(f"expected one workflow named {name!r}, found {len(hits)}. GET /Workflows answered HTTP {code} with {len(items)} workflow(s)"
+             + (f" named {seen[:40]}" if seen else "") + ". " + ACCESS_HINT)
+
+
 class Env:
     """Everything `plan` and `apply` read, gathered once (GET only)."""
 
@@ -615,24 +659,13 @@ class Env:
 def gather(s, part2) -> Env:
     e = Env()
     wanted = os.environ.get("WORKFLOW_ID", DEFAULT_WORKFLOW_ID).lower()
-    found = part2.find_workflow(s, GENERIC_NAME)
-    if len(found) != 1:
-        sys.exit(f"expected one workflow named {GENERIC_NAME!r}, found {len(found)}")
-    e.wid = _wid(found[0]).lower()
+    e.wf, e.wid = resolve_workflow(s, part2, GENERIC_NAME, wanted)
+    e.wid = e.wid.lower()
     if e.wid != wanted:
         sys.exit(f"the workflow named {GENERIC_NAME!r} has id {e.wid}, expected {wanted} (WORKFLOW_ID): nothing done")
-
-    def get_wf(name: str, wid: str) -> tuple[dict, dict, str]:
-        code, wf = s.call("GET", f"/Workflows/{wid}")
-        if code != 200 or not isinstance(wf, dict):
-            sys.exit(f"cannot read {name!r} ({code})")
-        d, key = part2.designer_json(wf)
-        return wf, d, key
-    e.wf, e.generic, e.key = get_wf(GENERIC_NAME, e.wid)
-    lf = part2.find_workflow(s, LEGACY_NAME)
-    if len(lf) != 1:
-        sys.exit(f"expected one workflow named {LEGACY_NAME!r}, found {len(lf)}")
-    _, e.legacy, _ = get_wf(LEGACY_NAME, _wid(lf[0]))
+    e.generic, e.key = part2.designer_json(e.wf)
+    lwf, _ = resolve_workflow(s, part2, LEGACY_NAME, os.environ.get("LEGACY_WORKFLOW_ID") or None)
+    e.legacy, _ = part2.designer_json(lwf)
     e.errors = []
     e.out, e.notes = None, []
     try:
@@ -773,8 +806,8 @@ def rollback() -> int:
     part2 = load_part2()
     s = part2.Session()
     wanted = os.environ.get("WORKFLOW_ID", DEFAULT_WORKFLOW_ID).lower()
-    found = part2.find_workflow(s, GENERIC_NAME)
-    if len(found) != 1 or _wid(found[0]).lower() != wanted:
+    _, got = resolve_workflow(s, part2, GENERIC_NAME, wanted)
+    if got.lower() != wanted:
         sys.exit(f"expected exactly the workflow {wanted} named {GENERIC_NAME!r}: nothing done")
     wid = wanted
     path = newest_backup(wid)

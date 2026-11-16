@@ -244,8 +244,9 @@ LEGACY_WID = "11111111-0000-4000-8000-000000000001"
 class FakeSession:
     """Stands in for part2.Session: an in-memory API. Records every call so tests can assert what was (not) written."""
 
-    def __init__(self, *, status=0, published_agents=("document-preparation", "ftl-qualify", "ftl-quote"), instances=(), put_code=200, mangle=None):
+    def __init__(self, *, status=0, published_agents=("document-preparation", "ftl-qualify", "ftl-quote"), instances=(), put_code=200, mangle=None, visible=(WID, LEGACY_WID)):
         self.calls = []
+        self.visible = set(visible)          # ids this login may see: the API hides the rest from the list and answers 404 by id
         self.wf = {"id": WID, "name": q.GENERIC_NAME, "formId": q.FORM_ID, "status": status, "workflowJson": json.dumps(q.synthetic_clone())}
         self.legacy = {"id": LEGACY_WID, "name": q.LEGACY_NAME, "formId": q.FORM_ID, "status": 1, "workflowJson": json.dumps(q.synthetic_legacy())}
         self.agents = [{"slug": s, "status": "active", "current_version": 1} for s in published_agents]
@@ -254,11 +255,16 @@ class FakeSession:
     def call(self, method, path, body=None, **kw):
         self.calls.append((method, path))
         if method == "GET" and path == "/Workflows":
-            return 200, [{"id": self.wf["id"], "name": q.GENERIC_NAME}, {"id": LEGACY_WID, "name": q.LEGACY_NAME}]
+            # real shape: ListWorkflowsQueryResult(Items) -> {"items": [{id, name, description, status, triggerType, version, createdAtUtc, ...}]}
+            rows = [{"id": i, "name": n, "description": None, "status": st, "triggerType": 0, "version": 1, "createdAtUtc": "2026-11-14T00:00:00Z"}
+                    for i, n, st in ((WID, q.GENERIC_NAME, self.wf["status"]), (LEGACY_WID, q.LEGACY_NAME, 1)) if i in self.visible]
+            return 200, {"items": rows}
         if method == "GET" and path == f"/Workflows/{WID}":
-            return 200, self.wf
+            return (200, self.wf) if WID in self.visible else (404, None)
         if method == "GET" and path == f"/Workflows/{LEGACY_WID}":
-            return 200, self.legacy
+            return (200, self.legacy) if LEGACY_WID in self.visible else (404, None)
+        if method == "GET" and path.startswith("/Workflows/") and not path.endswith("/instances"):
+            return 404, None
         if method == "GET" and path.startswith("/form/"):
             return 404, None                                    # live form not readable: the snapshot is used
         if method == "GET" and path.startswith("/agent-builder/agents"):
@@ -408,3 +414,54 @@ def test_agents_report_and_in_flight_helpers():
     assert q.agents_report({"agents": [{"slug": "ftl-quote", "status": "active", "current_version": 3}]})["ftl-quote"] == {"status": "active", "version": 3}
     assert q.agents_report({"agents": []})["ftl-quote"] is None
     assert q.instances_in_flight([{"status": 3}, {"status": 1}, {"status": 0}]) == 2
+
+
+# ---------------------------------------------------------------- workflow lookup (id first, name only a fallback, informative failure)
+def test_lookup_by_id_does_not_need_the_list(part2, monkeypatch):
+    fake = FakeSession()
+    wf, wid = q.resolve_workflow(fake, part2, q.GENERIC_NAME, WID)
+    assert wid == WID and wf["name"] == q.GENERIC_NAME
+    assert ("GET", "/Workflows") not in fake.calls
+
+
+def test_lookup_checks_the_name_of_the_workflow_it_found_by_id():
+    fake = FakeSession()
+    fake.wf["name"] = "Something else"
+    with pytest.raises(SystemExit, match="expected 'RFQ Process \(generic\)'"):
+        q.resolve_workflow(fake, q.load_part2(), q.GENERIC_NAME, WID)
+
+
+def test_lookup_falls_back_to_the_list_by_name_when_the_id_is_unknown(part2):
+    wf, wid = q.resolve_workflow(FakeSession(), part2, q.GENERIC_NAME, "99999999-0000-4000-8000-000000000009")
+    assert wid == WID
+
+
+def test_invisible_workflow_fails_with_counts_names_and_the_access_reason_but_no_ids(part2, capsys):
+    fake = FakeSession(visible=(LEGACY_WID,))                 # a login that cannot see the clone: not in the list, 404 by id
+    with pytest.raises(SystemExit) as e:
+        q.resolve_workflow(fake, part2, q.GENERIC_NAME, WID)
+    msg = str(e.value)
+    assert "found 0" in msg and "1 workflow(s)" in msg and "RFQ Process" in msg and "may access" in msg and "TENANT_ID" in msg
+    assert LEGACY_WID not in msg and WID not in msg
+    assert "HTTP 404" in capsys.readouterr().err
+
+
+def test_empty_list_message():
+    class Empty(FakeSession):
+        def call(self, method, path, body=None, **kw):
+            return (200, {"items": []}) if (method, path) == ("GET", "/Workflows") else (404, None)
+    with pytest.raises(SystemExit, match=r"0 workflow\(s\)"):
+        q.resolve_workflow(Empty(), q.load_part2(), q.GENERIC_NAME, None)
+
+
+def test_list_items_accepts_the_real_and_older_shapes():
+    assert q.list_items({"items": [{"name": "a"}]}) == [{"name": "a"}]
+    assert q.list_items([{"name": "a"}]) == [{"name": "a"}]
+    assert q.list_items({"Items": 1}) == [] and q.list_items(None) == []
+
+
+def test_plan_runs_when_only_the_clone_is_visible_by_id(part2, monkeypatch):
+    monkeypatch.setenv("LEGACY_WORKFLOW_ID", LEGACY_WID)
+    fake = FakeSession()
+    assert run_with(fake, monkeypatch, part2, lambda: q.plan(None)) == 0
+    assert ("GET", "/Workflows") not in fake.calls and fake.writes() == []
