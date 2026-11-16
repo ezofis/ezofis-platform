@@ -181,9 +181,19 @@ async def plan_question(
     except Exception as exc:
         logger.warning("chatbot_question_plan_failed", extra={"error_type": type(exc).__name__})
         return rules
-    data = _parse_json_object(str(result.get("content") or ""))
+    content = str(result.get("content") or "")
+    data = _parse_json_object(content)
     usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
     plan = plan_from_model_json(data, usage=usage) if data else None
+    logger.info(
+        "chatbot_question_plan_result",
+        extra={
+            "parsed": bool(data),
+            "mode": plan.mode if plan else "",
+            "content_len": len(content),
+            "rules_mode": rules.mode if rules else "",
+        },
+    )
     if plan is None:
         return rules
     if plan.mode in {"records", "documents"}:
