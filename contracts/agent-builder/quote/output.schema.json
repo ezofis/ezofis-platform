@@ -91,6 +91,7 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
+                "line_no",
                 "code",
                 "description",
                 "qty",
@@ -102,6 +103,11 @@
                 "trace"
               ],
               "properties": {
+                "line_no": {
+                  "type": "integer",
+                  "computed": "index + 1",
+                  "description": "Platform-computed 1-based row number of the line within its quote (written to the form's # column)."
+                },
                 "code": {
                   "type": "string",
                   "description": "Price-book code, copied exactly from a lookup/search_table result. Never invented."
@@ -180,6 +186,12 @@
               "x-display": {
                 "columns": [
                   {
+                    "path": "line_no",
+                    "label": "#",
+                    "format": "integer",
+                    "width": 6
+                  },
+                  {
                     "path": "code",
                     "label": "Code"
                   },
@@ -223,12 +235,12 @@
           },
           "hst": {
             "type": "number",
-            "computed": "double(round2_div((sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0)) * 13, 100)) / 100.0",
-            "description": "13 % on subtotal - discount + freight, half up. Computed from the lines (self-contained: the stored schema keeps no key order)."
+            "computed": "double(round2_div((money(item.subtotal) - money(item.discount) + money(item.freight)) * 13, 100)) / 100.0",
+            "description": "13 % on subtotal - discount + freight, half up."
           },
           "total": {
             "type": "number",
-            "computed": "double(sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0) + round2_div((sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0)) * 13, 100)) / 100.0"
+            "computed": "double(money(item.subtotal) - money(item.discount) + money(item.freight) + money(item.hst)) / 100.0"
           },
           "remarks": {
             "type": "string"

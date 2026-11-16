@@ -54,6 +54,10 @@
       "controlJsonId": "6ad71f44-8302-46fe-a491-62966a4af4ee",
       "columns": [
         {
+          "path": "line_no",
+          "columnJsonId": "047d1a34-a33c-4ded-afe0-52f9fa163ed9"
+        },
+        {
           "path": "code",
           "columnJsonId": "b34b2c37-10ed-462c-98f9-13cef3f8cf47"
         },
@@ -105,6 +109,10 @@
       "kind": "table",
       "controlJsonId": "b606abb6-7d81-4047-ab78-efe0b26b550b",
       "columns": [
+        {
+          "path": "line_no",
+          "columnJsonId": "9473b965-4fa3-41ed-a4ad-61c5c831b8a1"
+        },
         {
           "path": "code",
           "columnJsonId": "078daba5-6940-4f53-a76b-135328a0bab5"
@@ -162,6 +170,10 @@
       "kind": "table",
       "controlJsonId": "c471da41-8ee6-40ce-b3c5-75163847f071",
       "columns": [
+        {
+          "path": "line_no",
+          "columnJsonId": "e71cafd1-d0e8-474a-a2a5-d9f444246b9a"
+        },
         {
           "path": "code",
           "columnJsonId": "9399c3f5-af62-4e38-8674-e7feff48ef22"
@@ -241,10 +253,6 @@
     {
       "control": "Order Number of quote 1 (f92907e6)",
       "why": "filled by numberSeries EST"
-    },
-    {
-      "control": "# column of the three Line Item tables (047d1a34, 9473b965, e71cafd1)",
-      "why": "the output has no line number and the mapper has no row-index source; left blank (legacy wrote the row number). Needs a `line_no` in the schema or a mapper row-number option"
     },
     {
       "output": "ship_to_place",
