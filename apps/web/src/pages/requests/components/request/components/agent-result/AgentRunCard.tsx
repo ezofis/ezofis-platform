@@ -28,7 +28,10 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
   </div>
 )
 
-/** Outcome, confidence, version, model, tokens, duration, warnings, trace. */
+/**
+ * Outcome, confidence, agent and version, duration, warnings, trace button. The model, token counts and run id are never shown here:
+ * they are not for the people working the ticket (Run details is the one place a person who may view them can look).
+ */
 const AgentRunCard = ({
   attempt,
   attention,
@@ -40,7 +43,6 @@ const AgentRunCard = ({
   const { t } = useLingui()
   const chip = chipForRun(run, statusMap)
   const score = scorePercent(run.display?.score ?? undefined)
-  const tokens = (run.usage?.tokens_in ?? 0) + (run.usage?.tokens_out ?? 0)
   return (
     <section
       aria-label={t`Agent run`}
@@ -73,7 +75,7 @@ const AgentRunCard = ({
           />
         ) : null}
       </div>
-      <dl className='mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-6'>
+      <dl className='mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3'>
         <Fact
           label={t`Confidence`}
           value={score === undefined ? '—' : `${score}%`}
@@ -82,16 +84,10 @@ const AgentRunCard = ({
           label={t`Agent`}
           value={`${run.agent} v${run.agent_version}${attempt && attempt > 1 ? ` · ${t`attempt`} ${attempt}` : ''}`}
         />
-        <Fact label={t`Model`} value={run.model_ref || '—'} />
-        <Fact
-          label={t`Tokens`}
-          value={tokens ? tokens.toLocaleString() : '—'}
-        />
         <Fact
           label={t`Duration`}
           value={formatDuration(run.usage?.latency_ms)}
         />
-        <Fact label={t`Run`} value={run.run_id.slice(0, 8)} />
       </dl>
     </section>
   )
