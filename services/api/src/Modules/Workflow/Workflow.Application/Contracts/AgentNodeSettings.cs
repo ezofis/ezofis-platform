@@ -1,0 +1,114 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SaaSApp.Workflow.Application.Contracts;
+
+// Contract 4.1 (contracts/agent-builder/node-settings.schema.json). Workflow JSON: Blocks[].Settings.agentNode, camelCase.
+// Records only: no behaviour. P2-B owns the reader that produces them from the stored workflow JSON.
+
+/// <summary>Settings of one Agent node. Rule ids are <c>ActionsJson[].Id</c> values of the node's outgoing rules, never labels.</summary>
+public sealed record AgentNodeSettings
+{
+    [JsonPropertyName("schemaVersion")] public int? SchemaVersion { get; init; }
+    [JsonPropertyName("agentSlug")] public string AgentSlug { get; init; } = string.Empty;
+    /// <summary><c>latest</c> or <c>pinned</c> (see <see cref="AgentVersionPolicies"/>).</summary>
+    [JsonPropertyName("versionPolicy")] public string VersionPolicy { get; init; } = AgentVersionPolicies.Latest;
+    [JsonPropertyName("pinnedVersion")] public int? PinnedVersion { get; init; }
+    [JsonPropertyName("timeoutSec")] public int? TimeoutSec { get; init; }
+    /// <summary><c>auto</c> (default) or <c>on_request</c>.</summary>
+    [JsonPropertyName("runMode")] public string? RunMode { get; init; }
+    [JsonPropertyName("inputs")] public AgentNodeInputs? Inputs { get; init; }
+    [JsonPropertyName("form")] public AgentNodeForm? Form { get; init; }
+    /// <summary>Run outcome (e.g. QUALIFY) -> outgoing rule id.</summary>
+    [JsonPropertyName("outcomes")] public Dictionary<string, string> Outcomes { get; init; } = new();
+    [JsonPropertyName("onFailed")] public AgentNodeFailurePolicy OnFailed { get; init; } = new();
+    [JsonPropertyName("scoring")] public AgentNodeScoring? Scoring { get; init; }
+    /// <summary>Validator id -> <c>error</c> | <c>warn</c>.</summary>
+    [JsonPropertyName("validatorOverrides")] public Dictionary<string, string>? ValidatorOverrides { get; init; }
+    [JsonPropertyName("display")] public AgentNodeDisplay? Display { get; init; }
+}
+
+public static class AgentVersionPolicies
+{
+    public const string Latest = "latest";
+    public const string Pinned = "pinned";
+}
+
+public static class AgentFailurePolicies
+{
+    public const string RouteToReview = "route_to_review";
+    public const string Retry = "retry";
+    public const string Stop = "stop";
+}
+
+public sealed record AgentNodeInputs
+{
+    /// <summary>The string <c>"all"</c> or an array of attachment ids.</summary>
+    [JsonPropertyName("attachments")] public JsonElement? Attachments { get; init; }
+    /// <summary>inputs.&lt;key&gt; -> <c>ticket.*</c> or <c>form.&lt;controlJsonId&gt;</c>.</summary>
+    [JsonPropertyName("fields")] public Dictionary<string, string>? Fields { get; init; }
+    /// <summary>inputs.steps.&lt;key&gt; -> activity id of an earlier agent node.</summary>
+    [JsonPropertyName("steps")] public Dictionary<string, string>? Steps { get; init; }
+    [JsonPropertyName("nodeNote")] public string? NodeNote { get; init; }
+}
+
+public sealed record AgentNodeForm
+{
+    [JsonPropertyName("formId")] public string FormId { get; init; } = string.Empty;
+    [JsonPropertyName("mapping")] public List<AgentMappingEntry> Mapping { get; init; } = new();
+    [JsonPropertyName("protectedFields")] public List<string>? ProtectedFields { get; init; }
+    [JsonPropertyName("skipCalculated")] public bool? SkipCalculated { get; init; }
+    [JsonPropertyName("numberSeries")] public AgentNumberSeriesRef? NumberSeries { get; init; }
+}
+
+/// <summary>One output path -> form control. <c>Kind</c> is <c>field</c> or <c>table</c> (table needs <c>Columns</c>).</summary>
+public sealed record AgentMappingEntry
+{
+    [JsonPropertyName("path")] public string Path { get; init; } = string.Empty;
+    [JsonPropertyName("kind")] public string Kind { get; init; } = "field";
+    [JsonPropertyName("controlJsonId")] public string ControlJsonId { get; init; } = string.Empty;
+    [JsonPropertyName("columns")] public List<AgentMappingColumn>? Columns { get; init; }
+}
+
+public sealed record AgentMappingColumn
+{
+    [JsonPropertyName("path")] public string Path { get; init; } = string.Empty;
+    [JsonPropertyName("columnJsonId")] public string ColumnJsonId { get; init; } = string.Empty;
+}
+
+public sealed record AgentNumberSeriesRef
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
+    [JsonPropertyName("controlJsonId")] public string ControlJsonId { get; init; } = string.Empty;
+}
+
+public sealed record AgentNodeFailurePolicy
+{
+    /// <summary>See <see cref="AgentFailurePolicies"/>.</summary>
+    [JsonPropertyName("policy")] public string Policy { get; init; } = AgentFailurePolicies.RouteToReview;
+    [JsonPropertyName("ruleId")] public string? RuleId { get; init; }
+    [JsonPropertyName("maxAttempts")] public int? MaxAttempts { get; init; }
+}
+
+public sealed record AgentNodeScoring
+{
+    [JsonPropertyName("confidencePath")] public string? ConfidencePath { get; init; }
+    [JsonPropertyName("autoProceedAt")] public double? AutoProceedAt { get; init; }
+    [JsonPropertyName("reviewBelow")] public double? ReviewBelow { get; init; }
+}
+
+public sealed record AgentNodeDisplay
+{
+    [JsonPropertyName("tabTitle")] public string? TabTitle { get; init; }
+    /// <summary>Ticket view only: show this node's result inside the tab of the next Agent step instead of its own tab (null/false = own tab).</summary>
+    [JsonPropertyName("showWithNext")] public bool? ShowWithNext { get; init; }
+    [JsonPropertyName("commentTemplate")] public string? CommentTemplate { get; init; }
+    [JsonPropertyName("insightPath")] public string? InsightPath { get; init; }
+    [JsonPropertyName("summaryPath")] public string? SummaryPath { get; init; }
+    [JsonPropertyName("headlineAmountPath")] public string? HeadlineAmountPath { get; init; }
+    [JsonPropertyName("currencyPath")] public string? CurrencyPath { get; init; }
+    [JsonPropertyName("scorePath")] public string? ScorePath { get; init; }
+    [JsonPropertyName("referencePath")] public string? ReferencePath { get; init; }
+    [JsonPropertyName("projectPath")] public string? ProjectPath { get; init; }
+    [JsonPropertyName("partyPath")] public string? PartyPath { get; init; }
+}

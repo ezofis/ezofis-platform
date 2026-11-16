@@ -17,8 +17,8 @@ import ScrollArea from '@/components/base/scroll-area/ScrollArea'
 import showToast from '@/components/base/toast/showToast'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import folderApi from '@/pages/folders/api/folderApi'
-import { resolveDocumentPreviewKind } from '@/pages/folders/utils/documentDetailsUtils'
 import { DynamicIcon } from '@/pages/folders/components/icons'
+import { resolveDocumentPreviewKind } from '@/pages/folders/utils/documentDetailsUtils'
 import {
   buildMergedOcrFieldHints,
   buildRepoFieldHints,
@@ -27,6 +27,7 @@ import {
   mapOcrFieldsToModel,
   SYNTHETIC_FIELD_PREFIX,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
+import { resolveFormLayout } from '@/pages/requests/components/workflow-request/utils/formLayout'
 import {
   attachmentToFormFileValue,
   getFirstFileUploadField,
@@ -38,8 +39,10 @@ import {
   hasStoredFileValue,
 } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import WorkflowFormRenderer from '@/pages/requests/components/workflow-request/WorkflowFormRenderer'
-import { resolveFormLayout } from '@/pages/requests/components/workflow-request/utils/formLayout'
+import useAgentRuns from '@/pages/requests/hooks/useAgentRuns'
+import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useAttachmentPreviewUrl } from '@/pages/requests/hooks/useAttachmentPreviewUrl'
+import { useHistory } from '@/pages/requests/hooks/useHistory'
 import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import { setFieldForAttachment } from '@/pages/requests/utils/fieldAttachmentMap'
@@ -64,18 +67,19 @@ import {
   listWorkflowStages,
   type WorkflowStageStep,
 } from '@/pages/requests/utils/workflow.utils'
-import { useHistory } from '@/pages/requests/hooks/useHistory'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import SubProcessPanel from '../../../sub-workflow/SubProcessPanel'
+import GenericAgentDetail from '../agent-result/GenericAgentDetail'
 import Attachments from '../sections/attachment/Attachments'
 import Comments from '../sections/comment/Comments'
 import History from '../sections/history/History'
 import AgentDetailPlaceholder from './AgentDetailPlaceholder'
 import AgentSummaryBoxes, {
-  formatAgentDisplayLabel,
   type AgentBlock,
+  formatAgentDisplayLabel,
   getAgentResponseTabs,
+  getMergedAgentBlocks,
   isShownInRequestPage,
 } from './AgentSummaryBoxes'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
@@ -127,12 +131,12 @@ interface Props {
   // this view's file-field display and Attachments panel all agree on the
   // same list instead of each fetching it separately).
   attachments: AttachmentItem[]
-  /** True while the attachment list is still being fetched. */
-  attachmentsLoading?: boolean
   formModel: Record<string, any>
   rawWorkflowData: any
   rightView: 'overview' | 'history' | 'attachments' | 'comments' | 'subProcess'
   selectedItem: any
+  /** True while the attachment list is still being fetched. */
+  attachmentsLoading?: boolean
   // Manual User (INTERNAL_ACTOR) task requirements for the current stage,
   // owned/gated by Request.tsx before it lets the action buttons submit.
   checklistChecked?: Record<string, boolean>
@@ -149,8 +153,6 @@ interface Props {
     view: 'overview' | 'history' | 'attachments' | 'comments' | 'subProcess',
   ) => void
   onAttachmentsChanged?: () => void
-  /** Called with true while a form file upload (OCR / indexing) is in progress. */
-  onUploadingChange?: (uploading: boolean) => void
   onChecklistToggle?: (id: string, checked: boolean) => void
   onCommentsChanged?: () => Promise<void>
   onFieldChange: (fieldId: string, value: any) => void
@@ -158,6 +160,8 @@ interface Props {
   onSignatureToggle?: (confirmed: boolean) => void
   /** Workflow stages for the compact stage trail in the request header. */
   onStagesChange?: (stages: WorkflowStageStep[]) => void
+  /** Called with true while a form file upload (OCR / indexing) is in progress. */
+  onUploadingChange?: (uploading: boolean) => void
 }
 
 // Split layout tailored specifically for "Document Approval"
@@ -599,9 +603,31 @@ const DocumentFormSplitLayout = ({
     return blocks.filter((b: any) => b.type && b.type.includes('AGENT'))
   }, [rawWorkflowData])
 
+  // Generic Agent nodes (type AGENT): run records from the agent-runs endpoint.
+  const hasGenericAgents = agentBlocks.some((b) => b.type === 'AGENT')
+  const genericRuns = useAgentRuns(
+    selectedItem?.workflowId || rawWorkflowData?.id,
+    selectedItem?.workflowInstanceId || selectedItem?.processId,
+    undefined,
+    {
+      enabled: hasGenericAgents,
+      expectActivityId:
+        String(selectedItem?.stageType || '') === 'AGENT'
+          ? selectedItem?.activityId
+          : null,
+      expectRun: String(selectedItem?.stageType || '') === 'AGENT',
+    },
+  )
+  useRefreshOnStepChange(selectedItem)
   const agentResponseTabs = useMemo(
-    () => getAgentResponseTabs(agentBlocks, selectedItem, rawWorkflowData),
-    [agentBlocks, rawWorkflowData, selectedItem],
+    () =>
+      getAgentResponseTabs(
+        agentBlocks,
+        selectedItem,
+        rawWorkflowData,
+        genericRuns.runsByActivity,
+      ),
+    [agentBlocks, genericRuns.runsByActivity, rawWorkflowData, selectedItem],
   )
   const agentResponseTabKey = agentResponseTabs.map((b) => b.id).join('|')
   const hasAgents = agentBlocks.length > 0
@@ -627,6 +653,8 @@ const DocumentFormSplitLayout = ({
     initialAgentId ? `agent:${initialAgentId}` : 'summary',
   )
   const prevAgentResponseTabKey = useRef('')
+  // True once the person chose a tab themselves; a new agent result then no longer switches the tab for them.
+  const userPickedTabRef = useRef(false)
 
   // When a new agent response arrives (or on first load), open that tab first.
   // Do not re-open agent tabs when the user navigates to Attachments/Comments/History.
@@ -638,7 +666,8 @@ const DocumentFormSplitLayout = ({
     const isFirstLoad = prevKey === ''
     const isNewResponse = prevKey !== agentResponseTabKey
     prevAgentResponseTabKey.current = agentResponseTabKey
-    if (isFirstLoad || isNewResponse) {
+    // A newer result opens its tab by itself, unless the person already picked a tab on purpose (then it only shows up in the tab bar).
+    if (isFirstLoad || (isNewResponse && !userPickedTabRef.current)) {
       setSelectedAgentBlockId(newestId)
       setActiveTab(`agent:${newestId}`)
     }
@@ -687,6 +716,30 @@ const DocumentFormSplitLayout = ({
     if (!selectedAgentBlockId) return null
     return agentBlocks.find((b) => b.id === selectedAgentBlockId) || null
   }, [selectedAgentBlockId, agentBlocks])
+  // Earlier Agent nodes set to "show together with the next Agent step" appear as sections inside the selected node's tab.
+  const mergedAgents = useMemo(
+    () =>
+      selectedAgentBlock
+        ? getMergedAgentBlocks(
+            selectedAgentBlock.id,
+            agentBlocks,
+            selectedItem,
+            rawWorkflowData,
+            genericRuns.runsByActivity,
+          ).map((block) => ({
+            block,
+            run: genericRuns.runsByActivity[block.id],
+            title: formatAgentDisplayLabel(block),
+          }))
+        : [],
+    [
+      agentBlocks,
+      genericRuns.runsByActivity,
+      rawWorkflowData,
+      selectedAgentBlock,
+      selectedItem,
+    ],
+  )
 
   const standardTabs = useMemo(
     () =>
@@ -756,6 +809,7 @@ const DocumentFormSplitLayout = ({
   ])
 
   const selectTab = (tabId: string) => {
+    userPickedTabRef.current = true
     setActiveTab(tabId)
     if (tabId.startsWith('agent:')) {
       setSelectedAgentBlockId(tabId.slice('agent:'.length))
@@ -877,6 +931,7 @@ const DocumentFormSplitLayout = ({
           <div className='px-4 pt-3 pb-2'>
             <AgentSummaryBoxes
               agentBlocks={summaryAgentBlocks}
+              agentRuns={genericRuns.runsByActivity}
               requestData={selectedItem}
               workflow={rawWorkflowData}
             />
@@ -887,7 +942,7 @@ const DocumentFormSplitLayout = ({
             bar is the pane header, matching the left attachment strip height. */}
         <div
           className={cn(
-            'no-scrollbar scrollbar-none sticky top-0 z-10 shrink-0 overflow-x-auto border-b border-[var(--gray-3)] bg-[var(--surface-primary)] px-4',
+            'no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-[var(--surface-primary)] px-4',
             summaryAgentBlocks.length > 0
               ? 'pt-1.5'
               : viewerStripAttachments.length > 1
@@ -936,29 +991,43 @@ const DocumentFormSplitLayout = ({
 
         <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
           {activeTab.startsWith('agent:') && selectedAgentBlock ? (
-            <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-scroll p-3 [scrollbar-gutter:stable]'>
-              <AgentDetailPlaceholder
-                agentBlock={selectedAgentBlock}
-                attachments={attachments}
-                formModel={formModel}
-                hideBack={hasAgentResponseTabs}
-                hiddenFieldIds={hiddenFieldIds}
-                rawWorkflowData={rawWorkflowData}
-                readOnlyFieldIds={readOnlyFieldIds}
-                repositoryId={repositoryId}
-                requestData={selectedItem}
-                viewOnly={viewOnly}
-                onBack={() => {
-                  setSelectedAgentBlockId(null)
-                  setActiveTab(
-                    hasAgentResponseTabs
-                      ? `agent:${agentResponseTabs[0]?.id}`
-                      : 'summary',
-                  )
-                }}
-                onFieldChange={onFieldChange}
-                onFieldsChange={onFieldsChange}
-              />
+            <div className='flex min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] flex-col overflow-x-hidden overflow-y-scroll p-3'>
+              {selectedAgentBlock.type === 'AGENT' ? (
+                <GenericAgentDetail
+                  agentBlock={selectedAgentBlock}
+                  isLoading={genericRuns.isLoading}
+                  merged={mergedAgents}
+                  rawWorkflowData={rawWorkflowData}
+                  requestData={selectedItem}
+                  run={genericRuns.runsByActivity[selectedAgentBlock.id]}
+                  title={formatAgentDisplayLabel(selectedAgentBlock)}
+                  viewOnly={viewOnly}
+                  onOpenForm={() => selectTab('summary')}
+                />
+              ) : (
+                <AgentDetailPlaceholder
+                  agentBlock={selectedAgentBlock}
+                  attachments={attachments}
+                  formModel={formModel}
+                  hiddenFieldIds={hiddenFieldIds}
+                  hideBack={hasAgentResponseTabs}
+                  rawWorkflowData={rawWorkflowData}
+                  readOnlyFieldIds={readOnlyFieldIds}
+                  repositoryId={repositoryId}
+                  requestData={selectedItem}
+                  viewOnly={viewOnly}
+                  onBack={() => {
+                    setSelectedAgentBlockId(null)
+                    setActiveTab(
+                      hasAgentResponseTabs
+                        ? `agent:${agentResponseTabs[0]?.id}`
+                        : 'summary',
+                    )
+                  }}
+                  onFieldChange={onFieldChange}
+                  onFieldsChange={onFieldsChange}
+                />
+              )}
             </div>
           ) : activeTab === 'summary' ||
             (!hasAgents && activeTab === 'summary') ? (
@@ -1089,10 +1158,10 @@ const GenericRequestOverview = ({
   const workflowStages = useMemo(
     () =>
       computeWorkflowStages({
-        workflow: rawWorkflowData,
-        history: historyList,
         currentActivityId,
+        history: historyList,
         isCompleted,
+        workflow: rawWorkflowData,
       }),
     [rawWorkflowData, historyList, currentActivityId, isCompleted],
   )
@@ -1254,6 +1323,23 @@ const GenericRequestOverview = ({
         b.type !== 'CLASSIFICATION_AGENT',
     )
   }, [rawWorkflowData])
+
+  // Generic Agent nodes (type AGENT): run records from the agent-runs endpoint.
+  const hasGenericAgents = agentBlocks.some((b) => b.type === 'AGENT')
+  const genericRuns = useAgentRuns(
+    selectedItem?.workflowId || rawWorkflowData?.id,
+    selectedItem?.workflowInstanceId || selectedItem?.processId,
+    undefined,
+    {
+      enabled: hasGenericAgents,
+      expectActivityId:
+        String(selectedItem?.stageType || '') === 'AGENT'
+          ? selectedItem?.activityId
+          : null,
+      expectRun: String(selectedItem?.stageType || '') === 'AGENT',
+    },
+  )
+  useRefreshOnStepChange(selectedItem)
 
   // Status cards at the top only for agents with "Show agent on request page".
   const summaryAgentBlocks = useMemo(
@@ -1765,6 +1851,7 @@ const GenericRequestOverview = ({
                 <div className='px-6 pt-5 pb-1'>
                   <AgentSummaryBoxes
                     agentBlocks={summaryAgentBlocks}
+                    agentRuns={genericRuns.runsByActivity}
                     requestData={selectedItem}
                     workflow={rawWorkflowData}
                   />
@@ -1774,20 +1861,33 @@ const GenericRequestOverview = ({
               <ScrollArea className='flex-1' height='100%'>
                 {selectedAgentBlock ? (
                   <div className='p-6 pt-2'>
-                    <AgentDetailPlaceholder
-                      agentBlock={selectedAgentBlock}
-                      attachments={attachments}
-                      formModel={formModel}
-                      hiddenFieldIds={hiddenFieldIds}
-                      rawWorkflowData={rawWorkflowData}
-                      readOnlyFieldIds={readOnlyFieldIds}
-                      repositoryId={repositoryId}
-                      requestData={selectedItem}
-                      viewOnly={viewOnly}
-                      onBack={() => setSelectedAgentBlockId(null)}
-                      onFieldChange={onFieldChange}
-                      onFieldsChange={onFieldsChange}
-                    />
+                    {selectedAgentBlock.type === 'AGENT' ? (
+                      <GenericAgentDetail
+                        agentBlock={selectedAgentBlock}
+                        isLoading={genericRuns.isLoading}
+                        rawWorkflowData={rawWorkflowData}
+                        requestData={selectedItem}
+                        run={genericRuns.runsByActivity[selectedAgentBlock.id]}
+                        title={formatAgentDisplayLabel(selectedAgentBlock)}
+                        viewOnly={viewOnly}
+                        onOpenForm={() => setSelectedAgentBlockId(null)}
+                      />
+                    ) : (
+                      <AgentDetailPlaceholder
+                        agentBlock={selectedAgentBlock}
+                        attachments={attachments}
+                        formModel={formModel}
+                        hiddenFieldIds={hiddenFieldIds}
+                        rawWorkflowData={rawWorkflowData}
+                        readOnlyFieldIds={readOnlyFieldIds}
+                        repositoryId={repositoryId}
+                        requestData={selectedItem}
+                        viewOnly={viewOnly}
+                        onBack={() => setSelectedAgentBlockId(null)}
+                        onFieldChange={onFieldChange}
+                        onFieldsChange={onFieldsChange}
+                      />
+                    )}
                   </div>
                 ) : (
                   <div
@@ -1817,14 +1917,6 @@ const GenericRequestOverview = ({
                       disableOwnScroll={true}
                       formModel={formModel}
                       hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
-                      // Table controls are only held back when agent steps show
-                      // them in their own detail view; a plain workflow has no
-                      // other place to render them.
-                      hiddenFieldIds={
-                        agentBlocks.length > 0
-                          ? summaryHiddenFieldIds
-                          : hiddenFieldIds
-                      }
                       hidePanels={agentBlocks.length > 0}
                       instanceId={instanceId}
                       layout={formLayout}
@@ -1835,6 +1927,14 @@ const GenericRequestOverview = ({
                       repositoryId={repositoryId}
                       stageEditableFieldIds={stageEditableFieldIds}
                       viewOnly={viewOnly}
+                      // Table controls are only held back when agent steps show
+                      // them in their own detail view; a plain workflow has no
+                      // other place to render them.
+                      hiddenFieldIds={
+                        agentBlocks.length > 0
+                          ? summaryHiddenFieldIds
+                          : hiddenFieldIds
+                      }
                       missingMandatoryFieldIds={
                         missingMandatoryFieldIds.size > 0
                           ? missingMandatoryFieldIds

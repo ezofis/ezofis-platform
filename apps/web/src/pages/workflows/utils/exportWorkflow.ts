@@ -36,6 +36,7 @@ const mapToolTypeToLegacyType = (
     explicitType === 'START'
   )
     return 'START'
+  if (t === NODE_TOOL_TYPE.AGENT) return 'AGENT'
   if (t === NODE_TOOL_TYPE.OCR_AGENT || t === 'ocr') return 'OCR'
   if (t === NODE_TOOL_TYPE.AP_AGENT) return 'AP_AGENT'
   if (t === NODE_TOOL_TYPE.KYC_AGENT) return 'KYC_AGENT'

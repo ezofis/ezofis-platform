@@ -257,3 +257,54 @@ export const setGatewayTenantPolicy = async (
       policy,
     })
   ).data
+
+// ---- Agent Builder setup for one customer (starter agents, FTL rule books and price book) ----
+
+export type FtlImportFile = {
+  error?: null | string
+  ok: boolean
+  revision?: null | number
+  rows_kept?: null | number
+  warnings?: number
+}
+
+export type FtlImportResult = {
+  issues: string[]
+  published: boolean
+  resources: Record<string, FtlImportFile>
+}
+
+export type StarterInstallResult = {
+  installed: Array<{
+    issues?: string[]
+    slug: string
+    state: string
+    version: number
+  }>
+  skipped: Array<{ reason?: string; slug: string; version: number }>
+}
+
+export const installAgentBuilderStarters = async (
+  id: string,
+): Promise<StarterInstallResult> =>
+  (
+    await axiosV6.post<StarterInstallResult>(
+      `${tenantBase}/${seg(id)}/agent-builder/starter-agents/install`,
+      {},
+    )
+  ).data
+
+/** `form` holds the files (rulebook, overrides, price_book), `embedder` and `publish`. Imports can take a minute. */
+export const importAgentBuilderFtl = async (
+  id: string,
+  form: FormData,
+): Promise<FtlImportResult> =>
+  (
+    await axiosV6.post<FtlImportResult>(
+      `${tenantBase}/${seg(id)}/agent-builder/ftl-import`,
+      form,
+      // axiosV6's default is application/json, and axios then turns a FormData body into JSON (the API answers "Send a multipart
+      // form"). Naming multipart/form-data keeps the FormData as is; the browser adds the boundary.
+      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300_000 },
+    )
+  ).data

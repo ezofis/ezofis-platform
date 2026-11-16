@@ -1,0 +1,123 @@
+"""Tool plumbing: context, errors, registry (design section 6)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Optional
+
+from jsonschema import Draft202012Validator
+
+from app.agent_builder.contracts import ValidationContext, Validator
+from app.agent_builder.definition import AgentDefinition
+
+
+class ToolError(Exception):
+    """Reportable to the model (bad arguments, not found...). The message goes back as the tool result."""
+
+
+@dataclass
+class ToolContext:
+    """Everything a tool may touch for ONE run. Tenant data is reachable only through
+    ``repo`` (bound to the run's tenant)."""
+
+    repo: Any  # AgentBuilderRepository
+    agent_id: str
+    definition: AgentDefinition
+    inputs: dict[str, Any] = field(default_factory=dict)
+    documents: dict[str, Any] = field(default_factory=dict)  # prepared documents by id
+    rulebooks: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> rulebook row (resolved revision)
+    tables: dict[str, Optional[int]] = field(default_factory=dict)  # lookup table name -> pinned revision (None = active)
+    output_schema: dict[str, Any] = field(default_factory=lambda: {"type": "object"})
+    validator: Optional[Validator] = None
+    rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
+    # filled by tools
+    accepted_output: Optional[dict[str, Any]] = None
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)  # extra trace steps (e.g. validator results)
+
+    def validation_context(self) -> ValidationContext:
+        async def _lookup(table: str, key: Any) -> Optional[dict[str, Any]]:
+            if table not in self.tables:
+                return None
+            return await self.repo.lookup(self.agent_id, table, key, revision=self.tables[table])
+
+        return ValidationContext(
+            agent=self.definition.agent, inputs=self.inputs, lookup=_lookup,
+            tenant_id=getattr(self.repo, "tenant_id", None), rule_ids=self.rule_ids, tables=frozenset(self.tables),
+        )
+
+
+Handler = Callable[[dict[str, Any], ToolContext], Awaitable[dict[str, Any]]]
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    parameters: dict[str, Any]  # JSON Schema of the arguments
+    handler: Handler
+    timeout_s: float = 30.0
+
+    def spec(self) -> dict[str, Any]:
+        return {"type": "function", "function": {"name": self.name, "description": self.description, "parameters": self.parameters}}
+
+
+@dataclass
+class ToolResult:
+    ok: bool
+    content: dict[str, Any]
+    ms: int = 0
+    error: Optional[str] = None
+
+
+class ToolRegistry:
+    def __init__(self, tools: list[Tool]):
+        self._tools = {t.name: t for t in tools}
+
+    def names(self) -> list[str]:
+        return list(self._tools)
+
+    def get(self, name: str) -> Optional[Tool]:
+        return self._tools.get(name)
+
+    def specs(self, only: Optional[list[str]] = None) -> list[dict[str, Any]]:
+        return [t.spec() for n, t in self._tools.items() if only is None or n in only]
+
+    def subset(self, names: list[str]) -> "ToolRegistry":
+        return ToolRegistry([self._tools[n] for n in names if n in self._tools])
+
+    async def execute(self, name: str, arguments: str, ctx: ToolContext, *, timeout_cap_s: Optional[float] = None) -> ToolResult:
+        """Run one tool call. NEVER raises: every failure becomes a ``ToolResult(ok=False)``
+        whose content goes back to the model."""
+        tool = self._tools.get(name)
+        t0 = time.monotonic()
+
+        def fail(msg: str) -> ToolResult:
+            return ToolResult(False, {"error": msg}, int((time.monotonic() - t0) * 1000), msg)
+
+        if tool is None:
+            return fail(f"unknown tool {name!r}; available: {sorted(self._tools)}")
+        try:
+            args = json.loads(arguments) if arguments and arguments.strip() else {}
+        except json.JSONDecodeError as exc:
+            return fail(f"arguments are not valid JSON: {exc.msg}")
+        if not isinstance(args, dict):
+            return fail("arguments must be a JSON object")
+        problems = sorted(
+            f"{'.'.join(str(x) for x in e.absolute_path) or 'arguments'}: {e.message}"[:200]
+            for e in Draft202012Validator(tool.parameters).iter_errors(args)
+        )
+        if problems:
+            return fail("invalid arguments: " + "; ".join(problems[:5]))
+        timeout = min(tool.timeout_s, timeout_cap_s) if timeout_cap_s else tool.timeout_s
+        try:
+            content = await asyncio.wait_for(tool.handler(args, ctx), timeout=timeout)
+        except asyncio.TimeoutError:
+            return fail(f"tool {name!r} timed out after {timeout:g}s")
+        except ToolError as exc:
+            return fail(str(exc))
+        except Exception as exc:  # noqa: BLE001 - a tool bug must not kill the run
+            return fail(f"tool {name!r} failed: {type(exc).__name__}: {str(exc)[:200]}")
+        return ToolResult(True, content, int((time.monotonic() - t0) * 1000))

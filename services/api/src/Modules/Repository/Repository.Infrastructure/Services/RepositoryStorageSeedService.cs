@@ -15,13 +15,16 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
 
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositorySchemaService _schemaService;
+    private readonly IStorageConnectorAccess _connectors;
 
     public RepositoryStorageSeedService(
         ITenantConnectionProvider connectionProvider,
-        IRepositorySchemaService schemaService)
+        IRepositorySchemaService schemaService,
+        IStorageConnectorAccess connectors)
     {
         _connectionProvider = connectionProvider;
         _schemaService = schemaService;
+        _connectors = connectors;
     }
 
     public Task EnsureDefaultProvidersAsync(Guid tenantId, Guid? createdBy, CancellationToken cancellationToken = default)
@@ -94,8 +97,11 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
         string? storageProviderCode,
         CancellationToken cancellationToken = default)
     {
-        if (storageProviderId is { } id && id != Guid.Empty)
-            return id;
+        var hasId = storageProviderId is { } id && id != Guid.Empty;
+
+        // Id alone (uploads: the repository's own StorageProviderId): trusted as before, no extra query.
+        if (hasId && string.IsNullOrWhiteSpace(storageProviderCode))
+            return storageProviderId!.Value;
 
         if (string.IsNullOrWhiteSpace(storageProviderCode))
             throw new ArgumentException("Either storageProviderId (GUID) or storageProviderCode (e.g. EZOFIS) is required.");
@@ -106,7 +112,15 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
-        var code = storageProviderCode.Trim();
+        // ONE_DRIVE (web) and ONEDRIVE (seeded) are the same provider.
+        var code = StorageRef.NormalizeCode(storageProviderCode);
+
+        // Id and code together: a real provider row of this tenant wins, as before. The folder wizard sends
+        // the cloud *connector* id here, which is not a StorageProviders row and used to end up in
+        // Repositories.StorageProviderId (an FK to that table); then the code decides.
+        if (hasId && await TryGetProviderCodeAsync(connection, tenantId, storageProviderId!.Value, cancellationToken) != null)
+            return storageProviderId!.Value;
+
         var resolved = await TryResolveProviderIdAsync(connection, tenantId, code, cancellationToken);
         if (resolved is not null)
             return resolved.Value;
@@ -119,6 +133,153 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
 
         throw new InvalidOperationException(
             $"Storage provider '{storageProviderCode}' not found. Use EZOFIS, GCP, or ONEDRIVE, or pass storageProviderId from GET /api/repositories/storage-providers.");
+    }
+
+    public async Task<Guid> ResolveStorageBindingAsync(
+        Guid tenantId,
+        Guid? storageProviderId,
+        string? storageProviderCode,
+        Guid? storageConnectorId,
+        Guid? createdBy,
+        CancellationToken cancellationToken = default)
+    {
+        var code = string.IsNullOrWhiteSpace(storageProviderCode) ? null : StorageRef.NormalizeCode(storageProviderCode);
+        if (code == null)
+            return await ResolveStorageProviderIdAsync(tenantId, storageProviderId, storageProviderCode, cancellationToken);
+        // EZOFIS has one built-in row per tenant; ignore a passed id (it may be the folder's current cloud binding).
+        if (code == StorageRef.EzofisCode)
+            return await ResolveStorageProviderIdAsync(tenantId, null, code, cancellationToken);
+
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        try
+        {
+            // An existing binding id of this provider that already names its connector: keep it.
+            if (storageConnectorId is null && storageProviderId is { } givenId && givenId != Guid.Empty)
+            {
+                var existing = await TryGetBindingAsync(connection, tenantId, givenId, cancellationToken);
+                if (existing is { } row && row.Code == code && row.ConnectorId is { } boundConnector)
+                    return await ValidateAndReturnAsync(row.Id, boundConnector);
+                if (existing == null)
+                    storageConnectorId = givenId; // older folder wizard: the connector id came as storageProviderId
+            }
+
+            if (storageConnectorId is not { } connectorId || connectorId == Guid.Empty)
+                throw new InvalidOperationException($"Connect a {StorageProviderNames.Display(code)} account for this folder first.");
+
+            await ValidateConnectorAsync(code, connectorId, cancellationToken);
+
+            const string find = """
+                SELECT "Id" FROM repository."StorageProviders"
+                WHERE "TenantId" = @TenantId AND "Code" = @Code AND "ConnectorId" = @ConnectorId
+                  AND "RootPath" IS NULL AND "IsDeleted" = false
+                LIMIT 1;
+                """;
+            await using (var cmd = new NpgsqlCommand(find, connection))
+            {
+                cmd.Parameters.AddWithValue("@TenantId", tenantId);
+                cmd.Parameters.AddWithValue("@Code", code);
+                cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                if (await cmd.ExecuteScalarAsync(cancellationToken) is Guid found)
+                    return found;
+            }
+
+            const string insert = """
+                INSERT INTO repository."StorageProviders" ("TenantId", "Code", "Name", "ConnectorId", "CreatedBy")
+                VALUES (@TenantId, @Code, @Name, @ConnectorId, @CreatedBy)
+                ON CONFLICT DO NOTHING
+                RETURNING "Id";
+                """;
+            await using (var cmd = new NpgsqlCommand(insert, connection))
+            {
+                cmd.Parameters.AddWithValue("@TenantId", tenantId);
+                cmd.Parameters.AddWithValue("@Code", code);
+                cmd.Parameters.AddWithValue("@Name", StorageProviderNames.Display(code));
+                cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                cmd.Parameters.AddWithValue("@CreatedBy", (object?)createdBy ?? DBNull.Value);
+                if (await cmd.ExecuteScalarAsync(cancellationToken) is Guid created)
+                    return created;
+            }
+
+            // Lost a race with a parallel create: the row exists now.
+            await using (var cmd = new NpgsqlCommand(find, connection))
+            {
+                cmd.Parameters.AddWithValue("@TenantId", tenantId);
+                cmd.Parameters.AddWithValue("@Code", code);
+                cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                return await cmd.ExecuteScalarAsync(cancellationToken) as Guid?
+                    ?? throw new InvalidOperationException("Storage binding could not be created.");
+            }
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
+        {
+            throw new InvalidOperationException(
+                "Cloud storage is not set up on this tenant database yet: run scripts/postgres/AddRepositoryStorageBindings.sql.",
+                ex);
+        }
+
+        async Task<Guid> ValidateAndReturnAsync(Guid bindingId, Guid connector)
+        {
+            await ValidateConnectorAsync(code!, connector, cancellationToken);
+            return bindingId;
+        }
+    }
+
+    /// <summary>The connector must be this provider's and usable now (connected, or a GCP service-account key).</summary>
+    private async Task ValidateConnectorAsync(string code, Guid connectorId, CancellationToken cancellationToken)
+    {
+        var info = await _connectors.GetAsync(connectorId, withAccessToken: false, cancellationToken);
+        if (!string.Equals(StorageRef.NormalizeCode(info.ProviderCode), code, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"The selected connector is a {StorageProviderNames.Display(info.ProviderCode)} connector, not {StorageProviderNames.Display(code)}.");
+
+        var hasServiceAccountKey = code == StorageProviderNames.Gcp
+            && !string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "serviceAccountKey"));
+        if (code == StorageProviderNames.Gcp && string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "bucket")))
+            throw new InvalidOperationException("The GCP Storage connector has no bucket set.");
+
+        if (!hasServiceAccountKey)
+            await _connectors.GetAsync(connectorId, withAccessToken: true, cancellationToken); // throws when it needs reconnecting
+    }
+
+    private static async Task<(Guid Id, string Code, Guid? ConnectorId)?> TryGetBindingAsync(
+        NpgsqlConnection connection,
+        Guid tenantId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT "Id", "Code", "ConnectorId" FROM repository."StorageProviders"
+            WHERE "Id" = @Id AND "TenantId" = @TenantId AND "IsDeleted" = false;
+            """,
+            connection);
+        cmd.Parameters.AddWithValue("@Id", id);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return null;
+        return (reader.GetGuid(0), StorageRef.NormalizeCode(reader.GetString(1)), reader.IsDBNull(2) ? null : reader.GetGuid(2));
+    }
+
+    private static async Task<string?> TryGetProviderCodeAsync(
+        NpgsqlConnection connection,
+        Guid tenantId,
+        Guid providerId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT "Code" FROM repository."StorageProviders"
+            WHERE "Id" = @Id AND "TenantId" = @TenantId AND "IsDeleted" = false;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", providerId);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        return await cmd.ExecuteScalarAsync(cancellationToken) as string;
     }
 
     private static async Task<Guid?> TryResolveProviderIdAsync(

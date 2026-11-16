@@ -4,6 +4,7 @@ using Hangfire.PostgreSql;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Identity.Web;
+using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Options;
@@ -119,6 +120,12 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
+// Mobile refresh tokens (off unless EzofisAuth:RefreshTokens:Enabled = true).
+builder.Services.Configure<SaaSApp.Api.Options.RefreshTokenOptions>(
+    builder.Configuration.GetSection(SaaSApp.Api.Options.RefreshTokenOptions.SectionName));
+Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(builder.Services, TimeProvider.System);
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenStore, SaaSApp.Api.Services.RefreshTokens.RefreshTokenStore>();
+builder.Services.AddScoped<SaaSApp.Api.Services.RefreshTokens.IRefreshTokenService, SaaSApp.Api.Services.RefreshTokens.RefreshTokenService>();
 builder.Services.AddScoped<SupportTicketEmailService>();
 builder.Services.AddScoped<IWorkflowSchemaService, WorkflowSchemaService>();
 builder.Services.AddScoped<IDmsSchemaService, DmsSchemaService>();
@@ -254,6 +261,8 @@ builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IApAgentPilotA
 builder.Services.AddScoped<IServiceAuthTokenProvider>(sp => sp.GetRequiredService<TenantPilotTokenService>());
 builder.Services.AddDmsInfrastructure();
 builder.Services.AddEzofisBlobStorage(builder.Configuration);
+// Agent Builder (Phase 2): the single registration call site. Each package fills its own Add<Name>() in Api/AgentBuilder/Registration.
+builder.Services.AddAgentBuilder(builder.Configuration);
 builder.Services.AddRepositoryApplication();
 builder.Services.AddRepositoryInfrastructure(builder.Configuration);
 builder.Services.AddActivityLogApplication();

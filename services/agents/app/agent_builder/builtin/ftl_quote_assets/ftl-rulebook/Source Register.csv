@@ -1,0 +1,38 @@
+source_id,file_source,role,primary_use,control_note
+S-001,FTL DISTRIBUTION - WITTUR PRICELIST (2026).pdf,Commercial master,"SKUs, catalogue prices, bundles, terms, spare parts",Controlled but contains open conflicts/typos
+S-002,TECH_CATOLOGUE_SGV2 - EN.pdf,Manufacturer technical,"Door types/ranges, hand convention, OEM couplers/adaptors, order form",Technical authority; not commercial authorization
+S-003,WIRING(EN)_INSTRUCTIONS_V2 SUPRA BOARD.pdf,Manufacturer technical,"SUPRA electrical interfaces, IPD +24 VDC/150 mA, WPT",Use for electrical validation
+S-004,FTL_SGV2_DOOR-MOD_KIT - SALES_BROCHURE.pdf,FTL sales/technical,"MOD kit value, integrated interlock, OEM coverage",Sales facts; no SKU/pricing authority
+S-005,FTL_SGV_DOOR-MOD-KIT - EXAMPLE_2T_2SPD - GAL_O.E.M..pdf,FTL example,"GAL adaptor/clutch, integrated restriction benefit",Training/reference only
+S-006,INSTALL_INSTRUCTION - CAR_DOOR_OP.pdf,Installation,"Mounting, brackets, panel adaptor interface",Order-stage reference
+S-007,0904056.AT1.Clutch INSTALL & ADJ.pdf,Installation,GAL/MAC/Dover clutch geometry and adjustment,Order-stage reference
+S-008,Re_ WITTUR Survey Forms.eml,FTL/customer history,"Minimal survey logic, universal doors, hand concern, customer pricing",Customer-specific pricing is not global
+S-009,Embedded EST-261111,Approved example,Six 1S openings and Element pricing,Training only
+S-010,Embedded EST-261112,Approved example,Four cars/five 2C openings and Element pricing,Training only
+S-011,WRG_ROLLER_GUIDE_ASSY - TECHNICAL_CATALOGUE.pdf,Manufacturer technical,WRG speed/load/rail application ranges and order form,Primary WRG selection source
+S-012,WRG_ROLLER_GUIDE_SURVEY - FIELD.pdf,Manufacturer form,WRG product/rail/quantity fields,Order-stage input
+S-013,FTL - WRG_ROLLER_GUIDE_SURVEY_INSTRUCTIONS.pdf,FTL guidance,"Capacity, speed, rail, application, OEM, mounting/photos",Estimate-stage checklist
+S-014,WRG isolated operating manuals (3 PDFs),Installation/maintenance,WRG80-300 installation and maintenance,Do not use to auto-add scope
+S-015,WRG_ROLLERGUIDES_MTCE_FREQUENCY (PARTS-SPARE).pdf,Maintenance/spares,Seven-year/4M-cycle wheel check and ERP codes,Replacement-only knowledge
+S-016,OVERSPEED_GOVERNOR - TECHNICAL CATALOGUE.pdf,Manufacturer technical,OL35-NA range/options/tension assemblies/order form,Primary OL35 source
+S-017,OPERATING_MANUAL_OVERSPEED_GOVERNOR.pdf,Installation/maintenance,"OL35 operation, installation and service",Order/release reference
+S-018,OPERATING_MANUAL_OVERSPEED_GOVERNOR - ENCODER.pdf,Installation/maintenance,OL35 encoder configuration,Conditional reference
+S-019,OVERSPEED_GOV - SITE_SURVEY_FORM (ESTIMATE AND ORDER-PO).pdf,Manufacturer form,"OL35 pulley, rope, speed, direction, options, tension",Order-stage input
+S-020,OVERSPEED_GOV_ENCODER - SITE_SURVEY_FORM (ESTIMATE AND ORDER-PO).pdf,Manufacturer form,OL35E encoder/tension options,Order-stage input
+S-021,FTL - OVERSPEED_GOVENOR_SURVEY_INSTRUCTIONS.pdf,FTL guidance,Simplified governor input checklist,Overridden where latest FTL tension rule conflicts
+S-022,TC.7.000533.DE.01.pdf,Manufacturer technical,"OL100/OL120 range, tension devices and order form",Primary OL100 technical source
+S-023,FTL - RANGE_OF_SAFETY_COMPONENTS - TECHNICAL_CATALOGUE.pdf,Manufacturer overview,CSGB/SGB/governor family comparisons,High-level only
+S-024,PROGRESSIVE_TYPE_SAFETIES - TECHNICAL_CATALOGUE.pdf,Manufacturer technical,"SGB ranges, rail matrix, delivery content, order form",Does not resolve CSGB product master
+S-025,PROGRESSIVE_TYPE_SAFETIES - SURVEY (FTL_FILLABLE).pdf,Manufacturer form,"Fmax, speed, rail, condition and rope location",Required safety input
+S-026,FTL - SAFETY_GEAR_SURVEY_INSTRUCTIONS.pdf,FTL guidance,Survey workflow and retrofit/housing discussion,Rail-only family mapping must be revised
+S-027,SGB operating manuals - simplex and duplex,Installation/maintenance,SGB installation and maintenance,Order/release reference
+S-028,FTL - SAFETY_GEAR_SPARE_PARTS_GUIDE-LIST.pdf,Maintenance/spares,Safety spare parts,Replacement-only knowledge
+S-029,JR/Francine rules - 2026-08-29,FTL controlling rule,"Universal car door, Formula 3D, OL tension policy",Highest-priority commercial instruction in this release
+S-030,inFlow_ProductDetails.csv,Live commercial/product master snapshot,"Exact ProductName, inFlow SKU, current default selling price, active/item type",Live inFlow remains release authority; CSV is dated snapshot
+S-031,Formula Vision Plus FZU-1442US01 Product Guide & Installation Instructions,Manufacturer technical,"18-30 VDC connectivity, NPN NC output, TX/RX wiring, 2D/3D/self-test",Primary detector technical source
+S-032,2026 SGV-2 MOD Door Operator Survey.pdf,Controlled survey,"Opening/configuration, clutch interface, panel interface, Formula selection, A-F/S survey pages",Use diagrams; North American/Wittur handing terminology can be ambiguous
+S-033,FTL SGV2 Pre-Shipment Selection & Release Playbook - 1S/1SSO,FTL controlled operations,"1S hall-view identity, field evidence, HOLD/release gates",Hand proven from hall; one record per entrance
+S-034,FTL SGV2 Pre-Shipment Selection & Release Playbook - 2C/1SCO,FTL controlled operations,"2C coupler-position identity, field evidence, HOLD/release gates",Record coupler variant; center opening does not settle lock position
+S-035,FTL SGV2 Pre-Shipment Selection & Release Playbook - 2T/2SSO,FTL controlled operations,"2T fast/slow panel identity, handed bracket requirement, field evidence",Operator and bracket hand must match
+S-036,FTL Wittur Products 2026 Catalogue & Price List - Rev. 09.2026,Commercial catalogue reference,Published catalogue subset and product-selection checkpoints,Reference only when live inFlow differs; no automatic bundle discount
+S-037,JR/Francine rules - 2026-10-13 to 2026-10-16,FTL controlling rule,3-quote architecture; safety sync/link; OL tension line; freight; no auto discounts; survey workflow; client-service principles,Highest-priority FTL operating instruction in Version 1.1

@@ -1,0 +1,119 @@
+{
+  "agentSlug": "ftl-qualify",
+  "versionPolicy": "pinned",
+  "pinnedVersion": 1,
+  "timeoutSec": 300,
+  "runMode": "auto",
+  "inputs": {
+    "attachments": "all",
+    "fields": {
+      "subject": "ticket.subject"
+    },
+    "steps": {
+      "prep": "act_prep"
+    },
+    "nodeNote": ""
+  },
+  "form": {
+    "formId": "787372d8-0000-4000-8000-0000000000f1",
+    "mapping": [
+      {
+        "path": "project_type",
+        "kind": "field",
+        "controlJsonId": "ctl_project_type"
+      },
+      {
+        "path": "project_name",
+        "kind": "field",
+        "controlJsonId": "ctl_project"
+      },
+      {
+        "path": "customer_name",
+        "kind": "field",
+        "controlJsonId": "ctl_company"
+      },
+      {
+        "path": "flags",
+        "kind": "field",
+        "controlJsonId": "ctl_flags"
+      },
+      {
+        "path": "reasoning",
+        "kind": "field",
+        "controlJsonId": "ctl_reasoning"
+      },
+      {
+        "path": "matched_items",
+        "kind": "table",
+        "controlJsonId": "ctl_matched_items",
+        "columns": [
+          {
+            "path": "item",
+            "columnJsonId": "col_item"
+          },
+          {
+            "path": "category",
+            "columnJsonId": "col_category"
+          },
+          {
+            "path": "catalog_ref",
+            "columnJsonId": "col_catalog_ref"
+          },
+          {
+            "path": "note",
+            "columnJsonId": "col_note"
+          }
+        ]
+      },
+      {
+        "path": "excluded_items",
+        "kind": "table",
+        "controlJsonId": "ctl_excluded_items",
+        "columns": [
+          {
+            "path": "item",
+            "columnJsonId": "col_x_item"
+          },
+          {
+            "path": "reason",
+            "columnJsonId": "col_x_reason"
+          }
+        ]
+      }
+    ],
+    "protectedFields": [
+      "ctl_company",
+      "ctl_project"
+    ],
+    "skipCalculated": true,
+    "numberSeries": null
+  },
+  "outcomes": {
+    "QUALIFY": "r_qualify",
+    "NEEDS_REVIEW": "r_needs_review",
+    "DISQUALIFY": "r_disqualify"
+  },
+  "onFailed": {
+    "policy": "route_to_review",
+    "ruleId": "r_needs_review",
+    "maxAttempts": 2
+  },
+  "scoring": {
+    "confidencePath": "confidence",
+    "autoProceedAt": 0.85,
+    "reviewBelow": 0.6
+  },
+  "validatorOverrides": {
+    "FTL-NEWCON": "error"
+  },
+  "display": {
+    "tabTitle": "Qualifier",
+    "commentTemplate": "AI Agent: {{outcome}} ({{confidence}}). {{summary}}",
+    "insightPath": "ai_insight",
+    "summaryPath": "reasoning",
+    "headlineAmountPath": null,
+    "scorePath": "confidence",
+    "projectPath": "project_name",
+    "partyPath": "customer_name"
+  }
+}

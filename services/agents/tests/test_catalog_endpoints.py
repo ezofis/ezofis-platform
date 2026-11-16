@@ -8,6 +8,7 @@ def test_list_catalog_agents_seeds_builtins(client):
     slugs = [row["slug"] for row in response.json()["agents"]]
     assert slugs == [
         "ap",
+        "agent-builder",
         "chat",
         "chatbot",
         "classification",
@@ -115,7 +116,7 @@ def test_catalog_models_seeded_without_leaking_keys(client):
     assert response.status_code == 200
     models = response.json()["models"]
     slugs = [row["slug"] for row in models]
-    assert slugs == ["ezofis-gpu-box", "gpt-4.1-nano", "gpt-5-nano", "gpt-4.1-mini", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-4o-mini"]
+    assert slugs == ["ezofis-gpu-box", "gpt-4.1-nano", "gpt-5-nano", "gpt-4.1-mini", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-6-luna", "gpt-4o-mini"]
     assert all("api_key" not in row or row.get("api_key") in (None, "") for row in models)
     assert "test-south-india-key" not in response.text
     assert "test-qwen-mac-key" not in response.text

@@ -139,6 +139,8 @@ export interface AuthorizeOAuthPayload {
   name: string
   providerCode: OAuthProviderCode
   successRedirectUrl: string
+  /** Existing connector to reconnect (keeps its id, so folders using it keep working). */
+  connectorId?: string
 }
 
 export type OAuthProviderCode =
@@ -276,11 +278,11 @@ export const getConnectorById = async (connectorId: string) => {
 
 export interface ConnectorStatusResponse {
   connectorId: string
-  providerCode: string
+  isConnected: boolean
   oAuthStatus: string
+  providerCode: string
   externalAccountEmail?: string | null
   tokenExpiresAtUtc?: string
-  isConnected: boolean
 }
 
 export const getConnectorStatus = async (connectorId: string) => {
@@ -322,9 +324,9 @@ export const getConnectorStatus = async (connectorId: string) => {
 
 export interface GmailPushEnableResponse {
   email: string
+  expirationUtc: string
   topicName: string
   historyId?: string
-  expirationUtc: string
 }
 
 export const enableGmailPush = async (connectorId: string) => {
@@ -368,14 +370,51 @@ export const enableGmailPush = async (connectorId: string) => {
   return _response
 }
 
+export interface StorageConnectionTestResult {
+  succeeded: boolean
+  error?: string | null
+}
+
+/** Writes, reads back and deletes a small check file in the connector's cloud storage. */
+export const testStorageConnection = async (
+  storageProviderCode: string,
+  storageConnectorId: string,
+) => {
+  const _response = {
+    error: '',
+    payload: null as StorageConnectionTestResult | null,
+  }
+
+  try {
+    const store = authUserStore.getState()
+    const tenantId = store.session?.tenantId || ''
+
+    const response = await axiosV6.post(
+      '/repositories/storage-providers/test',
+      { storageConnectorId, storageProviderCode },
+      { headers: { 'X-Tenant-Id': tenantId } },
+    )
+    _response.payload = response.data as StorageConnectionTestResult
+  } catch (e: any) {
+    console.error(e)
+    _response.error =
+      e?.response?.data?.error ||
+      e?.response?.data?.message ||
+      e?.message ||
+      'error testing storage connection'
+  }
+
+  return _response
+}
+
 export const connectorApi = {
   addConnector,
   authorizeOAuth,
   enableGmailPush,
+  testStorageConnection,
   getConnection,
   getConnectorById,
   getConnectorStatus,
 }
 
 export default connectorApi
-

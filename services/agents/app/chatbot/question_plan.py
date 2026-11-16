@@ -22,10 +22,9 @@ from datetime import date
 from typing import Any, Optional
 
 from app.agent_skills.loader import get_skill
-from app.chatbot.search_plan import KEYWORD_PRESET_ID, _parse_json_object, search_llm_enabled
+from app.chatbot.search_plan import _parse_json_object, chat_with_keyword_preset, search_llm_enabled
 from app.global_search.records import FILTER_OPS, RecordFilter
 from app.llm.adapter import LLMAdapter
-from app.llm.model_presets import resolve_preset_overrides
 
 logger = logging.getLogger("orchestrator.chatbot.question_plan")
 
@@ -55,13 +54,35 @@ _DOC_QA_RE = re.compile(
     re.I,
 )
 _DUE_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|list|show)\b.*\bdue\b", re.I)
+_COUNT_INVOICES_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|total)\b[^?.!]*\binvoices?\b", re.I)
 _PENDING_RE = re.compile(r"\b(pending|outstanding|unpaid|not\s+paid)\b", re.I)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
 
-def plan_from_rules(message: str) -> Optional[QuestionPlan]:
-    """Cover common due-date questions when no model is available."""
+_COUNT_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|total|list|show)\b", re.I)
+
+
+def workflow_in_message(message: str, catalog: Optional[dict[str, list[str]]]) -> str:
+    """The tenant workflow the user named ("RFQ Process"), longest name first."""
+    text = (message or "").casefold()
+    for name in sorted((catalog or {}).get("workflows") or [], key=len, reverse=True):
+        key = name.casefold().strip()
+        if len(key) >= 3 and key in text:
+            return name
+    return ""
+
+
+def plan_from_rules(message: str, catalog: Optional[dict[str, list[str]]] = None) -> Optional[QuestionPlan]:
+    """Cover common questions when no model is available."""
     text = message or ""
+    named = workflow_in_message(text, catalog)
+    if named and _COUNT_ANY_RE.search(text):
+        return QuestionPlan(
+            mode="records",
+            aggregate="count" if re.search(r"how\s+many|count|number\s+of|total", text, re.I) else "list",
+            filters=(RecordFilter("workflow", "contains", named),),
+            source="rules",
+        )
     filters: list[RecordFilter] = []
     if m := _IN_DAYS_RE.search(text):
         filters.append(RecordFilter("due_date", "in_days", m.group(1)))
@@ -78,7 +99,8 @@ def plan_from_rules(message: str) -> Optional[QuestionPlan]:
                 filters.append(RecordFilter("due_date", op, val))
                 break
     if not filters and (
-        _DUE_ANY_RE.search(text)
+        _COUNT_INVOICES_RE.search(text)
+        or _DUE_ANY_RE.search(text)
         or (_PENDING_RE.search(text) and re.search(r"\binvoices?\b", text, re.I))
     ):
         filters.append(RecordFilter("due_date", "any"))
@@ -147,6 +169,7 @@ async def plan_question(
     history: Optional[list[dict[str, str]]] = None,
     today: Optional[date] = None,
     focus: Optional[dict[str, str]] = None,
+    catalog: Optional[dict[str, list[str]]] = None,
 ) -> Optional[QuestionPlan]:
     """Model plan guided by the chatbot skill pack; rules if it is unavailable.
 
@@ -154,7 +177,7 @@ async def plan_question(
     caller keeps its existing keyword flow.
     """
     today = today or date.today()
-    rules = plan_from_rules(message)
+    rules = plan_from_rules(message, catalog)
     if not search_llm_enabled():
         return rules
     try:
@@ -167,22 +190,33 @@ async def plan_question(
         "message": message,
         "history": _history_snippet(history),
         "focus": focus,
+        "catalog": catalog or {},
     }
-    overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
     try:
-        result = await llm.chat_completion(
+        result = await chat_with_keyword_preset(
+            llm,
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
-            **overrides,
+            event="chatbot_question_plan",
         )
-    except Exception:
-        logger.warning("chatbot_question_plan_failed")
+    except Exception as exc:
+        logger.warning("chatbot_question_plan_failed", extra={"error_type": type(exc).__name__})
         return rules
-    data = _parse_json_object(str(result.get("content") or ""))
+    content = str(result.get("content") or "")
+    data = _parse_json_object(content)
     usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
     plan = plan_from_model_json(data, usage=usage) if data else None
+    logger.info(
+        "chatbot_question_plan_result",
+        extra={
+            "parsed": bool(data),
+            "mode": plan.mode if plan else "",
+            "content_len": len(content),
+            "rules_mode": rules.mode if rules else "",
+        },
+    )
     if plan is None:
         return rules
     if plan.mode in {"records", "documents"}:

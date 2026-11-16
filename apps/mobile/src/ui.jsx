@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useStore, actionKind } from './store.jsx';
 import { USER } from './data.js';
+import { useSignOut } from './signOut.js';
+import { apiBusy } from './api.js';
 import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
 
@@ -81,11 +83,32 @@ export function MenuButton({ className = '' }) {
   return <button type="button" className={'circle-btn menu-btn ' + className} aria-label="Open menu" aria-expanded={menu.isOpen} onClick={menu.open}><Icon name="menu" size={20} stroke={2.2} /></button>;
 }
 
+// The page the assistant was opened from, so its + menu can suggest things for that page (screens/Assistant.jsx).
+export function assistantFrom(pathname) {
+  if (/^\/app\/(folders|upload|shared)/.test(pathname)) return 'folders';
+  if (/^\/app\/(inbox|new|workflow)/.test(pathname)) return 'requests';
+  if (pathname.startsWith('/app/dashboard')) return 'dashboard';
+  return '';
+}
+
+export function AssistantBtn({ className = '' }) {
+  const nav = useNavigate();
+  const { pathname } = useLocation();
+  const from = assistantFrom(pathname);
+  return (
+    <button type="button" className={'asst-btn ' + className} aria-label="Open the EZOFIS Assistant" onClick={() => nav('/app/home' + (from ? '?from=' + from : ''))}>
+      <Sparkle size={20} color="currentColor" />
+    </button>
+  );
+}
+
 export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
   const nav = useNavigate();
   const loc = useLocation();
   // On top-level pages phones show ☰ instead of Back (the back button stays for tablets, which have the rail)
   const atRoot = !!useMenu() && MENU_ROOTS.includes(loc.pathname);
+  // ✨ on every signed-in page except the assistant itself: one tap back to the assistant
+  const showAsst = loc.pathname.startsWith('/app/') && loc.pathname !== '/app/home' && !loc.pathname.startsWith('/app/ask');
   // back="/path" goes there; back (true) goes to the previous screen, or Home when the app was opened on this one
   const goBack = onBack || (() => (typeof back === 'string' ? nav(back) : window.history.state && window.history.state.idx > 0 ? nav(-1) : nav('/app/home')));
   return (
@@ -98,8 +121,36 @@ export function TopBar({ title, sub, back, right, onBack, tone = 'surface' }) {
         <div className="t">{title}</div>
         {sub ? <div className="s">{sub}</div> : null}
       </div>
-      <div className="topbar-right">{right}</div>
+      <div className="topbar-right">{showAsst ? <AssistantBtn /> : null}{right}</div>
     </header>
+  );
+}
+
+// Refresh: the icon spins from the tap until the API calls it started have answered (at least 0.6 s, at most 25 s),
+// so the user can see the page is refreshing. A second tap while it spins does nothing.
+// Search text echoed back on screen: more than 50 characters ends with "…" so it can't stretch the layout.
+export const clip = (s, n = 50) => { const t = String(s == null ? '' : s).trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+
+export function RefreshBtn({ label = 'Refresh', onClick }) {
+  const [spin, setSpin] = useState(false);
+  const alive = React.useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const tap = () => {
+    if (spin) return;
+    setSpin(true);
+    const t0 = Date.now();
+    onClick();
+    const check = () => {
+      if (!alive.current) return;
+      const t = Date.now() - t0;
+      if ((t >= 600 && !apiBusy()) || t > 25000) setSpin(false); else setTimeout(check, 150);
+    };
+    setTimeout(check, 150);
+  };
+  return (
+    <button type="button" className={'icon-btn' + (spin ? ' spinning' : '')} aria-label={spin ? 'Refreshing' : label} aria-busy={spin} onClick={tap}>
+      <Icon name="refresh" size={22} />
+    </button>
   );
 }
 
@@ -140,9 +191,9 @@ export function SideMenu({ open, onClose }) {
     { to: '/app/inbox', icon: 'inbox', label: 'Inbox', badge: inbox },
     { to: '/app/new', icon: 'plus', label: 'New request' },
     hasFolders ? { to: '/app/folders', icon: 'folder', label: 'Folders' } : null,
-    live ? { to: '/app/sign', icon: 'edit', label: 'To sign' } : null,
-    { to: '/app/notifications', icon: 'bell', label: 'Notifications', badge: unread },
   ].filter(Boolean);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const signOut = useSignOut();
   const item = (t) => {
     const active = loc.pathname === t.to || (t.to !== '/app/home' && loc.pathname.startsWith(t.to + '/'));
     return (
@@ -157,15 +208,34 @@ export function SideMenu({ open, onClose }) {
       <div className="drawer-dim" onClick={onClose} />
       <nav className="drawer" aria-label="Menu" inert={open ? undefined : ''}>
         <div className="drawer-head">
-          <span className="drawer-ava" aria-hidden="true">{(name[0] || 'E').toUpperCase()}</span>
-          <div style={{ minWidth: 0 }}>
-            <div className="drawer-name">{name}</div>
-            <div className="drawer-sub">{session ? session.tenantName || session.email : 'Sample data'}</div>
-          </div>
+          <button type="button" className="drawer-me" onClick={() => go('/app/settings')} aria-label={`${name}, open settings`}>
+            <span className="drawer-ava" aria-hidden="true">{(name[0] || 'E').toUpperCase()}</span>
+            <span className="drawer-who">
+              <span className="drawer-name">{name}</span>
+              <span className="drawer-sub">{session ? session.tenantName || session.email : 'Sample data'}</span>
+            </span>
+          </button>
+          <span className="drawer-tools">
+            <button type="button" className="drawer-tool" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} onClick={() => go('/app/notifications')}>
+              <Icon name="bell" size={20} />{unread ? <span className="badge">{unread > 99 ? '99+' : unread}</span> : null}
+            </button>
+            <button type="button" className="drawer-tool" aria-label="Settings" onClick={() => go('/app/settings')}><Icon name="settings" size={20} /></button>
+          </span>
         </div>
         <div className="drawer-list">{items.map(item)}</div>
-        <div className="drawer-foot">{item({ to: '/app/settings', icon: 'settings', label: 'Settings' })}</div>
+        <div className="drawer-foot">
+          <button type="button" className="drawer-item signout" onClick={() => setConfirmOut(true)}>
+            <Icon name="logout" size={22} stroke={1.8} /><span className="grow">Sign out</span>
+          </button>
+        </div>
       </nav>
+      <Sheet open={confirmOut} onClose={() => setConfirmOut(false)} title="Sign out of EZOFIS?">
+        <p className="muted" style={{ margin: '0 0 16px', fontSize: 14 }}>You'll need to sign in again to see your requests and folders.</p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button type="button" className="btn outline-grey" style={{ flex: 1 }} onClick={() => setConfirmOut(false)}>Cancel</button>
+          <button type="button" className="btn danger" style={{ flex: 1 }} onClick={() => { setConfirmOut(false); onClose(); signOut(); }}>Sign out</button>
+        </div>
+      </Sheet>
     </div>
   );
 }
@@ -262,13 +332,14 @@ export function ActionBar({ actions, onAction }) {
   }
   return (
     <>
-      <div className="actionbar" style={{ gridTemplateColumns: (overflow.length ? '54px ' : '') + `repeat(${Math.max(visible.length, 1)}, minmax(0, 1fr))` }}>
+      {/* A long label gets a wider column (up to 2x), so it needs fewer lines. */}
+      <div className="actionbar" style={{ gridTemplateColumns: (overflow.length ? '54px ' : '') + (visible.length ? visible.map((a) => `minmax(0, ${Math.min(2, Math.max(1, a.label.length / 12)).toFixed(2)}fr)`).join(' ') : 'minmax(0, 1fr)') }}>
         {overflow.length ? <button type="button" className="btn outline-grey" aria-label="More actions" onClick={() => setMore(true)}><MoreDots /></button> : null}
-        {visible.map((a) => <button key={a.label} type="button" className={'btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => onAction(a.label)}>{a.label}</button>)}
+        {visible.map((a) => <button key={a.label} type="button" title={a.label} className={'btn act-btn ' + (a.style ? 'colored' : a.kind) + (a.label.length > 14 ? ' long' : '')} style={a.style || undefined} onClick={() => onAction(a.label)}><span className="act-label">{a.label}</span></button>)}
       </div>
       <Sheet open={more} onClose={() => setMore(false)} title="More actions">
         <div className="sheet-list">
-          {overflow.map((a) => <button key={a.label} type="button" className={'btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => { setMore(false); onAction(a.label); }}>{a.label}</button>)}
+          {overflow.map((a) => <button key={a.label} type="button" className={'btn act-btn ' + (a.style ? 'colored' : a.kind)} style={a.style || undefined} onClick={() => { setMore(false); onAction(a.label); }}><span className="act-label">{a.label}</span></button>)}
         </div>
       </Sheet>
     </>

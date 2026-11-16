@@ -1,0 +1,13 @@
+# V1 group: one clutch per operator (rule 5). The full door-package set (restriction line per operator, detector count, one programming
+# tool, adaptor versus universal door, default adaptor, openings schedule) is P3-V2: validators/door-package.yaml.
+validators:
+- id: Q1-CLUTCH-PER-OPERATOR
+  severity: error
+  expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_operator'), 'qty') == sum_by(q.lines.filter(l, l.category == 'clutch'), 'qty'))
+  message: Every SGV2 door operator needs exactly one clutch with its car-door interlock - the number of clutches must equal the number of operators.
+  applies_to: quotes
+- id: Q1-CLUTCH-OWN-CODE
+  severity: error
+  expect: quotes.all(q, !q.lines.exists(l, l.category == 'clutch' && q.lines.exists(o, o.category == 'door_operator' && o.code == l.code)))
+  message: A clutch line must carry the clutch's own price-book code, never the operator's code reused under another category (that bills the same item twice).
+  applies_to: quotes

@@ -33,9 +33,11 @@ from app.global_search.schema import (
 )
 from app.global_search.sql_search import (
     REPO_TABLES,
+    WORKFLOW_TABLES,
     _find_tables_by_prefixes,
     _lookup_form_meta,
     _lookup_instance_meta,
+    _lookup_name,
     _lookup_workflow_id_by_suffix,
     _table_suffix,
     find_ezfb_tables,
@@ -63,7 +65,7 @@ _FIELD_WORDS: dict[str, tuple[str, ...]] = {
     "number": ("invoice no", "invoice number", "request no", "reference number", "reference_number", "po number"),
 }
 
-FILTER_FIELDS = frozenset({"due_date", "status", "vendor", "amount", "text"})
+FILTER_FIELDS = frozenset({"due_date", "status", "vendor", "amount", "text", "workflow"})
 FILTER_OPS = frozenset(
     {
         "any", "in_days", "within_days", "overdue", "on_or_before", "on_or_after",
@@ -94,6 +96,7 @@ class FormRecord:
     due_date: Optional[date] = None
     link: dict[str, Any] = field(default_factory=dict)
     status_label: str = ""
+    workflow: str = ""  # set for workflow requests (tickets)
 
     def details(self, limit: int = 40) -> dict[str, str]:
         """A few labelled fields so the answer can speak to dates, terms, etc."""
@@ -106,10 +109,14 @@ class FormRecord:
                 break
         return out
 
+    def created_sort(self) -> str:
+        return str(self.fields.get("Created") or "")
+
     def brief(self) -> dict[str, Any]:
         return {
             "link": self.link,
             "status_label": self.status_label,
+            "workflow": self.workflow,
             "details": self.details(),
             "form": self.form,
             "number": self.number,
@@ -253,6 +260,7 @@ def _matches(rec: FormRecord, flt: RecordFilter, today: date) -> bool:
             return False
         return {"gt": amount > target, "lt": amount < target, "eq": amount == target}.get(flt.op, False)
     haystack = {
+        "workflow": rec.workflow or rec.form,
         "status": rec.status,
         "vendor": rec.vendor,
         "text": " ".join(str(v) for v in rec.fields.values() if v not in (None, "")),
@@ -532,6 +540,92 @@ async def _links_from_process_form(db: Any, wanted: dict[str, FormRecord]) -> No
                 wanted.pop(key, None)
 
 
+_REQUEST_FIELDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Request No", ("reference_number", "referencenumber", "request_no", "requestno")),
+    ("Title", ("name", "title", "subject", "workflow_name")),
+    ("Status", ("status", "workflowstatus", "workflow_status")),
+    ("Stage", ("stage", "stage_name", "current_stage")),
+    ("Customer", ("customer_name", "customername")),
+    ("Customer Email", ("customer_email", "customeremail")),
+    ("Department", ("department",)),
+    ("Category", ("category",)),
+    ("Tags", ("tags",)),
+    ("Created", ("created_at", "createdat", "createddate", "started_at", "startedat", "createdatutc")),
+    ("Completed", ("completed_at", "completedat", "completedatutc")),
+)
+
+
+async def fetch_request_records(
+    db: Any,
+    *,
+    name_filter: str = "",
+    table_limit: int = 60,
+    row_cap: int = DEFAULT_ROW_CAP,
+) -> tuple[list[FormRecord], dict[str, int], bool]:
+    """Every workflow's requests (tickets) as records, whatever the workflow is.
+
+    Reads `workflow_instances_{workflow}`; the workflow's name comes from the
+    workflow table, so any tenant workflow works (RFQ, expenses, quotes ...),
+    not only invoices. Returns (records, exact request count per workflow,
+    capped). Only workflows whose name contains `name_filter` are read.
+    """
+    records: list[FormRecord] = []
+    totals: dict[str, int] = {}
+    capped = False
+    wanted = (name_filter or "").casefold().strip()
+    name_cache: dict[str, str] = {}
+    for schema, table in await _find_tables_by_prefixes(db, ("workflow_instances_", "workflowinstances_"), limit=table_limit):
+        suffix = _table_suffix(table, ("workflow_instances_", "workflowinstances_"))
+        wf_id = await _lookup_workflow_id_by_suffix(db, suffix)
+        wf_name = await _lookup_name(
+            db, table_candidates=WORKFLOW_TABLES, entity_id=wf_id, prefer_schemas=("workflow", "dbo", "public"), cache=name_cache
+        ) if wf_id else ""
+        wf_name = wf_name or suffix
+        if wanted and wanted not in wf_name.casefold():
+            continue
+        try:
+            by_lower, _types = await fetch_columns(db, schema, table)
+        except Exception:
+            continue
+        deleted = pick_deleted_column(by_lower)
+        where = ""
+        if deleted:
+            where = (
+                f" WHERE lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
+                " NOT IN ('1', 'true', 't', 'yes', 'y')"
+            )
+        try:
+            count_row = await db.fetchrow(f"SELECT COUNT(*) AS n FROM {qualified(schema, table)}{where}")
+            totals[wf_name] = int(row_get(count_row, "n") or 0)
+            order_col = _col(by_lower, "created_at", "createdat", "createdatutc", "started_at")
+            sql = f"SELECT * FROM {qualified(schema, table)}{where}"
+            if order_col:
+                sql += f" ORDER BY {quote_ident(order_col)} DESC"
+            rows = await db.fetch(sql + f" LIMIT {int(row_cap) + 1}")
+        except Exception:
+            logger.warning("records_requests_read_failed", extra={"table": table})
+            continue
+        if len(rows or []) > row_cap:
+            capped = True
+            rows = rows[:row_cap]
+        id_col = pick_id_column(by_lower) or by_lower.get("id")
+        for row in rows or []:
+            data = dict(row) if not isinstance(row, dict) else row
+            fields: dict[str, Any] = {}
+            for label, keys in _REQUEST_FIELDS:
+                col = _col(by_lower, *keys)
+                value = data.get(col) if col else None
+                if value not in (None, "") and not isinstance(value, (bytes, bytearray, dict, list)):
+                    fields[label] = str(value)[:120]
+            instance_id = str(data.get(id_col) or "") if id_col else ""
+            link = {"workflowId": wf_id, "instanceId": instance_id, "requestNo": fields.get("Request No", "")}
+            rec = build_record(wf_name, instance_id, fields, link)
+            rec.workflow = wf_name
+            rec.number = rec.number or fields.get("Request No", "") or fields.get("Title", "")
+            records.append(rec)
+    return records, totals, capped
+
+
 async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
     """Find the workflow request each form entry belongs to.
 
@@ -583,10 +677,6 @@ async def resolve_request_links(db: Any, records: list[FormRecord]) -> None:
                 rec.link["requestNo"] = str(row_get(row, "ref"))
 
 
-# Forms that hold purchase orders or master data, not invoices.
-_NOT_INVOICE_FORM_RE = re.compile(r"\b(po|purchase\s*orders?|master)\b|\bpo[\s_-]*master", re.I)
-
-
 async def query_records(
     db: Any,
     *,
@@ -595,14 +685,27 @@ async def query_records(
     limit: int = 25,
     table_limit: int = DEFAULT_TABLE_LIMIT,
     row_cap: int = DEFAULT_ROW_CAP,
-    invoices_only: bool = False,
 ) -> RecordQueryResult:
     today = today or date.today()
+    workflow_filters = [f for f in filters if f.field == "workflow" and f.value]
+    if workflow_filters:
+        # The user named a workflow: answer from that workflow's requests (tickets), not from form rows.
+        reqs, totals, req_capped = await fetch_request_records(
+            db, name_filter=workflow_filters[0].value, row_cap=row_cap
+        )
+        matched = apply_filters(reqs, filters, today)
+        matched.sort(key=lambda r: (r.created_sort(), r.number), reverse=True)
+        shown = matched[: max(1, limit)]
+        computed = summarize(matched, reqs, filters, today)
+        only_workflow = all(f.field == "workflow" for f in filters)
+        if only_workflow and totals:
+            computed["count"] = sum(totals.values())  # exact, not limited by the row cap
+        computed["by_workflow"] = totals
+        return RecordQueryResult(
+            records=shown, scanned=len(reqs), with_due_date=0, forms=sorted(totals),
+            capped=req_capped and not only_workflow, computed=computed, filters=list(filters),
+        )
     all_records, forms, capped = await fetch_form_records(db, table_limit=table_limit, row_cap=row_cap)
-    if invoices_only:
-        # "Invoices above 5000": purchase orders / PO master entries are not invoices.
-        all_records = [r for r in all_records if not _NOT_INVOICE_FORM_RE.search(r.form or "")]
-        forms = [f for f in forms if not _NOT_INVOICE_FORM_RE.search(f or "")]
     # Documents (folder metadata) join in unless the question is about due dates or money,
     # where the workflow forms are the source of truth and documents would double count.
     if not any(f.field in {"due_date", "amount"} for f in filters):

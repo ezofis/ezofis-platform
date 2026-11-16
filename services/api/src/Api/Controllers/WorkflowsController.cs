@@ -2,6 +2,7 @@ using MediatR;
 using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
@@ -76,6 +77,9 @@ public sealed class WorkflowsController : ControllerBase
     private readonly IWorkflowSecurityService _workflowSecurity;
     private readonly IFtlAgentPipelineService _ftlAgentPipeline;
     private readonly IEmlAttachmentExtractionService _emlAttachmentExtraction;
+    private readonly IAgentStepService? _agentSteps;
+    private readonly IAgentBuilderAuthorizer? _agentAuthorizer;
+    private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
 
     public WorkflowsController(
         IMediator mediator,
@@ -97,7 +101,10 @@ public sealed class WorkflowsController : ControllerBase
         IWorkflowTicketSearchService ticketSearch,
         IWorkflowSecurityService workflowSecurity,
         IFtlAgentPipelineService ftlAgentPipeline,
-        IEmlAttachmentExtractionService emlAttachmentExtraction)
+        IEmlAttachmentExtractionService emlAttachmentExtraction,
+        IAgentStepService? agentSteps = null,
+        IAgentBuilderAuthorizer? agentAuthorizer = null,
+        Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         _mediator = mediator;
         _workflowSchemaService = workflowSchemaService;
@@ -119,6 +126,9 @@ public sealed class WorkflowsController : ControllerBase
         _workflowSecurity = workflowSecurity;
         _ftlAgentPipeline = ftlAgentPipeline;
         _emlAttachmentExtraction = emlAttachmentExtraction;
+        _agentSteps = agentSteps;
+        _agentAuthorizer = agentAuthorizer;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -378,6 +388,131 @@ public sealed class WorkflowsController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Agent Builder: the latest run of every Agent node on a ticket (or one node, <c>?activityId=</c>), read through the summary rows and the
+    /// agents service. The browser never calls the agents service. Requires the Agent Builder <c>view</c> action when the authorizer is registered.
+    /// </summary>
+    [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgentRuns(
+        Guid workflowId,
+        Guid instanceId,
+        [FromQuery] string? activityId,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, GetCurrentUserId(), workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
+
+        try
+        {
+            var runs = await _agentSteps.ListInstanceRunsAsync(workflowId, instanceId, activityId, cancellationToken);
+            return Ok(new { runs });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Agent Builder: progress of the Agent node's run WHILE IT RUNS (finished steps as short labels, plus the step in progress). Read-only: it reads the
+    /// agents service and never touches the summary row. <c>live</c> is null when no run of that node is running. Same access rules as <c>agent-runs</c>.
+    /// </summary>
+    [HttpGet("{workflowId:guid}/instances/{instanceId:guid}/agent-runs/live")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgentRunLive(
+        Guid workflowId,
+        Guid instanceId,
+        [FromQuery] string? activityId,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
+        if (string.IsNullOrWhiteSpace(activityId))
+            return BadRequest(new { error = "activityId is required." });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.View, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to Agent Builder." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, GetCurrentUserId(), workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
+
+        try
+        {
+            var live = await _agentSteps.GetLiveRunAsync(instanceId, activityId.Trim(), cancellationToken);
+            return Ok(new { live });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Agent Builder: start a new run of an Agent node on this ticket. Writes the result to the form (protected fields stay) and does NOT move
+    /// the ticket, unless <c>confirmMove</c> is true AND the ticket is currently on that node. Requires the Agent Builder <c>edit</c> action.
+    /// </summary>
+    [HttpPost("{workflowId:guid}/instances/{instanceId:guid}/agent/rerun")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(AgentRerunResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RerunAgent(
+        Guid workflowId,
+        Guid instanceId,
+        [FromBody] AgentRerunBody request,
+        CancellationToken cancellationToken)
+    {
+        if (_agentSteps == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Agent Builder is not available." });
+        if (AgentBuilderOffForTenant())
+            return NotFound(new { error = "agent_builder_disabled" });
+        if (string.IsNullOrWhiteSpace(request.ActivityId))
+            return BadRequest(new { error = "activityId is required." });
+        if (_agentAuthorizer != null && !await _agentAuthorizer.HasAsync(AgentActions.Edit, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to re-run agents." });
+
+        var tenantId = _tenantProvider.GetTenantId();
+        var userId = GetCurrentUserId();
+        if (tenantId is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+        if (!await AgentTicketAccess.CanOpenAsync(_workflowSecurity, userId, workflowId, cancellationToken))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You do not have access to this workflow." });
+
+        try
+        {
+            var result = await _agentSteps.RerunAsync(
+                new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote),
+                cancellationToken);
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (AgentRunClientException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The per-tenant Agent Builder switch, the same one the agent API and the run client use: off = the routes do not exist for this tenant.</summary>
+    private bool AgentBuilderOffForTenant()
+    {
+        var tenantId = _tenantProvider.GetTenantId();
+        return _configuration != null && (tenantId is null || !AgentBuilderFlag.IsEnabled(_configuration, tenantId.Value));
     }
 
     private static WorkflowStepItem? ResolveFtlStep(IReadOnlyList<WorkflowStepItem> steps, string activityId) =>
@@ -3016,6 +3151,8 @@ public record ExtractEmlAttachmentsRequest(Guid? RepositoryId = null, Guid? Item
 
 /// <summary>Activity id of the step the ticket is currently on (same convention as move-next).</summary>
 public record FtlRegenerateRequest(string ActivityId);
+public record AgentRerunBody(string ActivityId, bool ConfirmMove = false, AgentRerunOverrides? Overrides = null);
+public record AgentRerunOverrides([property: JsonPropertyName("node_note")] string? NodeNote = null);
 public record FtlClientFieldRequest(string FieldId, string? Value);
 
 /// <summary>Activity id of the End block the request finished on.</summary>

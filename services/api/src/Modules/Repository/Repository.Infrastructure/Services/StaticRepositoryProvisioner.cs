@@ -46,18 +46,40 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositorySchemaService _schemaService;
     private readonly IRepositoryStorageSeedService _storageSeed;
+    private readonly IRepositoryFileStorage _fileStorage;
     private readonly ILogger<StaticRepositoryProvisioner> _logger;
 
     public StaticRepositoryProvisioner(
         ITenantConnectionProvider connectionProvider,
         IRepositorySchemaService schemaService,
         IRepositoryStorageSeedService storageSeed,
+        IRepositoryFileStorage fileStorage,
         ILogger<StaticRepositoryProvisioner> logger)
     {
         _connectionProvider = connectionProvider;
         _schemaService = schemaService;
         _storageSeed = storageSeed;
+        _fileStorage = fileStorage;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// A folder may only point at a storage provider that has an implementation behind
+    /// <see cref="IRepositoryFileStorage"/>; otherwise every upload into it would fail later.
+    /// </summary>
+    private async Task EnsureStorageProviderAvailableAsync(
+        Guid tenantId,
+        Guid storageProviderId,
+        CancellationToken cancellationToken)
+    {
+        var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
+        var code = providers.FirstOrDefault(p => p.Id == storageProviderId)?.Code
+            ?? throw new InvalidOperationException("Storage provider not found for this tenant.");
+
+        var storage = StorageRef.From(code, storageProviderId);
+        if (!_fileStorage.CanRead(storage))
+            throw new InvalidOperationException(
+                $"Storage provider '{storage.Code}' is not available yet. Use EZOFIS storage for this folder.");
     }
 
     public async Task<CreateRepositoryResult> CreateRepositoryAsync(
@@ -71,8 +93,9 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
 
         await _schemaService.ApplyBaseSchemaAsync(connectionString, cancellationToken);
 
-        var storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(
-            tenantId, request.StorageProviderId, request.StorageProviderCode, cancellationToken);
+        var storageProviderId = await _storageSeed.ResolveStorageBindingAsync(
+            tenantId, request.StorageProviderId, request.StorageProviderCode, request.StorageConnectorId, userId, cancellationToken);
+        await EnsureStorageProviderAvailableAsync(tenantId, storageProviderId, cancellationToken);
 
         var repoId = Guid.NewGuid();
         var itemsTable = RepositorySqlHelper.ItemsTableName(repoId);
@@ -516,10 +539,28 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             await reader.CloseAsync();
 
             Guid? storageProviderId = null;
-            if (request.StorageProviderId is Guid spId || !string.IsNullOrWhiteSpace(request.StorageProviderCode))
+            if (request.StorageProviderId is Guid
+                || !string.IsNullOrWhiteSpace(request.StorageProviderCode)
+                || request.StorageConnectorId is Guid)
             {
-                storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(
-                    tenantId, request.StorageProviderId ?? currentStorageProviderId, request.StorageProviderCode, cancellationToken);
+                storageProviderId = await _storageSeed.ResolveStorageBindingAsync(
+                    tenantId,
+                    request.StorageProviderId ?? currentStorageProviderId,
+                    request.StorageProviderCode,
+                    request.StorageConnectorId,
+                    userId,
+                    cancellationToken);
+            }
+
+            if (storageProviderId is Guid newStorageProviderId && newStorageProviderId != currentStorageProviderId)
+            {
+                await EnsureStorageProviderAvailableAsync(tenantId, newStorageProviderId, cancellationToken);
+
+                // Files already stored stay where they are (each item records its own provider), so
+                // switching would silently split the folder across two storages. Block it while files exist.
+                if (await CountItemsAsync(connection, itemsTable, cancellationToken) > 0)
+                    throw new InvalidOperationException(
+                        "This folder already has files, so its storage provider can't be changed.");
             }
 
             await using var tx = await connection.BeginTransactionAsync(cancellationToken);

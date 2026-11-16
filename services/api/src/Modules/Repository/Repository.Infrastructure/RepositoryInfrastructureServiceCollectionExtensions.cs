@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Repository.Infrastructure.Options;
 using SaaSApp.Repository.Infrastructure.Jobs;
@@ -34,6 +35,11 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         {
             client.Timeout = TimeSpan.FromMinutes(5);
         });
+        // Static-metadata OCR: blob download + OCR + field extraction on the agents can take minutes.
+        services.AddHttpClient<IStaticMetadataOcrClient, StaticMetadataOcrClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+        });
         services.AddHttpClient<IRepositoryPiiFieldService, RepositoryPiiFieldService>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(90);
@@ -48,6 +54,17 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRepositoryItemActivityService, RepositoryItemActivityService>();
         services.AddScoped<LocalRepositoryFileStorage>();
         services.AddScoped<EzofisBlobRepositoryFileStorage>();
+        // Storage providers, picked by code in RepositoryFileStorageRouter. Add one line per new provider.
+        services.AddScoped<IStorageProvider, EzofisStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.GcsStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.OneDriveStorageProvider>();
+        services.AddScoped<IStorageProvider, Storage.Cloud.GoogleDriveStorageProvider>();
+        services.AddScoped<StorageBindingResolver>();
+        services.AddScoped<IRepositoryStorageConnectionTester, StorageConnectionTester>();
+        services.AddScoped<IRepositoryAgentFileLinks, RepositoryAgentFileLinks>();
+        services.AddHttpClient("repository-cloud-storage");
+        // The Workflow module (connectors) registers the real one; this keeps other hosts resolvable.
+        services.TryAddScoped<IStorageConnectorAccess, Storage.Cloud.UnavailableStorageConnectorAccess>();
         services.AddScoped<IRepositoryFileStorage, RepositoryFileStorageRouter>();
         services.AddScoped<RepositoryWorkflowAttachService>();
         services.AddScoped<IRepositoryFileUploadService, RepositoryFileUploadService>();

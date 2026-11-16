@@ -550,8 +550,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         if (string.IsNullOrWhiteSpace(item.FilePath))
             throw new InvalidOperationException("Item file path is missing.");
 
-        var providerCode = string.IsNullOrWhiteSpace(item.StorageProviderCode) ? "EZOFIS" : item.StorageProviderCode;
-        await using var source = await _fileStorage.OpenReadAsync(ctx.TenantId, item.FilePath, providerCode, cancellationToken);
+        var storage = StorageRef.From(item.StorageProviderCode, item.StorageProviderId);
+        await using var source = await _fileStorage.OpenReadAsync(ctx.TenantId, item.FilePath, storage, cancellationToken);
         using var buffered = new MemoryStream();
         await source.CopyToAsync(buffered, cancellationToken);
         buffered.Position = 0;
@@ -574,7 +574,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
                 ctx.ItemId,
                 item.FileName ?? ctx.FileName ?? "document.pdf",
                 stampedStream,
-                providerCode,
+                storage,
                 storageRelativePath: item.FilePath,
                 cancellationToken);
         }

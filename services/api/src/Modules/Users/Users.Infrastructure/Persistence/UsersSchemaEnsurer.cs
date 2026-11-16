@@ -156,7 +156,49 @@ public static class UsersSchemaEnsurer
         ON CONFLICT ("Key") DO UPDATE SET
             "IsActive" = true
         WHERE users."PermissionCategories"."IsActive" <> true;
+
+        -- Agent Builder (Phase 2): a category with the action dimension (users."RoleCategoryActions").
+        INSERT INTO users."PermissionCategories" ("Id", "Key", "Name", "SortOrder", "IsActive")
+        VALUES
+            ('a1000001-0000-4000-8000-000000000010'::uuid, 'agent-builder', 'Agent Builder', 14, true)
+        ON CONFLICT ("Key") DO UPDATE SET
+            "Name" = EXCLUDED."Name",
+            "IsActive" = true;
         """;
+
+    /// <summary>
+    /// Actions a role holds inside a category that declares actions (Agent Builder). Same DDL as
+    /// scripts/postgres/AddRoleCategoryActions.sql. RoleId has no foreign key on purpose: roles are soft-deleted and the
+    /// grant log next to it has none either.
+    /// </summary>
+    internal const string EnsureRoleCategoryActionsSql = """
+        CREATE TABLE IF NOT EXISTS users."RoleCategoryActions" (
+            "RoleId" uuid NOT NULL,
+            "CategoryKey" varchar(64) NOT NULL,
+            "Action" varchar(32) NOT NULL,
+            "TenantId" uuid NOT NULL,
+            CONSTRAINT "PK_RoleCategoryActions" PRIMARY KEY ("RoleId", "CategoryKey", "Action")
+        );
+
+        CREATE INDEX IF NOT EXISTS "IX_RoleCategoryActions_CategoryKey" ON users."RoleCategoryActions" ("CategoryKey");
+        """;
+
+    public static async Task EnsureRoleCategoryActionsAsync(
+        string connectionString,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(EnsureRoleCategoryActionsSql, connection) { CommandTimeout = 120 };
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public static async Task EnsureRoleCategoryActionsAsync(
+        UsersDbContext context,
+        CancellationToken cancellationToken = default)
+    {
+        await context.Database.ExecuteSqlRawAsync(EnsureRoleCategoryActionsSql, cancellationToken);
+    }
 
     public static async Task EnsurePermissionCategoriesAsync(
         string connectionString,

@@ -176,15 +176,15 @@ def test_chatbot_search_blocks_and_hits(client):
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["reply"].startswith("I found HR_01.pdf in Human Resources.")
+    assert body["reply"] == "Found 1 document."
     result = body["chatbot_result"]
     assert len(result["hits"]) == 1
     types = {h["type"] for h in result["hits"]}
     assert types == {"document"}
     blocks = result["text"]["blocks"]
     assert blocks[0]["type"] == "paragraph"
-    assert any(b["type"] == "bullets" for b in blocks)
-    cards = next(b for b in blocks if b["type"] == "cards")
+    assert not any(b["type"] == "cards" for b in blocks)  # compact rows, not big grouped cards
+    cards = next(b for b in blocks if b["type"] == "result_list")
     assert len(cards["items"]) == 1
     assert result["action"]["browse_request"]["repositoryId"]
     assert result["actionTo"] == "Repository"
@@ -193,12 +193,8 @@ def test_chatbot_search_blocks_and_hits(client):
     doc = next(h for h in result["hits"] if h["type"] == "document")
     assert doc["id"]["requestNo"] == "REQ-9"
     assert doc["ifileName"] == "HR_01.pdf"
-    filters = next(b for b in blocks if b.get("title") == "Filters Applied")
-    labels = {i["label"] for i in filters["items"]}
-    assert "Search" in labels
-    assert "Description" in labels
-    cards_item = cards["items"][0]
-    assert "subtitle" not in cards_item, "match labels are hidden in the chatbot"
+    assert not any(b.get("title") == "Filters Applied" for b in blocks)
+    assert cards["items"][0]["title"] == "HR_01.pdf"
     filter_by = result["action"]["browse_request"]["filterBy"]
     assert "search" not in filter_by
     assert "query" not in filter_by
@@ -243,7 +239,7 @@ def test_chatbot_query_alias_and_specific_id(client):
     assert "query" not in body["chatbot_result"]
     assert body["chatbot_result"]["specificId"] in (None, "")
     assert body["chatbot_result"]["hits"] == []
-    assert body["reply"].startswith("I couldn't find EMP10245.")
+    assert "couldn't find anything" in body["reply"]
     assert seen.get("specific_id") in (None, "")
 
 
@@ -290,24 +286,20 @@ def test_chatbot_filter_shows_repository_name_not_id(client):
         },
     )
     assert response.status_code == 200, response.text
-    body = response.json()
-    blocks = body["chatbot_result"]["text"]["blocks"]
-    # The reply never shows the repository's id (no technical ids in the chat).
-    assert repo_id not in body["reply"]
+    blocks = response.json()["chatbot_result"]["text"]["blocks"]
+    assert not any(b.get("title") == "Filters Tried" for b in blocks)  # no stripped-keyword box
+    assert "repository" not in str(blocks).lower() or "What repositories are available" in str(blocks)
     assert repo_id not in str(blocks)
     assert response.json()["chatbot_result"]["specificId"] in (None, "")
 
 
 def test_chatbot_search_includes_comments_and_tickets(client):
-    """Comments and tickets are both searched; only the top hit is shown."""
     dispatcher = client.app.state.dispatcher
-    called: list[str] = []
 
     async def empty(**kwargs):
         return []
 
     async def fake_comments(**kwargs):
-        called.append("search_comments")
         return [
             SearchHit(
                 type="comment",
@@ -330,7 +322,6 @@ def test_chatbot_search_includes_comments_and_tickets(client):
         ]
 
     async def fake_tickets(**kwargs):
-        called.append("search_tickets")
         return [
             SearchHit(
                 type="ticket",
@@ -374,12 +365,16 @@ def test_chatbot_search_includes_comments_and_tickets(client):
     )
     assert response.status_code == 200, response.text
     result = response.json()["chatbot_result"]
-    assert sorted(called) == ["search_comments", "search_tickets"]
-    assert [h["type"] for h in result["hits"]] == ["comment"]
-    cards = next(b for b in result["text"]["blocks"] if b["type"] == "cards")
-    assert [c.get("type") for c in cards["items"]] == ["comment"]
-    assert result["activeDocument"]["type"] == "comment"
-    assert result["activeDocument"]["requestNo"] == "REQ-9001"
+    types = {h["type"] for h in result["hits"]}
+    assert "comment" in types
+    assert "ticket" in types
+    rows = next(b for b in result["text"]["blocks"] if b["type"] == "result_list")
+    row_types = {c.get("type") for c in rows["items"]}
+    assert "comment" in row_types
+    assert "ticket" in row_types
+    ticket = next(h for h in result["hits"] if h["type"] == "ticket")
+    assert ticket["id"]["stage"] == "Finance Review"
+    assert ticket["id"]["requestNo"] == "REQ-9001"
 
 
 def test_intent_gate_classifier_unit():
@@ -393,3 +388,39 @@ def test_intent_router_chatbot_triggers():
     router = IntentRouter()
     assert asyncio.run(router.classify("open chatbot please")) == Intent.CHATBOT
     assert asyncio.run(router.classify("search for invoices")) != Intent.CHATBOT
+
+
+def test_search_not_found_never_shows_the_stripped_keyword_for_a_question():
+    from app.chatbot.answer import not_found_blocks
+
+    text, blocks = not_found_blocks("many", "how many invoices are there?")
+    assert "many" not in text and "couldn't find anything that matches that" in text
+    assert any(b["type"] == "suggestions" for b in blocks)
+    typed, _b = not_found_blocks("APEX", "documents from APEX")
+    assert "“APEX”" in typed
+
+
+def test_keyword_search_answer_is_compact_with_view_all_and_follow_ups():
+    from app.chatbot.answer import search_result_blocks
+
+    cards = [{"title": f"F{i}.pdf", "subtitle": "x", "type": "document",
+              "id": {"itemId": f"i{i}", "repositoryId": "r", "repositoryName": "Legal"}} for i in range(8)]
+    blocks = search_result_blocks("Found 8.", [{"type": "cards", "items": cards}], True, ["Open the first one?"], "find f")
+    rl = next(b for b in blocks if b["type"] == "result_list")
+    assert len(rl["items"]) == 5 and rl["total"] == 8 and rl["viewAll"] is True
+    assert rl["items"][0]["subtitle"] == "Legal"
+    assert any(b["type"] == "suggestions" and b["items"] == ["Open the first one?"] for b in blocks)
+    assert not any(b["type"] in {"cards", "bullets"} for b in blocks)
+
+
+async def test_friendly_search_reply_reads_json_follow_ups(monkeypatch):
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "search_llm_enabled", lambda: True)
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            return {"content": '{"answer": "Found two files.", "follow_ups": ["Open the first?", "x"]}', "usage": None}
+
+    text, _u, ups = await sp.friendly_search_reply(Llm(), query="apex", hits=[], fallback="fb")
+    assert text == "Found two files." and ups == ["Open the first?", "x"]

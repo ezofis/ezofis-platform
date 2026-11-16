@@ -1,0 +1,272 @@
+# Agent Builder (Phase 1 core)
+
+Agents are **data** (a definition) run by one **generic runner**. Nothing here imports or depends on the
+hard-coded agents (`app/ftl`, ...) or on routes and tables outside the `agents` schema.
+
+```
+definition/   YAML/JSON -> AgentDefinition (pydantic), loader with readable errors, content hash
+store/        tenant-DB schema (versioned SQL in db/tenant/agents/), AgentBuilderRepository (tenant-scoped),
+              resources_repo.py (transactional ingestion store)
+runner/       AgentRunner: model client, prompt, tool loop, repair loop, run trace, result envelope
+tools/        submit_output, calculate, lookup, search_rules, get_rule, load_skill, load_rule, read_document, search_memory
+docprep/      Document Preparation (text layer, NO OCR): textlayer.py (eml/pdf/docx/text -> prepared documents, statuses, cache) and its tools
+builtin/      built-in agent definitions shipped as data (document-preparation.yaml, ...)
+resources/    ingestion of files into resources: parsers (pdf/docx/xlsx), chunker, embedder, rule-book and price-book import
+validators/   CEL engine (cel-expr-python), static publish checks, computed fields, adapter for the runner
+contracts.py  the seam between runner/tools and the validator engine (Validator, ValidationContext, ...)
+```
+
+## How a run flows
+
+1. `definition` -> `store`: a definition is imported as a **draft** version; `publish_version` makes it immutable and
+   current (and retires the previous one). Rule books and lookup tables (rows) are uploaded per agent, with revisions.
+2. `AgentRunner.run_version(version_id, inputs)` resolves the model, creates the run row (idempotent per
+   `instance:activity:attempt`), runs a **preflight** (tools implemented, output schema valid, validators compile,
+   rule books / tables / resources exist) and builds the prompt.
+3. Bounded **tool loop**: the model calls tools (`lookup`, `calculate`, `search_rules` ...); every call is a trace step.
+4. The model must finish with `submit_output`. The tool checks the JSON Schema, then the **validators**:
+   * `CelValidator.validate` evaluates every validator over the output. Sources: the output itself, tenant-scoped
+     `lookup("table", key)` over **prefetched** rows (the engine is synchronous; rows are fetched through the run's
+     tenant-bound repository and the evaluation repeats until nothing is missing), and `has_rule` against the run's
+     rule-book ids. A **failed or errored** validator of severity `error` blocks; `warn` is recorded only.
+   * Blocking results go back to the model as `{id (rule id), path, message}` for a **repair round**
+     (`on_failure.max_repairs`). Still failing -> status `review` (outcome from `on_failure`), never a guessed output.
+     A token-budget overrun also ends as `review`.
+   * When validation passes, `CelValidator.finalize` fills the schema's `computed` fields (platform-computed, never by the
+     model) and that output is what is stored.
+5. The envelope (status, outcome, output, warnings, review info, usage) is rebuilt from the stored run.
+
+A definition that has validators but no engine configured, or whose validators do not compile, is **refused**
+(`failed`, `validators_unavailable`, before any model call): rules are never silently skipped.
+
+## Resources (rule books, price books, documents)
+
+`resources/ingest.py: ingest_resource(repo, embedder, agent_id=, name=, data=, filename=, options=IngestOptions(kind=...))`
+turns an uploaded file into a new **revision** of a named resource, in one transaction (`ResourcesRepository.activate_ingested`):
+
+* `kind="document"`: parsed, chunked (page/section kept), embedded (pgvector, optional) -> `resource_chunk`; read by `search_memory`.
+* `kind="rulebook"`: rule rows (rule id, category, when/then, severity, status) from an Excel/Word/PDF table -> `agents.rulebook`
+  and `rulebook_row`; the rule ids are what `get_rule`, `search_rules` and the validators' `has_rule` see.
+* `kind="table"`: a price book or other reference table -> `agents.lookup_table` / `lookup_row` (key column auto-detected or
+  configured, alias columns such as old codes become extra keys, price columns parsed to numbers: `"$1,234.50"` -> `1234.5`).
+  Rows keep their original column names, so a validator reads a price as `lookup("price_book", code)["Price CAD"]` (dollars,
+  compared with `money(...)`); tables you build with integer cents work the same.
+
+One active revision per agent and name: a successful import supersedes the previous one (its chunks and rows are kept for replays);
+a failed import is stored as `failed` and the previous revision stays active. `search_memory` and `lookup` only use the
+active (or pinned) revision. The runner records the used revisions in `run.resource_revisions`. A definition refers to them by name:
+`rulebooks: [{name: qual}]` and `resources: [{name: price_book, kind: table}, {name: manual, kind: document}]`.
+
+CLI (needs the tenant database; `--embedder fake` needs no model, `none` skips embeddings):
+
+```bash
+cd services/agents
+export AGENT_BUILDER_DATABASE_URL=postgresql://...      # or --dsn
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote --create-agent \
+  --name price_book --kind table --key-col "Product Code" --alias-col "Old Code" --embedder fake prices.xlsx
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote \
+  --name qual --kind rulebook --rule-id-col "Rule ID" --embedder fake rules.xlsx
+python -m app.agent_builder.resources import --tenant demo --agent toy-quote --name manual --kind document --embedder fake manual.docx
+python -m app.agent_builder.resources report --tenant demo --agent toy-quote [--name price_book] [--json]
+```
+
+`import` prints the report (rows read/kept, warnings such as duplicate or missing ids and unparsed numbers). Further options:
+`--value-col`, `--price-col`, `--sheet`, `--rule-key TABLE=COL1,COL2`, `--chunk-words`, `--overlap-words`, `--json`.
+An end-to-end example (Excel rule book and price book -> toy agent with `lookup` and `has_rule` validators) is
+`tests/agent_builder/test_resources_e2e_pg.py`.
+
+### Rule-book precedence (several rule books)
+When a definition lists several rule-book resources (`rulebooks:` first, then `resources:` of kind `rulebook`), their ORDER is the
+precedence: the first book that has a rule id wins. This is how a separate "written overrides" document takes precedence over the
+main rule book. `get_rule` returns the winner with `source` (`<resource> r<revision>`) and `overrides` (later books that also
+define the id); asking for a later book explicitly (`rulebook=`) adds `overridden_by`. `search_rules` lists each id once (the
+winner; shadowed copies are skipped unless a single book is requested). The prompt's rule-book summary says "precedence n of m" and
+marks `(overrides X)` / `(OVERRIDDEN by Y: do not use this one)`. Rule ids compare case-insensitively in search and summary; `get_rule`
+matches the exact key. Nothing in the code knows about specific books or customers.
+
+### Column names in price books / tables
+Every column is stored under its original header (`Price CAD`) and under its snake_case identifier (lower case, each run of
+non-letters/digits becomes `_`: `Price CAD` -> `price_cad`, `Width (in)` -> `width_in`), so a validator can write
+`lookup("price_book", code).price_cad` or `["Price CAD"]`. `--column-alias "Price CAD=price"` (repeatable) adds more names
+(identifiers only). Parsed price columns also get an exact integer `<column>_cents` (`Price CAD_cents`, `price_cad_cents`, `price_cents`).
+An alias that clashes with another column or alias is skipped with a `column_alias_skipped` warning; the original header always stays.
+Alias (old code) rows show the alias value under the key column and its aliases and carry `_alias_of`.
+Default rule-id column names: `rule_id, trigger_id, issue_id, source_id, test_id, id, rule_no, rule_number, rule_key, ref, reference`.
+
+## Plugging the engine in
+
+```python
+from app.agent_builder.runner import AgentRunner
+from app.agent_builder.validators.adapter import cel_validator_factory, publish_check
+
+runner = AgentRunner(repo, resolver, validator_factory=cel_validator_factory())
+
+# publish with the static checks (syntax/types, unknown output fields, unknown rule ids / tables, non-boolean
+# when/expect, invalid computed); on issues nothing is published and DefinitionError lists them with paths
+await repo.publish_version(version_id, check=publish_check)
+await repo.import_definition(text, publish=True, check=publish_check)   # draft is saved, publish refused
+```
+
+The hook is opt-in: `publish_version(version_id)` without `check` behaves as before.
+
+## Run from the command line (fake model, real engine)
+
+No model call, no network; needs a scratch PostgreSQL (see `tests/agent_builder/README.md` for the docker command).
+The CLI wires the real CEL engine.
+
+```bash
+cd services/agents
+python -m app.agent_builder.runner app/agent_builder/definition/examples/toy-summarizer.yaml input.json \
+  --database-url "$AGENT_BUILDER_TEST_DATABASE_URL" --tenant demo --fake-script script.json
+```
+
+`script.json` is the list of assistant turns the fake model plays, e.g.
+`[{"tool_calls":[{"name":"submit_output","arguments":{"output":{"summary":"..","decision":"ok"}}}]}]`.
+To see a repair round with the real engine, add a validator to the toy definition
+(`validators: [{id: V-LEN, expect: "size(summary) <= 30", message: "summary must be at most 30 characters", applies_to: summary}]`)
+and give the fake script a too-long summary first, then a short one: the trace shows
+`model_call, tool_call, validator, repair, model_call, tool_call, validator` and the run succeeds.
+The toy agent of the end-to-end tests (three validators, a lookup table and a computed field) is in
+`tests/agent_builder/toy_quote.py`.
+
+## Tests
+
+```bash
+cd services/agents
+pytest tests/agent_builder -q          # no database, no network; DB tests skip
+```
+
+With a database (also runs the repository, migration and PostgreSQL end-to-end tests):
+
+```bash
+docker run -d --rm --name ab-test-pg -e POSTGRES_PASSWORD=test -e POSTGRES_DB=agentbuilder_test \
+  -p 55432:5432 pgvector/pgvector:pg16
+export AGENT_BUILDER_TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/agentbuilder_test
+pytest tests/agent_builder -q
+```
+
+Details per file: `tests/agent_builder/README.md`. The validator language and limits: `validators/README.md`.
+
+## Document Preparation (built-in agent, WP7)
+
+`builtin/document-preparation.yaml` is a normal definition (kind `extract`). Its tools (`docprep/tools.py`: `list_attachments`,
+`read_email`, `read_attachment`, `detect_headings`, `read_form_fields`) read the run's `inputs.files`
+(`[{"name", "path" | "content_b64"}]`, given by the platform, never chosen by the model) through `docprep/textlayer.py`:
+PyMuPDF text layer, DOCX, e-mail and attachments, text/HTML. **There is no OCR here.** A scanned PDF or an image is reported
+`needs_ocr` (a PDF with some blank pages lists `pages_needing_ocr`), a broken or unsupported file `unreadable`, each with a reason; the
+platform OCR agent has to run first. The overall status is `prepared` / `partial` / `needs_ocr` / `failed`; validators `DP-*` reject
+a result whose statuses, OCR list or specification choice disagree with the documents, so a wrong claim is repaired or ends in review.
+Parsing is cached by content hash (`PrepCache`), so a re-run costs no extra parsing. `textlayer.prepare_files` returns the same
+`{"email", "documents"}` shape the runner and `read_document` expect, so it is also the production replacement for the dev-only
+`evaluation/dev_inputs.py`. Tests: `tests/agent_builder/test_docprep_*.py` (synthetic files from `docprep_support.py`).
+
+## FTL Qualify as data (WP8)
+
+`builtin/ftl-qualify.yaml` is the FTL qualifier as a normal definition: instructions and the five decision steps ported from the legacy
+`skills/ftl_qualifier/SKILL.md` and `rules/*.mdc` (no references to the legacy code backstops), rule books `ftl-overrides` (listed first =
+precedence) and `ftl-rulebook`, the price book `ftl-price-book` (table: exact `lookup` plus `search_memory`), an output schema (decision
+qualify / disqualify / needs_review, matched and excluded items with evidence = doc id, page and exact quote, reasons with rule ids and
+references) and 12 CEL validators. FTL's files are customer data and are not in the repository:
+
+```bash
+cd services/agents
+python -m app.agent_builder.builtin --tenant T --assets DIR_WITH_THE_THREE_XLSX --dsn postgresql://... --embedder fake   # or configured
+```
+
+(`builtin/ftl_import.py`: saves the draft, imports the three files with the recipe, publishes with the static publish check.)
+
+The validators replace the legacy code overrides, with one difference that is on purpose: **nothing overrides the model's answer**. A failing
+check is returned to the model with its rule id (repair round) and, if it stays wrong, the run ends in `review` (`NEEDS_REVIEW`), never a guess.
+
+| legacy override | validator |
+|---|---|
+| `_enforce_new_construction_disqualify` | `FTL-NEWCON` |
+| `_enforce_unknown_project_type_needs_review` | `FTL-UNKNOWN` |
+| `_enforce_ambiguous_item_qualify_threshold` | `FTL-THRESHOLD` |
+| lone detector / zero grounded items (`_enforce_unsupported_operator_lone_detector`, Step 3/4) | `FTL-LONE`, `FTL-ZERO` |
+| `_fit_inbox_insight` (trim to 120) | `FTL-INSIGHT` (reject instead of trim) |
+| quote alignment: safeties never auto-quoted, no power supply next to an operator, catalog codes | `RT-014`, `DET-002`, `FTL-CATALOG` (+ `FTL-AMBIGUOUS`, `FTL-GROUNDED`, `FTL-RULE-IDS`) |
+
+Not ported: `_enforce_wittur_allowed_operator_package` (dead code in the legacy agent), the keyword tagger (replaced by a fixed `category`
+enum in the output), the code-computed "structure signal" (the model classifies; Document Preparation provides headings) and the quote-side
+companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `DET-002`).
+
+Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
+runner (what the new validators accept or reject); it does not measure a model.
+
+## Tenant schema in the running service
+
+`store/startup.py`. `AGENT_BUILDER_SCHEMA_MODE`:
+
+* `lazy` (default): the first Agent Builder call for a tenant applies the pending `db/tenant/agents/NNNN_*.sql` files (versioned,
+  checksummed, session advisory lock, so instances starting together do not race), once per process per tenant.
+* `startup`: lazy, plus a background pass over every active catalog tenant after boot (does not block or fail the boot).
+* `off`: the service never changes a tenant database; endpoints answer 503 until `scripts/apply_tenant_agents_schema.py` was run.
+
+A failure stays with its tenant: that tenant's requests get 503 with a generic message for `AGENT_BUILDER_SCHEMA_RETRY_S`
+(default 60), the cause is logged redacted (`agent_builder_schema_ensure_failed`), other tenants are unaffected.
+
+## Run API and observability (WP10)
+
+Internal, `X-Gateway-Key` + `X-Actor-Role` (`staff` | `tenant_admin`) + `X-Actor` + `X-Tenant-Id`, exactly like the BYO endpoints
+(`api.py`, `api_common.py`). Paths below are under `/internal/agent-builder/tenants/{tenant}`:
+
+| Call | What |
+|---|---|
+| `POST /agent-runs` | body `{agent: slug [, version: n] \| version_id, inputs, mode: sync\|async, idempotency_key, correlation_id, workflow_id, instance_id, activity_id, attempt}`. `sync` returns the result envelope (200, also for `review`/`failed`: the outcome is in the body). `async` returns 202 `{run_id, location}` once the run record exists; 429 when `AGENT_BUILDER_MAX_CONCURRENT_RUNS` are in flight. `agent` alone runs the published version; a draft can be run with `version` or `version_id`. |
+| `GET /agent-runs/{run_id}?detail=summary\|full` | envelope + stored record + trace (model calls, tool calls, validator results, repairs, per-step ms/tokens). Secrets are masked and long strings clipped in the trace. |
+| `GET /agent-runs?agent=&status=&outcome=&limit=&cursor=` | run summaries, newest first, keyset cursor. |
+| `GET /health` (gateway key only) and `GET /health` under a tenant | subsystem health (validator engine, BYO key storage, schema mode, async slots); tenant schema version, run counts, runs stuck `running` over an hour. |
+
+```bash
+curl -s -X POST "$AGENTS/internal/agent-builder/tenants/$TENANT/agent-runs" \
+  -H "X-Gateway-Key: $GATEWAY_ADMIN_KEY" -H "X-Actor-Role: staff" -H "X-Actor: me@example.com" -H "Content-Type: application/json" \
+  -d '{"agent":"document-preparation","inputs":{"documents":{}},"mode":"sync"}'
+```
+
+Logs (`orchestrator.agent_builder`, JSON): `agent_run_requested`, `agent_run_started`, `agent_run_finished` carry `run_id, tenant_id,
+agent, agent_version, correlation_id`, status, tokens, latency, model_ref, counts. Never inputs, documents, outputs, prompts or keys.
+Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}` (outcome = run status: succeeded, review, failed; the label key is reused because `tests/test_metrics_no_identifier_leakage.py` fixes the allowed keys) (review rate = review / all),
+`agent_builder_run_failures_total{kind}`, `agent_builder_run_latency_seconds{outcome}`, `agent_builder_tokens_total{kind}`,
+`agent_builder_validator_failures_total{kind}`, `agent_builder_repairs_total`, `agent_builder_schema_ensure_total{outcome}`,
+`agent_builder_async_runs_in_flight`.
+
+### Publish, rollback, reaper
+
+* `POST .../agent-versions/{version_id}/publish` `{evaluation_id?}`: publishes a draft only if a stored evaluation of exactly this
+  definition passed (`publish.py`: same version, `version_content_hash` equal to the version's `content_hash`, completed, nothing
+  skipped/lost/capped, `critical_pass_rate >= AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE` (1.0), runner failures
+  `<= ..._MAX_FAILED_RATE` (0.0)). The latest completed evaluation decides unless `evaluation_id` names one. Refusal is 409 with the
+  reasons. `AGENT_BUILDER_PUBLISH_GATE=false` switches the gate off (recorded as `gate: disabled` in the audit). Static publish checks
+  (`publish_check`) still run. The previous published version is retired and kept. Audit: `meta.published_by`, `published_by_role`,
+  `publish_evidence`, `published_at`, log `agent_version_published`.
+* `POST .../agents/{slug}/rollback` `{version}`: re-publishes an earlier version as a new version (not gated again; it passed when first
+  published). Audit in `meta.rolled_back_from`, `rolled_back_by`.
+* Reaper (`reaper.py`): runs still `running`/`queued` after `AGENT_BUILDER_STALE_RUN_S` (3600) become `failed` with `abandoned: ...`.
+  Startup sweep over catalog tenants (never creates schema) and every `AGENT_BUILDER_REAPER_INTERVAL_S` (600) for tenants used by this
+  process; `FOR UPDATE SKIP LOCKED`, so instances do not collide. `AGENT_BUILDER_REAPER_ENABLED=false` turns it off.
+
+### Per-agent thresholds and resource drift
+* `GET|PUT .../agents/{slug}/publish-policy` (`{min_critical_pass_rate, min_overall_match}`, numbers 0..1 or null = server default; stored on
+  `agents.agent.publish_policy` with `updated_by`/`updated_at`). `min_critical_pass_rate` applies to each case kind; `min_overall_match` to
+  the rate pooled over all kinds. The publish gate evidence (and the version's audit meta) names each applied threshold and its source
+  (`agent` / `server default`). Server defaults: `AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE` (1.0), `..._MIN_OVERALL_MATCH` (unset).
+* The evaluation runner stores the resource revisions the version resolved to (`revisions.py`) at its start and end. The gate refuses when
+  they differ from what the version resolves to now (a re-uploaded rule book, price book or document), or changed during the evaluation,
+  or were not recorded (older evaluations): "rule book 'x' was revision 2 in the evaluation but is revision 3 now". Pinned revisions do not drift.
+
+### Known limits (accepted)
+* `GET agent-runs/{id}?detail=full` returns the stored prompts, including document text, to staff and tenant admins (secret-looking
+  keys and tokens are masked). Logs never carry them.
+* Async runs execute in the service process only: a restart loses in-flight runs (the reaper later marks them abandoned; a clean
+  shutdown records them as failed `interrupted`). There is no durable queue before Phase 2.
+
+
+## Phase 2 additions (P2-A)
+Contract: `contracts/agent-builder/agents-service-additions.md` (fixtures in `contracts/agent-builder/fixtures/`).
+* **Catalog endpoints** (`catalog_api.py`): `GET /agents`, `/agents/{slug}`, `/agents/{slug}/versions`, `/agent-versions/{id}/summary` (output schema, display, routing, inputs, validators; no prompts), `POST /agents/import` (a draft, `edit`), `POST /starter-agents/install` (staff; Document Preparation publishes, FTL Qualify stays a draft until its rule books are imported).
+* **Roles and permissions** (`api_common.authorize_route`): `staff`, `tenant_admin` (bound to `X-Tenant-Id`), `tenant_user` (actions from `X-Actor-Perms`), `workflow_engine` (run create/get/list only). The route -> required actions table is `DEFAULT_ROUTE_ACTIONS`, overridable with `AGENT_BUILDER_ROUTE_ACTIONS`. An endpoint without an entry in `ENDPOINT_ROUTES` answers 403.
+* **`display` + `x-display`** (`definition/schema.py`, `display.py`): the definition's `display` block says where the headline facts are; the envelope carries the resolved `display` and its `summary`/`insight` come from it. Unknown hint keys are warnings (`definition_warnings`), bad values are errors.
+* **Files** (`files.py`): `inputs.files[].blob_path` is read from the tenant container (`ezts{tenantId}`, the tenant of the request) with `AGENT_BUILDER_MAX_FILE_BYTES` (100 MB); over the cap is an `unreadable` document. `content_b64` stays for small files, `path` needs `AGENT_BUILDER_ALLOW_LOCAL_PATHS=true`. Agents that declare `inputs.documents` (FTL Qualify) get their files prepared server-side. Tests inject a reader with `app.state.agent_builder_blob_reader`.
+* **Overrides** (`overrides.py`): `overrides.node_note` and `overrides.validator_severity` per run, recorded in `run.input_refs.effective_config`.
+* Tests: `test_p2a_authz.py` (route x role matrix, 232 cases), `test_p2a_display.py`, `test_p2a_files.py`, `test_p2a_overrides.py`, `test_p2a_catalog_pg.py` (needs the scratch Postgres).

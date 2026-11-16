@@ -49,6 +49,7 @@ public static class UsersInfrastructureServiceCollectionExtensions
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IRoleActionRepository, RoleActionRepository>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IUsersSchemaEnsurer, UsersSchemaEnsurerService>();
         services.AddScoped<IBuiltinRoleProvisioning, BuiltinRoleProvisioning>();

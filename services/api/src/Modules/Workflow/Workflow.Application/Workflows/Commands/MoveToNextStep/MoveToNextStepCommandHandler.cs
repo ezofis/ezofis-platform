@@ -23,6 +23,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
+    private readonly IAgentJobClient? _agentJobClient;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IQuanticsFormSyncJobClient _quanticsFormSync;
     private readonly IWorkflowEndSyncService _endSync;
@@ -52,7 +53,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowInsightQueue insightQueue,
         IWorkflowConditionRouter conditionRouter,
         IWorkflowConnectorRunner connectorRunner,
-        ILogger<MoveToNextStepCommandHandler> logger)
+        ILogger<MoveToNextStepCommandHandler> logger,
+        IAgentJobClient? agentJobClient = null)
     {
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
@@ -68,6 +70,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         _unitOfWork = unitOfWork;
         _currentUserProvider = currentUserProvider;
         _ftlAgentJobClient = ftlAgentJobClient;
+        _agentJobClient = agentJobClient;
         _apAgentJobProgress = apAgentJobProgress;
         _quanticsFormSync = quanticsFormSync;
         _endSync = endSync;
@@ -517,7 +520,13 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
 
         string? ftlJobId = null;
         if (!isCompleted && nextDefinitionStep != null)
-            ftlJobId = await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
+        {
+            // A step is the generic Agent step (stage type AGENT) or a legacy FTL step, never both: the legacy detectors also match
+            // by step NAME ("Qualify Agent"), so an AGENT step with such a name must not start the legacy pipeline as well.
+            ftlJobId = AgentStepDetector.IsAgentStep(nextDefinitionStep)
+                ? await TryEnqueueAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
+                : await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
+        }
 
         // Designer Data Integration: run for each activity node whose
         // settings.endSync.enabled is true — the step just completed, the
@@ -684,6 +693,52 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             GeneratedPdfInput: generatedPdf?.PythonRequest,
             ApAgentJobId: ftlJobId,
             ApAgentJobStatusUrl: string.IsNullOrWhiteSpace(ftlJobId) ? null : _ftlAgentJobClient.StatusUrl(ftlJobId));
+    }
+
+    /// <summary>
+    /// Queues the generic Agent node when the ticket arrives on an AGENT step. A failed enqueue never undoes the move (same as FTL):
+    /// the ticket waits on the step and the job/status row shows what happened. Returns the Hangfire job id so the UI can poll it.
+    /// </summary>
+    private async Task<string?> TryEnqueueAgentAsync(
+        WorkflowInstance instance,
+        Domain.Entities.Workflow workflow,
+        WorkflowStep nextStep,
+        Guid userId,
+        string? formId,
+        CancellationToken cancellationToken)
+    {
+        if (_agentJobClient == null || !AgentStepDetector.IsAgentStep(nextStep))
+            return null;
+
+        var activityId = AgentStepDetector.ActivityIdOf(nextStep);
+        try
+        {
+            var jobId = await _agentJobClient.EnqueueAsync(
+                new AgentJobArgs(
+                    instance.TenantId,
+                    userId,
+                    instance.WorkflowId,
+                    instance.Id,
+                    activityId,
+                    formId ?? workflow.FormId,
+                    workflow.RepositoryId),
+                cancellationToken);
+            _logger.LogInformation(
+                "Enqueued Agent job {JobId} for instance {InstanceId} activity {ActivityId}.",
+                jobId,
+                instance.Id,
+                activityId);
+            return jobId;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Agent enqueue failed for instance {InstanceId} activity {ActivityId}. The ticket was already moved.",
+                instance.Id,
+                activityId);
+            return null;
+        }
     }
 
     private async Task<string?> TryEnqueueFtlAgentAsync(

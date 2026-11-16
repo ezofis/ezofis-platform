@@ -1,3 +1,8 @@
+import type { Edge, Node } from '@xyflow/react'
+import { validateAgentNode } from './agentNode'
+import { readAgentNode } from './agentNode'
+import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
+
 export type InitiateUsingType = 'DOCUMENT' | 'FORM' | 'DOCUMENT_FORM'
 
 export const normalizeInitiateUsing = (
@@ -145,3 +150,27 @@ export const validateWorkflowSettings = (settings: {
     isValid: !firstError,
   }
 }
+
+/**
+ * Incomplete Agent-node configuration (no agent, unrouted outcome, missing
+ * failure route, inverted thresholds, broken mapping rows). One message per
+ * error, prefixed with the step's name. Warnings are not returned.
+ * Only checks that need no server data run here; the panel adds form and
+ * agent-output checks while it is open.
+ */
+export const getAgentNodeErrors = (
+  nodes: Array<Pick<Node, 'data' | 'id'>>,
+  edges: Array<Pick<Edge, 'id' | 'source'>>,
+  summaries: Record<string, import('@/api/v6/agentBuilder').AgentVersionSummary> = {},
+): string[] =>
+  nodes
+    .filter((n) => getNodeToolType(n.data as any) === NODE_TOOL_TYPE.AGENT)
+    .flatMap((n) => {
+      const label = String((n.data as any)?.label || 'Agent')
+      return validateAgentNode(readAgentNode(n.data), {
+        ruleIds: edges.filter((e) => e.source === n.id).map((e) => e.id),
+        summary: summaries[n.id] ?? null,
+      })
+        .filter((i) => i.severity === 'error')
+        .map((i) => `${label}: ${i.message}`)
+    })

@@ -1,0 +1,241 @@
+{
+  "Blocks": [
+    {
+      "Id": "act_enquiry",
+      "Type": "START",
+      "Settings": {}
+    },
+    {
+      "Id": "act_prep",
+      "Type": "AGENT",
+      "Settings": {
+        "agentNode": {
+          "agentSlug": "document-preparation",
+          "versionPolicy": "latest",
+          "timeoutSec": 300,
+          "runMode": "auto",
+          "inputs": {
+            "attachments": "all",
+            "fields": {
+              "subject": "ticket.subject",
+              "from": "ticket.from"
+            },
+            "steps": {},
+            "nodeNote": ""
+          },
+          "form": null,
+          "outcomes": {
+            "READY": "r_prep_ready",
+            "PARTIAL": "r_prep_ready",
+            "NEEDS_OCR": "r_prep_review",
+            "FAILED": "r_prep_review"
+          },
+          "onFailed": {
+            "policy": "route_to_review",
+            "ruleId": "r_prep_review",
+            "maxAttempts": 2
+          },
+          "scoring": null,
+          "validatorOverrides": {},
+          "display": {
+            "tabTitle": "Documents",
+            "commentTemplate": "Document Preparation: {{summary}}",
+            "insightPath": "summary",
+            "summaryPath": "summary",
+            "headlineAmountPath": null
+          }
+        }
+      }
+    },
+    {
+      "Id": "act_qualify",
+      "Type": "AGENT",
+      "Settings": {
+        "agentNode": {
+          "agentSlug": "ftl-qualify",
+          "versionPolicy": "pinned",
+          "pinnedVersion": 1,
+          "timeoutSec": 300,
+          "runMode": "auto",
+          "inputs": {
+            "attachments": "all",
+            "fields": {
+              "subject": "ticket.subject"
+            },
+            "steps": {
+              "prep": "act_prep"
+            },
+            "nodeNote": ""
+          },
+          "form": {
+            "formId": "787372d8-0000-4000-8000-0000000000f1",
+            "mapping": [
+              {
+                "path": "project_type",
+                "kind": "field",
+                "controlJsonId": "ctl_project_type"
+              },
+              {
+                "path": "project_name",
+                "kind": "field",
+                "controlJsonId": "ctl_project"
+              },
+              {
+                "path": "customer_name",
+                "kind": "field",
+                "controlJsonId": "ctl_company"
+              },
+              {
+                "path": "flags",
+                "kind": "field",
+                "controlJsonId": "ctl_flags"
+              },
+              {
+                "path": "reasoning",
+                "kind": "field",
+                "controlJsonId": "ctl_reasoning"
+              },
+              {
+                "path": "matched_items",
+                "kind": "table",
+                "controlJsonId": "ctl_matched_items",
+                "columns": [
+                  {
+                    "path": "item",
+                    "columnJsonId": "col_item"
+                  },
+                  {
+                    "path": "category",
+                    "columnJsonId": "col_category"
+                  },
+                  {
+                    "path": "catalog_ref",
+                    "columnJsonId": "col_catalog_ref"
+                  },
+                  {
+                    "path": "note",
+                    "columnJsonId": "col_note"
+                  }
+                ]
+              },
+              {
+                "path": "excluded_items",
+                "kind": "table",
+                "controlJsonId": "ctl_excluded_items",
+                "columns": [
+                  {
+                    "path": "item",
+                    "columnJsonId": "col_x_item"
+                  },
+                  {
+                    "path": "reason",
+                    "columnJsonId": "col_x_reason"
+                  }
+                ]
+              }
+            ],
+            "protectedFields": [
+              "ctl_company",
+              "ctl_project"
+            ],
+            "skipCalculated": true,
+            "numberSeries": null
+          },
+          "outcomes": {
+            "QUALIFY": "r_qualify",
+            "NEEDS_REVIEW": "r_needs_review",
+            "DISQUALIFY": "r_disqualify"
+          },
+          "onFailed": {
+            "policy": "route_to_review",
+            "ruleId": "r_needs_review",
+            "maxAttempts": 2
+          },
+          "scoring": {
+            "confidencePath": "confidence",
+            "autoProceedAt": 0.85,
+            "reviewBelow": 0.6
+          },
+          "validatorOverrides": {
+            "FTL-NEWCON": "error"
+          },
+          "display": {
+            "tabTitle": "Qualifier",
+            "commentTemplate": "AI Agent: {{outcome}} ({{confidence}}). {{summary}}",
+            "insightPath": "ai_insight",
+            "summaryPath": "reasoning",
+            "headlineAmountPath": null,
+            "scorePath": "confidence",
+            "projectPath": "project_name",
+            "partyPath": "customer_name"
+          }
+        }
+      }
+    },
+    {
+      "Id": "act_human_qualified",
+      "Type": "APPROVAL",
+      "Settings": {}
+    },
+    {
+      "Id": "act_human_review",
+      "Type": "APPROVAL",
+      "Settings": {}
+    },
+    {
+      "Id": "act_end",
+      "Type": "END",
+      "Settings": {}
+    }
+  ],
+  "Rules": [
+    {
+      "Id": "r_enquiry_prep",
+      "FromBlockId": "act_enquiry",
+      "ToBlockId": "act_prep",
+      "ProceedAction": "Submit"
+    },
+    {
+      "Id": "r_prep_ready",
+      "FromBlockId": "act_prep",
+      "ToBlockId": "act_qualify",
+      "ProceedAction": "Ready"
+    },
+    {
+      "Id": "r_prep_review",
+      "FromBlockId": "act_prep",
+      "ToBlockId": "act_human_review",
+      "ProceedAction": "Needs review"
+    },
+    {
+      "Id": "r_qualify",
+      "FromBlockId": "act_qualify",
+      "ToBlockId": "act_human_qualified",
+      "ProceedAction": "Qualify"
+    },
+    {
+      "Id": "r_needs_review",
+      "FromBlockId": "act_qualify",
+      "ToBlockId": "act_human_review",
+      "ProceedAction": "Needs review"
+    },
+    {
+      "Id": "r_disqualify",
+      "FromBlockId": "act_qualify",
+      "ToBlockId": "act_end",
+      "ProceedAction": "DisQualify"
+    },
+    {
+      "Id": "r_done_q",
+      "FromBlockId": "act_human_qualified",
+      "ToBlockId": "act_end",
+      "ProceedAction": "Approve"
+    },
+    {
+      "Id": "r_done_r",
+      "FromBlockId": "act_human_review",
+      "ToBlockId": "act_end",
+      "ProceedAction": "Approve"
+    }
+  ]
+}

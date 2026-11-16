@@ -73,11 +73,12 @@ public sealed class ArchiveStageItemJob
 
             var providers = await storageSeed.ListProvidersAsync(args.TenantId, default);
             var providerCode = providers.First(p => p.Id == row.StorageProviderId).Code;
+            var storage = StorageRef.From(providerCode, row.StorageProviderId);
 
             await using var source = await fileStorage.OpenReadAsync(
                 args.TenantId,
                 row.FilePath,
-                providerCode,
+                storage,
                 default);
 
             // Copied inside storage (SourceStoragePath) — no in-memory buffer for large files.
@@ -111,7 +112,7 @@ public sealed class ArchiveStageItemJob
                 if (!string.IsNullOrWhiteSpace(row.FilePath)
                     && row.FilePath.Replace('\\', '/').StartsWith("monitor/", StringComparison.OrdinalIgnoreCase))
                 {
-                    await fileStorage.DeleteAsync(args.TenantId, row.FilePath, providerCode, default);
+                    await fileStorage.DeleteAsync(args.TenantId, row.FilePath, storage, default);
                 }
             }
             catch (Exception ex)

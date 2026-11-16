@@ -12,6 +12,9 @@ public sealed record AiGatewayReply(int Status, string Body, bool NotConfigured 
 public interface IAiGatewayAdminClient
 {
     Task<AiGatewayReply> SendAsync(HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken);
+
+    /// <summary>Same call with a ready-made body (for example a multipart upload) and its own time limit in seconds (at most 300).</summary>
+    Task<AiGatewayReply> SendContentAsync(HttpMethod method, string pathAndQuery, HttpContent content, int timeoutSeconds, CancellationToken cancellationToken);
 }
 
 public sealed class AiGatewayAdminClient : IAiGatewayAdminClient
@@ -45,7 +48,14 @@ public sealed class AiGatewayAdminClient : IAiGatewayAdminClient
         return url;
     }
 
-    public async Task<AiGatewayReply> SendAsync(HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken)
+    public Task<AiGatewayReply> SendAsync(HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken) =>
+        SendCoreAsync(method, pathAndQuery, jsonBody is null ? null : new StringContent(jsonBody, Encoding.UTF8, "application/json"),
+            Math.Clamp(_options.TimeoutSeconds, 1, 60), cancellationToken);
+
+    public Task<AiGatewayReply> SendContentAsync(HttpMethod method, string pathAndQuery, HttpContent content, int timeoutSeconds, CancellationToken cancellationToken) =>
+        SendCoreAsync(method, pathAndQuery, content, Math.Clamp(timeoutSeconds, 1, 300), cancellationToken);
+
+    private async Task<AiGatewayReply> SendCoreAsync(HttpMethod method, string pathAndQuery, HttpContent? content, int timeoutSeconds, CancellationToken cancellationToken)
     {
         var baseUrl = BaseUrl(_agents.ResolveChatUrl());
         if (string.IsNullOrWhiteSpace(_options.AdminKey) || baseUrl.Length == 0)
@@ -53,11 +63,11 @@ public sealed class AiGatewayAdminClient : IAiGatewayAdminClient
 
         using var request = new HttpRequestMessage(method, baseUrl + Prefix + pathAndQuery.TrimStart('/'));
         request.Headers.Add(KeyHeader, _options.AdminKey);
-        if (jsonBody is not null)
-            request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+        if (content is not null)
+            request.Content = content;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 1, 60)));
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         try
         {
             using var response = await _http.SendAsync(request, timeout.Token);

@@ -500,11 +500,11 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         if (item == null || string.IsNullOrWhiteSpace(item.FilePath))
             return null;
 
-        var providerCode = string.IsNullOrWhiteSpace(item.StorageProviderCode) ? "EZOFIS" : item.StorageProviderCode;
-        if (!_fileStorage.CanRead(providerCode))
-            throw new InvalidOperationException($"File download is not available for storage provider '{providerCode}'.");
+        var storage = StorageRef.From(item.StorageProviderCode, item.StorageProviderId);
+        if (!_fileStorage.CanRead(storage))
+            throw new InvalidOperationException($"File download is not available for storage provider '{storage.Code}'.");
 
-        var stream = await _fileStorage.OpenReadAsync(tenantId, item.FilePath, providerCode, cancellationToken);
+        var stream = await _fileStorage.OpenReadAsync(tenantId, item.FilePath, storage, cancellationToken);
         var contentType = string.IsNullOrWhiteSpace(item.FileType) ? "application/octet-stream" : item.FileType;
         var fileName = RepositoryFilePathHelper.EnsureFileNameHasExtension(
             item.FileName,

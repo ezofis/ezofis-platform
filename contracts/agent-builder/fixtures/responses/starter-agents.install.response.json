@@ -1,0 +1,15 @@
+{
+  "installed": [
+    {
+      "slug": "document-preparation",
+      "version": 1,
+      "state": "published"
+    },
+    {
+      "slug": "ftl-qualify",
+      "version": 1,
+      "state": "published"
+    }
+  ],
+  "skipped": []
+}

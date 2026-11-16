@@ -1,0 +1,15 @@
+{
+  "versions": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "number": 1,
+      "state": "published",
+      "published_at": "2026-11-14T09:30:00Z",
+      "note": "Starter agent",
+      "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "meta": {
+        "published_by": "staff@example.com"
+      }
+    }
+  ]
+}

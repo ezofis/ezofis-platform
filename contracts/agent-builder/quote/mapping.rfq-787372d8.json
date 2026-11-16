@@ -1,0 +1,258 @@
+{
+  "$comment": "Quote output -> RFQ form 787372d8. Control names are kept; CALCULATED controls (Total x3, line Subtotal x3) are never mapped (skipCalculated). Paths follow phase3-plan-v2-supporting S2 and the P3-DEF output schema. Order Number of quote 1 (f92907e6) is filled by numberSeries, not by a mapping entry, so a rerun cannot overwrite an issued number.",
+  "schemaVersion": 1,
+  "formId": "787372d8-d66a-47f6-ba3f-36cb6dffb360",
+  "mapping": [
+    {
+      "path": "header.company_name",
+      "kind": "field",
+      "controlJsonId": "49401369-700d-487a-b3ae-ea217f239817"
+    },
+    {
+      "path": "header.contact",
+      "kind": "field",
+      "controlJsonId": "2c5c8f3e-2256-4815-86e8-0aa899bc9139"
+    },
+    {
+      "path": "header.email",
+      "kind": "field",
+      "controlJsonId": "07525fdd-dd3b-486e-aee2-67c25ffffd02"
+    },
+    {
+      "path": "header.phone",
+      "kind": "field",
+      "controlJsonId": "d4d3ddb6-e06b-4eed-a907-738cf92ebafc"
+    },
+    {
+      "path": "header.date",
+      "kind": "field",
+      "controlJsonId": "66444010-03a3-4729-8685-fdf836ba7645"
+    },
+    {
+      "path": "header.billing_address",
+      "kind": "field",
+      "controlJsonId": "f630598f-f2bb-461e-b850-165417e0f86b"
+    },
+    {
+      "path": "header.shipping_address",
+      "kind": "field",
+      "controlJsonId": "c07e7b37-9293-4d7b-ae87-2c8578b20f3f"
+    },
+    {
+      "path": "header.invoice_type",
+      "kind": "field",
+      "controlJsonId": "70e078f3-77b3-450a-8618-11187b7a5162"
+    },
+    {
+      "path": "header.payment_terms",
+      "kind": "field",
+      "controlJsonId": "53f17b83-430f-47ef-84fa-ba0e405cfcd7"
+    },
+    {
+      "path": "quotes[0].lines",
+      "kind": "table",
+      "controlJsonId": "6ad71f44-8302-46fe-a491-62966a4af4ee",
+      "columns": [
+        {
+          "path": "line_no",
+          "columnJsonId": "047d1a34-a33c-4ded-afe0-52f9fa163ed9"
+        },
+        {
+          "path": "code",
+          "columnJsonId": "b34b2c37-10ed-462c-98f9-13cef3f8cf47"
+        },
+        {
+          "path": "description",
+          "columnJsonId": "9a3b03e2-8caa-4042-8de2-4fb4da9dc308"
+        },
+        {
+          "path": "qty",
+          "columnJsonId": "850cb9bd-1f7f-49ef-856d-0b7cbf52c2eb"
+        },
+        {
+          "path": "unit_price",
+          "columnJsonId": "7c2ca373-e5c0-465b-a4cf-eb33d277a9ca"
+        },
+        {
+          "path": "discount",
+          "columnJsonId": "e8a82390-3876-427b-ae19-675954b7b196"
+        }
+      ]
+    },
+    {
+      "path": "quotes[0].subtotal",
+      "kind": "field",
+      "controlJsonId": "4b1191f7-077f-4f96-b179-74bb36db4827"
+    },
+    {
+      "path": "quotes[0].freight",
+      "kind": "field",
+      "controlJsonId": "df488a83-0efb-4f8a-883d-0b2dc20c92eb"
+    },
+    {
+      "path": "quotes[0].hst",
+      "kind": "field",
+      "controlJsonId": "95d9df8e-d8df-4356-8647-d0641a33f330"
+    },
+    {
+      "path": "quotes[0].discount",
+      "kind": "field",
+      "controlJsonId": "c5867d57-c89e-468f-86ec-0fb84e1aa8b9"
+    },
+    {
+      "path": "quotes[0].remarks",
+      "kind": "field",
+      "controlJsonId": "f4eeaba6-f3f6-4456-8927-57f8e652ec07"
+    },
+    {
+      "path": "quotes[1].lines",
+      "kind": "table",
+      "controlJsonId": "b606abb6-7d81-4047-ab78-efe0b26b550b",
+      "columns": [
+        {
+          "path": "line_no",
+          "columnJsonId": "9473b965-4fa3-41ed-a4ad-61c5c831b8a1"
+        },
+        {
+          "path": "code",
+          "columnJsonId": "078daba5-6940-4f53-a76b-135328a0bab5"
+        },
+        {
+          "path": "description",
+          "columnJsonId": "a65f343a-e5a5-4f55-9df9-f90a64335d06"
+        },
+        {
+          "path": "qty",
+          "columnJsonId": "cf8b07df-630a-456f-88db-4c064a316599"
+        },
+        {
+          "path": "unit_price",
+          "columnJsonId": "755e7a09-9fac-410a-aa12-5930d641c4ee"
+        },
+        {
+          "path": "discount",
+          "columnJsonId": "aa80721b-7ed3-4ecc-9e0b-3afde21b1d8e"
+        }
+      ]
+    },
+    {
+      "path": "quotes[1].subtotal",
+      "kind": "field",
+      "controlJsonId": "9f443c6a-7b77-43a9-a7eb-a753cb74220d"
+    },
+    {
+      "path": "quotes[1].freight",
+      "kind": "field",
+      "controlJsonId": "bb24b4a6-31dd-4a71-ab94-5cc434293dad"
+    },
+    {
+      "path": "quotes[1].hst",
+      "kind": "field",
+      "controlJsonId": "5d173b26-f266-48b6-943c-90b04255c74a"
+    },
+    {
+      "path": "quotes[1].discount",
+      "kind": "field",
+      "controlJsonId": "ba538612-fd0b-42ca-b376-4c0276478243"
+    },
+    {
+      "path": "quotes[1].remarks",
+      "kind": "field",
+      "controlJsonId": "f1563df1-47ee-4803-8bde-7c5525d3d658"
+    },
+    {
+      "path": "quotes[1].order_number",
+      "kind": "field",
+      "controlJsonId": "887ec319-7230-45b8-9ff7-3c1bcfdc185d"
+    },
+    {
+      "path": "quotes[2].lines",
+      "kind": "table",
+      "controlJsonId": "c471da41-8ee6-40ce-b3c5-75163847f071",
+      "columns": [
+        {
+          "path": "line_no",
+          "columnJsonId": "e71cafd1-d0e8-474a-a2a5-d9f444246b9a"
+        },
+        {
+          "path": "code",
+          "columnJsonId": "9399c3f5-af62-4e38-8674-e7feff48ef22"
+        },
+        {
+          "path": "description",
+          "columnJsonId": "e7ebb1cd-7b35-4ed0-a9b8-49259f9400ba"
+        },
+        {
+          "path": "qty",
+          "columnJsonId": "9949118d-ce0f-45cc-8359-1618056bf6aa"
+        },
+        {
+          "path": "unit_price",
+          "columnJsonId": "e10e6937-48d3-4dc5-a9dd-f874e0cfc3dc"
+        },
+        {
+          "path": "discount",
+          "columnJsonId": "3f45f4aa-6883-41c9-86fb-a839a5c236d5"
+        }
+      ]
+    },
+    {
+      "path": "quotes[2].subtotal",
+      "kind": "field",
+      "controlJsonId": "0b9d0d8f-b547-4234-bd27-a346a47a0668"
+    },
+    {
+      "path": "quotes[2].freight",
+      "kind": "field",
+      "controlJsonId": "4a97aa88-37a3-4b36-a96e-dc1daa7adaa5"
+    },
+    {
+      "path": "quotes[2].hst",
+      "kind": "field",
+      "controlJsonId": "aa9f2aff-fae1-4d0c-afd3-45b9360be290"
+    },
+    {
+      "path": "quotes[2].discount",
+      "kind": "field",
+      "controlJsonId": "a71501c3-dff3-407c-bd5f-541720c65eb1"
+    },
+    {
+      "path": "quotes[2].remarks",
+      "kind": "field",
+      "controlJsonId": "bdbe0ca1-c950-4fe7-8e15-ee975e711aed"
+    },
+    {
+      "path": "quotes[2].order_number",
+      "kind": "field",
+      "controlJsonId": "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd"
+    }
+  ],
+  "protectedFields": [
+    "49401369-700d-487a-b3ae-ea217f239817",
+    "2c5c8f3e-2256-4815-86e8-0aa899bc9139",
+    "07525fdd-dd3b-486e-aee2-67c25ffffd02"
+  ],
+  "skipCalculated": true,
+  "numberSeries": {
+    "name": "EST",
+    "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647"
+  },
+  "notMapped": [
+    {
+      "control": "Total / quote_2 Total / quote_3 Total (94809645, 89433839, 1210d2d6)",
+      "why": "CALCULATED by the form"
+    },
+    {
+      "control": "line Subtotal (adff98ac, 9c6fdd63, 5967db3d)",
+      "why": "CALCULATED by the form"
+    },
+    {
+      "control": "Compare 1c087907; Line Traceability 358d71ed, 09f58a3c, f0e157e4",
+      "why": "dynamic tables, wave 3 if wanted"
+    },
+    {
+      "control": "Order Number of quote 1 (f92907e6)",
+      "why": "filled by numberSeries EST"
+    }
+  ]
+}

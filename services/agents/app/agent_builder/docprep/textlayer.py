@@ -1,0 +1,467 @@
+"""Text-layer reading for the Document Preparation agent (WP7). NO OCR.
+
+Turns files (``.eml``, ``.pdf``, ``.docx``, text/HTML, images...) into *prepared documents*: page text, heading index, PDF
+form-field values and an explicit status per document. A file with no usable text layer (scanned PDF, image) is reported
+``needs_ocr``; reading it is the job of the platform OCR agent, never of this module. Nothing is guessed: an unreadable file
+is listed with a reason.
+
+Prepared document::
+
+    {"doc_id", "name", "source", "kind", "status": "ok" | "needs_ocr" | "unreadable", "reason", "detail",
+     "page_count", "text_chars", "pages": [{"page", "text"}] | None, "text": str | None,
+     "sections": [{"title", "text"}], "headings": [{"page", "level", "text"}], "form_fields": [{"page", "name", "value"}]}
+
+``prepare_files`` takes ``[{"name", "path" | "content_b64"}]`` and returns ``{"email", "documents"}`` in the shape the runner's
+``read_document`` tool and prompt expect (``unreadable`` is set for every document that is not ``ok``). Results are cached by
+content hash (``PrepCache``), so a second call for the same bytes parses nothing.
+"""
+from __future__ import annotations
+
+import base64
+import email
+import email.message
+import email.policy
+import hashlib
+import html
+import io
+import os
+import re
+import threading
+from collections import OrderedDict
+from html.parser import HTMLParser
+from typing import Any, Optional
+
+TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
+MAX_EML_DEPTH = 2
+MIN_USABLE_PAGE_CHARS = 20  # a page with fewer characters than this has no usable text layer
+MAX_FILE_BYTES = 50 * 1024 * 1024  # fallback when settings are unavailable
+
+
+def max_file_bytes() -> int:
+    """Largest file the reader parses: ``AGENT_BUILDER_MAX_FILE_BYTES`` (default 100 MB), the same cap as for blob reads."""
+    try:
+        from app.config import get_settings
+
+        return int(getattr(get_settings(), "agent_builder_max_file_bytes", MAX_FILE_BYTES))
+    except Exception:  # noqa: BLE001
+        return MAX_FILE_BYTES
+MAX_PAGES = 400
+PREPARED_BY = "docprep.textlayer (text layer only, no OCR)"
+
+
+# ------------------------------------------------------------------ cache
+class PrepCache:
+    """Small LRU keyed by content hash. ``parses`` counts real parses (tests and the cost report use it)."""
+
+    def __init__(self, size: int = 256):
+        self._size = size
+        self._data: "OrderedDict[str, Any]" = OrderedDict()
+        self._lock = threading.Lock()
+        self.parses = 0
+        self.hits = 0
+
+    def get(self, key: str) -> Optional[Any]:
+        with self._lock:
+            if key in self._data:
+                self._data.move_to_end(key)
+                self.hits += 1
+                return self._data[key]
+        return None
+
+    def put(self, key: str, value: Any) -> None:
+        with self._lock:
+            self._data[key] = value
+            self._data.move_to_end(key)
+            while len(self._data) > self._size:
+                self._data.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._data.clear()
+            self.parses = self.hits = 0
+
+
+DEFAULT_CACHE = PrepCache()
+
+
+def content_hash(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+# ------------------------------------------------------------------- helpers
+class _Strip(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag in ("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip = max(0, self._skip - 1)
+        elif tag in ("p", "div", "tr", "li", "table"):
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.parts.append(data)
+
+
+def html_to_text(markup: str) -> str:
+    p = _Strip()
+    try:
+        p.feed(markup)
+        p.close()
+        text = "".join(p.parts)
+    except Exception:  # noqa: BLE001 - malformed HTML: crude strip
+        text = re.sub(r"<[^>]+>", " ", markup)
+    text = html.unescape(text)
+    return re.sub(r"\n\s*\n\s*\n+", "\n\n", re.sub(r"[ \t\r\f\v]+", " ", text)).strip()
+
+
+_NUMBERED = re.compile(r"^\s*((?:\d+\.)+\d*|\d+)\s+(\S.{2,100})$")
+_PART = re.compile(r"^\s*(PART\s+\d+\b.{0,80}|SECTION\s+[\dA-Z][\w .-]{0,10}\b.{0,80})$")
+
+
+def detect_headings(page_texts: list[tuple[int, str]]) -> list[dict[str, Any]]:
+    """Heuristic heading index from page text (no layout): ``PART 1 - GENERAL``, ``SECTION 14100``, numbered titles (``1.2 Scope``),
+    short ALL-CAPS lines. Level 1 for PART/SECTION and ALL-CAPS, depth of the number otherwise. Meant as an index to read
+    around, not as a faithful outline."""
+    out: list[dict[str, Any]] = []
+    for page, text in page_texts:
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or len(line) > 110:
+                continue
+            m = _PART.match(line)
+            if m:
+                out.append({"page": page, "level": 1, "text": line})
+                continue
+            m = _NUMBERED.match(line)
+            if m and not line.rstrip().endswith((".", ",", ";")) and not re.fullmatch(r"[\d.\s]+", line):
+                depth = m.group(1).rstrip(".").count(".") + 1
+                if len(line.split()) <= 12 and line[len(m.group(1)):].strip()[:1].isupper():
+                    out.append({"page": page, "level": min(depth, 4), "text": line})
+                    continue
+            letters = [c for c in line if c.isalpha()]
+            if 4 <= len(letters) and len(line.split()) <= 10 and all(c.isupper() for c in letters) and not line.endswith((",", ";")):
+                out.append({"page": page, "level": 1, "text": line})
+    seen: set[tuple[int, str]] = set()
+    uniq = []
+    for h in out:
+        k = (h["page"], h["text"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(h)
+    return uniq
+
+
+def _fail(name: str, source: str, kind: str, status: str, reason: str, detail: str = "") -> dict[str, Any]:
+    return {"name": name, "source": source, "kind": kind, "status": status, "reason": reason, "detail": detail[:200],
+            "page_count": None, "text_chars": 0, "text": "", "unreadable": True}
+
+
+def _ok(name: str, source: str, kind: str, **extra: Any) -> dict[str, Any]:
+    d = {"name": name, "source": source, "kind": kind, "status": "ok", "reason": None, "detail": "", "unreadable": False, **extra}
+    if d.get("pages"):
+        d["text_chars"] = sum(len(p["text"]) for p in d["pages"])
+        d["page_count"] = len(d["pages"])
+    else:
+        d["text_chars"] = len(d.get("text") or "")
+        d.setdefault("page_count", None)
+    return d
+
+
+# ---------------------------------------------------------------------- pdf
+def _open_pdf(data: bytes):
+    try:
+        import pymupdf as fitz  # PyMuPDF >= 1.24.3
+    except ImportError:  # pragma: no cover
+        import fitz  # type: ignore
+    return fitz.open(stream=data, filetype="pdf")
+
+
+def read_pdf(data: bytes, name: str, source: str) -> dict[str, Any]:
+    pages: list[str] = []
+    fields: list[dict[str, Any]] = []
+    err = ""
+    try:
+        with _open_pdf(data) as doc:
+            if doc.needs_pass:
+                return _fail(name, source, "pdf", "unreadable", "encrypted_pdf", "the PDF is password protected")
+            for i, page in enumerate(doc, start=1):
+                if i > MAX_PAGES:
+                    break
+                pages.append(page.get_text("text"))
+                try:
+                    for w in page.widgets() or []:
+                        val = w.field_value
+                        if val not in (None, "", "Off"):
+                            fields.append({"page": i, "name": str(w.field_name or ""), "value": str(val)})
+                except Exception:  # noqa: BLE001 - widgets are optional
+                    pass
+    except Exception as exc:  # noqa: BLE001
+        err = f"{type(exc).__name__}: {exc}"
+        try:
+            import pdfplumber
+
+            with pdfplumber.open(io.BytesIO(data)) as pdf:
+                pages = [(p.extract_text() or "") for p in pdf.pages[:MAX_PAGES]]
+            err = ""
+        except Exception as exc2:  # noqa: BLE001
+            err = f"{err}; {type(exc2).__name__}: {exc2}"
+    if err and not pages:
+        return _fail(name, source, "pdf", "unreadable", "unreadable_pdf", err)
+    usable = [i for i, t in enumerate(pages, start=1) if len(t.strip()) >= MIN_USABLE_PAGE_CHARS]
+    if not usable:
+        return _fail(name, source, "pdf", "needs_ocr", "no_text_layer",
+                     f"{len(pages)} page(s) without a usable text layer; run the platform OCR agent on this file")
+    plist = [{"page": i, "text": t.strip()} for i, t in enumerate(pages, start=1)]
+    doc = _ok(name, source, "pdf", pages=plist, headings=detect_headings([(p["page"], p["text"]) for p in plist]), form_fields=fields)
+    blank = [p["page"] for p in plist if len(p["text"]) < MIN_USABLE_PAGE_CHARS]
+    if blank:
+        doc["warnings"] = [f"{len(blank)} of {len(plist)} page(s) have no text layer (pages {_ranges(blank)}); those pages need OCR"]
+        doc["pages_needing_ocr"] = blank
+    return doc
+
+
+def _ranges(nums: list[int]) -> str:
+    out, start, prev = [], None, None
+    for n in nums:
+        if start is None:
+            start = prev = n
+        elif n == (prev or 0) + 1:
+            prev = n
+        else:
+            out.append(f"{start}-{prev}" if start != prev else str(start))
+            start = prev = n
+    if start is not None:
+        out.append(f"{start}-{prev}" if start != prev else str(start))
+    return ", ".join(out[:8]) + ("..." if len(out) > 8 else "")
+
+
+# --------------------------------------------------------------------- docx
+def read_docx(data: bytes, name: str, source: str) -> dict[str, Any]:
+    try:
+        import docx
+    except ImportError:  # pragma: no cover
+        return _fail(name, source, "docx", "unreadable", "unsupported_type", "python-docx is not installed")
+    try:
+        d = docx.Document(io.BytesIO(data))
+    except Exception as exc:  # noqa: BLE001
+        return _fail(name, source, "docx", "unreadable", "unreadable_docx", f"{type(exc).__name__}: {exc}")
+    sections: list[dict[str, Any]] = []
+    cur: Optional[dict[str, Any]] = None
+    lines: list[str] = []
+    headings: list[dict[str, Any]] = []
+    for para in d.paragraphs:
+        text = para.text.strip()
+        if not text:
+            continue
+        style = (para.style.name or "").lower() if para.style is not None else ""
+        if style.startswith("heading") or style == "title":
+            digits = re.findall(r"\d+", style)
+            cur = {"title": text, "lines": []}
+            sections.append(cur)
+            headings.append({"page": None, "level": int(digits[0]) if digits else 1, "text": text})
+        elif cur is not None:
+            cur["lines"].append(text)
+        lines.append(text)
+    for t_i, table in enumerate(d.tables, start=1):
+        rows = [" | ".join(c.text.strip() for c in row.cells) for row in table.rows]
+        block = f"[table {t_i}]\n" + "\n".join(rows)
+        lines.append(block)
+        if cur is not None:
+            cur["lines"].append(block)
+    text = "\n".join(lines).strip()
+    if not text:
+        return _fail(name, source, "docx", "unreadable", "empty_document")
+    return _ok(name, source, "docx", text=text, headings=headings, form_fields=[],
+               sections=[{"title": s["title"], "text": "\n".join(s["lines"])} for s in sections])
+
+
+# ---------------------------------------------------------------- bytes/files
+def read_bytes(data: bytes, name: str, source: str, content_type: str = "") -> dict[str, Any]:
+    """One attachment/file -> prepared document (no doc_id yet). Never raises."""
+    suffix = os.path.splitext(name)[1].lower()
+    ctype = (content_type or "").lower()
+    if len(data) > max_file_bytes():
+        return _fail(name, source, "other", "unreadable", "file_too_large", f"{len(data)} bytes")
+    try:
+        if suffix == ".pdf" or ctype == "application/pdf":
+            return read_pdf(data, name, source)
+        if suffix == ".docx" or ctype.endswith("wordprocessingml.document"):
+            return read_docx(data, name, source)
+        if suffix in IMAGE_SUFFIXES or ctype.startswith("image/"):
+            return _fail(name, source, "image", "needs_ocr", "image_file", "image file; the platform OCR agent is required to read it")
+        if suffix in (".html", ".htm") or ctype == "text/html":
+            text = html_to_text(data.decode("utf-8", errors="replace"))
+            return _ok(name, source, "text", text=text, headings=[], form_fields=[]) if text else _fail(name, source, "text", "unreadable", "empty_document")
+        if suffix in TEXT_SUFFIXES or ctype.startswith("text/"):
+            text = data.decode("utf-8", errors="replace").strip()
+            return _ok(name, source, "text", text=text, headings=[], form_fields=[]) if text else _fail(name, source, "text", "unreadable", "empty_document")
+    except Exception as exc:  # noqa: BLE001 - a parser bug must not kill preparation
+        return _fail(name, source, "other", "unreadable", "read_error", f"{type(exc).__name__}: {exc}")
+    return _fail(name, source, "other", "unreadable", "unsupported_type", suffix or ctype or "unknown type")
+
+
+def _body_text(msg: email.message.EmailMessage) -> str:
+    part = msg.get_body(preferencelist=("plain",))
+    if part is not None:
+        try:
+            text = part.get_content()
+            if text and text.strip():
+                return text.strip()
+        except Exception:  # noqa: BLE001
+            pass
+    part = msg.get_body(preferencelist=("html",))
+    if part is not None:
+        try:
+            return html_to_text(part.get_content())
+        except Exception:  # noqa: BLE001
+            return ""
+    return ""
+
+
+def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCache] = None) -> dict[str, Any]:
+    msg = email.message_from_bytes(data, policy=email.policy.default)
+    head = {"subject": str(msg.get("subject") or ""), "from": str(msg.get("from") or ""), "to": str(msg.get("to") or ""),
+            "cc": str(msg.get("cc") or ""), "date": str(msg.get("date") or "")}
+    body = _body_text(msg)
+    prefix = "email" if depth == 0 else f"email{depth}"
+    header_text = "\n".join(f"{k.capitalize()}: {v}" for k, v in head.items() if v)
+    docs: dict[str, dict[str, Any]] = {}
+    text = f"{header_text}\n\n{body}".strip()
+    docs[prefix] = _ok(f"{name} (message)", name, "email_body", text=text, headings=[], form_fields=[]) if text else _fail(f"{name} (message)", name, "email_body", "unreadable", "empty_document")
+    attachments: list[dict[str, Any]] = []
+    for i, part in enumerate(msg.iter_attachments(), start=1):
+        fname = part.get_filename() or f"attachment-{i}"
+        doc_id = f"{prefix}-att{i}"
+        ctype = part.get_content_type()
+        if ctype == "message/rfc822" and depth < MAX_EML_DEPTH:
+            inner = part.get_payload(0)
+            sub = read_eml(inner.as_bytes(policy=email.policy.default), fname, depth=depth + 1, cache=cache)
+            for k, d in sub["documents"].items():
+                docs[f"{doc_id}-{k}"] = d
+            attachments.append({"name": fname, "doc_id": doc_id, "status": "ok", "reason": "forwarded message", "kind": "email"})
+            continue
+        try:
+            payload = part.get_content() if part.get_content_maintype() == "text" else part.get_payload(decode=True)
+            blob = payload.encode("utf-8") if isinstance(payload, str) else (payload or b"")
+        except Exception as exc:  # noqa: BLE001
+            docs[doc_id] = _fail(fname, name, "other", "unreadable", "unreadable_attachment", f"{type(exc).__name__}: {exc}")
+            attachments.append({"name": fname, "doc_id": doc_id, "status": "unreadable", "reason": "unreadable_attachment", "kind": "other"})
+            continue
+        doc = _cached_read(blob, fname, name, ctype, cache)
+        docs[doc_id] = doc
+        attachments.append({"name": fname, "doc_id": doc_id, "status": doc["status"], "reason": doc.get("reason"), "kind": doc["kind"]})
+    return {"email": {**head, "attachments": attachments}, "documents": docs}
+
+
+def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optional[PrepCache]) -> dict[str, Any]:
+    cache = cache if cache is not None else DEFAULT_CACHE
+    key = content_hash(data) + "|" + os.path.splitext(name)[1].lower() + "|" + ctype
+    hit = cache.get(key)
+    if hit is None:
+        cache.parses += 1
+        hit = read_bytes(data, name, source, ctype)
+        hit["content_hash"] = content_hash(data)
+        cache.put(key, hit)
+    return {**hit, "name": name, "source": source}  # same bytes under another name keep the content, not the label
+
+
+def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = None) -> dict[str, Any]:
+    """``files``: ``[{"name", "blob_path" | "path" | "content_b64", "content_type"?}]`` (blob_path through the run's ``RunFiles``) -> ``{"email", "documents", "files"}``.
+
+    One file keeps its ids (``email``, ``email-att1`` ..., or ``file``); several get an ``f<N>-`` prefix. Every document has a
+    ``status`` (ok | needs_ocr | unreadable) and ``unreadable`` (True when not ok). Never raises."""
+    docs: dict[str, Any] = {}
+    emails: list[dict[str, Any]] = []
+    for n, f in enumerate([x for x in (files or []) if isinstance(x, dict)], start=1):
+        name = str(f.get("name") or (os.path.basename(str(f["path"])) if f.get("path") else f"file-{n}"))
+        pre = "" if len(files) == 1 else f"f{n}-"
+        try:
+            if f.get("blob_path"):
+                from app.agent_builder.files import BlobProblem, current_run_files
+
+                rf = current_run_files.get()
+                if rf is None:
+                    raise BlobProblem("storage_unavailable", "no tenant storage is bound to this call")
+                data = rf.fetch(str(f["blob_path"]))
+            elif f.get("content_b64") is not None:
+                data = base64.b64decode(f["content_b64"])
+            elif f.get("path"):
+                with open(str(f["path"]), "rb") as fh:
+                    data = fh.read(max_file_bytes() + 1)
+            else:
+                raise ValueError("file has neither content_b64 nor path")
+        except Exception as exc:  # noqa: BLE001
+            reason = getattr(exc, "reason", None) or "file_not_found"  # BlobProblem carries file_too_large, storage_error, ...
+            detail = getattr(exc, "detail", None) or f"{type(exc).__name__}: {exc}"
+            docs[pre + "file"] = _fail(name, name, "other", "unreadable", reason, detail)
+            continue
+        if name.lower().endswith(".eml"):
+            try:
+                res = read_eml(data, name, cache=cache)
+            except Exception as exc:  # noqa: BLE001
+                docs[pre + "email"] = _fail(name, name, "email_body", "unreadable", "unreadable_eml", f"{type(exc).__name__}: {exc}")
+                continue
+            for k, d in res["documents"].items():
+                docs[pre + k] = d
+            e = dict(res["email"])
+            e["attachments"] = [{**a, "doc_id": pre + a["doc_id"]} for a in e["attachments"]]
+            emails.append(e)
+        else:
+            docs[pre + "file"] = _cached_read(data, name, name, str(f.get("content_type") or ""), cache)
+    for doc_id, d in docs.items():
+        d["doc_id"] = doc_id
+    out: dict[str, Any] = {"documents": docs, "prepared_by": PREPARED_BY}
+    if emails:
+        out["email"] = emails[0] if len(emails) == 1 else emails
+    return out
+
+
+def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
+    """Per-document facts for the agent and for reports (no page text)."""
+    return [{"doc_id": k, "name": d.get("name"), "kind": d.get("kind"), "status": d.get("status"), "reason": d.get("reason"),
+             "page_count": d.get("page_count"), "text_chars": d.get("text_chars", 0),
+             "form_fields": len(d.get("form_fields") or []), "pages_needing_ocr": d.get("pages_needing_ocr") or []}
+            for k, d in (prepared.get("documents") or {}).items()]
+
+
+# A PDF or Word attachment is the specification an RFQ stands on. When every one of them is unreadable the preparation cannot be
+# `partial`: the message text being readable does not make up for a specification nobody could read (found in the nonprod replay:
+# scanned PDFs plus a readable email came out `partial` and went on to Qualify). Other attachments (images, spreadsheets, unsupported
+# types) do not decide this: signature graphics and site photos must not stop a ticket.
+SPEC_KINDS = ("pdf", "docx")
+
+
+def spec_unreadable(docs: list[dict[str, Any]]) -> bool:
+    """True when there is at least one PDF/DOCX attachment and none of them is readable."""
+    spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+    return bool(spec) and not any(d["status"] == "ok" for d in spec)
+
+
+def overall_status(prepared: dict[str, Any]) -> str:
+    """The status the agent must report: ``prepared`` (all readable), ``partial`` (some readable, some not),
+    ``needs_ocr`` (the specification is unreadable and a file needs OCR, or nothing is readable and at least one file needs OCR),
+    ``failed`` (nothing readable / no readable specification, no OCR remedy)."""
+    docs = list((prepared.get("documents") or {}).values())
+    ok = [d for d in docs if d["status"] == "ok"]
+    bad = [d for d in docs if d["status"] != "ok"]
+    if spec_unreadable(docs):
+        spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+        return "needs_ocr" if any(d["status"] == "needs_ocr" for d in spec) else "failed"
+    if ok and not bad:
+        return "prepared"
+    if ok and bad:
+        return "partial"
+    if any(d["status"] == "needs_ocr" for d in docs):
+        return "needs_ocr"
+    return "failed"

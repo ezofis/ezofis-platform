@@ -3,6 +3,25 @@ import requestApi from '@/api/requests/requests'
 import workflowsApiV6 from '@/api/v6/workflows'
 import { getActionsForActivity } from '../utils/workflow.utils'
 
+const POLL_MS = 10000
+/** A generic Agent step (stage type AGENT) is refetched for about 3 minutes (18 x 10 s), then left alone. */
+export const GENERIC_AGENT_MAX_POLLS = 18
+
+/**
+ * Whether a generic Agent step (Agent Builder, stage type AGENT) still deserves the 10 s refetch. The legacy "done" test below only knows the
+ * old FTL/AP agent fields, which Agent Builder never sets, so a ticket waiting on a generic Agent step would otherwise be refetched forever.
+ * Its progress is shown by the agent-runs hook; this only bounds the detail refetch (the ticket moving on changes the stage type and stops it).
+ */
+export const genericAgentStepStillPolling = (
+  stageType: unknown,
+  updateCount: number,
+): boolean | undefined =>
+  String(stageType ?? '')
+    .trim()
+    .toUpperCase() === 'AGENT'
+    ? updateCount < GENERIC_AGENT_MAX_POLLS
+    : undefined
+
 export const useRequestDetail = (
   workflowId: number | string | null,
   processId: number | string | null,
@@ -252,9 +271,18 @@ export const useRequestDetail = (
         hasAgentDecision ||
         ['Verifier', 'Approved', 'Completed'].includes(data.stage)
 
+      // A generic Agent step is polled for a bounded time only (the legacy fields above are never set for it).
+      if (
+        genericAgentStepStillPolling(
+          data.stageType,
+          query.state.dataUpdateCount,
+        ) === false
+      )
+        return false
+
       // If explicitly marked as processing, or if it's an active agent stage, keep polling
       if ((isProcessing || isAgentStage) && !isDone) {
-        return 10000
+        return POLL_MS
       }
 
       return false

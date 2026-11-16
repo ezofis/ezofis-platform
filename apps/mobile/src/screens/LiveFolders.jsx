@@ -6,14 +6,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
-import { FileThumb, Icon, IconBtn, Sheet, Sparkle, TopBar } from '../ui.jsx';
+import { clip, FileThumb, Icon, IconBtn, RefreshBtn, Sheet, Sparkle, TopBar } from '../ui.jsx';
 import { apiErrorMessage } from '../api.js';
 import { fmtDate, ago, isTechnicalKey, isTechnicalLabel, MAX_FILE_MB } from '../wf.js';
 import FileViewer from './FileViewer.jsx';
 import { Skeleton, ErrorNote, Cnt } from './LiveWorkflow.jsx';
 import { repoApi, docApi, PHASE, stagePhase, trackedJobs, trackJob, updateJob, forgetJob, markJobFile, extOf, sizeOf, tooLarge, isPdf, draftRepos, trackDraftRepo, repoPermissions } from '../repo.js';
-import MetaForm, { useSchema, valuesFromItem, valuesFromOcr, toStageFields, toPatch, validate } from './MetaForm.jsx';
-import { ShareSheet, SignRequestSheet, SignStatus, ToSignCard, usePendingSigns, SmartUpload, SharedWithMe } from './DocActions.jsx';
+import MetaForm, { useSchema, valuesFromOcr, toStageFields, validate } from './MetaForm.jsx';
+import { SignStatus, ToSignCard, usePendingSigns, SmartUpload, SharedWithMe } from './DocActions.jsx';
 
 const PAGE = 30;
 const TONES = ['p', 't', 'd', 'a'];
@@ -106,7 +106,7 @@ export function LiveFolders() {
   const shown = (list || []).filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="screen">
-      <TopBar title="Folders" sub={list ? `${list.length} folder${list.length === 1 ? '' : 's'}` : ''} back right={<IconBtn name="refresh" label="Refresh folders" onClick={() => setTick((x) => x + 1)} />} />
+      <TopBar title="Folders" sub={list ? `${list.length} folder${list.length === 1 ? '' : 's'}` : ''} back right={<RefreshBtn label="Refresh folders" onClick={() => setTick((x) => x + 1)} />} />
       <div className="content wide" style={{ paddingBottom: 110 }}>
         <ToSignCard list={toSign} onOpen={() => nav('/app/sign')} />
         <UploadsBanner jobs={jobs} onOpen={() => nav('/app/upload')} />
@@ -241,7 +241,7 @@ function FilesList({ repoId, filters, search, reload, onOpen, emptyText, opts = 
         <>
           {state.rows.length ? <div className="sec-label">{search ? 'Matching files' : 'Files'} · {state.total.toLocaleString()}</div> : null}
           <div className="files-list">{state.rows.map((r) => <FileRow key={r.id} r={r} onOpen={onOpen} />)}</div>
-          {!state.rows.length && !state.error ? <div className="empty"><Icon name="file" size={40} color="#CFC8DC" />{search ? `No files match “${search}”.` : activeCount(opts) ? 'No files match these filters.' : emptyText || 'No files here yet.'}</div> : null}
+          {!state.rows.length && !state.error ? <div className="empty"><Icon name="file" size={40} color="#CFC8DC" />{search ? `No files match “${clip(search)}”.` : activeCount(opts) ? 'No files match these filters.' : emptyText || 'No files here yet.'}</div> : null}
           {state.more ? <button type="button" className="btn neutral small load-more" onClick={() => load(state.page + 1)}>Load more ({state.rows.length} of {state.total})</button> : null}
         </>
       )}
@@ -249,55 +249,30 @@ function FilesList({ repoId, filters, search, reload, onOpen, emptyText, opts = 
   );
 }
 
-// Edit details / delete for an archived file (PATCH metadata, DELETE item), shown inside the file viewer.
-// Actions follow the user's folder-security permissions (editMetadata, delete, sendForSignature); hidden until known.
-function ItemActions({ repoId, item, perms, refresh, onChanged, onDeleted }) {
+// Delete for an archived file (DELETE item), shown inside the file viewer. The mobile app is for upload, find, download,
+// share (the share icon at the top) and AI summary, so Edit details and Request signature live on the web only.
+// Delete follows the user's folder-security permission; hidden until known. Signature status still shows for PDFs.
+function ItemActions({ repoId, item, perms, onDeleted }) {
   const { showToast } = useStore();
-  const schema = useSchema(repoId);
-  const [edit, setEdit] = useState(null);
-  const [errs, setErrs] = useState({});
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [share, setShare] = useState(false);
-  const [sign, setSign] = useState(false);
-  const [signTick, setSignTick] = useState(0);
   const pdf = isPdf(item.fileName, item.fileType);
-  const before = useMemo(() => (schema ? valuesFromItem(schema, item.fields || {}) : {}), [schema, item]);
-  const canEdit = perms && perms.editMetadata && schema && schema.some((f) => !f.readOnly);
-  const open = () => { setErrs({}); setEdit(before); };
-  const save = async () => {
-    const e = validate(schema, edit);
-    setErrs(e);
-    if (Object.keys(e).length) { showToast(`${Object.keys(e).length} required detail${Object.keys(e).length > 1 ? 's are' : ' is'} missing`, { tone: 'bad' }); return; }
-    const changed = toPatch(schema, edit, before);
-    if (!Object.keys(changed).length) { setEdit(null); return; }
-    setBusy(true);
-    try { await repoApi.updateMetadata(repoId, item.id, changed); showToast('Details saved'); setEdit(null); refresh(); onChanged(); } catch (x) { showToast(x && x.status === 403 ? "You don't have permission to edit details here." : apiErrorMessage(x, 'these details'), { tone: 'bad' }); } finally { setBusy(false); }
-  };
   const del = async () => {
     setBusy(true);
     try { await repoApi.remove(repoId, item.id); showToast(`${item.fileName || 'File'} deleted`); setConfirm(false); onDeleted(); } catch (e) { showToast(e && e.status === 403 ? "You don't have permission to delete files here." : apiErrorMessage(e, 'this file'), { tone: 'bad' }); } finally { setBusy(false); }
   };
   return (
     <>
-    <div className="fv-actions">
-      <button type="button" className="btn primary small" onClick={() => setShare(true)}><Icon name="share" size={16} />Share</button>
-      {perms && perms.sendForSignature ? <button type="button" className={'btn neutral small' + (pdf ? '' : ' dim')} onClick={() => (pdf ? setSign(true) : showToast('Only PDF documents can be sent for signature.', { tone: 'bad' }))}><Icon name="edit" size={16} />Request signature</button> : null}
-      {canEdit ? <button type="button" className="btn neutral small" onClick={open}><Icon name="doc" size={16} />Edit details</button> : null}
-      {perms && perms.delete ? <button type="button" className="btn neutral small danger-t" onClick={() => setConfirm(true)}><Icon name="close" size={16} />Delete</button> : null}
-      <ShareSheet open={share} onClose={() => setShare(false)} repoId={repoId} item={item} />
-      <SignRequestSheet open={sign} onClose={() => setSign(false)} repoId={repoId} item={item} onSent={() => setSignTick((x) => x + 1)} />
-      <Sheet open={!!edit} onClose={() => !busy && setEdit(null)} title="Edit details">
-        <p className="muted" style={{ margin: 0, fontSize: 12 }}><span className="req">*</span> required</p>
-        <div className="edit-list">{edit ? <MetaForm repoId={repoId} schema={schema} values={edit} base={before} errors={errs} idPrefix="md" onChange={(v, name) => { setEdit(v); setErrs((x) => ({ ...x, [name]: '' })); }} /> : null}</div>
-        <div className="grid2"><button type="button" className="btn outline-grey" disabled={busy} onClick={() => setEdit(null)}>Cancel</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? <><span className="spinner" />Saving…</> : 'Save'}</button></div>
-      </Sheet>
-      <Sheet open={confirm} onClose={() => !busy && setConfirm(false)} title={`Delete ${item.fileName || 'this file'}?`}>
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>It's removed from this folder for everyone. An admin can restore it.</p>
-        <div className="grid2"><button type="button" className="btn outline-grey" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button><button type="button" className="btn danger" disabled={busy} onClick={del}>{busy ? <><span className="spinner" />Deleting…</> : 'Delete'}</button></div>
-      </Sheet>
-    </div>
-    {pdf ? <SignStatus repoId={repoId} itemId={item.id} tick={signTick} /> : null}
+    {perms && perms.delete ? (
+      <div className="fv-actions">
+        <button type="button" className="btn neutral small danger-t" onClick={() => setConfirm(true)}><Icon name="close" size={16} />Delete</button>
+        <Sheet open={confirm} onClose={() => !busy && setConfirm(false)} title={`Delete ${item.fileName || 'this file'}?`}>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>It's removed from this folder for everyone. An admin can restore it.</p>
+          <div className="grid2"><button type="button" className="btn outline-grey" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button><button type="button" className="btn danger" disabled={busy} onClick={del}>{busy ? <><span className="spinner" />Deleting…</> : 'Delete'}</button></div>
+        </Sheet>
+      </div>
+    ) : null}
+    {pdf ? <SignStatus repoId={repoId} itemId={item.id} /> : null}
     </>
   );
 }
@@ -415,7 +390,7 @@ function RepoScreen() {
 
   return (
     <div className="screen">
-      <TopBar title={(repo && repo.name) || 'Folder'} sub={repo ? `${(repo.fileCount || 0).toLocaleString()} files` : ''} back="/app/folders" right={<span style={{ display: 'flex' }}><IconBtn name="search" label={tab === 'folders' && !atLeaf ? 'Search folders' : 'Search files'} onClick={() => setQ(q === null ? '' : null)} /><IconBtn name="refresh" label="Refresh" onClick={() => setReload((x) => x + 1)} /></span>} />
+      <TopBar title={(repo && repo.name) || 'Folder'} sub={repo ? `${(repo.fileCount || 0).toLocaleString()} files` : ''} back="/app/folders" right={<span style={{ display: 'flex' }}><IconBtn name="search" label={tab === 'folders' && !atLeaf ? 'Search folders' : 'Search files'} onClick={() => setQ(q === null ? '' : null)} /><RefreshBtn label="Refresh" onClick={() => setReload((x) => x + 1)} /></span>} />
       <div className="repo-head">
         {structure === undefined ? <div className="skel" style={{ height: 48, borderRadius: 999 }} aria-hidden="true" /> : tabs.length > 1 ? (
           <div className="seg" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }} role="tablist" aria-label="Folder views">
@@ -449,7 +424,7 @@ function RepoScreen() {
                         </button>
                       ))}
                     </div>
-                    {!groups.length && !level.error ? <div className="empty"><Icon name="folder" size={40} color="#CFC8DC" />{search ? `No ${String(level.groupFieldName || 'folder').toLowerCase()} matches “${search}”.` : 'No subfolders here.'}</div> : null}
+                    {!groups.length && !level.error ? <div className="empty"><Icon name="folder" size={40} color="#CFC8DC" />{search ? `No ${String(level.groupFieldName || 'folder').toLowerCase()} matches “${clip(search)}”.` : 'No subfolders here.'}</div> : null}
                     {level.groups && level.groups.total > groups.length ? <button type="button" className="btn neutral small load-more" onClick={loadMoreGroups}>Show more ({groups.length} of {level.groups.total})</button> : null}
                   </>
                 )}
@@ -463,7 +438,7 @@ function RepoScreen() {
       {perms && perms.upload ? <button type="button" className="fab" aria-label={'Upload to ' + ((repo && repo.name) || 'this folder')} onClick={() => nav('/app/upload?repo=' + repoId)} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 28px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
       {viewing ? (
         <FileViewer file={viewing} onClose={() => setViewing(null)} actions={(item, refresh) => (
-          <ItemActions repoId={repoId} perms={perms} item={{ ...item, id: viewing.itemId, fileName: item.fileName || viewing.fileName }} refresh={refresh} onChanged={() => setReload((x) => x + 1)} onDeleted={() => { setViewing(null); setReload((x) => x + 1); getRepos(true); }} />
+          <ItemActions repoId={repoId} perms={perms} item={{ ...item, id: viewing.itemId, fileName: item.fileName || viewing.fileName }} onDeleted={() => { setViewing(null); setReload((x) => x + 1); getRepos(true); }} />
         )} />
       ) : null}
       <Sheet open={pathsOpen} onClose={() => setPathsOpen(false)} title="Organize folders by">
@@ -673,7 +648,7 @@ export function LiveReview() {
   const required = schema.filter((f) => f.required && !f.readOnly).length;
   return (
     <div className="screen">
-      <TopBar title="Review & export" sub={`${idx} of ${rows.length} · ${(repo && repo.name) || ''}`} back={back} right={<IconBtn name="refresh" label="Refresh" onClick={() => setTick((x) => x + 1)} />} />
+      <TopBar title="Review & export" sub={`${idx} of ${rows.length} · ${(repo && repo.name) || ''}`} back={back} right={<RefreshBtn label="Refresh" onClick={() => setTick((x) => x + 1)} />} />
       <div className="content" style={{ gap: 14 }}>
         <button type="button" className="rv-file" onClick={view} disabled={busy === 'view'} aria-label={'View ' + cur.name}>
           <FileThumb ext={extOf(cur.name)} />

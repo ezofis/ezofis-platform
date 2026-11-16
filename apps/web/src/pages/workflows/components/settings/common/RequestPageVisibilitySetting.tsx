@@ -1,5 +1,5 @@
 import { type Node, useNodes, useReactFlow } from '@xyflow/react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
@@ -10,7 +10,14 @@ import SettingsSection from './SettingsSection'
  * Stored as node data `showInRequestPage` (exported to block.settings).
  * Unset means shown, so existing workflows keep their cards.
  */
-export default function RequestPageVisibilitySetting({ node }: { node: Node }) {
+export default function RequestPageVisibilitySetting({
+  children,
+  node,
+}: {
+  /** Extra request-page settings (Agent node: tab title, display paths). */
+  children?: ReactNode
+  node: Node
+}) {
   const { setNodes } = useReactFlow()
   const liveNodes = useNodes()
   const defaultOpen = useDefaultSectionOpen()
@@ -60,6 +67,7 @@ export default function RequestPageVisibilitySetting({ node }: { node: Node }) {
           />
         </div>
       </div>
+      {children}
     </SettingsSection>
   )
 }
