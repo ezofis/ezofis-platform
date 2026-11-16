@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using SaaSApp.ActivityLog.Application.Contracts;
 using SaaSApp.ActivityLog.Infrastructure.Options;
 using SaaSApp.Api.Options;
+using SaaSApp.Api.Services;
 using SaaSApp.Catalog;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
@@ -54,6 +55,7 @@ public sealed class UsersController : ControllerBase
     private readonly IActivityLogQueryService _activityLogQuery;
     private readonly ActivityLogOptions _activityLogOptions;
     private readonly TenantPilotUserOptions _pilotUserOptions;
+    private readonly IBrandingService _branding;
     private readonly ILogger<UsersController> _logger;
 
     public UsersController(
@@ -63,6 +65,7 @@ public sealed class UsersController : ControllerBase
         IActivityLogQueryService activityLogQuery,
         IOptions<ActivityLogOptions> activityLogOptions,
         IOptions<TenantPilotUserOptions> pilotUserOptions,
+        IBrandingService branding,
         ILogger<UsersController> logger)
     {
         _logger = logger;
@@ -72,6 +75,7 @@ public sealed class UsersController : ControllerBase
         _activityLogQuery = activityLogQuery;
         _activityLogOptions = activityLogOptions.Value;
         _pilotUserOptions = pilotUserOptions.Value;
+        _branding = branding;
     }
 
     /// <summary>Create a new user in the current tenant. Admin only. Optionally set password for Ezofis login.</summary>
@@ -146,6 +150,17 @@ public sealed class UsersController : ControllerBase
         var result = await _mediator.Send(new GetCurrentUserQuery(userId.Value), cancellationToken);
         if (result == null)
             return NotFound(new { error = "User not found in this tenant." });
+
+        // The tenant's saved branding (name and last change only). The app loads the images by name when this changed.
+        // Branding must never break the session, so a failure here just leaves it out.
+        try
+        {
+            result.Branding = await _branding.GetSummaryForTenantAsync(_tenantContext.TenantId.Value, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "The tenant's branding could not be read for the user session.");
+        }
 
         return Ok(result);
     }
