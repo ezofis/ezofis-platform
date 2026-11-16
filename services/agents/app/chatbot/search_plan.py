@@ -92,6 +92,28 @@ class SearchPlan:
     usage: Optional[dict] = None
 
 
+async def chat_with_keyword_preset(
+    llm: LLMAdapter, messages: list[dict[str, str]], *, event: str
+) -> dict[str, Any]:
+    """Planner call on the small keyword preset; on any failure retry on the default model.
+
+    The keyword preset (gpt-5-nano by default) can be missing or retired in an
+    environment while the default model works. Without this retry the planner
+    silently failed and every question fell back to a plain keyword search.
+    Raises only if the default model fails too.
+    """
+    overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
+    if overrides:
+        try:
+            return await llm.chat_completion(messages, **overrides)
+        except Exception as exc:
+            logger.warning(
+                f"{event}_preset_failed",
+                extra={"preset_id": KEYWORD_PRESET_ID, "error_type": type(exc).__name__},
+            )
+    return await llm.chat_completion(messages)
+
+
 def search_llm_enabled() -> bool:
     flag = os.getenv("CHATBOT_SEARCH_LLM", "true").strip().lower()
     return flag not in {"0", "false", "off", "no"}
@@ -413,21 +435,17 @@ async def plan_document_ticket_search(
         "message": message,
         "history": _history_snippet(history or []),
     }
-    overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
-    logger.info(
-        "chatbot_keyword_model",
-        extra={"preset_id": KEYWORD_PRESET_ID, "model": overrides.get("model") or ""},
-    )
     try:
-        result = await llm.chat_completion(
+        result = await chat_with_keyword_preset(
+            llm,
             [
                 {"role": "system", "content": _PLAN_SYSTEM},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
-            **overrides,
+            event="chatbot_search_plan",
         )
-    except Exception:
-        logger.warning("chatbot_search_plan_failed")
+    except Exception as exc:
+        logger.warning("chatbot_search_plan_failed", extra={"error_type": type(exc).__name__})
         return rules
     data = _parse_json_object(str(result.get("content") or ""))
     if not data:
