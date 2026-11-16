@@ -3,7 +3,7 @@ validators:
 - id: Q5-FLAG-NOTE
   severity: error
   expect: quotes.all(q, q.lines.all(l, !l.needs_engineering_review || size(l.note) > 0))
-  message: "A line flagged needs_engineering_review must say in note what to confirm (for example 'GAL clutch is the best guess for the GAL/ECI interface - confirm the OEM')."
+  message: "A line flagged needs_engineering_review must say in note what to confirm (the default used and the fact that is open)."
   applies_to: quotes
 - id: Q5-TRACE-COMPLETE
   severity: error

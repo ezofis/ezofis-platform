@@ -162,7 +162,7 @@
                 },
                 "note": {
                   "type": "string",
-                  "description": "What to confirm for a flagged line (e.g. 'GAL clutch is the best guess for the GAL/ECI interface - confirm OEM'); '' when nothing."
+                  "description": "What to confirm for a flagged line (the default used and the fact that is open); '' when nothing."
                 },
                 "rule_ids": {
                   "type": "array",
@@ -201,7 +201,7 @@
                     },
                     "quantity_source": {
                       "type": "string",
-                      "description": "Where the quantity comes from, e.g. '1 = one value line per SGV2 opening (BUNDLE-001), matches the 1 door operator(s)'."
+                      "description": "Where the quantity comes from, e.g. 'N = one value line per opening (BUNDLE-001), matches the N door operator(s)'."
                     }
                   }
                 }

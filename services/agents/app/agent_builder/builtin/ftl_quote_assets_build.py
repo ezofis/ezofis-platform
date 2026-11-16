@@ -42,7 +42,11 @@ PRICE_BOOK_COLUMNS = [
 ]
 INFLOW_COLUMNS = ["product_name", "sku", "category", "item_type", "description", "price_cad", "active", "price_book_code"]
 FREIGHT_COLUMNS = ["place", "kind", "zone", "rate_cad", "note"]
-RECOMMENDATION_COLUMNS = ["key", "quote", "title", "rule_ids", "applies_when", "never_when", "adds", "removes", "status_when_none", "note"]
+RECOMMENDATION_COLUMNS = ["key", "quote", "title", "rule_ids", "applies_when", "never_when", "adds", "removes", "status_when_none", "note",
+                          # machine-readable part: read by the generic `derive_variant` tool (format: app/agent_builder/tools/variants.py)
+                          "variant", "order", "action", "requires_categories", "forbids_categories", "requires_facts", "forbids_facts", "source_category",
+                          "source_code_regex", "target_codes", "target_category", "remove_category", "skip_target_regex", "skip_reason", "qty_multiplier",
+                          "place", "line_note", "no_option_reason"]
 
 # the price book's `family` -> the master's family, for rows that are new in the price book (as the legacy engine does)
 _FAMILY_TO_MASTER = {"door_operator": "Door System", "door_tools": "Door System", "panel_adaptor": "Door System", "clutch": "Door System",
@@ -245,17 +249,38 @@ def recommendation_rows() -> list[dict[str, Any]]:
          "applies_when": "Quote 1 has a door operator and carries panel adaptors for the existing car doors (retained, stated, or the DOOR-006 default), or the landing locks are converted to GAL",
          "never_when": "no door operator; a car door panel is already in Quote 1; the spec requires replacing the doors (DOOR-004: they are in Quote 1 itself); the RFQ prices them only as an alternate (Quote 3); the car-door statement is contradictory",
          "adds": "car_door_panel (matched to each operator's type and width, 84 in; 1 panel for 1S, 2 for 2C/2T)", "removes": "panel_adaptor",
-         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "Labelled 'FTL recommended'; height 84 in and finish #4 brushed are assumed and flagged for confirmation."},
+         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "Labelled 'FTL recommended'; height 84 in and finish #4 brushed are assumed and flagged for confirmation.",
+         "variant": 2, "order": 1, "action": "replace", "requires_categories": "door_operator panel_adaptor", "forbids_categories": "car_door_panel",
+         "forbids_facts": "rfq_replaces_doors rfq_prices_doors_as_alternate car_door_statement_contradictory",
+         "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
+         "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
+         "remove_category": "panel_adaptor", "skip_target_regex": r"^(2C|2T)_", "skip_reason": "2C/2T universal panels are held while conflict I-004 (unit of measure) is open",
+         "qty_multiplier": 1, "place": "after_source",
+         "line_note": "FTL recommended (DOOR-005): new universal car door instead of the panel adaptor. Height 84 in and finish #4 brushed are assumed; confirm.",
+         "no_option_reason": "No approved FTL recommendation rule applies to this scope (QUOTE-002): the base quote already contains the FTL solution, or the trigger conditions are not met. An upgrade is never invented to raise the quote value."},
         {"key": "formula_3d_detector", "quote": 2, "title": "Formula VisionPlus 3D detector (24 V plug-and-play)", "rule_ids": "DET-001 DET-002 QUOTE-002",
          "applies_when": "Quote 1 has a door operator and no detector, and the specification neither calls for a 3D edge nor says detection is not required from FTL",
          "never_when": "a door_protective_device line is already in Quote 1; the customer says detection is not FTL's scope",
          "adds": "door_protective_device (one per SGV2 opening)", "removes": "",
-         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "No separate power supply is added automatically (DET-002)."},
+         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "No separate power supply is added automatically (DET-002).",
+         "variant": 2, "order": 2, "action": "add", "requires_categories": "door_operator", "forbids_categories": "door_protective_device",
+         "forbids_facts": "rfq_calls_for_3d_detector detection_not_required_from_ftl", "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_",
+         "target_codes": "FS_VISIONPLUS_3D_CAR_DOOR_DET", "target_category": "door_protective_device", "qty_multiplier": 1, "place": "append",
+         "line_note": "FTL recommended (DET-001): Formula VisionPlus 3D detector, one per opening; 24 V plug-and-play. No separate power supply (DET-002).",
+         "no_option_reason": "No approved FTL recommendation rule applies to this scope (QUOTE-002): the base quote already contains the FTL solution, or the trigger conditions are not met. An upgrade is never invented to raise the quote value."},
         {"key": "alternate_car_doors", "quote": 3, "title": "Alternate / complete solution", "rule_ids": "QUOTE-003 DOOR-004 DOOR-006",
          "applies_when": "the RFQ prices new universal car doors only as an alternate (the base quote retains the existing doors), or a manual alternate is detected",
          "never_when": "no consultant / customer alternate and no approved broader FTL configuration: a third quote is never filled for the sake of having three",
          "adds": "alternate defined by the RFQ", "removes": "", "status_when_none": "NO VALID THIRD OPTION",
-         "note": "Status ALTERNATE DETECTED - ESTIMATOR TO BUILD when an alternate exists but is not mechanically derivable."},
+         "note": "Status ALTERNATE DETECTED - ESTIMATOR TO BUILD when an alternate exists but is not mechanically derivable.",
+         "variant": 3, "order": 1, "action": "replace", "requires_categories": "door_operator panel_adaptor", "forbids_categories": "car_door_panel",
+         "requires_facts": "rfq_prices_doors_as_alternate", "forbids_facts": "car_door_statement_contradictory",
+         "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
+         "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
+         "remove_category": "panel_adaptor", "skip_target_regex": r"^(2C|2T)_", "skip_reason": "2C/2T universal panels are held while conflict I-004 (unit of measure) is open",
+         "qty_multiplier": 1, "place": "after_source",
+         "line_note": "Alternate defined by the RFQ (QUOTE-003): new universal car door instead of the panel adaptor. Height 84 in and finish #4 brushed are assumed; confirm.",
+         "no_option_reason": "No consultant / customer alternate and no approved broader FTL configuration applies (QUOTE-003). A third quote is never filled for the sake of having three."},
     ]
 
 
