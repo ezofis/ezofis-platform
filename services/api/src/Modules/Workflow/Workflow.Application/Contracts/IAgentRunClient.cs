@@ -42,6 +42,10 @@ public interface IAgentRunClient
         return env == null ? null : new AgentStoredRun(env, null, null);
     }
 
+    /// <summary>The progress of the RUNNING run of one Agent node on one ticket (its finished steps as labels); null when no run of that node is running.</summary>
+    Task<AgentLiveRun?> GetLiveAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AgentLiveRun?>(null);
+
     /// <summary>Starts an async run (mode async, role workflow_engine). Safe to call twice with the same idempotency key.</summary>
     Task<AgentRunStartResult> StartAsync(AgentRunRequest request, CancellationToken cancellationToken = default);
 

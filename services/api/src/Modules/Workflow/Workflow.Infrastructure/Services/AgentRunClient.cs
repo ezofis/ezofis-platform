@@ -169,6 +169,44 @@ public sealed class AgentRunClient : IAgentRunClient
         return new AgentStoredRun(envelope, versionId, attempt);
     }
 
+    public async Task<AgentLiveRun?> GetLiveAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default)
+    {
+        // Newest run of this node on this ticket (a cheap list row, no steps); only a run still running has progress to show.
+        var query = $"agent-runs?instance_id={Uri.EscapeDataString(instanceId.ToString("D"))}&activity_id={Uri.EscapeDataString(AgentRunKeys.Safe(activityId))}&limit=1";
+        using var listMessage = Build(HttpMethod.Get, query, null);
+        var (listStatus, listText) = await SendAsync(listMessage, cancellationToken);
+        if (listStatus == (int)HttpStatusCode.NotFound)
+            return null;
+        if (listStatus is < 200 or >= 300)
+            throw Failure(listStatus, listText);
+        string? runId;
+        string? runStatus;
+        DateTimeOffset? startedAt = null;
+        using (var list = JsonDocument.Parse(listText))
+        {
+            if (!list.RootElement.TryGetProperty("runs", out var runs) || runs.ValueKind != JsonValueKind.Array || runs.GetArrayLength() == 0)
+                return null;
+            var first = runs[0];
+            runId = first.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
+            runStatus = first.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+            if (first.TryGetProperty("started_at", out var sa) && sa.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(sa.GetString(), out var parsed))
+                startedAt = parsed;
+        }
+
+        if (string.IsNullOrWhiteSpace(runId) || AgentRunStatuses.IsFinished(runStatus))
+            return null;
+
+        using var message = Build(HttpMethod.Get, $"agent-runs/{Uri.EscapeDataString(runId!)}?detail=summary", null);
+        var (status, text) = await SendAsync(message, cancellationToken);
+        if (status == (int)HttpStatusCode.NotFound)
+            return null;
+        if (status is < 200 or >= 300)
+            throw Failure(status, text);
+        using var doc = JsonDocument.Parse(text);
+        var trace = doc.RootElement.TryGetProperty("trace", out var t) ? t : default;
+        return new AgentLiveRun(runId!, runStatus ?? AgentRunStatuses.Running, startedAt, AgentLiveSteps.FromTrace(trace));
+    }
+
     public async Task<AgentRunEnvelope> WaitAsync(string runId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         var deadline = DateTime.UtcNow + timeout;

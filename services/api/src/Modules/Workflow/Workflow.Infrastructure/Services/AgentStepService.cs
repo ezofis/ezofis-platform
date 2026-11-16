@@ -147,6 +147,9 @@ public sealed class AgentStepService : IAgentStepService
             .ToList();
     }
 
+    public Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
+        _runs.GetLiveAsync(instanceId, activityId, cancellationToken);
+
     // ------------------------------------------------------------------ the run (inputs, start, poll, attempt+1)
 
     internal sealed record RunOutcome(AgentRunEnvelope Envelope, int Attempt);
