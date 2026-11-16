@@ -16,7 +16,7 @@ imported with ``embedder=None`` and searched by text.
 
     python -m app.agent_builder.builtin.ftl_quote_import --tenant T --dsn postgresql://... [--agent AGENT_ID] [--assets DIR] [--no-publish]
 
-The agent's definition comes from ``builtin/ftl-quote.yaml`` (P3-DEF); pass ``--agent`` to attach the resources to an existing agent
+The agent's definition comes from the directory ``builtin/ftl-quote/`` (P3-DEF); pass ``--agent`` to attach the resources to an existing agent
 instead, or call ``import_ftl_quote(..., definition_text=...)``.
 """
 from __future__ import annotations
@@ -112,13 +112,10 @@ def resource_specs(assets: Optional[Path] = None) -> list[ResourceSpec]:
 
 
 def _default_definition_text() -> str:
-    path = builtin_path(AGENT_SLUG)
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"The definition of {AGENT_SLUG} ({path.name}) is not in the repository yet (P3-DEF). Pass --agent AGENT_ID to attach the "
-            "resources to an existing agent, or definition_text= to import_ftl_quote()."
-        )
-    return path.read_text(encoding="utf-8")
+    """The shipped directory-form definition (builtin/ftl-quote/), assembled and dumped as YAML."""
+    from app.agent_builder.builtin import builtin_definition_text
+
+    return builtin_definition_text(AGENT_SLUG)
 
 
 async def import_ftl_quote(pool: Any, tenant: str, *, assets: Optional[Path] = None, agent_id: Optional[str] = None,

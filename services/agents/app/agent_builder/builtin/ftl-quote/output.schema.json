@@ -8,6 +8,7 @@
     "quotes",
     "quote_1_total",
     "estimate_number",
+    "ship_to_place",
     "header",
     "hold_items",
     "estimator_alignment",
@@ -115,7 +116,7 @@
                 "unit_price": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Dollars. Must equal the price-book price (per panel for 2C/2T universal door panels)."
+                  "description": "Dollars. Must equal the price-book price exactly (price_cad)."
                 },
                 "discount": {
                   "type": "number",
@@ -135,15 +136,14 @@
                     "restriction_function",
                     "panel_adaptor",
                     "car_door_panel",
-                    "detector",
-                    "programming_tool",
+                    "door_protective_device",
+                    "door_tools",
                     "governor",
                     "governor_tension",
                     "roller_guide",
-                    "power_supply",
                     "other"
                   ],
-                  "description": "Car safeties are never priced and have no category here: they go to hold_items."
+                  "description": "Same names as the price book's category column; restriction_function is the $0 SGV2_CAR_DOOR_RESTRICTOR line (book category 'other'), governor_tension the tension line (book category 'governor'). Car safeties have no category: they are never lines."
                 },
                 "rule_ids": {
                   "type": "array",
@@ -209,7 +209,8 @@
           "freight": {
             "type": "number",
             "minimum": 0,
-            "description": "0, 375 or 450 only, under the controlled-freight rule."
+            "computed": "(sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0",
+            "description": "Computed by the platform (controlled freight): the ftl-freight rate of ship_to_place when exactly one SGV2 package ships with no governors or guides, else 0 (manual review)."
           },
           "subtotal": {
             "type": "number",
@@ -222,12 +223,12 @@
           },
           "hst": {
             "type": "number",
-            "computed": "double(round2_div((money(item.subtotal) - money(item.discount) + money(item.freight)) * 13, 100)) / 100.0",
-            "description": "13 % on subtotal - discount + freight, half up."
+            "computed": "double(round2_div((sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0)) * 13, 100)) / 100.0",
+            "description": "13 % on subtotal - discount + freight, half up. Computed from the lines (self-contained: the stored schema keeps no key order)."
           },
           "total": {
             "type": "number",
-            "computed": "double(money(item.subtotal) - money(item.discount) + money(item.freight) + money(item.hst)) / 100.0"
+            "computed": "double(sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0) + round2_div((sum_by(item.lines, 'qty', 'unit_price') - money(item.discount) + money((sum_by(item.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 && !item.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) && has_row('ftl-freight', ship_to_place) ? double(lookup('ftl-freight', ship_to_place).rate_cad_cents) / 100.0 : 0.0)) * 13, 100)) / 100.0"
           },
           "remarks": {
             "type": "string"
@@ -268,6 +269,10 @@
         "order": 4,
         "label": "Estimate number"
       }
+    },
+    "ship_to_place": {
+      "type": "string",
+      "description": "The ship-to place as a key of the ftl-freight table (lower case city or place name, e.g. 'mississauga'), or the Toronto postal prefix; '' when the ship-to is unknown or not in that table (then freight stays 0 and a REVIEW hold item 'freight' is needed). Check it with lookup on ftl-freight."
     },
     "header": {
       "type": "object",

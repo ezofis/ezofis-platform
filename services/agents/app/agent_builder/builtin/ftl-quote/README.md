@@ -13,14 +13,12 @@ validators/<group>.yaml  one file per validator group, so later packages never s
 
 Loader: `../directory.py`; `builtin_definition("ftl-quote")` and `builtin_definition_text("ftl-quote")` (YAML for `import_definition`).
 
-## Validator groups (V1, this package)
-`structure`, `price-book`, `no-discount`, `freight-v1`, `arithmetic`, `clutch-v1`, `safeties`, `alignment-holds`. Later packages add files, never edit these:
-P3-V2 `door-package.yaml`, P3-V3 `governors-guides.yaml`, P3-V4 `freight-release.yaml`, P3-VAR `variants.yaml`.
+## Validator groups
+Written: `structure`, `price-book` (code known, priced, price equal, not a HOLD/DO NOT AUTO-ADD/REPLACEMENT ONLY row, category), `no-discount`, `freight-v1`, `freight-zone` (ship-to against `ftl-freight`), `arithmetic`, `clutch-v1`, `safeties`, `alignment-holds`, and small starters for later packages: `door-package` (restriction per operator, one tool, 2C/2T panels held while I-004 is open), `governors-guides` (tension per governor, guides in 4s), `customer-fields` (no TBD).
+Still to write: P3-V2 detector count per opening, adaptor vs universal door per opening, default adaptor hold, openings schedule vs quantities; P3-V3 governor count = car count, OL100 scope gate, guides only when called for; P3-V4 payment terms, remarks rules, excluded categories in remarks; P3-VAR Quote 2/3 diff checks.
 
-## What needs the eng PR (P3-ENG)
-- `validators/price-book.yaml` (Q1-CODE-KNOWN, Q1-PRICE) uses CEL `has_row(table, key)`. Until it merges, the publish check rejects the unknown function. The test shims it with `lookup` so both validators are exercised now.
-- `output.schema.json`: the per-variant and per-line `computed` expressions (`line_total`, `subtotal`, `hst`, `total`) use the plan's nested-computed syntax (the array item or object is `item`; money in cents). Until nested computed exists they are ignored and the model's own values are checked by `validators/arithmetic.yaml` (same arithmetic), so behaviour is correct either way. The top-level computed fields (`quote_1_total`, `release_status`) work today.
-- `tools`: add `lookup_many` and `search_table` to `agent.yaml` when they are built-in tools. Today the model finds a candidate with `search_memory` (keyword) and confirms every code with `lookup`.
+## Data contract (from P3-DATA)
+Tables `ftl-price-book` (key `code`; aliases resolve; `price_cad_cents`, `category`, `automation_status`; no price = no `price_cad_cents`), `ftl-freight` (key `place`, `rate_cad_cents`), `ftl-recommendations`; rule books `ftl-overrides`, `ftl-rulebook`. Open conflicts (I-004 2C/2T panel unit, I-006 OL100, I-007, I-008, I-010) are holds. `SRC-001` is in no rule book: never cited.
 
-## What needs P3-DATA
-Tables `ftl-price-book` (the row must keep a `price_cad` column, so the import adds `price_cad_cents`; old codes as aliases), `ftl-freight`, `ftl-recommendations`, and the two rule books (same as Qualify).
+## Computed fields
+Nested `computed` (eng PR): `line_total`, `freight`, `subtotal`, `hst`, `total` per variant, `quote_1_total` and `release_status` at the top. PostgreSQL JSONB does not keep key order, so each expression is self-contained (no reading of a computed sibling); a test shuffles the key order to keep it so.

@@ -31,11 +31,10 @@ rulebooks:
   revision: latest-active
 - name: ftl-rulebook
   revision: latest-active
-# TODO(eng PR): add `lookup_many` and `search_table` here once they are built-in tools (definition/schema.py). Until then the model finds a
-# candidate with search_memory (keyword) and every code is confirmed with `lookup`; validator Q1-CODE-KNOWN enforces it either way.
 tools:
 - lookup
-- search_memory
+- lookup_many
+- search_table
 - search_rules
 - get_rule
 - read_document
