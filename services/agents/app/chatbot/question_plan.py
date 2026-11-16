@@ -22,10 +22,9 @@ from datetime import date
 from typing import Any, Optional
 
 from app.agent_skills.loader import get_skill
-from app.chatbot.search_plan import KEYWORD_PRESET_ID, _parse_json_object, search_llm_enabled
+from app.chatbot.search_plan import _parse_json_object, chat_with_keyword_preset, search_llm_enabled
 from app.global_search.records import FILTER_OPS, RecordFilter
 from app.llm.adapter import LLMAdapter
-from app.llm.model_presets import resolve_preset_overrides
 
 logger = logging.getLogger("orchestrator.chatbot.question_plan")
 
@@ -55,6 +54,7 @@ _DOC_QA_RE = re.compile(
     re.I,
 )
 _DUE_ANY_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|list|show)\b.*\bdue\b", re.I)
+_COUNT_INVOICES_RE = re.compile(r"\b(?:how\s+many|count|number\s+of|total)\b[^?.!]*\binvoices?\b", re.I)
 _PENDING_RE = re.compile(r"\b(pending|outstanding|unpaid|not\s+paid)\b", re.I)
 _COUNT_RE = re.compile(r"\b(how\s+many|count|number\s+of)\b", re.I)
 
@@ -78,7 +78,8 @@ def plan_from_rules(message: str) -> Optional[QuestionPlan]:
                 filters.append(RecordFilter("due_date", op, val))
                 break
     if not filters and (
-        _DUE_ANY_RE.search(text)
+        _COUNT_INVOICES_RE.search(text)
+        or _DUE_ANY_RE.search(text)
         or (_PENDING_RE.search(text) and re.search(r"\binvoices?\b", text, re.I))
     ):
         filters.append(RecordFilter("due_date", "any"))
@@ -168,17 +169,17 @@ async def plan_question(
         "history": _history_snippet(history),
         "focus": focus,
     }
-    overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
     try:
-        result = await llm.chat_completion(
+        result = await chat_with_keyword_preset(
+            llm,
             [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
             ],
-            **overrides,
+            event="chatbot_question_plan",
         )
-    except Exception:
-        logger.warning("chatbot_question_plan_failed")
+    except Exception as exc:
+        logger.warning("chatbot_question_plan_failed", extra={"error_type": type(exc).__name__})
         return rules
     data = _parse_json_object(str(result.get("content") or ""))
     usage = result.get("usage") if isinstance(result.get("usage"), dict) else None
