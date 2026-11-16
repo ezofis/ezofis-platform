@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Npgsql;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.Repository.Infrastructure.Services;
 using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.Services;
@@ -10,8 +12,8 @@ namespace SaaSApp.Api.Services;
 /// <summary>
 /// "Document Edit" on a ticket attachment (the V5 Attachments edit flow): who may edit a file,
 /// and saving the edited file back. A save stores the file as the next version of the same
-/// document (same folder and name, so the old version stays in the repository history) and
-/// points the existing attachment row at it, so the ticket still shows one attachment.
+/// document (same folder and name) and adds it to the ticket as a new attachment row, so the
+/// Attachments list shows every version (newest first). Only the latest version can be edited.
 /// </summary>
 public interface IWorkflowAttachmentEditService
 {
@@ -44,8 +46,10 @@ public sealed record WorkflowAttachmentEditAccess(
     bool CanEdit,
     string? Reason);
 
+/// <summary><see cref="AttachmentId"/> is the new version's attachment row.</summary>
 public sealed record WorkflowAttachmentReplaceResult(
     Guid AttachmentId,
+    Guid PreviousAttachmentId,
     Guid RepositoryId,
     Guid PreviousItemId,
     Guid ItemId,
@@ -91,7 +95,16 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
     private readonly IRepositoryItemQueryService _itemQuery;
     private readonly IRepositoryArchiveFileUploadService _archiveUpload;
     private readonly IRepositoryItemActivityService _itemActivity;
+    private readonly RepositoryWorkflowAttachService _workflowAttach;
+    private readonly IWorkflowProcessAddonService _processAddon;
+    private readonly ITenantProvider _tenantProvider;
     private readonly ILogger<WorkflowAttachmentEditService> _logger;
+
+    private static readonly Regex VersionSuffix = new(@"_v\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex ItemsTableName = new(@"^items_[a-f0-9]{8}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private const string NewerVersionMessage =
+        "A newer version of this file was saved. Open the latest version to edit it.";
 
     public WorkflowAttachmentEditService(
         ITenantConnectionProvider connectionProvider,
@@ -100,6 +113,9 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         IRepositoryItemQueryService itemQuery,
         IRepositoryArchiveFileUploadService archiveUpload,
         IRepositoryItemActivityService itemActivity,
+        RepositoryWorkflowAttachService workflowAttach,
+        IWorkflowProcessAddonService processAddon,
+        ITenantProvider tenantProvider,
         ILogger<WorkflowAttachmentEditService> logger)
     {
         _connectionProvider = connectionProvider;
@@ -108,6 +124,9 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         _itemQuery = itemQuery;
         _archiveUpload = archiveUpload;
         _itemActivity = itemActivity;
+        _workflowAttach = workflowAttach;
+        _processAddon = processAddon;
+        _tenantProvider = tenantProvider;
         _logger = logger;
     }
 
@@ -121,7 +140,10 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         var attachment = await LoadAttachmentAsync(workflowId, instanceId, attachmentId, cancellationToken)
             ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "Attachment not found.");
 
-        var reason = await FindDenyReasonAsync(workflowId, instanceId, attachment, userId, cancellationToken);
+        var series = await LoadVersionSeriesAsync(workflowId, instanceId, attachment, cancellationToken);
+        var reason = series.HasNewerVersion
+            ? NewerVersionMessage
+            : await FindDenyReasonAsync(workflowId, instanceId, attachment, series.OriginalUploader, userId, cancellationToken);
         return new WorkflowAttachmentEditAccess(
             attachment.Id,
             attachment.RepositoryId,
@@ -147,12 +169,17 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         var attachment = await LoadAttachmentAsync(workflowId, instanceId, attachmentId, cancellationToken)
             ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "Attachment not found.");
 
-        if (expectedItemId is Guid expected && expected != Guid.Empty && expected != attachment.ItemId)
+        // A newer version means someone saved after this one was opened (or an old version
+        // was opened): editing it would branch the document, so send the user to the latest.
+        var series = await LoadVersionSeriesAsync(workflowId, instanceId, attachment, cancellationToken);
+        if (series.HasNewerVersion
+            || (expectedItemId is Guid expected && expected != Guid.Empty && expected != attachment.ItemId))
             throw new WorkflowAttachmentEditException(
                 WorkflowAttachmentEditError.Conflict,
-                "Someone else saved this file after you opened it. Reopen it to see their changes.");
+                "Someone else saved a newer version of this file after you opened it. Open the latest version to see their changes.");
 
-        var denyReason = await FindDenyReasonAsync(workflowId, instanceId, attachment, userId, cancellationToken);
+        var denyReason = await FindDenyReasonAsync(
+            workflowId, instanceId, attachment, series.OriginalUploader, userId, cancellationToken);
         if (denyReason != null)
             throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.Forbidden, denyReason);
 
@@ -206,27 +233,31 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
             userId,
             cancellationToken);
 
-        var repointed = await RepointAttachmentAsync(
+        // The new version is its own attachment row (keeps the form field link of the original),
+        // so the ticket lists every version; older rows stay as they were.
+        var newAttachmentId = await _workflowAttach.AttachAsync(
             workflowId,
-            attachment,
+            instanceId,
+            transactionId: null,
+            attachment.RepositoryId,
             upload.ItemId,
             upload.FileName,
             upload.FilePath,
             fileSize,
             resolvedContentType,
             userId,
+            cancellationToken: cancellationToken,
+            formJsonId: attachment.FormJsonId);
+
+        await _processAddon.InsertAsync(
+            workflowId,
+            instanceId,
+            attachment.RepositoryId,
+            upload.ItemId,
+            upload.FileName,
+            null,
+            userId,
             cancellationToken);
-
-        if (!repointed)
-        {
-            // Another save won between our check and this update. The new version stays in the
-            // repository history; the ticket keeps pointing at the other person's version.
-            throw new WorkflowAttachmentEditException(
-                WorkflowAttachmentEditError.Conflict,
-                "Someone else saved this file after you opened it. Reopen it to see their changes.");
-        }
-
-        await RepointProcessAddonAsync(workflowId, attachment, upload.ItemId, upload.FileName, cancellationToken);
 
         await _itemActivity.LinkItemToWorkflowInstanceAsync(
             attachment.RepositoryId,
@@ -239,6 +270,7 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         await RecordEditedEventAsync(tenantId, attachment, upload.ItemId, upload.FileVersion, userId, cancellationToken);
 
         return new WorkflowAttachmentReplaceResult(
+            newAttachmentId,
             attachment.Id,
             attachment.RepositoryId,
             attachment.ItemId,
@@ -252,12 +284,14 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
     /// Rules (same as V5): the user must have the ticket open in their inbox (an open task for
     /// them or their group). Then the person who uploaded the file may always edit it; anyone
     /// else follows the step's "Editable fields" setting: All = yes, None = no, Custom = only
-    /// files uploaded through a form field listed in the user's rule.
+    /// files uploaded through a form field listed in the user's rule. "Uploaded" means version 1:
+    /// editing a file doesn't make the editor its uploader.
     /// </summary>
     private async Task<string?> FindDenyReasonAsync(
         Guid workflowId,
         Guid instanceId,
         AttachmentRow attachment,
+        Guid originalUploader,
         Guid userId,
         CancellationToken cancellationToken)
     {
@@ -268,7 +302,7 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         if (activityIds.Count == 0)
             return "You can edit attachments only while the request is in your inbox.";
 
-        if (attachment.CreatedBy == userId)
+        if (originalUploader == userId)
             return null;
 
         var blocks = await LoadBlockSettingsAsync(workflowId, activityIds, cancellationToken);
@@ -508,73 +542,87 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         }
     }
 
-    private async Task<bool> RepointAttachmentAsync(
+    /// <summary>
+    /// The versions of this attachment's document on the ticket: the attachment rows whose file
+    /// sits in the same folder with the same base name (EDIT-TEST-1.docx, EDIT-TEST-1_v2.docx, ...).
+    /// </summary>
+    private async Task<VersionSeries> LoadVersionSeriesAsync(
         Guid workflowId,
+        Guid instanceId,
         AttachmentRow attachment,
-        Guid newItemId,
-        string fileName,
-        string filePath,
-        long fileSize,
-        string? contentType,
-        Guid userId,
         CancellationToken cancellationToken)
     {
+        var fallback = new VersionSeries(false, attachment.CreatedBy);
+        var tenantId = _tenantProvider.GetTenantId();
+        if (tenantId is null)
+            return fallback;
+
+        var repository = await _provisioner.GetRepositoryAsync(attachment.RepositoryId, tenantId.Value, cancellationToken);
+        if (repository == null || !ItemsTableName.IsMatch(repository.ItemsTableName ?? string.Empty))
+            return fallback;
+
         var suffix = workflowId.ToString("N")[..8];
         var sql = $"""
-            UPDATE workflow.workflow_attachments_{suffix}
-            SET item_id = @NewItemId,
-                file_name = @FileName,
-                file_path = @FilePath,
-                file_size = @FileSize,
-                content_type = COALESCE(@ContentType, content_type),
-                modified_at_utc = now(),
-                modified_by = @UserId
-            WHERE id = @Id AND item_id = @OldItemId AND is_deleted = false;
+            SELECT a.created_by, i.id, i.file_name, i.file_version, i.folder_id, a.created_at_utc
+            FROM workflow.workflow_attachments_{suffix} a
+            JOIN repository.{repository.ItemsTableName} i ON i.id = a.item_id
+            WHERE a.workflow_instance_id = @InstanceId
+              AND a.repository_id = @RepositoryId
+              AND a.is_deleted = false
+              AND i.is_deleted = false;
             """;
 
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@NewItemId", newItemId);
-        cmd.Parameters.AddWithValue("@FileName", fileName);
-        cmd.Parameters.AddWithValue("@FilePath", filePath);
-        cmd.Parameters.AddWithValue("@FileSize", fileSize);
-        cmd.Parameters.AddWithValue("@ContentType", (object?)contentType ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@UserId", userId);
-        cmd.Parameters.AddWithValue("@Id", attachment.Id);
-        cmd.Parameters.AddWithValue("@OldItemId", attachment.ItemId);
-        return await cmd.ExecuteNonQueryAsync(cancellationToken) > 0;
-    }
-
-    /// <summary>Older screens list a ticket's files from process_addon; keep them on the new version too.</summary>
-    private async Task RepointProcessAddonAsync(
-        Guid workflowId,
-        AttachmentRow attachment,
-        Guid newItemId,
-        string fileName,
-        CancellationToken cancellationToken)
-    {
-        var suffix = workflowId.ToString("N")[..8];
-        var sql = $"""
-            UPDATE workflow.process_addon_{suffix}
-            SET item_id = @NewItemId, file_name = @FileName
-            WHERE item_id = @OldItemId AND repository_id = @RepositoryId AND is_deleted = false;
-            """;
-
+        var rows = new List<(Guid CreatedBy, Guid ItemId, string FileName, int Version, Guid? FolderId, DateTime CreatedAt)>();
         try
         {
             await using var connection = await OpenAsync(cancellationToken);
             await using var cmd = new NpgsqlCommand(sql, connection);
-            cmd.Parameters.AddWithValue("@NewItemId", newItemId);
-            cmd.Parameters.AddWithValue("@FileName", fileName);
-            cmd.Parameters.AddWithValue("@OldItemId", attachment.ItemId);
+            cmd.Parameters.AddWithValue("@InstanceId", instanceId);
             cmd.Parameters.AddWithValue("@RepositoryId", attachment.RepositoryId);
-            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add((
+                    reader.IsDBNull(0) ? Guid.Empty : reader.GetGuid(0),
+                    reader.GetGuid(1),
+                    reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                    reader.IsDBNull(3) ? 1 : Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture),
+                    reader.IsDBNull(4) ? null : reader.GetGuid(4),
+                    reader.IsDBNull(5) ? DateTime.MinValue : reader.GetDateTime(5)));
+            }
         }
         catch (PostgresException ex)
         {
-            _logger.LogWarning(ex, "process_addon not updated after editing attachment {AttachmentId}.", attachment.Id);
+            _logger.LogWarning(ex, "Version list not read for attachment {AttachmentId}.", attachment.Id);
+            return fallback;
         }
+
+        var current = rows.FirstOrDefault(r => r.ItemId == attachment.ItemId);
+        if (current.ItemId == Guid.Empty)
+            return fallback;
+
+        var baseName = BaseFileName(current.FileName);
+        var series = rows
+            .Where(r => r.FolderId == current.FolderId
+                && string.Equals(BaseFileName(r.FileName), baseName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var first = series.OrderBy(r => r.Version).ThenBy(r => r.CreatedAt).First();
+        return new VersionSeries(
+            series.Any(r => r.Version > current.Version),
+            first.CreatedBy == Guid.Empty ? attachment.CreatedBy : first.CreatedBy);
     }
+
+    /// <summary>"EDIT-TEST-1_v3.docx" → "EDIT-TEST-1.docx" (same rule as the repository's versioning).</summary>
+    private static string BaseFileName(string fileName)
+    {
+        var name = Path.GetFileName(fileName.Trim());
+        var ext = Path.GetExtension(name);
+        var stem = VersionSuffix.Replace(Path.GetFileNameWithoutExtension(name), string.Empty);
+        return stem + ext;
+    }
+
+    private sealed record VersionSeries(bool HasNewerVersion, Guid OriginalUploader);
 
     private async Task RecordEditedEventAsync(
         Guid tenantId,

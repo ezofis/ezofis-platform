@@ -16,10 +16,12 @@ export interface AttachmentEditAccess {
 }
 
 export interface AttachmentReplaceResult {
+  /** The new version's attachment row. */
   attachmentId: string
   fileName: string
   fileVersion: number
   itemId: string
+  previousAttachmentId: string
   previousItemId: string
   repositoryId: string
 }

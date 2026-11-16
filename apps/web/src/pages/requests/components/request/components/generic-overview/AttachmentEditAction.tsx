@@ -45,14 +45,19 @@ interface Props {
   attachment: AttachmentItem | null | undefined
   instanceId?: number | string
   workflowId?: number | string
-  /** Called after the edited file was saved, to reload the attachment list. */
-  onSaved?: () => void
+  /**
+   * Called after a save (and after a "newer version exists" conflict) to reload
+   * the attachment list. `saved` is the new version's attachment, so the screen
+   * can open it.
+   */
+  onSaved?: (saved?: AttachmentItem) => void
 }
 
 /**
  * "Edit" for a ticket attachment (V5 "Document Edit"). Shown only when the API
- * says this user may edit the file now. Opens the Collabora editor full screen;
- * Save stores the file as the next version of the same attachment.
+ * says this user may edit the file now (only the latest version is editable).
+ * Opens the Collabora editor full screen; Save adds the edited file as the next
+ * version, a new attachment of its own.
  */
 const AttachmentEditAction = ({
   attachment,
@@ -156,7 +161,7 @@ const AttachmentEditAction = ({
         showToast({
           message:
             result.error.kind === 'conflict'
-              ? t`Someone else saved this file after you opened it. Reopen it to see their changes.`
+              ? t`Someone else saved a newer version of this file after you opened it. Open the latest version to see their changes.`
               : t`The document couldn't be saved: ${detail}`,
           variant: 'error',
         })
@@ -164,15 +169,26 @@ const AttachmentEditAction = ({
         return
       }
 
-      const savedName = result.data.fileName
-      const version = result.data.fileVersion
+      const saved = result.data
+      const savedName = saved.fileName
+      const version = saved.fileVersion
       showToast({
         message: t`Document updated successfully. ${savedName} is now version ${version}.`,
         variant: 'success',
       })
-      onSaved?.()
+      // The new version is a new attachment; hand it back so it opens selected.
+      onSaved?.({
+        ...attachment,
+        createdAt: new Date().toISOString(),
+        fileName: savedName,
+        fileSize: blob.size,
+        id: saved.attachmentId,
+        itemId: saved.itemId,
+        name: savedName,
+        repositoryId: saved.repositoryId,
+      })
     },
-    [attachmentId, editing, instId, onSaved, queryClient, t, wfId],
+    [attachment, attachmentId, editing, instId, onSaved, queryClient, t, wfId],
   )
 
   if (!eligible || !access?.canEdit) return null

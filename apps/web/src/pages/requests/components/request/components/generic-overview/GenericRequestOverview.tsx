@@ -924,7 +924,11 @@ const DocumentFormSplitLayout = ({
                   attachment={viewerAttachment}
                   instanceId={viewerInstanceId}
                   workflowId={rawWorkflowData?.id}
-                  onSaved={onAttachmentsChanged}
+                  onSaved={(saved) => {
+                    onAttachmentsChanged?.()
+                    // Show the new version (the latest) in the viewer.
+                    if (saved) handleSelectViewerAttachment(saved)
+                  }}
                 />
               </div>
             ) : null}
@@ -2001,9 +2005,10 @@ const GenericRequestOverview = ({
                     attachment={openedAttachment}
                     instanceId={instanceId}
                     workflowId={workflowId}
-                    onSaved={() => {
-                      // Same as V5: the viewer closes after a save.
-                      setOpenedAttachment(null)
+                    onSaved={(saved) => {
+                      // The saved file is a new version (own attachment):
+                      // open it so the latest version is the one selected.
+                      setOpenedAttachment(saved ?? null)
                       onAttachmentsChanged?.()
                     }}
                   />
