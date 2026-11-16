@@ -67,10 +67,11 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
         await using (var connection = new NpgsqlConnection(connectionString))
         {
             await connection.OpenAsync(cancellationToken);
+            var visible = await RepositoryItemVisibility.PredicateAsync(connection, repo.ItemsTableName, null, cancellationToken);
             var selectSql = $"""
                 SELECT file_path, ocr_text, summary_json
                 FROM {table}
-                WHERE id = @ItemId AND repository_id = @RepositoryId AND is_deleted = false;
+                WHERE id = @ItemId AND repository_id = @RepositoryId AND {visible};
                 """;
 
             await using var command = new NpgsqlCommand(selectSql, connection);

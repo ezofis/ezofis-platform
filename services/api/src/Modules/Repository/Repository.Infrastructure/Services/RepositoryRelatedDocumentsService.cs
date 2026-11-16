@@ -579,7 +579,7 @@ public sealed class RepositoryRelatedDocumentsService : IRepositoryRelatedDocume
         if (minRequired <= 0 || matchCriteria.Count == 0)
             return [];
 
-        var where = new List<string> { "i.repository_id = @RepositoryId", "i.is_deleted = false" };
+        var where = new List<string> { "i.repository_id = @RepositoryId", RepositoryItemVisibility.Predicate(columns, "i") };
         var parameters = new List<NpgsqlParameter> { new("@RepositoryId", repo.Id) };
         var matchScoreParts = new List<string>();
         var resolvedKeys = new List<string>();

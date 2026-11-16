@@ -124,7 +124,7 @@ internal static class RepositoryCrossTenantItemReader
         }
 
         var table = RepositorySqlHelper.QualifiedItemsTable(itemsTableName);
-        var sql = $"SELECT COUNT(*) FROM {table} WHERE is_deleted = false;";
+        var sql = $"SELECT COUNT(*) FROM {table} WHERE {await RepositoryItemVisibility.PredicateAsync(connection, itemsTableName, null, cancellationToken)};";
         await using var cmd = new NpgsqlCommand(sql, connection);
         var result = await cmd.ExecuteScalarAsync(cancellationToken);
         if (result == null || result == DBNull.Value)
@@ -156,7 +156,7 @@ internal static class RepositoryCrossTenantItemReader
             SELECT {selectList}, sp."Code" AS "Code"
             FROM {table} i
             INNER JOIN repository."StorageProviders" sp ON sp."Id" = i.storage_provider_id
-            WHERE i.id = @ItemId AND i.repository_id = @RepositoryId AND i.is_deleted = false;
+            WHERE i.id = @ItemId AND i.repository_id = @RepositoryId AND {RepositoryItemVisibility.Predicate(tableColumns, "i")};
             """;
 
         await using var cmd = new NpgsqlCommand(sql, connection);

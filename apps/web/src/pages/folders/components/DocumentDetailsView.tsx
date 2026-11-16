@@ -79,7 +79,9 @@ const getMilestoneIcon = (milestone?: string) => {
       return 'circle'
   }
 }
+import { getPiiRedactionLabels } from '@/api/v6/folder/pii'
 import Buttons from '@/components/base/button/Button'
+import LegalHoldToggle from '@/pages/settings/components/Folders/retention/LegalHoldToggle'
 import authUserStore from '@/stores/authUserStore'
 import {
   formatUtcToLocalDate,
@@ -116,7 +118,6 @@ import {
   type FolderPiiSettings,
   resolveFolderPiiSettings,
 } from '../utils/folderPiiSettings'
-import { getPiiRedactionLabels } from '@/api/v6/folder/pii'
 import { resolveShareContext } from '../utils/shareContextStorage'
 import {
   loadSignRequestFields,
@@ -334,11 +335,7 @@ const withFormCard = (
       String(card.title).trim().toLowerCase() === 'system info',
   )
   if (systemIndex === -1) return [...cards, formCard]
-  return [
-    ...cards.slice(0, systemIndex),
-    formCard,
-    ...cards.slice(systemIndex),
-  ]
+  return [...cards.slice(0, systemIndex), formCard, ...cards.slice(systemIndex)]
 }
 
 const buildInfoCards = (
@@ -2905,6 +2902,12 @@ export function DocumentDetailsView({
                   <Icon className='size-4 text-blue-9' name='lucide:pencil' />
                   <span className='hidden sm:inline'>{t`Edit Metadata`}</span>
                 </button>
+              ) : null}
+              {!isGuestShare && !inviteToken && repositoryId && id ? (
+                <LegalHoldToggle
+                  itemId={String(id)}
+                  repositoryId={String(repositoryId)}
+                />
               ) : null}
               {onWorkflow && !isGuestShare ? (
                 <button

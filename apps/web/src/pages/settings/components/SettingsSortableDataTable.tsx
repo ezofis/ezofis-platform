@@ -25,6 +25,9 @@ import fitColumnsToWidth, {
   columnSizingEquals,
 } from '@/components/base/data-table/helpers/fitColumnsToWidth'
 import getColumnPinnedStyles from '@/components/base/data-table/helpers/getColumnPinnedStyles'
+import TableEllipsis, {
+  shouldDisableTableEllipsis,
+} from '@/components/base/data-table/TableEllipsis'
 import TableHeaderCell from '@/components/base/data-table/TableHeaderCell'
 import Table from '@/components/base/table/Table'
 import Tbody from '@/components/base/table/Tbody'
@@ -36,6 +39,10 @@ import cn from '@/utils/cn'
 type SettingsSortableDataTableProps<TData> = {
   disabled?: boolean | ((row: TData) => boolean)
   dragColumnId?: string
+  /** Same cells as DataTable: one line each, full text shown on hover (opt-in). */
+  ellipsis?: boolean
+  /** Stretch to the parent's height like DataTable, with the header kept on top. */
+  fillHeight?: boolean
   rowClassName?: string
   selectedRowId?: string | null
   table: TanstackTable<TData>
@@ -55,6 +62,8 @@ type SettingsSortableDataTableProps<TData> = {
 export default function SettingsSortableDataTable<TData>({
   disabled,
   dragColumnId = 'drag',
+  ellipsis = false,
+  fillHeight = false,
   renderSubComponent,
   rowClassName,
   selectedRowId,
@@ -138,8 +147,16 @@ export default function SettingsSortableDataTable<TData>({
   }
 
   return (
-    <div className='w-full overflow-hidden rounded-xl border border-[var(--gray-3)] bg-surface shadow-sm'>
-      <div className='w-full overflow-x-auto' ref={scrollRef}>
+    <div
+      className={cn(
+        'w-full overflow-hidden rounded-xl border border-[var(--gray-3)] bg-surface shadow-sm',
+        fillHeight && 'h-full',
+      )}
+    >
+      <div
+        className={cn('w-full overflow-x-auto', fillHeight && 'h-full')}
+        ref={scrollRef}
+      >
         <DndContext
           collisionDetection={closestCenter}
           sensors={sensors}
@@ -182,6 +199,7 @@ export default function SettingsSortableDataTable<TData>({
                     <SortableDataRow
                       disabled={isDragDisabled}
                       dragColumnId={dragColumnId}
+                      ellipsis={ellipsis}
                       key={row.id}
                       renderSubComponent={renderSubComponent}
                       row={row}
@@ -207,6 +225,7 @@ export default function SettingsSortableDataTable<TData>({
 function SortableDataRow<TData>({
   disabled,
   dragColumnId,
+  ellipsis,
   renderSubComponent,
   row,
   rowClassName,
@@ -219,6 +238,7 @@ function SortableDataRow<TData>({
 }: {
   disabled?: boolean
   dragColumnId: string
+  ellipsis?: boolean
   row: Row<TData>
   rowClassName?: string
   selectedRowId?: string | null
@@ -264,7 +284,8 @@ function SortableDataRow<TData>({
             key={cell.id}
             style={getColumnPinnedStyles(cell.column, table)}
             className={cn(
-              'max-w-0 overflow-visible py-1.5',
+              'max-w-0 overflow-visible',
+              ellipsis ? 'py-2.5' : 'py-1.5',
               cell.column.columnDef.meta?.className,
             )}
           >
@@ -285,6 +306,15 @@ function SortableDataRow<TData>({
                   <GripVertical className='text-gray-4 opacity-40' size={16} />
                 )}
               </div>
+            ) : ellipsis ? (
+              <TableEllipsis
+                disabled={shouldDisableTableEllipsis(
+                  cell.column.id,
+                  cell.column.columnDef.meta?.disableEllipsis,
+                )}
+              >
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </TableEllipsis>
             ) : (
               flexRender(cell.column.columnDef.cell, cell.getContext())
             )}

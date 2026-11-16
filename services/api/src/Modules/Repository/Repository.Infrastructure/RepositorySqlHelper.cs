@@ -25,7 +25,9 @@ internal static class RepositorySqlHelper
         "ActiveItem", "WorkflowInstanceId", "EncryptPassword", "EncryptStatus", "EncryptedBy",
         "ActivityBy", "ActivityOn", "ActivityId",
         "CreatedAtUtc", "ModifiedAtUtc", "CreatedBy", "ModifiedBy", "IsDeleted",
-        "ValidFrom", "ValidTo"
+        "ValidFrom", "ValidTo",
+        // Folder retention lifecycle columns (see Retention/RetentionSchema.cs).
+        "ArchivedAtUtc", "DeletedAtUtc", "PurgeAfterUtc", "LegalHold", "RetentionExempt"
     };
 
     public static string ToSuffix(Guid repositoryId) => repositoryId.ToString("N")[..8];
@@ -130,6 +132,11 @@ internal static class RepositorySqlHelper
         ["ValidFrom"] = "valid_from",
         ["ValidTo"] = "valid_to",
         ["PromotedItemId"] = "promoted_item_id",
+        ["ArchivedAtUtc"] = "archived_at_utc",
+        ["DeletedAtUtc"] = "deleted_at_utc",
+        ["PurgeAfterUtc"] = "purge_after_utc",
+        ["LegalHold"] = "legal_hold",
+        ["RetentionExempt"] = "retention_exempt",
     };
 
     /// <summary>

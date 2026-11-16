@@ -14,7 +14,8 @@ internal static class RepositoryItemMetadataUpdateHelper
         "Id", "TenantId", "RepositoryId", "StorageProviderId",
         "FilePath", "FileName", "FileType", "FileSize", "TotalPages",
         "CreatedAtUtc", "CreatedBy", "IsDeleted", "ValidFrom", "ValidTo",
-        "ModifiedAtUtc", "ModifiedBy"
+        "ModifiedAtUtc", "ModifiedBy",
+        "ArchivedAtUtc", "DeletedAtUtc", "PurgeAfterUtc", "LegalHold", "RetentionExempt"
     };
 
     /// <summary>
