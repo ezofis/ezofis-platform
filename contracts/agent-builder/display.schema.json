@@ -28,6 +28,7 @@
       "properties": {
         "tabTitle": {"type": "string", "maxLength": 40},
         "showWithNext": {"type": "boolean", "description": "Ticket view only. true: this node's result is shown as a section inside the tab of the next Agent step (when that step has a result or is running) instead of its own tab; if the next step has no tab yet the node keeps its own tab. Default false (own tab)."},
+        "renderer": {"type": "string", "enum": ["default", "quote-form"], "description": "Ticket view only. How the result is drawn. default (or absent): the schema-driven result view. quote-form: the quote screen (Quote 1/2/3 cards and compare, editable line items with totals, remarks, traceability, assumptions, release reasons, held items, re-quote) over the form the mapper wrote; what the form has no control for is drawn from the run output. Needs a node that maps into a form."},
         "commentTemplate": {"type": "string", "maxLength": 2000, "description": "Template for the 'AI Agent' ticket comment. Placeholders: {{summary}}, {{insight}}, {{outcome}}, {{status}}, {{confidence}}, {{agent}}, {{version}}, {{output.<dotted.path>}}. Unknown placeholders render empty."},
         "insightPath": {"type": ["string", "null"]},
         "summaryPath": {"type": ["string", "null"]},
