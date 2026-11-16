@@ -7,6 +7,10 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
+import {
+  rememberConnectorOAuthReturn,
+  takeConnectorOAuthResult,
+} from '@/lib/connectorOAuthReturn'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 
@@ -177,7 +181,35 @@ export default function FolderStorageConnectorPanel({
     resetForm()
   }, [option.connectorType])
 
-  // After the sign-in popup reports success, select the new (or reconnected) connector once it is listed.
+  // Back from the provider's sign-in (same tab, see startSignIn): select the new connection, or say why not.
+  useEffect(() => {
+    const result = takeConnectorOAuthResult(option.connectorType)
+    if (!result) return
+
+    if (result.succeeded && result.connectorId) {
+      void queryClient.invalidateQueries({
+        queryKey: ['connections', option.connectorType],
+      })
+      onConnectorChange(result.connectorId, result.connectorName || optionTitle)
+      showToast({
+        message: t`${optionTitle} connected successfully.`,
+        variant: 'success',
+      })
+      return
+    }
+
+    const reason = result.error || ''
+    showToast({
+      message: reason
+        ? t`${optionTitle} connection failed: ${reason}`
+        : t`${optionTitle} connection failed. Please try again.`,
+      variant: 'error',
+    })
+    // Runs once when the panel mounts for this storage option.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [option.connectorType])
+
+  // After a popup sign-in (older flow) reports success, select the new (or reconnected) connector once listed.
   useEffect(() => {
     if (
       (!pendingConnectorId && !pendingConnectionName) ||
@@ -262,9 +294,11 @@ export default function FolderStorageConnectorPanel({
       return
     }
 
-    window.open(resp.payload, '_blank')
-    if (existingConnectorId) setPendingConnectorId(existingConnectorId)
-    else setPendingConnectionName(connectionName)
+    // Sign in in this same tab. A popup loses its link to this page after Microsoft/Google sign-in, so it
+    // could not report back. /auth returns here; the wizard keeps its step and fields in sessionStorage,
+    // and the effect above selects the new connection.
+    rememberConnectorOAuthReturn(option.connectorType)
+    window.location.assign(resp.payload)
   }
 
   const handleAuthorize = async () => {
