@@ -18,6 +18,9 @@ public static class AgentSeriesReset
 /// <summary>Format, start and reset of one series. Format tokens: <c>{name}</c>, <c>{n}</c> / <c>{n:0000}</c> (padding), <c>{yyyy}</c>, <c>{yy}</c>, <c>{mm}</c>.</summary>
 public sealed record AgentNumberSeriesConfig(string Format = "{name}-{n:0000}", long StartAt = 1, string Reset = AgentSeriesReset.None);
 
+/// <summary>A stored series as it is now (<see cref="LastNumber"/> is null before the first number was issued).</summary>
+public sealed record AgentNumberSeriesState(string Format, long StartAt, string Reset, long? LastNumber);
+
 /// <summary>
 /// Agent Builder P2-C. Named number series generalising <see cref="WorkflowTicketNumberService"/> (counter table + transactional increment).
 /// Differences: many named series instead of one counter per workflow; configurable format/start/reset; a per-(run_id, field) allocation
@@ -52,6 +55,49 @@ public sealed class AgentNumberSeries : IAgentNumberSeries
         await LockAsync(connection, transaction, seriesName, cancellationToken);
         await UpsertConfigAsync(connection, transaction, seriesName, config, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Creates the series with this config only when it does not exist yet; an existing series is never touched. Returns true when it was created.</summary>
+    public async Task<bool> CreateIfMissingAsync(string seriesName, AgentNumberSeriesConfig config, CancellationToken cancellationToken = default)
+    {
+        RequireName(seriesName);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockAsync(connection, transaction, seriesName, cancellationToken);
+        await using (var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO workflow.agent_number_series (series_name, format, start_at, reset)
+            VALUES (@Name, @Format, @Start, @Reset)
+            ON CONFLICT (series_name) DO NOTHING
+            """, connection, transaction))
+        {
+            cmd.Parameters.AddWithValue("@Name", seriesName);
+            cmd.Parameters.AddWithValue("@Format", config.Format);
+            cmd.Parameters.AddWithValue("@Start", config.StartAt);
+            cmd.Parameters.AddWithValue("@Reset", config.Reset);
+            var created = await cmd.ExecuteNonQueryAsync(cancellationToken) == 1;
+            await transaction.CommitAsync(cancellationToken);
+            return created;
+        }
+    }
+
+    /// <summary>The stored series, or null when there is none (also when the series tables do not exist yet). Read-only.</summary>
+    public async Task<AgentNumberSeriesState?> InspectAsync(string seriesName, CancellationToken cancellationToken = default)
+    {
+        RequireName(seriesName);
+        var cs = _tenantContext.ConnectionString ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var connection = new NpgsqlConnection(cs);
+        await connection.OpenAsync(cancellationToken);
+        await using (var exists = new NpgsqlCommand("SELECT to_regclass('workflow.agent_number_series') IS NOT NULL", connection))
+            if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
+                return null;
+        await using var cmd = new NpgsqlCommand(
+            "SELECT format, start_at, reset, last_number FROM workflow.agent_number_series WHERE series_name = @Name", connection);
+        cmd.Parameters.AddWithValue("@Name", seriesName);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return null;
+        return new AgentNumberSeriesState(reader.GetString(0), reader.GetInt64(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetInt64(3));
     }
 
     public async Task<string> AllocateAsync(string seriesName, string runId, string field, string? variant = null, CancellationToken cancellationToken = default)
