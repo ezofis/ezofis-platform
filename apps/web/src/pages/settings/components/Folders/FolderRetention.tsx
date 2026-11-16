@@ -25,6 +25,7 @@ import {
 } from '../../helpers/settingsDataTable'
 import SettingsSortableDataTable from '../SettingsSortableDataTable'
 import useSettingsTableToolbar from '../useSettingsTableToolbar'
+import ConditionsCell from './retention/ConditionsCell'
 import {
   useDeleteRetentionPolicy,
   useReorderRetentionPolicies,
@@ -160,21 +161,34 @@ export default function FolderRetention({
         cell: (info) => {
           const p = info.getValue()
           return (
-            <div className='flex flex-col gap-0.5 py-1'>
-              <span className='text-xs font-semibold text-gray-13'>
-                {p.name}
-              </span>
-              <span className='max-w-md truncate text-[11px] text-gray-10'>
-                {p.action === 'no_action'
-                  ? t`Never changes the document; shields it from rules below`
-                  : p.requireApproval || p.action === 'permanent_delete'
-                    ? t`Needs admin approval`
-                    : t`Runs without approval`}
-                {p.notifyOwner && p.action !== 'no_action'
-                  ? `, ${t`notifies owner`}`
-                  : ''}
-              </span>
-            </div>
+            // Wraps instead of cutting off; the policy's own description shows on hover.
+            <Tooltip
+              color='white'
+              content={p.description ?? ''}
+              position='bottom-start'
+              width={300}
+            >
+              <div className='flex min-w-0 flex-col gap-0.5 py-1 whitespace-normal'>
+                <span className='flex items-center gap-1.5 text-xs leading-snug font-semibold break-words text-gray-13'>
+                  {p.name}
+                  {p.aiGenerated && (
+                    <span className='shrink-0 rounded border border-primary-3 bg-primary-2 px-1 text-[10px] font-semibold text-primary-11'>
+                      {t`AI`}
+                    </span>
+                  )}
+                </span>
+                <span className='text-[11px] leading-snug break-words text-gray-10'>
+                  {p.action === 'no_action'
+                    ? t`Never changes the document; shields it from rules below`
+                    : p.requireApproval || p.action === 'permanent_delete'
+                      ? t`Needs admin approval`
+                      : t`Runs without approval`}
+                  {p.notifyOwner && p.action !== 'no_action'
+                    ? `, ${t`notifies owner`}`
+                    : ''}
+                </span>
+              </div>
+            </Tooltip>
           )
         },
       }),
@@ -204,50 +218,16 @@ export default function FolderRetention({
         id: 'conditions',
         cell: (info) => {
           const p = info.getValue()
-          const lines = p.conditions.map(
-            (c) =>
-              `${conditionFieldLabel(c.field, sourcesQuery.data?.conditionFields) || c.field} ${operatorLabel(c.op)} ${c.value}`,
-          )
-          const moreCount = lines.length - 1
-          const matchLabel = p.matchType === 'any' ? t`Any of` : t`All of`
-          const summary = (
-            <div className='flex flex-col gap-0.5 py-1'>
-              <span className='inline-flex items-center gap-1.5 text-xs font-semibold text-gray-13'>
-                <Icon
-                  className='size-4 shrink-0 text-gray-11'
-                  name='tabler:square-check'
-                />
-                {lines.length}
-                {lines.length > 0 && (
-                  <span className='font-medium text-gray-10'>
-                    · {matchLabel}
-                  </span>
-                )}
-              </span>
-              {lines.length > 0 && (
-                <span className='flex max-w-[220px] flex-wrap items-center gap-1 text-[11px] text-gray-10'>
-                  <span className='truncate'>{lines[0]}</span>
-                  {moreCount > 0 && (
-                    <span className='shrink-0 rounded border border-gray-3 bg-gray-2 px-1 font-semibold text-gray-11'>
-                      {t`+${moreCount} more`}
-                    </span>
-                  )}
-                </span>
-              )}
-            </div>
-          )
-          // Long lists stay compact in the row; hovering shows every condition.
-          return lines.length > 1 ? (
-            <Tooltip
-              color='white'
-              content={`${matchLabel}: ${lines.join(' • ')}`}
-              position='bottom-start'
-              width={300}
-            >
-              {summary}
-            </Tooltip>
-          ) : (
-            summary
+          return (
+            <ConditionsCell
+              conditions={p.conditions}
+              matchType={p.matchType}
+              operatorLabel={operatorLabel}
+              fieldLabel={(key) =>
+                conditionFieldLabel(key, sourcesQuery.data?.conditionFields) ||
+                key
+              }
+            />
           )
         },
       }),
