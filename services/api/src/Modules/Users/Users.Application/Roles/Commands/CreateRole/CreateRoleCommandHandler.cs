@@ -1,6 +1,7 @@
 using MediatR;
 using SaaSApp.Users.Application.Contracts;
 using SaaSApp.Users.Application.Roles;
+using SaaSApp.Users.Domain;
 using SaaSApp.Users.Domain.Entities;
 
 namespace SaaSApp.Users.Application.Roles.Commands.CreateRole;
@@ -12,19 +13,22 @@ public sealed class CreateRoleCommandHandler : IRequestHandler<CreateRoleCommand
     private readonly IPermissionCategoryRepository _categoryRepository;
     private readonly IUserTenantRoleSync _userTenantRoleSync;
     private readonly ITenantContext _tenantContext;
+    private readonly IRoleActionRepository _actionRepository;
 
     public CreateRoleCommandHandler(
         IRoleRepository roleRepository,
         IUserRepository userRepository,
         IPermissionCategoryRepository categoryRepository,
         IUserTenantRoleSync userTenantRoleSync,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IRoleActionRepository actionRepository)
     {
         _roleRepository = roleRepository;
         _userRepository = userRepository;
         _categoryRepository = categoryRepository;
         _userTenantRoleSync = userTenantRoleSync;
         _tenantContext = tenantContext;
+        _actionRepository = actionRepository;
     }
 
     public async Task<CreateRoleCommandResult> Handle(CreateRoleCommand request, CancellationToken cancellationToken)
@@ -59,6 +63,10 @@ public sealed class CreateRoleCommandHandler : IRequestHandler<CreateRoleCommand
         if (categoryKeys.Count == 0)
             return Fail("At least one permission is required.");
 
+        var (actionMap, actionError) = RoleActionPayload.Validate(request.Actions, categoryKeys);
+        if (actionError != null)
+            return Fail(actionError);
+
         if (await _roleRepository.ExistsByNameAsync(roleName, cancellationToken: cancellationToken))
             return Fail($"A role named '{roleName}' already exists.");
 
@@ -66,6 +74,17 @@ public sealed class CreateRoleCommandHandler : IRequestHandler<CreateRoleCommand
         role.AssignUsers(userIds);
         role.AssignPermissions(categoryKeys);
         await _roleRepository.AddAsync(role, cancellationToken);
+
+        // Categories with an action dimension: the payload's actions, or ALL actions when the caller sent none (a client that
+        // does not know about actions keeps the "category on = full access" behaviour). Tighten by sending a smaller list.
+        foreach (var key in categoryKeys.Where(PermissionCategoryActionCatalog.SupportsActions))
+        {
+            var actions = actionMap.TryGetValue(key, out var chosen) ? chosen : PermissionCategoryActionCatalog.AllActionKeys;
+            await _actionRepository.ReplaceAsync(tenantId, role.Id, key.ToLowerInvariant(), actions, cancellationToken);
+        }
+
+        // The tenant ensure's one-time "every role gets Agent Builder" default must not touch this new role.
+        await _actionRepository.RecordInitialGrantAsync(role.Id, cancellationToken);
 
         // Keep Users.Role + catalog in sync so login JWT / usersession accept the custom role.
         var emails = await _userRepository.SetRoleNameForUsersAsync(userIds, roleName, cancellationToken);

@@ -39,6 +39,7 @@ using SaaSApp.Users.Application.Users;
 using SaaSApp.Users.Application.Users.Queries.GetCurrentUser;
 using SaaSApp.Users.Application.Users.Queries.GetUserById;
 using SaaSApp.Users.Application.Users.Queries.ListUsers;
+using SaaSApp.Users.Domain;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -67,6 +68,7 @@ public sealed class UsersController : ControllerBase
         IBrandingService branding,
         ILogger<UsersController> logger)
     {
+        _logger = logger;
         _mediator = mediator;
         _tenantContext = tenantContext;
         _userTenantRegistry = userTenantRegistry;
@@ -74,7 +76,6 @@ public sealed class UsersController : ControllerBase
         _activityLogOptions = activityLogOptions.Value;
         _pilotUserOptions = pilotUserOptions.Value;
         _branding = branding;
-        _logger = logger;
     }
 
     /// <summary>Create a new user in the current tenant. Admin only. Optionally set password for Ezofis login.</summary>
@@ -216,7 +217,8 @@ public sealed class UsersController : ControllerBase
             request.RoleName,
             request.Description,
             request.Users ?? [],
-            request.Permissions ?? []);
+            request.Permissions ?? [],
+            request.Actions);
         var result = await _mediator.Send(command, cancellationToken);
         if (!result.Success)
             return StatusCode(result.StatusCode, new { error = result.Error });
@@ -253,11 +255,73 @@ public sealed class UsersController : ControllerBase
             request.RoleName,
             request.Description,
             request.Users,
-            request.Permissions);
+            request.Permissions,
+            request.Actions);
         var result = await _mediator.Send(command, cancellationToken);
         if (!result.Success)
             return StatusCode(result.StatusCode, new { error = result.Error });
+        if (request.Actions is { Count: > 0 })
+            LogRoleActionChange(roleId, request.Actions);
         return NoContent();
+    }
+
+    /// <summary>
+    /// The Agent Builder actions a role holds (<c>view, create, edit, delete, approve, export, manage</c>) and the full list that can
+    /// be chosen. Admin only. Same data as <c>actions["agent-builder"]</c> on the role detail.
+    /// </summary>
+    [HttpGet("roles/{roleId:guid}/agent-actions")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(typeof(RoleAgentActionsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetRoleAgentActions(Guid roleId, CancellationToken cancellationToken)
+    {
+        var role = await _mediator.Send(new GetRoleByIdQuery(roleId), cancellationToken);
+        if (role == null)
+            return NotFound();
+        return Ok(ToAgentActionsResponse(roleId, role.Actions));
+    }
+
+    /// <summary>Replace the Agent Builder actions of a role (a subset of the seven actions; may be empty). Admin only. The role must hold the Agent Builder category.</summary>
+    [HttpPut("roles/{roleId:guid}/agent-actions")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(typeof(RoleAgentActionsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetRoleAgentActions(Guid roleId, [FromBody] RoleAgentActionsRequest request, CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, IReadOnlyList<string>>
+        {
+            [PermissionCategoryActionCatalog.AgentBuilderKey] = request.Actions ?? [],
+        };
+        var result = await _mediator.Send(
+            new UpdateRoleCommand(roleId, null, null, null, null, map), cancellationToken);
+        if (!result.Success)
+            return StatusCode(result.StatusCode, new { error = result.Error });
+
+        LogRoleActionChange(roleId, map);
+        var role = await _mediator.Send(new GetRoleByIdQuery(roleId), cancellationToken);
+        return Ok(ToAgentActionsResponse(roleId, role?.Actions));
+    }
+
+    private static RoleAgentActionsResponse ToAgentActionsResponse(
+        Guid roleId, IReadOnlyDictionary<string, IReadOnlyList<string>>? actions)
+    {
+        IReadOnlyList<string> current = actions != null
+            && actions.TryGetValue(PermissionCategoryActionCatalog.AgentBuilderKey, out var held) ? held : [];
+        return new RoleAgentActionsResponse(
+            roleId,
+            PermissionCategoryActionCatalog.AgentBuilderKey,
+            current,
+            PermissionCategoryActionCatalog.AllActionKeys);
+    }
+
+    /// <summary>Audit line: who changed which role's actions. Action names only (no personal data).</summary>
+    private void LogRoleActionChange(Guid roleId, IReadOnlyDictionary<string, IReadOnlyList<string>> actions)
+    {
+        foreach (var (category, list) in actions)
+            _logger.LogInformation(
+                "Role actions changed: userId={UserId} tenant={TenantId} role={RoleId} category={Category} actions={Actions}",
+                GetCurrentUserId()?.ToString() ?? "unknown", _tenantContext.TenantId, roleId, category, string.Join(",", list));
     }
 
     /// <summary>
@@ -796,7 +860,18 @@ public sealed class UpdateUserRequest
 /// Request to create a custom role with assigned users and category-level permissions.
 /// <paramref name="Permissions"/> accepts module category names or keys (e.g. ["Dashboard","workflow","Folder"]), not dotted keys like dashboard.view.
 /// </summary>
-public record CreateRoleRequest(string RoleName, IReadOnlyList<Guid> Users, IReadOnlyList<string> Permissions, string? Description = null);
+public record CreateRoleRequest(
+    string RoleName,
+    IReadOnlyList<Guid> Users,
+    IReadOnlyList<string> Permissions,
+    string? Description = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Actions = null);
+
+/// <summary>Body of <c>PUT api/users/roles/{id}/agent-actions</c>: a subset of view, create, edit, delete, approve, export, manage.</summary>
+public record RoleAgentActionsRequest(IReadOnlyList<string>? Actions);
+
+/// <summary>Contract <c>roleAgentActions</c>.</summary>
+public record RoleAgentActionsResponse(Guid RoleId, string Category, IReadOnlyList<string> Actions, IReadOnlyList<string> Available);
 
 /// <summary>
 /// Request to update a custom role and replace its users and category-level permissions.
@@ -806,7 +881,8 @@ public record UpdateRoleRequest(
     string? RoleName = null,
     string? Description = null,
     IReadOnlyList<Guid>? Users = null,
-    IReadOnlyList<string>? Permissions = null);
+    IReadOnlyList<string>? Permissions = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Actions = null);
 
 /// <summary>Response after creating a custom role.</summary>
 public record CreateRoleResponse(Guid RoleId, string RoleName, int UserCount, int PermissionCount);

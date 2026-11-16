@@ -10,7 +10,29 @@ from typing import Any
 from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
-ROLES = ("staff", "tenant_admin")
+ROLES = ("staff", "tenant_admin")  # roles of the Phase 1 routes that stay administrative (BYO models)
+ALL_ROLES = ("staff", "tenant_admin", "workflow_engine", "tenant_user")
+ACTIONS = ("view", "create", "edit", "delete", "approve", "export", "manage")
+ANY = "any"  # required-action token: any Agent Builder action will do (publish / rollback: no extra permission, the evaluation gate applies)
+STAFF_ONLY = "staff"  # required-action token: the staff role only
+
+# Route key -> required actions (all of them). The default is the table of contracts/agent-builder/agents-service-additions.md section 2.
+# ``AGENT_BUILDER_ROUTE_ACTIONS`` (JSON object, same shape) overrides single entries, so tightening later is configuration, not code.
+DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
+    "agent_read": ["view"],            # GET /agents, /agents/{slug}, /agents/{slug}/versions, /agent-versions/{id}/summary
+    "agent_import": ["edit"],          # POST /agents/import (a draft, never published)
+    "starter_install": [STAFF_ONLY],   # POST /starter-agents/install
+    "run_create": ["create"],          # POST /agent-runs
+    "run_get": ["view"],               # GET /agent-runs/{id}
+    "run_list": ["view"],              # GET /agent-runs
+    "run_get_full": ["view", "manage"],  # GET /agent-runs/{id}?detail=full (prompts and tool payloads)
+    "publish": [ANY],                  # POST /agent-versions/{id}/publish
+    "rollback": [ANY],                 # POST /agents/{slug}/rollback
+    "policy_read": ["manage"],         # GET /agents/{slug}/publish-policy
+    "policy_write": ["manage"],        # PUT /agents/{slug}/publish-policy
+    "tenant_health": ["view"],         # GET /health (tenant)
+}
+ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
 
 
 def norm(t: str) -> str:
@@ -20,6 +42,7 @@ def norm(t: str) -> str:
 class Actor(BaseModel):
     id: str
     role: str
+    perms: frozenset[str] = frozenset()
 
 
 def canon(tenant_id: str) -> str:
@@ -33,16 +56,96 @@ def canon(tenant_id: str) -> str:
         raise HTTPException(status_code=404, detail="Not Found") from None
 
 
+# Endpoint function name -> route key of DEFAULT_ROUTE_ACTIONS. The router dependency resolves the key from the matched route, so an
+# endpoint missing here answers 403 (fail closed) instead of running unchecked.
+ENDPOINT_ROUTES: dict[str, str] = {
+    "create_run": "run_create", "get_run": "run_get", "list_runs": "run_list", "publish_version": "publish", "rollback_agent": "rollback",
+    "get_publish_policy": "policy_read", "set_publish_policy": "policy_write", "tenant_health": "tenant_health",
+    "list_agents": "agent_read", "get_agent": "agent_read", "list_agent_versions": "agent_read", "version_summary": "agent_read",
+    "import_agent": "agent_import", "install_starter_agents": "starter_install",
+}
+
+
+def route_key(request: Request) -> str:
+    name = getattr(request.scope.get("route"), "name", "") or ""
+    key = ENDPOINT_ROUTES.get(name)
+    if key is None:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if key == "run_get" and (request.query_params.get("detail") or "").lower() == "full":
+        key = "run_get_full"
+    return key
+
+
+def route_actions() -> dict[str, list[str]]:
+    """The effective route table: defaults overridden by ``AGENT_BUILDER_ROUTE_ACTIONS``. A malformed override is ignored (logged by
+    ``settings``), unknown route keys and unknown action names in it are ignored, so a typo can never open a route."""
+    import json
+
+    from app.config import get_settings
+
+    table = {k: list(v) for k, v in DEFAULT_ROUTE_ACTIONS.items()}
+    raw = (getattr(get_settings(), "agent_builder_route_actions", "") or "").strip()
+    if raw:
+        try:
+            over = json.loads(raw)
+        except ValueError:
+            over = None
+        if isinstance(over, dict):
+            for key, val in over.items():
+                vals = [val] if isinstance(val, str) else val
+                if key in table and isinstance(vals, list) and vals and all(isinstance(v, str) and (v in ACTIONS or v in (ANY, STAFF_ONLY)) for v in vals):
+                    table[key] = list(vals)
+    return table
+
+
+def _tenant_matches(request: Request, tenant_id: str) -> bool:
+    given = norm(request.headers.get("x-tenant-id") or "")
+    return bool(given) and given == norm(tenant_id)
+
+
 def authorize(request: Request, tenant_id: str) -> Actor:
-    """staff: any tenant in the path. tenant_admin: only the tenant named in X-Tenant-Id. Anything else: 403."""
+    """Administrative routes (BYO models): staff for any tenant in the path, tenant_admin only for the tenant named in X-Tenant-Id."""
     role = (request.headers.get("x-actor-role") or "").strip().lower()
     actor = (request.headers.get("x-actor") or "").strip()[:120]
     if role not in ROLES or not actor:
         raise HTTPException(status_code=403, detail="Forbidden")
-    if role == "tenant_admin" and (not norm(request.headers.get("x-tenant-id") or "") or norm(request.headers.get("x-tenant-id") or "") != norm(tenant_id)):
+    if role == "tenant_admin" and not _tenant_matches(request, tenant_id):
         raise HTTPException(status_code=403, detail="Forbidden")
     canon(tenant_id)
     return Actor(id=actor, role=role)
+
+
+def authorize_route(request: Request, tenant_id: str, route: str) -> Actor:
+    """The single place that maps role + permissions to a route (contracts/agent-builder/agents-service-additions.md section 1-2).
+
+    staff: every route, any tenant. tenant_admin: every route, only the tenant of X-Tenant-Id. tenant_user: the actions of
+    X-Actor-Perms (required, known names only), only the tenant of X-Tenant-Id. workflow_engine: run create/get/list only, only
+    the tenant of X-Tenant-Id. A missing action, an unknown role or a tenant mismatch is 403 (never 404). ``route`` must be a key of
+    ``DEFAULT_ROUTE_ACTIONS``."""
+    role = (request.headers.get("x-actor-role") or "").strip().lower()
+    actor = (request.headers.get("x-actor") or "").strip()[:120]
+    if role not in ALL_ROLES or not actor:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if role != "staff" and not _tenant_matches(request, tenant_id):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    need = route_actions()[route]
+    perms: frozenset[str] = frozenset(ACTIONS)
+    if STAFF_ONLY in need and role != "staff":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if role == "workflow_engine":
+        if route not in ENGINE_ROUTES:
+            raise HTTPException(status_code=403, detail="Forbidden")
+        perms = frozenset()
+    elif role == "tenant_user":
+        given = {p.strip().lower() for p in (request.headers.get("x-actor-perms") or "").split(",") if p.strip()}
+        if not given or not given <= set(ACTIONS):
+            raise HTTPException(status_code=403, detail="Forbidden")
+        perms = frozenset(given)
+        wanted = [a for a in need if a not in (ANY, STAFF_ONLY)]
+        if (ANY in need and not perms) or any(a not in perms for a in wanted):
+            raise HTTPException(status_code=403, detail="Forbidden")
+    canon(tenant_id)
+    return Actor(id=actor, role=role, perms=perms)
 
 
 def schema_gate(request: Request) -> Any:

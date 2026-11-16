@@ -1,0 +1,556 @@
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using SaaSApp.Api.AgentBuilder;
+using SaaSApp.Api.Services;
+using SaaSApp.BlobStorage;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Security;
+using SaaSApp.Workflow.Application.Contracts;
+
+namespace SaaSApp.Api.Controllers;
+
+/// <summary>
+/// Agent Builder API for the web (contract 4.3, <c>contracts/agent-builder/dotnet-endpoints.md</c>). The browser never talks to the
+/// agents service: this controller checks the flag, the tenant allow-list and the caller's Agent Builder action for the route
+/// (<c>AgentBuilder:RouteActions</c>, role data via <see cref="IAgentBuilderAuthorizer"/>), then calls the agents with
+/// <see cref="IAgentBuilderClient"/>. Actor headers are computed server-side; nothing the client sends reaches the agents as an identity.
+/// </summary>
+[ApiController]
+[Route("api/agent-builder")]
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
+public sealed partial class AgentBuilderController : ControllerBase
+{
+    public const int MaxTestFiles = 25;
+    public const long MaxTestFileBytes = 50L * 1024 * 1024;
+    public const string TestFilesFolder = "agent-test";
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    private readonly IAgentBuilderClient _client;
+    private readonly IAgentBuilderAuthorizer _authorizer;
+    private readonly IOptions<AgentBuilderOptions> _options;
+    private readonly ITenantProvider _tenant;
+    private readonly IEzofisBlobStorageService _blobs;
+    private readonly IServiceProvider _services;
+    private readonly ILogger<AgentBuilderController> _logger;
+
+    public AgentBuilderController(
+        IAgentBuilderClient client,
+        IAgentBuilderAuthorizer authorizer,
+        IOptions<AgentBuilderOptions> options,
+        ITenantProvider tenant,
+        IEzofisBlobStorageService blobs,
+        IServiceProvider services,
+        ILogger<AgentBuilderController> logger)
+    {
+        _client = client;
+        _authorizer = authorizer;
+        _options = options;
+        _tenant = tenant;
+        _blobs = blobs;
+        _services = services;
+        _logger = logger;
+    }
+
+    // ------------------------------------------------------------------------------------------------ status
+
+    /// <summary>Always 200 for a signed-in user: whether the feature is on for this tenant and which actions the caller holds.</summary>
+    [HttpGet("status")]
+    public async Task<IActionResult> Status(CancellationToken cancellationToken)
+    {
+        var opts = _options.Value;
+        var tid = TokenTenant();
+        var allowed = opts.Enabled && tid != null && opts.IsTenantAllowed(tid.Value) && !TenantMismatch(tid);
+        IReadOnlyList<string> permissions = [];
+        if (allowed)
+        {
+            var perms = await _authorizer.GetPermissionsAsync(cancellationToken);
+            permissions = AgentActions.All.Where(perms.Has).ToList();
+        }
+
+        var on = allowed && permissions.Contains(AgentActions.View);
+        return Ok(new
+        {
+            enabled = opts.Enabled,
+            tenantAllowed = tid != null && opts.IsTenantAllowed(tid.Value),
+            features = new { agentNode = on, testRun = on && permissions.Contains(AgentActions.Create), rerun = on && permissions.Contains(AgentActions.Edit) },
+            permissions,
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------------ catalog
+
+    [HttpGet("agents")]
+    public Task<IActionResult> ListAgents([FromQuery] string? status, CancellationToken cancellationToken) =>
+        Proxy(AgentBuilderRoutes.AgentsList, HttpMethod.Get,
+            "agents?status=" + Uri.EscapeDataString(string.IsNullOrWhiteSpace(status) ? "published" : status.Trim()),
+            null, "agents.list", null, MapAgentsList, cancellationToken);
+
+    [HttpGet("agents/{slug}/versions")]
+    public async Task<IActionResult> Versions(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.AgentVersions, HttpMethod.Get, $"agents/{slug}/versions", null, "agents.versions", slug, MapVersions, cancellationToken);
+
+    [HttpGet("agent-versions/{id}/summary")]
+    public async Task<IActionResult> VersionSummary(string id, CancellationToken cancellationToken) =>
+        !Guid.TryParse(id, out var gid) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.VersionSummary, HttpMethod.Get, $"agent-versions/{gid:D}/summary", null, "versions.summary", gid.ToString("D"),
+                body => new JsonObject { ["summary"] = JsonNode.Parse(body) }, cancellationToken);
+
+    // ------------------------------------------------------------------------------------------------ test runs
+
+    /// <summary>Upload sample files for a test run into <c>agent-test/yyyy/MM/dd/{guid}_{name}</c> of the tenant container.</summary>
+    [HttpPost("test-files")]
+    [RequestSizeLimit(MaxTestFiles * MaxTestFileBytes + 1_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxTestFiles * MaxTestFileBytes + 1_000_000)]
+    public async Task<IActionResult> UploadTestFiles([FromForm] List<IFormFile> files, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await Gate(AgentBuilderRoutes.TestFiles, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (files.Count == 0)
+            return BadRequest(new { error = "no_files" });
+        if (files.Count > MaxTestFiles)
+            return BadRequest(new { error = "too_many_files", max = MaxTestFiles });
+        if (files.Any(f => f.Length > MaxTestFileBytes))
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, new { error = "file_too_large", maxBytes = MaxTestFileBytes });
+        if (!_blobs.IsConfigured)
+            return StatusCode(503, new { error = "storage_unavailable" });
+
+        var saved = new List<object>();
+        foreach (var file in files)
+        {
+            var path = BuildTestFilePath(file.FileName, DateTime.UtcNow);
+            await using var stream = file.OpenReadStream();
+            await _blobs.GetBlobClient(caller!.TenantId, path).UploadAsync(stream, overwrite: true, cancellationToken);
+            saved.Add(new { name = Path.GetFileName(file.FileName), blobPath = path, size = file.Length });
+        }
+
+        Audit("test-files", caller!, $"count={files.Count}");
+        return Ok(new { files = saved });
+    }
+
+    public sealed record TestRunSource(string? Kind, List<string>? BlobPaths, string? WorkflowId, string? InstanceId);
+    public sealed record TestRunOverrides(string? NodeNote, Dictionary<string, string>? ValidatorSeverity);
+    public sealed record TestRunRequest(string? AgentSlug, string? VersionId, TestRunSource? Source, TestRunOverrides? Overrides, Dictionary<string, JsonElement>? Fields);
+
+    /// <summary>Start a test run (async, source "test"). Never writes to a ticket, the form, the projection or the history.</summary>
+    [HttpPost("test-runs")]
+    public async Task<IActionResult> StartTestRun([FromBody] TestRunRequest request, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await Gate(AgentBuilderRoutes.TestRuns, cancellationToken);
+        if (denied != null)
+            return denied;
+
+        if (string.IsNullOrWhiteSpace(request.AgentSlug) || !IsSlug(request.AgentSlug))
+            return BadRequest(new { error = "agent_required" });
+        if (request.VersionId != null && !Guid.TryParse(request.VersionId, out _))
+            return BadRequest(new { error = "invalid_version_id" });
+
+        var kind = request.Source?.Kind;
+        if (kind == "ticket_readonly")
+            return StatusCode(StatusCodes.Status501NotImplemented, new
+            {
+                error = "not_implemented",
+                detail = "ticket_readonly test runs read the ticket's attachments through the workflow engine; that wiring is part of the engine package.",
+            });
+        if (kind != "sample_files")
+            return BadRequest(new { error = "invalid_source" });
+
+        var paths = request.Source?.BlobPaths ?? [];
+        if (paths.Count == 0 || paths.Count > MaxTestFiles)
+            return BadRequest(new { error = "blob_paths_required", max = MaxTestFiles });
+        // Only files uploaded through test-files: a test run can never read another document of the tenant.
+        if (paths.Any(p => !IsTestFilePath(p)))
+            return BadRequest(new { error = "invalid_blob_path" });
+
+        var inputs = new JsonObject
+        {
+            ["files"] = new JsonArray(paths.Select(p => (JsonNode)new JsonObject
+            {
+                ["name"] = Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..],
+                ["blob_path"] = p,
+            }).ToArray()),
+        };
+        if (request.Fields is { Count: > 0 })
+            inputs["fields"] = JsonSerializer.SerializeToNode(request.Fields, Web);
+
+        var body = new JsonObject
+        {
+            ["inputs"] = inputs,
+            ["mode"] = "async",
+            ["idempotency_key"] = "test:" + Guid.NewGuid().ToString("N"),
+            ["correlation_id"] = caller!.CorrelationId,
+            ["source"] = new JsonObject { ["kind"] = "test" },
+        };
+        if (request.VersionId != null)
+            body["version_id"] = request.VersionId;
+        else
+            body["agent"] = request.AgentSlug;
+        var overrides = new JsonObject();
+        if (!string.IsNullOrWhiteSpace(request.Overrides?.NodeNote))
+            overrides["node_note"] = request.Overrides!.NodeNote;
+        if (request.Overrides?.ValidatorSeverity is { Count: > 0 } severity)
+        {
+            if (severity.Values.Any(v => v is not ("error" or "warn")))
+                return BadRequest(new { error = "invalid_validator_severity" });
+            overrides["validator_severity"] = JsonSerializer.SerializeToNode(severity, Web);
+        }
+        if (overrides.Count > 0)
+            body["overrides"] = overrides;
+
+        var reply = await _client.SendAsync(caller, HttpMethod.Post, "agent-runs", body.ToJsonString(), cancellationToken);
+        if (!reply.Ok)
+            return Reply(reply);
+
+        var accepted = JsonNode.Parse(reply.Body)?.AsObject();
+        var runId = accepted?["run_id"]?.GetValue<string>() ?? string.Empty;
+        var version = await ResolveVersionNumberAsync(caller, request.AgentSlug, request.VersionId, cancellationToken);
+        Audit("test-runs", caller, $"agent={request.AgentSlug} run={runId} files={paths.Count}");
+        return Ok(new
+        {
+            runId,
+            status = accepted?["status"]?.GetValue<string>() ?? "running",
+            mode = accepted?["mode"]?.GetValue<string>() ?? "async",
+            agent = request.AgentSlug,
+            version,
+            startedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+            writesToTicket = false,
+            source = new { kind, files = paths.Select(p => Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..]).ToArray() },
+            location = $"/api/agent-builder/runs/{runId}",
+        });
+    }
+
+    [HttpGet("runs/{id}")]
+    public async Task<IActionResult> GetRun(string id, [FromQuery] string? detail, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(id, out var gid))
+            return NotFound();
+        var mode = string.IsNullOrWhiteSpace(detail) ? "summary" : detail.Trim().ToLowerInvariant();
+        if (mode is not ("summary" or "full"))
+            return StatusCode(422, new { error = "invalid_detail" });
+        // detail=full shows prompts: it needs the stricter action set of its own route key.
+        var routeKey = mode == "full" ? AgentBuilderRoutes.RunGetFull : AgentBuilderRoutes.RunGet;
+        return await Proxy(routeKey, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, "runs.get", gid.ToString("D"), null, cancellationToken);
+    }
+
+    // ------------------------------------------------------------------------------------------------ publish / rollback
+
+    public sealed record PublishRequest(string? EvaluationId);
+
+    /// <summary>Publish a draft version. Needs Agent Builder access only; the agents' evaluation gate decides (409 publish_gate_failed).</summary>
+    [HttpPost("agent-versions/{id}/publish")]
+    public async Task<IActionResult> Publish(string id, [FromBody] PublishRequest? request, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(id, out var gid))
+            return NotFound();
+        if (request?.EvaluationId != null && !Guid.TryParse(request.EvaluationId, out _))
+            return BadRequest(new { error = "invalid_evaluation_id" });
+        var body = new JsonObject();
+        if (request?.EvaluationId != null)
+            body["evaluation_id"] = request.EvaluationId;
+        return await Proxy(AgentBuilderRoutes.Publish, HttpMethod.Post, $"agent-versions/{gid:D}/publish", body.ToJsonString(), "publish", gid.ToString("D"), null, cancellationToken);
+    }
+
+    public sealed record RollbackRequest(int? Version);
+
+    [HttpPost("agents/{slug}/rollback")]
+    public async Task<IActionResult> Rollback(string slug, [FromBody] RollbackRequest request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        if (request?.Version is null or < 1)
+            return BadRequest(new { error = "version_required" });
+        return await Proxy(AgentBuilderRoutes.Rollback, HttpMethod.Post, $"agents/{slug}/rollback",
+            new JsonObject { ["version"] = request.Version }.ToJsonString(), "rollback", $"{slug}@{request.Version}", null, cancellationToken);
+    }
+
+    // ------------------------------------------------------------------------------------------------ mapping (P2-C's mapper)
+
+    public sealed record MappingSuggestRequest(string? FormId, string? AgentSlug, string? VersionId);
+    public sealed record MappingValidateRequest(AgentNodeSettings? AgentNode);
+
+    [HttpPost("mapping/suggest")]
+    public async Task<IActionResult> MappingSuggest([FromBody] MappingSuggestRequest request, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await Gate(AgentBuilderRoutes.MappingSuggest, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (string.IsNullOrWhiteSpace(request.FormId) || string.IsNullOrWhiteSpace(request.AgentSlug) || !IsSlug(request.AgentSlug))
+            return BadRequest(new { error = "form_and_agent_required" });
+        var mapper = _services.GetService<IAgentOutputMapper>();
+        if (mapper == null)
+            return StatusCode(503, new { error = "mapper_unavailable" });
+
+        var (schema, error) = await OutputSchemaAsync(caller!, request.AgentSlug, request.VersionId, null, cancellationToken);
+        if (error != null)
+            return error;
+
+        var suggestion = await mapper.SuggestAsync(request.FormId, schema, cancellationToken);
+        return Ok(new
+        {
+            mapping = suggestion.Mapping,
+            unmappedOutputPaths = suggestion.UnmappedOutputPaths,
+            unmappedControls = suggestion.UnmappedControls.Select(c => new { c.ControlJsonId, c.Label, c.Required }),
+        });
+    }
+
+    [HttpPost("mapping/validate")]
+    public async Task<IActionResult> MappingValidate([FromBody] MappingValidateRequest request, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await Gate(AgentBuilderRoutes.MappingValidate, cancellationToken);
+        if (denied != null)
+            return denied;
+        var node = request.AgentNode;
+        if (node == null || string.IsNullOrWhiteSpace(node.AgentSlug) || !IsSlug(node.AgentSlug))
+            return BadRequest(new { error = "agent_node_required" });
+        var mapper = _services.GetService<IAgentOutputMapper>();
+        if (mapper == null)
+            return StatusCode(503, new { error = "mapper_unavailable" });
+
+        var (schema, error) = await OutputSchemaAsync(caller!, node.AgentSlug, null, node, cancellationToken);
+        if (error != null)
+            return error;
+
+        var issues = await mapper.ValidateAsync(node, schema, cancellationToken);
+        return Ok(new { issues });
+    }
+
+    // ------------------------------------------------------------------------------------------------ plumbing
+
+    /// <summary>Flag, tenant, authentication and the route's action check. Returns the verified caller, or the refusal to send.</summary>
+    private async Task<(AgentBuilderCaller? Caller, IActionResult? Denied)> Gate(string routeKey, CancellationToken cancellationToken)
+    {
+        var opts = _options.Value;
+        var tid = TokenTenant();
+        // Flag off or tenant not on the allow-list: the route does not exist for that tenant.
+        if (!opts.Enabled || tid == null || !opts.IsTenantAllowed(tid.Value))
+            return (null, NotFound(new { error = "agent_builder_disabled" }));
+        if (TenantMismatch(tid))
+            return (null, StatusCode(403, new { error = "tenant_mismatch" }));
+
+        var userId = AgentBuilderAuthorizer.UserId(User);
+        if (userId == null)
+            return (null, Unauthorized());
+
+        var perms = await _authorizer.GetPermissionsAsync(cancellationToken);
+        foreach (var needed in opts.RequiredActions(routeKey))
+        {
+            if (!perms.Has(needed))
+                return (null, StatusCode(403, new { error = "forbidden", action = needed }));
+        }
+
+        var actions = AgentActions.All.Where(perms.Has).ToList();
+        return (new AgentBuilderCaller(tid.Value, userId.Value.ToString("D"), perms.IsStaff, actions, CorrelationId()), null);
+    }
+
+    private async Task<IActionResult> Proxy(
+        string routeKey, HttpMethod method, string path, string? body, string auditRoute, string? target,
+        Func<string, JsonNode?>? map, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await Gate(routeKey, cancellationToken);
+        if (denied != null)
+            return denied;
+
+        var reply = await _client.SendAsync(caller!, method, path, body, cancellationToken);
+        if (method != HttpMethod.Get)
+            Audit(auditRoute, caller!, $"target={target} status={reply.Status}");
+        if (reply.Ok && map != null)
+        {
+            try
+            {
+                return StatusCode(reply.Status, map(reply.Body));
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                _logger.LogWarning("Agent Builder: unexpected answer shape on {Route}", auditRoute);
+                return StatusCode(503, new { error = "agents_unavailable" });
+            }
+        }
+
+        return Reply(reply);
+    }
+
+    /// <summary>
+    /// Passes an agents answer to the browser: JSON as it came for 2xx; for refusals the agents' <c>detail</c> object (for example the
+    /// publish gate's <c>{"error":"publish_gate_failed","reasons":[..]}</c>) or <c>{"error":..,"detail":..}</c>.
+    /// </summary>
+    private IActionResult Reply(AgentBuilderReply reply)
+    {
+        if (string.IsNullOrWhiteSpace(reply.Body))
+            return StatusCode(reply.Status);
+        if (reply.Ok || reply.ErrorCode != null)
+            return new ContentResult { StatusCode = reply.Status, ContentType = "application/json", Content = reply.Body };
+
+        try
+        {
+            var root = JsonNode.Parse(reply.Body);
+            var detail = root?["detail"];
+            if (detail is JsonObject obj && obj["error"] != null)
+                return new ContentResult { StatusCode = reply.Status, ContentType = "application/json", Content = obj.ToJsonString() };
+            var error = reply.Status switch { 404 => "not_found", 409 => "conflict", 422 => "invalid", 429 => "rate_limited", _ => "error" };
+            return new ContentResult
+            {
+                StatusCode = reply.Status,
+                ContentType = "application/json",
+                Content = new JsonObject { ["error"] = error, ["detail"] = detail?.DeepClone() }.ToJsonString(),
+            };
+        }
+        catch (JsonException)
+        {
+            return StatusCode(reply.Status, new { error = "error" });
+        }
+    }
+
+    private async Task<(JsonElement Schema, IActionResult? Error)> OutputSchemaAsync(
+        AgentBuilderCaller caller, string slug, string? versionId, AgentNodeSettings? node, CancellationToken cancellationToken)
+    {
+        var id = versionId;
+        if (id == null)
+        {
+            var versions = await _client.SendAsync(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
+            if (!versions.Ok)
+                return (default, Reply(versions));
+            var list = JsonNode.Parse(versions.Body)?["versions"]?.AsArray() ?? [];
+            JsonNode? pick = node is { VersionPolicy: AgentVersionPolicies.Pinned, PinnedVersion: not null }
+                ? list.FirstOrDefault(v => v?["number"]?.GetValue<int>() == node.PinnedVersion)
+                : list.FirstOrDefault(v => v?["state"]?.GetValue<string>() == "published");
+            id = pick?["id"]?.GetValue<string>();
+            if (id == null)
+                return (default, NotFound(new { error = "version_not_found" }));
+        }
+        else if (!Guid.TryParse(id, out _))
+        {
+            return (default, BadRequest(new { error = "invalid_version_id" }));
+        }
+
+        var summary = await _client.SendAsync(caller, HttpMethod.Get, $"agent-versions/{id}/summary", null, cancellationToken);
+        if (!summary.Ok)
+            return (default, Reply(summary));
+        var schema = JsonNode.Parse(summary.Body)?["output_schema"];
+        using var doc = JsonDocument.Parse(schema?.ToJsonString() ?? "{}");
+        return (doc.RootElement.Clone(), null);
+    }
+
+    private async Task<int> ResolveVersionNumberAsync(AgentBuilderCaller caller, string slug, string? versionId, CancellationToken cancellationToken)
+    {
+        var reply = await _client.SendAsync(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
+        if (!reply.Ok)
+            return 0;
+        var list = JsonNode.Parse(reply.Body)?["versions"]?.AsArray() ?? [];
+        var pick = versionId != null
+            ? list.FirstOrDefault(v => string.Equals(v?["id"]?.GetValue<string>(), versionId, StringComparison.OrdinalIgnoreCase))
+            : list.FirstOrDefault(v => v?["state"]?.GetValue<string>() == "published");
+        return pick?["number"]?.GetValue<int>() ?? 0;
+    }
+
+    /// <summary>The tenant of the verified token (<c>tid</c>). Staff and tenant users alike: the agents are always called for this tenant.</summary>
+    private Guid? TokenTenant() =>
+        Guid.TryParse(User.FindFirstValue("tid") ?? User.FindFirstValue("http://schemas.microsoft.com/identity/claims/tenantid"), out var id) ? id : null;
+
+    /// <summary>The request selected another tenant (X-Tenant-Id) than the token was issued for: refuse rather than guess.</summary>
+    private bool TenantMismatch(Guid? tid)
+    {
+        var resolved = _tenant.GetTenantId();
+        return tid != null && resolved != null && resolved != tid;
+    }
+
+    private string CorrelationId()
+    {
+        var sent = Request.Headers["X-Correlation-ID"].FirstOrDefault();
+        return sent is { Length: > 0 and <= 64 } && CorrelationPattern().IsMatch(sent) ? sent : HttpContext.TraceIdentifier;
+    }
+
+    /// <summary>Audit line for write routes: user id, tenant, route, target ids, correlation id. Never inputs, documents or outputs.</summary>
+    private void Audit(string route, AgentBuilderCaller caller, string detail) =>
+        _logger.LogInformation(
+            "Agent Builder write: userId={UserId} tenant={TenantId} route={Route} {Detail} correlation={Correlation}",
+            caller.UserId, caller.TenantId, route, detail, caller.CorrelationId);
+
+    // ------------------------------------------------------------------------------------------------ mapping of agents bodies
+
+    private static JsonNode? MapAgentsList(string body)
+    {
+        var agents = new JsonArray();
+        foreach (var a in JsonNode.Parse(body)?["agents"]?.AsArray() ?? [])
+        {
+            if (a == null)
+                continue;
+            agents.Add(new JsonObject
+            {
+                ["slug"] = a["slug"]?.DeepClone(),
+                ["name"] = a["name"]?.DeepClone(),
+                ["description"] = a["description"]?.DeepClone(),
+                ["kind"] = a["kind"]?.DeepClone(),
+                ["status"] = a["status"]?.DeepClone(),
+                ["currentVersion"] = a["current_version"]?.DeepClone(),
+                ["currentVersionId"] = a["current_version_id"]?.DeepClone(),
+                ["icon"] = a["icon"]?.DeepClone(),
+                ["display"] = new JsonObject { ["tabTitle"] = a["display"]?["tab_title"]?.DeepClone() },
+                ["updatedAt"] = a["updated_at"]?.DeepClone(),
+            });
+        }
+
+        return new JsonObject { ["agents"] = agents };
+    }
+
+    private static JsonNode? MapVersions(string body)
+    {
+        var versions = new JsonArray();
+        foreach (var v in JsonNode.Parse(body)?["versions"]?.AsArray() ?? [])
+        {
+            if (v == null)
+                continue;
+            versions.Add(new JsonObject
+            {
+                ["id"] = v["id"]?.DeepClone(),
+                ["number"] = v["number"]?.DeepClone(),
+                ["state"] = v["state"]?.DeepClone(),
+                ["publishedAt"] = v["published_at"]?.DeepClone(),
+                ["note"] = v["note"]?.DeepClone(),
+                ["contentHash"] = v["content_hash"]?.DeepClone(),
+            });
+        }
+
+        return new JsonObject { ["versions"] = versions };
+    }
+
+    // ------------------------------------------------------------------------------------------------ small helpers
+
+    [GeneratedRegex("^[A-Za-z0-9._-]+$")]
+    private static partial Regex CorrelationPattern();
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,127}$")]
+    private static partial Regex SlugPattern();
+
+    [GeneratedRegex(@"[^A-Za-z0-9._\- ]")]
+    private static partial Regex UnsafeFileNameChars();
+
+    public static bool IsSlug(string? slug) => !string.IsNullOrEmpty(slug) && SlugPattern().IsMatch(slug);
+
+    /// <summary>True only for a path produced by <see cref="BuildTestFilePath"/>: <c>agent-test/yyyy/MM/dd/{32 hex}_{name}</c>.</summary>
+    public static bool IsTestFilePath(string? path) =>
+        !string.IsNullOrEmpty(path)
+        && Regex.IsMatch(path, @"^agent-test/\d{4}/\d{2}/\d{2}/[0-9a-f]{32}_[A-Za-z0-9._\- ]{1,120}$")
+        && !path.Contains("..", StringComparison.Ordinal);
+
+    public static string BuildTestFilePath(string? fileName, DateTime utcNow)
+    {
+        var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/').Split('/').Last());
+        name = UnsafeFileNameChars().Replace(name, "_").Trim(' ', '.');
+        if (string.IsNullOrWhiteSpace(name))
+            name = "document.pdf";
+        if (name.Length > 120)
+        {
+            var ext = Path.GetExtension(name);
+            name = name[..(120 - ext.Length)] + ext;
+        }
+
+        return $"{TestFilesFolder}/{utcNow:yyyy}/{utcNow:MM}/{utcNow:dd}/{Guid.NewGuid():N}_{name}";
+    }
+}

@@ -121,11 +121,11 @@ def test_chatbot_endpoint_answers_due_question_from_records(client):
     assert seen["filters"] == [{"field": "due_date", "op": "in_days", "value": "12"}]
     assert "1 invoice is due exactly 12 days from now" in body["reply"]
     blocks = body["chatbot_result"]["text"]["blocks"]
-    cards = [b for b in blocks if b["type"] == "cards"]
+    cards = [b for b in blocks if b["type"] == "result_list"]
     assert cards[0]["items"][0]["title"] == "INV-2026-6001"
-    assert "APEX INDUSTRIES" in cards[0]["items"][0]["description"]
+    assert "APEX INDUSTRIES" in cards[0]["items"][0]["subtitle"]
     assert cards[0]["items"][0]["type"] == "ticket"  # clicking opens the workflow request
-    assert any(b["type"] == "choices" and b["items"] for b in blocks)
+    assert any(b["type"] == "suggestions" and b["items"] for b in blocks)
     # history keeps the real question, not a stripped keyword
     assert body["chatbot_result"]["conversation"][0]["content"] == "how many invoices are due in 12 days?"
 
@@ -386,3 +386,41 @@ async def test_form_entry_resolves_through_process_form_table():
 
     await resolve_request_links(Db(), [rec])
     assert rec.link["instanceId"] == "inst-9"
+
+
+def test_how_many_invoices_without_the_model_counts_invoices_not_a_keyword():
+    plan = plan_from_rules("how many invoices are there?")
+    assert plan.mode == "records" and plan.aggregate == "count"
+    assert plan.filters == (RecordFilter("due_date", "any", ""),)
+
+
+async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fails(monkeypatch):
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5-nano"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            if kw.get("model"):
+                raise RuntimeError("DeploymentNotFound")
+            return {"content": "{}", "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
+    assert out["content"] == "{}" and calls == ["azure/gpt-5-nano", None]
+
+
+async def test_planner_raises_only_when_the_default_model_fails_too(monkeypatch):
+    import pytest
+
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {})
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            raise RuntimeError("down")
+
+    with pytest.raises(RuntimeError):
+        await sp.chat_with_keyword_preset(Llm(), [], event="t")

@@ -175,3 +175,33 @@ async def test_missing_project_and_customer_is_only_a_warning():
     env = await runner.run_version(vid, INPUTS)
     assert env["status"] == "succeeded" and env["outcome"] == "READY"
     assert [w["rule"] for w in env["warnings"]] == ["DP-FIELDS"]
+
+
+# ---- P2-I replay fix: scanned specification + readable message
+SCAN_ONLY_INPUTS = {"files": S.files_input(("rfq.eml", S.eml([("scan.pdf", S.scanned_pdf(), "application/pdf")])))}
+
+
+async def test_scanned_pdf_with_a_readable_message_is_needs_ocr_and_partial_is_refused():
+    repo, vid = await world()
+    docs = [MESSAGE, doc("email-att1", "scan.pdf", "pdf", "needs_ocr", "no_text_layer", role="supporting")]
+    good = result("needs_ocr", docs, spec_doc_id=None)
+    wrong = result("partial", docs, spec_doc_id="email")
+    runner, fake = make_runner(repo, [tool_turn(("list_attachments", {})), submit(wrong), submit(good)], validator_factory=cel_validator_factory())
+    env = await runner.run_version(vid, SCAN_ONLY_INPUTS)
+    assert env["status"] == "succeeded" and env["outcome"] == "NEEDS_OCR"
+    listed = json.loads(next(m for m in fake.requests[1].messages if m["role"] == "tool")["content"])
+    assert listed["overall_status"] == "needs_ocr"
+    feedback = json.loads(next(m for m in reversed(fake.requests[2].messages) if m["role"] == "tool")["content"])
+    assert feedback["accepted"] is False and "DP-PARTIAL" in {e["id"] for e in feedback["errors"]}
+
+
+async def test_unreadable_specification_with_no_ocr_remedy_is_failed():
+    repo, vid = await world()
+    docs = [MESSAGE, doc("email-att1", "broken.pdf", "pdf", "unreadable", "unreadable_pdf", role="supporting")]
+    runner, _ = make_runner(repo, [submit(result("failed", docs, spec_doc_id=None, unreadable=["broken.pdf"]))], validator_factory=cel_validator_factory())
+    env = await runner.run_version(vid, SCAN_ONLY_INPUTS)
+    assert env["status"] == "succeeded" and env["outcome"] == "FAILED"
+
+
+def test_the_definition_asks_for_no_reasoning():
+    assert definition().model.params.reasoning_effort == "none"

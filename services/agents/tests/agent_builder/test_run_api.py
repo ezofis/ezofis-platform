@@ -39,8 +39,15 @@ class ApiRepo(MemoryRepo):
                 return dict(v)
         raise NotFoundError(number)
 
-    async def list_runs(self, *, limit=50, **kw):
-        return [{**r, "started_at": None} for r in list(self.runs.values())[:limit]]
+    async def create_run(self, version_id, *, workflow_id=None, instance_id=None, activity_id=None, **kw):
+        run, created = await super().create_run(version_id, workflow_id=workflow_id, instance_id=instance_id, activity_id=activity_id, **kw)
+        self.runs[run["id"]].update(workflow_id=workflow_id, instance_id=instance_id, activity_id=activity_id)  # the real repo stores them
+        return {**run, "workflow_id": workflow_id, "instance_id": instance_id, "activity_id": activity_id}, created
+
+    async def list_runs(self, *, limit=50, instance_id=None, activity_id=None, **kw):
+        rows = [r for r in self.runs.values()
+                if (not instance_id or r.get("instance_id") == instance_id) and (not activity_id or r.get("activity_id") == activity_id)]
+        return [{**r, "started_at": None} for r in rows[:limit]]
 
     async def run_stats(self, **kw):
         return {"by_status": {}, "stale_running": 0}
@@ -196,6 +203,14 @@ def test_request_errors(client):
     assert client.get(f"{RUNS}/not-a-uuid", headers=hdr()).status_code == 422
 
 
+def test_a_rejected_id_says_why(client):
+    too_long = client.post(RUNS, json=run_body(idempotency_key="a:" * 51), headers=hdr())
+    assert too_long.status_code == 422 and "idempotency_key" in too_long.text and "102 characters long" in too_long.text
+    odd = client.post(RUNS, json=run_body(idempotency_key="has space"), headers=hdr())
+    assert odd.status_code == 422 and "characters outside those" in odd.text and "has space" not in odd.text  # the value is never echoed
+    assert client.post(RUNS, json=run_body(idempotency_key="i" * 36 + ":a:" + "b" * 41), headers=hdr()).status_code == 200  # exactly 80 is fine
+
+
 def test_unknown_run_is_404(repo):
     class Missing(ApiRepo):
         async def get_run(self, run_id):
@@ -294,6 +309,19 @@ def test_list_runs_filters_validate_and_page(client):
     assert client.get(RUNS + "?limit=500", headers=hdr()).status_code == 422
     assert client.get(RUNS + "?cursor=%25%25", headers=hdr()).status_code == 422
     assert client.get(RUNS + "?agent=unknown", headers=hdr()).json() == {"runs": [], "next_cursor": None}
+
+
+def test_list_runs_of_one_ticket_node(client):
+    mine = dict(workflow_id="wf-1", instance_id="inst-1", activity_id="agb-qualify")
+    client.post(RUNS, json=run_body(**mine), headers=hdr())
+    client.post(RUNS, json=run_body(workflow_id="wf-1", instance_id="inst-2", activity_id="agb-qualify"), headers=hdr())
+    client.post(RUNS, json=run_body(workflow_id="wf-1", instance_id="inst-1", activity_id="agb-other"), headers=hdr())
+    rows = client.get(RUNS + "?instance_id=inst-1&activity_id=agb-qualify", headers=hdr()).json()["runs"]
+    assert [(r["instance_id"], r["activity_id"]) for r in rows] == [("inst-1", "agb-qualify")]
+    assert len(client.get(RUNS + "?instance_id=inst-1", headers=hdr()).json()["runs"]) == 2
+    # ids are validated like the ones a run is created with
+    assert client.get(RUNS + "?instance_id=a%20b", headers=hdr()).status_code == 422
+    assert client.get(RUNS + "?activity_id=" + "x" * 81, headers=hdr()).status_code == 422
 
 
 # ---------------------------------------------------------- observability

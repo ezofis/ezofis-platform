@@ -1,0 +1,33 @@
+{
+  "version": {
+    "id": "00000000-0000-4000-8000-0000000000a1",
+    "agent_id": "00000000-0000-4000-8000-0000000000b1",
+    "number": 1,
+    "state": "published",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "published_at": "2026-11-14T09:30:00Z",
+    "meta": {
+      "published_by": "editor@example.com",
+      "published_by_role": "tenant_user"
+    }
+  },
+  "gate": {
+    "eval_run_id": "00000000-0000-4000-8000-0000000000c1",
+    "worst_critical_pass_rate": 0.879,
+    "overall_match": 0.879,
+    "thresholds": {
+      "min_critical_pass_rate": {
+        "value": 0.59,
+        "source": "agent"
+      },
+      "min_overall_match": {
+        "value": null,
+        "source": "server default"
+      },
+      "max_failed_rate": {
+        "value": 0.0,
+        "source": "server default"
+      }
+    }
+  }
+}

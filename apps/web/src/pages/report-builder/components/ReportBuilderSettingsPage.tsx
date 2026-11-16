@@ -3,7 +3,6 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
-import useChatReportStore from '@/components/common/ask-ai/stores/useChatReportStore'
 import ReportsListView from '@/pages/reports/components/ReportsListView'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import type { ReportBuilderStep } from '../navigation'
@@ -28,13 +27,7 @@ type View = 'builder' | 'list'
 const ReportBuilderSettingsPage = ({ onBack }: Props) => {
   const { t } = useLingui()
   const navigate = useNavigate()
-  // Ask AI fills a draft and asks for it to be generated: open the wizard directly.
-  const [view, setView] = useState<View>(() =>
-    useReportBuilderDraftStore.getState().draft.autoRunPrompt ||
-    useChatReportStore.getState().active
-      ? 'builder'
-      : 'list',
-  )
+  const [view, setView] = useState<View>('list')
 
   const loadFromReport = useReportBuilderDraftStore(
     (state) => state.loadFromReport,

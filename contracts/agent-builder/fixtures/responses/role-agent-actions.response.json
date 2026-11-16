@@ -1,0 +1,22 @@
+{
+  "roleId": "44444444-4444-4444-8444-444444444444",
+  "category": "agent-builder",
+  "actions": [
+    "view",
+    "create",
+    "edit",
+    "delete",
+    "approve",
+    "export",
+    "manage"
+  ],
+  "available": [
+    "view",
+    "create",
+    "edit",
+    "delete",
+    "approve",
+    "export",
+    "manage"
+  ]
+}

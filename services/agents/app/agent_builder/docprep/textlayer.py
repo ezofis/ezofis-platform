@@ -35,7 +35,17 @@ TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
 MAX_EML_DEPTH = 2
 MIN_USABLE_PAGE_CHARS = 20  # a page with fewer characters than this has no usable text layer
-MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_FILE_BYTES = 50 * 1024 * 1024  # fallback when settings are unavailable
+
+
+def max_file_bytes() -> int:
+    """Largest file the reader parses: ``AGENT_BUILDER_MAX_FILE_BYTES`` (default 100 MB), the same cap as for blob reads."""
+    try:
+        from app.config import get_settings
+
+        return int(getattr(get_settings(), "agent_builder_max_file_bytes", MAX_FILE_BYTES))
+    except Exception:  # noqa: BLE001
+        return MAX_FILE_BYTES
 MAX_PAGES = 400
 PREPARED_BY = "docprep.textlayer (text layer only, no OCR)"
 
@@ -281,7 +291,7 @@ def read_bytes(data: bytes, name: str, source: str, content_type: str = "") -> d
     """One attachment/file -> prepared document (no doc_id yet). Never raises."""
     suffix = os.path.splitext(name)[1].lower()
     ctype = (content_type or "").lower()
-    if len(data) > MAX_FILE_BYTES:
+    if len(data) > max_file_bytes():
         return _fail(name, source, "other", "unreadable", "file_too_large", f"{len(data)} bytes")
     try:
         if suffix == ".pdf" or ctype == "application/pdf":
@@ -367,7 +377,7 @@ def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optiona
 
 
 def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = None) -> dict[str, Any]:
-    """``files``: ``[{"name", "path" | "content_b64", "content_type"?}]`` -> ``{"email", "documents", "files"}``.
+    """``files``: ``[{"name", "blob_path" | "path" | "content_b64", "content_type"?}]`` (blob_path through the run's ``RunFiles``) -> ``{"email", "documents", "files"}``.
 
     One file keeps its ids (``email``, ``email-att1`` ..., or ``file``); several get an ``f<N>-`` prefix. Every document has a
     ``status`` (ok | needs_ocr | unreadable) and ``unreadable`` (True when not ok). Never raises."""
@@ -377,15 +387,24 @@ def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = N
         name = str(f.get("name") or (os.path.basename(str(f["path"])) if f.get("path") else f"file-{n}"))
         pre = "" if len(files) == 1 else f"f{n}-"
         try:
-            if f.get("content_b64") is not None:
+            if f.get("blob_path"):
+                from app.agent_builder.files import BlobProblem, current_run_files
+
+                rf = current_run_files.get()
+                if rf is None:
+                    raise BlobProblem("storage_unavailable", "no tenant storage is bound to this call")
+                data = rf.fetch(str(f["blob_path"]))
+            elif f.get("content_b64") is not None:
                 data = base64.b64decode(f["content_b64"])
             elif f.get("path"):
                 with open(str(f["path"]), "rb") as fh:
-                    data = fh.read(MAX_FILE_BYTES + 1)
+                    data = fh.read(max_file_bytes() + 1)
             else:
                 raise ValueError("file has neither content_b64 nor path")
         except Exception as exc:  # noqa: BLE001
-            docs[pre + "file"] = _fail(name, name, "other", "unreadable", "file_not_found", f"{type(exc).__name__}: {exc}")
+            reason = getattr(exc, "reason", None) or "file_not_found"  # BlobProblem carries file_too_large, storage_error, ...
+            detail = getattr(exc, "detail", None) or f"{type(exc).__name__}: {exc}"
+            docs[pre + "file"] = _fail(name, name, "other", "unreadable", reason, detail)
             continue
         if name.lower().endswith(".eml"):
             try:
@@ -416,12 +435,29 @@ def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
             for k, d in (prepared.get("documents") or {}).items()]
 
 
+# A PDF or Word attachment is the specification an RFQ stands on. When every one of them is unreadable the preparation cannot be
+# `partial`: the message text being readable does not make up for a specification nobody could read (found in the nonprod replay:
+# scanned PDFs plus a readable email came out `partial` and went on to Qualify). Other attachments (images, spreadsheets, unsupported
+# types) do not decide this: signature graphics and site photos must not stop a ticket.
+SPEC_KINDS = ("pdf", "docx")
+
+
+def spec_unreadable(docs: list[dict[str, Any]]) -> bool:
+    """True when there is at least one PDF/DOCX attachment and none of them is readable."""
+    spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+    return bool(spec) and not any(d["status"] == "ok" for d in spec)
+
+
 def overall_status(prepared: dict[str, Any]) -> str:
     """The status the agent must report: ``prepared`` (all readable), ``partial`` (some readable, some not),
-    ``needs_ocr`` (nothing readable and at least one file needs OCR), ``failed`` (nothing readable, no OCR remedy)."""
+    ``needs_ocr`` (the specification is unreadable and a file needs OCR, or nothing is readable and at least one file needs OCR),
+    ``failed`` (nothing readable / no readable specification, no OCR remedy)."""
     docs = list((prepared.get("documents") or {}).values())
     ok = [d for d in docs if d["status"] == "ok"]
     bad = [d for d in docs if d["status"] != "ok"]
+    if spec_unreadable(docs):
+        spec = [d for d in docs if d.get("kind") in SPEC_KINDS]
+        return "needs_ocr" if any(d["status"] == "needs_ocr" for d in spec) else "failed"
     if ok and not bad:
         return "prepared"
     if ok and bad:

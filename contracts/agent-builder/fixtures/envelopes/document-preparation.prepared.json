@@ -1,0 +1,90 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000101",
+  "agent": "document-preparation",
+  "agent_version": 1,
+  "status": "succeeded",
+  "outcome": "READY",
+  "output": {
+    "status": "prepared",
+    "summary": "Received the message and one specification PDF; both are readable.",
+    "spec_doc_id": "f1-spec",
+    "documents": [
+      {
+        "doc_id": "email",
+        "name": "rfq.eml (message)",
+        "kind": "email_body",
+        "status": "ok",
+        "reason": null,
+        "page_count": null,
+        "role": "message"
+      },
+      {
+        "doc_id": "f1-spec",
+        "name": "spec.pdf",
+        "kind": "pdf",
+        "status": "ok",
+        "reason": null,
+        "page_count": 12,
+        "role": "specification"
+      }
+    ],
+    "rfq": {
+      "project_name": "Example Tower Elevator Modernization",
+      "customer_name": "Example Builders Ltd",
+      "contact_name": "Alex Sample",
+      "contact_email": "alex.sample@example.com",
+      "contact_phone": "+1 555 010 0100",
+      "deadline": "December 12, 2026",
+      "site_address": "1 Example Street, Sampletown",
+      "request_summary": "Quote governors and roller guides for 4 passenger elevators."
+    },
+    "headings": [
+      {
+        "doc_id": "f1-spec",
+        "page": 3,
+        "text": "SECTION 14 20 00 - ELEVATOR EQUIPMENT"
+      }
+    ],
+    "needs_ocr": [],
+    "unreadable": [],
+    "warnings": []
+  },
+  "summary": "Received the message and one specification PDF; both are readable.",
+  "insight": "Received the message and one specification PDF; both are readable.",
+  "warnings": [],
+  "usage": {
+    "tokens_in": 6200,
+    "tokens_out": 640,
+    "latency_ms": 9800,
+    "tool_calls": 5
+  },
+  "correlation_id": "fixture-corr-0101",
+  "model_ref": "tenant_default:gpt-6-luna",
+  "model_params": {
+    "temperature": 0,
+    "seed": null,
+    "max_tokens": null,
+    "max_tool_rounds": 8,
+    "timeout_s": 180,
+    "token_budget": 400000,
+    "reasoning_effort": "low",
+    "dropped": []
+  },
+  "error": null,
+  "review": null,
+  "display": {
+    "tab_title": "Documents",
+    "insight": "Received the message and one specification PDF; both are readable.",
+    "summary": "Received the message and one specification PDF; both are readable.",
+    "headline_amount": null,
+    "currency": null,
+    "score": null,
+    "reference_no": null,
+    "project": "Example Tower Elevator Modernization",
+    "party": "Example Builders Ltd",
+    "chip": {
+      "label": "Ready",
+      "tone": "success"
+    }
+  }
+}

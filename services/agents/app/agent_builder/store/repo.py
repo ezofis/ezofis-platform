@@ -813,6 +813,7 @@ class AgentBuilderRepository:
     async def list_runs(
         self, *, agent_id: Optional[str] = None, version_id: Optional[str] = None, status: Optional[str] = None,
         outcome: Optional[str] = None, limit: int = 50, before: Optional[tuple[Any, str]] = None,
+        instance_id: Optional[str] = None, activity_id: Optional[str] = None,
     ) -> list[dict[str, Any]]:
         """Run summaries (no output, no steps), newest first, tenant-scoped. ``before`` is a ``(started_at, run_id)`` keyset
         cursor: only runs older than it are returned."""
@@ -831,6 +832,10 @@ class AgentBuilderRepository:
             add("r.status = ?", status)
         if outcome:
             add("r.outcome = ?", outcome)
+        if instance_id:  # one ticket's runs (the ticket's live progress); run_instance_idx
+            add("r.instance_id = ?", instance_id)
+        if activity_id:
+            add("r.activity_id = ?", activity_id)
         if before is not None:
             args.extend([before[0], before[1]])
             where.append(f"(r.started_at, r.id) < (${len(args) - 1}::timestamptz, ${len(args)}::uuid)")
@@ -890,16 +895,20 @@ class AgentBuilderRepository:
             "SELECT * FROM agents.eval_run WHERE tenant_id = $1 AND agent_version_id = $2::uuid "
             "ORDER BY started_at DESC, id DESC LIMIT $3", self.tenant_id, version_id, max(1, min(limit, 100))))
 
-    async def abandon_stale_runs(self, older_than_s: float, *, limit: int = 200) -> list[str]:
-        """Mark runs still running/queued after ``older_than_s`` seconds as failed ('abandoned'). Safe with several instances:
-        rows are claimed with FOR UPDATE SKIP LOCKED, so each stale run is handled exactly once. Returns the run ids."""
+    async def abandon_stale_runs(self, older_than_s: float, *, limit: int = 200, engine_older_than_s: Optional[float] = None) -> list[str]:
+        """Mark runs still running/queued after ``older_than_s`` seconds as failed ('abandoned'). Runs the workflow engine created
+        (``input_refs.actor_role = workflow_engine``) use ``engine_older_than_s`` when given: a ticket waits on them. Safe with several
+        instances: rows are claimed with FOR UPDATE SKIP LOCKED, so each stale run is handled exactly once. Returns the run ids."""
+        limit_s = float(engine_older_than_s if engine_older_than_s is not None else older_than_s)
         recs = await self._pool.fetch(
-            "WITH stale AS (SELECT id FROM agents.run WHERE tenant_id = $1 AND status IN ('running','queued') "
-            "AND started_at < now() - make_interval(secs => $2) ORDER BY started_at LIMIT $3 FOR UPDATE SKIP LOCKED) "
+            "WITH stale AS (SELECT id, CASE WHEN input_refs->>'actor_role' = 'workflow_engine' THEN $4::float8 ELSE $2::float8 END AS lim "
+            "FROM agents.run WHERE tenant_id = $1 AND status IN ('running','queued') "
+            "AND started_at < now() - make_interval(secs => CASE WHEN input_refs->>'actor_role' = 'workflow_engine' THEN $4::float8 ELSE $2::float8 END) "
+            "ORDER BY started_at LIMIT $3 FOR UPDATE SKIP LOCKED) "
             "UPDATE agents.run r SET status = 'failed', finished_at = now(), "
-            "error = 'abandoned: no result was recorded within ' || $2::int || ' seconds; the service that started the run most likely stopped' "
+            "error = 'abandoned: no result was recorded within ' || stale.lim::int || ' seconds; the service that started the run most likely stopped' "
             "FROM stale WHERE r.id = stale.id RETURNING r.id",
-            self.tenant_id, float(older_than_s), max(1, limit))
+            self.tenant_id, float(older_than_s), max(1, limit), limit_s)
         return [str(r["id"]) for r in recs]
 
     async def list_eval_runs(self, test_set_id: str) -> list[dict[str, Any]]:

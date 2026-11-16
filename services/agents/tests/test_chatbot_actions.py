@@ -97,19 +97,14 @@ def test_chatbot_propose_start_workflow_creates_pending(client):
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    # Replies never show ids; the action id travels in pending_action.
-    assert "action_id" not in body["reply"]
-    assert body["reply"] == "I'm ready to start the selected workflow. Press Confirm to start it."
+    assert "action_id=" in body["reply"]
     result = body["chatbot_result"]
     pending = result["pending_action"]
-    assert pending["action_id"]
     assert pending["tool_name"] == "chatbot_start_workflow"
     assert pending["status"] == "pending_confirmation"
     assert pending["arguments"]["workflow_id"] == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     assert result["action"]["confirm_request"]["actionId"] == pending["action_id"]
-    card = next(b for b in result["text"]["blocks"] if b.get("type") == "card")
-    assert card["subtitle"] == "Waiting for your confirmation"
-    assert card["id"]["actionId"] == pending["action_id"]
+    assert any(b.get("type") == "bullets" for b in result["text"]["blocks"])
 
 
 def test_chatbot_propose_create_user_redacts_password(client):

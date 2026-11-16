@@ -1,0 +1,35 @@
+namespace SaaSApp.Workflow.Infrastructure.Options;
+
+/// <summary>Engine settings (section <c>AgentBuilder:Engine</c>). Defaults are the contract's (contracts/agent-builder/integration-notes.md section 2).</summary>
+public sealed class AgentEngineOptions
+{
+    public const string SectionName = "AgentBuilder:Engine";
+
+    /// <summary>Delay between polls of a running run.</summary>
+    public int PollIntervalMs { get; set; } = 2000;
+
+    /// <summary>Wait limit when the node has no <c>timeoutSec</c>.</summary>
+    public int PollTimeoutSec { get; set; } = 300;
+
+    /// <summary>Attempts used by the <c>retry</c> policy when the node sets no <c>maxAttempts</c>.</summary>
+    public int MaxAttempts { get; set; } = 2;
+
+    /// <summary>Attachments up to this size travel as base64; larger ones as a tenant blob path (the agents read them).</summary>
+    public long SmallFileBytes { get; set; } = 1_000_000;
+
+    /// <summary>All base64 attachments of one run together stay below this size (the agents' body cap is 5 MB).</summary>
+    public long InlineBudgetBytes { get; set; } = 3_000_000;
+}
+
+/// <summary>How the engine reaches the agents service. The key is the same shared secret as <c>AiGateway:AdminKey</c> (agents <c>GATEWAY_ADMIN_KEY</c>).</summary>
+public sealed class AgentRunClientOptions
+{
+    /// <summary>Agents origin. Empty = derived from <c>Agents:ChatUrl</c> (the <c>/chat</c> suffix is removed).</summary>
+    public string? BaseUrl { get; set; }
+
+    /// <summary>Never committed; set as an environment secret. Empty = the engine cannot call the agents (runs fail with service_unavailable).</summary>
+    public string? GatewayKey { get; set; }
+
+    /// <summary>Timeout of one HTTP call (start/get), not of the whole run.</summary>
+    public int HttpTimeoutSeconds { get; set; } = 30;
+}

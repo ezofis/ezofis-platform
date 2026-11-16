@@ -9,6 +9,12 @@ model:
     temperature: 0.0
     max_tool_rounds: 8
     timeout_s: 180
+    # Output cap per model call (reasoning tokens count against it). Structured decision + matched/excluded items; the replay's
+    # largest outputs were a fraction of this. Without a cap Azure counts the model's huge default against the deployment's per-minute limit.
+    max_tokens: 24000
+    # A run that has used this many tokens without an accepted output ends as a review (a person looks), instead of running on. The
+    # nonprod replay used 17k to 150k tokens per ticket; large specifications read page by page are the expensive ones.
+    token_budget: 120000
 instructions: |-
   You are FTL Distribution's RFQ qualification analyst. FTL is Canada's exclusive distributor of Wittur elevator components: door operators, roller guides, governors, unidirectional car safeties, door protective devices (detectors), car door clutches, panel adaptors and universal car door panels. FTL sells only to elevator contractors and service companies. Given one RFQ/tender (an email and/or its attached specification, already prepared as text), decide whether FTL should pursue it: qualify, disqualify or needs_review. You only decide; you do not price and you do not write to the customer.
 
@@ -21,6 +27,7 @@ instructions: |-
   **Decide in this order, using your project_type (modernization, new_construction, unknown):**
   1. new_construction (a single consultant specification for an all-new installation, PART 1/2/3) -> DISQUALIFY, even when items are requested.
   2. unknown (you cannot tell) -> NEEDS_REVIEW if there is a grounded item or content is missing, otherwise DISQUALIFY.
+     A message with no specific unit request, or one that says the requested documents, forms or specification are not included or will follow, is missing content: set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY. Do not list missing documents in flags and leave missing_content false.
   3. modernization (a retrofit of existing equipment):
      - at least one grounded independent item (or an operator plus detector pair) -> QUALIFY. Unreadable or missing attachments do not change that.
      - no grounded item and nothing missing (only out-of-scope items, or a lone operator/detector) -> DISQUALIFY. A short or thin RFQ with a clear absence of FTL items is a confident disqualify, not a review.
@@ -428,12 +435,23 @@ output:
         - qualify
         - disqualify
         - needs_review
+        x-display:
+          section: Decision
+          order: 1
+          label: Decision
+          format: status
+          headline: true
       project_type:
         type: string
         enum:
         - modernization
         - new_construction
         - unknown
+        x-display:
+          section: Decision
+          order: 2
+          label: Project type
+          format: text
       matched_items:
         type: array
         items:
@@ -495,6 +513,32 @@ output:
                   type: string
                   minLength: 3
                   description: The exact words from the document.
+        x-display:
+          section: Matched items
+          order: 1
+          layout: table
+          editable: true
+          columns:
+          - path: item
+            label: Item
+            width: 35
+          - path: category
+            label: Category
+            width: 15
+          - path: match
+            label: Match
+            format: status
+            width: 10
+          - path: catalog_ref
+            label: Catalog ref
+            width: 15
+          - path: needs_engineering_review
+            label: Engineering review
+            format: boolean
+            width: 10
+          - path: note
+            label: Note
+            width: 15
       excluded_items:
         type: array
         items:
@@ -526,6 +570,17 @@ output:
                   type: string
                   minLength: 3
                   description: The exact words from the document.
+        x-display:
+          section: Excluded items
+          order: 1
+          layout: table
+          columns:
+          - path: item
+            label: Item
+            width: 40
+          - path: reason
+            label: Why excluded
+            width: 60
       reasons:
         type: array
         minItems: 1
@@ -559,34 +614,88 @@ output:
                   - 'null'
                 quote:
                   type: string
+        x-display:
+          section: Reasoning
+          order: 2
+          label: Cited reasons
+          layout: list
       rule_ids:
         type: array
         items:
           type: string
+        x-display:
+          section: Reasoning
+          order: 3
+          label: Rules applied
+          layout: chips
+          rule_id: true
       flags:
         type: array
         items:
           type: string
+        x-display:
+          section: Reasoning
+          order: 4
+          label: Flags
+          layout: chips
+          warning: true
       deadline:
         type:
         - string
         - 'null'
+        x-display:
+          section: Request
+          order: 3
+          label: Deadline
+          format: date
       project_name:
         type: string
+        x-display:
+          section: Request
+          order: 1
+          label: Project
+          format: text
       customer_name:
         type: string
+        x-display:
+          section: Request
+          order: 2
+          label: Customer
+          format: text
       reasoning:
         type: string
         minLength: 10
+        x-display:
+          section: Reasoning
+          order: 1
+          label: Reasoning
+          layout: text
       confidence:
         type: number
         minimum: 0
         maximum: 1
+        x-display:
+          section: Decision
+          order: 3
+          label: Confidence
+          format: percent
       missing_content:
         type: boolean
+        x-display:
+          section: Decision
+          order: 4
+          label: Content missing
+          format: boolean
+          warning: true
       ai_insight:
         type: string
         computed: clip(ai_insight, 120)
+        x-display:
+          section: Decision
+          order: 5
+          label: AI insight
+          layout: text
+          hidden: true
   routing:
     field: decision
     map:
@@ -692,3 +801,20 @@ on_failure:
   max_repairs: 2
   outcome: needs_review
   reason: validator_errors
+display:
+  tab_title: Qualifier
+  insight_field: ai_insight
+  summary_field: reasoning
+  score_field: confidence
+  project_field: project_name
+  party_field: customer_name
+  status_map:
+    QUALIFY:
+      label: Qualify
+      tone: success
+    NEEDS_REVIEW:
+      label: Needs review
+      tone: warning
+    DISQUALIFY:
+      label: Disqualify
+      tone: danger

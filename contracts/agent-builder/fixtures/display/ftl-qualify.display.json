@@ -1,0 +1,25 @@
+{
+  "tab_title": "Qualifier",
+  "insight_field": "ai_insight",
+  "summary_field": "reasoning",
+  "headline_amount_field": null,
+  "currency_field": null,
+  "score_field": "confidence",
+  "reference_field": null,
+  "project_field": "project_name",
+  "party_field": "customer_name",
+  "status_map": {
+    "QUALIFY": {
+      "label": "Qualify",
+      "tone": "success"
+    },
+    "NEEDS_REVIEW": {
+      "label": "Needs review",
+      "tone": "warning"
+    },
+    "DISQUALIFY": {
+      "label": "Disqualify",
+      "tone": "danger"
+    }
+  }
+}

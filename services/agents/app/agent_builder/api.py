@@ -30,7 +30,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictFloat, ValidationError
 
 from app.agent_builder import observability
-from app.agent_builder.api_common import Actor, authorize, canon, schema_gate, tenant_pool
+from app.agent_builder.api_common import Actor, authorize_route, canon, route_key, schema_gate, tenant_pool
+from app.agent_builder.files import RunFiles, blob_reader_for, current_run_files, http_422, prepare_inputs, validate_files
 from app.config import get_settings
 from app.llm.gateway_admin import require_key
 
@@ -56,11 +57,14 @@ class RunBody(BaseModel):
     instance_id: Optional[str] = None
     activity_id: Optional[str] = None
     attempt: int = 1
+    overrides: Optional[dict[str, Any]] = None  # node_note / validator_severity (overrides.py)
+    source: Optional[dict[str, Any]] = None     # audit only: {"kind": "workflow|test|rerun", "node": "<activity id>"}
 
 
 # ---------------------------------------------------------------- dependencies
 async def get_actor(request: Request, tenant_id: str) -> Actor:
-    return authorize(request, tenant_id)
+    """Role + permissions against the matched route (api_common.authorize_route; the route table is configuration)."""
+    return authorize_route(request, tenant_id, route_key(request))
 
 
 async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_actor)) -> Any:
@@ -232,20 +236,26 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
     for name in ("idempotency_key", "workflow_id", "instance_id", "activity_id"):
         val = getattr(body, name)
         if val is not None and not _ID_RE.match(val):
-            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
+            why = f"it is {len(val)} characters long" if len(val) > 80 else "it has characters outside those"
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80); {why}")
     if not 1 <= body.attempt <= 1000:
         raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
     version = await _resolve_version(repo, body)
     correlation_id = _correlation(request, body)
+    inputs, run_files, overrides, extra_refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
     runner = build_runner(request, repo)
     kwargs = dict(workflow_id=body.workflow_id, instance_id=body.instance_id, activity_id=body.activity_id, attempt=body.attempt,
-                  correlation_id=correlation_id, idempotency_key=body.idempotency_key)
+                  correlation_id=correlation_id, idempotency_key=body.idempotency_key, overrides=overrides, extra_refs=extra_refs)
     logger.info("agent_run_requested", extra={
         "tenant_id": tenant_id, "agent_version_id": str(version["id"]), "mode": body.mode, "actor": actor.id, "actor_role": actor.role,
-        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20]})
+        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20], "source_kind": (body.source or {}).get("kind")})
 
     if body.mode == "sync":
-        envelope = await runner.run_version(str(version["id"]), body.inputs, **kwargs)
+        token = current_run_files.set(run_files)
+        try:
+            envelope = await runner.run_version(str(version["id"]), inputs, **kwargs)
+        finally:
+            current_run_files.reset(token)
         return JSONResponse(_jsonable_envelope(envelope), status_code=200)
 
     runs = async_runs(request)
@@ -262,7 +272,7 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
     async def job() -> None:
         token = observability.bind_correlation(correlation_id)
         try:
-            await runner.run_version(str(version["id"]), body.inputs, on_run_created=on_created, **kwargs)
+            await runner.run_version(str(version["id"]), inputs, on_run_created=on_created, **kwargs)
         except asyncio.CancelledError:
             await _mark_interrupted(repo, state.get("run_id"), tenant_id, correlation_id)
             raise
@@ -279,6 +289,7 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
                 except Exception:  # noqa: BLE001
                     pass
 
+    current_run_files.set(run_files)  # the spawned task copies this context: the text-layer tools read blobs through it
     task = runs.spawn(job())
     try:
         run_id, was_created = await asyncio.wait_for(created, timeout=30)
@@ -292,6 +303,45 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
     return JSONResponse({"run_id": run_id, "status": "running", "mode": "async", "correlation_id": correlation_id,
                          "created": was_created, "location": f"/internal/agent-builder/tenants/{tenant_id}/agent-runs/{run_id}"},
                         status_code=202 if was_created else 200)
+
+
+_SOURCE_KINDS = ("workflow", "test", "rerun")
+
+
+async def _prepare_run_inputs(request: Request, tenant_id: str, body: RunBody, version: dict[str, Any], actor: Actor) -> tuple[dict[str, Any], Optional[RunFiles], dict[str, Any], dict[str, Any]]:
+    """Validate and resolve what the caller sent: files (blob paths -> this tenant's container only), overrides, source; run the
+    server-side document preparation for agents that declare ``inputs.documents``. Everything wrong is a 422 before a run exists."""
+    from app.agent_builder.definition import definition_from_dict
+    from app.agent_builder.overrides import validate_overrides
+
+    st = get_settings()
+    definition = definition_from_dict(version["definition"])
+    inputs = dict(body.inputs)
+    run_files: Optional[RunFiles] = None
+    if inputs.get("files") is not None:
+        try:
+            inputs["files"] = validate_files(inputs["files"], allow_local_paths=bool(getattr(st, "agent_builder_allow_local_paths", False)),
+                                             prefix=getattr(st, "azure_blob_container_prefix", "ezts") or "ezts")
+        except ValueError as exc:
+            raise http_422(str(exc)) from None
+        if any(f.get("blob_path") for f in inputs["files"]):
+            run_files = RunFiles(canon(tenant_id), blob_reader_for(request.app.state), int(getattr(st, "agent_builder_max_file_bytes", 100_000_000)))
+            await run_files.warm(inputs["files"])
+    try:
+        overrides = validate_overrides(definition, body.overrides)
+    except ValueError as exc:
+        raise http_422(str(exc)) from None
+    source = body.source
+    if source is not None:
+        if not isinstance(source, dict) or source.get("kind") not in _SOURCE_KINDS or set(source) - {"kind", "node"} or not _ID_RE.match(str(source.get("node", "x"))):
+            raise http_422("source must be {kind: workflow|test|rerun, node: <activity id>}")
+    inputs = await prepare_inputs(definition, inputs, run_files)
+    refs: dict[str, Any] = {"actor_role": actor.role, "actor": actor.id}
+    if source:
+        refs["source"] = source
+    if run_files is not None:
+        refs["blob_files"] = [f["blob_path"] for f in (body.inputs.get("files") or []) if isinstance(f, dict) and isinstance(f.get("blob_path"), str)][:50]
+    return inputs, run_files, overrides, refs
 
 
 def _start_failure(exc: Exception) -> HTTPException:
@@ -336,6 +386,10 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             calls = [c.get("name") for c in resp.get("tool_calls", [])]
             info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
                     "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
+            if req.get("stats"):
+                info["stats"] = req["stats"]  # request size numbers: input_chars, input_tokens_estimate, n_messages, tools, max_output_tokens, reasoning_effort
+            if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
+                info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)
             model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
         elif kind == "tool_call":
@@ -402,13 +456,16 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
 
 @router.get("/tenants/{tenant_id}/agent-runs")
 async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = None, status: Optional[str] = None, outcome: Optional[str] = None,
-                    limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+                    instance_id: Optional[str] = None, activity_id: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     if status is not None and status not in STATUSES:
         raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(STATUSES)}")
     if outcome is not None and len(outcome) > 40:
         raise HTTPException(status_code=422, detail="outcome is too long")
     if not 1 <= limit <= 200:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+    for name, val in (("instance_id", instance_id), ("activity_id", activity_id)):
+        if val is not None and not _ID_RE.match(val):
+            raise HTTPException(status_code=422, detail=f"{name} may contain letters, digits and . _ : - (max 80)")
     agent_id = None
     if agent:
         found = await repo.find_agent_by_slug(agent)
@@ -416,7 +473,8 @@ async def list_runs(tenant_id: str, request: Request, agent: Optional[str] = Non
             return {"runs": [], "next_cursor": None}
         agent_id = str(found["id"])
     before = _decode_cursor(cursor) if cursor else None
-    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before)
+    rows = await repo.list_runs(agent_id=agent_id, status=status, outcome=outcome, limit=limit + 1, before=before,
+                                instance_id=instance_id, activity_id=activity_id)
     page = rows[:limit]
     nxt = _encode_cursor(page[-1]["started_at"], str(page[-1]["id"])) if len(rows) > limit and page else None
     return {"runs": [_jsonable(r) for r in page], "next_cursor": nxt}

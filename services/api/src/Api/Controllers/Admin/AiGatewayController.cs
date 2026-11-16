@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
 using SaaSApp.Security;
 
@@ -18,11 +20,13 @@ public sealed class AiGatewayController : ControllerBase
 {
     private readonly IAiGatewayAdminClient _client;
     private readonly ILogger<AiGatewayController> _logger;
+    private readonly IOptions<AgentBuilderOptions>? _agentBuilder;
 
-    public AiGatewayController(IAiGatewayAdminClient client, ILogger<AiGatewayController> logger)
+    public AiGatewayController(IAiGatewayAdminClient client, ILogger<AiGatewayController> logger, IOptions<AgentBuilderOptions>? agentBuilder = null)
     {
         _client = client;
         _logger = logger;
+        _agentBuilder = agentBuilder;
     }
 
     /// <summary>Settings (with which ones were changed by staff), our own boxes, Burgr's state, and a summary of recent calls.</summary>
@@ -123,6 +127,63 @@ public sealed class AiGatewayController : ControllerBase
         var reply = await _client.SendAsync(HttpMethod.Put, string.Format(template, safe.Cast<object>().ToArray()), body.GetRawText(), cancellationToken);
         if (reply.Status is >= 200 and < 300)
             _logger.LogInformation("Staff {Staff} changed {What} for {Target}", User.FindFirst("sub")?.Value ?? "unknown", what, string.Join("/", safe));
+        return Reply(reply);
+    }
+
+    // ---- Agent Builder setup for one customer (staff only; behind the Agent Builder flag) ----
+
+    public const int MaxImportFileBytes = 25_000_000;
+    private static readonly string[] ImportFields = { "rulebook", "overrides", "price_book" };
+
+    /// <summary>The Agent Builder flag for this customer (same switch as the rest of Agent Builder). Off = the routes do not exist.</summary>
+    private bool AgentBuilderOff(string tenantId) =>
+        _agentBuilder is null || !_agentBuilder.Value.Enabled || !Guid.TryParse(tenantId, out var guid) || !_agentBuilder.Value.IsTenantAllowed(guid);
+
+    /// <summary>Install the starter agents (Document Preparation, FTL Qualify) for the customer. Safe to repeat; the answer lists installed, skipped and issues.</summary>
+    [HttpPost("tenants/{tenantId}/agent-builder/starter-agents/install")]
+    public async Task<IActionResult> InstallStarterAgents(string tenantId, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (AgentBuilderOff(id)) return NotFound(new { error = "agent_builder_disabled" });
+        var reply = await _client.SendAsync(HttpMethod.Post, $"tenants/{id}/agent-builder/starter-agents/install", "{}", cancellationToken);
+        if (reply.Status is >= 200 and < 300)
+            _logger.LogInformation("Staff {Staff} installed the Agent Builder starter agents for {Target}", User.FindFirst("sub")?.Value ?? "unknown", id);
+        return Reply(reply);
+    }
+
+    /// <summary>
+    /// Import the FTL rule book, written overrides and price book for the customer (multipart: <c>rulebook</c>, <c>overrides</c>, <c>price_book</c>,
+    /// <c>embedder</c>, <c>publish</c>). Each file is capped; the files are streamed to the agents and never logged.
+    /// </summary>
+    [HttpPost("tenants/{tenantId}/agent-builder/ftl-import")]
+    [RequestSizeLimit(3 * MaxImportFileBytes + 1_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 3 * MaxImportFileBytes + 1_000_000)]
+    public async Task<IActionResult> ImportFtl(string tenantId, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (AgentBuilderOff(id)) return NotFound(new { error = "agent_builder_disabled" });
+        if (!Request.HasFormContentType) return BadRequest(new { error = "Send a multipart form." });
+
+        var form = await Request.ReadFormAsync(cancellationToken);
+        using var content = new MultipartFormDataContent();
+        var count = 0;
+        foreach (var field in ImportFields)
+        {
+            var file = form.Files.GetFile(field);
+            if (file is null || file.Length == 0) continue;
+            if (file.Length > MaxImportFileBytes)
+                return StatusCode(StatusCodes.Status413PayloadTooLarge, new { error = "file_too_large", field, maxBytes = MaxImportFileBytes });
+            content.Add(new StreamContent(file.OpenReadStream()), field, Path.GetFileName(file.FileName));
+            count++;
+        }
+        if (count == 0) return BadRequest(new { error = "Choose at least one file." });
+        var embedder = form["embedder"].ToString();
+        content.Add(new StringContent(embedder is "configured" or "fake" or "none" ? embedder : "configured"), "embedder");
+        content.Add(new StringContent(string.Equals(form["publish"].ToString(), "false", StringComparison.OrdinalIgnoreCase) ? "false" : "true"), "publish");
+
+        var reply = await _client.SendContentAsync(HttpMethod.Post, $"tenants/{id}/agent-builder/ftl-import", content, 240, cancellationToken);
+        if (reply.Status is >= 200 and < 300)
+            _logger.LogInformation("Staff {Staff} imported {Count} FTL file(s) for {Target}", User.FindFirst("sub")?.Value ?? "unknown", count, id);
         return Reply(reply);
     }
 

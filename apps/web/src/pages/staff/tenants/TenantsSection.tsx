@@ -14,6 +14,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import Title from '@/components/base/Title'
 import cn from '@/utils/cn'
 import { formatMs } from '../ai-gateway/helpers'
+import AgentBuilderSetupCard from './AgentBuilderSetupCard'
 import { routeLabels, sourceLabel } from './helpers'
 import InferencePointPanel from './InferencePointPanel'
 import PolicyCard from './PolicyCard'
@@ -152,6 +153,11 @@ const TenantsSection = () => {
               point={point}
             />
           )}
+
+          <AgentBuilderSetupCard
+            key={`ab-${detail.data.tenant.id}`}
+            tenantId={detail.data.tenant.id}
+          />
 
           <PolicyCard
             detail={detail.data}

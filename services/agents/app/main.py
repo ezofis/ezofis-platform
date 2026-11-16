@@ -145,7 +145,6 @@ from app.agents.ramco_ocr_agent import RamcoOcrAgent
 from app.agents.ftp_agent import FtpAgent
 from app.agents.global_search_agent import GlobalSearchAgent
 from app.agents.chatbot_agent import ChatbotAgent
-from app.chatbot.session_state import ChatbotStateStore
 from app.agents.dashboard_agent import DashboardAgent
 from app.agents.report_agent import ReportAgent
 from app.report_agent import ReportAgentService
@@ -224,32 +223,20 @@ from app.agent_skills.loader import resolve_pack_dir_from_settings
 from app.tenant_skills.store import store_from_settings
 from app.tenant_skills.upload import parse_tenant_upload, upload_kind
 from app.tools.chatbot_action_tools import (
-    CHATBOT_ACTION_TOOL_NAMES,
     CHATBOT_CREATE_USER_SCHEMA,
     CHATBOT_START_TICKET_SCHEMA,
     CHATBOT_START_WORKFLOW_SCHEMA,
-    CHATBOT_INBOX_COUNTS_SCHEMA,
-    CHATBOT_REPOSITORY_COUNT_SCHEMA,
-    CHATBOT_TICKET_COUNTS_SCHEMA,
-    CHATBOT_TICKET_STAGE_SCHEMA,
     CHATBOT_UPLOAD_REPOSITORY_FILE_SCHEMA,
     make_chatbot_create_user_handler,
     make_chatbot_start_ticket_handler,
     make_chatbot_start_workflow_handler,
-    make_chatbot_inbox_counts_handler,
-    make_chatbot_repository_count_handler,
-    make_chatbot_ticket_counts_handler,
-    make_chatbot_ticket_stage_handler,
     make_chatbot_upload_repository_file_handler,
-    CHATBOT_WORKFLOW_KIND_SCHEMA,
-    make_chatbot_workflow_kind_handler,
 )
 from app.tools.fetch_document import FETCH_DOCUMENT_SCHEMA, make_fetch_document_handler
 from app.tools.fetch_invoice_status import FETCH_INVOICE_STATUS_SCHEMA, make_fetch_invoice_status_handler
 from app.tools.fetch_memories import FETCH_MEMORIES_SCHEMA, make_fetch_memories_handler
 from app.tools.fetch_report_data import FETCH_REPORT_DATA_SCHEMA, make_fetch_report_data_handler
 from app.tools.global_search_tools import (
-    FETCH_DOCUMENT_CONTENT_SCHEMA,
     SEARCH_COMMENTS_SCHEMA,
     SEARCH_FORMS_SCHEMA,
     SEARCH_REPO_METADATA_SCHEMA,
@@ -261,7 +248,6 @@ from app.tools.global_search_tools import (
     make_query_records_handler,
     make_read_documents_handler,
     SEARCH_WORKFLOWS_SCHEMA,
-    make_fetch_document_content_handler,
     make_search_comments_handler,
     make_search_forms_handler,
     make_search_repo_metadata_handler,
@@ -554,20 +540,11 @@ async def lifespan(app: FastAPI):
     dispatcher.register_tool(SEARCH_FORMS_SCHEMA, make_search_forms_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(SEARCH_COMMENTS_SCHEMA, make_search_comments_handler(tenant_pools, catalog_store))
     dispatcher.register_tool(SEARCH_TICKETS_SCHEMA, make_search_tickets_handler(tenant_pools, catalog_store))
+    dispatcher.register_tool(QUERY_RECORDS_SCHEMA, make_query_records_handler(tenant_pools, catalog_store))
+    dispatcher.register_tool(READ_DOCUMENTS_SCHEMA, make_read_documents_handler(tenant_pools, catalog_store, hybrid_search, vector_store))
     dispatcher.register_tool(
         SEARCH_REPO_RAG_SCHEMA,
         make_search_repo_rag_handler(hybrid_search, vector_store, tenant_pools, catalog_store),
-    )
-    dispatcher.register_tool(
-        FETCH_DOCUMENT_CONTENT_SCHEMA,
-        make_fetch_document_content_handler(tenant_pools, catalog_store, vector_store),
-    )
-    # Records (due date / status / vendor / amount filters, counts, totals) and stored document
-    # text, from ezofis-platform's chatbot. Both only read.
-    dispatcher.register_tool(QUERY_RECORDS_SCHEMA, make_query_records_handler(tenant_pools, catalog_store))
-    dispatcher.register_tool(
-        READ_DOCUMENTS_SCHEMA,
-        make_read_documents_handler(tenant_pools, catalog_store, hybrid_search, vector_store),
     )
     dispatcher.register_tool(
         CHATBOT_START_WORKFLOW_SCHEMA, make_chatbot_start_workflow_handler(ezofis_client)
@@ -581,21 +558,6 @@ async def lifespan(app: FastAPI):
     )
     dispatcher.register_tool(
         CHATBOT_START_TICKET_SCHEMA, make_chatbot_start_ticket_handler(ezofis_client)
-    )
-    dispatcher.register_tool(
-        CHATBOT_TICKET_COUNTS_SCHEMA, make_chatbot_ticket_counts_handler(ezofis_client)
-    )
-    dispatcher.register_tool(
-        CHATBOT_INBOX_COUNTS_SCHEMA, make_chatbot_inbox_counts_handler(ezofis_client)
-    )
-    dispatcher.register_tool(
-        CHATBOT_TICKET_STAGE_SCHEMA, make_chatbot_ticket_stage_handler(ezofis_client)
-    )
-    dispatcher.register_tool(
-        CHATBOT_WORKFLOW_KIND_SCHEMA, make_chatbot_workflow_kind_handler(ezofis_client)
-    )
-    dispatcher.register_tool(
-        CHATBOT_REPOSITORY_COUNT_SCHEMA, make_chatbot_repository_count_handler(ezofis_client)
     )
     summary_agent = SummaryAgent(
         dispatcher,
@@ -676,9 +638,7 @@ async def lifespan(app: FastAPI):
         llm_adapter,
         limit=20,
         rag_limit=max(settings.search_top_n, 5),
-        state_store=ChatbotStateStore(redis_client, settings.session_ttl_seconds),
-        # Short summary of a file attached in the chat (OCR + summary agent).
-        summarize_file=summary_agent.handle,
+        redis_client=redis_client,
     )
     configure_dashboard_llm(llm_adapter)
     dashboard_store = DashboardStore(tenant_pools=tenant_pools, catalog_store=catalog_store)
@@ -823,10 +783,11 @@ async def lifespan(app: FastAPI):
             agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.sweep_catalog(
                 catalog_pool, base_url=settings.ap_tenant_db_base_url.strip() or settings.database_url,
                 prefix=settings.ap_tenant_db_prefix, connect=_agent_builder_reaper_connect,
-                older_than_s=settings.agent_builder_stale_run_s)))
+                older_than_s=settings.agent_builder_stale_run_s,
+                engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
         agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.run_forever(
             tenant_pools, agent_builder_gate, older_than_s=settings.agent_builder_stale_run_s,
-            interval_s=settings.agent_builder_reaper_interval_s)))
+            interval_s=settings.agent_builder_reaper_interval_s, engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
 
     yield
 
@@ -869,8 +830,12 @@ from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
 
 app.include_router(byo_models_router)
 from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
+from app.agent_builder.catalog_api import router as agent_builder_catalog_router  # noqa: E402
+from app.agent_builder.staff_setup import router as agent_builder_staff_setup_router  # noqa: E402
 
 app.include_router(agent_builder_runs_router)
+app.include_router(agent_builder_catalog_router)
+app.include_router(agent_builder_staff_setup_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
 app.add_middleware(AuditMiddleware)
@@ -3131,13 +3096,6 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
             "recent_hits": getattr(p, "recent_hits", None) if p else None,
             "upload_file": getattr(p, "upload_file", None) if p else None,
             "pending_action_id": getattr(p, "pending_action_id", None) if p else None,
-            "active_document": getattr(p, "active_document", None) if p else None,
-            # The signed-in user's token (from the API proxy), for read-only counts.
-            # Never stored or logged.
-            "user_token": getattr(p, "user_token", None) if p else None,
-            "report_draft": getattr(p, "report_draft", None) if p else None,
-            "client_event": getattr(p, "client_event", None) if p else None,
-            "run_mode": getattr(p, "run_mode", None) if p else None,
         }
     elif intent == Intent.DASHBOARD:
         p = payload.payload
@@ -4012,15 +3970,8 @@ async def confirm_action(
     # intent — still never a snippet, since raw_message was never set.
     request.state.intent = _TOOL_NAME_TO_INTENT.get(pending_action.tool_name)
 
-    arguments = dict(pending_action.arguments)
-    # The API proxy forwards the signed-in user's token so a chatbot action runs as
-    # that user. It is used for this call only and never stored with the action.
-    user_token = (request.headers.get("X-User-Authorization") or "").strip()
-    if user_token and pending_action.tool_name in CHATBOT_ACTION_TOOL_NAMES:
-        arguments["user_token"] = user_token
-
     try:
-        result = await dispatcher.dispatch_confirmed(pending_action.tool_name, arguments)
+        result = await dispatcher.dispatch_confirmed(pending_action.tool_name, pending_action.arguments)
     except ToolExecutionError as exc:
         logger.warning(
             "action_confirm_tool_failed",

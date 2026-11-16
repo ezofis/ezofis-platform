@@ -30,6 +30,8 @@ from jsonschema.exceptions import SchemaError
 from app.agent_builder import observability
 from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory, rule_is_active
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
+from app.agent_builder.display import INSIGHT_MAX, resolve_display
+from app.agent_builder.overrides import apply_overrides
 from app.agent_builder.runner.model import (
     ModelClient,
     ModelError,
@@ -39,6 +41,7 @@ from app.agent_builder.runner.model import (
     ResolvedModel,
     ToolChoice,
     redact,
+    request_stats,
 )
 from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message
@@ -104,12 +107,16 @@ class AgentRunner:
         correlation_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         on_run_created: Optional[Callable[[dict[str, Any], bool], None]] = None,
+        overrides: Optional[dict[str, Any]] = None,
+        extra_refs: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """``on_run_created(run, created)`` is called as soon as the run row exists (or, for an idempotent repeat, was found),
         before any model call: the async API uses it to answer with the run id while the run continues."""
         version = await self.repo.get_version(version_id)
         agent = await self.repo.get_agent(version["agent_id"])
         definition = definition_from_dict(version["definition"])
+        if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
+            definition = apply_overrides(definition, overrides)
         correlation_id = correlation_id or uuid.uuid4().hex
         if idempotency_key is None and instance_id and activity_id:
             idempotency_key = f"{instance_id}:{activity_id}:{attempt}"
@@ -131,6 +138,8 @@ class AgentRunner:
                 "model_params": {"temperature": params.temperature, "seed": params.seed, "max_tokens": params.max_tokens,
                                  "max_tool_rounds": params.max_tool_rounds, "timeout_s": params.timeout_s, "token_budget": params.token_budget,
                                  "reasoning_effort": params.reasoning_effort},
+                **(extra_refs or {}),
+                **({"effective_config": {"agent_version": version["number"], **overrides}} if overrides else {}),
             },
         )
         fields = observability.run_fields(run_id=run["id"], tenant_id=self.repo.tenant_id, agent=agent["slug"], version=version["number"],
@@ -280,7 +289,15 @@ class AgentRunner:
             except asyncio.TimeoutError:
                 raise ModelError(f"model call exceeded the {p.timeout_s}s timeout", kind="model_timeout") from None
             except ModelError as exc:
-                raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable) from None
+                # A failed call leaves a trace row too: which model failed, how, after how many attempts (the successful ones are recorded below).
+                await self.repo.add_run_step(
+                    run_id, kind="model_call", tokens_in=0, tokens_out=0, ms=int((time.monotonic() - t0) * 1000),
+                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req)},
+                    response={"status": "failed", "kind": exc.kind, "tried": exc.tried, "error": redact(str(exc), secrets)[:300]})
+                if exc.kind == "model_deployment_missing":
+                    logger.error("agent_builder_model_deployment_missing_run", extra={
+                        "run_id": run_id, "tenant_id": self.repo.tenant_id, "agent": definition.agent, "tried": [t.get("model") for t in exc.tried]})
+                raise ModelError(redact(str(exc), secrets), kind=exc.kind, retryable=exc.retryable, tried=exc.tried) from None
             ms = int((time.monotonic() - t0) * 1000)
             stats["model_calls"] += 1
             usage["in"] += resp.usage.prompt_tokens
@@ -288,7 +305,7 @@ class AgentRunner:
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced,
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
@@ -379,11 +396,17 @@ class AgentRunner:
         mc = [s for s in steps if s["kind"] == "model_call"]
         dropped = sorted({d for s in mc for d in (s["response"] or {}).get("dropped_params", [])})
         out = output or {}
+        version = await self.repo.get_version(run["agent_version_id"])
+        spec = (version.get("definition") or {}).get("display")
+        disp = resolve_display(spec, output, run["outcome"])
+        if not spec:  # Phase 1 definitions without a display block: the output's own summary / insight keys
+            disp["summary"] = out.get("summary") if isinstance(out.get("summary"), str) else None
+            disp["insight"] = out["insight"][:INSIGHT_MAX] if isinstance(out.get("insight"), str) else None
         return {
             "run_id": run["id"], "agent": agent_slug, "agent_version": version_number, "status": status, "outcome": run["outcome"],
             "output": output,
-            "summary": out.get("summary") if isinstance(out.get("summary"), str) else None,
-            "insight": out["insight"][:120] if isinstance(out.get("insight"), str) else None,
+            "summary": disp["summary"],
+            "insight": disp["insight"],
             "warnings": warnings,
             "usage": {"tokens_in": run["tokens_in"], "tokens_out": run["tokens_out"], "latency_ms": run["latency_ms"] or 0,
                       "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name"))},
@@ -391,6 +414,7 @@ class AgentRunner:
             "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped},
             "error": run["error"] if status == "failed" else None,
             "review": review,
+            "display": disp,
         }
 
 
