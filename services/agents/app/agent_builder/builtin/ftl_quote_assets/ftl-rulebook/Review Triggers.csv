@@ -1,0 +1,19 @@
+trigger_id,condition,severity,agent_response,required_resolution
+RT-001,Any missing car/opening quantity,BLOCK,Do not create priced equipment quantities,Request car-by-car opening schedule
+RT-002,"Door type, width or Wittur hand unknown",BLOCK,No operator SKU,Request exact configuration/diagram
+RT-003,OEM hand not covered by approved conversion table,BLOCK,Do not flip/copy hand,Estimator/Wittur review
+RT-004,Retained car door without OEM/lock and bolt pattern,BLOCK,No panel adaptor SKU,Request top-of-door pattern and photos
+RT-005,OTIS 6940 retained,REVIEW,No bracket price or count until landing count known,Estimator selects OTIS package
+RT-006,Non-stock SGV width/height/finish,REVIEW,No catalogue SKU substitution,Engineering/manufacturing price
+RT-007,Programming tool is requested as free/discounted or customer says it already owns one,REVIEW,Keep live inFlow tool price unless estimator manually waives/discounts,Estimator approval / ownership confirmation
+RT-008,VisionPlus used on non-standard controller/interface or separate power supply is proposed,REVIEW,Do not invent power/interface BOM,Validate against Formula FZU-1442US01 and controller requirements
+RT-009,OL35 outside NA range or special pulley/encoder,REVIEW,No governor selection,Governor survey/engineering
+RT-010,Any OL100 selection,REVIEW,Do not auto-release OL100/tension commercial BOM,Resolve I-006: separate tension line vs inFlow all-in description and exact tension SKU
+RT-011,WRG application/load/rail/speed missing,BLOCK,No WRG model,Completed survey/photos
+RT-012,WRG150HD requested,REVIEW,No approved FTL price,Pricing approval
+RT-013,"Roll-formed HT rail, lubricated rail, non-passenger elevator or unbalanced car",BLOCK,WRG standard range invalid,Engineering alternative
+RT-014,Any safety gear selection,BLOCK,No safety SKU/price until full engineering inputs are satisfied and exact product/master price is controlled,Safety engineering + I-008 normalization
+RT-015,"Any discount/special price, freight outside controlled single-SGV2 rule, or payment terms without record",REVIEW,No commercial assumption,Manual estimator/customer-record approval
+RT-016,Source documents conflict,BLOCK,Preserve both facts and issue ID,Resolve conflict before release
+RT-017,2C/2T universal-door automatic price requested while UOM remains set-vs-panel ambiguous,BLOCK,Keep physical panel count but do not auto-price disputed UOM,Normalize inFlow UOM/ProductName and close I-004
+RT-018,Site survey is incomplete for one entrance,BLOCK,Hold only affected selection and generate targeted field request,Collect missing field/photo for that entrance; do not guess or require full re-survey unnecessarily
