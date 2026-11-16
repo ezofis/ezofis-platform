@@ -1,0 +1,374 @@
+"""Generator for the ``ftl-quote`` data assets (the folder ``ftl_quote_assets/`` next to this file).
+
+Reads ONLY the plain legacy JSON (``app/ftl/quote_estimator/data``): it never imports the legacy engine, so the parity tests
+(``tests/agent_builder/test_ftl_quote_assets.py``) compare this independent re-derivation with ``rules_engine`` itself.
+
+    python -m app.agent_builder.builtin.ftl_quote_assets_build            # rewrite the assets
+    python -m app.agent_builder.builtin.ftl_quote_assets_build --check    # exit 1 when the committed assets are stale
+
+Authority of the price (rule book v1.1 hierarchy): the inFlow snapshot (a dated copy of FTL's live inFlow product list) wins over
+the September price book (overlay, REV. 09.2026), which wins over the Stage 2 product master. A product with no exact inFlow record
+keeps its price-book / product-master price. Items that exist only in inFlow are NOT quotable (the legacy estimator holds them as
+"no exact record"): they are in the reference table ``ftl-inflow`` and not in the price book.
+
+Output (CSV, one file per table; rule books are one folder of CSV per sheet, assembled into a workbook at import):
+    ftl-quote-price-book.csv   104 rows: the quote price book (code, description, category, price_cad, uom, source, sku, aliases, ...)
+    ftl-inflow.csv             146 rows: every inFlow item (reference; ``price_book_code`` names the quotable row, empty when none)
+    ftl-freight.csv            controlled freight: ship-to places, Toronto postal prefix, zone rates
+    ftl-recommendations.csv    the approved recommendation rules of Quote 2 / Quote 3
+    ftl-rulebook/<Sheet>.csv   rule book v1.1 (9 sheets), ftl-overrides/<Sheet>.csv written overrides (4 sheets)
+    ftl-training-cases.json    T-001..T-016 as test cases
+    manifest.json              row counts and sha256 of every file
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import sys
+from pathlib import Path
+from typing import Any, Optional
+
+HERE = Path(__file__).resolve().parent
+ASSETS = HERE / "ftl_quote_assets"
+LEGACY = HERE.parents[1] / "ftl" / "quote_estimator" / "data"
+
+PRICE_BOOK_COLUMNS = [
+    "code", "description", "category", "price_cad", "uom", "source", "sku", "aliases", "family", "type", "oem", "hand", "width_in",
+    "automation_status", "price_basis", "quantity_basis", "companion_selection_rule", "release_gate", "notes",
+    "price_before_inflow_cad", "price_book_previous_price_cad",
+]
+INFLOW_COLUMNS = ["product_name", "sku", "category", "item_type", "description", "price_cad", "active", "price_book_code"]
+FREIGHT_COLUMNS = ["place", "kind", "zone", "rate_cad", "note"]
+RECOMMENDATION_COLUMNS = ["key", "quote", "title", "rule_ids", "applies_when", "never_when", "adds", "removes", "status_when_none", "note"]
+
+# the price book's `family` -> the master's family, for rows that are new in the price book (as the legacy engine does)
+_FAMILY_TO_MASTER = {"door_operator": "Door System", "door_tools": "Door System", "panel_adaptor": "Door System", "clutch": "Door System",
+                     "roller_guide": "Roller Guides", "governor": "Governors", "car_safety": "Safety Gear"}
+# inFlow names the legacy engine matches by hand (the sheet does not carry them)
+_INFLOW_NAME_FALLBACKS = {
+    "WRG_MOTION_GEAR80": "WRG80_CAR", "WRG_MOTION_GEAR100": "WRG100_CAR", "WRG_MOTION_GEAR125": "WRG125_CAR",
+    "WRG_MOTION_GEAR150": "WRG150_CAR", "WRG_MOTION_GEAR200": "WRG200_CAR", "WRG_MOTION_GEAR300": "WRG300_CAR",
+    "WG_OL35_GOVERNOR_RC": "WG_OL35_GOVERNOR_RC_LH", "WG_OL35_GOVERNOR_RE": "WG_OL35_GOVERNOR_RE_LH",
+}
+# codes FTL renamed or merged in workbook v1.1 (old -> current)
+_V11_RENAMES = {"OL35_TENSION_SHEAVE_SWINGARM": "WG_OL35_TENSION_SHEAVE_SWINGARM", "WG_OL100_GOVERNOR_RE_LH/RH": "WG_OL100_GOVERNOR_RE_LH"}
+_ALIAS_BAD_CHARS = ",;|\n"  # the table importer splits an alias cell on these
+
+
+def _load(rel: str) -> Any:
+    return json.loads((LEGACY / rel).read_text(encoding="utf-8"))
+
+
+def line_category(row: dict[str, Any], overlay_family: Optional[str]) -> str:
+    """The category of a quote line item for this product (the quote schema's enum)."""
+    if overlay_family in ("door_operator", "door_tools", "panel_adaptor", "clutch", "roller_guide", "governor", "car_safety"):
+        return overlay_family
+    code, fam = row["ftl_product_code"], row.get("family")
+    if code.startswith("SGV2_DOOR_OP_"):
+        return "door_operator"
+    if code == "SGV2_DOOR_TOOLS":
+        return "door_tools"
+    if fam == "Detector":
+        return "door_protective_device"
+    if "UNIVERSAL_CAR_DOOR_PANEL" in code:
+        return "car_door_panel"
+    if fam == "Roller Guides":
+        return "roller_guide"
+    if fam == "Governors":
+        return "governor"  # includes the OL35 swingarm and OL100 tension companions
+    if fam == "Safety Gear":
+        return "car_safety"
+    return "other"  # spare parts, the $0 restriction-function value line
+
+
+def _money(v: Any) -> str:
+    if v is None or v == "":
+        return ""
+    d = round(float(v), 2)
+    if abs(d - float(v)) > 1e-9:
+        raise ValueError(f"price {v!r} has fractions of a cent")
+    return f"{d:.2f}"
+
+
+def merged_products() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    """Product master + September price book + inFlow snapshot -> ([product rows with their final price], overlay, inflow)."""
+    master: list[dict[str, Any]] = [dict(r) for r in _load("rulebook/product_master.json")]
+    overlay = _load("rulebook/price_book_overlay.json")
+    inflow = _load("rulebook/inflow_snapshot.json")
+    book_source = overlay.get("source", "price book")
+    overlay_family: dict[str, str] = {}
+    position = {p["ftl_product_code"]: i for i, p in enumerate(master)}
+    for row in overlay["rows"]:
+        code, aliases = row["code"], list(row.get("aliases") or [])
+        overlay_family[code] = row.get("family") or ""
+        idx = position.get(code)
+        if idx is None:
+            idx = next((position[a] for a in aliases if a in position), None)
+        if idx is not None:
+            old = master[idx]
+            new = dict(old)
+            new["ftl_product_code"] = code
+            if old.get("price_cad") is not None and abs(float(old["price_cad"]) - float(row["price_cad"])) > 0.005:
+                new["price_book_previous_price_cad"] = old["price_cad"]
+            new["price_cad"] = row["price_cad"]
+            new["source"] = book_source
+            if aliases:
+                new["aliases"] = aliases
+            master[idx] = new
+            position.pop(old["ftl_product_code"], None)
+            position[code] = idx
+        else:
+            fam = row.get("family")
+            master.append({
+                "family": _FAMILY_TO_MASTER.get(fam, "Door System"), "type": row.get("type") or "", "oem": row.get("oem") or "ALL",
+                "ftl_product_code": code, "description": row.get("description") or code, "hand": row.get("hand") or "N/A",
+                "width_in": row.get("width_in"), "uom": "pair" if fam == "car_safety" else "each", "price_cad": row["price_cad"],
+                "automation_status": "HOLD" if fam == "car_safety" else "CONDITIONAL", "quantity_basis": "Per price book",
+                "companion_selection_rule": "Never auto-add; engineering selection required" if fam == "car_safety" else "Add only when scope calls for it",
+                "source": book_source, "notes_issue": "Added from the price book; not in the Stage 2 Product Master.", "aliases": aliases,
+            })
+            position[code] = len(master) - 1
+    for p in master:
+        if p["ftl_product_code"] == "SGV2_DOOR_TOOLS" and "I-001" in (overlay.get("resolves_conflicts") or {}):
+            p["notes_issue"] = "I-001 resolved: " + overlay["resolves_conflicts"]["I-001"]
+    by_name = {(i.get("product_name") or "").strip(): i for i in inflow["items"] if i.get("product_name")}
+    snap = f"inFlow snapshot {inflow.get('snapshot_date') or 'undated'}"
+    for p in master:
+        code = p["ftl_product_code"]
+        candidates = [code]
+        if p.get("inflow_product_name"):
+            candidates.insert(0, str(p["inflow_product_name"]).strip())
+        candidates += list(p.get("aliases") or [])
+        if code in _INFLOW_NAME_FALLBACKS:
+            candidates.append(_INFLOW_NAME_FALLBACKS[code])
+        item = next((by_name[c.strip()] for c in map(str, candidates) if c.strip() in by_name), None)
+        if item and item.get("price_cad") is not None and item.get("active", True):
+            if p.get("price_cad") is not None and abs(float(p["price_cad"]) - float(item["price_cad"])) > 0.005:
+                p["price_before_inflow_cad"] = p["price_cad"]
+            p["price_cad"] = float(item["price_cad"])
+            p["price_source"], p["price_source_kind"] = snap, "inflow"
+            p["inflow_sku"], p["inflow_product_name"] = item.get("sku") or p.get("inflow_sku"), item.get("product_name")
+        else:
+            is_book = str(p.get("source") or "").startswith("FTL Contractor Price Book")
+            kind = "price_book" if is_book else "master"
+            label = f"FTL Contractor Price Book {overlay.get('revision') or ''}".strip() if is_book else f"Stage 2 Product Master v{_load('rulebook/rulebook_meta.json')['version']} ({_load('rulebook/rulebook_meta.json')['date']})"
+            p["price_source"], p["price_source_kind"] = label, kind
+        p["_overlay_family"] = overlay_family.get(code, "")
+    return master, overlay, inflow
+
+
+def alias_map(products: list[dict[str, Any]]) -> dict[str, str]:
+    """old / alternative code -> current code: price-book aliases, the v1.1 renames, inFlow product names that differ from the code and
+    the long legacy price-list names of the universal car door panels. Never maps a string that is itself a current code."""
+    codes = {p["ftl_product_code"] for p in products}
+    out: dict[str, str] = {}
+    for p in products:
+        for a in p.get("aliases") or []:
+            out.setdefault(a, p["ftl_product_code"])
+    for old, new in _V11_RENAMES.items():
+        out.setdefault(old, new)
+    for p in products:
+        n = p.get("inflow_product_name")
+        if n and p.get("price_source_kind") == "inflow":
+            out.setdefault(str(n), p["ftl_product_code"])
+    # the legacy price-list index names each universal car door panel by the product-master code plus a long description tail
+    import re
+    texts = [c.get("text") or "" for page in _load("pricelist_index.json").get("pages", []) for c in page.get("chunks", [])]
+    for p in products:
+        code = p["ftl_product_code"]
+        if "UNIVERSAL_CAR_DOOR_PANEL" not in code:
+            continue
+        for text in texts:
+            m = re.search(re.escape(code) + r"\s+(CAR_LANDING.*?\(MOD\))", text)
+            if m:
+                out.setdefault(f"{code} {m.group(1)}", code)
+                break
+    return {a: c for a, c in out.items() if a not in codes and a != c and not any(ch in a for ch in _ALIAS_BAD_CHARS)}
+
+
+def price_book_rows() -> list[dict[str, Any]]:
+    products, _overlay, _inflow = merged_products()
+    aliases = alias_map(products)
+    by_code: dict[str, list[str]] = {}
+    for a, c in aliases.items():
+        by_code.setdefault(c, []).append(a)
+    rows = []
+    for p in products:
+        code = p["ftl_product_code"]
+        rows.append({
+            "code": code, "description": p.get("description") or code, "category": line_category(p, p.get("_overlay_family") or None),
+            "price_cad": _money(p.get("price_cad")), "uom": p.get("uom") or "", "source": p["price_source"], "sku": p.get("inflow_sku") or "",
+            "aliases": ", ".join(sorted(by_code.get(code, []))), "family": p.get("family") or "", "type": p.get("type") or "", "oem": p.get("oem") or "",
+            "hand": p.get("hand") or "", "width_in": "" if p.get("width_in") is None else p["width_in"],
+            "automation_status": p.get("automation_status") or "", "price_basis": p["price_source_kind"],
+            "quantity_basis": p.get("quantity_basis") or "", "companion_selection_rule": p.get("companion_selection_rule") or "",
+            "release_gate": p.get("release_gate") or "", "notes": p.get("notes_issue") or "",
+            "price_before_inflow_cad": _money(p.get("price_before_inflow_cad")),
+            "price_book_previous_price_cad": _money(p.get("price_book_previous_price_cad")),
+        })
+    return rows
+
+
+def inflow_rows() -> list[dict[str, Any]]:
+    products, _o, inflow = merged_products()
+    linked: dict[str, str] = {}
+    for p in products:
+        if p.get("price_source_kind") == "inflow":
+            linked.setdefault(str(p["inflow_product_name"]), p["ftl_product_code"])
+    return [{"product_name": i["product_name"], "sku": i.get("sku") or "", "category": i.get("category") or "", "item_type": i.get("item_type") or "",
+             "description": i.get("description") or "", "price_cad": _money(i.get("price_cad")), "active": "yes" if i.get("active", True) else "no",
+             "price_book_code": linked.get(i["product_name"], "")} for i in inflow["items"]]
+
+
+def freight_rows() -> list[dict[str, Any]]:
+    z = _load("freight_zones.json")
+    rates = z["rates_cad"]
+    rows = [{"place": zone, "kind": "zone", "zone": zone, "rate_cad": _money(rate),
+             "note": "Flat freight for ONE SGV2 package (COMM-004 / I-009)." + (" Greater Toronto Area." if zone == "gta" else " Up to approx. 150 km outside downtown Toronto.")}
+            for zone, rate in rates.items()]
+    rows.append({"place": z["toronto_postal_prefix"], "kind": "postal_prefix", "zone": "gta", "rate_cad": _money(rates["gta"]),
+                 "note": "Postal codes starting with this letter are the City of Toronto."})
+    for zone in ("gta", "within_150km"):
+        for place in z[zone]:
+            rows.append({"place": place, "kind": "place", "zone": zone, "rate_cad": _money(rates[zone]),
+                         "note": "Compiled from Ontario geography; FTL has not confirmed the list. An unlisted place is manual freight review, never guessed."})
+    return rows
+
+
+def recommendation_rows() -> list[dict[str, Any]]:
+    """Approved recommendation rules (legacy ``quote_variants.RECOMMENDATION_RULES`` and the Quote 3 branch), as data."""
+    return [
+        {"key": "universal_car_doors", "quote": 2, "title": "New Wittur universal car doors", "rule_ids": "DOOR-004 DOOR-005 QUOTE-002",
+         "applies_when": "Quote 1 has a door operator and carries panel adaptors for the existing car doors (retained, stated, or the DOOR-006 default), or the landing locks are converted to GAL",
+         "never_when": "no door operator; a car door panel is already in Quote 1; the spec requires replacing the doors (DOOR-004: they are in Quote 1 itself); the RFQ prices them only as an alternate (Quote 3); the car-door statement is contradictory",
+         "adds": "car_door_panel (matched to each operator's type and width, 84 in; 1 panel for 1S, 2 for 2C/2T)", "removes": "panel_adaptor",
+         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "Labelled 'FTL recommended'; height 84 in and finish #4 brushed are assumed and flagged for confirmation."},
+        {"key": "formula_3d_detector", "quote": 2, "title": "Formula VisionPlus 3D detector (24 V plug-and-play)", "rule_ids": "DET-001 DET-002 QUOTE-002",
+         "applies_when": "Quote 1 has a door operator and no detector, and the specification neither calls for a 3D edge nor says detection is not required from FTL",
+         "never_when": "a door_protective_device line is already in Quote 1; the customer says detection is not FTL's scope",
+         "adds": "door_protective_device (one per SGV2 opening)", "removes": "",
+         "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "No separate power supply is added automatically (DET-002)."},
+        {"key": "alternate_car_doors", "quote": 3, "title": "Alternate / complete solution", "rule_ids": "QUOTE-003 DOOR-004 DOOR-006",
+         "applies_when": "the RFQ prices new universal car doors only as an alternate (the base quote retains the existing doors), or a manual alternate is detected",
+         "never_when": "no consultant / customer alternate and no approved broader FTL configuration: a third quote is never filled for the sake of having three",
+         "adds": "alternate defined by the RFQ", "removes": "", "status_when_none": "NO VALID THIRD OPTION",
+         "note": "Status ALTERNATE DETECTED - ESTIMATOR TO BUILD when an alternate exists but is not mechanically derivable."},
+    ]
+
+
+# ------------------------------------------------------------------ rule books
+RULEBOOK_SHEETS = [("Decision Rules", "decision_rules"), ("Review Triggers", "review_triggers"), ("Conflicts", "conflicts"),
+                   ("Source Register", "source_register"), ("Training Examples", "training_examples"), ("Required Inputs", "required_inputs"),
+                   ("Technical Limits", "technical_limits"), ("Quote Logic", "quote_logic"), ("Pricing Control", "pricing_control")]
+OVERRIDE_SHEETS = [("Decision Rules", "decision_rules"), ("Review Triggers", "review_triggers"), ("Source Register", "source_register")]
+
+
+def _cols(rows: list[dict[str, Any]]) -> list[str]:
+    cols: list[str] = []
+    for r in rows:
+        for k in r:
+            if k not in cols:
+                cols.append(k)
+    return cols
+
+
+def rulebook_sheets() -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for title, name in RULEBOOK_SHEETS:
+        rows = [dict(r) for r in _load(f"rulebook/{name}.json")]
+        if name == "training_examples":
+            for r in rows:
+                r["category"] = "example"  # a worked example (T-001..T-016), not a rule: the agent cites it as evidence only
+        out[title] = rows
+    return out
+
+
+def override_sheets() -> dict[str, list[dict[str, Any]]]:
+    ov = _load("rulebook/ftl_overrides.json")
+    out = {"Overrides": [{"id": o.get("id"), "source": o.get("source"), "summary": o.get("summary")} for o in ov["overrides"]]}
+    for title, name in OVERRIDE_SHEETS:
+        out[title] = [dict(r) for r in ov.get(name, [])]
+    return out
+
+
+def training_cases() -> list[dict[str, Any]]:
+    return [{"id": r["test_id"], "scenario": r["scenario"], "confirmed_scope": r["confirmed_scope"],
+             "expected_quote_logic": r["expected_quote_logic"], "must_not_do": r["must_not_do"], "notes": r.get("notes") or ""}
+            for r in _load("rulebook/training_examples.json")]
+
+
+# ------------------------------------------------------------------ files
+def _csv(rows: list[dict[str, Any]], columns: Optional[list[str]] = None) -> str:
+    cols = columns or _cols(rows)
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(cols)
+    for r in rows:
+        w.writerow(["" if r.get(c) is None else r.get(c) for c in cols])
+    return buf.getvalue()
+
+
+def build_files() -> dict[str, str]:
+    """relative path -> text of every asset (without the manifest)."""
+    files = {"ftl-quote-price-book.csv": _csv(price_book_rows(), PRICE_BOOK_COLUMNS), "ftl-inflow.csv": _csv(inflow_rows(), INFLOW_COLUMNS),
+             "ftl-freight.csv": _csv(freight_rows(), FREIGHT_COLUMNS), "ftl-recommendations.csv": _csv(recommendation_rows(), RECOMMENDATION_COLUMNS),
+             "ftl-training-cases.json": json.dumps(training_cases(), indent=2, ensure_ascii=False) + "\n"}
+    for title, rows in rulebook_sheets().items():
+        files[f"ftl-rulebook/{title}.csv"] = _csv(rows)
+    for title, rows in override_sheets().items():
+        files[f"ftl-overrides/{title}.csv"] = _csv(rows)
+    return files
+
+
+def manifest(files: dict[str, str]) -> dict[str, Any]:
+    meta = _load("rulebook/rulebook_meta.json")
+    overlay, inflow = _load("rulebook/price_book_overlay.json"), _load("rulebook/inflow_snapshot.json")
+    entries = {}
+    for path, text in sorted(files.items()):
+        rows = len(list(csv.reader(io.StringIO(text)))) - 1 if path.endswith(".csv") else len(json.loads(text))
+        entries[path] = {"rows": rows, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+    return {"generated_from": "services/agents/app/ftl/quote_estimator/data (legacy JSON; no FTL workbook needed)",
+            "rulebook": f"{meta['workbook']} v{meta['version']} ({meta['date']})", "price_book": f"{overlay['source']} ({overlay['revision']})",
+            "inflow_snapshot": f"{inflow['source']} {inflow['snapshot_date']}", "files": entries}
+
+
+def write(root: Path = ASSETS) -> dict[str, Any]:
+    files = build_files()
+    for path, text in files.items():
+        dest = root / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8", newline="\n")
+    man = manifest(files)
+    (root / "manifest.json").write_text(json.dumps(man, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return man
+
+
+def stale(root: Path = ASSETS) -> list[str]:
+    """Paths whose committed text differs from a fresh build (empty when the assets are current)."""
+    files = build_files()
+    bad = [p for p, t in files.items() if not (root / p).is_file() or (root / p).read_text(encoding="utf-8") != t]
+    man = json.dumps(manifest(files), indent=2, ensure_ascii=False) + "\n"
+    if not (root / "manifest.json").is_file() or (root / "manifest.json").read_text(encoding="utf-8") != man:
+        bad.append("manifest.json")
+    return bad
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Generate the ftl-quote data assets from the legacy JSON.")
+    ap.add_argument("--check", action="store_true", help="do not write; exit 1 when the committed assets are stale")
+    a = ap.parse_args(argv)
+    if a.check:
+        bad = stale()
+        print("assets are current" if not bad else "stale: " + ", ".join(bad))
+        return 1 if bad else 0
+    man = write()
+    for p, e in man["files"].items():
+        print(f"{e['rows']:5d}  {p}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

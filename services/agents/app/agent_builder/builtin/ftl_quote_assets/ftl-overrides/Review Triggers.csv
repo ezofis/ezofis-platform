@@ -1,0 +1,2 @@
+trigger_id,condition,severity,agent_response,required_resolution
+RT-004,"Retained car door whose stated OEM has no stocked adaptor, or the type / width has no stocked adaptor, or OEM statements conflict",BLOCK,"No panel adaptor SKU is chosen; the opening is held. (When the OEM is simply not stated, the DOOR-006 default adaptor is priced and the quote is REVIEW, not BLOCK.)","Request OEM, top-of-door pattern and photos"

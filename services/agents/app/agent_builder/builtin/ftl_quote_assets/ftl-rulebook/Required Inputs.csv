@@ -1,0 +1,50 @@
+family,field,stage,mandatory,validation_allowed_values,agent_behaviour
+Project,Customer legal name,Estimate,Yes,Exact customer record,No priced output without customer identity
+Project,Project name/address,Estimate,Yes,Customer email/spec,Use in remarks
+Project,Quote classification / alternate trigger,Estimate,Yes,Quote 1 base; Quote 2 approved FTL recommendation; Quote 3 valid alternate/complete only,No legitimate third option -> NO VALID THIRD OPTION
+Opening Schedule,Elevator/car ID,Estimate,Yes,One row per car,Never infer total cars
+Opening Schedule,Entrance ID (Front/Rear),Estimate,Yes,One row per opening,Operator quantity is opening count
+Door,Door type (1S/2C/2T),Estimate,Yes,Normalize spec wording,Unknown blocks operator selection
+Door,Clear opening width,Estimate,Yes,Inches,Non-stock size review
+Door,Door height,Estimate,Yes,Inches,84 in standard; other height review
+Door,Hand as provided + view convention,Estimate,Yes,OEM label and diagram,Normalize to Wittur hand
+Door,Existing operator/door OEM,Estimate,Yes,GAL/MAC/Dover/OTIS/West/etc.,Other requires survey
+Door,Landing-lock plan,Estimate,Yes,Retain / replace with GAL / other,Drives clutch and OTIS rules
+Car Door,Retain / skin / replace,Estimate,Yes,Cab interior section often controls,Drives universal door/adaptor
+Car Door,Top-of-door bolt pattern,Order,Conditional,Required when car door retained,Photo/drawing preferred
+Car Door,Finish,Order,Conditional,#4 brushed stock or approved special finish,Resolve 304 vs 441 description
+Car Door,A-F and S dimensions,Order,Conditional,Retained doors/locks; survey pages 7/8,Controlled 2026 SGV2 survey/playbook supplied; HOLD only if required fields/photos remain missing
+Detector,Voltage/current/wiring confirmation,Order,Conditional,"FZU-1442US01: 18-30 VDC, NPN normally-closed output; non-standard integration only",Standard SGV2 use follows approved detector rule; custom interface -> review
+Governor,Rated car speed,Estimate,Yes,FPM or m/s,Calibrates governor
+Governor,Governor application,Estimate,Yes,Car or CWT,Required
+Governor,Pulley and rope diameter,Order,Yes,12/8 in; rope diameter,Encoder/remote constraints
+Governor,Trip direction/hand,Order,Yes,Wittur convention,Handed code needed
+Governor,MR/MRL/pit mounting,Order,Yes,Mounting location,Cover/base configuration
+Governor,Remote/encoder option,Estimate,Yes,MT/RC/RE,RC is FTL standard
+Governor,Travel height,Order,Conditional,Especially OL100,Tension/filler selection
+Governor Tension,Guide rail + AK pickup distance + orientation,Order,Yes,Swingarm survey,Exact assembly selection
+WRG,Car or CWT application,Estimate,Yes,Also top/bottom if partial,WRG80 is CWT only
+WRG,Rated speed,Estimate,Yes,FPM,Must fall within model range
+WRG,Guide rail type/head width,Estimate,Yes,T82/T89/T114/T127/T140 etc.,Photo if uncertain
+WRG,Car weight + rated load,Estimate,Yes,lb/kg,Engineering selection
+WRG,Face/side mounting + photos,Order,Yes,Existing guide/frame,Compatibility review
+Safety,Fmax = car + capacity + compensation,Estimate,Yes,lb/kg,Primary range variable
+Safety,Nominal and tripping speed,Estimate,Yes,FPM,Both required
+Safety,Rail size and condition,Estimate,Yes,Machined/oiled or machined/dry,Rail alone is insufficient
+Safety,Governor pull-through force + rope location,Order,Yes,lbf/N + A/B,Must match safety
+Safety,Simplex/duplex; housing/SYNC scope,Order,Yes,Existing frame clearances,Engineering confirmation
+Commercial,Manual discount / special-price approval,Estimate,Conditional,Written/recorded estimator approval only,No automatic or historical discount inference
+Commercial,Freight class/value,Estimate,Yes,Single SGV2: GTA $375; approx. <=150 km outside downtown Toronto $450; otherwise manual/project review,Requires ship-to location and shipment classification
+Commercial,Payment terms,Estimate,Yes,Customer record,Do not invent
+Survey Integration,Project/enquiry ID,Survey,Yes,Must match original mailbox/RFQ project,Never create disconnected survey project
+Survey Integration,Car ID + entrance (Front/Rear),Survey,Yes,One record per entrance,Front/rear remain separate
+Survey Integration,Door configuration,Survey,Yes,1S / 2T / 2C,Unknown blocks operator selection
+Survey Integration,Clear opening / clear height,Survey,Yes,Measured values + units,Height required for new car doors and order release
+Survey Integration,Hall-view hand / coupler position,Survey,Yes,Use controlled survey/playbook diagrams,Do not infer from motor location or inside-car view
+Survey Integration,Existing lock / roller interface,Survey,Yes,OEM/model/photos where applicable,Drives clutch selection
+Survey Integration,Panel decision,Survey,Yes,Retain existing / supply new + finish,Drives adaptor vs universal door branch
+Survey Integration,Top-of-door bolt pattern,Survey,Conditional,Required for retained existing car doors,Targeted re-request if missing
+Survey Integration,A-F and S measurements,Survey,Conditional,Use controlled survey pages for applicable adaptor/custom work,Do not invent measurements
+Survey Integration,Controller / interface,Survey,Conditional,Model/interface as applicable,Custom/non-standard integration -> review
+Survey Integration,Photos + measurement evidence,Survey,Yes,"Hall view, car top/front, panel top, clutch/locks, measured endpoints",Evidence attached to same project
+Survey Integration,Field notes / mechanic contact,Survey,Yes,Job/unit/symptom/conditions as applicable,"Use targeted follow-up, not full re-survey"

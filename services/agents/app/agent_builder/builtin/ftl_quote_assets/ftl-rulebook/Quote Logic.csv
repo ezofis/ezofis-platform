@@ -1,0 +1,5 @@
+quote,purpose,what_it_may_change,what_it_must_not_do,output_when_not_applicable
+Quote 1 - SPEC / BASE COMPLIANT,Answer exactly what the customer asked FTL to price.,Only confirmed requested scope and controlled quantities/SKUs.,No typical-MOD add-ons; no separate alternates; no guessed equipment.,Always required for a qualified pricing enquiry.
+Quote 2 - FTL RECOMMENDED,Show the FTL-preferred modernization solution where an approved FTL rule supports a better path.,"Only the controlled decision branch - e.g., approved universal-car-door recommendation.",Do not invent upgrades simply to increase quote value.,NO VALID RECOMMENDED VARIANT if no approved recommendation exists.
+Quote 3 - ALTERNATE / COMPLETE,Show a real consultant/customer alternate or broader approved configuration.,Only source-defined or approved FTL alternate scope.,Do not fill a third quote for the sake of having three.,NO VALID THIRD OPTION.
+Comparison,Keep all variants under one project/enquiry.,"Show added/removed lines, quantity/configuration changes, price delta, reason, review flags.",Do not let variants drift to different base scope.,N/A
