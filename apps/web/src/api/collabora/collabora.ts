@@ -158,6 +158,49 @@ export const downloadEditedDocument = async (
   return data
 }
 
+/** The viewer's current Version (file modified time) for this file, or null if unknown. */
+export const getWopiFileVersion = async (
+  fileId: string,
+  token: string,
+): Promise<null | string> => {
+  try {
+    const { data } = await collaboraAxios.get(`/wopi/files/${fileId}`, {
+      params: { access_token: token },
+    })
+    return data?.Version == null ? null : String(data.Version)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Downloads the edited file after a save. Collabora tells the page "saved"
+ * (Action_Save_Resp) before its upload to the viewer has finished, so
+ * downloading at once can return the old file or a half-written one. Waits
+ * until the viewer reports a newer Version than `previousVersion`, then
+ * downloads. If the version never changes (e.g. nothing to store), falls back
+ * to the current file. Never returns an empty file.
+ */
+export const downloadSavedDocument = async (
+  fileId: string,
+  fileType: string,
+  token: string,
+  previousVersion: null | string,
+  attempts = 20,
+): Promise<Blob> => {
+  for (let i = 0; i < attempts; i++) {
+    const version = await getWopiFileVersion(fileId, token)
+    if (version && previousVersion && version !== previousVersion) {
+      const blob = await downloadEditedDocument(fileId, fileType, token)
+      if (blob.size > 0) return blob
+    }
+    await new Promise((r) => setTimeout(r, 750))
+  }
+  const blob = await downloadEditedDocument(fileId, fileType, token)
+  if (blob.size === 0) throw new Error('Edited document is empty')
+  return blob
+}
+
 export const fetchUpdatedPdfBlob = async (
   fileId: string,
   minVersion: number,

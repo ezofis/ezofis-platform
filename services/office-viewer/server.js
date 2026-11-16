@@ -172,11 +172,20 @@ function wopiFile(req, res) {
 }
 
 // 1. CheckFileInfo
-app.get("/wopi/files/:id", (req, res) => {
+// Reads wait for a PutFile still being written (registry.withLock), so callers never see a
+// half-written file. Collabora reports "saved" to the page before its PutFile has finished,
+// so the host page polls Version here and downloads only after it changes.
+app.get("/wopi/files/:id", async (req, res) => {
   const entry = wopiFile(req, res);
   if (!entry) return;
 
-  const stat = fs.statSync(entry.editPath);
+  let stat;
+  try {
+    stat = await registry.withLock(entry, () => fsp.stat(entry.editPath));
+  } catch (err) {
+    console.error(`[wopi] ${entry.id} CheckFileInfo failed:`, err.message);
+    return res.sendStatus(500);
+  }
   const readOnly = entry.kind === "pdf-readonly";
 
   res.json({
@@ -205,10 +214,20 @@ app.get("/wopi/files/:id", (req, res) => {
 });
 
 // 2. GetFile
-app.get("/wopi/files/:id/contents", (req, res) => {
+app.get("/wopi/files/:id/contents", async (req, res) => {
   const entry = wopiFile(req, res);
   if (!entry) return;
-  res.sendFile(entry.editPath);
+  // Hold the file's lock until the whole file is sent, so a save can't truncate it mid-download.
+  await registry.withLock(
+    entry,
+    () =>
+      new Promise((resolve) => {
+        res.sendFile(entry.editPath, (err) => {
+          if (err && !res.headersSent) res.sendStatus(500);
+          resolve();
+        });
+      })
+  );
 });
 
 // 3. PutFile
