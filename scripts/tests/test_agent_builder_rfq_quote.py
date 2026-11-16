@@ -234,3 +234,177 @@ def test_line_number_column_mapped_in_all_three_line_tables():
     got = {c["columnJsonId"] for m in tables for c in m["columns"] if c["path"] == "line_no"}
     assert got == hash_cols and all(CONTROLS[c]["label"] == "#" for c in got)
     assert SCHEMA["properties"]["quotes"]["items"]["properties"]["lines"]["items"]["properties"]["line_no"]["computed"] == "index + 1"
+
+
+# ---------------------------------------------------------------- apply / rollback against a fake nonprod (no network, no login)
+WID = q.DEFAULT_WORKFLOW_ID
+LEGACY_WID = "11111111-0000-4000-8000-000000000001"
+
+
+class FakeSession:
+    """Stands in for part2.Session: an in-memory API. Records every call so tests can assert what was (not) written."""
+
+    def __init__(self, *, status=0, published_agents=("document-preparation", "ftl-qualify", "ftl-quote"), instances=(), put_code=200, mangle=None):
+        self.calls = []
+        self.wf = {"id": WID, "name": q.GENERIC_NAME, "formId": q.FORM_ID, "status": status, "workflowJson": json.dumps(q.synthetic_clone())}
+        self.legacy = {"id": LEGACY_WID, "name": q.LEGACY_NAME, "formId": q.FORM_ID, "status": 1, "workflowJson": json.dumps(q.synthetic_legacy())}
+        self.agents = [{"slug": s, "status": "active", "current_version": 1} for s in published_agents]
+        self.instances, self.put_code, self.mangle = list(instances), put_code, mangle
+
+    def call(self, method, path, body=None, **kw):
+        self.calls.append((method, path))
+        if method == "GET" and path == "/Workflows":
+            return 200, [{"id": self.wf["id"], "name": q.GENERIC_NAME}, {"id": LEGACY_WID, "name": q.LEGACY_NAME}]
+        if method == "GET" and path == f"/Workflows/{WID}":
+            return 200, self.wf
+        if method == "GET" and path == f"/Workflows/{LEGACY_WID}":
+            return 200, self.legacy
+        if method == "GET" and path.startswith("/form/"):
+            return 404, None                                    # live form not readable: the snapshot is used
+        if method == "GET" and path.startswith("/agent-builder/agents"):
+            return 200, {"agents": self.agents}
+        if method == "GET" and path.endswith("/instances"):
+            return 200, self.instances
+        if method == "PUT" and path == f"/Workflows/{WID}":
+            if self.put_code in (200, 204):
+                saved = json.loads(json.dumps(body))
+                if self.mangle:
+                    self.mangle(saved)
+                self.wf["workflowJson"] = json.dumps(saved)
+            return self.put_code, None
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def writes(self):
+        return [c for c in self.calls if c[0] not in ("GET",)]
+
+
+@pytest.fixture()
+def part2(monkeypatch, tmp_path):
+    p2 = q.load_part2()
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path / "bk"))
+    monkeypatch.delenv("FORCE", raising=False)
+    monkeypatch.delenv("BACKUP_FILE", raising=False)
+    monkeypatch.setattr(p2, "APPLY", False)
+    return p2
+
+
+def run_with(fake, monkeypatch, part2, fn):
+    monkeypatch.setattr(part2, "Session", lambda: fake)
+    return fn()
+
+
+def test_plan_is_read_only_and_reports_the_preflight(part2, monkeypatch, capsys):
+    fake = FakeSession()
+    assert run_with(fake, monkeypatch, part2, lambda: q.plan(None)) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "ftl-quote: active v1" in out and "apply would be allowed" in out and "nothing was written to nonprod" in out
+
+
+def test_plan_flags_an_agent_that_is_not_installed(part2, monkeypatch, capsys):
+    fake = FakeSession(published_agents=("document-preparation", "ftl-qualify"))
+    assert run_with(fake, monkeypatch, part2, lambda: q.plan(None)) == 1
+    assert "ftl-quote is not installed" in capsys.readouterr().out and fake.writes() == []
+
+
+def test_apply_without_APPLY_writes_nothing(part2, monkeypatch, tmp_path):
+    fake = FakeSession()
+    assert run_with(fake, monkeypatch, part2, q.apply) == 0
+    assert fake.writes() == [] and not (tmp_path / "bk").exists()
+
+
+def test_apply_writes_backup_then_puts_then_verifies(part2, monkeypatch, tmp_path):
+    monkeypatch.setattr(part2, "APPLY", True)
+    fake = FakeSession()
+    before = json.loads(fake.wf["workflowJson"])
+    assert run_with(fake, monkeypatch, part2, q.apply) == 0
+    assert fake.writes() == [("PUT", f"/Workflows/{WID}")]
+    backups = list((tmp_path / "bk").glob("*.json"))
+    assert len(backups) == 1 and json.loads(backups[0].read_text()) == before        # the backup is the workflow as it was
+    saved = json.loads(fake.wf["workflowJson"])
+    assert any(q.btype(b) == "AGENT" and q.bname(b) == "FTL Quote" for b in q.blocks_of(saved))
+    for bid in ("agb-document-preparation", q.QUALIFY_ID):                           # the other agent nodes are unchanged
+        assert q.agent_nodes(saved)[bid] == q.agent_nodes(before)[bid]
+    assert q.pick(saved["settings"]["publish"], "publishOption") == "DRAFT"
+
+
+def test_rollback_restores_the_backup(part2, monkeypatch, tmp_path):
+    monkeypatch.setattr(part2, "APPLY", True)
+    fake = FakeSession()
+    before = json.loads(fake.wf["workflowJson"])
+    run_with(fake, monkeypatch, part2, q.apply)
+    assert run_with(fake, monkeypatch, part2, q.rollback) == 0
+    assert json.loads(fake.wf["workflowJson"]) == before
+
+
+def test_rollback_dry_run_writes_nothing(part2, monkeypatch):
+    monkeypatch.setattr(part2, "APPLY", True)
+    fake = FakeSession()
+    run_with(fake, monkeypatch, part2, q.apply)
+    monkeypatch.setattr(part2, "APPLY", False)
+    n = len(fake.writes())
+    run_with(fake, monkeypatch, part2, q.rollback)
+    assert len(fake.writes()) == n
+
+
+@pytest.mark.parametrize("kwargs, why", [
+    ({"status": 1}, "not a draft"),
+    ({"published_agents": ("document-preparation", "ftl-qualify")}, "not installed"),
+    ({"instances": [{"id": "t1", "status": 1}]}, "Pending/Running"),
+])
+def test_apply_refuses_and_writes_nothing(part2, monkeypatch, tmp_path, kwargs, why, capsys):
+    monkeypatch.setattr(part2, "APPLY", True)
+    fake = FakeSession(**kwargs)
+    assert run_with(fake, monkeypatch, part2, q.apply) == 1
+    assert fake.writes() == [] and not (tmp_path / "bk").exists()
+    assert why in capsys.readouterr().out
+
+
+def test_force_overrides_only_the_in_flight_check(part2, monkeypatch):
+    monkeypatch.setattr(part2, "APPLY", True)
+    monkeypatch.setenv("FORCE", "1")
+    assert run_with(FakeSession(instances=[{"id": "t1", "status": 1}]), monkeypatch, part2, q.apply) == 0
+    assert run_with(FakeSession(status=1), monkeypatch, part2, q.apply) == 1
+
+
+def test_wrong_workflow_id_is_refused(part2, monkeypatch):
+    monkeypatch.setenv("WORKFLOW_ID", "00000000-0000-4000-8000-000000000000")
+    fake = FakeSession()
+    with pytest.raises(SystemExit):
+        run_with(fake, monkeypatch, part2, q.apply)
+    assert fake.writes() == []
+
+
+def test_a_failed_put_keeps_the_backup_and_reports(part2, monkeypatch, tmp_path):
+    monkeypatch.setattr(part2, "APPLY", True)
+    fake = FakeSession(put_code=400)
+    assert run_with(fake, monkeypatch, part2, q.apply) == 1
+    assert len(list((tmp_path / "bk").glob("*.json"))) == 1
+
+
+def test_verification_catches_a_server_that_saves_something_else(part2, monkeypatch, capsys):
+    monkeypatch.setattr(part2, "APPLY", True)
+
+    def drop_quote_node(saved):
+        saved["blocks"] = [b for b in saved["blocks"] if q.bname(b) != "FTL Quote"]
+    assert run_with(FakeSession(mangle=drop_quote_node), monkeypatch, part2, q.apply) == 1
+    assert "VERIFY FAILED" in capsys.readouterr().out
+
+    def change_qualify(saved):
+        next(b for b in saved["blocks"] if b["id"] == q.QUALIFY_ID)["settings"]["agentNode"]["outcomes"]["QUALIFY"] = "other"
+    assert run_with(FakeSession(mangle=change_qualify), monkeypatch, part2, q.apply) == 1
+
+
+def test_non_nonprod_host_is_refused(monkeypatch):
+    p2 = q.load_part2()
+    monkeypatch.setenv("API_BASE", "https://cloud.ezofis.com/api")
+    with pytest.raises(SystemExit):
+        p2.api_base()
+    monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    assert p2.api_base() == "https://dev.ezofis.com/api"
+
+
+def test_agents_report_and_in_flight_helpers():
+    assert q.agents_report({"agents": [{"slug": "ftl-quote", "status": "active", "current_version": 3}]})["ftl-quote"] == {"status": "active", "version": 3}
+    assert q.agents_report({"agents": []})["ftl-quote"] is None
+    assert q.instances_in_flight([{"status": 3}, {"status": 1}, {"status": 0}]) == 2

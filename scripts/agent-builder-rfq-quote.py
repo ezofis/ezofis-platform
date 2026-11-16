@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
 """Phase 3 (P3-MAP): add the FTL Quote Agent node to the cloned workflow "RFQ Process (generic)" and map its output onto the RFQ form 787372d8.
 
-READ-ONLY. This script has NO write command: `plan` signs in and only GETs. Writing the new definition to nonprod (PUT /Workflows/{id}, Admin) is a
-later, separate step done with Seth present after the engine and the agent definition are merged. Standard library only.
-Sign-in is typed at a prompt (same Session as the other Agent Builder scripts; the password is never an argument, env var, file or output).
+DRY RUN BY DEFAULT. `selftest` is offline. `plan` signs in and only GETs. `apply` and `rollback` write ONE thing (PUT /Workflows/{id}, Admin) and only when
+APPLY=1. Standard library only. Sign-in is typed at a prompt by the person running it (getpass: never an argument, env var, file or output; held in memory only).
+Only dev.ezofis.com / nonprod hosts are accepted (the host guard of agent-builder-nonprod-part2.py). Nothing here touches the legacy "RFQ Process".
 
-  python3 scripts/agent-builder-rfq-quote.py selftest [--emit FILE]  # offline: builds the result from a synthetic copy of the clone, checks node, mapping, form ids
-  python3 scripts/agent-builder-rfq-quote.py plan [--emit FILE]      # signs in, GETs the clone, the legacy workflow and the form; prints the new route,
-                                                                     # the node settings, the mapping check and the Product / Invoice Type options (writes nothing,
-                                                                     # --emit saves the would-be designer JSON to a LOCAL file)
+  python3 scripts/agent-builder-rfq-quote.py selftest [--emit FILE]   # offline: synthetic clone -> result, checks node, mapping, form ids, verification logic
+  python3 scripts/agent-builder-rfq-quote.py plan [--emit FILE]       # READ-ONLY: GETs the clone, the legacy workflow, the form, the agents list; prints the new route,
+                                                                      # node settings, mapping check, Product-options-vs-price-book check, agent preflight, runbook
+  python3 scripts/agent-builder-rfq-quote.py apply                    # dry run: everything `plan` does, plus what it would write and where the backup goes
+  APPLY=1 python3 scripts/agent-builder-rfq-quote.py apply            # saves a local BACKUP of the clone's current designer JSON, PUTs the new one, re-reads it and verifies
+  python3 scripts/agent-builder-rfq-quote.py rollback                 # dry run: shows which backup would be restored
+  APPLY=1 python3 scripts/agent-builder-rfq-quote.py rollback         # PUTs the backup JSON back and verifies it
 
 What the change is (all derived from the clone's current designer JSON; nothing is guessed):
-  * (v2, output schema of main 2026-11-16: freight, subtotal, hst, total are computed by the platform and written as plain numbers; ship_to_place is not mapped)
   * a new AGENT block "FTL Quote" (agent ftl-quote, latest, timeoutSec 900, inputs.steps.qualify = the Qualify node, form mapping from
-    contracts/agent-builder/quote/mapping.rfq-787372d8.json, numberSeries EST on Order Number, scoring.reviewBelow 0.6, display block);
-  * the three human steps that today end the ticket with "(quote later)" (Qualify, DisQualify, Needs Review) go to FTL Quote again, with their
-    original labels;
-  * FTL Quote --QUOTED / NEEDS_REVIEW--> Quote Verifier (the human step, copied from the legacy "RFQ Process"), --NO_QUOTE and any failure-->
-    the human Needs Review step. Quote Verifier then ends the ticket (Document Generate and the Approver come back in wave 3).
+    contracts/agent-builder/quote/mapping.rfq-787372d8.json, numberSeries EST (+ derived Q2/Q3), scoring.reviewBelow 0.6, display block);
+  * the three human steps that today end the ticket with "(quote later)" (Qualify, DisQualify, Needs Review) go to FTL Quote again, with their original labels;
+  * FTL Quote --QUOTED / NEEDS_REVIEW--> Quote Verifier (the human step, copied from the legacy "RFQ Process"), --NO_QUOTE and any failure--> the human
+    Needs Review step. Quote Verifier then ends the ticket (Document Generate and the Approver come back in wave 3).
 
-Settings: API_BASE (nonprod only), TENANT_ID, LOGIN_EMAIL, SOURCE_WORKFLOW (default "RFQ Process"), HIGHEST_EST (the highest EST number already issued,
-digits only; `plan` prints the series start to configure = that + 1; the node setting itself cannot carry the start).
+Safety rules of `apply` (each refuses with a message, nothing is written):
+  the workflow found by name must have id WORKFLOW_ID; it must be a draft (status 0) on form 787372d8; it must not already have an ftl-quote node; the agent ftl-quote
+  must be published (GET /agent-builder/agents); the mapping check must be clean; no ticket may be Pending/Running on it (FORCE=1 overrides that one);
+  the backup file must be written and non-empty before the PUT. After the PUT the saved JSON is read back and checked (Quote node present and equal; every other block
+  and agent node unchanged; the rules equal to the plan).
+
+Settings: API_BASE (e.g. https://dev.ezofis.com/api; nonprod only), TENANT_ID (default the FTL tenant), LOGIN_EMAIL, WORKFLOW_ID (default the clone's id),
+SOURCE_WORKFLOW (default "RFQ Process"), BACKUP_DIR (default ~/agent-builder-backups, keep it OUTSIDE the repo), BACKUP_FILE (rollback: default the newest backup), FORCE.
 """
 from __future__ import annotations
 
@@ -41,16 +48,24 @@ SNAPSHOT = ROOT / "contracts" / "agent-builder" / "quote" / "fixtures" / "rfq-fo
 GENERIC_NAME = "RFQ Process (generic)"
 LEGACY_NAME = os.environ.get("SOURCE_WORKFLOW", "RFQ Process")
 FORM_ID = "787372d8-d66a-47f6-ba3f-36cb6dffb360"
+DEFAULT_WORKFLOW_ID = "82b0b561-dd4f-41d0-ad36-6db93bc3bf31"   # "RFQ Process (generic)" on the FTL nonprod tenant
 QUOTE_ID = "agb-ftl-quote"
 QUALIFY_ID = "agb-ftl-qualify"
 R = {"quoted": "agb-quote-quoted", "review": "agb-quote-needs-review", "noquote": "agb-quote-no-quote", "verifier_end": "agb-verifier-end"}
 LATER = " (quote later)"   # suffix the clone script put on the human steps' rules that used to go to Quote
 
 
+_PART2 = None
+
+
 def load_part2():
+    global _PART2
+    if _PART2 is not None:
+        return _PART2
     spec = importlib.util.spec_from_file_location("part2", HERE / "agent-builder-nonprod-part2.py")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)   # Session (typed login) and the nonprod host guard live here
+    spec.loader.exec_module(mod)   # Session (typed login), write_gate (APPLY=1) and the nonprod host guard live here
+    _PART2 = mod
     return mod
 
 
@@ -462,24 +477,18 @@ def single_select_guard(options: list[str], value: str) -> str | None:
 
 
 RUNBOOK = """\
-Runbook for Seth (nonprod; nothing below was run by this script; passwords are typed by you at each prompt). Checked against the code of main 2026-11-16:
-  1. Starter agents: Staff console > Tenants and models > card "Agent Builder setup" > "Install starter agents" (Document Preparation + FTL Qualify, safe to repeat).
-     The card's "Import FTL rule books and price book" is for FTL QUALIFY only (3 xlsx files). It does NOT import ftl-quote: there is no Staff route for it.
-  2. Import ftl-quote (definition + rule books ftl-overrides / ftl-rulebook + tables ftl-price-book, ftl-freight, ftl-recommendations, ftl-inflow) with the
-     bundled assets, from services/agents with the orchestrator DB reachable (`--no-publish` first if you want to inspect the issues):
-         AGENT_BUILDER_DATABASE_URL=<orchestrator DSN> python -m app.agent_builder.builtin.ftl_quote_import --tenant <FTL tenant id>
-     It prints per-resource ok flags and the publish issues, and exits 1 if any failed. (Needs whoever holds the DSN; not a button.)
-  3. python3 scripts/agent-builder-nonprod-part2.py preflight        # read-only: agent-builder status, ftl-quote listed as published
-  4. API_BASE=<nonprod api> HIGHEST_EST=<highest EST number already issued> python3 scripts/agent-builder-rfq-quote.py plan
-       check: "mapping check" has no PROBLEMS (incl. the derived Q2/Q3 numbers); the Product options report names the key the options use and lists price-book
-       codes with no option. Since #317 an unknown code in a Product cell is refused with a warning, so fix options / price book before the first ticket.
-  5. EST series start: there is NO endpoint or UI for it (nothing calls AgentNumberSeries.ConfigureAsync). It is the row of the tenant database table
-     workflow.agent_number_series (series_name 'EST', format, start_at, reset, last_number): start_at = highest used + 1 applies while last_number is empty.
-     The default format is '{name}-{n:0000}'; the decided 'EST-nnnnnn' needs '{name}-{n:000000}'. Done by whoever can write to the tenant DB (not by this script).
-  6. Writing the new definition to "RFQ Process (generic)": PUT /Workflows/{id} exists (Admin policy, body {"workflowJson": ...}, same effects as create) but this
-     script does not call it yet: run `plan --emit FILE`, review the JSON, then the apply step is a later, separate change.
-  7. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml (REAL MODEL CALLS) and read the Quote Estimator tab.
-Still unverified (needs nonprod): the live clone's block shapes, the live Product options, that the Staff card's install leaves ftl-quote untouched.
+Runbook (nonprod only; the password is typed by the person running each command, at its prompt):
+  0. DONE by Seth beforehand (Staff console > Tenants and models > "Agent Builder setup" > install the FTL Quote agent bundle: agent, tables, rule books, EST series).
+     `plan` below checks it read-only (agent ftl-quote published; Product options vs price book). The EST series is reported by the Staff install; this script cannot read it.
+  1. API_BASE=https://dev.ezofis.com/api python3 scripts/agent-builder-rfq-quote.py plan
+       read: "agent preflight" says ftl-quote is published; "mapping check" has no PROBLEMS; the Product options report lists price-book codes with no option
+       (an unknown code in a Product cell is refused with a warning and goes to review: fix the form options or the price book before the first ticket).
+  2. API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply                 # dry run: shows the write and the backup path
+  3. APPLY=1 API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply        # backup, PUT, read back, verify. Keep the backup path it prints.
+  4. Open "RFQ Process (generic)" in the designer and look at the new FTL Quote step. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml
+     (REAL MODEL CALLS) and read the Quote Estimator tab.
+  Undo: APPLY=1 API_BASE=... python3 scripts/agent-builder-rfq-quote.py rollback   (restores the newest backup; BACKUP_FILE=path to choose one)
+Still unverified (needs nonprod): the live clone's block shapes, the live Product options, that the API re-emits the saved JSON compatibly with the checks above.
 """
 
 
@@ -552,64 +561,236 @@ def selftest(emit: str | None) -> int:
     return 0
 
 
-def plan(emit: str | None) -> int:
-    part2 = load_part2()
-    s = part2.Session()
+# ------------------------------------------------------------------ live: read, check, write
+def _wid(w: dict) -> str:
+    return str(w.get("id") or w.get("Id"))
 
-    def get_wf(name: str) -> tuple[dict, dict]:
-        found = part2.find_workflow(s, name)
-        if len(found) != 1:
-            sys.exit(f"expected one workflow named {name!r}, found {len(found)}")
-        wid = str(found[0].get("id") or found[0].get("Id"))
+
+def agents_report(agents_payload) -> dict:
+    """From GET /agent-builder/agents?status=published: which of the three agents are there, with their current version (read-only)."""
+    rows = (agents_payload or {}).get("agents", []) if isinstance(agents_payload, dict) else []
+    by = {a.get("slug"): a for a in rows if isinstance(a, dict)}
+    return {slug: (None if slug not in by else {"status": by[slug].get("status"), "version": by[slug].get("current_version") or by[slug].get("currentVersion")})
+            for slug in ("document-preparation", "ftl-qualify", "ftl-quote")}
+
+
+def instances_in_flight(instances_payload) -> int:
+    rows = instances_payload if isinstance(instances_payload, list) else next((instances_payload.get(k) for k in ("items", "instances", "data", "results") if isinstance(instances_payload, dict) and isinstance(instances_payload.get(k), list)), [])
+    return sum(1 for r in rows if isinstance(r, dict) and str(pick(r, "status")) in ("0", "1", "Pending", "Running"))
+
+
+def block_sig(j: dict) -> set:
+    return {(pick(b, "id"), btype(b), bname(b)) for b in blocks_of(j)}
+
+
+def rule_sig(j: dict) -> set:
+    return {(pick(r, "id"), pick(r, "fromBlockId"), pick(r, "toBlockId"), str(pick(r, "proceedAction"))) for r in rules_of(j)}
+
+
+def agent_nodes(j: dict) -> dict:
+    return {pick(b, "id"): pick(pick(b, "settings", {}), "agentNode") for b in blocks_of(j) if btype(b) == "AGENT"}
+
+
+def verify_saved(expected: dict, saved: dict) -> list[str]:
+    """What was read back must be what was sent, as far as it matters: same blocks (id, type, name), same rules (id, from, to, label), identical agent nodes
+    (so Document Preparation, FTL Qualify and the new FTL Quote are unchanged / present), the Quote node wired as planned. Returns the problems."""
+    out = []
+    if block_sig(expected) != block_sig(saved):
+        out.append(f"blocks differ: only expected {sorted(block_sig(expected) - block_sig(saved), key=str)}, only saved {sorted(block_sig(saved) - block_sig(expected), key=str)}")
+    if rule_sig(expected) != rule_sig(saved):
+        out.append(f"rules differ: only expected {sorted(rule_sig(expected) - rule_sig(saved), key=str)}, only saved {sorted(rule_sig(saved) - rule_sig(expected), key=str)}")
+    e_nodes, s_nodes = agent_nodes(expected), agent_nodes(saved)
+    for bid, node in e_nodes.items():
+        if bid not in s_nodes:
+            out.append(f"agent node {bid} is missing in the saved workflow")
+        elif json.dumps(node, sort_keys=True) != json.dumps(s_nodes[bid], sort_keys=True):
+            out.append(f"agent node {bid} was saved differently from what was sent")
+    return out
+
+
+class Env:
+    """Everything `plan` and `apply` read, gathered once (GET only)."""
+
+
+def gather(s, part2) -> Env:
+    e = Env()
+    wanted = os.environ.get("WORKFLOW_ID", DEFAULT_WORKFLOW_ID).lower()
+    found = part2.find_workflow(s, GENERIC_NAME)
+    if len(found) != 1:
+        sys.exit(f"expected one workflow named {GENERIC_NAME!r}, found {len(found)}")
+    e.wid = _wid(found[0]).lower()
+    if e.wid != wanted:
+        sys.exit(f"the workflow named {GENERIC_NAME!r} has id {e.wid}, expected {wanted} (WORKFLOW_ID): nothing done")
+
+    def get_wf(name: str, wid: str) -> tuple[dict, dict, str]:
         code, wf = s.call("GET", f"/Workflows/{wid}")
         if code != 200 or not isinstance(wf, dict):
             sys.exit(f"cannot read {name!r} ({code})")
-        d, _ = part2.designer_json(wf)
-        return wf, d
-    wf_g, generic = get_wf(GENERIC_NAME)
-    _, legacy = get_wf(LEGACY_NAME)
-    print(f"clone {GENERIC_NAME!r} {pick(wf_g, 'id')} status {pick(wf_g, 'status')} (0 = draft), form {pick(wf_g, 'formId')} (expected {FORM_ID})")
-    if str(pick(wf_g, "formId")).lower() != FORM_ID:
-        print("WARNING: the clone's form is not the RFQ form this mapping was written for: do not apply.")
+        d, key = part2.designer_json(wf)
+        return wf, d, key
+    e.wf, e.generic, e.key = get_wf(GENERIC_NAME, e.wid)
+    lf = part2.find_workflow(s, LEGACY_NAME)
+    if len(lf) != 1:
+        sys.exit(f"expected one workflow named {LEGACY_NAME!r}, found {len(lf)}")
+    _, e.legacy, _ = get_wf(LEGACY_NAME, _wid(lf[0]))
+    e.errors = []
+    e.out, e.notes = None, []
     try:
-        out, notes = build_quote(generic, legacy)
-    except QuoteError as e:
-        sys.exit(f"cannot build the change: {e}")
-    print("notes:", *notes, sep="\n  ")
-    print("routes after the change:", *summary(out), sep="\n")
-    node = pick(pick(find_block(blocks_of(out), bid=QUOTE_ID), "settings"), "agentNode")
-    print("FTL Quote node settings (without the mapping list):")
-    print(json.dumps({k: v for k, v in node.items() if k != "form"} | {"form": {k: v for k, v in node["form"].items() if k != "mapping"} | {"mappingEntries": len(node["form"]["mapping"])}}, indent=2))
+        e.out, e.notes = build_quote(e.generic, e.legacy)
+    except QuoteError as ex:
+        e.errors.append(f"cannot build the change: {ex}")
+    if str(pick(e.wf, "formId")).lower() != FORM_ID:
+        e.errors.append(f"the clone's form is {pick(e.wf, 'formId')}, not {FORM_ID}")
+    if str(pick(e.wf, "status")) not in ("0", "Draft"):
+        e.errors.append(f"the clone is not a draft (status {pick(e.wf, 'status')}): publishing state must not be changed by this script")
     code, form = s.call("GET", f"/form/{FORM_ID}")
-    if code != 200 or form is None:
-        print(f"WARNING: cannot read the live form ({code}); ids are checked against the 2026-11 snapshot only")
-        controls = controls_from_snapshot()
-    else:
-        controls = controls_from_form_json(pick(form, "formJson", form) if isinstance(form, dict) else form)
-        print(f"live form: {len(controls)} controls/columns read")
-    problems, _ = check_mapping(controls)
-    print("mapping check:", "every id exists, no calculated control mapped" if not problems else "PROBLEMS:", *[f"  - {p}" for p in problems], sep="\n" if problems else " ")
-    print("single-select options the mapper will enforce:", *[f"  {x}" for x in options_report(controls)], sep="\n")
-    bad_paths = schema_path_problems(node_paths(node))
-    print("output paths vs output.schema.json:", "all exist" if not bad_paths else f"MISSING {bad_paths}")
-    problems += [f"path not in the output schema: {x}" for x in bad_paths]
-    prod = controls.get(next(c["columnJsonId"] for m in node["form"]["mapping"] if m["path"] == "quotes[0].lines" for c in m["columns"] if c["path"] == "code"), {})
-    if prod.get("options"):
-        rep = product_option_report(prod["options"], price_book_rows())
-        print(f"Product options vs price book: {rep['options']} option(s), {rep['quotable_rows']} priced price-book rows; rows matched by key {rep['by_key']}")
+    e.live_form = code == 200 and form is not None
+    e.controls = controls_from_form_json(pick(form, "formJson", form) if isinstance(form, dict) else form) if e.live_form else controls_from_snapshot()
+    e.node = quote_node()
+    e.mapping_problems, _ = check_mapping(e.controls, e.node)
+    e.mapping_problems += [f"path not in the output schema: {x}" for x in schema_path_problems(node_paths(e.node))]
+    code, ag = s.call("GET", "/agent-builder/agents?status=published")
+    e.agents = agents_report(ag) if code == 200 else None
+    e.agents_http = code
+    code, inst = s.call("GET", f"/Workflows/{e.wid}/instances")
+    e.in_flight = instances_in_flight(inst) if code == 200 else None
+    return e
+
+
+def print_env(e: Env) -> None:
+    print(f"clone {GENERIC_NAME!r} {e.wid} status {pick(e.wf, 'status')} (0 = draft), form {pick(e.wf, 'formId')}; in-flight tickets: {e.in_flight}")
+    print("agent preflight (GET /agent-builder/agents?status=published):",
+          f"HTTP {e.agents_http}" if e.agents is None else "")
+    for slug, v in (e.agents or {}).items():
+        print(f"  {slug}: " + ("NOT published / not installed" if v is None else f"{v['status']} v{v['version']}"))
+    print("notes:", *e.notes, sep="\n  ")
+    if e.out is not None:
+        print("routes after the change:", *summary(e.out), sep="\n")
+        node = pick(pick(find_block(blocks_of(e.out), bid=QUOTE_ID), "settings"), "agentNode")
+        print("FTL Quote node settings (mapping list shortened):")
+        print(json.dumps({k: v for k, v in node.items() if k != "form"} | {"form": {k: v for k, v in node["form"].items() if k != "mapping"} | {"mappingEntries": len(node["form"]["mapping"])}}, indent=2))
+    print(f"form: {'live' if e.live_form else 'SNAPSHOT ONLY (live read failed)'}; mapping check:", "every id exists, no calculated control mapped, paths in the schema" if not e.mapping_problems else "PROBLEMS:")
+    for p_ in e.mapping_problems:
+        print("  -", p_)
+    print("single-select options the mapper will enforce:", *[f"  {x}" for x in options_report(e.controls, e.node)], sep="\n")
+    code_col = next(c["columnJsonId"] for m in e.node["form"]["mapping"] if m["path"] == "quotes[0].lines" for c in m["columns"] if c["path"] == "code")
+    opts = (e.controls.get(code_col) or {}).get("options")
+    if opts:
+        rep = product_option_report(opts, price_book_rows())
+        print(f"Product options vs price book: {rep['options']} option(s), {rep['quotable_rows']} priced rows; rows matched by key {rep['by_key']}")
         print(f"  price-book codes with NO matching Product option ({len(rep['missing_codes'])}): {rep['missing_codes']}")
     else:
-        print("Product options vs price book: options not readable from the live form JSON; read them on the form designer and compare by hand")
-    hi = os.environ.get("HIGHEST_EST", "").strip()
-    if hi.isdigit():
-        print(f"EST series: highest used {hi} -> configure the series start at {int(hi) + 1} (separate step; the node setting cannot carry it)")
-    else:
-        print("EST series start: set HIGHEST_EST=<highest estimate number issued> to print the start (= that + 1); not guessed here")
-    if emit:
-        Path(emit).write_text(json.dumps(out, indent=2))
+        print("Product options vs price book: options not readable from the form JSON; compare by hand on the form designer")
+    for x in e.errors:
+        print("!!", x)
+
+
+def blockers(e: Env) -> list[str]:
+    out = list(e.errors) + list(e.mapping_problems)
+    if e.agents is None:
+        out.append(f"cannot read the agents list (HTTP {e.agents_http})")
+    elif not e.agents.get("ftl-quote") or str(e.agents["ftl-quote"]["status"]).lower() not in ("active", "published"):
+        out.append("agent ftl-quote is not installed and published for this tenant (run the Staff console install first)")
+    if e.in_flight and os.environ.get("FORCE") != "1":
+        out.append(f"{e.in_flight} ticket(s) Pending/Running on this workflow; changing the definition under them is unsafe (FORCE=1 to override)")
+    return out
+
+
+def plan(emit: str | None) -> int:
+    part2 = load_part2()
+    e = gather(part2.Session(), part2)
+    print_env(e)
+    if emit and e.out is not None:
+        Path(emit).write_text(json.dumps(e.out, indent=2))
         print("wrote the would-be designer JSON to the LOCAL file", emit, "(nothing was sent anywhere)")
+    b = blockers(e)
+    print("apply would be refused because:" if b else "apply would be allowed (checks above are clean).", *[f"  - {x}" for x in b], sep="\n" if b else " ")
     print(RUNBOOK)
     print("plan done: nothing was written to nonprod")
+    return 1 if b else 0
+
+
+def backup_dir() -> Path:
+    return Path(os.environ.get("BACKUP_DIR", str(Path.home() / "agent-builder-backups"))).expanduser()
+
+
+def save_backup(wid: str, designer: dict) -> Path:
+    import time
+    d = backup_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"rfq-generic-{wid}-{time.strftime('%Y%m%dT%H%M%S')}.json"
+    path.write_text(json.dumps(designer, indent=2))
+    if path.stat().st_size == 0 or json.loads(path.read_text()) != designer:
+        sys.exit(f"the backup {path} did not round-trip: nothing was written to nonprod")
+    return path
+
+
+def read_saved(s, part2, wid: str) -> dict:
+    code, wf = s.call("GET", f"/Workflows/{wid}")
+    if code != 200 or not isinstance(wf, dict):
+        sys.exit(f"cannot read the workflow back ({code})")
+    return part2.designer_json(wf)[0]
+
+
+def apply() -> int:
+    part2 = load_part2()
+    s = part2.Session()
+    e = gather(s, part2)
+    print_env(e)
+    b = blockers(e)
+    if b:
+        print("REFUSED, nothing written:", *[f"  - {x}" for x in b], sep="\n")
+        return 1
+    path = backup_dir() / f"rfq-generic-{e.wid}-<timestamp>.json"
+    if not part2.write_gate(f"PUT /Workflows/{e.wid} with the designer JSON that adds the FTL Quote node to '{GENERIC_NAME}' (unpublished; backup first at {path}; '{LEGACY_NAME}' is not touched)"):
+        return 0
+    path = save_backup(e.wid, e.generic)
+    print("backup saved:", path)
+    code, out = s.call("PUT", f"/Workflows/{e.wid}", e.out)
+    print("PUT:", code, json.dumps(out)[:300] if out is not None else "")
+    if code not in (200, 204):
+        print(f"the PUT failed; the workflow should be unchanged. Backup kept at {path}")
+        return 1
+    problems = verify_saved(e.out, read_saved(s, part2, e.wid))
+    if problems:
+        print("VERIFY FAILED after the write:", *[f"  - {x}" for x in problems], f"Restore with: APPLY=1 BACKUP_FILE={path} python3 scripts/agent-builder-rfq-quote.py rollback", sep="\n")
+        return 1
+    print("verified: the saved workflow contains the FTL Quote node and the other nodes and rules are as planned. Undo with: rollback (backup", path, ")")
+    return 0
+
+
+def newest_backup(wid: str) -> Path:
+    env_file = os.environ.get("BACKUP_FILE")
+    if env_file:
+        return Path(env_file).expanduser()
+    files = sorted(backup_dir().glob(f"rfq-generic-{wid}-*.json"))
+    if not files:
+        sys.exit(f"no backup for {wid} in {backup_dir()}")
+    return files[-1]
+
+
+def rollback() -> int:
+    part2 = load_part2()
+    s = part2.Session()
+    wanted = os.environ.get("WORKFLOW_ID", DEFAULT_WORKFLOW_ID).lower()
+    found = part2.find_workflow(s, GENERIC_NAME)
+    if len(found) != 1 or _wid(found[0]).lower() != wanted:
+        sys.exit(f"expected exactly the workflow {wanted} named {GENERIC_NAME!r}: nothing done")
+    wid = wanted
+    path = newest_backup(wid)
+    backup = json.loads(path.read_text())
+    if not isinstance(backup, dict) or not blocks_of(backup):
+        sys.exit(f"{path} is not a designer JSON")
+    current = read_saved(s, part2, wid)
+    print(f"backup {path}: {len(blocks_of(backup))} blocks, {len(rules_of(backup))} rules; current workflow: {len(blocks_of(current))} blocks, {len(rules_of(current))} rules")
+    if not part2.write_gate(f"PUT /Workflows/{wid} with the backup {path} (restores '{GENERIC_NAME}' to its saved state)"):
+        return 0
+    code, out = s.call("PUT", f"/Workflows/{wid}", backup)
+    print("PUT:", code, json.dumps(out)[:300] if out is not None else "")
+    if code not in (200, 204):
+        return 1
+    problems = verify_saved(backup, read_saved(s, part2, wid))
+    print("restored and verified" if not problems else "VERIFY FAILED:\n  - " + "\n  - ".join(problems))
     return 1 if problems else 0
 
 
@@ -620,6 +801,10 @@ def main() -> int:
         return selftest(emit)
     if argv[:1] == ["plan"]:
         return plan(emit)
+    if argv[:1] == ["apply"]:
+        return apply()
+    if argv[:1] == ["rollback"]:
+        return rollback()
     sys.exit(__doc__)
 
 
