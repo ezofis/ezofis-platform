@@ -1,0 +1,9 @@
+# P3-V4 starter. Still to write: payment terms blank unless the RFQ states them, remarks rules, excluded categories in remarks.
+validators:
+- id: Q4-NO-TBD
+  severity: error
+  expect: >-
+    !(header.company_name.matches("(?i)^\\s*tbd\\s*$") || header.contact.matches("(?i)^\\s*tbd\\s*$") || header.email.matches("(?i)^\\s*tbd\\s*$") ||
+    header.phone.matches("(?i)^\\s*tbd\\s*$") || header.billing_address.matches("(?i)^\\s*tbd\\s*$") || header.shipping_address.matches("(?i)^\\s*tbd\\s*$"))
+  message: "Customer information stated in the RFQ is never replaced by TBD; leave a field empty only when the RFQ does not state it."
+  applies_to: header

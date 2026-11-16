@@ -1,0 +1,23 @@
+# P3-V2 starter (small, safe checks only). Still to write for the full door package: detector count per opening, adaptor versus universal door
+# per opening, default adaptor with its review hold, openings schedule versus quantities.
+validators:
+- id: Q2-RESTRICTION-PER-OPERATOR
+  severity: error
+  expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_operator'), 'qty') == sum_by(q.lines.filter(l, l.category == 'restriction_function'), 'qty'))
+  message: "One $0.00 \"SGV2 Car Door Restriction Function - Included\" line (SGV2_CAR_DOOR_RESTRICTOR) per SGV2 operator."
+  applies_to: quotes
+- id: Q2-ONE-PROGRAMMING-TOOL
+  severity: error
+  expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_tools'), 'qty') <= 1.0)
+  message: "The door programming tool (SGV2_DOOR_TOOLS) is one per PROJECT, never one per car; omit it only when the RFQ says the customer owns one."
+  applies_to: quotes
+- id: Q2-TOOL-WITH-OPERATOR
+  severity: error
+  expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_tools'), 'qty') == 0.0 || q.lines.exists(l, l.category == 'door_operator'))
+  message: "A programming tool without any door operator on the quote is not a line."
+  applies_to: quotes
+- id: Q2-NO-OPEN-UOM-PANELS
+  severity: error
+  expect: quotes.all(q, !q.lines.exists(l, l.category == 'car_door_panel' && l.code.matches("^(2C|2T)_UNIVERSAL")))
+  message: "2C/2T universal car door panels are not priced automatically while the rule book conflict I-004 (unit of measure, 2 panels per opening) is open. Remove the line and add a REVIEW hold item citing I-004 (needed - FTL to confirm the unit of measure and price). 1S panels are priced normally."
+  applies_to: quotes
