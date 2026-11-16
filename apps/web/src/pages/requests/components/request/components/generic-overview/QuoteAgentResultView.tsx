@@ -3139,20 +3139,26 @@ const QuoteAgentResultView = ({
             const field = ensureOnDemandTable(table.field)
             if (field && !canViewField(field)) return null
             const rows = resolveTableRows(table)
+            // Held Items: no Add Row, and editable only when the table is a real form control (a table drawn from the result has nowhere to save).
+            const isHeldItems = /h[oe]ld\s*items?/i.test(
+              String(table.label || ''),
+            )
+            const backedByForm =
+              !table.field ||
+              formFields.some(
+                (f) => getFieldId(f) === getFieldId(table.field),
+              )
             const editable =
               !readOnly &&
               Boolean(onFieldChange) &&
-              (table.field ? canEditField(table.field) : false)
+              (table.field ? canEditField(table.field) : false) &&
+              !(isHeldItems && !backedByForm)
 
             if (!rows.length && !editable) return null
 
             return (
               <AgentFlatTable
-                allowAddRow={
-                  !String(table.label || '')
-                    .toLowerCase()
-                    .includes('hold item')
-                }
+                allowAddRow={!isHeldItems}
                 columns={field.settings?.specific?.tableColumns || []}
                 icon='tabler:table'
                 key={table.resultKey}

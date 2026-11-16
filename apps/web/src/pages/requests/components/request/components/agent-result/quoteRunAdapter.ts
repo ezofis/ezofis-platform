@@ -178,6 +178,32 @@ const compareFromAgent = (entry: CompareEntry): Record<string, unknown> => {
   return out
 }
 
+/** Output `header` key -> the heading of the form control it fills (the mapper's header fields). */
+export const HEADER_KEYS: Array<[string, string]> = [
+  ['company_name', 'Company Name'],
+  ['invoice_type', 'Invoice Type'],
+  ['billing_address', 'Billing Address'],
+  ['email', 'Email'],
+  ['shipping_address', 'Shipping Address'],
+  ['contact', 'Contact'],
+  ['phone', 'Phone Number'],
+  ['date', 'Date'],
+  ['payment_terms', 'Payment Terms'],
+]
+
+/** Headings of the header block in the order the legacy screen shows them (Project type comes from the Qualify step, so only the form has it). */
+export const HEADER_HEADINGS = [
+  'Project type',
+  'Company Name',
+  'Invoice Type',
+  'Billing Address',
+  'Email',
+  'Shipping Address',
+  'Contact',
+  'Phone Number',
+  'Date',
+]
+
 export const quoteRunToLegacyResult = (output: unknown): Out => {
   const o = (output && typeof output === 'object' ? output : {}) as Record<
     string,
@@ -245,6 +271,13 @@ export const quoteRunToLegacyResult = (output: unknown): Out => {
       result[variant === 1 ? 'Order Number' : `Quote_${variant} Order Number`] =
         order
   }
+
+  // The customer block of the form (the screen shows these as editable form fields above the quotes).
+  const header = (
+    o.header && typeof o.header === 'object' ? o.header : {}
+  ) as Record<string, unknown>
+  for (const [key, heading] of HEADER_KEYS)
+    if (text(header[key])) result[heading] = text(header[key])
 
   if (!result['Order Number'] && text(o.estimate_number))
     result['Order Number'] = text(o.estimate_number)
