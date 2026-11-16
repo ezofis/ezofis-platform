@@ -167,10 +167,14 @@ public sealed class RetentionItemService : IRetentionItemService
                 _ => "((i.archived_at_utc IS NOT NULL AND i.is_deleted = false) OR (i.is_deleted = true AND i.purge_after_utc IS NOT NULL))"
             };
             await RetentionSchema.EnsureTablesAsync(connection, cancellationToken);
+            var tableColumns = await RepositoryItemTableColumns.LoadAsync(connection, repository.ItemsTableName, cancellationToken);
+            // Up to 8 fields are read; the first 3 that have a value make the summary (empty fields are skipped).
+            var summaryFields = FieldColumns(repository, tableColumns).Take(8).ToList();
+            var summarySelect = string.Concat(summaryFields.Select((f, n) => $", i.{RepositorySqlHelper.PhysicalColumnRef(f.Column)}::text AS s{n}"));
             // The policy that hid or binned the document: its latest hidden / trashed / approved-removal event.
             var sql = $"""
                 SELECT i.id, i.file_name, i.is_deleted, COALESCE(i.deleted_at_utc, i.archived_at_utc), i.purge_after_utc, i.legal_hold,
-                       p."PolicyId", p."PolicyName"
+                       p."PolicyId", p."PolicyName", i.created_at_utc{summarySelect}
                 FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)} i
                 LEFT JOIN LATERAL (
                     SELECT a."PolicyId", a."PolicyName"
@@ -203,7 +207,9 @@ public sealed class RetentionItemService : IRetentionItemService
                     inBin && purge.HasValue ? Math.Max(0, (int)Math.Ceiling((purge.Value - now).TotalDays)) : null,
                     reader.GetBoolean(5),
                     reader.IsDBNull(6) ? null : reader.GetGuid(6),
-                    reader.IsDBNull(7) ? null : reader.GetString(7)));
+                    reader.IsDBNull(7) ? null : reader.GetString(7),
+                    reader.IsDBNull(8) ? null : reader.GetDateTime(8),
+                    Summary(reader, 9, summaryFields.Count)));
             }
 
             return list;
@@ -257,6 +263,106 @@ public sealed class RetentionItemService : IRetentionItemService
         }
 
         return new RetentionAuditPage(page, pageSize, total, entries);
+    }
+
+    public async Task<RetentionItemDetailsDto?> GetDetailsAsync(
+        Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var (repository, connection) = await OpenFolderAsync(repositoryId, tenantId, cancellationToken);
+        await using (connection)
+        {
+            var tableColumns = await RepositoryItemTableColumns.LoadAsync(connection, repository.ItemsTableName, cancellationToken);
+            var fields = FieldColumns(repository, tableColumns).Take(40).ToList();
+            var fieldSelect = string.Concat(fields.Select((f, n) => $", i.{RepositorySqlHelper.PhysicalColumnRef(f.Column)}::text AS f{n}"));
+            var col = (string name, string fallback) => tableColumns.Contains(name) ? $"i.{name}" : fallback;
+            var sql = $"""
+                SELECT i.file_name, {col("file_type", "NULL::text")}, {col("file_size", "NULL::bigint")}::bigint, i.created_at_utc, i.created_by,
+                       i.is_deleted, i.archived_at_utc, i.deleted_at_utc, i.purge_after_utc, i.legal_hold,
+                       {col("file_path", "NULL::text")} IS NOT NULL AND {col("file_path", "NULL::text")} <> '',
+                       (SELECT a."PolicyName" FROM repository."RetentionAudit" a
+                        WHERE a."TenantId" = @TenantId AND a."ItemId" = i.id AND a."PolicyId" IS NOT NULL AND a."DryRun" = false
+                          AND a."Event" IN ('{RetentionAuditEvents.Hidden}', '{RetentionAuditEvents.Trashed}', '{RetentionAuditEvents.PurgeScheduled}')
+                        ORDER BY a."CreatedAtUtc" DESC, a."Id" DESC LIMIT 1){fieldSelect}
+                FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)} i
+                WHERE i.id = @ItemId AND i.repository_id = @RepositoryId AND i.tenant_id = @TenantId
+                  AND {RepositoryItemVisibility.PredicateIncludingRetained(tableColumns, "i")};
+                """;
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@ItemId", itemId);
+            cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+
+            string? fileName, fileType; long? size; DateTime? uploaded; Guid? createdBy; bool deleted, hold, hasFile;
+            DateTime? archivedAt, deletedAt, purgeAfter; string? policyName;
+            var values = new List<RetentionFieldValueDto>();
+            await using (var r = await cmd.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await r.ReadAsync(cancellationToken))
+                    return null;
+                fileName = r.IsDBNull(0) ? null : r.GetString(0);
+                fileType = r.IsDBNull(1) ? null : r.GetString(1);
+                size = r.IsDBNull(2) ? null : r.GetInt64(2);
+                uploaded = r.IsDBNull(3) ? null : r.GetDateTime(3);
+                createdBy = r.IsDBNull(4) ? null : r.GetGuid(4);
+                deleted = r.GetBoolean(5);
+                archivedAt = r.IsDBNull(6) ? null : r.GetDateTime(6);
+                deletedAt = r.IsDBNull(7) ? null : r.GetDateTime(7);
+                purgeAfter = r.IsDBNull(8) ? null : r.GetDateTime(8);
+                hold = !r.IsDBNull(9) && r.GetBoolean(9);
+                hasFile = !r.IsDBNull(10) && r.GetBoolean(10);
+                policyName = r.IsDBNull(11) ? null : r.GetString(11);
+                for (var n = 0; n < fields.Count; n++)
+                {
+                    var v = r.IsDBNull(12 + n) ? null : r.GetString(12 + n)?.Trim();
+                    if (!string.IsNullOrEmpty(v))
+                        values.Add(new RetentionFieldValueDto(fields[n].Label, v.Length > 300 ? v[..300] + "…" : v));
+                }
+            }
+
+            string? uploadedBy = null;
+            if (createdBy is { } uid && uid != Guid.Empty)
+            {
+                var names = await RepositoryUserNameResolver.ResolveDisplayNamesAsync(connection, new[] { uid }, cancellationToken);
+                uploadedBy = names.TryGetValue(uid, out var name) ? name : null;
+            }
+
+            var inBin = deleted && purgeAfter.HasValue;
+            var now = _clock.GetUtcNow().UtcDateTime;
+            return new RetentionItemDetailsDto(
+                itemId, fileName, fileType, size,
+                inBin ? "bin" : archivedAt.HasValue ? "archived" : "active",
+                uploaded, uploadedBy,
+                inBin ? deletedAt : archivedAt,
+                inBin && purgeAfter.HasValue ? Math.Max(0, (int)Math.Ceiling((purgeAfter.Value - now).TotalDays)) : null,
+                hold, hasFile, policyName, values);
+        }
+    }
+
+    /// <summary>The folder's own fields that exist as columns, folder-structure fields first (they identify a document best).</summary>
+    private static IEnumerable<(string Label, string Column)> FieldColumns(RepositoryDetailDto repository, HashSet<string> tableColumns) =>
+        repository.Fields
+            .OrderByDescending(f => f.IncludeInFolderStructure)
+            .ThenBy(f => f.OrderId ?? int.MaxValue)
+            .ThenBy(f => f.Level)
+            .Select(f => (Label: f.Name, Column: tableColumns.FirstOrDefault(c => string.Equals(c, f.SqlColumnName, StringComparison.OrdinalIgnoreCase))))
+            // Names come from information_schema; a quote would break the quoted identifier, so such a column is skipped.
+            .Where(f => f.Column != null && !f.Column.Contains('"'))
+            .Select(f => (f.Label, f.Column!));
+
+    private static string? Summary(NpgsqlDataReader reader, int first, int count)
+    {
+        var parts = new List<string>();
+        for (var n = 0; n < count; n++)
+        {
+            if (reader.IsDBNull(first + n))
+                continue;
+            var v = reader.GetString(first + n).Trim();
+            if (v.Length > 0)
+                parts.Add(v.Length > 60 ? v[..60] + "…" : v);
+            if (parts.Count == 3)
+                break;
+        }
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 
     public async Task<IReadOnlyList<RetentionRunDto>> ListRunsAsync(

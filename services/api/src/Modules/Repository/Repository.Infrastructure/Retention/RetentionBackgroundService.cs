@@ -25,7 +25,8 @@ internal sealed class RetentionRunnerFactory(
     public RetentionTenantRunner Create() => new(provisioner.GetRepositoryAsync, CreatePurge(), options.Value, clock);
 
     public RetentionPurgeService CreatePurge() => new(
-        (tenantId, path, provider, ct) => fileStorage.DeleteAsync(tenantId, path, provider, ct),
+        // Retention only removes files from EZOFIS storage (other storage is skipped), which needs just the code.
+        (tenantId, path, provider, ct) => fileStorage.DeleteAsync(tenantId, path, StorageRef.From(provider), ct),
         RevokeSharesAsync);
 
     public Task<RepositoryDetailDto?> LoadRepositoryAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken) =>

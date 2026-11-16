@@ -132,6 +132,16 @@ public sealed class RetentionController : ControllerBase
             : NotFound(new { error = "Document not found." }));
 
     /// <summary>
+    /// Who uploaded a document, when, its size and its own values, also when it is archived or in the bin, so the admin
+    /// can tell same-name files apart before unarchiving, restoring or deleting one.
+    /// </summary>
+    [HttpGet("/api/repositories/{id:guid}/retention/items/{itemId:guid}/details")]
+    public Task<IActionResult> ItemDetails(Guid id, Guid itemId, CancellationToken cancellationToken) =>
+        Run(async tenantId => await _items.GetDetailsAsync(id, tenantId, itemId, cancellationToken) is { } d
+            ? Ok(d)
+            : NotFound(new { error = "Document not found." }));
+
+    /// <summary>
     /// Delete one archived or binned document permanently, now (file and row), with the same checks as the daily
     /// removal. 409 with the reason when it is on legal hold, in a workflow, has a sign request, or deletion is off.
     /// </summary>

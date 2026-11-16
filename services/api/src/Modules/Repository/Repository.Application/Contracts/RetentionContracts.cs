@@ -226,7 +226,32 @@ public sealed record RetentionStoredItemDto(
     int? DaysLeft,
     bool LegalHold,
     Guid? PolicyId = null,
-    string? PolicyName = null);
+    string? PolicyName = null,
+    DateTime? UploadedAtUtc = null,
+    /// <summary>A few of the document's own values (e.g. "Proseware Inc · INV-1010") so same-name files can be told apart.</summary>
+    string? Summary = null);
+
+/// <summary>One metadata value of a document, with the field's label.</summary>
+public sealed record RetentionFieldValueDto(string Label, string Value);
+
+/// <summary>
+/// What an admin sees before unarchiving, restoring or deleting a document: who uploaded it and when, its size and
+/// its own metadata values. <c>State</c> = active | archived | bin.
+/// </summary>
+public sealed record RetentionItemDetailsDto(
+    Guid ItemId,
+    string? FileName,
+    string? FileType,
+    long? FileSize,
+    string State,
+    DateTime? UploadedAtUtc,
+    string? UploadedBy,
+    DateTime? Since,
+    int? DaysLeft,
+    bool LegalHold,
+    bool HasFile,
+    string? PolicyName,
+    IReadOnlyList<RetentionFieldValueDto> Fields);
 
 /// <summary>One document a run touched. <c>Event</c> is the audit event (hidden, trashed, queued, dry_run_match, purged, …).</summary>
 public sealed record RetentionRunItemDto(Guid? ItemId, string? ItemName, string Event, DateTime AtUtc);
@@ -282,6 +307,8 @@ public interface IRetentionItemService
     Task<RetentionItemStateDto?> RestoreAsync(Guid repositoryId, Guid tenantId, Guid itemId, Guid? userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RetentionStoredItemDto>> ListHiddenAndBinAsync(Guid repositoryId, Guid tenantId, string? kind, CancellationToken cancellationToken = default);
     Task<RetentionAuditPage> ListAuditAsync(Guid repositoryId, Guid tenantId, Guid? itemId, int page, int pageSize, CancellationToken cancellationToken = default);
+    /// <summary>Details of one document, also when archived or in the bin (admin retention screens).</summary>
+    Task<RetentionItemDetailsDto?> GetDetailsAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default);
     /// <summary>The folder's latest runs, newest first, each grouped by policy with the documents it touched.</summary>
     Task<IReadOnlyList<RetentionRunDto>> ListRunsAsync(Guid repositoryId, Guid tenantId, int take, CancellationToken cancellationToken = default);
 }

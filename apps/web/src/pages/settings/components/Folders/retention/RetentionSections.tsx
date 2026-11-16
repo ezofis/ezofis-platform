@@ -42,6 +42,9 @@ import {
   useRetentionRuns,
   useRetentionStoredItems,
 } from './queries'
+import RetentionDocumentPreview, {
+  type PreviewIntent,
+} from './RetentionDocumentPreview'
 import { actionMeta, OUTCOME_LABELS } from './retentionModel'
 
 type PillColor = 'gray' | 'green' | 'orange' | 'primary' | 'red' | 'yellow'
@@ -215,6 +218,21 @@ const fileCell = (name: string) => (
   </span>
 )
 
+/** The document name as a link that opens the preview, styled like the Folders file list. */
+const fileLink = (name: string, onOpen: () => void) => (
+  <button
+    className='inline-flex max-w-full min-w-0 items-center gap-2.5 text-left text-sm font-semibold text-[var(--primary-9)] hover:underline active:opacity-80'
+    type='button'
+    onClick={(e) => {
+      e.stopPropagation()
+      onOpen()
+    }}
+  >
+    <Icon className='size-5 shrink-0' name={getFileIcon(name)} />
+    <span className='truncate'>{name}</span>
+  </button>
+)
+
 type Group<T> = { id: string; items: T[]; label: string }
 
 /**
@@ -231,6 +249,7 @@ export function ApprovalsSection({
 }) {
   const { t } = useLingui()
   const meta = useColumnMeta()
+  const preview = useDocumentPreview(id)
   const approvalsQuery = useRetentionApprovals(id)
   const decide = useDecideRetentionApproval(id)
   const bulk = useBulkDecideRetentionApprovals(id)
@@ -298,7 +317,10 @@ export function ApprovalsSection({
         id: 'document',
         meta: meta(t`Document`),
         size: 280,
-        cell: (info) => fileCell(info.getValue() || t`(no name)`),
+        cell: (info) =>
+          fileLink(info.getValue() || t`(no name)`, () =>
+            preview.open(info.row.original.itemId),
+          ),
       },
       {
         accessorKey: 'action',
@@ -377,6 +399,7 @@ export function ApprovalsSection({
           )}
         />
       )}
+      {preview.element}
       <GroupedTable
         columns={columns}
         emptyDescription={t`Documents a policy sends for approval appear here.`}
@@ -438,6 +461,7 @@ export function HistorySection({ repositoryId: id }: { repositoryId: string }) {
 export function NextRunSection({ repositoryId: id }: { repositoryId: string }) {
   const { i18n, t } = useLingui()
   const meta = useColumnMeta()
+  const doc = useDocumentPreview(id)
   const preview = useRetentionPreview(id)
   const rows = useMemo(() => preview.data?.rows ?? [], [preview.data])
   const groups = useMemo(
@@ -465,7 +489,10 @@ export function NextRunSection({ repositoryId: id }: { repositoryId: string }) {
         id: 'document',
         meta: meta(t`Document`),
         size: 260,
-        cell: (info) => fileCell(info.getValue() || t`(no name)`),
+        cell: (info) =>
+          fileLink(info.getValue() || t`(no name)`, () =>
+            doc.open(info.row.original.itemId),
+          ),
       },
       {
         accessorKey: 'action',
@@ -539,6 +566,7 @@ export function NextRunSection({ repositoryId: id }: { repositoryId: string }) {
           )}
         />
       )}
+      {doc.element}
       <GroupedTable
         columns={columns}
         emptyDescription={t`No document meets a policy yet.`}
@@ -558,6 +586,7 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
   const meta = useColumnMeta()
   const stored = useRetentionStoredItems(id)
   const act = useRetentionItemAction(id)
+  const remove = useDeleteRetentionItem(id)
   const groups = useMemo(
     () =>
       groupBy(stored.data ?? [], (s) => s.policyId ?? '').map(
@@ -569,34 +598,43 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
       ),
     [stored.data, t],
   )
-  const deletePrompt = (name: string) =>
-    t`"${name}" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards.`
   const daysLeftText = (days: number) =>
     days === 1 ? t`1 day` : t`${days} days`
+  const deletePrompt = (name: string) =>
+    t`"${name}" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards.`
 
-  const bringBack = (itemId: string, state: 'bin' | 'hidden') =>
-    act.mutate(
-      { action: state === 'bin' ? 'restore' : 'unhide', itemId },
-      {
-        onError: (e) => fail(e, t`The document could not be brought back.`),
-        onSuccess: () =>
-          showToast({
-            message: t`Done. The document is back in the folder.`,
-            variant: 'success',
-          }),
-      },
-    )
-  const remove = useDeleteRetentionItem(id)
-  const [confirmDelete, setConfirmDelete] = useState<null | {
+  // Every action opens the document first, so the admin sees which file it is (names can repeat).
+  const [preview, setPreview] = useState<null | {
+    intent: PreviewIntent
     itemId: string
     name: string
   }>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const close = () => {
+    setPreview(null)
+    setConfirmDelete(false)
+  }
+
+  const bringBack = (itemId: string, intent: 'restore' | 'unarchive') =>
+    act.mutate(
+      { action: intent === 'restore' ? 'restore' : 'unhide', itemId },
+      {
+        onError: (e) => fail(e, t`The document could not be brought back.`),
+        onSuccess: () => {
+          close()
+          showToast({
+            message: t`Done. The document is back in the folder.`,
+            variant: 'success',
+          })
+        },
+      },
+    )
   const deleteNow = () => {
-    if (!confirmDelete) return
-    remove.mutate(confirmDelete.itemId, {
+    if (!preview) return
+    remove.mutate(preview.itemId, {
       onError: (e) => fail(e, t`The document could not be deleted.`),
       onSuccess: () => {
-        setConfirmDelete(null)
+        close()
         showToast({
           message: t`The document was deleted permanently.`,
           variant: 'success',
@@ -604,12 +642,9 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
       },
     })
   }
-  const live = {
-    bringBack,
-    busy: act.isPending || remove.isPending,
-    askDelete: (itemId: string, name: string) =>
-      setConfirmDelete({ itemId, name }),
-  }
+  const open = (itemId: string, name: string, intent: PreviewIntent) =>
+    setPreview({ intent, itemId, name })
+  const live = { busy: act.isPending || remove.isPending, open }
 
   const columns = useMemo<ColumnDef<LooseRow, LooseRow>[]>(
     () => [
@@ -618,15 +653,28 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
         header: t`Document`,
         id: 'document',
         meta: meta(t`Document`),
-        size: 280,
-        cell: (info) => fileCell(info.getValue() || t`(no name)`),
+        size: 240,
+        cell: (info) => {
+          const s = info.row.original
+          return fileLink(info.getValue() || t`(no name)`, () =>
+            live.open(s.itemId, s.fileName || '', 'view'),
+          )
+        },
+      },
+      {
+        accessorKey: 'summary',
+        header: t`Details`,
+        id: 'details',
+        meta: meta(t`Details`),
+        size: 240,
+        cell: (info) => textCell(info.getValue() || '—'),
       },
       {
         accessorKey: 'state',
         header: t`State`,
         id: 'state',
         meta: meta(t`State`, { disableEllipsis: true }),
-        size: 140,
+        size: 130,
         cell: (info) =>
           info.getValue() === 'bin' ? (
             <Pill color='orange' icon='tabler:trash'>
@@ -639,11 +687,19 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
           ),
       },
       {
+        accessorKey: 'uploadedAtUtc',
+        header: t`Uploaded`,
+        id: 'uploaded',
+        meta: meta(t`Uploaded`),
+        size: 130,
+        cell: (info) => textCell(formatDate(info.getValue())),
+      },
+      {
         accessorKey: 'since',
         header: t`Since`,
         id: 'since',
         meta: meta(t`Since`),
-        size: 140,
+        size: 130,
         cell: (info) => textCell(formatDate(info.getValue())),
       },
       {
@@ -651,7 +707,7 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
         header: t`Removed in`,
         id: 'removedIn',
         meta: meta(t`Removed in`),
-        size: 140,
+        size: 120,
         cell: (info) =>
           info.row.original.state === 'bin'
             ? textCell(daysLeftText(info.getValue() ?? 0))
@@ -665,27 +721,32 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
         size: 56,
         cell: (info) => {
           const s = info.row.original
+          const name = s.fileName || ''
           return (
             <RowMenu
               disabled={live.busy}
               items={[
+                {
+                  icon: 'lucide:eye',
+                  label: t`Preview`,
+                  onClick: () => live.open(s.itemId, name, 'view'),
+                },
                 s.state === 'bin'
                   ? {
                       icon: 'lucide:rotate-ccw',
                       label: t`Restore`,
-                      onClick: () => live.bringBack(s.itemId, s.state),
+                      onClick: () => live.open(s.itemId, name, 'restore'),
                     }
                   : {
                       icon: 'lucide:archive-restore',
                       label: t`Unarchive`,
-                      onClick: () => live.bringBack(s.itemId, s.state),
+                      onClick: () => live.open(s.itemId, name, 'unarchive'),
                     },
                 {
                   danger: true,
                   icon: 'lucide:trash-2',
                   label: t`Delete permanently`,
-                  onClick: () =>
-                    live.askDelete(s.itemId, s.fileName || t`(no name)`),
+                  onClick: () => live.open(s.itemId, name, 'delete'),
                 },
               ]}
             />
@@ -699,7 +760,7 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
 
   return (
     <SectionShell
-      intro={t`Documents retention has archived or moved to the bin, grouped by the policy that did it. A document you bring back is left alone by retention from then on.`}
+      intro={t`Documents retention has archived or moved to the bin, grouped by the policy that did it. Click a document to see its file and details before you bring it back or delete it.`}
     >
       {stored.isError && (
         <ErrorBox
@@ -719,15 +780,27 @@ export function StoredSection({ repositoryId: id }: { repositoryId: string }) {
         isLoading={stored.isLoading}
         onReload={() => void stored.refetch()}
       />
+      <RetentionDocumentPreview
+        busy={live.busy}
+        intent={preview?.intent ?? 'view'}
+        itemId={preview?.itemId ?? null}
+        repositoryId={id}
+        onClose={close}
+        onConfirm={(intent) =>
+          intent === 'delete'
+            ? setConfirmDelete(true)
+            : preview && bringBack(preview.itemId, intent)
+        }
+      />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
         confirmLabel={t`Delete permanently`}
-        description={deletePrompt(confirmDelete?.name ?? '')}
+        description={deletePrompt(preview?.name || t`(no name)`)}
         isConfirming={remove.isPending}
-        opened={Boolean(confirmDelete)}
+        opened={confirmDelete}
         title={t`Delete permanently?`}
         variant='danger'
-        onCancel={() => setConfirmDelete(null)}
+        onCancel={() => setConfirmDelete(false)}
         onConfirm={deleteNow}
       />
     </SectionShell>
@@ -745,6 +818,7 @@ function ErrorBox({ text }: { text: string }) {
 function EventsTable({ repositoryId: id }: { repositoryId: string }) {
   const { t } = useLingui()
   const meta = useColumnMeta()
+  const preview = useDocumentPreview(id)
   const [historyPage, setHistoryPage] = useState(1)
   const audit = useRetentionAudit(id, historyPage)
   const eventLabel = useEventLabel()
@@ -772,7 +846,9 @@ function EventsTable({ repositoryId: id }: { repositoryId: string }) {
         accessorFn: (e) => e.itemName || '—',
         cell: (info) =>
           info.row.original.itemName
-            ? fileCell(info.getValue())
+            ? fileLink(info.getValue(), () =>
+                preview.open(info.row.original.itemId),
+              )
             : textCell('—'),
       },
       {
@@ -826,6 +902,7 @@ function EventsTable({ repositoryId: id }: { repositoryId: string }) {
           )}
         />
       )}
+      {preview.element}
       <div className='min-h-0 flex-1 overflow-hidden'>
         <DataTable
           emptyDescription={t`Events appear here after a policy is saved or a run happens.`}
@@ -971,6 +1048,7 @@ function RowMenu({
 function RunsTable({ repositoryId: id }: { repositoryId: string }) {
   const { t } = useLingui()
   const meta = useColumnMeta()
+  const preview = useDocumentPreview(id)
   const runs = useRetentionRuns(id)
   const policies = useRetentionPolicies(id)
   const eventLabel = useEventLabel()
@@ -1015,7 +1093,12 @@ function RunsTable({ repositoryId: id }: { repositoryId: string }) {
         id: 'document',
         meta: meta(t`Document`),
         size: 240,
-        cell: (info) => fileCell(info.getValue() || t`(no name)`),
+        cell: (info) =>
+          info.row.original.itemId
+            ? fileLink(info.getValue() || t`(no name)`, () =>
+                preview.open(info.row.original.itemId),
+              )
+            : fileCell(info.getValue() || t`(no name)`),
       },
       {
         accessorKey: 'policyName',
@@ -1075,6 +1158,7 @@ function RunsTable({ repositoryId: id }: { repositoryId: string }) {
           )}
         />
       )}
+      {preview.element}
       <GroupedTable
         columns={columns}
         emptyDescription={t`Runs that matched no documents are not listed.`}
@@ -1119,4 +1203,19 @@ function useColumnMeta() {
     label,
     ...extra,
   })
+}
+
+/** View-only document preview, opened from a document name. */
+function useDocumentPreview(repositoryId: string) {
+  const [itemId, setItemId] = useState<null | string>(null)
+  const element = (
+    <RetentionDocumentPreview
+      intent='view'
+      itemId={itemId}
+      repositoryId={repositoryId}
+      onClose={() => setItemId(null)}
+      onConfirm={() => setItemId(null)}
+    />
+  )
+  return { element, open: setItemId }
 }

@@ -90,6 +90,23 @@ export interface RetentionDecisionResult {
 
 export type RetentionDurationUnit = 'days' | 'months' | 'years'
 
+/** Who uploaded a document, when, its size and its own values; also for archived or binned documents. */
+export interface RetentionItemDetails {
+  daysLeft: null | number
+  fields: { label: string; value: string }[]
+  fileName: null | string
+  fileSize: null | number
+  fileType: null | string
+  hasFile: boolean
+  itemId: string
+  legalHold: boolean
+  policyName: null | string
+  since: null | string
+  state: 'active' | 'archived' | 'bin'
+  uploadedAtUtc: null | string
+  uploadedBy: null | string
+}
+
 export interface RetentionItemState {
   hidden: boolean
   inBin: boolean
@@ -201,6 +218,9 @@ export interface RetentionStoredItem {
   state: 'bin' | 'hidden'
   policyId?: null | string
   policyName?: null | string
+  /** A few of the document's own values (e.g. "Proseware Inc · INV-1010") to tell same-name files apart. */
+  summary?: null | string
+  uploadedAtUtc?: null | string
 }
 
 export interface RetentionTriggerSource {
@@ -292,6 +312,26 @@ export const retentionApi = {
       await axiosV6.get<RetentionStoredItem[]>(
         `${base(repositoryId)}/hidden-and-bin`,
         { params: { kind } },
+      )
+    ).data,
+
+  itemDetails: async (repositoryId: string, itemId: string) =>
+    (
+      await axiosV6.get<RetentionItemDetails>(
+        `${base(repositoryId)}/items/${encodeURIComponent(itemId)}/details`,
+      )
+    ).data,
+
+  /** The document's file for preview, also when archived or in the bin (admins only, from these screens). */
+  itemFile: async (repositoryId: string, itemId: string) =>
+    (
+      await axiosV6.get<Blob>(
+        `/repositories/${encodeURIComponent(repositoryId)}/items/${encodeURIComponent(itemId)}/file`,
+        {
+          params: { disposition: 'inline', retained: true },
+          responseType: 'blob',
+          skipCancellation: true,
+        },
       )
     ).data,
 

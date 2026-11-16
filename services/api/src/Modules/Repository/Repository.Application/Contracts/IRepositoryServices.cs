@@ -87,7 +87,8 @@ public interface IRepositoryItemQueryService
         string? scopeFilters,
         int limit,
         CancellationToken cancellationToken = default);
-    Task<RepositoryItemDetailDto?> GetItemAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default);
+    /// <param name="includeRetained">Also find a document retention archived or binned (admin retention screens only).</param>
+    Task<RepositoryItemDetailDto?> GetItemAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default, bool includeRetained = false);
     Task<RepositoryItemWorkspaceDto?> GetItemWorkspaceAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default);
     Task<Guid> CreateItemAsync(Guid repositoryId, Guid tenantId, CreateRepositoryItemRequest request, Guid? userId, CancellationToken cancellationToken = default);
     /// <param name="recordHistory">
@@ -114,7 +115,8 @@ public interface IRepositoryItemQueryService
         Guid itemId,
         Guid? userId,
         CancellationToken cancellationToken = default);
-    Task<RepositoryItemFileContent?> OpenItemFileAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default);
+    /// <param name="includeRetained">Also open a document retention archived or binned (admin retention screens only).</param>
+    Task<RepositoryItemFileContent?> OpenItemFileAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default, bool includeRetained = false);
 }
 
 public interface IRepositoryRelatedDocumentsService

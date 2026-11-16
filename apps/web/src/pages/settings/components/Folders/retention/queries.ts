@@ -110,6 +110,32 @@ export const useRetentionItemState = (
     queryFn: () => retentionApi.itemState(repositoryId, itemId),
   })
 
+/** Details of one document for the preview panel (also archived or binned ones). */
+export const useRetentionItemDetails = (
+  repositoryId: string,
+  itemId: null | string,
+) =>
+  useQuery({
+    enabled: Boolean(repositoryId && itemId),
+    queryKey: [...retentionKeys.folder(repositoryId), 'details', itemId],
+    retry: false,
+    queryFn: () => retentionApi.itemDetails(repositoryId, itemId!),
+  })
+
+/** The document's file for the preview panel; only fetched when the document has one. */
+export const useRetentionItemFile = (
+  repositoryId: string,
+  itemId: null | string,
+  enabled: boolean,
+) =>
+  useQuery({
+    enabled: Boolean(repositoryId && itemId) && enabled,
+    gcTime: 60_000,
+    queryKey: [...retentionKeys.folder(repositoryId), 'file', itemId],
+    retry: false,
+    queryFn: () => retentionApi.itemFile(repositoryId, itemId!),
+  })
+
 export const useRetentionApprovals = (repositoryId: string) =>
   useQuery({
     enabled: Boolean(repositoryId),

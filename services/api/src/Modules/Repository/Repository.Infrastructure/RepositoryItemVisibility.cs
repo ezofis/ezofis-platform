@@ -27,6 +27,19 @@ internal static class RepositoryItemVisibility
     }
 
     /// <summary>
+    /// Visible documents plus the ones retention archived or put in the bin. Only for an admin opening one of those
+    /// from the retention screens (to check it before unarchiving, restoring or deleting it); everywhere else
+    /// they stay hidden.
+    /// </summary>
+    public static string PredicateIncludingRetained(HashSet<string>? tableColumns, string? alias = null)
+    {
+        if (tableColumns == null || !tableColumns.Contains(ArchivedColumn) || !tableColumns.Contains("purge_after_utc"))
+            return Predicate(tableColumns, alias);
+        var p = string.IsNullOrEmpty(alias) ? string.Empty : alias + ".";
+        return $"(({Predicate(tableColumns, alias)}) OR {p}{ArchivedColumn} IS NOT NULL OR ({p}is_deleted = true AND {p}purge_after_utc IS NOT NULL))";
+    }
+
+    /// <summary>
     /// The same predicate for call sites that have not loaded the table's columns. "Has the column" is cached for good
     /// (columns are never dropped); "does not have it yet" is re-checked after a minute.
     /// </summary>
