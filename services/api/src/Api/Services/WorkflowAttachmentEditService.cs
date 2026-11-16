@@ -1,0 +1,668 @@
+using System.Globalization;
+using System.Text.Json;
+using Npgsql;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.Workflow.Application.Contracts;
+
+namespace SaaSApp.Api.Services;
+
+/// <summary>
+/// "Document Edit" on a ticket attachment (the V5 Attachments edit flow): who may edit a file,
+/// and saving the edited file back. A save stores the file as the next version of the same
+/// document (same folder and name, so the old version stays in the repository history) and
+/// points the existing attachment row at it, so the ticket still shows one attachment.
+/// </summary>
+public interface IWorkflowAttachmentEditService
+{
+    Task<WorkflowAttachmentEditAccess> GetEditAccessAsync(
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<WorkflowAttachmentReplaceResult> ReplaceContentAsync(
+        Guid tenantId,
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        Stream fileStream,
+        string fileName,
+        string? contentType,
+        long fileSize,
+        Guid? expectedItemId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record WorkflowAttachmentEditAccess(
+    Guid AttachmentId,
+    Guid RepositoryId,
+    Guid ItemId,
+    string FileName,
+    bool CanEdit,
+    string? Reason);
+
+public sealed record WorkflowAttachmentReplaceResult(
+    Guid AttachmentId,
+    Guid RepositoryId,
+    Guid PreviousItemId,
+    Guid ItemId,
+    string FileName,
+    int FileVersion);
+
+public enum WorkflowAttachmentEditError
+{
+    NotFound,
+    Forbidden,
+    Conflict,
+    Invalid
+}
+
+public sealed class WorkflowAttachmentEditException : Exception
+{
+    public WorkflowAttachmentEditException(WorkflowAttachmentEditError error, string message)
+        : base(message)
+    {
+        Error = error;
+    }
+
+    public WorkflowAttachmentEditError Error { get; }
+}
+
+public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditService
+{
+    /// <summary>File types the Collabora editor opens for editing.</summary>
+    private static readonly HashSet<string> EditableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".docx", ".doc", ".odt", ".rtf",
+        ".xlsx", ".xls", ".ods", ".csv",
+        ".pptx", ".ppt", ".odp",
+        ".pdf"
+    };
+
+    private const int ActionStatusOpen = 0;
+    private const string EndStageType = "END";
+
+    private readonly ITenantConnectionProvider _connectionProvider;
+    private readonly IWorkflowJsonStorageService _jsonStorage;
+    private readonly IStaticRepositoryProvisioner _provisioner;
+    private readonly IRepositoryItemQueryService _itemQuery;
+    private readonly IRepositoryArchiveFileUploadService _archiveUpload;
+    private readonly IRepositoryItemActivityService _itemActivity;
+    private readonly ILogger<WorkflowAttachmentEditService> _logger;
+
+    public WorkflowAttachmentEditService(
+        ITenantConnectionProvider connectionProvider,
+        IWorkflowJsonStorageService jsonStorage,
+        IStaticRepositoryProvisioner provisioner,
+        IRepositoryItemQueryService itemQuery,
+        IRepositoryArchiveFileUploadService archiveUpload,
+        IRepositoryItemActivityService itemActivity,
+        ILogger<WorkflowAttachmentEditService> logger)
+    {
+        _connectionProvider = connectionProvider;
+        _jsonStorage = jsonStorage;
+        _provisioner = provisioner;
+        _itemQuery = itemQuery;
+        _archiveUpload = archiveUpload;
+        _itemActivity = itemActivity;
+        _logger = logger;
+    }
+
+    public async Task<WorkflowAttachmentEditAccess> GetEditAccessAsync(
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var attachment = await LoadAttachmentAsync(workflowId, instanceId, attachmentId, cancellationToken)
+            ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "Attachment not found.");
+
+        var reason = await FindDenyReasonAsync(workflowId, instanceId, attachment, userId, cancellationToken);
+        return new WorkflowAttachmentEditAccess(
+            attachment.Id,
+            attachment.RepositoryId,
+            attachment.ItemId,
+            attachment.FileName,
+            reason == null,
+            reason);
+    }
+
+    public async Task<WorkflowAttachmentReplaceResult> ReplaceContentAsync(
+        Guid tenantId,
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        Stream fileStream,
+        string fileName,
+        string? contentType,
+        long fileSize,
+        Guid? expectedItemId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var attachment = await LoadAttachmentAsync(workflowId, instanceId, attachmentId, cancellationToken)
+            ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "Attachment not found.");
+
+        if (expectedItemId is Guid expected && expected != Guid.Empty && expected != attachment.ItemId)
+            throw new WorkflowAttachmentEditException(
+                WorkflowAttachmentEditError.Conflict,
+                "Someone else saved this file after you opened it. Reopen it to see their changes.");
+
+        var denyReason = await FindDenyReasonAsync(workflowId, instanceId, attachment, userId, cancellationToken);
+        if (denyReason != null)
+            throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.Forbidden, denyReason);
+
+        var originalExtension = Path.GetExtension(attachment.FileName);
+        var uploadedExtension = Path.GetExtension(fileName ?? string.Empty);
+        if (!string.IsNullOrEmpty(uploadedExtension)
+            && !string.Equals(originalExtension, uploadedExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new WorkflowAttachmentEditException(
+                WorkflowAttachmentEditError.Invalid,
+                $"The edited file must stay a {originalExtension} file.");
+        }
+
+        var repository = await _provisioner.GetRepositoryAsync(attachment.RepositoryId, tenantId, cancellationToken)
+            ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "The attachment's folder was not found.");
+
+        RepositoryItemDetailDto? item;
+        try
+        {
+            item = await _itemQuery.GetItemAsync(attachment.RepositoryId, tenantId, attachment.ItemId, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            item = null;
+        }
+
+        if (item == null)
+            throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "The attachment's file was not found.");
+
+        // Same folder fields and name as the current version, so the upload lands next to it as
+        // the next version (RepositoryItemVersionResolver keys on folder + base file name).
+        var metadataJson = BuildMetadataJson(repository.Fields, item.Fields);
+        var storedName = string.IsNullOrWhiteSpace(item.FileName) ? attachment.FileName : item.FileName!;
+        var resolvedContentType = string.IsNullOrWhiteSpace(contentType) ? item.FileType : contentType;
+
+        var upload = await _archiveUpload.UploadItemAsync(
+            attachment.RepositoryId,
+            tenantId,
+            new RepositoryUploadItemRequest(
+                fileStream,
+                storedName,
+                resolvedContentType,
+                WorkflowId: null,
+                ProcessId: null,
+                InstanceId: null,
+                TransactionId: null,
+                StorageProviderCode: item.StorageProviderCode,
+                FileSize: fileSize,
+                Metadata: metadataJson,
+                AllowIncompleteFolderMetadata: true),
+            userId,
+            cancellationToken);
+
+        var repointed = await RepointAttachmentAsync(
+            workflowId,
+            attachment,
+            upload.ItemId,
+            upload.FileName,
+            upload.FilePath,
+            fileSize,
+            resolvedContentType,
+            userId,
+            cancellationToken);
+
+        if (!repointed)
+        {
+            // Another save won between our check and this update. The new version stays in the
+            // repository history; the ticket keeps pointing at the other person's version.
+            throw new WorkflowAttachmentEditException(
+                WorkflowAttachmentEditError.Conflict,
+                "Someone else saved this file after you opened it. Reopen it to see their changes.");
+        }
+
+        await RepointProcessAddonAsync(workflowId, attachment, upload.ItemId, upload.FileName, cancellationToken);
+
+        await _itemActivity.LinkItemToWorkflowInstanceAsync(
+            attachment.RepositoryId,
+            tenantId,
+            upload.ItemId,
+            instanceId,
+            userId,
+            cancellationToken);
+
+        await RecordEditedEventAsync(tenantId, attachment, upload.ItemId, upload.FileVersion, userId, cancellationToken);
+
+        return new WorkflowAttachmentReplaceResult(
+            attachment.Id,
+            attachment.RepositoryId,
+            attachment.ItemId,
+            upload.ItemId,
+            upload.FileName,
+            upload.FileVersion);
+    }
+
+    /// <summary>
+    /// Null when the user may edit the attachment; otherwise a short reason for the user.
+    /// Rules (same as V5): the user must have the ticket open in their inbox (an open task for
+    /// them or their group). Then the person who uploaded the file may always edit it; anyone
+    /// else follows the step's "Editable fields" setting: All = yes, None = no, Custom = only
+    /// files uploaded through a form field listed in the user's rule.
+    /// </summary>
+    private async Task<string?> FindDenyReasonAsync(
+        Guid workflowId,
+        Guid instanceId,
+        AttachmentRow attachment,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (!EditableExtensions.Contains(Path.GetExtension(attachment.FileName)))
+            return "This file type can't be edited online.";
+
+        var activityIds = await FindOpenActivityIdsForUserAsync(workflowId, instanceId, userId, cancellationToken);
+        if (activityIds.Count == 0)
+            return "You can edit attachments only while the request is in your inbox.";
+
+        if (attachment.CreatedBy == userId)
+            return null;
+
+        var blocks = await LoadBlockSettingsAsync(workflowId, activityIds, cancellationToken);
+        foreach (var activityId in activityIds)
+        {
+            blocks.TryGetValue(activityId, out var settings);
+            if (StageAllowsEdit(settings, attachment.FormJsonId, userId))
+                return null;
+        }
+
+        return "This step doesn't let you edit this attachment.";
+    }
+
+    private static bool StageAllowsEdit(JsonElement? settings, string? formJsonId, Guid userId)
+    {
+        if (settings is not JsonElement s || s.ValueKind != JsonValueKind.Object)
+            return true; // No settings saved for the step: the builder's default is "All fields".
+
+        var mode = ReadString(s, "formEditAccess")?.Trim().ToUpperInvariant();
+        if (mode == "NONE")
+            return false;
+        if (mode != "CUSTOM")
+            return true; // ALL, FULL (older workflows) or unset.
+
+        if (string.IsNullOrWhiteSpace(formJsonId))
+            return false;
+
+        var rule = FindAccessRule(s, userId);
+        if (rule is not JsonElement r
+            || !r.TryGetProperty("formFields", out var fields)
+            || fields.ValueKind != JsonValueKind.Array)
+            return false;
+
+        foreach (var field in fields.EnumerateArray())
+        {
+            var id = field.ValueKind switch
+            {
+                JsonValueKind.String => field.GetString(),
+                JsonValueKind.Number => field.GetRawText(),
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(id)
+                && string.Equals(id.Trim(), formJsonId.Trim(), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Same as the web's findStageAccessRule: the user's own rule, else a rule with no user,
+    /// else the only rule of a single-user step. Never another user's rule.
+    /// </summary>
+    private static JsonElement? FindAccessRule(JsonElement settings, Guid userId)
+    {
+        if (!settings.TryGetProperty("formEditControls", out var rules) || rules.ValueKind != JsonValueKind.Array)
+            return null;
+
+        var list = rules.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object).ToList();
+        var me = userId.ToString("D");
+
+        foreach (var rule in list)
+        {
+            if (string.Equals(ReadIdString(rule, "userId"), me, StringComparison.OrdinalIgnoreCase))
+                return rule;
+        }
+
+        foreach (var rule in list)
+        {
+            if (string.IsNullOrWhiteSpace(ReadIdString(rule, "userId")))
+                return rule;
+        }
+
+        if (list.Count == 1 && CountAssignedUsers(settings) <= 1)
+            return list[0];
+
+        return null;
+    }
+
+    private static int CountAssignedUsers(JsonElement settings)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in new[] { "users", "selectedUsers" })
+        {
+            if (!settings.TryGetProperty(key, out var arr) || arr.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var entry in arr.EnumerateArray())
+            {
+                var id = entry.ValueKind == JsonValueKind.Object ? ReadIdString(entry, "id") : ScalarToString(entry);
+                if (!string.IsNullOrWhiteSpace(id))
+                    ids.Add(id.Trim());
+            }
+        }
+        return ids.Count;
+    }
+
+    private async Task<IReadOnlyList<string>> FindOpenActivityIdsForUserAsync(
+        Guid workflowId,
+        Guid instanceId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var suffix = workflowId.ToString("N")[..8];
+        var sql = $"""
+            SELECT DISTINCT t.activity_id
+            FROM workflow.transaction_{suffix} t
+            WHERE t.workflow_instance_id = @InstanceId
+              AND t.is_deleted = false
+              AND t.action_status = @Open
+              AND UPPER(TRIM(COALESCE(t.stage_type, ''))) <> @End
+              AND t.activity_id IS NOT NULL
+              AND (
+                    t.activity_user_id = @UserId
+                 OR (
+                        t.activity_group_id IS NOT NULL
+                    AND EXISTS (
+                            SELECT 1 FROM workflow."groupUser" gu
+                            WHERE gu."GroupId" = t.activity_group_id
+                              AND gu."UserId" = @UserId
+                              AND gu."IsDeleted" = false
+                        )
+                    )
+              );
+            """;
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@InstanceId", instanceId);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.AddWithValue("@Open", ActionStatusOpen);
+        cmd.Parameters.AddWithValue("@End", EndStageType);
+
+        var ids = new List<string>();
+        try
+        {
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var id = reader.IsDBNull(0) ? null : reader.GetString(0);
+                if (!string.IsNullOrWhiteSpace(id))
+                    ids.Add(id.Trim());
+            }
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            // Workflow has no transaction table yet: nobody has an open task.
+        }
+
+        return ids;
+    }
+
+    private async Task<Dictionary<string, JsonElement?>> LoadBlockSettingsAsync(
+        Guid workflowId,
+        IReadOnlyList<string> activityIds,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, JsonElement?>(StringComparer.OrdinalIgnoreCase);
+        var json = await _jsonStorage.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(json))
+            return result;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("workflowJson", out var wrapped)
+                && wrapped.ValueKind == JsonValueKind.Object)
+                root = wrapped;
+
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("blocks", out var blocks)
+                || blocks.ValueKind != JsonValueKind.Array)
+                return result;
+
+            var wanted = new HashSet<string>(activityIds, StringComparer.OrdinalIgnoreCase);
+            foreach (var block in blocks.EnumerateArray())
+            {
+                var id = block.ValueKind == JsonValueKind.Object ? ReadIdString(block, "id") : null;
+                if (id == null || !wanted.Contains(id))
+                    continue;
+                result[id] = block.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Object
+                    ? settings.Clone()
+                    : null;
+            }
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Workflow {WorkflowId} JSON could not be read for attachment edit access.", workflowId);
+        }
+
+        return result;
+    }
+
+    private async Task<AttachmentRow?> LoadAttachmentAsync(
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var suffix = workflowId.ToString("N")[..8];
+        var sql = $"""
+            SELECT id, repository_id, item_id, form_json_id, file_name, created_by
+            FROM workflow.workflow_attachments_{suffix}
+            WHERE id = @Id AND workflow_instance_id = @InstanceId AND is_deleted = false
+            LIMIT 1;
+            """;
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", attachmentId);
+        cmd.Parameters.AddWithValue("@InstanceId", instanceId);
+
+        try
+        {
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                return null;
+
+            // Rows linked by file path only (older uploads) have no repository item to version.
+            if (reader.IsDBNull(1) || reader.IsDBNull(2))
+                throw new WorkflowAttachmentEditException(
+                    WorkflowAttachmentEditError.Invalid,
+                    "This attachment isn't stored in a folder, so it can't be edited online.");
+
+            return new AttachmentRow(
+                reader.GetGuid(0),
+                reader.GetGuid(1),
+                reader.GetGuid(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                reader.IsDBNull(5) ? Guid.Empty : reader.GetGuid(5));
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            return null;
+        }
+    }
+
+    private async Task<bool> RepointAttachmentAsync(
+        Guid workflowId,
+        AttachmentRow attachment,
+        Guid newItemId,
+        string fileName,
+        string filePath,
+        long fileSize,
+        string? contentType,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var suffix = workflowId.ToString("N")[..8];
+        var sql = $"""
+            UPDATE workflow.workflow_attachments_{suffix}
+            SET item_id = @NewItemId,
+                file_name = @FileName,
+                file_path = @FilePath,
+                file_size = @FileSize,
+                content_type = COALESCE(@ContentType, content_type),
+                modified_at_utc = now(),
+                modified_by = @UserId
+            WHERE id = @Id AND item_id = @OldItemId AND is_deleted = false;
+            """;
+
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@NewItemId", newItemId);
+        cmd.Parameters.AddWithValue("@FileName", fileName);
+        cmd.Parameters.AddWithValue("@FilePath", filePath);
+        cmd.Parameters.AddWithValue("@FileSize", fileSize);
+        cmd.Parameters.AddWithValue("@ContentType", (object?)contentType ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.AddWithValue("@Id", attachment.Id);
+        cmd.Parameters.AddWithValue("@OldItemId", attachment.ItemId);
+        return await cmd.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    /// <summary>Older screens list a ticket's files from process_addon; keep them on the new version too.</summary>
+    private async Task RepointProcessAddonAsync(
+        Guid workflowId,
+        AttachmentRow attachment,
+        Guid newItemId,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        var suffix = workflowId.ToString("N")[..8];
+        var sql = $"""
+            UPDATE workflow.process_addon_{suffix}
+            SET item_id = @NewItemId, file_name = @FileName
+            WHERE item_id = @OldItemId AND repository_id = @RepositoryId AND is_deleted = false;
+            """;
+
+        try
+        {
+            await using var connection = await OpenAsync(cancellationToken);
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@NewItemId", newItemId);
+            cmd.Parameters.AddWithValue("@FileName", fileName);
+            cmd.Parameters.AddWithValue("@OldItemId", attachment.ItemId);
+            cmd.Parameters.AddWithValue("@RepositoryId", attachment.RepositoryId);
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch (PostgresException ex)
+        {
+            _logger.LogWarning(ex, "process_addon not updated after editing attachment {AttachmentId}.", attachment.Id);
+        }
+    }
+
+    private async Task RecordEditedEventAsync(
+        Guid tenantId,
+        AttachmentRow attachment,
+        Guid newItemId,
+        int fileVersion,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _itemActivity.RecordTimelineEventAsync(
+                attachment.RepositoryId,
+                tenantId,
+                newItemId,
+                "edited",
+                "Document edited",
+                $"Edited from a request; saved as version {fileVersion}.",
+                "User",
+                null,
+                userId,
+                userId,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // Timeline table may be missing on older tenants; the save itself succeeded.
+            _logger.LogWarning(ex, "Timeline event not recorded for edited attachment {AttachmentId}.", attachment.Id);
+        }
+    }
+
+    /// <summary>The current version's repository field values, keyed by column name.</summary>
+    private static string? BuildMetadataJson(
+        IReadOnlyList<RepositoryFieldDto> fields,
+        IReadOnlyDictionary<string, object?> values)
+    {
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fields)
+        {
+            var key = string.IsNullOrWhiteSpace(field.SqlColumnName) ? field.Name : field.SqlColumnName;
+            if (string.IsNullOrWhiteSpace(key) || !values.TryGetValue(key, out var raw) || raw == null)
+                continue;
+
+            var text = raw switch
+            {
+                DateTime dt => dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                DateTimeOffset dto => dto.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+                _ => raw.ToString()
+            };
+            if (!string.IsNullOrWhiteSpace(text))
+                metadata[key.Trim()] = text;
+        }
+
+        return metadata.Count == 0 ? null : JsonSerializer.Serialize(metadata);
+    }
+
+    private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    private static string? ReadString(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var prop) ? ScalarToString(prop) : null;
+
+    private static string? ReadIdString(JsonElement obj, string name)
+    {
+        var value = ReadString(obj, name);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private static string? ScalarToString(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number => value.GetRawText(),
+        _ => null
+    };
+
+    private sealed record AttachmentRow(
+        Guid Id,
+        Guid RepositoryId,
+        Guid ItemId,
+        string? FormJsonId,
+        string FileName,
+        Guid CreatedBy);
+}
