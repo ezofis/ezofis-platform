@@ -12,6 +12,22 @@ export type AgentBuilderStatus = {
 
 export type AgentChip = { label: string; tone: AgentTone }
 
+/** Progress of the RUNNING run of one Agent node (GET …/agent-runs/live). */
+export type AgentLiveRun = {
+  runId: string
+  startedAt?: string | null
+  status: string
+  steps: AgentLiveStep[]
+}
+
+/** One line of a running Agent step's progress (a finished step with its duration, or the one in progress: kind 'current'). */
+export type AgentLiveStep = {
+  at?: string | null
+  kind: string
+  label: string
+  ms?: number | null
+}
+
 export type AgentRerunResponse = {
   attempt: number
   moved: boolean
@@ -127,6 +143,22 @@ export const getInstanceAgentRuns = async (
     url: `/Workflows/${workflowId}/instances/${instanceId}/agent-runs`,
   })
   return Array.isArray(data?.runs) ? data.runs : []
+}
+
+/** Progress of the node's run while it runs; null when no run of that node is running. */
+export const getAgentRunLive = async (
+  workflowId: number | string,
+  instanceId: number | string,
+  activityId: string,
+): Promise<AgentLiveRun | null> => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    params: { activityId },
+    url: `/Workflows/${workflowId}/instances/${instanceId}/agent-runs/live`,
+  })
+  const live = data?.live
+  return live && Array.isArray(live.steps) ? (live as AgentLiveRun) : null
 }
 
 export const getAgentBuilderStatus = async (): Promise<AgentBuilderStatus> => {

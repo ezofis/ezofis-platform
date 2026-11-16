@@ -10,8 +10,10 @@ import {
 import Button from '@/components/base/button/Button'
 import Modal from '@/components/base/Modal'
 import useAgentBuilderStatus from '@/pages/requests/hooks/useAgentBuilderStatus'
+import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
+import AgentActivityList from './AgentActivityList'
 import AgentRerunDialog from './AgentRerunDialog'
 import {
   buildSections,
@@ -118,6 +120,9 @@ const AgentNodeTab = ({
   // The re-run is one synchronous request (10 to 300 s) run in the background of the page: the dialog closes at once, this tab and the node's
   // card show "Re-running", the earlier result stays until the new one replaces it.
   const rerun = useAgentRerun(workflowId, instanceId, activityId)
+  // What the agent is doing right now, while it runs: the node is waiting for its first run, a run is stored as running, or a re-run is in flight.
+  const working = (nodeIsCurrent && !env) || isRunActive(env) || rerun.running
+  const { live } = useAgentLive(workflowId, instanceId, activityId, working)
   const banner =
     rerun.outcome && rerun.outcome.submittedAt > dismissedAt
       ? rerun.outcome
@@ -133,6 +138,18 @@ const AgentNodeTab = ({
       <p className='p-4 text-13 text-gray-10' role='status'>
         {t`Loading the agent result…`}
       </p>
+    )
+  }
+
+  if (!env && nodeIsCurrent && live) {
+    return (
+      <div className='p-4' data-testid='agent-node-working'>
+        <AgentActivityList
+          name={nodeName}
+          startedAt={live.startedAt}
+          steps={live.steps}
+        />
+      </div>
     )
   }
 
@@ -190,6 +207,15 @@ const AgentNodeTab = ({
             <div>
               <p className='font-semibold'>{t`Re-running…`}</p>
               <p>{t`The agent is working on this again. The earlier result stays below until the new one is ready.`}</p>
+              {live ? (
+                <div className='mt-2'>
+                  <AgentActivityList
+                    name={nodeName}
+                    startedAt={live.startedAt}
+                    steps={live.steps}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}

@@ -18,6 +18,7 @@ import { instanceRuns, versionSummary } from './fixtures'
 const api = vi.hoisted(() => ({
   rerunAgent: vi.fn(),
   getAgentBuilderStatus: vi.fn(),
+  getAgentRunLive: vi.fn(async () => null),
   getAgentRunRecord: vi.fn(async () => ({ run: { id: 'x' } })),
   getAgentVersionSummary: vi.fn(),
 }))
