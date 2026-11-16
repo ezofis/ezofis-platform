@@ -27,7 +27,7 @@ ORDERED_OPS = {"equals", "not_equals", "greater_than", "less_than"}
 
 SYSTEM_PROMPT = """You draft document retention rules for one folder of a document management system.
 A rule says: when a document's chosen date is older than a duration, apply an action, optionally only when
-conditions on its fields match. Actions: no_action (keep it and shield it from later rules), archive (hide it),
+conditions on its fields match. Actions: no_action (keep it and shield it from later rules), archive (move it to the archive: out of lists and search, can be brought back),
 soft_delete (move to the bin for 30 days), permanent_delete (remove for good, always needs approval).
 Rules run top to bottom and the first matching rule wins.
 

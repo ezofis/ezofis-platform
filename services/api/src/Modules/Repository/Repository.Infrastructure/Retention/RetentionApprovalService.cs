@@ -201,7 +201,7 @@ public sealed class RetentionApprovalService : IRetentionApprovalService
             return "The document is on legal hold.";
         if (reader.GetBoolean(0))
             return "The document was already deleted.";
-        return reader.GetBoolean(1) ? "The document is already hidden." : "The document changed since it was queued.";
+        return reader.GetBoolean(1) ? "The document is already archived." : "The document changed since it was queued.";
     }
 
     private static Task AuditAsync(

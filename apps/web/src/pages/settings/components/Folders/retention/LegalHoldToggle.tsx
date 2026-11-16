@@ -56,8 +56,8 @@ export default function LegalHoldToggle({
       position='bottom'
       content={
         on
-          ? t`On legal hold: no retention rule can hide or delete this document. Click to release.`
-          : t`Put on legal hold so no retention rule can hide or delete this document.`
+          ? t`On legal hold: no retention rule can archive or delete this document. Click to release.`
+          : t`Put on legal hold so no retention rule can archive or delete this document.`
       }
     >
       <button

@@ -40,7 +40,7 @@ internal static class RetentionOwnerNotifier
             var count = group.Count();
             var verb = group.Key.Action switch
             {
-                Application.Contracts.RetentionActions.Archive => "hidden",
+                Application.Contracts.RetentionActions.Archive => "archived",
                 Application.Contracts.RetentionActions.SoftDelete => "moved to the bin",
                 _ => "changed"
             };

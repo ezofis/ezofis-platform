@@ -30,10 +30,10 @@ export const ACTION_OPTIONS: RetentionActionMeta[] = [
   },
   {
     color: 'primary',
-    description: msg`Hide matched documents. They stay where they are but no longer show in the folder or in search, and can be unhidden.`,
+    description: msg`Archive matched documents. They stay where they are but no longer show in the folder or in search, and can be brought back from the archive.`,
     icon: 'tabler:eye-off',
     id: 'archive',
-    name: msg`Archive (hide)`,
+    name: msg`Archive`,
   },
   {
     color: 'orange',

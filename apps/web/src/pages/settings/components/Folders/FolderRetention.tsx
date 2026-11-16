@@ -362,7 +362,7 @@ export default function FolderRetention({
         <div>
           <h2 className='text-15 font-semibold text-gray-13'>{t`Retention Policies`}</h2>
           <p className='mt-0.5 text-xs text-gray-11'>
-            {t`Rules that hide, bin, or permanently delete documents in folder "${folderName}" once they meet your retention criteria, or leave them alone with No Action.`}
+            {t`Rules that archive, bin, or permanently delete documents in folder "${folderName}" once they meet your retention criteria, or leave them alone with No Action.`}
           </p>
         </div>
         <Button
@@ -381,7 +381,7 @@ export default function FolderRetention({
           label={pendingCount ? t`Approvals (${pendingCount})` : t`Approvals`}
           value='approvals'
         />
-        <Tab icon='tabler:archive' label={t`Hidden & Bin`} value='stored' />
+        <Tab icon='tabler:archive' label={t`Archive & Bin`} value='stored' />
         <Tab icon='tabler:history' label={t`History`} value='history' />
       </Tabs>
 
