@@ -81,7 +81,7 @@ def simulate_mapper(node_form, output):
 
 
 def sample_output():
-    line = {"code": "DOOR-001", "description": "Door", "qty": 2, "unit_price": 10.5, "discount": 0, "line_total": 21}
+    line = {"line_no": 1, "code": "DOOR-001", "description": "Door", "qty": 2, "unit_price": 10.5, "discount": 0, "line_total": 21}
     variants = [{"variant": 1, "lines": [line], "subtotal": 21, "freight": 5, "hst": 3.38, "discount": 0, "total": 29.38, "remarks": "r1", "order_number": ""},
                 {"variant": 2, "lines": [], "status": "no_valid_option", "subtotal": 0, "freight": 0, "hst": 0, "discount": 0, "remarks": "", "order_number": "X-Q2"},
                 {"variant": 3, "lines": [], "subtotal": 0, "freight": 0, "hst": 0, "discount": 0, "remarks": "", "order_number": "X-Q3"}]
@@ -92,7 +92,7 @@ def test_simulated_mapping_lands_on_the_right_controls():
     data = simulate_mapper(q.quote_node()["form"], sample_output())
     assert data["49401369-700d-487a-b3ae-ea217f239817"] == "Acme"
     rows = data["6ad71f44-8302-46fe-a491-62966a4af4ee"]
-    assert rows == [{"b34b2c37-10ed-462c-98f9-13cef3f8cf47": "DOOR-001", "9a3b03e2-8caa-4042-8de2-4fb4da9dc308": "Door",
+    assert rows == [{"047d1a34-a33c-4ded-afe0-52f9fa163ed9": "1", "b34b2c37-10ed-462c-98f9-13cef3f8cf47": "DOOR-001", "9a3b03e2-8caa-4042-8de2-4fb4da9dc308": "Door",
                      "850cb9bd-1f7f-49ef-856d-0b7cbf52c2eb": "2", "7c2ca373-e5c0-465b-a4cf-eb33d277a9ca": "10.5", "e8a82390-3876-427b-ae19-675954b7b196": "0"}]
     assert "b606abb6-7d81-4047-ab78-efe0b26b550b" not in data       # an empty variant writes no rows (the real mapper empties the table on a rerun)
     assert data["4b1191f7-077f-4f96-b179-74bb36db4827"] == "21" and data["df488a83-0efb-4f8a-883d-0b2dc20c92eb"] == "5"
@@ -146,7 +146,10 @@ SCHEMA = json.loads(q.SCHEMA_FILE.read_text())
 
 def test_every_mapped_and_display_path_exists_in_the_output_schema():
     assert q.schema_path_problems(q.node_paths(q.quote_node())) == []
-    assert q.schema_path_problems(["quotes[0].lines[0].line_no", "ship_to_place.x"]) == ["quotes[0].lines[0].line_no", "ship_to_place.x"]
+    assert q.schema_path_problems(["quotes[0].lines[0].line_no", "ship_to_place.x"]) == ["ship_to_place.x"]  # line_no exists (the # column), a scalar has no child
+    lines = {m["path"]: m for m in q.quote_node()["form"]["mapping"]}
+    assert [lines[f"quotes[{i}].lines"]["columns"][0]["path"] for i in range(3)] == ["line_no"] * 3
+    assert [lines[f"quotes[{i}].lines"]["columns"][0]["columnJsonId"][:8] for i in range(3)] == ["047d1a34", "9473b965", "e71cafd1"]
 
 
 def test_agent_copy_of_the_schema_equals_the_contract_copy():

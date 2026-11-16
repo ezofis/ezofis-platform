@@ -21,7 +21,7 @@ TENANT = "ftl-quote-def-test"
 
 
 def _line(code, category, price, qty=1, desc=""):
-    return {"code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
+    return {"line_no": 1, "code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
             "rule_ids": [], "trace": {"source_quote": "New operator", "doc_id": "email", "page": None}}
 
 
