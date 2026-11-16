@@ -306,16 +306,40 @@ def controls_from_snapshot() -> dict[str, dict]:
     return {jid: {"label": name, "type": typ, "parent": parent, "options": None} for jid, name, typ, parent in json.loads(SNAPSHOT.read_text())}
 
 
-def _options(spec) -> list[str] | None:
-    """Best effort: select options may sit in settings.specific.options as strings or {label,value} objects. None = not found (shape unknown)."""
+def read_options(spec) -> dict:
+    """What the form builder stores for a choice control (apps/web form-builder: QuestionSettings.tsx, helpers/tableColumnOptions.ts):
+    settings.specific.customOptions = the static list as ONE string, split on commas, or on new lines when settings.specific.separateOptionsUsing == "NEWLINE";
+    settings.specific.optionsType / optionsSource = CUSTOM | MASTER | REPOSITORY | PREDEFINED | EXISTING | ASSIGN_PARENT_FIELD | USER_LIST (unset = CUSTOM);
+    MASTER reads a column of another form (specific.masterFormId, masterFormColumn); table columns keep the same keys and also
+    settings.lookupSettings.optionsSource (API | MASTER | PREDEFINED | USER_LIST; unset = LOOKUP = the static list). An `options` array of strings or
+    {label|name|value|id} objects is read too (what the API's own form reader accepts).
+    Returns {"options": list|None, "source": str, "note": str}; options is None when the list is not inline (dynamic source) or not found."""
     if not isinstance(spec, dict):
-        return None
-    for holder in (spec, spec.get("settings") or {}, (spec.get("settings") or {}).get("specific") or {}):
-        for key in ("options", "choices", "items"):
-            v = holder.get(key) if isinstance(holder, dict) else None
-            if isinstance(v, list) and v:
-                return [str((o.get("label") or o.get("value") or o.get("name")) if isinstance(o, dict) else o) for o in v]
-    return None
+        return {"options": None, "source": "?", "note": "no control"}
+    settings = spec.get("settings") or {}
+    specific = settings.get("specific") or {}
+    lookup = settings.get("lookupSettings") or {}
+    source = str(specific.get("optionsType") or specific.get("optionsSource") or lookup.get("optionsSource") or "CUSTOM").upper()
+    if source == "LOOKUP":
+        source = "CUSTOM"
+    if source == "CUSTOM":
+        raw = specific.get("customOptions")
+        if isinstance(raw, str) and raw.strip():
+            sep = "\n" if str(specific.get("separateOptionsUsing") or "").upper() == "NEWLINE" else ","
+            parts = [x.strip() for x in raw.replace("\r\n", "\n").split(sep)]
+            return {"options": [x for x in parts if x], "source": "CUSTOM", "note": f"customOptions split on {'new lines' if sep == chr(10) else 'commas'}"}
+        for holder in (specific, settings, spec):
+            for key in ("options", "choices", "items"):
+                v = holder.get(key) if isinstance(holder, dict) else None
+                if isinstance(v, list) and v:
+                    return {"options": [str((o.get("label") or o.get("name") or o.get("value") or o.get("id")) if isinstance(o, dict) else o) for o in v], "source": "CUSTOM", "note": f"{key} array"}
+        return {"options": None, "source": "CUSTOM", "note": "custom list is empty / not found"}
+    detail = {k: specific.get(k) for k in ("masterFormId", "masterFormColumn") if specific.get(k)}
+    return {"options": None, "source": source, "note": f"options come from a dynamic source ({source}) {detail or ''}: not stored in the form JSON"}
+
+
+def _options(spec) -> list[str] | None:
+    return read_options(spec)["options"]
 
 
 def controls_from_form_json(form_json) -> dict[str, dict]:
@@ -330,13 +354,13 @@ def controls_from_form_json(form_json) -> dict[str, dict]:
             if not fid:
                 continue
             typ = str(f.get("type") or "SHORT_TEXT").upper()
-            found[fid] = {"label": str(f.get("label") or f.get("name") or fid), "type": typ, "parent": None, "options": _options(f)}
+            found[fid] = {"label": str(f.get("label") or f.get("name") or fid), "type": typ, "parent": None, "options": _options(f), "opt": read_options(f), "raw": f}
             if typ == "TABLE":
                 for c in ((f.get("settings") or {}).get("specific") or {}).get("tableColumns") or []:
                     cid = str(c.get("id") or c.get("name") or "")
                     if cid:
                         found[cid] = {"label": str(c.get("label") or c.get("name") or cid), "type": str(c.get("type") or "SHORT_TEXT").upper(), "parent": fid,
-                                      "options": _options(c)}
+                                      "options": _options(c), "opt": read_options(c), "raw": c}
     return found
 
 
@@ -398,17 +422,43 @@ def check_mapping(controls: dict[str, dict], node: dict | None = None) -> tuple[
     return problems, info
 
 
-def options_report(controls: dict[str, dict], node: dict | None = None) -> list[str]:
-    """Options of every mapped single-select (top-level or table column): the mapper refuses a value not on the list and warns."""
-    out = []
+SELECT_TYPES = ("SINGLE_SELECT", "DROPDOWN", "SELECT", "SINGLE_CHOICE")
+
+
+def mapped_selects(controls: dict[str, dict], node: dict | None = None) -> list[tuple[str, str, dict]]:
     form = (node or quote_node())["form"]
     ids = [(m["path"], m["controlJsonId"]) for m in form["mapping"] if m["kind"] == "field"]
     ids += [(f"{m['path']}.{c['path']}", c["columnJsonId"]) for m in form["mapping"] if m["kind"] == "table" for c in m["columns"]]
-    for where, cid in ids:
-        c = controls.get(cid)
-        if c and c["type"] in ("SINGLE_SELECT", "DROPDOWN", "SELECT"):
-            o = c.get("options")
-            out.append(f"{where} -> {c['label']} ({cid[:8]}): " + ("options not readable from the form JSON (shape unknown)" if o is None else f"{len(o)} option(s): {o[:12]}{' ...' if len(o) > 12 else ''}"))
+    return [(where, cid, controls[cid]) for where, cid in ids if cid in controls and controls[cid]["type"] in SELECT_TYPES]
+
+
+def options_report(controls: dict[str, dict], node: dict | None = None) -> list[str]:
+    """Options of every mapped single-select (top-level or table column): the mapper refuses a value not on the list and warns."""
+    out = []
+    for where, cid, c in mapped_selects(controls, node):
+        o, opt = c.get("options"), c.get("opt") or {}
+        if o is None:
+            why = opt.get("note") or "options not readable from the form JSON (shape unknown)"
+            out.append(f"{where} -> {c['label']} ({cid[:8]}): NO inline options: {why}")
+        else:
+            out.append(f"{where} -> {c['label']} ({cid[:8]}): {len(o)} option(s) [{opt.get('source', '?')}], first {min(len(o), 12)}: {o[:12]}")
+    return out
+
+
+def options_diagnostics(controls: dict[str, dict], node: dict | None = None, limit: int = 3000) -> list[str]:
+    """For every mapped single-select whose options could not be read: the raw keys and a truncated JSON of the control, so the real shape can be learned
+    from one run (a form definition holds no secrets; still look before pasting)."""
+    out = []
+    for where, cid, c in mapped_selects(controls, node):
+        if c.get("options") is not None:
+            continue
+        raw = c.get("raw")
+        if raw is None:
+            out.append(f"{where} ({cid}): no raw control (offline snapshot): run `plan` against the live form")
+            continue
+        specific = ((raw.get("settings") or {}).get("specific") or {}) if isinstance(raw, dict) else {}
+        out.append(f"{where} ({cid}): keys {sorted(raw)}; settings keys {sorted(raw.get('settings') or {})}; settings.specific keys {sorted(specific)}")
+        out.append("  json: " + json.dumps(raw, default=str)[:limit] + (" ...[truncated]" if len(json.dumps(raw, default=str)) > limit else ""))
     return out
 
 
@@ -455,17 +505,35 @@ def _norm(x: str) -> str:
     return " ".join(str(x).lower().split())
 
 
+def _key(x) -> str:
+    """The guard's comparison (AgentOutputMapper GuardCell / the top-level guard): trimmed, case-insensitive; nothing else is normalised."""
+    return str(x).strip().lower()
+
+
+EMIT_HINT = {
+    "code": "the options ARE price-book codes: the mapping (Product <- line `code`) is right; the agent must emit the price-book `code` exactly (case and surrounding spaces do not matter).",
+    "description": ("the options are price-book DESCRIPTIONS, so a line `code` would be refused by the guard (every line goes to review). Either change the mapping of the three Product "
+                    "columns from `code` to `description` (the agent must then emit the price-book description character for character, and a validator should check "
+                    "description == the book's), or change the form options to the codes."),
+    "sku": ("the options are SKUs: the line has no `sku` field in output.schema.json, so a `code` would be refused. Add `sku` to the line schema (and the mapping), or change "
+            "the form options to the codes."),
+    None: "the options match no price-book key: the form's Product options and the price book are out of step; fix the options (or the price book) before any run.",
+}
+
+
 def product_option_report(options: list[str], rows: list[dict]) -> dict:
-    """Which price-book key the Product options use. Mapped value is the line `code`; the single-select guard refuses a value that is not an option
-    (case-insensitive, trimmed). Returns, per candidate key (code, description, sku, alias), how many quotable price-book rows have a matching option,
-    and the codes with no matching option when keyed by code."""
-    opts = {_norm(o) for o in options}
+    """Compare the form's Product options with the price book (priced rows only). Per key (code, description, sku): how many rows have a matching option.
+    best = the key with the most matches (None if none match). missing_codes = priced rows whose value for the BEST key (code if none) has no option."""
+    opts = {_key(o) for o in options}
     quotable = [r for r in rows if r.get("price_cad")]
-    out = {"options": len(options), "quotable_rows": len(quotable), "by_key": {}, "missing_codes": []}
-    for key in ("code", "description", "sku", "aliases"):
-        out["by_key"][key] = sum(1 for r in quotable if r.get(key) and _norm(r[key]) in opts)
-    out["missing_codes"] = sorted(r["code"] for r in quotable if _norm(r["code"]) not in opts)
-    return out
+    by_key = {k: sum(1 for r in quotable if r.get(k) and _key(r[k]) in opts) for k in ("code", "description", "sku")}
+    best = max(by_key, key=lambda k: by_key[k]) if any(by_key.values()) else None
+    by_key["aliases"] = sum(1 for r in quotable if r.get("aliases") and _key(r["aliases"]) in opts)   # info only: old codes are not what the agent emits
+    key = best or "code"
+    missing = sorted(r["code"] for r in quotable if not (r.get(key) and _key(r[key]) in opts))
+    unused = sorted(o for o in options if _key(o) not in {_key(r.get(key, "")) for r in quotable})
+    return {"options": len(options), "quotable_rows": len(quotable), "by_key": by_key, "best_key": best, "missing_codes": missing, "options_not_in_book": unused,
+            "emit": EMIT_HINT[best]}
 
 
 def single_select_guard(options: list[str], value: str) -> str | None:
@@ -483,6 +551,8 @@ Runbook (nonprod only; the password is typed by the person running each command,
   1. API_BASE=https://dev.ezofis.com/api python3 scripts/agent-builder-rfq-quote.py plan
        read: "agent preflight" says ftl-quote is published; "mapping check" has no PROBLEMS; the Product options report lists price-book codes with no option
        (an unknown code in a Product cell is refused with a warning and goes to review: fix the form options or the price book before the first ticket).
+       If the options are not inline (MASTER / REPOSITORY / ...), `plan` prints DIAG lines with the control's keys and JSON: paste them back so the shape can be handled.
+       The report also says which price-book key the options match and what the agent must emit.
   2. API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply                 # dry run: shows the write and the backup path
   3. APPLY=1 API_BASE=... python3 scripts/agent-builder-rfq-quote.py apply        # backup, PUT, read back, verify. Keep the backup path it prints.
   4. Open "RFQ Process (generic)" in the designer and look at the new FTL Quote step. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml
@@ -706,14 +776,18 @@ def print_env(e: Env) -> None:
     for p_ in e.mapping_problems:
         print("  -", p_)
     print("single-select options the mapper will enforce:", *[f"  {x}" for x in options_report(e.controls, e.node)], sep="\n")
+    for line in options_diagnostics(e.controls, e.node):
+        print("  DIAG", line)
     code_col = next(c["columnJsonId"] for m in e.node["form"]["mapping"] if m["path"] == "quotes[0].lines" for c in m["columns"] if c["path"] == "code")
     opts = (e.controls.get(code_col) or {}).get("options")
     if opts:
         rep = product_option_report(opts, price_book_rows())
-        print(f"Product options vs price book: {rep['options']} option(s), {rep['quotable_rows']} priced rows; rows matched by key {rep['by_key']}")
-        print(f"  price-book codes with NO matching Product option ({len(rep['missing_codes'])}): {rep['missing_codes']}")
+        print(f"Product options vs price book: {rep['options']} option(s), {rep['quotable_rows']} priced price-book rows; rows with a matching option by key {rep['by_key']}; best key: {rep['best_key']}")
+        print(f"  price-book rows with NO matching option ({len(rep['missing_codes'])}, first 30): {rep['missing_codes'][:30]}")
+        print(f"  options that match no price-book row ({len(rep['options_not_in_book'])}, first 30): {rep['options_not_in_book'][:30]}")
+        print("  what the agent must emit:", rep["emit"])
     else:
-        print("Product options vs price book: options not readable from the form JSON; compare by hand on the form designer")
+        print("Product options vs price book: NOT COMPARED, the Product options are not inline in the form JSON (see the DIAG lines above: source and raw control).")
     for x in e.errors:
         print("!!", x)
 

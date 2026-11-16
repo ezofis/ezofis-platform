@@ -427,7 +427,7 @@ def test_lookup_by_id_does_not_need_the_list(part2, monkeypatch):
 def test_lookup_checks_the_name_of_the_workflow_it_found_by_id():
     fake = FakeSession()
     fake.wf["name"] = "Something else"
-    with pytest.raises(SystemExit, match="expected 'RFQ Process \(generic\)'"):
+    with pytest.raises(SystemExit, match=r"expected 'RFQ Process \(generic\)'"):
         q.resolve_workflow(fake, q.load_part2(), q.GENERIC_NAME, WID)
 
 
@@ -465,3 +465,122 @@ def test_plan_runs_when_only_the_clone_is_visible_by_id(part2, monkeypatch):
     fake = FakeSession()
     assert run_with(fake, monkeypatch, part2, lambda: q.plan(None)) == 0
     assert ("GET", "/Workflows") not in fake.calls and fake.writes() == []
+
+
+# ---------------------------------------------------------------- Product / Invoice Type options: the shapes the form builder writes
+def col(cid, typ="SINGLE_SELECT", specific=None, lookup=None, name=None):
+    return {"id": cid, "name": name or cid, "type": typ, "settings": {"specific": specific or {}, "lookupSettings": lookup or {}}}
+
+
+def form_with(products, *, invoice=None):
+    """A form JSON shaped like the builder's: panels[].fields[], table columns in settings.specific.tableColumns (ids are the real control ids)."""
+    cols = {"6ad71f44-8302-46fe-a491-62966a4af4ee": "b34b2c37-10ed-462c-98f9-13cef3f8cf47", "b606abb6-7d81-4047-ab78-efe0b26b550b": "078daba5-6940-4f53-a76b-135328a0bab5",
+            "c471da41-8ee6-40ce-b3c5-75163847f071": "9399c3f5-af62-4e38-8674-e7feff48ef22"}
+    fields = [{"id": t, "label": "Line Item", "type": "TABLE", "settings": {"specific": {"tableColumns": [products(c)]}}} for t, c in cols.items()]
+    fields.append({"id": "70e078f3-77b3-450a-8618-11187b7a5162", "label": "Invoice Type", "type": "SINGLE_SELECT", "settings": {"specific": {"customOptions": "Quote,Estimate"}}} if invoice is None else invoice)
+    return {"formJson": json.dumps({"panels": [{"fields": fields}]})}
+
+
+def test_read_options_static_comma_newline_array_and_default_source():
+    assert q.read_options(col("c", specific={"customOptions": "A, B ,, C"}))["options"] == ["A", "B", "C"]
+    r = q.read_options(col("c", specific={"customOptions": "Acme, Inc.\r\nBeta", "separateOptionsUsing": "NEWLINE"}))
+    assert r["options"] == ["Acme, Inc.", "Beta"] and "new lines" in r["note"]
+    assert q.read_options(col("c", specific={"options": ["X", {"label": "Y"}, {"value": "Z"}]}))["options"] == ["X", "Y", "Z"]
+    assert q.read_options(col("c", specific={"customOptions": "A,B", "optionsType": "CUSTOM"}))["source"] == "CUSTOM"
+    assert q.read_options(col("c", lookup={"optionsSource": "LOOKUP"}, specific={"customOptions": "A"}))["options"] == ["A"]
+
+
+@pytest.mark.parametrize("specific, lookup, source", [
+    ({"optionsType": "MASTER", "masterFormId": "42", "masterFormColumn": "Product"}, {}, "MASTER"),
+    ({"optionsSource": "REPOSITORY"}, {}, "REPOSITORY"),
+    ({"optionsType": "PREDEFINED"}, {}, "PREDEFINED"),
+    ({}, {"optionsSource": "MASTER", "x": 1}, "MASTER"),
+    ({"optionsType": "USER_LIST"}, {}, "USER_LIST"),
+])
+def test_dynamic_sources_are_reported_not_guessed(specific, lookup, source):
+    r = q.read_options(col("c", specific=specific, lookup=lookup))
+    assert r["options"] is None and r["source"] == source and "dynamic source" in r["note"]
+
+
+def test_options_are_read_from_table_columns_of_a_live_shaped_form():
+    ctl = q.controls_from_form_json(form_with(lambda cid: col(cid, specific={"customOptions": "SGV2_DOOR_OP_2T42_L,SGV2_DOOR_OP_2T42_R"})))
+    for cid in ("b34b2c37-10ed-462c-98f9-13cef3f8cf47", "078daba5-6940-4f53-a76b-135328a0bab5", "9399c3f5-af62-4e38-8674-e7feff48ef22"):
+        assert ctl[cid]["options"] == ["SGV2_DOOR_OP_2T42_L", "SGV2_DOOR_OP_2T42_R"] and ctl[cid]["parent"]
+    assert ctl["70e078f3-77b3-450a-8618-11187b7a5162"]["options"] == ["Quote", "Estimate"]
+    assert not [x for x in q.options_report(ctl) if "NO inline" in x]
+
+
+def test_diagnostics_print_keys_and_truncated_json_when_options_are_not_inline():
+    ctl = q.controls_from_form_json(form_with(lambda cid: col(cid, specific={"optionsType": "MASTER", "masterFormId": "42", "masterFormColumn": "Product", "pad": "x" * 5000})))
+    rep = q.options_report(ctl)
+    assert any("NO inline options" in x and "MASTER" in x for x in rep)
+    diag = q.options_diagnostics(ctl, limit=400)
+    assert any("settings.specific keys" in d and "masterFormId" in d for d in diag)
+    assert any("[truncated]" in d for d in diag) and all(len(d) < 1200 for d in diag)
+
+
+def test_diagnostics_on_the_offline_snapshot_point_to_the_live_form():
+    assert any("no raw control" in d for d in q.options_diagnostics(CONTROLS))
+
+
+def book(rows):
+    return [{"code": c, "description": d, "sku": k, "aliases": "", "price_cad": "1.00"} for c, d, k in rows]
+
+
+ROWS = book([("OP_1", "Door operator 42 LH", "1039A01"), ("OP_2", "Door operator 42 RH", "1039A02"), ("GOV", "Governor", "G1")])
+
+
+def test_report_options_are_codes():
+    r = q.product_option_report(["op_1", " OP_2 ", "GOV"], ROWS)
+    assert r["best_key"] == "code" and r["missing_codes"] == [] and "price-book `code`" in r["emit"] and r["by_key"]["code"] == 3
+
+
+def test_report_options_are_descriptions_and_what_the_agent_must_emit():
+    r = q.product_option_report(["Door operator 42 LH", "Door operator 42 RH", "Governor"], ROWS)
+    assert r["best_key"] == "description" and r["missing_codes"] == [] and r["by_key"]["code"] == 0
+    assert "DESCRIPTIONS" in r["emit"] and "from `code` to `description`" in r["emit"]
+
+
+def test_report_options_are_skus_and_partial_matches_list_the_missing_rows():
+    r = q.product_option_report(["1039A01", "G1"], ROWS)
+    assert r["best_key"] == "sku" and r["missing_codes"] == ["OP_2"] and "no `sku` field" in r["emit"]
+    assert q.product_option_report(["nothing"], ROWS)["best_key"] is None
+
+
+def test_report_lists_options_that_match_no_row_and_caps_nothing_itself():
+    r = q.product_option_report(["OP_1", "OLD_CODE"], ROWS)
+    assert r["options_not_in_book"] == ["OLD_CODE"] and r["missing_codes"] == ["GOV", "OP_2"]
+
+
+def test_real_price_book_against_its_own_codes_matches_by_code_and_descriptions_are_ambiguous():
+    rows = q.price_book_rows()
+    quotable = [r for r in rows if r["price_cad"]]
+    assert q.product_option_report([r["code"] for r in quotable], rows)["best_key"] == "code"
+    r = q.product_option_report([r["description"] for r in quotable], rows)
+    assert r["best_key"] == "description" and len({r_["description"] for r_ in quotable}) < len(quotable) + 1
+
+
+class FormFake(FakeSession):
+    def __init__(self, form, **kw):
+        super().__init__(**kw)
+        self.form = form
+
+    def call(self, method, path, body=None, **kw):
+        if method == "GET" and path.startswith("/form/"):
+            return 200, self.form
+        return super().call(method, path, body, **kw)
+
+
+def test_plan_prints_the_comparison_and_the_emit_advice(part2, monkeypatch, capsys):
+    descriptions = [r["description"] for r in q.price_book_rows() if r["price_cad"]][:5]
+    fake = FormFake(form_with(lambda cid: col(cid, specific={"customOptions": ",".join(descriptions), "separateOptionsUsing": "COMMA"})))
+    run_with(fake, monkeypatch, part2, lambda: q.plan(None))
+    out = capsys.readouterr().out
+    assert "best key: description" in out and "what the agent must emit" in out and "DESCRIPTIONS" in out and fake.writes() == []
+
+
+def test_plan_prints_diagnostics_when_the_options_are_dynamic(part2, monkeypatch, capsys):
+    fake = FormFake(form_with(lambda cid: col(cid, specific={"optionsType": "MASTER", "masterFormId": "42", "masterFormColumn": "Product"})))
+    run_with(fake, monkeypatch, part2, lambda: q.plan(None))
+    out = capsys.readouterr().out
+    assert "DIAG" in out and "masterFormId" in out and "NOT COMPARED" in out
