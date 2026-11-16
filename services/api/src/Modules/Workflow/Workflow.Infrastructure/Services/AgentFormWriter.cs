@@ -57,16 +57,21 @@ public sealed class AgentFormWriter : IAgentFormStore
     {
         if (string.IsNullOrWhiteSpace(request.FormId) || request.FormEntryId == Guid.Empty)
             return 0;
+        var clear = request.ClearFields ?? [];
 
         await EnsureEzfbColumnsAsync(request.FormId, request.FormData, cancellationToken);
         var updated = await _moveNext.ApplyFormDataToEzfbAsync(
             request.FormId, request.FormEntryId, request.FormData, request.LineItemsJson, cancellationToken);
+        // ApplyFormDataToEzfbAsync skips empty values, so a value that must disappear is cleared here.
+        await ClearColumnsAsync(request.FormId, request.FormEntryId, clear, cancellationToken);
         await WriteTableColumnsAsync(request.FormId, request.FormEntryId, request.Tables, cancellationToken);
         await SyncTablesToMailboxAsync(request.WorkflowId, request.InstanceId, request.Tables, cancellationToken);
 
         // The mailbox row keeps everything the ticket already holds; only the written keys change.
         var existing = await LoadExistingFormDataAsync(request.WorkflowId, request.InstanceId, cancellationToken);
         var merged = AgentFormText.OverlayFormData(existing, request.FormData);
+        foreach (var key in clear)
+            merged.Remove(key); // the mailbox form_data is replaced as a whole, so a missing key is an emptied one
         var mailboxJson = MoveToNextStepFormDataComposer.FromParsedFields(merged, request.LineItemsJson);
         if (!string.IsNullOrWhiteSpace(mailboxJson))
         {
@@ -301,6 +306,43 @@ public sealed class AgentFormWriter : IAgentFormStore
                 await backfill.ExecuteNonQueryAsync(cancellationToken);
             }
         }
+    }
+
+    /// <summary>Sets the ezfb column of each listed control to NULL (the ticket's stored value is removed).</summary>
+    private async Task ClearColumnsAsync(string formId, Guid formEntryId, IReadOnlyList<string> jsonIds, CancellationToken cancellationToken)
+    {
+        if (jsonIds.Count == 0)
+            return;
+        var tenantCs = _connectionProvider.ConnectionString;
+        if (string.IsNullOrWhiteSpace(tenantCs))
+            return;
+        var controls = await LoadControlsAsync(formId, cancellationToken);
+        await using var connection = new NpgsqlConnection(tenantCs);
+        await connection.OpenAsync(cancellationToken);
+        await ClearColumnsAsync(connection, formId, formEntryId, jsonIds, controls, cancellationToken);
+    }
+
+    internal static async Task<int> ClearColumnsAsync(
+        NpgsqlConnection connection, string formId, Guid formEntryId, IReadOnlyList<string> jsonIds,
+        IReadOnlyList<AgentFormControl> controls, CancellationToken cancellationToken)
+    {
+        var tableName = $"ezfb_{FormIdNaming.GetEzfbTableSuffix(formId)}_items";
+        var existing = await LoadEzfbColumnsAsync(connection, tableName, cancellationToken);
+        var cleared = 0;
+        foreach (var jsonId in jsonIds)
+        {
+            var control = controls.FirstOrDefault(c => string.Equals(c.JsonId, jsonId, StringComparison.OrdinalIgnoreCase));
+            if (control is null
+                || !EzfbColumnNaming.TryResolveEzfbColumn(control.ColumnName, control.Label, control.JsonId, existing, out var physical, out _))
+                continue; // no physical column: nothing stored there
+
+            var escaped = physical.Replace("\"", "\"\"", StringComparison.Ordinal);
+            await using var update = new NpgsqlCommand($"UPDATE dbo.\"{tableName}\" SET \"{escaped}\" = NULL WHERE item_id = @ItemId;", connection);
+            update.Parameters.AddWithValue("@ItemId", formEntryId);
+            cleared += await update.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return cleared;
     }
 
     /// <summary>Whole-column write of each mapped table (ezfb tables bind by column name).</summary>

@@ -18,6 +18,13 @@ export interface AgentMappingEntry {
   columns?: AgentMappingColumn[]
 }
 
+export interface AgentDerivedNumber {
+  controlJsonId: string
+  suffix: string
+  whenPath: string
+  whenEquals?: string
+}
+
 export interface AgentNodeDisplay {
   commentTemplate?: string
   headlineAmountPath?: string | null
@@ -45,7 +52,12 @@ export interface AgentNodeSettings {
   form?: {
     formId: string
     mapping: AgentMappingEntry[]
-    numberSeries?: { controlJsonId: string; name: string } | null
+    numberSeries?: {
+      controlJsonId: string
+      /** Numbers derived from the series number: `<number>-<suffix>` is written to controlJsonId while whenPath (an output path) equals whenEquals, or is non-empty when whenEquals is absent. */
+      derived?: AgentDerivedNumber[]
+      name: string
+    } | null
     protectedFields?: string[]
     skipCalculated?: boolean
   } | null
