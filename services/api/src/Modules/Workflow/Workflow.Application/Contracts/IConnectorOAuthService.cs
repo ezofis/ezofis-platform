@@ -25,6 +25,9 @@ public interface IConnectorOAuthService
 
     Task EnsureValidAccessTokenAsync(Guid connectorId, CancellationToken cancellationToken = default);
 
+    /// <summary>Valid (refreshed when needed) access token for a connected OAuth connector.</summary>
+    Task<string> GetValidAccessTokenAsync(Guid connectorId, CancellationToken cancellationToken = default);
+
     Task<ConnectorFileListResponse> ListFilesAsync(Guid connectorId, string? path, CancellationToken cancellationToken = default);
 
     Task UploadFileAsync(

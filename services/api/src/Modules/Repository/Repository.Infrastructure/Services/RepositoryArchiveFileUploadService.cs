@@ -68,6 +68,7 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == storageProviderId).Code;
+        var storage = StorageRef.From(providerCode, storageProviderId);
 
         var fieldValues = new Dictionary<string, string>(
             RepositoryItemFilterHelper.ParseMetadataJson(request.Metadata),
@@ -163,7 +164,7 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
                 tenantId,
                 request.SourceStoragePath!,
                 storageRelativePath,
-                providerCode,
+                storage,
                 cancellationToken)
             : await _fileStorage.SaveAsync(
                 tenantId,
@@ -171,7 +172,7 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
                 itemId,
                 request.FileName,
                 request.FileStream,
-                providerCode,
+                storage,
                 storageRelativePath,
                 cancellationToken);
 

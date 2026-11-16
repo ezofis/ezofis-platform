@@ -11,15 +11,18 @@ public sealed class ConnectorService : IConnectorService
     private readonly ITenantContext _tenantContext;
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly ILogger<ConnectorService> _logger;
+    private readonly ConnectorSecretProtector _secrets;
 
     public ConnectorService(
         ITenantContext tenantContext,
         ICurrentUserProvider currentUserProvider,
-        ILogger<ConnectorService> logger)
+        ILogger<ConnectorService> logger,
+        ConnectorSecretProtector secrets)
     {
         _tenantContext = tenantContext;
         _currentUserProvider = currentUserProvider;
         _logger = logger;
+        _secrets = secrets;
     }
 
     public async Task<ConnectorDto> CreateAsync(ConnectorUpsertRequest request, CancellationToken cancellationToken = default)
@@ -50,7 +53,9 @@ public sealed class ConnectorService : IConnectorService
         cmd.Parameters.AddWithValue("@Id", connectorId);
         cmd.Parameters.AddWithValue("@Name", name);
         cmd.Parameters.AddWithValue("@ProviderCode", providerCode);
-        cmd.Parameters.AddWithValue("@ConfigJson", (object?)request.ConfigJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(
+            "@ConfigJson",
+            (object?)ConnectorConfigSecrets.ProtectForStorage(request.ConfigJson, null, _secrets) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsDefault", request.IsDefault ?? false);
         cmd.Parameters.AddWithValue("@Now", now);
         cmd.Parameters.AddWithValue("@UserId", userId);
@@ -99,8 +104,12 @@ public sealed class ConnectorService : IConnectorService
         }
         if (request.ConfigJson != null)
         {
+            // Secret fields sent back masked keep their stored value.
+            var existingConfig = await ReadConfigJsonAsync(connection, id, cancellationToken);
             sets.Add("\"ConfigJson\" = @ConfigJson");
-            cmd.Parameters.AddWithValue("@ConfigJson", request.ConfigJson);
+            cmd.Parameters.AddWithValue(
+                "@ConfigJson",
+                (object?)ConnectorConfigSecrets.ProtectForStorage(request.ConfigJson, existingConfig, _secrets) ?? DBNull.Value);
         }
         if (request.IsDefault.HasValue)
         {
@@ -208,13 +217,25 @@ public sealed class ConnectorService : IConnectorService
         return await reader.ReadAsync(cancellationToken) ? MapReader(reader, tenantId) : null;
     }
 
+    private static async Task<string?> ReadConfigJsonAsync(
+        NpgsqlConnection connection,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """SELECT "ConfigJson" FROM dbo."connector" WHERE "Id" = @Id AND "IsDeleted" = false;""", connection);
+        cmd.Parameters.AddWithValue("@Id", id);
+        return await cmd.ExecuteScalarAsync(cancellationToken) as string;
+    }
+
     private static ConnectorDto MapReader(NpgsqlDataReader reader, Guid tenantId) =>
         new(
             Id: reader.GetGuid(0),
             TenantId: tenantId,
             Name: reader.GetString(1),
             ProviderCode: reader.GetString(2),
-            ConfigJson: reader.IsDBNull(3) ? null : reader.GetString(3),
+            // Secret fields (a GCP service-account key) never leave the server.
+            ConfigJson: reader.IsDBNull(3) ? null : ConnectorConfigSecrets.MaskForResponse(reader.GetString(3)),
             OAuthStatus: reader.IsDBNull(4) ? "Pending" : reader.GetString(4),
             ExternalAccountEmail: reader.IsDBNull(5) ? null : reader.GetString(5),
             TokenExpiresAtUtc: reader.IsDBNull(6) ? null : reader.GetDateTime(6),

@@ -63,7 +63,7 @@ public sealed class MjbUsMailWorkflowStarter : IMjbUsMailWorkflowStarter
                 Guid.NewGuid(),
                 safeName,
                 stream,
-                "EZOFIS",
+                StorageRef.Ezofis,
                 blobPath,
                 cancellationToken);
         }
