@@ -368,8 +368,14 @@ def check_mapping(controls: dict[str, dict], node: dict | None = None) -> tuple[
         want(ns["controlJsonId"], "numberSeries", table=False)
         if ns["controlJsonId"] in seen:
             problems.append(f"numberSeries control {ns['controlJsonId']} is also mapped by {seen[ns['controlJsonId']]} (a rerun would overwrite the issued number)")
+    for dv in (ns or {}).get("derived", []):
+        want(dv["controlJsonId"], f"numberSeries.derived {dv['suffix']}", table=False)
+        if dv["controlJsonId"] in seen:
+            problems.append(f"derived control {dv['controlJsonId']} is also mapped by {seen[dv['controlJsonId']]} (the direct value would fight the derived number)")
+        if dv["controlJsonId"] == ns["controlJsonId"]:
+            problems.append("a derived control is the series control itself")
     # Names are kept: every non-calculated control of the quote sections should be mapped or listed as not mapped on purpose.
-    mapped_tops = set(seen) | ({ns["controlJsonId"]} if ns else set())
+    mapped_tops = set(seen) | ({ns["controlJsonId"]} | {x["controlJsonId"] for x in ns.get("derived", [])} if ns else set())
     info = []
     for cid, c in controls.items():
         if c["parent"] is None and c["type"] not in ("CALCULATED", "TABLE", "DYNAMIC_TABLE") and cid not in mapped_tops:
@@ -419,6 +425,7 @@ def node_paths(node: dict) -> list[str]:
         out += [f"{m['path']}[0].{c['path']}" for c in m.get("columns", [])]
     d = node["display"]
     out += [d[k] for k in ("insightPath", "summaryPath", "headlineAmountPath", "scorePath", "referencePath", "partyPath", "projectPath") if d.get(k)]
+    out += [x["whenPath"] for x in ((node["form"].get("numberSeries") or {}).get("derived") or [])]
     out.append(node["scoring"]["confidencePath"])
     return out
 
@@ -455,17 +462,24 @@ def single_select_guard(options: list[str], value: str) -> str | None:
 
 
 RUNBOOK = """\
-Runbook for Seth (nonprod; nothing below was run by this script; the password is typed by you at each prompt):
-  1. Staff console (https://dev.ezofis.com/staff > Tenants and models > Agent Builder setup): import the ftl-quote agent for the FTL tenant (definition
-     + rule books + price book / freight / recommendations tables) and publish it. Command-line equivalent for whoever has the agents DSN:
-     python -m app.agent_builder.builtin.ftl_quote_import --tenant <FTL tenant> --dsn <orchestrator DSN>   (button names on the page: not checked)
-  2. python3 scripts/agent-builder-nonprod-part2.py preflight        # read-only: agent-builder status, ftl-quote listed as published
-  3. API_BASE=<nonprod api> HIGHEST_EST=<highest EST number already issued> python3 scripts/agent-builder-rfq-quote.py plan
-       check: "mapping check" has no PROBLEMS; the Product options report says which key the options use and lists price-book codes with no option
-       (fix the form options or the price book BEFORE any run: an unknown code in a table cell is written as is, see the PR)
-  4. Set the EST number series start to the value `plan` prints (highest used + 1): separate step, no endpoint known to this script.
-  5. Writing the new definition to "RFQ Process (generic)" (PUT /Workflows/{id}, Admin, unpublished clone) is NOT in this script yet: a later step once 1 to 4 are clean.
-  6. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml (REAL MODEL CALLS) and read the Quote Estimator tab.
+Runbook for Seth (nonprod; nothing below was run by this script; passwords are typed by you at each prompt). Checked against the code of main 2026-11-16:
+  1. Starter agents: Staff console > Tenants and models > card "Agent Builder setup" > "Install starter agents" (Document Preparation + FTL Qualify, safe to repeat).
+     The card's "Import FTL rule books and price book" is for FTL QUALIFY only (3 xlsx files). It does NOT import ftl-quote: there is no Staff route for it.
+  2. Import ftl-quote (definition + rule books ftl-overrides / ftl-rulebook + tables ftl-price-book, ftl-freight, ftl-recommendations, ftl-inflow) with the
+     bundled assets, from services/agents with the orchestrator DB reachable (`--no-publish` first if you want to inspect the issues):
+         AGENT_BUILDER_DATABASE_URL=<orchestrator DSN> python -m app.agent_builder.builtin.ftl_quote_import --tenant <FTL tenant id>
+     It prints per-resource ok flags and the publish issues, and exits 1 if any failed. (Needs whoever holds the DSN; not a button.)
+  3. python3 scripts/agent-builder-nonprod-part2.py preflight        # read-only: agent-builder status, ftl-quote listed as published
+  4. API_BASE=<nonprod api> HIGHEST_EST=<highest EST number already issued> python3 scripts/agent-builder-rfq-quote.py plan
+       check: "mapping check" has no PROBLEMS (incl. the derived Q2/Q3 numbers); the Product options report names the key the options use and lists price-book
+       codes with no option. Since #317 an unknown code in a Product cell is refused with a warning, so fix options / price book before the first ticket.
+  5. EST series start: there is NO endpoint or UI for it (nothing calls AgentNumberSeries.ConfigureAsync). It is the row of the tenant database table
+     workflow.agent_number_series (series_name 'EST', format, start_at, reset, last_number): start_at = highest used + 1 applies while last_number is empty.
+     The default format is '{name}-{n:0000}'; the decided 'EST-nnnnnn' needs '{name}-{n:000000}'. Done by whoever can write to the tenant DB (not by this script).
+  6. Writing the new definition to "RFQ Process (generic)": PUT /Workflows/{id} exists (Admin policy, body {"workflowJson": ...}, same effects as create) but this
+     script does not call it yet: run `plan --emit FILE`, review the JSON, then the apply step is a later, separate change.
+  7. Then start ONE ticket with scripts/agent-builder-rfq-generic.py start FILE.eml (REAL MODEL CALLS) and read the Quote Estimator tab.
+Still unverified (needs nonprod): the live clone's block shapes, the live Product options, that the Staff card's install leaves ftl-quote untouched.
 """
 
 
@@ -507,7 +521,8 @@ def selftest(emit: str | None) -> int:
     node = pick(pick(find_block(blocks_of(out), bid=QUOTE_ID), "settings"), "agentNode")
     assert node["agentSlug"] == "ftl-quote" and node["versionPolicy"] == "latest" and node["timeoutSec"] == 900
     assert node["inputs"]["steps"] == {"qualify": QUALIFY_ID} and node["scoring"]["reviewBelow"] == 0.6
-    assert node["form"]["numberSeries"] == {"name": "EST", "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647"}
+    ns = node["form"]["numberSeries"]
+    assert ns["name"] == "EST" and ns["controlJsonId"] == "f92907e6-bc36-4036-841e-eb380b09b647" and [d["suffix"] for d in ns["derived"]] == ["Q2", "Q3"]
     assert node["display"]["headlineAmountPath"] == "quote_1_total" and node["display"]["referencePath"] == "estimate_number" and node["display"]["tabTitle"] == "Quote Estimator"
     assert set(node["outcomes"]) == {"QUOTED", "NEEDS_REVIEW", "NO_QUOTE"}
     try:

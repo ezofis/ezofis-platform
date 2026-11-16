@@ -30,7 +30,7 @@ def test_names_kept_and_no_calculated_mapped():
 
 def test_every_quote_control_is_mapped_except_qualify_ones():
     node = q.quote_node()["form"]
-    mapped = {m["controlJsonId"] for m in node["mapping"]} | {node["numberSeries"]["controlJsonId"]}
+    mapped = {m["controlJsonId"] for m in node["mapping"]} | {node["numberSeries"]["controlJsonId"]} | {d["controlJsonId"] for d in node["numberSeries"]["derived"]}
     left = {NAMES[c] for c, v in CONTROLS.items() if v["parent"] is None and v["type"] not in ("CALCULATED", "TABLE", "DYNAMIC_TABLE") and c not in mapped}
     left |= {NAMES[c] for c, v in CONTROLS.items() if v["parent"] is None and v["type"] == "TABLE" and c not in mapped}
     assert left == {"Project type", "Project", "Flags", "Reasoning", "Matched Items", "Excluded Items"}
@@ -38,8 +38,15 @@ def test_every_quote_control_is_mapped_except_qualify_ones():
 
 def test_number_series_not_also_mapped_and_variants_follow_s2():
     node = q.quote_node()
-    assert node["form"]["numberSeries"] == {"name": "EST", "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647"}
-    assert "f92907e6-bc36-4036-841e-eb380b09b647" not in {m["controlJsonId"] for m in node["form"]["mapping"]}
+    ns = node["form"]["numberSeries"]
+    fixture = json.loads((ROOT / "contracts/agent-builder/fixtures/node-settings/quote.agent-node.json").read_text())
+    assert ns == fixture["form"]["numberSeries"]          # same series + derived block as the frozen engine fixture
+    assert ns["derived"] == [
+        {"controlJsonId": "887ec319-7230-45b8-9ff7-3c1bcfdc185d", "suffix": "Q2", "whenPath": "quotes[1].status", "whenEquals": "generated"},
+        {"controlJsonId": "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd", "suffix": "Q3", "whenPath": "quotes[2].status", "whenEquals": "generated"}]
+    direct = {m["controlJsonId"] for m in node["form"]["mapping"]}
+    assert not direct & {"f92907e6-bc36-4036-841e-eb380b09b647", "887ec319-7230-45b8-9ff7-3c1bcfdc185d", "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd"}
+    assert not [m for m in node["form"]["mapping"] if m["path"].endswith("order_number")]
     by_path = {m["path"]: m for m in node["form"]["mapping"]}
     assert by_path["quotes[0].lines"]["controlJsonId"].startswith("6ad71f44")
     assert by_path["quotes[1].lines"]["controlJsonId"].startswith("b606abb6")
@@ -208,8 +215,22 @@ def test_the_form_fixture_has_no_product_options_so_the_real_comparison_needs_th
         assert CONTROLS[cid]["type"] == "SINGLE_SELECT" and CONTROLS[cid]["options"] is None
 
 
-@pytest.mark.xfail(reason="engine gap: AgentOutputMapper applies the single-select guard to top-level fields only; table cells (Product) are written unchecked", strict=False)
 def test_engine_guards_table_cell_single_selects():
+    """Pointer test: the engine applies GuardCell to table cells (Product). The behaviour itself is tested in the .NET project (AgentOutputMapperTests)."""
     src = (ROOT / "services/api/src/Modules/Workflow/Workflow.Infrastructure/Services/AgentOutputMapper.cs").read_text()
     body = src.split("private static string? FormatTable", 1)[1].split("ReadCellByName", 1)[0]
-    assert "IsSingleSelect" in body
+    assert "GuardCell(" in body
+
+
+def test_derived_numbers_are_in_the_engine_and_the_schema_contract():
+    src = (ROOT / "services/api/src/Modules/Workflow/Workflow.Infrastructure/Services/AgentOutputMapper.cs").read_text()
+    assert "series.Derived" in src and "WhenMet" in src
+
+
+def test_line_number_column_mapped_in_all_three_line_tables():
+    tables = [m for m in q.quote_node()["form"]["mapping"] if m["kind"] == "table"]
+    assert len(tables) == 3
+    hash_cols = {"047d1a34-a33c-4ded-afe0-52f9fa163ed9", "9473b965-4fa3-41ed-a4ad-61c5c831b8a1", "e71cafd1-d0e8-474a-a2a5-d9f444246b9a"}
+    got = {c["columnJsonId"] for m in tables for c in m["columns"] if c["path"] == "line_no"}
+    assert got == hash_cols and all(CONTROLS[c]["label"] == "#" for c in got)
+    assert SCHEMA["properties"]["quotes"]["items"]["properties"]["lines"]["items"]["properties"]["line_no"]["computed"] == "index + 1"

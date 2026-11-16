@@ -1,5 +1,5 @@
 {
-  "$comment": "Quote output -> RFQ form 787372d8. Control names are kept; CALCULATED controls (Total x3, line Subtotal x3) are never mapped (skipCalculated). Paths follow contracts/agent-builder/quote/output.schema.json (a test walks every path through that schema). Order Number of quote 1 (f92907e6) is filled by numberSeries, not by a mapping entry, so a rerun cannot overwrite an issued number. Freight, subtotal, hst are computed by the platform (output.schema.json computed fields) and written as plain numbers.",
+  "$comment": "Quote output -> RFQ form 787372d8. Control names are kept; CALCULATED controls (Total x3, line Subtotal x3) are never mapped (skipCalculated). Paths follow contracts/agent-builder/quote/output.schema.json (a test walks every path through that schema). Order Number of quote 1 (f92907e6) is filled by numberSeries, and Quote 2/3 Order Numbers (887ec319, ca0b3eb4) by numberSeries.derived (<EST number>-Q2 / -Q3 when that quote's status is generated); none of the three has a mapping entry, so a rerun cannot overwrite an issued number. Freight, subtotal, hst are computed by the platform (output.schema.json computed fields) and written as plain numbers.",
   "schemaVersion": 1,
   "formId": "787372d8-d66a-47f6-ba3f-36cb6dffb360",
   "mapping": [
@@ -161,11 +161,6 @@
       "controlJsonId": "f1563df1-47ee-4803-8bde-7c5525d3d658"
     },
     {
-      "path": "quotes[1].order_number",
-      "kind": "field",
-      "controlJsonId": "887ec319-7230-45b8-9ff7-3c1bcfdc185d"
-    },
-    {
       "path": "quotes[2].lines",
       "kind": "table",
       "controlJsonId": "c471da41-8ee6-40ce-b3c5-75163847f071",
@@ -220,11 +215,6 @@
       "path": "quotes[2].remarks",
       "kind": "field",
       "controlJsonId": "bdbe0ca1-c950-4fe7-8e15-ee975e711aed"
-    },
-    {
-      "path": "quotes[2].order_number",
-      "kind": "field",
-      "controlJsonId": "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd"
     }
   ],
   "protectedFields": [
@@ -235,7 +225,21 @@
   "skipCalculated": true,
   "numberSeries": {
     "name": "EST",
-    "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647"
+    "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647",
+    "derived": [
+      {
+        "controlJsonId": "887ec319-7230-45b8-9ff7-3c1bcfdc185d",
+        "suffix": "Q2",
+        "whenPath": "quotes[1].status",
+        "whenEquals": "generated"
+      },
+      {
+        "controlJsonId": "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd",
+        "suffix": "Q3",
+        "whenPath": "quotes[2].status",
+        "whenEquals": "generated"
+      }
+    ]
   },
   "notMapped": [
     {
@@ -251,16 +255,16 @@
       "why": "dynamic tables, wave 3 if wanted"
     },
     {
-      "control": "Order Number of quote 1 (f92907e6)",
-      "why": "filled by numberSeries EST"
-    },
-    {
       "output": "ship_to_place",
       "why": "a key of the ftl-freight table (a place name), not an address: no form control fits (Shipping Address holds the address text and is mapped from header.shipping_address). Stays in the run record and the tab; no control invented"
     },
     {
       "output": "hold_items, estimator_alignment, release_status, warnings, car_door_decision, rulebook_version, price_basis, internal_notes",
       "why": "no Quote-section control on the form; shown in the Quote Estimator tab"
+    },
+    {
+      "control": "Order Number x3 (f92907e6, 887ec319, ca0b3eb4)",
+      "why": "filled by numberSeries (+ derived for Q2/Q3)"
     }
   ]
 }
