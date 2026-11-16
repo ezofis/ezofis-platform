@@ -1302,12 +1302,14 @@ public sealed class RepositoriesController : ControllerBase
         [FromQuery] string disposition = "inline",
         [FromQuery] string? shareToken = null,
         [FromQuery] string? sharedtoken = null,
+        [FromQuery] bool retained = false,
         CancellationToken cancellationToken = default)
     {
         if (await EnsureShareContextAsync(cancellationToken) is { } shareError)
             return shareError;
 
         var (repoId, resolvedItemId, tenantId) = ResolveItemAccess(id, itemId);
+        var includeRetained = await AllowRetainedAsync(retained);
         var inline = string.Equals(disposition, "inline", StringComparison.OrdinalIgnoreCase);
         var cache = HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
         var cacheKey = ItemFileCacheKey(repoId, resolvedItemId, tenantId);
@@ -1345,7 +1347,7 @@ public sealed class RepositoriesController : ControllerBase
 
         try
         {
-            var item = await _items.GetItemAsync(repoId, tenantId, resolvedItemId, cancellationToken);
+            var item = await _items.GetItemAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
             if (item == null)
                 return NotFound();
             if (await EnsureItemAccessAsync(
@@ -1356,7 +1358,7 @@ public sealed class RepositoriesController : ControllerBase
                     cancellationToken) is { } denied)
                 return denied;
 
-            var content = await _items.OpenItemFileAsync(repoId, tenantId, resolvedItemId, cancellationToken);
+            var content = await _items.OpenItemFileAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
             if (content == null)
                 return NotFound();
 
@@ -1576,6 +1578,18 @@ public sealed class RepositoriesController : ControllerBase
     /// extraction). Never falls back to the original: a file type that cannot be redacted gets
     /// 403 and a failed redaction gets 503.
     /// </summary>
+    /// <summary>
+    /// Archived and binned documents are hidden everywhere. An admin may still open one from the retention screens
+    /// (<c>?retained=true</c>) to check it before unarchiving, restoring or deleting it; never through a share link.
+    /// </summary>
+    private async Task<bool> AllowRetainedAsync(bool retained)
+    {
+        if (!retained || (RepositoryShareContext.TryGet(HttpContext, out var share) && share != null))
+            return false;
+        var authorization = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
+        return (await authorization.AuthorizeAsync(User, AuthorizationPolicies.Admin)).Succeeded;
+    }
+
     private async Task<IActionResult?> TryServePiiRedactedFileAsync(
         Guid repositoryId,
         Guid tenantId,

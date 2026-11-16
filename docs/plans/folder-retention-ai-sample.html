@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retention AI Sample</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --surface:#fff; --raised:#fff; --line:#e3e6eb; --text:#1c2024; --muted:#60646c; --faint:#8b8d98;
+    --primary:#3e63dd; --primary-2:#edf2fe; --primary-11:#3a5bc7;
+    --ai:#8e4ec6; --ai-2:#f7edfe; --ai-3:#e9d5fb; --ai-11:#8145b5;
+    --gray-2:#f1f3f5; --gray-3:#e8eaed;
+    --orange-2:#fff1e7; --orange-3:#ffdcc3; --orange-11:#cc4e00;
+    --red-2:#fff0ef; --red-3:#ffdbdc; --red-11:#ce2c31;
+    --green-2:#e9f6e9; --green-11:#2a7e3b;
+    --yellow-2:#fefbe9; --yellow-3:#fff3b0; --yellow-11:#9e6c00;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#111113; --surface:#18191b; --raised:#212225; --line:#2e3135; --text:#edeef0; --muted:#b0b4ba; --faint:#777b84;
+      --primary:#5472e4; --primary-2:#182449; --primary-11:#9eb1ff;
+      --ai:#9a5cd0; --ai-2:#291f43; --ai-3:#3d2e5c; --ai-11:#d19dff;
+      --gray-2:#212225; --gray-3:#272a2d;
+      --orange-2:#2b1400; --orange-3:#4a2500; --orange-11:#ffa057;
+      --red-2:#3b1219; --red-3:#500f1c; --red-11:#ff9592;
+      --green-2:#132d21; --green-11:#71d083;
+      --yellow-2:#2d2305; --yellow-3:#473b1f; --yellow-11:#f5e147;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:20px;margin:0 0 4px} h2{font-size:16px;margin:0} p{margin:0}
+  .muted{color:var(--muted)} .faint{color:var(--faint)} .xs{font-size:12px}
+  .note{background:var(--yellow-2);border:1px solid var(--yellow-3);color:var(--yellow-11);padding:8px 12px;border-radius:8px;font-size:12px;margin:12px 0 20px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
+  .tab{background:none;border:0;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  .tab:hover{color:var(--text)} .tab[aria-selected="true"]{color:var(--primary-11);border-color:var(--primary);font-weight:600}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .between{justify-content:space-between}
+  .btn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.15s}
+  .btn:hover{background:var(--gray-2)} .btn:active{background:var(--gray-3)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff} .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ai{background:var(--ai-2);border-color:var(--ai-3);color:var(--ai-11)} .btn.ai:hover{background:var(--ai-3)}
+  .btn.ghost{border-color:transparent;background:none;color:var(--muted)}
+  .spark{width:16px;height:16px;flex:none}
+  .badge{display:inline-flex;align-items:center;gap:4px;border:1px solid;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:500;white-space:nowrap}
+  .b-gray{border-color:var(--gray-3);background:var(--gray-2);color:var(--muted)}
+  .b-primary{border-color:var(--primary-2);background:var(--primary-2);color:var(--primary-11)}
+  .b-orange{border-color:var(--orange-3);background:var(--orange-2);color:var(--orange-11)}
+  .b-red{border-color:var(--red-3);background:var(--red-2);color:var(--red-11)}
+  .b-ai{border-color:var(--ai-3);background:var(--ai-2);color:var(--ai-11)}
+  .steps{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .step{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--gray-2);color:var(--muted)}
+  .step.on{background:var(--primary-2);color:var(--primary-11);font-weight:600}
+  .aibox{border:1px solid var(--ai-3);background:linear-gradient(180deg,var(--ai-2),transparent 140%);border-radius:12px;padding:16px;margin-bottom:18px}
+  textarea{width:100%;min-height:72px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;background:var(--raised);color:var(--text)}
+  textarea:focus,input:focus,select:focus{outline:2px solid var(--ai-3);border-color:var(--ai)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px dashed var(--ai-3);background:var(--surface);color:var(--ai-11);border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer}
+  .chip:hover{background:var(--ai-2)}
+  .reason{border-left:3px solid var(--ai);background:var(--ai-2);padding:10px 12px;border-radius:0 8px 8px 0;font-size:13px;margin:14px 0}
+  .ask{border:1px solid var(--yellow-3);background:var(--yellow-2);padding:10px 12px;border-radius:8px;font-size:13px;margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  @media (max-width:640px){.grid{grid-template-columns:1fr}}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;background:var(--raised);color:var(--text)}
+  .filled{box-shadow:0 0 0 3px var(--ai-2)}
+  .cond{display:grid;grid-template-columns:1.2fr .8fr 1fr;gap:8px;margin-top:6px}
+  .foot{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+  .disclaimer{font-size:11px;color:var(--faint);display:flex;gap:6px;align-items:center}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--muted);font-weight:500}
+  .sw{width:30px;height:18px;border-radius:99px;background:var(--gray-3);position:relative;display:inline-block}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}
+  .panel{border:1px solid var(--ai-3);border-radius:12px;padding:16px;margin:14px 0;background:var(--surface);animation:in .25s ease}
+  @keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .sugg{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;margin-top:10px;transition:.15s}
+  .sugg:hover{border-color:var(--ai-3)}
+  .sugg.gone{opacity:.45}
+  .num{width:22px;height:22px;border-radius:50%;background:var(--gray-2);color:var(--muted);font-size:12px;display:grid;place-items:center}
+  .warn{display:flex;gap:8px;align-items:flex-start;font-size:12px;padding:8px 10px;border-radius:8px;background:var(--orange-2);color:var(--orange-11);margin-top:8px}
+  .flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px}
+  .flow span.box{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px}
+  .flow span.box.ai{border-color:var(--ai-3);background:var(--ai-2);color:var(--ai-11)}
+  .hidden{display:none}
+  @media (max-width:640px){.sugg{grid-template-columns:1fr}.cond{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Folder retention: AI policy builder</h1>
+  <p class="muted">Sample screens for the plan in <code>folder-retention-ai-plan.md</code>. Folder: <b>Accounts Payable</b>, 1,284 documents.</p>
+  <div class="note">Mock-up only. The data is made up and the buttons only switch views. Every AI result arrives as a draft: nothing is saved or turned on until an admin does it.</div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="a">A · Describe a rule (wizard)</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="b">B · Suggest policies for this folder</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="d">D · Check my rules (no AI)</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="f">How it flows</button>
+  </div>
+
+  <!-- A -->
+  <section id="tab-a" class="card">
+    <div class="steps"><span class="step on">1 Rule</span><span class="step">2 Conditions</span><span class="step">3 Options</span><span class="step">4 Preview</span></div>
+
+    <div class="aibox">
+      <div class="row between" style="margin-bottom:8px">
+        <div class="row" style="gap:8px"><svg class="spark" viewBox="0 0 24 24" fill="none" stroke="var(--ai)" stroke-width="2"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><b>Describe the rule</b></div>
+        <span class="faint xs">AI fills the form. You review every step.</span>
+      </div>
+      <textarea id="prompt">Delete paid invoices 7 years after the invoice date. Ask me before deleting anything.</textarea>
+      <div class="row between" style="margin-top:10px">
+        <div class="chips">
+          <span class="chip">Hide closed contracts after 2 years</span>
+          <span class="chip">Never touch documents on legal hold</span>
+          <span class="chip">Bin rejected invoices after 90 days</span>
+        </div>
+        <button class="btn ai" id="gen"><svg class="spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Generate</button>
+      </div>
+    </div>
+
+    <div id="genResult">
+      <div class="ask"><b>One question from AI:</b> this folder has both <i>Invoice Date</i> and <i>Payment Date</i>. Which one should start the 7 years?
+        <div class="chips" style="margin-top:6px"><span class="chip">Invoice Date ✓</span><span class="chip">Payment Date</span></div>
+      </div>
+      <div class="reason"><b>Why:</b> "Paid" matches the <i>Status</i> field's values. Seven years is a common tax-record period. Permanent delete always goes through approval, so approval is on and cannot be turned off for this action.</div>
+
+      <div class="grid">
+        <div><label>Policy name</label><input class="filled" value="Delete paid invoices after 7 years"></div>
+        <div><label>Action</label><select class="filled"><option>Permanent delete (approval required)</option></select></div>
+        <div><label>Start counting from</label><select class="filled"><option>Invoice Date (field)</option></select></div>
+        <div class="row" style="gap:8px;align-items:end">
+          <div style="flex:1"><label>Older than</label><input class="filled" value="7"></div>
+          <div style="flex:1"><label>&nbsp;</label><select class="filled"><option>years</option></select></div>
+        </div>
+      </div>
+      <div style="margin-top:14px">
+        <label>Conditions (all must match)</label>
+        <div class="cond"><input class="filled" value="Status"><input class="filled" value="equals"><input class="filled" value="Paid"></div>
+      </div>
+      <div class="row" style="margin-top:14px;gap:8px">
+        <span class="badge b-red">Permanent delete</span><span class="badge b-ai">AI draft</span>
+        <span class="muted xs">Matches <b>212</b> documents today · 0 on legal hold</span>
+      </div>
+
+      <div class="foot row between">
+        <div class="disclaimer"><svg class="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>AI can make mistakes. Check the preview before turning the policy on.</div>
+        <div class="row" style="gap:8px"><button class="btn ghost">Suggest from field names</button><button class="btn primary">Next: Conditions</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section id="tab-b" class="card hidden">
+    <div class="row between">
+      <div><h2>Policies</h2><p class="muted xs">Rules run top to bottom; the first match wins.</p></div>
+      <div class="row" style="gap:8px">
+        <button class="btn ai" id="suggestBtn"><svg class="spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Suggest with AI</button>
+        <button class="btn primary">+ New policy</button>
+      </div>
+    </div>
+
+    <div class="panel" id="suggestPanel">
+      <div class="row between">
+        <div class="row" style="gap:8px"><svg class="spark" viewBox="0 0 24 24" fill="none" stroke="var(--ai)" stroke-width="2"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><b>4 suggestions for Accounts Payable</b></div>
+        <span class="faint xs">Based on field names and value lists only. No document content was sent.</span>
+      </div>
+
+      <div class="sugg">
+        <input type="checkbox" checked aria-label="select">
+        <div>
+          <div class="row" style="gap:8px"><span class="num">1</span><b>Keep disputed invoices</b><span class="badge b-gray">No action</span></div>
+          <p class="xs muted" style="margin-top:4px">Any age · Status equals <b>Disputed</b></p>
+          <p class="xs" style="margin-top:4px"><span class="faint">Why:</span> it sits first so later delete rules never touch documents in an open dispute.</p>
+        </div>
+        <div style="text-align:right"><div class="xs muted">31 docs</div><div class="row" style="gap:4px;margin-top:6px"><button class="btn">Edit</button><button class="btn ghost dismiss">Dismiss</button></div></div>
+      </div>
+
+      <div class="sugg">
+        <input type="checkbox" checked aria-label="select">
+        <div>
+          <div class="row" style="gap:8px"><span class="num">2</span><b>Bin rejected invoices after 90 days</b><span class="badge b-orange">Soft delete</span></div>
+          <p class="xs muted" style="margin-top:4px">Last activity older than 90 days · Status equals <b>Rejected</b></p>
+          <p class="xs" style="margin-top:4px"><span class="faint">Why:</span> rejected invoices are rarely reopened. The bin keeps them for 30 days.</p>
+        </div>
+        <div style="text-align:right"><div class="xs muted">58 docs</div><div class="row" style="gap:4px;margin-top:6px"><button class="btn">Edit</button><button class="btn ghost dismiss">Dismiss</button></div></div>
+      </div>
+
+      <div class="sugg">
+        <input type="checkbox" checked aria-label="select">
+        <div>
+          <div class="row" style="gap:8px"><span class="num">3</span><b>Hide paid invoices after 2 years</b><span class="badge b-primary">Archive (hide)</span></div>
+          <p class="xs muted" style="margin-top:4px">Invoice Date older than 2 years · Status equals <b>Paid</b></p>
+          <p class="xs" style="margin-top:4px"><span class="faint">Why:</span> keeps day-to-day lists short. Admins can still unhide them.</p>
+        </div>
+        <div style="text-align:right"><div class="xs muted">640 docs</div><div class="row" style="gap:4px;margin-top:6px"><button class="btn">Edit</button><button class="btn ghost dismiss">Dismiss</button></div></div>
+      </div>
+
+      <div class="sugg">
+        <input type="checkbox" aria-label="select">
+        <div>
+          <div class="row" style="gap:8px"><span class="num">4</span><b>Delete paid invoices after 7 years</b><span class="badge b-red">Permanent delete</span><span class="badge b-yellow" style="border-color:var(--yellow-3);background:var(--yellow-2);color:var(--yellow-11)">Approval</span></div>
+          <p class="xs muted" style="margin-top:4px">Invoice Date older than 7 years · Status equals <b>Paid</b></p>
+          <p class="xs" style="margin-top:4px"><span class="faint">Why:</span> a common tax-record period. Check your country's rule first.</p>
+          <div class="warn">⚠ Rule 3 claims every paid invoice after 2 years, so this rule would never match (first match wins). Put it above rule 3 or merge the two.</div>
+        </div>
+        <div style="text-align:right"><div class="xs muted">0 docs</div><div class="row" style="gap:4px;margin-top:6px"><button class="btn">Edit</button><button class="btn ghost dismiss">Dismiss</button></div></div>
+      </div>
+
+      <div class="foot row between">
+        <div class="disclaimer">AI can make mistakes. Added policies start <b>off</b> with an AI tag.</div>
+        <div class="row" style="gap:8px"><button class="btn ghost" id="closeSuggest">Close</button><button class="btn primary">Add 3 selected</button></div>
+      </div>
+    </div>
+
+    <table style="margin-top:8px">
+      <thead><tr><th>#</th><th>Policy</th><th>Action</th><th>Trigger</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Keep disputed invoices <span class="badge b-ai">AI</span></td><td><span class="badge b-gray">No action</span></td><td class="muted">Any age</td><td><span class="sw"></span> <span class="xs muted">Off</span></td></tr>
+        <tr><td>2</td><td>Bin rejected invoices after 90 days <span class="badge b-ai">AI</span></td><td><span class="badge b-orange">Soft delete</span></td><td class="muted">Last activity &gt; 90 days</td><td><span class="sw"></span> <span class="xs muted">Off</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- D -->
+  <section id="tab-d" class="card hidden">
+    <h2>Check my rules</h2>
+    <p class="muted xs" style="margin-bottom:12px">Plain checks that run in the browser on every change. No AI and no cost.</p>
+    <div class="warn">⚠ <span><b>"Delete after 7 years"</b> can never match: <b>"Hide after 2 years"</b> runs first with the same trigger and a shorter age.</span></div>
+    <div class="warn">⚠ <span><b>"Purge old drafts"</b> permanently deletes without approval. Turn on approval or use Soft delete.</span></div>
+    <div class="warn" style="background:var(--yellow-2);color:var(--yellow-11)">ℹ <span><b>Due Date</b> is empty on 412 of 1,284 documents, so those documents are never matched by "Bin after due date".</span></div>
+  </section>
+
+  <!-- Flow -->
+  <section id="tab-f" class="card hidden">
+    <h2 style="margin-bottom:12px">Where the AI sits</h2>
+    <div class="flow">
+      <span class="box">Wizard / Suggest panel</span>→
+      <span class="box">API · RetentionController (Admin)</span>→
+      <span class="box">RetentionAiService: fields + values + existing rules</span>→
+      <span class="box ai">Agents · /api/agents/retention/draft (LLM, closed JSON)</span>→
+      <span class="box">Validator + safety rules + preview count</span>→
+      <span class="box">Drafts back to the screen</span>
+    </div>
+    <ul class="muted" style="margin-top:16px;padding-left:18px">
+      <li>The LLM never sees document content or file names, only field labels, types and short value lists.</li>
+      <li>The LLM never writes SQL. It only fills the same policy shape the wizard saves.</li>
+      <li>The daily sweep, approvals, bin and purge stay exactly as they are, with no AI at run time.</li>
+      <li>Off by default (<code>RetentionAi:Enabled=false</code>). Each call is logged in the agent request log and the retention history.</li>
+    </ul>
+  </section>
+</div>
+<script>
+  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+    ['a','b','d','f'].forEach(k=>document.getElementById('tab-'+k).classList.toggle('hidden',k!==t.dataset.tab));
+  }));
+  const res=document.getElementById('genResult');
+  document.getElementById('gen').addEventListener('click',()=>{res.classList.add('hidden');setTimeout(()=>{res.classList.remove('hidden');res.style.animation='in .25s ease'},350)});
+  document.querySelectorAll('.chips .chip').forEach(c=>c.addEventListener('click',()=>{if(c.closest('.aibox'))document.getElementById('prompt').value=c.textContent}));
+  const panel=document.getElementById('suggestPanel');
+  document.getElementById('suggestBtn').addEventListener('click',()=>panel.classList.remove('hidden'));
+  document.getElementById('closeSuggest').addEventListener('click',()=>panel.classList.add('hidden'));
+  document.querySelectorAll('.dismiss').forEach(b=>b.addEventListener('click',()=>b.closest('.sugg').classList.toggle('gone')));
+</script>
+</body>
+</html>

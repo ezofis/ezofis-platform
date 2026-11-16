@@ -133,6 +133,20 @@ public static class AgentMappingSuggest
         else if (form.NumberSeries is not null)
             issues.Add(new AgentMappingIssue("error", UnknownControl, "form.numberSeries", $"The form has no control '{form.NumberSeries.ControlJsonId}'."));
 
+        var derivedList = form.NumberSeries?.Derived ?? [];
+        for (var d = 0; d < derivedList.Count; d++)
+        {
+            var derived = derivedList[d];
+            var at = $"form.numberSeries.derived[{d}]";
+            var control = AgentMapperCore.FindControl(controls, derived.ControlJsonId);
+            if (control is null)
+                issues.Add(new AgentMappingIssue("error", UnknownControl, at, $"The form has no control '{derived.ControlJsonId}'."));
+            else
+                mapped.Add(control.Id);
+            if (outputSchema.ValueKind == JsonValueKind.Object && !SchemaHasPath(outputSchema, derived.WhenPath))
+                issues.Add(new AgentMappingIssue("error", UnknownOutputPath, at, $"The agent's output schema has no '{derived.WhenPath}'."));
+        }
+
         foreach (var control in AgentFormText.TopLevel(controls))
         {
             if (control.Required && !AgentFormText.IsCalculated(control.Type) && !mapped.Contains(control.Id))

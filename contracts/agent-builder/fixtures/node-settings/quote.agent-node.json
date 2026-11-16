@@ -1,0 +1,72 @@
+{
+  "agentSlug": "ftl-quote",
+  "versionPolicy": "latest",
+  "timeoutSec": 600,
+  "runMode": "auto",
+  "inputs": {
+    "attachments": "all",
+    "fields": {
+      "subject": "ticket.subject"
+    },
+    "steps": {},
+    "nodeNote": ""
+  },
+  "form": {
+    "formId": "787372d8-d66a-47f6-ba3f-36cb6dffb360",
+    "mapping": [
+      {
+        "path": "header.company_name",
+        "kind": "field",
+        "controlJsonId": "49401369-700d-487a-b3ae-ea217f239817"
+      },
+      {
+        "path": "quotes[0].lines",
+        "kind": "table",
+        "controlJsonId": "6ad71f44-8302-46fe-a491-62966a4af4ee",
+        "columns": [
+          { "path": "code", "columnJsonId": "b34b2c37-10ed-462c-98f9-13cef3f8cf47" },
+          { "path": "qty", "columnJsonId": "850cb9bd-1f7f-49ef-856d-0b7cbf52c2eb" }
+        ]
+      }
+    ],
+    "protectedFields": [
+      "49401369-700d-487a-b3ae-ea217f239817"
+    ],
+    "skipCalculated": true,
+    "numberSeries": {
+      "name": "EST",
+      "controlJsonId": "f92907e6-bc36-4036-841e-eb380b09b647",
+      "derived": [
+        {
+          "controlJsonId": "887ec319-7230-45b8-9ff7-3c1bcfdc185d",
+          "suffix": "Q2",
+          "whenPath": "quotes[1].status",
+          "whenEquals": "generated"
+        },
+        {
+          "controlJsonId": "ca0b3eb4-4168-4bfd-bd82-ad2add9f73fd",
+          "suffix": "Q3",
+          "whenPath": "quotes[2].status",
+          "whenEquals": "generated"
+        }
+      ]
+    }
+  },
+  "outcomes": {
+    "QUOTED": "r_quoted",
+    "NEEDS_REVIEW": "r_review",
+    "NO_QUOTE": "r_review"
+  },
+  "onFailed": {
+    "policy": "route_to_review",
+    "ruleId": "r_review",
+    "maxAttempts": 2
+  },
+  "scoring": null,
+  "validatorOverrides": {},
+  "display": {
+    "tabTitle": "Quote",
+    "insightPath": "ai_insight",
+    "projectPath": "project_name"
+  }
+}

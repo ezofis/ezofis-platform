@@ -106,6 +106,7 @@ def test_node_follows_s2_settings():
     assert n["scoring"] == {"confidencePath": "confidence", "reviewBelow": 0.6}
     d = n["display"]
     assert (d["headlineAmountPath"], d["referencePath"], d["tabTitle"]) == ("quote_1_total", "estimate_number", "Quote Estimator")
+    assert (d["insightPath"], d["projectPath"]) == ("ai_insight", "project_name")
     assert n["onFailed"]["ruleId"] == q.R["noquote"] and n["outcomes"]["NO_QUOTE"] == q.R["noquote"]
 
 
@@ -137,3 +138,78 @@ def test_refuses_unexpected_inputs():
         q.build_quote(out, q.synthetic_legacy())
     with pytest.raises(q.QuoteError):
         q.build_quote(q.synthetic_clone(), {"blocks": [], "rules": []})
+
+
+# ---------------------------------------------------------------- v2: against the real output schema (contracts/agent-builder/quote/output.schema.json)
+SCHEMA = json.loads(q.SCHEMA_FILE.read_text())
+
+
+def test_every_mapped_and_display_path_exists_in_the_output_schema():
+    assert q.schema_path_problems(q.node_paths(q.quote_node())) == []
+    assert q.schema_path_problems(["quotes[0].lines[0].line_no", "ship_to_place.x"]) == ["ship_to_place.x"]  # line_no exists (the # column), a scalar has no child
+    lines = {m["path"]: m for m in q.quote_node()["form"]["mapping"]}
+    assert [lines[f"quotes[{i}].lines"]["columns"][0]["path"] for i in range(3)] == ["line_no"] * 3
+    assert [lines[f"quotes[{i}].lines"]["columns"][0]["columnJsonId"][:8] for i in range(3)] == ["047d1a34", "9473b965", "e71cafd1"]
+
+
+def test_agent_copy_of_the_schema_equals_the_contract_copy():
+    agent = ROOT / "services/agents/app/agent_builder/builtin/ftl-quote/output.schema.json"
+    assert json.loads(agent.read_text()) == SCHEMA
+
+
+def test_computed_fields_are_the_ones_the_mapper_writes():
+    item = SCHEMA["properties"]["quotes"]["items"]["properties"]
+    for k in ("freight", "subtotal", "hst", "total"):
+        assert "computed" in item[k], k       # the platform computes them: the mapper writes the stored number, never recomputes
+    assert "computed" in item["lines"]["items"]["properties"]["line_total"]
+    assert "computed" in SCHEMA["properties"]["quote_1_total"] and "computed" in SCHEMA["properties"]["release_status"]
+    assert "computed" not in item["discount"] and "computed" not in item["remarks"]
+    # the Freight controls take the computed number: plain NUMBER controls, not CALCULATED
+    by_path = {m["path"]: m for m in q.quote_node()["form"]["mapping"]}
+    for i, cid in enumerate(("df488a83", "bb24b4a6", "4a97aa88")):
+        c = by_path[f"quotes[{i}].freight"]["controlJsonId"]
+        assert c.startswith(cid) and CONTROLS[c]["type"] == "NUMBER"
+
+
+def test_ship_to_place_is_not_mapped_and_no_form_control_fits():
+    assert "ship_to_place" in SCHEMA["required"]
+    assert not [m for m in q.quote_node()["form"]["mapping"] if m["path"].startswith("ship_to_place")]
+    assert not [c for c in CONTROLS.values() if re.search(r"place|ship.?to|city|zone", c["label"], re.I)]   # only "Shipping Address" exists, which is header.shipping_address
+
+
+def test_a_sample_built_from_the_schema_maps_cleanly():
+    out = sample_output()
+    out["ship_to_place"] = "Toronto"
+    data = simulate_mapper(q.quote_node()["form"], out)
+    assert data["df488a83-0efb-4f8a-883d-0b2dc20c92eb"] == "5"
+    assert not any(v == "Toronto" for v in data.values())
+
+
+# ---------------------------------------------------------------- Product single-select
+def test_guard_rejects_unknown_codes_and_accepts_listed_ones_case_insensitively():
+    opts = ["SGV2_DOOR_OP_2T42_L", " Governor "]
+    assert q.single_select_guard(opts, "sgv2_door_op_2t42_l") == "SGV2_DOOR_OP_2T42_L"
+    assert q.single_select_guard(opts, "governor") == "Governor"
+    assert q.single_select_guard(opts, "NOT_A_CODE") is None
+
+
+def test_price_book_vs_options_report_lists_missing_codes():
+    rows = q.price_book_rows()
+    priced = [r for r in rows if r.get("price_cad")]
+    assert priced and all(r["code"] for r in priced)
+    opts = [r["code"] for r in priced[:-2]]
+    rep = q.product_option_report(opts, rows)
+    assert rep["missing_codes"] == sorted(r["code"] for r in priced[-2:]) and rep["by_key"]["code"] == len(priced) - 2
+    assert q.product_option_report([r["code"] for r in priced], rows)["missing_codes"] == []
+
+
+def test_the_form_fixture_has_no_product_options_so_the_real_comparison_needs_the_live_form():
+    for cid in ("b34b2c37-10ed-462c-98f9-13cef3f8cf47", "078daba5-6940-4f53-a76b-135328a0bab5", "9399c3f5-af62-4e38-8674-e7feff48ef22"):
+        assert CONTROLS[cid]["type"] == "SINGLE_SELECT" and CONTROLS[cid]["options"] is None
+
+
+@pytest.mark.xfail(reason="engine gap: AgentOutputMapper applies the single-select guard to top-level fields only; table cells (Product) are written unchecked", strict=False)
+def test_engine_guards_table_cell_single_selects():
+    src = (ROOT / "services/api/src/Modules/Workflow/Workflow.Infrastructure/Services/AgentOutputMapper.cs").read_text()
+    body = src.split("private static string? FormatTable", 1)[1].split("ReadCellByName", 1)[0]
+    assert "IsSingleSelect" in body

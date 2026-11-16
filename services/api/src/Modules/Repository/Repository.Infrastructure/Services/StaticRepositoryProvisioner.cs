@@ -1220,7 +1220,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             return 0;
 
         var table = RepositorySqlHelper.QualifiedItemsTable(itemsTableName);
-        var sql = $"SELECT COUNT(*) FROM {table} WHERE is_deleted = false;";
+        var sql = $"SELECT COUNT(*) FROM {table} WHERE {await RepositoryItemVisibility.PredicateAsync(connection, itemsTableName, null, cancellationToken)};";
         await using var cmd = new NpgsqlCommand(sql, connection);
         var result = await cmd.ExecuteScalarAsync(cancellationToken);
         if (result == null || result == DBNull.Value)

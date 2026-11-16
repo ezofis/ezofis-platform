@@ -144,7 +144,6 @@ def test_static_checks_of_nested_computed(engine):
 def test_item_scope_is_only_for_nested_fields(engine):
     top = OutputSchema({"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer", "computed": "item.a"}}})
     assert check_computed(top, engine)  # `item` is undeclared at the top level
-    assert any("order" == getattr(i.issue, "code", "") for i in check_computed(_ordered(), engine))
 
 
 def _ordered():
@@ -153,9 +152,11 @@ def _ordered():
         "sub": {"type": "integer", "computed": "1"}}}}}})
 
 
-def test_reading_a_later_computed_sibling_is_a_publish_error(engine):
-    [i] = [i for i in check_computed(_ordered(), engine) if i.issue.code == "order"]
-    assert "item.sub is computed after" in str(i)
+def test_reading_a_computed_sibling_written_below_is_fine(engine):
+    """Order is by dependency, not by where the key is written."""
+    assert check_computed(_ordered(), engine) == []
+    r = compute_fields(_ordered(), {"rows": [{}, {}]}, engine)
+    assert r.ok and r.output["rows"] == [{"sub": 1, "total": 2}] * 2
 
 
 def test_two_sibling_arrays_and_object_schema_paths(engine):
@@ -320,3 +321,112 @@ def test_definition_needs_a_table_resource_for_the_table_tools():
         from app.agent_builder.tools import IMPLEMENTED
 
         assert t in BUILTIN_TOOLS and t in IMPLEMENTED
+
+
+# ------------------------------------------------- order by dependency (not key order)
+def jsonb_roundtrip(x):
+    """What Postgres JSONB does to an object: keys come back ordered by length, then bytes."""
+    if isinstance(x, dict):
+        return {k: jsonb_roundtrip(x[k]) for k in sorted(x, key=lambda k: (len(k.encode()), k.encode()))}
+    if isinstance(x, list):
+        return [jsonb_roundtrip(v) for v in x]
+    return x
+
+
+def reverse_keys(x):
+    if isinstance(x, dict):
+        return {k: reverse_keys(x[k]) for k in reversed(list(x))}
+    if isinstance(x, list):
+        return [reverse_keys(v) for v in x]
+    return x
+
+
+def test_shuffled_key_order_gives_the_same_values(engine):
+    expect = compute_fields(SCHEMA, out(), engine).output
+    for variant in (jsonb_roundtrip(SCHEMA.json_schema), reverse_keys(SCHEMA.json_schema)):
+        shuffled = OutputSchema(variant)
+        assert check_computed(shuffled, engine) == []
+        r = compute_fields(shuffled, out(), engine)
+        assert r.ok, r.issues
+        assert r.output == expect and r.output["quote_1_total"] == 2187 + 37500 + 284
+
+
+def test_dependency_chain_across_nested_and_item_fields_in_the_worst_written_order(engine):
+    """summary (top level) <- header.grand (object) <- quotes[].total <- quotes[].lines[].amount, all written backwards."""
+    schema = OutputSchema({"type": "object", "properties": {
+        "summary": {"type": "integer", "computed": "header.grand * 2"},
+        "header": {"type": "object", "properties": {"grand": {"type": "integer", "computed": 'sum_by(output.quotes, "total")'}}},
+        "quotes": {"type": "array", "items": {"type": "object", "properties": {
+            "fee": {"type": "integer"},
+            "total": {"type": "integer", "computed": 'int(sum_by(item.lines, "amount")) + item.fee'},
+            "lines": {"type": "array", "items": {"type": "object", "properties": {
+                "amount": {"type": "integer", "computed": "item.qty * 10 + parent.fee"}, "qty": {"type": "integer"}}}}}}},
+    }})
+    deps = __import__("app.agent_builder.validators.computed", fromlist=["x"]).computed_dependencies(schema)
+    assert deps[("summary",)] == {("header", "grand")}
+    assert deps[("header", "grand")] == {("quotes", "[]", "total")}
+    assert deps[("quotes", "[]", "total")] == {("quotes", "[]", "lines", "[]", "amount")}
+    for sch in (schema, OutputSchema(jsonb_roundtrip(schema.json_schema)), OutputSchema(reverse_keys(schema.json_schema))):
+        r = compute_fields(sch, {"header": {}, "quotes": [{"fee": 1, "lines": [{"qty": 1}, {"qty": 2}]}, {"fee": 3, "lines": [{"qty": 5}]}]}, engine)
+        assert r.ok, r.issues
+        assert [l["amount"] for l in r.output["quotes"][0]["lines"]] == [11, 21] and r.output["quotes"][1]["lines"][0]["amount"] == 53
+        assert [q["total"] for q in r.output["quotes"]] == [32 + 1, 53 + 3]
+        assert r.output["header"]["grand"] == 89 and r.output["summary"] == 178
+
+
+def test_container_read_depends_only_on_the_named_fields(engine):
+    """A line's share reads the quote subtotal, the subtotal sums another line field: no false loop."""
+    schema = OutputSchema({"type": "object", "properties": {"quotes": {"type": "array", "items": {"type": "object", "properties": {
+        "subtotal": {"type": "integer", "computed": 'sum_by(item.lines, "amount")'},
+        "lines": {"type": "array", "items": {"type": "object", "properties": {
+            "share": {"type": "integer", "computed": "item.amount * 100 / parent.subtotal"}, "amount": {"type": "integer"}}}}}}}}})
+    assert check_computed(schema, engine) == []
+    r = compute_fields(schema, {"quotes": [{"lines": [{"amount": 1}, {"amount": 3}]}]}, engine)
+    assert r.ok and [l["share"] for l in r.output["quotes"][0]["lines"]] == [25, 75]
+
+
+def _loop_schema():
+    return OutputSchema({"type": "object", "properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {
+        "a": {"type": "integer", "computed": "item.b + 1"}, "b": {"type": "integer", "computed": "item.c + 1"},
+        "c": {"type": "integer", "computed": "item.a + 1"}, "ok": {"type": "integer", "computed": "7"}}}}}})
+
+
+def test_a_loop_is_a_publish_error_naming_the_fields(engine):
+    [i] = check_computed(_loop_schema(), engine)
+    assert i.issue.code == "cycle"
+    assert "loop: rows[].a -> rows[].b -> rows[].c -> rows[].a" in str(i)
+    assert i.validator_id == "computed:rows.items.properties.a"
+    d = load_definition({"agent": "toy", "instructions": "x", "output": {"json_schema": _loop_schema().json_schema}})
+    [di] = check_definition_validators(d, engine=engine)
+    assert di.path == "output.json_schema.properties.rows.items.properties.a.computed" and "loop" in di.message
+    top = OutputSchema({"type": "object", "properties": {"x": {"type": "integer", "computed": "y + 1"}, "y": {"type": "integer", "computed": "x + 1"}}})
+    assert "x -> y -> x" in str(check_computed(top, engine)[0])
+    selfref = OutputSchema({"type": "object", "properties": {"x": {"type": "integer", "computed": "x + 1"}}})
+    assert check_computed(selfref, engine) == []  # reading itself is the model's value, not a dependency
+
+
+def test_a_loop_at_run_time_reports_each_field_and_still_computes_the_rest(engine):
+    r = compute_fields(_loop_schema(), {"rows": [{}]}, engine)
+    assert {i["rule_id"] for i in r.issues} == {"computed:rows[].a", "computed:rows[].b", "computed:rows[].c"}
+    assert all("loop" in i["message"] for i in r.issues) and r.output["rows"][0]["ok"] == 7
+
+
+@pytest.mark.parametrize("name", ["ftl-qualify", "document-preparation", "ftl-quote"])
+def test_shipped_definitions_load_check_and_order_the_same_after_a_jsonb_round_trip(name, engine):
+    from app.agent_builder.builtin import builtin_definition_dict
+    from app.agent_builder.validators.computed import computed_dependencies, order_computed
+    from app.agent_builder.validators.integration import output_schema_of
+
+    raw = builtin_definition_dict(name)
+    before = definition_from_dict(raw)
+    after = definition_from_dict(jsonb_roundtrip(raw))
+    assert check_definition_validators(after, engine=engine) == check_definition_validators(before, engine=engine)
+    s_before, s_after = output_schema_of(before), output_schema_of(after)
+    assert computed_dependencies(s_before) == computed_dependencies(s_after)
+    ordered, loops = order_computed(s_after)
+    assert loops == []
+    deps, seen = computed_dependencies(s_after), set()
+    for e in ordered:  # every field comes after everything it reads
+        assert deps[e.path] <= seen
+        seen.add(e.path)
+    assert {e.label for e in ordered} == {e.label for e in s_before.computed_entries()}

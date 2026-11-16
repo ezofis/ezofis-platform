@@ -78,7 +78,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         if (!useCursor)
             offset = (page - 1) * pageSize;
 
-        var where = new List<string> { "i.repository_id = @RepositoryId", "i.is_deleted = false" };
+        var where = new List<string> { "i.repository_id = @RepositoryId", RepositoryItemVisibility.Predicate(tableColumns, "i") };
         var parameters = new List<NpgsqlParameter> { new("@RepositoryId", repositoryId) };
 
         if (statusValues.Count > 0)
@@ -220,7 +220,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         var table = RepositorySqlHelper.QualifiedItemsTable(repo.ItemsTableName);
         limit = Math.Clamp(limit, 1, 500);
 
-        var where = new List<string> { "repository_id = @RepositoryId", "is_deleted = false" };
+        var where = new List<string> { "repository_id = @RepositoryId", RepositoryItemVisibility.Predicate(tableColumns) };
         var parameters = new List<NpgsqlParameter> { new("@RepositoryId", repositoryId) };
 
         var scope = RepositoryItemFilterHelper.ParseItemFilters(scopeFilters)
@@ -267,7 +267,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         return list;
     }
 
-    public async Task<RepositoryItemDetailDto?> GetItemAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default)
+    public async Task<RepositoryItemDetailDto?> GetItemAsync(Guid repositoryId, Guid tenantId, Guid itemId, CancellationToken cancellationToken = default, bool includeRetained = false)
     {
         var repo = await _provisioner.GetRepositoryAsync(repositoryId, tenantId, cancellationToken)
             ?? throw new InvalidOperationException("Repository not found.");
@@ -290,7 +290,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
             SELECT {selectList}, sp."Code" AS "Code"
             FROM {table} i
             INNER JOIN repository."StorageProviders" sp ON sp."Id" = i.storage_provider_id
-            WHERE i.id = @ItemId AND i.repository_id = @RepositoryId AND i.is_deleted = false;
+            WHERE i.id = @ItemId AND i.repository_id = @RepositoryId AND {(includeRetained ? RepositoryItemVisibility.PredicateIncludingRetained(tableColumns, "i") : RepositoryItemVisibility.Predicate(tableColumns, "i"))};
             """;
 
         await using var cmd = new NpgsqlCommand(sql, connection);
@@ -494,9 +494,10 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         Guid repositoryId,
         Guid tenantId,
         Guid itemId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeRetained = false)
     {
-        var item = await GetItemAsync(repositoryId, tenantId, itemId, cancellationToken);
+        var item = await GetItemAsync(repositoryId, tenantId, itemId, cancellationToken, includeRetained);
         if (item == null || string.IsNullOrWhiteSpace(item.FilePath))
             return null;
 
@@ -529,7 +530,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
             SELECT DISTINCT workflow_instance_id
             FROM {qualifiedItemsTable}
             WHERE repository_id = @RepositoryId
-              AND is_deleted = false
+              AND {RepositoryItemVisibility.Predicate(tableColumns)}
               AND workflow_instance_id IS NOT NULL;
             """;
         await using (var cmd = new NpgsqlCommand(sql, connection))

@@ -88,7 +88,7 @@ def test_document_preparation_needs_ocr_routes_to_review_in_the_sample_node():
     assert load(FIX / "envelopes" / "document-preparation.failed.json")["status"] == "failed" and node["onFailed"]["policy"] == "route_to_review"
 
 
-@pytest.mark.parametrize("name", ["prep.agent-node.json", "qualify.agent-node.json"])
+@pytest.mark.parametrize("name", ["prep.agent-node.json", "qualify.agent-node.json", "quote.agent-node.json"])
 def test_node_settings_validate(name):
     check(validator("node-settings.schema.json"), load(FIX / "node-settings" / name), name)
 
@@ -108,6 +108,7 @@ def test_node_settings_schema_rejects_mistakes():
         "field mapping with columns": {**good, "form": {**good["form"], "mapping": [{"path": "a", "kind": "field", "controlJsonId": "c", "columns": [{"path": "x", "columnJsonId": "y"}]}]}},
         "bad field source": {**good, "inputs": {"fields": {"subject": "somewhere.else"}}},
         "bad slug": {**good, "agentSlug": "Bad Slug"},
+        "derived number without a condition": {**good, "form": {**good["form"], "numberSeries": {"name": "EST", "controlJsonId": "c", "derived": [{"controlJsonId": "d", "suffix": "Q2"}]}}},
     }
     for what, doc in bad.items():
         assert list(v.iter_errors(doc)), f"should be rejected: {what}"

@@ -74,7 +74,7 @@ def cents(x: float) -> int:
 
 def line(code: str, category: str, qty: int = 1, price: Optional[float] = None, desc: str = "", **over: Any) -> dict[str, Any]:
     price = BOOK[code][0] / 100 if price is None else price
-    out = {"code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
+    out = {"line_no": 1, "code": code, "description": desc or code, "qty": qty, "unit_price": price, "discount": 0, "line_total": qty * price, "category": category,
            "rule_ids": [], "trace": {"source_quote": "New door operator, car 1", "doc_id": "email-att1", "page": 2}}
     out.update(over)
     return out
@@ -90,6 +90,8 @@ def quote(variant: int = 1, lines: Optional[list] = None, freight: float = 0, **
     if lines is None:
         return {"variant": variant, "status": "no_valid_option", "reason": "No approved FTL rule applies to this RFQ.", "rule_ids": [], "lines": [],
                 "freight": 0, "subtotal": 0, "discount": 0, "hst": 0, "total": 0, "remarks": "", "order_number": ""}
+    for i, l in enumerate(lines, 1):
+        l["line_no"] = i
     q = {"variant": variant, "status": "generated", "reason": "Customer specification", "rule_ids": [], "lines": lines, "remarks": "Confirm door hand before release",
          "order_number": "", **totals(lines, freight)}
     q.update(over)
@@ -141,7 +143,7 @@ def test_output_schema_is_the_frozen_contract():
     assert q["minItems"] == q["maxItems"] == 3
     assert set(q["items"]["properties"]) == {"variant", "status", "reason", "rule_ids", "lines", "freight", "subtotal", "discount", "hst", "total", "remarks", "order_number"}
     assert q["items"]["properties"]["status"]["enum"] == ["generated", "no_valid_option", "alternate_manual"]
-    assert set(q["items"]["properties"]["lines"]["items"]["properties"]) == {"code", "description", "qty", "unit_price", "discount", "line_total", "category", "rule_ids", "trace"}
+    assert set(q["items"]["properties"]["lines"]["items"]["properties"]) == {"line_no", "code", "description", "qty", "unit_price", "discount", "line_total", "category", "rule_ids", "trace"}
     assert s["properties"]["outcome"]["enum"] == ["QUOTED", "NEEDS_REVIEW", "NO_QUOTE"]
     assert s["properties"]["release_status"]["enum"] == ["CLEAR", "REVIEW", "HOLD"]
     assert set(s["properties"]["header"]["properties"]) == {"company_name", "contact", "email", "phone", "date", "billing_address", "shipping_address", "invoice_type", "payment_terms"}
@@ -321,8 +323,8 @@ async def test_the_legal_zero_line_one_s_panels_and_a_governor_with_tension_pass
 
 
 async def test_computed_fields_do_not_depend_on_the_key_order_of_the_stored_schema():
-    """PostgreSQL JSONB stores object keys sorted by length, not in the written order: a computed field that reads a sibling computed field
-    would then fail the publish check (found by the PG test). Every computed expression here must work with the keys in any order."""
+    """PostgreSQL JSONB stores object keys sorted by length, not in the written order. The engine orders computed fields by dependency
+    (hst and total read item.subtotal / item.freight), so any key order must publish and give the same numbers."""
     def jsonb_order(node):
         if isinstance(node, dict):
             return {k: jsonb_order(v) for k, v in sorted(node.items(), key=lambda kv: (len(kv[0]), kv[0]))}
@@ -339,3 +341,20 @@ async def test_computed_fields_do_not_depend_on_the_key_order_of_the_stored_sche
     h.v = CelValidator(d)
     done = await h.finalized(valid_output())
     assert done["quotes"][0] == valid_output()["quotes"][0] and done["quote_1_total"] == valid_output()["quotes"][0]["total"]
+
+
+async def test_line_no_is_the_one_based_row_in_each_quote():
+    out = valid_output()
+    out["quotes"][0]["lines"] = out["quotes"][0]["lines"] + [line("SGV2_DOOR_TOOLS", "door_tools")]
+    for q in out["quotes"]:
+        for l in q["lines"]:
+            l["line_no"] = 99  # wrong on purpose; the platform computes it
+    done = await V.finalized(out)
+    assert [l["line_no"] for l in done["quotes"][0]["lines"]] == list(range(1, len(out["quotes"][0]["lines"]) + 1))
+    assert done["quotes"][1]["lines"] == []  # an empty variant has no rows
+
+
+def test_line_no_is_in_the_schema_as_a_computed_integer_and_in_the_table_columns():
+    li = definition().output.json_schema["properties"]["quotes"]["items"]["properties"]["lines"]["items"]
+    assert li["properties"]["line_no"] == {"type": "integer", "computed": "index + 1", "description": li["properties"]["line_no"]["description"]}
+    assert "line_no" in li["required"] and li["x-display"]["columns"][0]["path"] == "line_no"

@@ -25,3 +25,6 @@ alwaysApply: true
   if the user's word isn't in the breakdown, say so, give the breakdown, and if
   the meaning is clear (pending/open/outstanding = not yet paid or closed) count
   from it and state that assumption in a few words.
+- Describe a request the way a person would: what it is (title), where it stands
+  (the stage or status name), who it is for and any amount or due date. Never quote
+  raw codes, ids or technical field values; use the labels in `details`.

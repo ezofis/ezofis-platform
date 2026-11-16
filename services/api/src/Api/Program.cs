@@ -99,6 +99,9 @@ builder.Services.AddHttpClient<JiraIssueClient>();
 builder.Services.Configure<AiGatewayAdminOptions>(
     builder.Configuration.GetSection(AiGatewayAdminOptions.SectionName));
 builder.Services.AddHttpClient<IAiGatewayAdminClient, AiGatewayAdminClient>();
+// Retention policy drafting with the agents service (off unless RetentionAi:Enabled).
+builder.Services.Configure<RetentionAiOptions>(builder.Configuration.GetSection(RetentionAiOptions.SectionName));
+builder.Services.AddHttpClient<SaaSApp.Repository.Application.Contracts.IRetentionAiService, RetentionAiService>();
 builder.Services.Configure<ViewerOptions>(
     builder.Configuration.GetSection(ViewerOptions.SectionName));
 builder.Services.AddHttpClient<IViewerUploadClient, ViewerUploadClient>();

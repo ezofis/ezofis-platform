@@ -14,6 +14,7 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
     <PackageReference Include="Hangfire.Core" Version="1.8.25" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
@@ -35,11 +36,13 @@
          only ever loaded the Postgres-ported version at runtime, per the Link name below, unchanged
          from Phase 4/8). The original SQL Server script stays on disk untouched at scripts\. -->
     <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateRepositorySchema.sql" Link="CreateRepositorySchema.postgres.sql" />
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateRetentionSchema.sql" Link="CreateRetentionSchema.postgres.sql" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Unit tests cover internal storage helpers (e.g. LargeUploadStorage). -->
     <InternalsVisibleTo Include="SaaSApp.Api.Tests" />
+    <InternalsVisibleTo Include="SaaSApp.Repository.Infrastructure.Tests" />
   </ItemGroup>
 
   <ItemGroup>
