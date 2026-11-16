@@ -4,11 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.Security;
 
 namespace SaaSApp.Api.Controllers;
 
 [ApiController]
-[Authorize]
+// Same rule as the Repositories controller: accept every configured sign-in (EZOFIS, Entra ID, Auth0). A plain
+// [Authorize] only tries the default scheme, so an EZOFIS sign-in got 401 here and the app signed the user out.
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
 public sealed class SignRequestsController : ControllerBase
 {
     private readonly IRepositorySignRequestService _signRequests;
