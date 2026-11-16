@@ -93,3 +93,13 @@ def test_committed_split_file_is_intact():
     doc = sp.load_split(here)
     counts = [sum(1 for v in doc["cases"].values() if v["split"] == s) for s in ("dev", "holdout")]
     assert counts == [14, 7] and len(doc["dev_label_hashes"]) == 14
+
+
+def test_excluded_cases_are_outside_the_hash_and_the_scored_counts():
+    here = os.path.join(os.path.dirname(sp.__file__), "benchmarks", "ftl-quote", "split.json")
+    doc = sp.load_split(here)
+    assert doc["sha256"] == "169127abcda622074d4d8667b12be37fcab6ff7ac8ef88a49ccc004d1f45363f"  # the frozen assignment did not change
+    assert set(sp.excluded(doc)) == {"ftl-quote-018", "ftl-quote-021"}
+    assert len(sp.scored_ids(doc, "dev")) == 12 and len(sp.scored_ids(doc, "holdout")) == 7
+    doc2 = dict(doc, excluded={})
+    assert sp.split_hash(doc2) == doc["sha256"]

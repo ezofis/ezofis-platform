@@ -106,5 +106,16 @@
   "ftl-quote-019": "ddb8aafefb3bfc2c",
   "ftl-quote-020": "f5d5be9e8b1f8d9a",
   "ftl-quote-021": "277ba435c844c698"
- }
+ },
+ "excluded": {
+  "ftl-quote-018": "no issued estimate PDF for this enquiry (recorded legacy runs exist but no label); out of scoring, baseline and gate counts, kept in the manifest",
+  "ftl-quote-021": "issued estimate exists but the enquiry email is missing from the folder, so there is no input to run; out of scoring, baseline and gate counts, kept in the manifest"
+ },
+ "counts": {
+  "dev_total": 14,
+  "dev_scored": 12,
+  "holdout_total": 7,
+  "holdout_scorable": 6
+ },
+ "notes": "excluded and counts are outside the hash; the assignment is unchanged"
 }

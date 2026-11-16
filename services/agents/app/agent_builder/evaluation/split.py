@@ -59,6 +59,16 @@ def assignment(doc: dict[str, Any]) -> dict[str, str]:
     return {cid: v["split"] for cid, v in doc["cases"].items()}
 
 
+def excluded(doc: dict[str, Any]) -> dict[str, str]:
+    """Case id -> reason for cases kept in the manifest but out of scoring, baseline and gate counts (outside the hash)."""
+    return dict(doc.get("excluded") or {})
+
+
+def scored_ids(doc: dict[str, Any], split: str) -> list[str]:
+    ex = excluded(doc)
+    return [c for c, v in sorted(doc["cases"].items()) if v["split"] == split and c not in ex]
+
+
 def quote_strata(manifest: dict[str, Any]) -> dict[str, str]:
     """Stratum of each quote case from the MANIFEST counts only: what kind of issued estimate exists (text layer, image only, none)
     and whether there are several. Chosen so that every kind of case is in both splits."""
