@@ -512,3 +512,82 @@ async def test_planner_receives_the_workflow_catalog_and_skill_explains_the_mapp
     assert seen["payload"]["catalog"] == catalog
     assert "enquiries" in seen["system"] and "catalog" in seen["system"]
     assert plan.mode == "records" and plan.filters == (RecordFilter("workflow", "contains", "RFQ Process"),)
+
+
+def test_pick_highlights_finds_title_party_amount_due_in_any_form():
+    from app.global_search.records import pick_highlights
+
+    h = pick_highlights({"Project Name": "285-295 Coventry Rd, Ottawa", "Customer": "ATTA Elevators",
+                         "Estimated Value": "$12,000", "Required By": "2026-12-01", "Internal Id": "9f1c2a7e-1111-2222-3333-444455556666"})
+    assert h == {"title": "285-295 Coventry Rd, Ottawa", "party": "ATTA Elevators", "amount": "$12,000", "due": "2026-12-01"}
+    assert pick_highlights({"x": "", "id": "9f1c2a7e-1111-2222-3333-444455556666"}) == {}
+
+
+def test_request_rows_show_what_it_is_where_it_is_and_who_not_raw_codes():
+    from app.chatbot.answer import result_row
+    from app.global_search.records import INSTANCE_STATUS, FormRecord, _apply_highlights
+
+    assert INSTANCE_STATUS["1"] == "In progress" and INSTANCE_STATUS["3"] == "Completed"
+    rec = FormRecord(form="RFQ Process", record_id="i1", fields={"Stage": "Qualify", "Status": "In progress", "Created": "2026-11-15"},
+                     number="REQ-138", status="Qualify", workflow="RFQ Process",
+                     link={"workflowId": "w1", "instanceId": "i1", "requestNo": "REQ-138"})
+    _apply_highlights(rec, {"title": "285-295 Coventry Rd elevator modernization", "party": "ATTA Elevators"})
+    row = result_row(rec.brief())
+    assert row["title"] == "REQ-138"
+    assert row["subtitle"] == "285-295 Coventry Rd elevator modernization · Qualify · ATTA Elevators"
+    assert row["type"] == "ticket"
+    assert rec.brief()["details"]["Stage"] == "Qualify"
+    # a request with no form details still reads sensibly (no "1", no workflow name repeated)
+    bare = FormRecord(form="RFQ", record_id="i2", fields={"Status": "In progress"}, number="REQ-2", status="In progress",
+                      workflow="RFQ", link={"workflowId": "w1", "instanceId": "i2"})
+    assert result_row(bare.brief())["subtitle"] == "In progress"
+
+
+async def test_stage_and_note_come_from_the_workflow_mailbox_tables():
+    from app.global_search.records import FormRecord, _add_stages
+
+    class Db:
+        async def fetch(self, sql, *args):
+            if "information_schema.tables" in sql:
+                return [{"table_schema": "workflow", "table_name": "Inbox_abcd1234"}] if "inbox_abcd1234" in sql.lower() or True else []
+            if "information_schema.columns" in sql:
+                return [{"column_name": c, "data_type": "text", "udt_name": "text"}
+                        for c in ("workflowInstanceId", "stage", "review", "createdByName", "transaction_createdAt")]
+            assert args == (["i1"],)
+            return [{"inst": "I1", "stage": "Qualify", "review": "Needs engineering review", "by_name": "Admin"}]
+
+    rec = FormRecord(form="RFQ", record_id="i1", fields={"Status": "In progress"}, status="In progress", workflow="RFQ")
+    await _add_stages(Db(), "abcd1234", [rec])
+    assert rec.status == "Qualify" and rec.fields["Stage"] == "Qualify"
+    assert rec.fields["AI note"] == "Needs engineering review" and rec.fields["Started by"] == "Admin"
+
+
+async def test_request_details_are_read_from_the_requests_own_form():
+    from app.global_search.records import FormRecord, enrich_request_details
+
+    class Db:
+        async def fetch(self, sql, *args):
+            if "information_schema.tables" in sql:
+                if "process_form_" in (sql + str(args)).lower():
+                    return [{"table_schema": "workflow", "table_name": "process_form_abcd1234"}]
+                return [{"table_schema": "dbo", "table_name": "ezfb_9f1c2a7e_items"}]
+            if "information_schema.columns" in sql:
+                table = args[1]
+                cols = ["w_form_id", "form_entry_id", "workflow_instance_id", "is_deleted"] if table.startswith("process_form") \
+                    else ["item_id", "project_name", "customer"]
+                return [{"column_name": c, "data_type": "text", "udt_name": "text"} for c in cols]
+            if "wFormControl" in sql:
+                return [{"col": "project_name", "label": "Project Name"}, {"col": "customer", "label": "Customer"}]
+            if "process_form_abcd1234" in sql:
+                return [{"inst": "I1", "form": "9f1c2a7e-0000-0000-0000-000000000000", "entry": "E1"}]
+            if "ezfb_9f1c2a7e_items" in sql:
+                return [{"item_id": "E1", "project_name": "82 Lorne St, Sudbury", "customer": "ATTA Elevators"}]
+            return []
+
+        async def fetchrow(self, sql, *args):
+            return None
+
+    rec = FormRecord(form="RFQ", record_id="i1", fields={"Stage": "Qualify"}, status="Qualify", workflow="RFQ", suffix="abcd1234")
+    await enrich_request_details(Db(), [rec])
+    assert rec.fields["Title"] == "82 Lorne St, Sudbury" and rec.vendor == "ATTA Elevators"
+    assert list(rec.fields)[:3] == ["Title", "Stage", "Party"]
