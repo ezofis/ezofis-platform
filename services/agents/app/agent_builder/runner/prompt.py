@@ -69,8 +69,8 @@ def build_system_prompt(
 
     cat: list[str] = []
     for s in definition.skills:
-        if s.enabled and s.mode == "on_demand":
-            cat.append(f"- skill `{s.name}`: {s.description or '(no description)'}  -> load_skill")
+        if s.enabled and s.mode in ("on_demand", "example"):
+            cat.append(f"- {'example' if s.mode == 'example' else 'skill'} `{s.name}`: {s.description or '(no description)'}  -> load_skill")
     for r in definition.rules:
         if r.mode in ("on_demand", "example"):
             cat.append(f"- {'example' if r.mode == 'example' else 'rule'} `{r.name}`: {r.description or '(no description)'}  -> load_rule")

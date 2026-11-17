@@ -1,0 +1,27 @@
+{
+  "etag": "v4-e5712344b90bb554",
+  "outcome": "draft",
+  "version": {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "number": 4,
+    "state": "draft",
+    "content_hash": "e5712344b90bb554fffb63389f082c92c53241225a2d6baec50f85a56554d975",
+    "note": "Needs the gate",
+    "saved_by": "admin@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": null,
+    "live": false,
+    "rolled_back_from": null,
+    "section": "instructions",
+    "source": "save"
+  },
+  "live": false,
+  "save": {
+    "evaluation_gate": true,
+    "source": "tenant",
+    "mode": "draft",
+    "tenant_value": true,
+    "server_default": false
+  },
+  "needs": "evaluation"
+}

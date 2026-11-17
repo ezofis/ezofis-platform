@@ -1,0 +1,481 @@
+"""Draft / save control plane of the Agent Builder (Phase 4, package P4-0; contract: contracts/agent-builder/draft-api.md).
+
+The node panel edits an agent's instructions, skills and rules, and shows the rest of its definition read-only. All routes are under
+``/internal/agent-builder/tenants/{tenant}/agents/{slug}/draft`` (same trust model, authorization and tenant-bound repository as
+``api.py``; actions in ``api_common.DEFAULT_ROUTE_ACTIONS``: ``draft_read`` / ``draft_write`` need ``edit``, ``draft_settings_write`` ``manage``):
+
+    GET  .../draft                         the editor view: etag, head version, live version, save mode, every section
+    GET  .../draft/sections/{section}      one section (instructions | skills | rules | knowledge | tables | checks | tools | output)
+    PUT  .../draft/sections/{section}      Save one section (instructions | skills | rules), needs the head's ETag (If-Match or body ``etag``)
+    GET  .../draft/history                 every version: who, when, note, state
+    GET  .../draft/diff?from=&to=          what changed between two versions (default: the head against the one before it)
+    POST .../draft/rollback                re-publish an earlier version as a new one (ETag required)
+    GET/PUT .../draft/settings             the tenant's evaluation gate for Save
+    GET  .../draft/audit                   the audit rows (saves, rollbacks, settings)
+
+A Save validates with the loader every import uses (422 with readable, path-qualified issues, nothing stored), then stores a NEW version
+(or updates the single open draft) and, unless the tenant's evaluation gate is on, publishes it at once. It never edits a published
+version. The "head" is the agent's newest version; its ETag changes with every save, rollback and import, so two editors cannot
+silently overwrite each other (409 ``stale_etag``). A section that is not writable in this slice answers 422 ``section_read_only``.
+"""
+from __future__ import annotations
+
+import difflib
+import logging
+import re
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+
+from app.agent_builder import observability
+from app.agent_builder.api import _body, _iso, get_actor, get_repo
+from app.agent_builder.api_common import Actor
+from app.config import get_settings
+from app.llm.gateway_admin import require_key
+
+logger = logging.getLogger("orchestrator.agent_builder")
+
+router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
+
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output")
+WRITE_SECTIONS = ("instructions", "skills", "rules")
+INSTRUCTIONS_MAX = 100_000        # characters
+ITEM_BODY_MAX = 100_000           # characters per skill / rule
+ITEM_DESCRIPTION_MAX = 500
+ITEMS_MAX = 100
+NOTE_MAX = 300
+DIFF_CLIP = 20_000
+# A skill or rule name is what the agent types into load_skill / load_rule and what the prompt catalogue prints: no line breaks, backticks or
+# surrounding blanks; letters, digits, space, underscore, dot and hyphen; 1 to 64 characters.
+NAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9 _.\-]{0,62}[A-Za-z0-9_])?$")
+
+
+# ---------------------------------------------------------------------------------------------------------------- bodies
+class SectionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    value: Any
+    note: Optional[str] = None
+    etag: Optional[str] = None
+
+
+class RollbackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    note: Optional[str] = None
+    etag: Optional[str] = None
+    discard_pending_draft: StrictBool = False
+
+
+class SettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evaluation_gate: Optional[StrictBool] = None  # true: Save keeps a draft until the evaluation passes; false: Save is live; null: server default
+
+
+# ------------------------------------------------------------------------------------------------------------------ helpers
+def _issue(path: str, message: str) -> dict[str, str]:
+    return {"path": path, "message": message}
+
+
+def _refuse(status: int, error: str, **extra: Any) -> HTTPException:
+    return HTTPException(status_code=status, detail={"error": error, **extra})
+
+
+def _clean_etag(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    v = value.strip()
+    if v.startswith("W/"):
+        v = v[2:]
+    return v.strip('"') or None
+
+
+def _etag_from(request: Request, body_etag: Optional[str]) -> str:
+    etag = _clean_etag(request.headers.get("if-match")) or _clean_etag(body_etag)
+    if etag is None:
+        raise _refuse(422, "etag_required", detail="Send the ETag you read (If-Match header or the body field `etag`).")
+    return etag
+
+
+def _note(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    text = value.strip()
+    if len(text) > NOTE_MAX:
+        raise _refuse(422, "invalid", issues=[_issue("note", f"at most {NOTE_MAX} characters")])
+    return text or None
+
+
+async def _agent_or_404(repo: Any, slug: str) -> dict[str, Any]:
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    return agent
+
+
+async def save_mode(repo: Any) -> dict[str, Any]:
+    """Whether Save publishes at once: the tenant setting ``evaluation_gate`` when set, else the server default
+    (``AGENT_BUILDER_SAVE_REQUIRES_EVALUATION``, off)."""
+    from app.agent_builder.store.draft_repo import SETTING_EVALUATION_GATE, DraftRepository
+
+    server = bool(getattr(get_settings(), "agent_builder_save_requires_evaluation", False))
+    tenant = await DraftRepository(repo).get_setting(SETTING_EVALUATION_GATE)
+    gate = server if tenant is None else bool(tenant)
+    return {"evaluation_gate": gate, "source": "server" if tenant is None else "tenant", "mode": "draft" if gate else "live",
+            "tenant_value": None if tenant is None else bool(tenant), "server_default": server}
+
+
+def _version_view(v: dict[str, Any], live_id: Optional[str] = None) -> dict[str, Any]:
+    meta = v.get("meta") or {}
+    return {"id": str(v["id"]), "number": v["number"], "state": v["state"], "content_hash": v.get("content_hash"), "note": v.get("note"),
+            "saved_by": meta.get("saved_by") or v.get("created_by"), "saved_at": meta.get("saved_at") or _iso(v.get("created_at")),
+            "published_at": _iso(v.get("published_at")), "live": bool(live_id and str(v["id"]) == str(live_id)),
+            "rolled_back_from": meta.get("rolled_back_from"), "section": meta.get("saved_section") if meta.get("saved_section") != "rollback" else None,
+            "source": "rollback" if meta.get("saved_section") == "rollback" else ("save" if meta.get("saved_by") else "import")}
+
+
+def _skill_view(s: dict[str, Any]) -> dict[str, Any]:
+    return {"name": s["name"], "mode": s.get("mode", "always"), "enabled": s.get("enabled", True), "description": s.get("description", ""),
+            "body": s["body"], "chars": len(s["body"]), "tokens_estimate": _tokens(s["body"])}
+
+
+def _rule_view(r: dict[str, Any]) -> dict[str, Any]:
+    return {"name": r["name"], "mode": r.get("mode", "always"), "description": r.get("description", ""), "body": r["body"],
+            "chars": len(r["body"]), "tokens_estimate": _tokens(r["body"])}
+
+
+def _tokens(text: str) -> int:
+    return (len(text) + 3) // 4  # a planning figure, not the model's tokenizer
+
+
+async def _resolved(repo: Any, version: dict[str, Any]) -> dict[str, Any]:
+    from app.agent_builder.revisions import resolve_resource_revisions
+
+    try:
+        return await resolve_resource_revisions(repo, version)
+    except Exception:  # noqa: BLE001 - a read-only hint; never fail the editor view for it
+        return {"rulebooks": {}, "resources": {}}
+
+
+async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any:
+    """The value of one section of the version's definition, in the shape the editor reads and (for the writable ones) writes."""
+    from app.agent_builder.definition import definition_from_dict
+
+    d = definition_from_dict(version["definition"])
+    raw = d.to_dict()
+    if section == "instructions":
+        return {"text": d.instructions, "chars": len(d.instructions), "tokens_estimate": _tokens(d.instructions)}
+    if section == "skills":
+        return [_skill_view(s) for s in raw.get("skills", [])]
+    if section == "rules":
+        return [_rule_view(r) for r in raw.get("rules", [])]
+    if section == "checks":
+        return [{k: v for k, v in c.items()} for c in raw.get("validators", [])]
+    if section == "tools":
+        return {"enabled": list(d.tools), "required": list(d.required_tools)}
+    if section == "output":
+        return {"json_schema": raw.get("output", {}).get("json_schema"), "routing": raw.get("output", {}).get("routing"),
+                "display": raw.get("display"), "inputs": raw.get("inputs")}
+    res = await _resolved(repo, version)
+    if section == "knowledge":
+        return {"rulebooks": [{"name": r.name, "revision": r.revision, "active_revision": res["rulebooks"].get(r.name)} for r in d.rulebooks],
+                "documents": [{"name": r.name, "kind": r.kind, "revision": r.revision, "active_revision": res["resources"].get(r.name, res["rulebooks"].get(r.name))}
+                              for r in d.resources if r.kind in ("document", "rulebook")]}
+    if section == "tables":
+        return [{"name": r.name, "kind": r.kind, "revision": r.revision, "active_revision": res["resources"].get(r.name)}
+                for r in d.resources if r.kind in ("table", "catalog")]
+    raise KeyError(section)
+
+
+def _section_or_404(section: str) -> str:
+    if section not in READ_SECTIONS:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    return section
+
+
+# --------------------------------------------------------------------------------------------------------- validation of a save
+def _validate_item_list(kind: str, value: Any) -> list[dict[str, str]]:
+    issues: list[dict[str, str]] = []
+    if not isinstance(value, list):
+        return [_issue(kind, f"{kind} must be a list")]
+    if len(value) > ITEMS_MAX:
+        issues.append(_issue(kind, f"at most {ITEMS_MAX} {kind}"))
+    seen: set[str] = set()
+    singular = "skill" if kind == "skills" else "rule"
+    for i, item in enumerate(value[: ITEMS_MAX + 1]):
+        p = f"{kind}[{i}]"
+        if not isinstance(item, dict):
+            issues.append(_issue(p, f"each {singular} must be an object"))
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not NAME_RE.match(name):
+            issues.append(_issue(f"{p}.name", f"a {singular} name is 1 to 64 letters, digits, spaces, '_', '.' or '-' (no line breaks or backticks, no space at the start or end)"))
+        elif name.lower() in seen:
+            issues.append(_issue(f"{p}.name", f"duplicate {singular} name {name!r}"))
+        else:
+            seen.add(name.lower())
+        body = item.get("body")
+        if isinstance(body, str) and len(body) > ITEM_BODY_MAX:
+            issues.append(_issue(f"{p}.body", f"at most {ITEM_BODY_MAX} characters"))
+        if isinstance(body, str) and not body.strip():
+            issues.append(_issue(f"{p}.body", f"the text of a {singular} cannot be empty"))
+        desc = item.get("description")
+        if isinstance(desc, str) and len(desc) > ITEM_DESCRIPTION_MAX:
+            issues.append(_issue(f"{p}.description", f"at most {ITEM_DESCRIPTION_MAX} characters"))
+    return issues
+
+
+def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -> dict[str, Any]:
+    """The head's definition with ``section`` replaced by ``value``, loaded through the import loader and returned canonical
+    (``version`` left out). Raises ``HTTPException`` 422 with the issues; nothing here touches the database."""
+    from app.agent_builder.definition import DefinitionError, definition_from_dict
+
+    raw = {k: v for k, v in head_definition.items() if k != "version"}
+    issues: list[dict[str, str]] = []
+    if section == "instructions":
+        if not isinstance(value, str) or not value.strip():
+            raise _refuse(422, "invalid", issues=[_issue("instructions", "the instructions cannot be empty")])
+        if len(value) > INSTRUCTIONS_MAX:
+            raise _refuse(422, "invalid", issues=[_issue("instructions", f"at most {INSTRUCTIONS_MAX} characters")])
+        raw["instructions"] = value
+    elif section in ("skills", "rules"):
+        issues = _validate_item_list(section, value)
+        raw[section] = value
+    else:  # callers check WRITE_SECTIONS first
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
+    try:
+        loaded = definition_from_dict(raw).to_dict()
+    except DefinitionError as exc:
+        seen = {(i["path"], i["message"]) for i in issues}
+        issues += [_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues if (i.path, i.message) not in seen]
+    if issues:
+        raise _refuse(422, "invalid", issues=issues[:30])
+    return loaded
+
+
+# ----------------------------------------------------------------------------------------------------------------- diff
+def _udiff(a: str, b: str, label: str) -> str:
+    lines = list(difflib.unified_diff(a.splitlines(), b.splitlines(), fromfile=f"{label} (before)", tofile=f"{label} (after)", n=2, lineterm=""))
+    text = "\n".join(lines) + "\n" if lines else ""
+    return text if len(text) <= DIFF_CLIP else text[:DIFF_CLIP] + "\n... (diff clipped)\n"
+
+
+def _diff_items(a: list[dict[str, Any]], b: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+    am, bm = {x["name"]: x for x in a}, {x["name"]: x for x in b}
+    added = [n for n in bm if n not in am]
+    removed = [n for n in am if n not in bm]
+    changed = []
+    for name in bm:
+        if name in am and am[name] != bm[name]:
+            fields = [k for k in sorted(set(am[name]) | set(bm[name])) if am[name].get(k) != bm[name].get(k)]
+            entry: dict[str, Any] = {"name": name, "fields": fields}
+            if "body" in fields:
+                entry["body_diff"] = _udiff(am[name].get("body", ""), bm[name].get("body", ""), f"{kind}/{name}")
+            changed.append(entry)
+    common_a = [n for n in am if n in bm]
+    common_b = [n for n in bm if n in am]
+    return {"changed": bool(added or removed or changed or common_a != common_b), "added": added, "removed": removed, "changed_items": changed,
+            "reordered": common_a != common_b}
+
+
+def diff_definitions(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    ia, ib = a.get("instructions", ""), b.get("instructions", "")
+    out: dict[str, Any] = {"instructions": {"changed": ia != ib, "diff": _udiff(ia, ib, "instructions") if ia != ib else ""},
+                           "skills": _diff_items(a.get("skills", []), b.get("skills", []), "skills"),
+                           "rules": _diff_items(a.get("rules", []), b.get("rules", []), "rules")}
+    handled = {"instructions", "skills", "rules", "version"}
+    others = sorted(k for k in set(a) | set(b) if k not in handled and a.get(k) != b.get(k))
+    out["other_sections_changed"] = others
+    out["changed"] = bool(out["instructions"]["changed"] or out["skills"]["changed"] or out["rules"]["changed"] or others)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------- reads
+async def _editor_view(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
+
+    drafts = DraftRepository(repo)
+    head = await drafts.head(str(agent["id"]))
+    live = await repo.get_version(str(agent["current_version_id"])) if agent.get("current_version_id") else None
+    sections = {s: await section_value(repo, head, s) for s in READ_SECTIONS}
+    return {"agent": {"slug": agent["slug"], "name": agent["name"], "kind": agent["kind"]}, "etag": etag_of(head),
+            "head": _version_view(head, agent.get("current_version_id")), "live": _version_view(live, agent.get("current_version_id")) if live else None,
+            "pending_draft": head["state"] == "draft", "save": await save_mode(repo), "writable_sections": list(WRITE_SECTIONS), "sections": sections}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft")
+async def draft_get(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+
+    agent = await _agent_or_404(repo, slug)
+    try:
+        return await _editor_view(repo, agent)
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Agent has no version.") from None
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/sections/{section}")
+async def draft_get_section(tenant_id: str, slug: str, section: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
+
+    _section_or_404(section)
+    agent = await _agent_or_404(repo, slug)
+    try:
+        head = await DraftRepository(repo).head(str(agent["id"]))
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Agent has no version.") from None
+    return {"section": section, "writable": section in WRITE_SECTIONS, "etag": etag_of(head), "head": _version_view(head, agent.get("current_version_id")),
+            "value": await section_value(repo, head, section)}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/history")
+async def draft_history(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    agent = await _agent_or_404(repo, slug)
+    rows = await DraftRepository(repo).history(str(agent["id"]))
+    return {"versions": [_version_view(v, agent.get("current_version_id")) for v in rows]}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/diff")
+async def draft_diff(tenant_id: str, slug: str, from_: Optional[int] = Query(None, alias="from", ge=1), to: Optional[int] = Query(None, ge=1),
+                     actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Compare two versions by number. Default: the head (``to``) against the version before it (``from``)."""
+    agent = await _agent_or_404(repo, slug)
+    return await _diff(repo, agent, from_, to)
+
+
+async def _diff(repo: Any, agent: dict[str, Any], from_: Optional[int], to: Optional[int]) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    drafts = DraftRepository(repo)
+    rows = await drafts.history(str(agent["id"]), limit=500)
+    by_number = {r["number"]: r for r in rows}
+    if not by_number:
+        raise HTTPException(status_code=404, detail="Agent has no version.")
+    to_n = to if to is not None else max(by_number)
+    if from_ is None:
+        earlier = [n for n in by_number if n < to_n]
+        if not earlier:
+            raise _refuse(404, "no_previous_version", detail="There is no earlier version to compare with.")
+        from_ = max(earlier)
+    if to_n not in by_number or from_ not in by_number:
+        raise HTTPException(status_code=404, detail="Version not found.")
+    try:
+        a = await repo.get_version(str(by_number[from_]["id"]))
+        b = await repo.get_version(str(by_number[to_n]["id"]))
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Version not found.") from None
+    live = agent.get("current_version_id")
+    return {"from": _version_view(a, live), "to": _version_view(b, live), **diff_definitions(a["definition"], b["definition"])}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/audit")
+async def draft_audit(tenant_id: str, slug: str, limit: int = 50, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    agent = await _agent_or_404(repo, slug)
+    rows = await DraftRepository(repo).audit(str(agent["id"]), limit=limit)
+    return {"entries": [{"id": str(r["id"]), "at": _iso(r["at"]), "action": r["action"], "section": r.get("section"), "version_number": r.get("version_number"),
+                         "actor": r["actor"], "actor_role": r.get("actor_role"), "note": r.get("note"), "outcome": r["outcome"],
+                         "detail": r.get("detail") or {}} for r in rows]}
+
+
+# ------------------------------------------------------------------------------------------------------------------ writes
+@router.put("/tenants/{tenant_id}/agents/{slug}/draft/sections/{section}")
+async def draft_put_section(tenant_id: str, slug: str, section: str, request: Request, actor: Actor = Depends(get_actor),
+                            repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Save one section. Order of refusals: unknown section 404, read-only section 422, missing ETag 422, stale ETag 409, invalid content 422."""
+    from app.agent_builder.definition import definition_warnings, load_definition
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of
+    from app.agent_builder.validators.adapter import publish_check
+
+    _section_or_404(section)
+    if section not in WRITE_SECTIONS:
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
+    body = await _body(request, SectionBody)
+    expected = _etag_from(request, body.etag)
+    note = _note(body.note)
+    agent = await _agent_or_404(repo, slug)
+    drafts = DraftRepository(repo)
+    try:
+        head = await drafts.head(str(agent["id"]))
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Agent has no version.") from None
+    if etag_of(head) != expected:
+        raise _refuse(409, "stale_etag", current_etag=etag_of(head), detail="The agent was changed by someone else since you opened it. Reload to see their change.")
+    candidate = build_candidate(head["definition"], section, body.value)
+    mode = await save_mode(repo)
+    publish = not mode["evaluation_gate"]
+    publish_issues: list[str] = []
+    if publish:
+        issues = await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})
+        publish_issues = [observability.clip(str(i), 300) for i in issues][:20]
+    try:
+        result = await drafts.save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role, section=section,
+                                   note=note or f"Edited {section}", publish=publish, publish_issues=publish_issues)
+    except StaleEtagError as exc:
+        raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
+    version = result["version"]
+    agent = await repo.get_agent(str(agent["id"]))
+    out: dict[str, Any] = {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),
+                           "live": result["outcome"] == "published", "save": mode}
+    if result["outcome"] == "draft":
+        out["needs"] = "evaluation" if mode["evaluation_gate"] else "fixes"
+        if publish_issues:
+            out["publish_blocked"] = {"error": "definition_check_failed", "issues": publish_issues}
+    warnings = definition_warnings(load_definition(candidate))
+    if warnings:
+        out["warnings"] = warnings[:30]
+    logger.info("agent_draft_saved", extra={"tenant_id": tenant_id, "agent": slug, "section": section, "agent_version": version["number"],
+                                            "outcome": result["outcome"], "actor": actor.id, "actor_role": actor.role})
+    return out
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/draft/rollback")
+async def draft_rollback(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository, PendingDraftError, StaleEtagError, etag_of
+
+    body = await _body(request, RollbackBody)
+    expected = _etag_from(request, body.etag)
+    note = _note(body.note)
+    agent = await _agent_or_404(repo, slug)
+    try:
+        result = await DraftRepository(repo).rollback(str(agent["id"]), body.version, expected_etag=expected, actor=actor.id, actor_role=actor.role,
+                                                       note=note, discard_pending_draft=body.discard_pending_draft)
+    except StaleEtagError as exc:
+        raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
+    except PendingDraftError:
+        raise _refuse(409, "pending_draft_exists", detail="A draft is waiting for its evaluation. Send discard_pending_draft: true to drop it and roll back.") from None
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Version not found.") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    version = result["version"]
+    logger.info("agent_draft_rolled_back", extra={"tenant_id": tenant_id, "agent": slug, "from_version": body.version, "agent_version": version["number"], "actor": actor.id})
+    return {"etag": etag_of(version), "outcome": "rolled_back", "live": True, "version": _version_view(version, str(version["id"]))}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/settings")
+async def draft_settings_get(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    await _agent_or_404(repo, slug)
+    return await save_mode(repo)
+
+
+@router.put("/tenants/{tenant_id}/agents/{slug}/draft/settings")
+async def draft_settings_put(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Switch the tenant's evaluation gate for Save on or off (``null`` = back to the server default). Needs ``manage``."""
+    from app.agent_builder.store.draft_repo import SETTING_EVALUATION_GATE, DraftRepository
+
+    body = await _body(request, SettingsBody)
+    agent = await _agent_or_404(repo, slug)
+    await DraftRepository(repo).set_setting(str(agent["id"]), SETTING_EVALUATION_GATE, body.evaluation_gate, actor=actor.id, actor_role=actor.role)
+    logger.info("agent_draft_settings_set", extra={"tenant_id": tenant_id, "agent": slug, "evaluation_gate": body.evaluation_gate, "actor": actor.id, "actor_role": actor.role})
+    return await save_mode(repo)

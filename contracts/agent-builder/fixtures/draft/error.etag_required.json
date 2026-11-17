@@ -1,0 +1,6 @@
+{
+  "detail": {
+    "error": "etag_required",
+    "detail": "Send the ETag you read (If-Match header or the body field `etag`)."
+  }
+}

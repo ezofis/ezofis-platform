@@ -1,0 +1,58 @@
+{
+  "from": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 1,
+    "state": "retired",
+    "content_hash": "ca5a729b50d12154e27395043a7213967ed14a7d71de8695e8c03bec68e07ca3",
+    "note": "Imported",
+    "saved_by": "seed@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": false,
+    "rolled_back_from": null,
+    "section": null,
+    "source": "import"
+  },
+  "to": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "number": 2,
+    "state": "published",
+    "content_hash": "b8374fd2c842b970142fc13614d7b01428c403321475e1b61aed34f22b72bd00",
+    "note": "Warmer tone",
+    "saved_by": "ann@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": "skills",
+    "source": "save"
+  },
+  "instructions": {
+    "changed": false,
+    "diff": ""
+  },
+  "skills": {
+    "changed": true,
+    "added": [],
+    "removed": [],
+    "changed_items": [
+      {
+        "name": "tone",
+        "fields": [
+          "body"
+        ],
+        "body_diff": "--- skills/tone (before)\n+++ skills/tone (after)\n@@ -1 +1 @@\n-Be polite.\n+Be polite and warm.\n"
+      }
+    ],
+    "reordered": false
+  },
+  "rules": {
+    "changed": false,
+    "added": [],
+    "removed": [],
+    "changed_items": [],
+    "reordered": false
+  },
+  "other_sections_changed": [],
+  "changed": true
+}

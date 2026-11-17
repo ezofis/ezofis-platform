@@ -1,0 +1,58 @@
+{
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "at": "2026-11-16T09:30:00+00:00",
+      "action": "save",
+      "section": "instructions",
+      "version_number": 4,
+      "actor": "admin@example.com",
+      "actor_role": "tenant_admin",
+      "note": "Needs the gate",
+      "outcome": "draft",
+      "detail": {}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "at": "2026-11-16T09:30:00+00:00",
+      "action": "settings",
+      "section": "evaluation_gate",
+      "version_number": null,
+      "actor": "admin@example.com",
+      "actor_role": "tenant_admin",
+      "note": null,
+      "outcome": "settings",
+      "detail": {
+        "key": "evaluation_gate",
+        "value": true
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "at": "2026-11-16T09:30:00+00:00",
+      "action": "rollback",
+      "section": null,
+      "version_number": 3,
+      "actor": "lee@example.com",
+      "actor_role": "tenant_admin",
+      "note": "Back to the original",
+      "outcome": "rolled_back",
+      "detail": {
+        "discarded_draft": false,
+        "rolled_back_from": 1
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "at": "2026-11-16T09:30:00+00:00",
+      "action": "save",
+      "section": "skills",
+      "version_number": 2,
+      "actor": "ann@example.com",
+      "actor_role": "tenant_admin",
+      "note": "Warmer tone",
+      "outcome": "published",
+      "detail": {}
+    }
+  ]
+}

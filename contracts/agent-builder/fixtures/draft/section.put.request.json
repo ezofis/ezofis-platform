@@ -1,0 +1,20 @@
+{
+  "value": [
+    {
+      "name": "tone",
+      "mode": "always",
+      "enabled": true,
+      "description": "How to sound",
+      "body": "Be polite and warm."
+    },
+    {
+      "name": "edge-cases",
+      "mode": "on_demand",
+      "enabled": true,
+      "description": "Odd requests",
+      "body": "Ask for help."
+    }
+  ],
+  "note": "Warmer tone",
+  "etag": "v1-ca5a729b50d12154"
+}
