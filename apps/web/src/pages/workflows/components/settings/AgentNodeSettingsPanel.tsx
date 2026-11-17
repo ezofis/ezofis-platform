@@ -310,7 +310,12 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           status={loadStatus}
           onRetry={editor.retry}
         />
-        <AgentChecksSection agent={agent} summary={summary} update={update} />
+        <AgentChecksSection
+          agent={agent}
+          slug={agent.agentSlug}
+          summary={summary}
+          update={update}
+        />
 
         <ConnectionsRouting
           node={node}

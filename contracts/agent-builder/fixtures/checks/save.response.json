@@ -1,0 +1,26 @@
+{
+  "etag": "v2-9f2418cb734565cc",
+  "outcome": "published",
+  "version": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 2,
+    "state": "published",
+    "content_hash": "9f2418cb734565cccf38c49d8cdda4fd745bbae732f8ca3cac2146f6faee7676",
+    "note": "Edited checks",
+    "saved_by": "admin@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": "checks",
+    "source": "save"
+  },
+  "live": true,
+  "save": {
+    "evaluation_gate": false,
+    "source": "server",
+    "mode": "live",
+    "tenant_value": null,
+    "server_default": false
+  }
+}

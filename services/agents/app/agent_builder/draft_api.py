@@ -39,7 +39,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
 READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output")
-WRITE_SECTIONS = ("instructions", "skills", "rules")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks")
 INSTRUCTIONS_MAX = 100_000        # characters
 ITEM_BODY_MAX = 100_000           # characters per skill / rule
 ITEM_DESCRIPTION_MAX = 500
@@ -244,6 +244,11 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
     elif section in ("skills", "rules"):
         issues = _validate_item_list(section, value)
         raw[section] = value
+    elif section == "checks":  # the Checks editor (P4-4): checks_model.prepare_save recompiles builder checks and runs the import's static checks
+        from app.agent_builder.checks_model import prepare_save
+
+        checks, issues = prepare_save(head_definition, value)
+        raw["validators"] = checks
     else:  # callers check WRITE_SECTIONS first
         raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
     try:
@@ -286,10 +291,13 @@ def diff_definitions(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"instructions": {"changed": ia != ib, "diff": _udiff(ia, ib, "instructions") if ia != ib else ""},
                            "skills": _diff_items(a.get("skills", []), b.get("skills", []), "skills"),
                            "rules": _diff_items(a.get("rules", []), b.get("rules", []), "rules")}
-    handled = {"instructions", "skills", "rules", "version"}
+    handled = {"instructions", "skills", "rules", "validators", "version"}
     others = sorted(k for k in set(a) | set(b) if k not in handled and a.get(k) != b.get(k))
+    from app.agent_builder.checks_model import diff_checks
+
+    out["checks"] = diff_checks(a.get("validators", []), b.get("validators", []))
     out["other_sections_changed"] = others
-    out["changed"] = bool(out["instructions"]["changed"] or out["skills"]["changed"] or out["rules"]["changed"] or others)
+    out["changed"] = bool(out["instructions"]["changed"] or out["skills"]["changed"] or out["rules"]["changed"] or out["checks"]["changed"] or others)
     return out
 
 
@@ -398,7 +406,7 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
 
     _section_or_404(section)
     if section not in WRITE_SECTIONS:
-        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules and checks can be saved here.")
     body = await _body(request, SectionBody)
     expected = _etag_from(request, body.etag)
     note = _note(body.note)

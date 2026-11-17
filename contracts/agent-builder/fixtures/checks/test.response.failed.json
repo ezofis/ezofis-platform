@@ -1,0 +1,31 @@
+{
+  "valid": true,
+  "outcome": "failed",
+  "passed": false,
+  "severity": "error",
+  "message": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+  "rule_id": "preview",
+  "explanation": "Failed: For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.\n  orders #1: the sum of qty in lines where category is operator = 2.0; the sum of qty in lines where category is clutch = 1.0",
+  "plain": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+  "evidence": [
+    {
+      "where": "orders #1",
+      "failing": true,
+      "values": [
+        {
+          "label": "the sum of qty in lines where category is operator",
+          "value": 2.0,
+          "error": null
+        },
+        {
+          "label": "the sum of qty in lines where category is clutch",
+          "value": 1.0,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "sample": {
+    "kind": "pasted"
+  }
+}
