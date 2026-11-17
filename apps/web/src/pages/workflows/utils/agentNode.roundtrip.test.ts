@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { loadContractFixture } from '@/test-utils/contractFixtures'
+import { type AgentNodeSettings, cleanAgentNode } from './agentNode'
 import { exportWorkflow } from './exportWorkflow'
 import { importWorkflow } from './importWorkflow'
 
@@ -66,5 +67,49 @@ describe('Agent node import / export', () => {
         .filter((b: any) => b.type === 'AGENT')
         .map((b: any) => b.settings.agentNode)
     expect(pick(second)).toEqual(pick(first))
+  })
+})
+
+describe('numberSeries.derived is not dropped by the editor', () => {
+  const quote = loadContractFixture(
+    'node-settings/quote.agent-node.json',
+  ) as unknown as AgentNodeSettings
+
+  it('survives import, cleaning and export of an Agent block', () => {
+    const legacy = {
+      blocks: [
+        {
+          id: 'act_quote',
+          left: 0,
+          settings: { agentNode: quote, label: 'Quote', toolType: 'agent' },
+          top: 0,
+          type: 'AGENT',
+        },
+      ],
+      layoutVersion: 2,
+      rules: [],
+    }
+    const { edges, nodes } = importWorkflow(legacy)
+    const node = nodes.find((n: any) => n.id === 'act_quote') as any
+    node.data.agentNode = cleanAgentNode(node.data.agentNode)
+    const out = exportWorkflow(nodes, edges)
+    const saved = (out.blocks.find((b: any) => b.id === 'act_quote') as any)
+      .settings.agentNode as AgentNodeSettings
+    expect(saved.form?.numberSeries?.derived).toEqual(
+      quote.form?.numberSeries?.derived,
+    )
+    expect(saved.form?.numberSeries?.derived?.map((d) => d.suffix)).toEqual([
+      'Q2',
+      'Q3',
+    ])
+  })
+
+  it('is kept when the mapping or protected fields are edited (the panel spreads the form)', () => {
+    // Same update shape as AgentInputsMappingSection: form: { ...prev.form, mapping: next }.
+    const edited = {
+      ...quote,
+      form: { ...(quote.form as any), mapping: [], protectedFields: ['x'] },
+    } as AgentNodeSettings
+    expect(cleanAgentNode(edited).form?.numberSeries?.derived).toHaveLength(2)
   })
 })

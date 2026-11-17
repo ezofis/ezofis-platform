@@ -29,6 +29,7 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
             FormDataFields = mapped.FormData,
             FormLineItemsJson = mapped.LineItemsJson,
             SkippedProtected = mapped.SkippedProtected,
+            ClearFields = mapped.ClearFields ?? [],
             Warnings = mapped.Warnings,
         };
     }
@@ -37,20 +38,21 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
     {
         var form = request.Settings.Form;
         var mapped = await MapAsync(request, cancellationToken);
-        if (form is null || string.IsNullOrWhiteSpace(form.FormId) || mapped.FormData.Count == 0)
+        var clear = mapped.ClearFields ?? [];
+        if (form is null || string.IsNullOrWhiteSpace(form.FormId) || (mapped.FormData.Count == 0 && clear.Count == 0))
             return new AgentMapWriteResult([], mapped.SkippedProtected, mapped.Warnings);
 
         var target = await _store.ResolveTargetAsync(request.WorkflowId, request.InstanceId, form.FormId, cancellationToken);
         if (target is null)
         {
             var warnings = mapped.Warnings.Append(new AgentMapWarning("form", "The ticket has no form entry to write to.")).ToList();
-            return new AgentMapWriteResult([], mapped.SkippedProtected, warnings);
+            return new AgentMapWriteResult([], mapped.SkippedProtected, warnings, []);
         }
 
         await _store.WriteAsync(
-            new AgentFormWriteRequest(request.WorkflowId, request.InstanceId, target.FormId, target.FormEntryId, mapped.FormData, mapped.Tables, mapped.LineItemsJson),
+            new AgentFormWriteRequest(request.WorkflowId, request.InstanceId, target.FormId, target.FormEntryId, mapped.FormData, mapped.Tables, mapped.LineItemsJson, clear),
             cancellationToken);
-        return new AgentMapWriteResult(mapped.FormData.Keys.ToList(), mapped.SkippedProtected, mapped.Warnings);
+        return new AgentMapWriteResult(mapped.FormData.Keys.ToList(), mapped.SkippedProtected, mapped.Warnings, clear);
     }
 
     public async Task<AgentMappingSuggestion> SuggestAsync(string formId, JsonElement outputSchema, CancellationToken cancellationToken = default)
@@ -105,8 +107,10 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
         }
 
         // Derived numbers (e.g. Quote 2/3: "<number>-Q2") follow the series number, which is the one on the ticket or the one just allocated,
-        // so a rerun neither burns a number nor lets the derived ones drift. A condition that is not met leaves the control alone.
-        if (number is not null && series.Derived is { Count: > 0 })
+        // so a rerun neither burns a number nor lets the derived ones drift. A condition that is not met writes nothing; on a rerun it also
+        // CLEARS a number left over from an earlier run (the variant is no longer generated), unless the control is protected and holds a value.
+        var clear = new List<string>();
+        if (series.Derived is { Count: > 0 })
         {
             var protectedIds = new HashSet<string>(form.ProtectedFields ?? [], StringComparer.OrdinalIgnoreCase);
             foreach (var derived in series.Derived)
@@ -118,15 +122,23 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
                     continue;
                 }
 
-                if (!AgentMapperCore.WhenMet(request.Output, derived.WhenPath, derived.WhenEquals))
-                    continue;
-                if (protectedIds.Contains(control.JsonId) && existingData.TryGetValue(control.JsonId, out var held) && !AgentFormText.IsEmptyFormValue(held))
-                    continue;
-                data[control.JsonId] = $"{number}-{derived.Suffix.Trim()}";
+                existingData.TryGetValue(control.JsonId, out var held);
+                var holdsValue = !AgentFormText.IsEmptyFormValue(held);
+                var keep = protectedIds.Contains(control.JsonId) && holdsValue;
+                if (AgentMapperCore.WhenMet(request.Output, derived.WhenPath, derived.WhenEquals))
+                {
+                    if (number is not null && !keep)
+                        data[control.JsonId] = $"{number}-{derived.Suffix.Trim()}";
+                }
+                else if (request.IsRerun && !keep && holdsValue)
+                {
+                    data.Remove(control.JsonId);
+                    clear.Add(control.JsonId);
+                }
             }
         }
 
-        mapped = mapped with { FormData = data, Warnings = warnings };
+        mapped = mapped with { FormData = data, Warnings = warnings, ClearFields = clear };
         return mapped;
     }
 }

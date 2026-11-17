@@ -29,7 +29,8 @@ public sealed record AgentMappedForm(
     IReadOnlyList<AgentMappedTable> Tables,
     string? LineItemsJson,
     IReadOnlyList<string> SkippedProtected,
-    IReadOnlyList<SaaSApp.Workflow.Application.Contracts.AgentMapWarning> Warnings);
+    IReadOnlyList<SaaSApp.Workflow.Application.Contracts.AgentMapWarning> Warnings,
+    IReadOnlyList<string>? ClearFields = null);
 
 /// <summary>Everything the form writer needs for one write.</summary>
 public sealed record AgentFormWriteRequest(
@@ -39,7 +40,8 @@ public sealed record AgentFormWriteRequest(
     Guid FormEntryId,
     IReadOnlyDictionary<string, string> FormData,
     IReadOnlyList<AgentMappedTable> Tables,
-    string? LineItemsJson);
+    string? LineItemsJson,
+    IReadOnlyList<string>? ClearFields = null);
 
 /// <summary>Database side of the mapper (implemented by <see cref="AgentFormWriter"/>; faked in tests).</summary>
 public interface IAgentFormStore

@@ -29,13 +29,16 @@ public sealed record AgentMapResult
     /// <summary>Table rows in the form's line-item JSON shape, or null.</summary>
     public string? FormLineItemsJson { get; init; }
     public IReadOnlyList<string> SkippedProtected { get; init; } = Array.Empty<string>();
+    /// <summary>jsonIds the rerun empties (a derived number whose variant is no longer generated). Empty values are skipped by the ezfb writer, so they are listed here, not in <see cref="FormDataFields"/>.</summary>
+    public IReadOnlyList<string> ClearFields { get; init; } = Array.Empty<string>();
     public IReadOnlyList<AgentMapWarning> Warnings { get; init; } = Array.Empty<AgentMapWarning>();
 }
 
 public sealed record AgentMapWriteResult(
     IReadOnlyList<string> Written,
     IReadOnlyList<string> SkippedProtected,
-    IReadOnlyList<AgentMapWarning> Warnings);
+    IReadOnlyList<AgentMapWarning> Warnings,
+    IReadOnlyList<string>? Cleared = null);
 
 public sealed record AgentFormControlInfo(string ControlJsonId, string Label, string Type, bool Required, bool Calculated, IReadOnlyList<string>? Options);
 

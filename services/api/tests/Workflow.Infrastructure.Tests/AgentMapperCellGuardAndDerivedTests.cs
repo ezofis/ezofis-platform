@@ -165,11 +165,12 @@ public sealed class AgentMapperCellGuardAndDerivedTests
     }
 
     [Fact]
-    public async Task Rerun_where_a_variant_became_generated_adds_its_number_and_one_that_stopped_is_left_as_it_was()
+    public async Task Rerun_where_a_variant_became_generated_adds_its_number_and_one_that_stopped_is_cleared()
     {
         var existing = """{"n_1":"EST-0003","n_2":"EST-0003-Q2"}""";
         var r = await new AgentOutputMapper(new Store(existing), new Series()).BuildAsync(Req(Node(Est()), Quotes("no_valid_option", "generated"), rerun: true));
-        Assert.DoesNotContain(N2, r.FormDataFields.Keys);          // not touched (an empty value would be skipped by the writer anyway)
+        Assert.DoesNotContain(N2, r.FormDataFields.Keys);
+        Assert.Equal([N2], r.ClearFields.ToArray());                // listed for clearing: empty values never reach the ezfb writer
         Assert.Equal("EST-0003-Q3", r.FormDataFields[N3]);
     }
 
@@ -218,5 +219,121 @@ public sealed class AgentMapperCellGuardAndDerivedTests
         Assert.Equal(["Q2", "Q3"], derived.Select(d => d.Suffix).ToArray());
         Assert.All(derived, d => Assert.Equal("generated", d.WhenEquals));
         Assert.Equal(["quotes[1].status", "quotes[2].status"], derived.Select(d => d.WhenPath).ToArray());
+    }
+
+    // ---- clearing on a rerun, end to end through the mapper and a store that behaves like the real one ----
+
+    /// <summary>Applies writes like the real path: empty values are skipped (ApplyFormDataToEzfbAsync), clears remove the stored value.</summary>
+    private sealed class StatefulStore : IAgentFormStore
+    {
+        public Dictionary<string, string> Stored { get; }
+        public StatefulStore(Dictionary<string, string> stored) => Stored = stored;
+        public Task<IReadOnlyList<AgentFormControl>> LoadControlsAsync(string f, CancellationToken c = default) => Task.FromResult<IReadOnlyList<AgentFormControl>>(Form());
+        public Task<string?> LoadExistingFormDataAsync(Guid w, Guid i, CancellationToken c = default) => Task.FromResult<string?>(JsonSerializer.Serialize(Stored));
+        public Task<AgentFormTarget?> ResolveTargetAsync(Guid w, Guid i, string f, CancellationToken c = default) => Task.FromResult<AgentFormTarget?>(new("f", Guid.NewGuid()));
+        public Task<int> WriteAsync(AgentFormWriteRequest r, CancellationToken c = default)
+        {
+            foreach (var (k, v) in r.FormData)
+                if (!string.IsNullOrWhiteSpace(v)) Stored[k] = v;
+            foreach (var k in r.ClearFields ?? [])
+                Stored.Remove(k);
+            return Task.FromResult(r.FormData.Count);
+        }
+    }
+
+    [Fact]
+    public async Task After_a_rerun_that_no_longer_generates_quote_2_its_stored_number_is_gone_and_the_others_stay()
+    {
+        var store = new StatefulStore(new() { [N1] = "EST-0003", [N2] = "EST-0003-Q2", [N3] = "EST-0003-Q3" });
+        var series = new Series();
+        var res = await new AgentOutputMapper(store, series).WriteAsync(Req(Node(Est()), Quotes("no_valid_option", "generated"), rerun: true));
+
+        Assert.False(store.Stored.ContainsKey(N2));                  // cleared
+        Assert.Equal("EST-0003-Q3", store.Stored[N3]);               // generated variant keeps its number
+        Assert.Equal("EST-0003", store.Stored[N1]);                  // Quote 1 number untouched
+        Assert.Equal(0, series.Calls);                               // and no new number was taken
+        Assert.Equal([N2], res.Cleared!.ToArray());
+    }
+
+    [Fact]
+    public async Task A_rerun_that_generates_everything_again_keeps_all_three_numbers()
+    {
+        var store = new StatefulStore(new() { [N1] = "EST-0003", [N2] = "EST-0003-Q2", [N3] = "EST-0003-Q3" });
+        var series = new Series();
+        var res = await new AgentOutputMapper(store, series).WriteAsync(Req(Node(Est()), Quotes("generated", "generated"), rerun: true));
+        Assert.Equal(("EST-0003", "EST-0003-Q2", "EST-0003-Q3"), (store.Stored[N1], store.Stored[N2], store.Stored[N3]));
+        Assert.Equal(0, series.Calls);
+        Assert.Empty(res.Cleared!);
+    }
+
+    [Fact]
+    public async Task A_protected_derived_control_holding_a_value_is_not_cleared()
+    {
+        var node = Node(Est());
+        node = node with { Form = node.Form! with { ProtectedFields = [N2] } };
+        var store = new StatefulStore(new() { [N1] = "EST-0003", [N2] = "HAND-EDITED" });
+        var res = await new AgentOutputMapper(store, new Series()).WriteAsync(Req(node, Quotes("no_valid_option", "no_valid_option"), rerun: true));
+        Assert.Equal("HAND-EDITED", store.Stored[N2]);
+        Assert.Empty(res.Cleared!);
+
+        // protected but empty: nothing to clear, nothing written
+        var empty = new StatefulStore(new() { [N1] = "EST-0003" });
+        await new AgentOutputMapper(empty, new Series()).WriteAsync(Req(node, Quotes("no_valid_option", "no_valid_option"), rerun: true));
+        Assert.False(empty.Stored.ContainsKey(N2));
+    }
+
+    [Fact]
+    public async Task A_first_run_never_clears_and_an_unmet_condition_with_nothing_stored_clears_nothing()
+    {
+        var first = await new AgentOutputMapper(new Store("""{"n_2":"OLD"}"""), new Series()).BuildAsync(Req(Node(Est()), Quotes("no_valid_option", "no_valid_option")));
+        Assert.Empty(first.ClearFields);
+        var rerun = await new AgentOutputMapper(new Store("""{"n_1":"EST-0003"}"""), new Series()).BuildAsync(Req(Node(Est()), Quotes("no_valid_option", "no_valid_option"), rerun: true));
+        Assert.Empty(rerun.ClearFields);
+    }
+
+    [Fact]
+    public async Task Clear_only_rerun_still_reaches_the_store_even_when_nothing_else_is_written()
+    {
+        var node = Node();   // no table output
+        node = node with { Form = node.Form! with { Mapping = [], NumberSeries = Est() } };
+        var store = new StatefulStore(new() { [N1] = "EST-0003", [N2] = "EST-0003-Q2" });
+        await new AgentOutputMapper(store, new Series()).WriteAsync(Req(node, Quotes("no_valid_option", "no_valid_option"), rerun: true));
+        Assert.False(store.Stored.ContainsKey(N2));
+    }
+
+    // ---- the real SQL (needs AGENT_TEST_PG) ----
+
+    [PostgresFact]
+    public async Task ClearColumns_sets_the_ezfb_value_to_null_for_that_entry_only()
+    {
+        var cs = Environment.GetEnvironmentVariable(PostgresFactAttribute.Variable)!;
+        var formId = "ccf0" + Guid.NewGuid().ToString("N")[..12];
+        var table = $"ezfb_{FormIdNaming.GetEzfbTableSuffix(formId)}_items";
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await using var c = new Npgsql.NpgsqlConnection(cs);
+        await c.OpenAsync();
+        foreach (var sql in new[]
+        {
+            "CREATE SCHEMA IF NOT EXISTS dbo",
+            $"CREATE TABLE dbo.\"{table}\" (item_id uuid, \"Order_Number\" text, \"quote_2_Order_Number\" text)",
+            $"INSERT INTO dbo.\"{table}\" VALUES ('{a}', 'EST-1', 'EST-1-Q2'), ('{b}', 'EST-2', 'EST-2-Q2')",
+        })
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand(sql, c);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var controls = new List<AgentFormControl> { new(1, 0, N2, "quote_2 Order Number", "SHORT_TEXT", null, null), new(2, 0, N1, "Order Number", "SHORT_TEXT", null, null) };
+        var n = await AgentFormWriter.ClearColumnsAsync(c, formId, a, [N2, "unknown-control"], controls, CancellationToken.None);
+        Assert.Equal(1, n);
+
+        await using var read = new Npgsql.NpgsqlCommand($"SELECT item_id, \"Order_Number\", \"quote_2_Order_Number\" FROM dbo.\"{table}\"", c);
+        await using var reader = await read.ExecuteReaderAsync();
+        var rows = new Dictionary<Guid, (string?, string?)>();
+        while (await reader.ReadAsync())
+            rows[reader.GetGuid(0)] = (reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+        Assert.Equal(("EST-1", null), rows[a]);          // Quote 2 cleared, Quote 1 kept
+        Assert.Equal(("EST-2", "EST-2-Q2"), rows[b]);    // another entry untouched
     }
 }
