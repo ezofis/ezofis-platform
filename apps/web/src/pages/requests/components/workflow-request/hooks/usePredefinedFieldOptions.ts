@@ -183,11 +183,17 @@ const NO_GROUPS: PredefinedGroup[] = []
 const NO_OPTIONS: FieldOption[] = []
 
 const GROUP_PREFIX = 'group:'
+const MEMBER_SEP = '::'
+
+/** Row id of a member under a group (a person can sit in several groups). */
+const memberRowId = (groupId: string, value: string) =>
+  `${GROUP_PREFIX}${groupId}${MEMBER_SEP}${value}`
 
 /**
  * Multi-select rows for chosen groups: each group's header ("select all"),
- * then its members. A member in several groups is listed under the first.
- * A header shows as ticked when all its members are selected.
+ * then all its members, indented. A person in several groups is listed under
+ * each. A header is ticked when all its members are selected; then only the
+ * group gets a chip. Each selected person gets one chip.
  */
 export const groupedMultiSelect = (
   groups: PredefinedGroup[],
@@ -195,11 +201,15 @@ export const groupedMultiSelect = (
   describeGroup: (count: number) => string,
 ) => {
   const chosen = new Set(selected.map((o) => String(o.id)))
-  const listed = new Set<string>()
-  // Members of a fully selected group: ticked, but only the group gets a chip.
-  const covered = new Set<string>()
   const rows: Option[] = []
   const value: Option[] = []
+  const covered = new Set<string>()
+  for (const group of groups) {
+    if (group.values.length && group.values.every((v) => chosen.has(v))) {
+      group.values.forEach((v) => covered.add(v))
+    }
+  }
+  const chipped = new Set<string>()
   for (const group of groups) {
     const header = {
       description: describeGroup(group.values.length),
@@ -210,27 +220,28 @@ export const groupedMultiSelect = (
     rows.push(header)
     if (group.values.length && group.values.every((v) => chosen.has(v))) {
       value.push(header)
-      group.values.forEach((v) => covered.add(v))
     }
     for (const member of group.values) {
-      if (listed.has(member)) continue
-      listed.add(member)
-      rows.push({ id: member, indent: true, name: member } as Option)
+      const row = {
+        id: memberRowId(group.id, member),
+        indent: true,
+        name: member,
+      } as Option
+      rows.push(row)
+      if (!chosen.has(member)) continue
+      // One chip per person, none when their whole group is selected.
+      const hideChip = covered.has(member) || chipped.has(member)
+      chipped.add(member)
+      value.push(hideChip ? ({ ...row, hideChip: true } as Option) : row)
     }
-  }
-  for (const option of selected) {
-    const id = String(option.id)
-    if (!listed.has(id)) continue
-    value.push(
-      covered.has(id) ? ({ ...option, hideChip: true } as Option) : option,
-    )
   }
   return { rows, value }
 }
 
 /**
  * New stored values after a change in the grouped list: ticking a group adds
- * all its members, unticking it removes them; members toggle one by one.
+ * all its members, unticking it removes them; a member row toggles that
+ * person (in every group they are listed under).
  */
 export const applyGroupedChange = (
   groups: PredefinedGroup[],
@@ -241,19 +252,18 @@ export const applyGroupedChange = (
   const prev = new Set(before.map((o) => String(o.id)))
   const next = new Set(after.map((o) => String(o.id)))
   const values = new Set(current)
-  const membersOf = (id: string) =>
-    groups.find((g) => `${GROUP_PREFIX}${g.id}` === id)?.values
+  const resolve = (id: string): string[] => {
+    if (!id.startsWith(GROUP_PREFIX)) return [id]
+    const rest = id.slice(GROUP_PREFIX.length)
+    const sep = rest.indexOf(MEMBER_SEP)
+    if (sep >= 0) return [rest.slice(sep + MEMBER_SEP.length)]
+    return groups.find((g) => g.id === rest)?.values ?? []
+  }
   for (const id of prev) {
-    if (next.has(id)) continue
-    const members = membersOf(id)
-    if (members) members.forEach((m) => values.delete(m))
-    else values.delete(id)
+    if (!next.has(id)) resolve(id).forEach((v) => values.delete(v))
   }
   for (const id of next) {
-    if (prev.has(id)) continue
-    const members = membersOf(id)
-    if (members) members.forEach((m) => values.add(m))
-    else values.add(id)
+    if (!prev.has(id)) resolve(id).forEach((v) => values.add(v))
   }
   return [...values]
 }
