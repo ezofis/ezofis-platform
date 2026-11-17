@@ -1,0 +1,257 @@
+import formApi from '@/api/form/form'
+import { extractBlocks } from '@/pages/requests/utils/workflow.utils'
+
+/**
+ * Quick Try samples without a printed PO date get their PO date from the
+ * workflow's PO Master form. That date is fixed, so it drifts further from
+ * the (always current) sample invoice date. Before such a sample is sent to
+ * the AP agent, set the PO Date of its PO Master entry to invoice date - 30
+ * days (invoice date = today - 2).
+ *
+ * Safety: only the entries listed here are touched, and only when the PO
+ * number AND the supplier match (and the PO amount too, when known). Only the
+ * PO Date field is written. Anything unexpected = skip, never an error.
+ */
+
+type SamplePo = {
+  /** PO amount from the sample's "PO Master Total", when printed. */
+  amount?: number
+  poNumber: string
+  /** Supplier name as on the sample (compared without spaces/punctuation). */
+  supplier: string
+}
+
+/** Samples with no PO date printed on the file, by sample file name. */
+const SAMPLE_POS: Record<string, SamplePo> = {
+  'inv-1.pdf': {
+    amount: 5203.65,
+    poNumber: 'PO-60001',
+    supplier: 'Apex Industrial Components',
+  },
+  'inv-10.pdf': {
+    amount: 5203.65,
+    poNumber: 'PO-50003',
+    supplier: 'Northstar Industrial Products',
+  },
+  'inv-5.pdf': {
+    poNumber: 'PO-900001',
+    supplier: 'Everest Industrial Supply',
+  },
+  'inv-7.pdf': {
+    amount: 5203.65,
+    poNumber: 'PO-50001',
+    supplier: 'Everest Automation Supply',
+  },
+  'inv-8.pdf': {
+    amount: 5203.65,
+    poNumber: 'PO-50004',
+    supplier: 'Sterling Industrial Distribution',
+  },
+  'inv-9.pdf': {
+    poNumber: 'PO-70002',
+    supplier: 'BluePeak Technology Distribution',
+  },
+}
+
+const INVOICE_DATE_OFFSET_DAYS = -2
+const PO_BEFORE_INVOICE_DAYS = 30
+const ENTRY_PAGE_SIZE = 5000
+
+const PO_NUMBER_LABELS = [
+  'ponumber',
+  'pono',
+  'ponum',
+  'po',
+  'purchaseorder',
+  'purchaseordernumber',
+  'purchaseorderno',
+]
+const SUPPLIER_LABELS = [
+  'supplier',
+  'suppliername',
+  'vendor',
+  'vendorname',
+]
+const AMOUNT_LABELS = [
+  'poamount',
+  'pototal',
+  'totalamount',
+  'amount',
+  'total',
+]
+const PO_DATE_LABELS = ['podate', 'purchaseorderdate', 'orderdate']
+
+const compact = (value: unknown) =>
+  String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+
+const parseObject = (value: unknown): Record<string, unknown> | null => {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  if (typeof value !== 'string' || !value.trim().startsWith('{')) return null
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
+}
+
+const listOf = (data: any): any[] => {
+  if (Array.isArray(data)) return data
+  if (!data || typeof data !== 'object') return []
+  for (const key of ['entries', 'items', 'content', 'rows', 'data', 'value']) {
+    const value = data[key]
+    if (Array.isArray(value)) {
+      return Array.isArray(value[0]?.value)
+        ? value.flatMap((group: any) => group.value || [])
+        : value
+    }
+    if (value && typeof value === 'object') {
+      const nested = listOf(value)
+      if (nested.length) return nested
+    }
+  }
+  return []
+}
+
+const toAmount = (value: unknown) => {
+  const n = Number(String(value ?? '').replace(/[^0-9.-]/g, ''))
+  return Number.isFinite(n) && String(value ?? '').trim() !== '' ? n : null
+}
+
+/** today + days as YYYY-MM-DD in local time. */
+const localIsoDate = (days: number) => {
+  const now = new Date()
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** The workflow's internal PO Master form (id or name), or null. */
+const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
+  const block = extractBlocks(workflow).find(
+    (b: any) =>
+      b?.type === 'AP_AGENT' ||
+      b?.type === 'ap_agent' ||
+      b?.toolType === 'ap_agent' ||
+      b?.data?.toolType === 'ap_agent',
+  )
+  if (!block) return null
+  const ap =
+    block.settings?.apAgent ||
+    block.data?.apAgent ||
+    block.data ||
+    block.settings ||
+    {}
+  const source = String(
+    ap.poMasterSourceType || ap.poMasterType || ap.poMaster?.sourceType || '',
+  ).toLowerCase()
+  if (source && source !== 'internal') return null // QuickBooks / SAP
+
+  const raw = ap.poMaster
+  if (!raw) return null
+  if (typeof raw === 'string') return { name: raw }
+  const id = String(raw.id || raw.formId || raw.value || '')
+  const name = String(raw.name || raw.label || '')
+  if (/^(qb_|sap_)/i.test(id) || /quickbooks|sap/i.test(name)) return null
+  return { id: id || undefined, name: name || undefined }
+}
+
+/** Resolves the PO Master form id, by id when it is a form, else by name. */
+const resolveFormId = async (master: { id?: string; name?: string }) => {
+  const forms = listOf((await formApi.listAllForms(1, 500, '', [])).data)
+  const byId = master.id && forms.find((f) => String(f?.id) === master.id)
+  if (byId) return String(byId.id)
+  const wanted = compact(master.name || 'PO Master')
+  const byName = forms.filter((f) => compact(f?.name) === wanted)
+  return byName.length === 1 ? String(byName[0].id) : null
+}
+
+/**
+ * Sets the PO Date of the sample's PO Master entry. Never throws; returns
+ * true only when an entry was updated.
+ */
+export const refreshSamplePoMasterDate = async (
+  workflow: any,
+  sampleFileName: string,
+): Promise<boolean> => {
+  const sample = SAMPLE_POS[sampleFileName]
+  if (!sample) return false
+  try {
+    const master = poMasterOf(workflow)
+    if (!master) return false
+    const formId = await resolveFormId(master)
+    if (!formId) return false
+
+    const [definition, entriesRes] = await Promise.all([
+      formApi.getFormDataById(formId),
+      formApi.getFormEntries(formId, 1, ENTRY_PAGE_SIZE, false),
+    ])
+    const formJson = parseObject(
+      definition.data?.formJson || definition.data?._json,
+    ) as { panels?: { fields?: any[] }[] } | null
+    const fields = (formJson?.panels || []).flatMap((p) => p.fields || [])
+    const labelById = new Map<string, string>()
+    fields.forEach((field: any) => {
+      const label = compact(field?.label || field?.name)
+      ;[field?.id, field?.jsonId].forEach((id) => {
+        if (id && label) labelById.set(String(id), label)
+      })
+    })
+    const poDateField = fields.find((f: any) =>
+      PO_DATE_LABELS.includes(compact(f?.label || f?.name)),
+    )
+
+    // Every entry whose PO number, supplier (and amount, when known) match.
+    const matches = listOf(entriesRes.data).flatMap((entry: any) => {
+      const values = new Map<string, { key: string; value: unknown }>()
+      const flat: Record<string, unknown> = {}
+      Object.values(entry).forEach((v) => Object.assign(flat, parseObject(v)))
+      Object.entries({ ...flat, ...entry }).forEach(([key, value]) => {
+        if (value === null || typeof value === 'object') return
+        const label = labelById.get(key) || compact(key)
+        if (!values.has(label)) values.set(label, { key, value })
+      })
+      const cell = (labels: string[]) =>
+        labels.map((l) => values.get(l)).find(Boolean)
+
+      const po = cell(PO_NUMBER_LABELS)
+      const supplier = cell(SUPPLIER_LABELS)
+      if (!po || compact(po.value) !== compact(sample.poNumber)) return []
+      // Second field is required: no supplier column = not sure = skip.
+      if (!supplier || !compact(supplier.value).includes(compact(sample.supplier))) {
+        return []
+      }
+      if (sample.amount !== undefined) {
+        const amount = toAmount(cell(AMOUNT_LABELS)?.value)
+        if (amount === null || Math.abs(amount - sample.amount) > 0.01) {
+          return []
+        }
+      }
+      const id = String(
+        entry.itemId ?? entry.item_id ?? entry.entryId ?? entry.id ?? '',
+      )
+      const dateKey =
+        cell(PO_DATE_LABELS)?.key ||
+        poDateField?.label ||
+        poDateField?.name ||
+        null
+      return /^[0-9a-f-]{36}$/i.test(id) && dateKey ? [{ dateKey, id }] : []
+    })
+
+    // Exactly one matching entry, or nothing is changed.
+    if (matches.length !== 1) return false
+    const { dateKey, id } = matches[0]
+    const poDate = localIsoDate(
+      INVOICE_DATE_OFFSET_DAYS - PO_BEFORE_INVOICE_DAYS,
+    )
+    const res = await formApi.saveFormEntry(formId, id, {
+      fields: { [dateKey]: poDate },
+    })
+    return !res?.error
+  } catch (error) {
+    console.warn('Could not refresh sample PO date', error)
+    return false
+  }
+}
