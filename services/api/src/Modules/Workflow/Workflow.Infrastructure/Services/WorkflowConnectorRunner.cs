@@ -30,6 +30,9 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
     private readonly IWorkflowSubProcessService _subProcesses;
     private readonly IDynamicTableRepository _dynamicTableRepository;
     private readonly ICurrentUserProvider _currentUserProvider;
+    private readonly ITenantContext _tenantContext;
+    private readonly StagedFileEzfbBinder _stagedFileEzfbBinder;
+    private readonly IWorkflowAttachmentArchiveService? _attachmentArchive;
     private readonly IMediator _mediator;
     private readonly ILogger<WorkflowConnectorRunner> _logger;
 
@@ -43,9 +46,15 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
         IWorkflowSubProcessService subProcesses,
         IDynamicTableRepository dynamicTableRepository,
         ICurrentUserProvider currentUserProvider,
+        ITenantContext tenantContext,
+        StagedFileEzfbBinder stagedFileEzfbBinder,
         IMediator mediator,
-        ILogger<WorkflowConnectorRunner> logger)
+        ILogger<WorkflowConnectorRunner> logger,
+        IWorkflowAttachmentArchiveService? attachmentArchive = null)
     {
+        _tenantContext = tenantContext;
+        _stagedFileEzfbBinder = stagedFileEzfbBinder;
+        _attachmentArchive = attachmentArchive;
         _repository = repository;
         _workflowJsonStorage = workflowJsonStorage;
         _formJsonStorage = formJsonStorage;
@@ -458,6 +467,103 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
         }
 
         return (fields, stagedFiles);
+    }
+
+    public async Task SyncFilesToParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (_attachmentArchive == null || _tenantContext.ConnectionString is not { } connectionString)
+                return;
+
+            var child = await _repository.GetInstanceByIdAsync(childInstanceId, cancellationToken);
+            if (child == null)
+                return;
+            if (await _subProcesses.FindParentAsync(child.TenantId, child.WorkflowId, child.Id, cancellationToken)
+                is not { } link)
+                return;
+
+            var parent = await _repository.GetInstanceByIdAsync(link.ProcessId, cancellationToken);
+            if (parent == null
+                || parent.Status is WorkflowInstanceStatus.Completed or WorkflowInstanceStatus.Cancelled or WorkflowInstanceStatus.Failed)
+                return;
+
+            var (childFormId, childEntryId) = await ResolveFormAsync(child, cancellationToken);
+            var (parentFormId, parentEntryId) = await ResolveFormAsync(parent, cancellationToken);
+            if (string.IsNullOrWhiteSpace(childFormId) || childEntryId == Guid.Empty
+                || string.IsNullOrWhiteSpace(parentFormId) || parentEntryId == Guid.Empty)
+                return;
+
+            var childFormJson = await _formJsonStorage.GetFormJsonAsync(childFormId, cancellationToken);
+            var parentFormJson = await _formJsonStorage.GetFormJsonAsync(parentFormId, cancellationToken);
+            var pairs = WorkflowConnectorPrefill.FileFieldPairs(childFormJson, parentFormJson);
+            if (pairs.Count == 0)
+                return;
+
+            var childValues = await WorkflowFormFieldValues.ResolveAsync(
+                _ezfbFormDataLoader, childFormId, childEntryId,
+                submittedFormDataJson: null, formDataFields: null, formLineItemsJson: null, cancellationToken);
+            var childAttachments = await _dynamicTableRepository.GetAttachmentsAsync(child.WorkflowId, child.Id, cancellationToken);
+            var parentAttachments = await _dynamicTableRepository.GetAttachmentsAsync(parent.WorkflowId, parent.Id, cancellationToken);
+            var userId = _currentUserProvider.GetUserId() ?? child.StartedBy;
+
+            var attached = new List<(StartWorkflowStagedFileRef Staged, Guid ItemId, string? FileName)>();
+            var names = new List<string>();
+            foreach (var (childFieldId, parentFieldId) in pairs)
+            {
+                childValues.TryGetValue(childFieldId, out var raw);
+                var newest = WorkflowAttachmentVersions.FindNewest(
+                    childAttachments, WorkflowAttachmentVersions.ReadItemId(raw), childFieldId);
+                if (newest?.ItemId is not { } itemId || newest.RepositoryId is not { } repositoryId)
+                    continue;
+                // The parent already has this file (e.g. the child didn't change it).
+                if (parentAttachments.Any(a => a.ItemId == itemId))
+                    continue;
+
+                var result = await _attachmentArchive.AttachExistingArchiveItemAsync(
+                    parent.TenantId, parent.WorkflowId, parent.Id, repositoryId, itemId, newest.FileName,
+                    null, userId, cancellationToken);
+                if (result == null)
+                    continue;
+
+                var fileName = result.FileName ?? newest.FileName;
+                attached.Add((
+                    new StartWorkflowStagedFileRef(repositoryId, itemId, ItemId: itemId, FileName: fileName, FieldId: parentFieldId),
+                    result.ItemId,
+                    fileName));
+                names.Add(fileName ?? "a file");
+            }
+
+            if (attached.Count == 0)
+                return;
+
+            await _stagedFileEzfbBinder.BindAsync(connectionString, parentFormId, parentEntryId, attached, cancellationToken);
+
+            var parentStep = parent.CurrentStepInstanceId is { } stepId
+                ? parent.StepInstances.FirstOrDefault(s => s.Id == stepId)
+                : null;
+            if (parentStep != null)
+            {
+                await AddCommentAsync(
+                    parent,
+                    parentStep,
+                    $"Sub-process {DescribeRequest(child.ReferenceNumber)} finished; its latest file was added: {string.Join(", ", names)}.",
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not copy the files of sub-process {InstanceId} to its parent.", childInstanceId);
+        }
+    }
+
+    private async Task<(string? FormId, Guid FormEntryId)> ResolveFormAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    {
+        var identity = await _mailboxSync.TryGetProcessFormIdentityAsync(instance.WorkflowId, instance.Id, cancellationToken);
+        var formId = identity?.FormId;
+        if (string.IsNullOrWhiteSpace(formId))
+            formId = (await _repository.GetByIdAsync(instance.WorkflowId, cancellationToken))?.FormId;
+        return (formId?.Trim(), identity?.FormEntryId ?? Guid.Empty);
     }
 
     private async Task LeaveOnConnectorAsync(
