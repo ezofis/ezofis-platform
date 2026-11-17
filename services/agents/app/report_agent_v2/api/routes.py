@@ -9,12 +9,15 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from contextlib import AsyncExitStack
 from datetime import date, datetime, timezone
 from typing import AsyncIterator, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from psycopg import AsyncConnection
 from psycopg import Error as PgError
+from psycopg import errors as pg_errors
+from psycopg_pool import PoolTimeout
 from pydantic import ValidationError
 
 from app.report_agent_v2.agents.definition_agent import GeneratedDefinition, SourceRef, load_catalog, with_ticket_columns
@@ -32,10 +35,17 @@ from app.report_agent_v2.api.schemas import (
 from app.report_agent_v2.domain import source_catalog, store, system_reports
 from app.report_agent_v2.domain.ai_definition import apply_ui_edits, build_ai_spec, report_type
 from app.report_agent_v2.domain.compiler import CompiledQuery, SpecValidationError, compile_spec
-from app.report_agent_v2.domain.executor import run_compiled, shape_result
+from app.report_agent_v2.domain.executor import run_compiled, run_error, shape_result
 from app.report_agent_v2.domain.source_catalog import SourceCatalog
 from app.report_agent_v2.domain.spec import ReportSpec
-from app.report_agent_v2.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnprocessableError
+from app.report_agent_v2.errors import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnprocessableError,
+)
 from app.report_agent_v2.security.authorization import ReportAccess, evaluate_report_access, tenant_admin, tenant_user
 from app.report_agent_v2.security.principal import TenantContext
 
@@ -46,8 +56,21 @@ PREVIEW_ROWS = 50
 
 
 async def tenant_connection(request: Request, ctx: TenantContext = Depends(tenant_user)) -> AsyncIterator[AsyncConnection]:
-    """Connection to the validated tenant's database only (TenantConnectionMiddleware analogue)."""
-    async with request.app.state.pools.tenant(ctx.conninfo) as conn:
+    """Connection to the validated tenant's database only (TenantConnectionMiddleware analogue).
+
+    The tenant pools are small and a preview holds its connection through the LLM call, so a
+    busy pool times out here: that is a 503 the client can retry, not an unexpected error.
+    """
+    async with AsyncExitStack() as stack:
+        try:
+            conn = await stack.enter_async_context(request.app.state.pools.tenant(ctx.conninfo))
+        except PoolTimeout as exc:
+            logger.warning("Tenant connection pool busy: %s", exc)
+            raise ServiceUnavailableError(
+                "The report database is busy with other reports. Please retry in a moment.") from exc
+        except pg_errors.OperationalError as exc:
+            logger.warning("Tenant database unreachable: %s", str(exc)[:300])
+            raise ServiceUnavailableError() from exc
         yield conn
 
 
@@ -166,8 +189,12 @@ async def _spec_from_payload(
     except SpecValidationError as exc:
         raise UnprocessableError("reportSpec does not match this data source. Preview the report again.",
                                  extra={"details": exc.errors}) from exc
+    except ValidationError as exc:  # a wizard edit that does not fit the spec model
+        details = [f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()[:20]]
+        raise BadRequestError("reportSpec edits are not valid.", extra={"details": details}) from exc
     except PgError as exc:
-        raise UnprocessableError("reportSpec could not be run against this data source. Preview the report again.") from exc
+        raise run_error(exc, settings.statement_timeout_ms,
+                        "reportSpec could not be run against this data source. Preview the report again.") from exc
     return spec, catalog, compiled, edit_warnings
 
 
@@ -195,7 +222,11 @@ async def preview_definition(
         prompt = body.prompt
     duration_ms = (time.perf_counter() - started) * 1000
     compiled = compile_spec(gen.spec, gen.catalog, max_rows=settings.max_rows, limit_override=PREVIEW_ROWS)
-    rows = await run_compiled(conn, compiled, settings.statement_timeout_ms)
+    try:
+        # The spec passed a LIMIT 1 probe; 50 rows can still hit a slow plan, bad data or a dropped connection.
+        rows = await run_compiled(conn, compiled, settings.statement_timeout_ms)
+    except PgError as exc:
+        raise run_error(exc, settings.statement_timeout_ms) from exc
     columns, out_rows, totals = shape_result(compiled.columns, rows)
     return {**_generated_payload(gen, prompt, duration_ms, ui_spec=body.report_spec),
             "preview": {"columns": columns, "rows": out_rows, "totals": totals, "rowCount": len(out_rows)}}

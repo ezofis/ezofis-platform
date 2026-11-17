@@ -28,7 +28,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from app.report_agent_v2.db.connstr import npgsql_to_conninfo
-from app.report_agent_v2.errors import AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.report_agent_v2.errors import (
+    AppError,
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnauthorizedError,
+)
 from app.report_agent_v2.logging_setup import correlation_id_var, log_fields, tenant_id_var, user_id_var
 from app.report_agent_v2.security.principal import ADMIN_ROLES, Principal, TenantContext
 
@@ -88,6 +96,15 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         except AppError as exc:
             status = exc.status_code
             return _error(exc.status_code, exc.message, **exc.extra)
+        except (PoolTimeout, pg_errors.OperationalError) as exc:
+            if isinstance(exc, pg_errors.QueryCanceled):
+                status = 422
+                logger.warning("Query timed out", exc_info=True)
+                return _error(422, "The request took too long to run. Add filters and try again.")
+            # Tenant database busy or unreachable on any route: retryable, not an unexpected error.
+            status = 503
+            logger.warning("Database unavailable", exc_info=True)
+            return _error(503, ServiceUnavailableError.public_message)
         except Exception:  # noqa: BLE001 - last-resort boundary; details only go to the log
             logger.exception("Unhandled error")
             return _error(500, "An unexpected error occurred.")
