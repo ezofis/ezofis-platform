@@ -1,0 +1,38 @@
+{
+  "etag": "r2",
+  "name": "prices",
+  "revisions": [
+    {
+      "chunks": 1,
+      "effective_from": null,
+      "error": null,
+      "file": null,
+      "kind": "table",
+      "note": "price change",
+      "revision": 2,
+      "rolled_back_from": null,
+      "rows": 2,
+      "saved_at": "2026-11-17T05:27:37.684323+00:00",
+      "saved_by": "admin@example.com",
+      "source": "editor",
+      "state": "live",
+      "warnings": 0
+    },
+    {
+      "chunks": 1,
+      "effective_from": null,
+      "error": null,
+      "file": null,
+      "kind": "table",
+      "note": "Created",
+      "revision": 1,
+      "rolled_back_from": null,
+      "rows": 1,
+      "saved_at": "2026-11-17T05:27:37.653787+00:00",
+      "saved_by": "admin@example.com",
+      "source": "editor",
+      "state": "older",
+      "warnings": 0
+    }
+  ]
+}

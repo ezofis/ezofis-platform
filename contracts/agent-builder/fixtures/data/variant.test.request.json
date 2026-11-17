@@ -1,0 +1,9 @@
+{
+  "facts": {
+    "heavy": true
+  },
+  "lines_text": "A1\tpart\t2\t10",
+  "price_table": "prices",
+  "table": "variants",
+  "variant": 2
+}

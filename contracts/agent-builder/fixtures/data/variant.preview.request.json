@@ -1,0 +1,27 @@
+{
+  "form": {
+    "action": "replace",
+    "add_category": "part",
+    "add_codes": [
+      "{size}"
+    ],
+    "applies_when": {
+      "facts_true": [
+        "heavy"
+      ]
+    },
+    "built_from": {
+      "category": "part",
+      "code_pattern": "^(?P<size>\\w+)$"
+    },
+    "key": "V2-1",
+    "no_option_text": "No option.",
+    "order": 1,
+    "remove_category": "part",
+    "rule_ids": [
+      "RT-1"
+    ],
+    "title": "Heavy duty",
+    "variant": 2
+  }
+}
