@@ -192,7 +192,7 @@ export default function StorageConnectGuide({
         // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
         steps: [
           {
-            body: t`Use the Google account whose Drive should hold this folder's files. When you click Connect, Google asks you to choose that account and shows what EZOFIS may do. Allow it and you come back here.`,
+            body: t`Click Connect, choose your Google account and click Allow. You come back here automatically.`,
             illustration: {
               rows: [
                 { label: t`EZOFIS wants access to your Google Account` },
@@ -206,9 +206,8 @@ export default function StorageConnectGuide({
               url: 'https://drive.google.com',
             },
             points: [
-              t`EZOFIS sees only the files it creates itself, never the rest of your Drive.`,
-              t`Files are saved in My Drive, in a folder named EZOFIS. Make sure the Drive has free space.`,
-              t`If Google says the app isn't verified, ask your administrator.`,
+              t`Files are saved in an EZOFIS folder in My Drive.`,
+              t`EZOFIS sees only the files it creates.`,
             ],
             title: t`Sign in with Google and allow access`,
           },
@@ -226,7 +225,7 @@ export default function StorageConnectGuide({
       // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
       steps: [
         {
-          body: t`Use the work, school or personal Microsoft account whose OneDrive should hold this folder's files. When you click Connect, Microsoft asks you to sign in and shows what EZOFIS may do. Click Accept and you come back here.`,
+          body: t`Click Connect, sign in with Microsoft and click Accept. You come back here automatically.`,
           illustration: {
             rows: [
               { label: t`Permissions requested` },
@@ -241,9 +240,8 @@ export default function StorageConnectGuide({
           },
           link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
           points: [
-            t`EZOFIS asks to read and write files in your OneDrive, and to read your name and email.`,
-            t`Files are saved in your OneDrive, in a folder named EZOFIS. Make sure it has free space.`,
-            t`Work or school account: your IT admin may need to approve EZOFIS the first time.`,
+            t`Files are saved in an EZOFIS folder in your OneDrive.`,
+            t`Work account? Your IT admin may need to approve it once.`,
           ],
           title: t`Sign in with Microsoft and accept`,
         },
