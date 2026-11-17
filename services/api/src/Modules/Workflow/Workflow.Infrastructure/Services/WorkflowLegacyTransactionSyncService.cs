@@ -179,6 +179,24 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
                     throw new InvalidOperationException(
                         "Forward requires activityUserId (target tenant user guid).");
 
+                // An SLA escalation runs as the SLA system user. It is recorded as coming from the person who
+                // had the request: they keep it on Sent (and Completed at the end), and the history keeps them.
+                // The person who had it: the step's assignee, else the first of the step's users (a "Users"
+                // stage keeps its people in user_ids).
+                var isSlaEscalation = userId == WorkflowSlaBackgroundService.SystemUserId;
+                var forwardedFrom = userId;
+                if (isSlaEscalation)
+                {
+                    var previousAssignee = existingRow.ActivityUserId is Guid au
+                        && au != Guid.Empty
+                        && au != WorkflowSlaBackgroundService.SystemUserId
+                        && au != forwardTo
+                            ? au
+                            : await FirstStepUserAsync(connection, transactionTable, existingRow.Id, forwardTo, cancellationToken);
+                    if (previousAssignee is Guid from)
+                        forwardedFrom = from;
+                }
+
                 // Closed Forward marker so history shows each reassignment; open step stays open.
                 await InsertForwardHistoryTransactionAsync(
                     connection,
@@ -187,7 +205,8 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
                     targetStep,
                     txActivityId,
                     forwardTo,
-                    userId,
+                    forwardedFrom,
+                    isSlaEscalation ? userId : forwardedFrom,
                     cancellationToken);
 
                 await ReassignOpenTransactionAsync(
@@ -195,7 +214,7 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
                     transactionTable,
                     existingRow.Id,
                     forwardTo,
-                    userId,
+                    forwardedFrom,
                     cancellationToken);
 
                 await WorkflowLegacyMailboxSyncService.ReplaceDynamicUserAsync(
@@ -574,6 +593,8 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
     /// <summary>
     /// Inserts a closed Forward audit row (unique activity_id) so history lists each forward
     /// without closing the open step (review must stay empty on the open row).
+    /// <c>created_by</c> is who the request was forwarded FROM, <c>modified_by</c> who did it (the SLA system
+    /// user for an SLA escalation), <c>activity_user_id</c> who it went TO.
     /// </summary>
     private static async Task InsertForwardHistoryTransactionAsync(
         NpgsqlConnection connection,
@@ -582,6 +603,7 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
         WorkflowStep step,
         string openActivityId,
         Guid forwardedToUserId,
+        Guid forwardedFromUserId,
         Guid forwardedByUserId,
         CancellationToken cancellationToken)
     {
@@ -607,10 +629,31 @@ VALUES
         cmd.Parameters.AddWithValue("@Review", "Forward");
         cmd.Parameters.AddWithValue("@ActionStatus", ActionStatusCompleted);
         cmd.Parameters.AddWithValue("@ActivityUserId", forwardedToUserId);
-        cmd.Parameters.AddWithValue("@CreatedBy", forwardedByUserId);
+        cmd.Parameters.AddWithValue("@CreatedBy", forwardedFromUserId);
         cmd.Parameters.AddWithValue("@ModifiedBy", forwardedByUserId);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    /// <summary>The first user in the step row's <c>user_ids</c> (comma-separated guids) other than <paramref name="except"/>.</summary>
+    private static async Task<Guid?> FirstStepUserAsync(
+        NpgsqlConnection connection,
+        string transactionTable,
+        int transactionId,
+        Guid except,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT user_ids FROM {transactionTable} WHERE id = @Id;", connection);
+        cmd.Parameters.AddWithValue("@Id", transactionId);
+        var raw = await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        return ParseUserIds(raw).Cast<Guid?>().FirstOrDefault(id => id != except);
+    }
+
+    internal static IEnumerable<Guid> ParseUserIds(string? raw) =>
+        (raw ?? string.Empty)
+            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => Guid.TryParse(part.Trim(), out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty && id != WorkflowSlaBackgroundService.SystemUserId);
 
     private static async Task ReassignOpenTransactionAsync(
         NpgsqlConnection connection,

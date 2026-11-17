@@ -495,14 +495,11 @@ const indexStageFile = async (
       message?: string
       response?: { data?: unknown; status?: number }
     }
-    if (err?.response?.status === 400) {
-      response.error = ''
-    } else {
-      response.error =
-        parseApiError(err?.response?.data) ||
-        err?.message ||
-        'error exporting staged file'
-    }
+    // A 400 carries the reason (e.g. the storage provider refused the file); never report it as success.
+    response.error =
+      parseApiError(err?.response?.data) ||
+      err?.message ||
+      'error exporting staged file'
   }
   return response
 }

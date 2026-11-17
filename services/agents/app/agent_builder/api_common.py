@@ -33,6 +33,8 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "tenant_health": ["view"],         # GET /health (tenant)
     "draft_read": ["edit"],            # GET /agents/{slug}/draft[/sections/{s}|/history|/diff|/audit|/settings] (returns instructions, skills and rules text)
     "draft_write": ["edit"],           # PUT /agents/{slug}/draft/sections/{s}, POST /agents/{slug}/draft/rollback
+    "data_read": ["edit"],             # GET /agents/{slug}/data/... (tables, rules, documents: returns customer data)
+    "data_write": ["edit"],            # POST/PUT/DELETE /agents/{slug}/data/... (every Save = a new resource revision, audited)
     "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
 }
 ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
@@ -68,6 +70,32 @@ ENDPOINT_ROUTES: dict[str, str] = {
     "import_agent": "agent_import", "install_starter_agents": "starter_install",
     "draft_get": "draft_read", "draft_get_section": "draft_read", "draft_history": "draft_read", "draft_diff": "draft_read", "draft_audit": "draft_read",
     "draft_settings_get": "draft_read", "draft_put_section": "draft_write", "draft_rollback": "draft_write", "draft_settings_put": "draft_settings_write",
+    "data_overview": "data_read",
+    "data_templates": "data_read",
+    "tables_list": "data_read",
+    "tables_get": "data_read",
+    "tables_rows": "data_read",
+    "rules_list": "data_read",
+    "rules_get": "data_read",
+    "data_history": "data_read",
+    "data_diff": "data_read",
+    "documents_list": "data_read",
+    "documents_get": "data_read",
+    "documents_chunks": "data_read",
+    "tables_create": "data_write",
+    "tables_put": "data_write",
+    "tables_ops": "data_write",
+    "tables_paste": "data_write",
+    "tables_delete": "data_write",
+    "tables_rename": "data_write",
+    "rules_create": "data_write",
+    "rules_put": "data_write",
+    "rules_ops": "data_write",
+    "rules_delete": "data_write",
+    "data_rollback": "data_write",
+    "data_publish": "data_write",
+    "variant_preview": "data_write",
+    "variant_test": "data_write",
 }
 
 

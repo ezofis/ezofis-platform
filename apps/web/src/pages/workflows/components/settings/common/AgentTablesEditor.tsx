@@ -10,6 +10,7 @@ import {
 import Button from '@/components/base/button/Button'
 import { parsePasted } from '../../../utils/agentDataModel'
 import AgentTableEditor from './AgentTableEditor'
+import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import SettingsSection from './SettingsSection'
 
 type NewKind = 'empty' | 'sheet' | 'template'
@@ -17,10 +18,18 @@ type NewKind = 'empty' | 'sheet' | 'template'
 interface Props {
   slug: string
   disabledReason?: string
+  /** Load state of the agent itself: an error is shown, never an empty list. */
+  status?: LoadStatus
+  onRetry?: () => void
 }
 
 /** "Tables" section: price books, limits, option rules. Create a table, edit its rows like a sheet, see the history. */
-export default function AgentTablesEditor({ disabledReason, slug }: Props) {
+export default function AgentTablesEditor({
+  disabledReason,
+  slug,
+  status = 'ready',
+  onRetry,
+}: Props) {
   const { t } = useLingui()
   const [isOpen, setIsOpen] = useState(false)
   const [overview, setOverview] = useState<DataOverview | null>(null)
@@ -38,8 +47,8 @@ export default function AgentTablesEditor({ disabledReason, slug }: Props) {
     }
   }, [slug])
   useEffect(() => {
-    if (isOpen && !overview) void load()
-  }, [isOpen, overview, load])
+    if (isOpen && !overview && status === 'ready') void load()
+  }, [isOpen, overview, load, status])
 
   const tables = overview?.tables ?? []
   return (
@@ -50,71 +59,77 @@ export default function AgentTablesEditor({ disabledReason, slug }: Props) {
       onToggle={() => setIsOpen(!isOpen)}
     >
       <div className='space-y-2' data-testid='agent-tables'>
-        {disabledReason ? (
-          <p className='text-11 text-gray-9'>{disabledReason}</p>
-        ) : null}
-        {failed ? (
-          <p
-            className='text-12 text-red-10'
-            role='alert'
-          >{t`The tables could not be loaded.`}</p>
-        ) : null}
-        {openTable ? (
-          <AgentTableEditor
-            disabled={disabled}
-            gated={overview?.save.evaluation_gate}
-            name={openTable}
-            slug={slug}
-            otherTables={tables
-              .filter((x) => x.name !== openTable)
-              .map((x) => x.name)}
-            onChanged={() => void load()}
-            onClose={() => setOpenTable(null)}
-          />
-        ) : creating ? (
-          <NewTable
-            slug={slug}
-            templates={overview?.templates ?? []}
-            onCancel={() => setCreating(false)}
-            onCreated={(name) => {
-              setCreating(false)
-              void load()
-              setOpenTable(name)
-            }}
-          />
+        {status !== 'ready' ? (
+          <StatusNote noun={t`tables`} status={status} onRetry={onRetry} />
         ) : (
           <>
-            {overview && tables.length === 0 ? (
-              <p className='text-11 text-gray-9'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</p>
+            {disabledReason ? (
+              <p className='text-11 text-gray-9'>{disabledReason}</p>
             ) : null}
-            {tables.map((tb) => (
-              <button
-                className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5 text-left hover:bg-surface-hover'
-                data-testid={`agent-table-${tb.name}`}
-                key={tb.name}
-                type='button'
-                onClick={() => setOpenTable(tb.name)}
-              >
-                <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
-                  {tb.name}
-                </span>
-                <span className='shrink-0 text-11 text-gray-9'>
-                  {tb.rows} {t`rows`}
-                  {tb.has_draft ? ` · ${t`draft waiting`}` : ''}
-                  {!tb.declared ? ` · ${t`not used by this agent`}` : ''}
-                </span>
-              </button>
-            ))}
-            <Button
-              color='gray'
-              data-testid='table-new'
-              disabled={disabled}
-              icon='lucide:plus'
-              label={t`New table`}
-              size='xs'
-              variant='outline'
-              onClick={() => setCreating(true)}
-            />
+            {failed ? (
+              <p
+                className='text-12 text-red-10'
+                role='alert'
+              >{t`The tables could not be loaded.`}</p>
+            ) : null}
+            {openTable ? (
+              <AgentTableEditor
+                disabled={disabled}
+                gated={overview?.save.evaluation_gate}
+                name={openTable}
+                slug={slug}
+                otherTables={tables
+                  .filter((x) => x.name !== openTable)
+                  .map((x) => x.name)}
+                onChanged={() => void load()}
+                onClose={() => setOpenTable(null)}
+              />
+            ) : creating ? (
+              <NewTable
+                slug={slug}
+                templates={overview?.templates ?? []}
+                onCancel={() => setCreating(false)}
+                onCreated={(name) => {
+                  setCreating(false)
+                  void load()
+                  setOpenTable(name)
+                }}
+              />
+            ) : (
+              <>
+                {overview && tables.length === 0 ? (
+                  <p className='text-11 text-gray-9'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</p>
+                ) : null}
+                {tables.map((tb) => (
+                  <button
+                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5 text-left hover:bg-surface-hover'
+                    data-testid={`agent-table-${tb.name}`}
+                    key={tb.name}
+                    type='button'
+                    onClick={() => setOpenTable(tb.name)}
+                  >
+                    <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
+                      {tb.name}
+                    </span>
+                    <span className='shrink-0 text-11 text-gray-9'>
+                      {tb.rows} {t`rows`}
+                      {tb.has_draft ? ` · ${t`draft waiting`}` : ''}
+                      {!tb.declared ? ` · ${t`not used by this agent`}` : ''}
+                    </span>
+                  </button>
+                ))}
+                <Button
+                  color='gray'
+                  data-testid='table-new'
+                  disabled={disabled}
+                  icon='lucide:plus'
+                  label={t`New table`}
+                  size='xs'
+                  variant='outline'
+                  onClick={() => setCreating(true)}
+                />
+              </>
+            )}
           </>
         )}
       </div>

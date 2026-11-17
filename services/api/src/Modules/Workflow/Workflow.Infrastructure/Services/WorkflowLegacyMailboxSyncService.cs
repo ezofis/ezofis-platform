@@ -503,6 +503,8 @@ WHERE t.id = @TransactionRowId;";
                 .Concat(participants)
                 .Concat(superusers.Select(id => id.ToString("D")))
                 .Where(id => !string.IsNullOrWhiteSpace(id))
+                // The SLA system user (escalations) is not a person: no Completed copy for it.
+                .Where(id => !Guid.TryParse(id, out var g) || g != WorkflowSlaBackgroundService.SystemUserId)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }

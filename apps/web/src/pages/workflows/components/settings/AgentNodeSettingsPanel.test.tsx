@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 import type { Node } from '@xyflow/react'
-import { cleanup, fireEvent, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import installed from '@/api/v6/__fixtures__/installedAgentDraft.json'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import { createAgentNode } from '../../utils/agentNode'
 import AgentNodeSettingsPanel from './AgentNodeSettingsPanel'
 
-vi.mock('@/api/axios', () => ({ axiosV6: {} }))
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
+vi.mock('@/api/axios', () => ({ axiosV6: http }))
+vi.mock('../../../../api/axios', () => ({ axiosV6: http }))
 vi.mock('@iconify/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@iconify/react')>()),
   Icon: () => <span />,
@@ -15,7 +24,10 @@ vi.mock('@iconify/react', async (importOriginal) => ({
 const update = vi.fn()
 vi.mock('../agent/useAgentNode', () => ({
   default: () => ({
-    agent: { ...createAgentNode('demo'), inputs: { nodeNote: 'node only' } },
+    agent: {
+      ...createAgentNode('parts-quote'),
+      inputs: { nodeNote: 'node only' },
+    },
     outgoing: [],
     summary: {
       properties: [],
@@ -28,32 +40,9 @@ vi.mock('../agent/useAgentNode', () => ({
   }),
 }))
 vi.mock('../../hooks/useAgentBuilder', () => ({
-  usePublishedAgents: () => ({ data: [{ name: 'Demo', slug: 'demo' }] }),
-}))
-vi.mock('../../hooks/useAgentDraftEditor', () => ({
-  default: () => ({
-    content: {
-      instructions: 'Be careful',
-      rules: [],
-      skills: [],
-    },
-    dirty: true,
-    edit: vi.fn(),
-    isError: false,
-    isLoading: false,
-    problems: [],
-    reload: vi.fn(),
-    rollbackTo: vi.fn(),
-    save: { kind: 'idle' },
-    saveNow: vi.fn(),
-    server: {
-      gated: false,
-      improveAvailable: false,
-      knowledge: [{ name: 'Guide.pdf' }],
-      liveVersion: 1,
-      tables: [{ name: 'limits', rows: 4 }],
-      usedByWorkflows: 3,
-    },
+  agentBuilderKeys: { versions: (s: string) => ['v', s] },
+  usePublishedAgents: () => ({
+    data: [{ name: 'Parts Quote', slug: 'parts-quote' }],
   }),
 }))
 vi.mock('@/api/v6/agentData', async (importOriginal) => ({
@@ -89,7 +78,7 @@ vi.mock('../../stores/useWorkflowStore', () => ({
   default: (sel: (s: { form: string }) => unknown) => sel({ form: '' }),
 }))
 vi.mock('./common/AgentInputsMappingSection', () => ({
-  default: () => <div data-testid='stub-mapping'>Data Integration stub</div>,
+  default: () => <div>Data Integration stub</div>,
 }))
 vi.mock('./common/AgentTestRun', () => ({ default: () => <div /> }))
 vi.mock('./common/ConnectionsRouting', () => ({
@@ -98,15 +87,33 @@ vi.mock('./common/ConnectionsRouting', () => ({
   ),
 }))
 
-afterEach(cleanup)
+const node = { data: {}, id: 'n1', position: { x: 0, y: 0 } } as Node
+const instructionBox = () =>
+  screen
+    .getByTestId('agent-instruction')
+    .querySelector('textarea') as HTMLTextAreaElement
+const mount = () => renderWithProviders(<AgentNodeSettingsPanel node={node} />)
+
+beforeEach(() => {
+  http.get.mockImplementation((url: string) =>
+    url.endsWith('/history')
+      ? Promise.resolve({
+          data: {
+            versions: [{ id: 'a', live: true, number: 5, state: 'published' }],
+          },
+        })
+      : Promise.resolve({ data: installed }),
+  )
+})
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+})
 
 describe('AgentNodeSettingsPanel layout', () => {
-  it('lists the sections in the legacy order', () => {
-    renderWithProviders(
-      <AgentNodeSettingsPanel
-        node={{ data: {}, id: 'n1', position: { x: 0, y: 0 } } as Node}
-      />,
-    )
+  it('lists the sections in the legacy order', async () => {
+    mount()
+    await screen.findByTestId('agent-used-by')
     const html = document.body.innerHTML
     const order = [
       'Basic Setup',
@@ -125,18 +132,15 @@ describe('AgentNodeSettingsPanel layout', () => {
     expect(at.every((i) => i >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
+})
 
-  it('shows the agent-wide warning with the save bar and keeps the node note on the node', () => {
-    renderWithProviders(
-      <AgentNodeSettingsPanel
-        node={{ data: {}, id: 'n1', position: { x: 0, y: 0 } } as Node}
-      />,
-    )
-    expect(screen.getByTestId('agent-used-by').textContent).toContain(
-      'Used by 3 workflows',
-    )
-    expect(screen.getByTestId('agent-unsaved')).toBeTruthy()
+describe('AgentNodeSettingsPanel with an installed agent (directory form: skills, rules, documents, tables)', () => {
+  it('shows the real instruction text, with the node note kept on the node', async () => {
+    mount()
+    await screen.findByTestId('agent-used-by')
     fireEvent.click(screen.getByText('Instruction'))
+    const boxes = [instructionBox()]
+    expect(boxes[0].value).toContain('Never guess a price; look it up.')
     const note = screen.getByLabelText(
       'Note for this node',
     ) as HTMLTextAreaElement
@@ -145,19 +149,118 @@ describe('AgentNodeSettingsPanel layout', () => {
     expect(update).toHaveBeenCalled()
   })
 
-  it('shows what exists today in Knowledge, Tables and Checks', async () => {
-    renderWithProviders(
-      <AgentNodeSettingsPanel
-        node={{ data: {}, id: 'n1', position: { x: 0, y: 0 } } as Node}
-      />,
-    )
+  it('shows all skills and rules, not "No skills yet"', async () => {
+    mount()
+    await screen.findByTestId('agent-used-by')
+    fireEvent.click(screen.getByText('Skill'))
+    expect(
+      screen
+        .getByTestId('agent-skill-list')
+        .querySelectorAll(
+          '[data-testid^="agent-skill-"]:not([data-testid$="import"])',
+        ).length,
+    ).toBe(11)
+    expect(
+      screen
+        .getByTestId('agent-rule-list')
+        .querySelectorAll(
+          '[data-testid^="agent-rule-"]:not([data-testid$="import"]):not([data-testid$="import"])',
+        ).length,
+    ).toBe(6)
+    expect(screen.queryByText(/No skills yet/)).toBeNull()
+    expect(screen.queryByText(/No rules yet/)).toBeNull()
+  })
+
+  it('shows the documents and tables the agent has (editors, loaded from the data API)', async () => {
+    mount()
+    await screen.findByTestId('agent-used-by')
     fireEvent.click(screen.getByText('Knowledge'))
     fireEvent.click(screen.getByText('Tables'))
-    fireEvent.click(screen.getByText('Checks'))
     expect(await screen.findByTestId('agent-doc-Guide.pdf')).toBeTruthy()
     expect(
       (await screen.findByTestId('agent-table-limits')).textContent,
     ).toContain('4 rows')
-    expect(screen.getByTestId('agent-validator-price_ok')).toBeTruthy()
+  })
+
+  it('names the workflows that will change before Save', async () => {
+    mount()
+    const banner = await screen.findByTestId('agent-used-by')
+    expect(banner.textContent).toContain(
+      'Used by 2 workflows (Order intake, Order intake (copy))',
+    )
+    expect(banner.textContent).toContain('pinned')
+  })
+
+  it('shows an error everywhere instead of an empty state when loading fails', async () => {
+    http.get.mockRejectedValue({ response: { status: 500 } })
+    mount()
+    await screen.findByTestId('agent-load-error')
+    fireEvent.click(screen.getByText('Instruction'))
+    fireEvent.click(screen.getByText('Skill'))
+    fireEvent.click(screen.getByText('Knowledge'))
+    fireEvent.click(screen.getByText('Tables'))
+    expect(screen.getAllByTestId('agent-section-error')).toHaveLength(4)
+    expect(screen.queryByTestId('agent-instruction-size')).toBeNull()
+    expect(screen.getAllByText(/could not be loaded/i).length).toBeGreaterThan(
+      0,
+    )
+    expect(screen.queryByText(/No skills yet/)).toBeNull()
+    expect(screen.queryByText(/has no documents yet/)).toBeNull()
+    expect(screen.queryByText(/has no tables yet/)).toBeNull()
+    expect(screen.queryByTestId('agent-save-bar')).toBeNull()
+  })
+
+  it('retries the load from the error box', async () => {
+    http.get.mockRejectedValueOnce({ response: { status: 500 } })
+    mount()
+    await screen.findByTestId('agent-load-error')
+    fireEvent.click(
+      within(screen.getByTestId('agent-load-error')).getByText('Try again'),
+    )
+    await screen.findByTestId('agent-used-by')
+    expect(screen.queryByTestId('agent-load-error')).toBeNull()
+  })
+
+  it('saves an edited instruction with the ETag it read', async () => {
+    http.put.mockResolvedValue({
+      data: {
+        etag: 'v6-aa',
+        live: true,
+        outcome: 'published',
+        version: { number: 6 },
+      },
+    })
+    mount()
+    await screen.findByTestId('agent-used-by')
+    fireEvent.click(screen.getByText('Instruction'))
+    fireEvent.change(instructionBox(), {
+      target: { value: 'New text' },
+    })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() =>
+      expect(http.put).toHaveBeenCalledWith(
+        '/agent-builder/agents/parts-quote/draft/sections/instructions',
+        { etag: 'v5-0123456789abcdef', value: 'New text' },
+      ),
+    )
+    expect((await screen.findByTestId('agent-save-status')).textContent).toBe(
+      'Saved, live (v6)',
+    )
+  })
+
+  it('shows the conflict message when someone else saved first', async () => {
+    http.put.mockRejectedValue({
+      response: { data: { error: 'stale_etag' }, status: 409 },
+    })
+    mount()
+    await screen.findByTestId('agent-used-by')
+    fireEvent.click(screen.getByText('Instruction'))
+    fireEvent.change(instructionBox(), {
+      target: { value: 'New text' },
+    })
+    fireEvent.click(screen.getByText('Save'))
+    expect(
+      (await screen.findByTestId('agent-save-conflict')).textContent,
+    ).toContain('Someone else changed this agent')
   })
 })

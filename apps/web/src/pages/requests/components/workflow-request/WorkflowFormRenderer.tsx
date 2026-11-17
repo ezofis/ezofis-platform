@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { Accordion } from '@mantine/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import ScrollArea from '@/components/base/scroll-area/ScrollArea'
@@ -10,6 +10,7 @@ import {
   evaluateFormRules,
   resetRuleDrivenValues,
 } from '@/pages/form-builder/helpers/ruleEngine'
+import { findLatestRelatedAttachment } from '@/pages/requests/utils/attachmentVersions'
 import { getFieldAttachmentMap } from '@/pages/requests/utils/fieldAttachmentMap'
 import type { FormRuntimeLayout } from './utils/formLayout'
 import cn from '@/utils/cn'
@@ -396,6 +397,13 @@ const WorkflowFormRenderer = ({
     return grouped
   }, [attachments, firstFileFieldId, instanceId])
 
+  // A file field stores the file uploaded at the start; show and open the
+  // newest file of that document instead (edited version or converted PDF).
+  const latestAttachmentFor = useCallback(
+    (itemId: string) => findLatestRelatedAttachment(attachments, itemId),
+    [attachments],
+  )
+
   const evaluatedFieldStates = useMemo(
     () => evaluateFormRules(panels, formModel, formRules),
     [panels, formModel, formRules],
@@ -683,6 +691,7 @@ const WorkflowFormRenderer = ({
               >
                 <FieldRenderer
                   fallbackAttachments={attachmentsByField[field.id]}
+                  latestAttachmentFor={latestAttachmentFor}
                   field={field}
                   formModel={formModel}
                   formViewOnly={Boolean(viewOnly)}
@@ -757,6 +766,7 @@ const WorkflowFormRenderer = ({
             >
               <FieldRenderer
                 fallbackAttachments={attachmentsByField[field.id]}
+                latestAttachmentFor={latestAttachmentFor}
                 field={field}
                 formModel={formModel}
                 formViewOnly={Boolean(viewOnly)}

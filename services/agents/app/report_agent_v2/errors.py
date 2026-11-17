@@ -48,3 +48,10 @@ class UnprocessableError(AppError):
 class UpstreamError(AppError):
     status_code = 502
     public_message = "The report agent is temporarily unavailable."
+
+
+class ServiceUnavailableError(AppError):
+    """The tenant database is unreachable or its connection pool is busy: retrying may work."""
+
+    status_code = 503
+    public_message = "The report database is temporarily unavailable. Please retry in a moment."

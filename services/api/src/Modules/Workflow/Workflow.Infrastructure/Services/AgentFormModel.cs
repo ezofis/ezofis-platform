@@ -15,7 +15,9 @@ public sealed record AgentFormControl(
     string? ColumnName,
     string? Name,
     bool Required = false,
-    IReadOnlyList<string>? Options = null);
+    IReadOnlyList<string>? Options = null,
+    /// <summary>True when the form fills the choices itself (a catalog or API source) and the list is not readable here.</summary>
+    bool OptionsExternal = false);
 
 /// <summary>Where a ticket's form row lives.</summary>
 public sealed record AgentFormTarget(string FormId, Guid FormEntryId);

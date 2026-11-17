@@ -237,7 +237,8 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
                 $"The selected connector is a {StorageProviderNames.Display(info.ProviderCode)} connector, not {StorageProviderNames.Display(code)}.");
 
         var hasServiceAccountKey = code == StorageProviderNames.Gcp
-            && !string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "serviceAccountKey"));
+            && (Storage.Cloud.GcpPlatformAccount.IsUsedBy(info.ConfigJson)
+                || !string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "serviceAccountKey")));
         if (code == StorageProviderNames.Gcp && string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "bucket")))
             throw new InvalidOperationException("The GCP Storage connector has no bucket set.");
 

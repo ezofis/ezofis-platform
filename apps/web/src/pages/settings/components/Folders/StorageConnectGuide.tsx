@@ -1,0 +1,390 @@
+import type { ReactNode } from 'react'
+import { useLingui } from '@lingui/react/macro'
+import { useEffect, useMemo, useState } from 'react'
+import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
+import Modal from '@/components/base/Modal'
+import cn from '@/utils/cn'
+
+export type StorageGuideProvider = 'GCP' | 'GOOGLE_DRIVE' | 'ONEDRIVE'
+
+type GuideStep = {
+  body: string
+  /** Text the user copies into the provider's page (e.g. EZOFIS's service-account email), with a Copy button. */
+  copy?: string
+  /** Small picture of the provider page this step happens on (not a screenshot). */
+  illustration?: { rows: MockRow[]; url: string }
+  link?: { label: string; url: string }
+  points?: string[]
+  title: string
+}
+
+type MockRow = { badge?: string; highlight?: boolean; label: string }
+
+type Props = {
+  /** The connect form (connection name, GCP fields, Connect button): the guide's last step. */
+  connectStep: ReactNode
+  logo?: string
+  opened: boolean
+  provider: StorageGuideProvider
+  title: string
+  onClose: () => void
+}
+
+/**
+ * Step-by-step guide shown before a folder connects to OneDrive, Google Drive or GCP: what the user needs and
+ * what will happen, with links to the provider's own pages. The last step is the connect form itself.
+ */
+export default function StorageConnectGuide({
+  connectStep,
+  logo,
+  opened,
+  provider,
+  title,
+  onClose,
+}: Props) {
+  const { t } = useLingui()
+  const [index, setIndex] = useState(0)
+
+  useEffect(() => {
+    if (opened) setIndex(0)
+  }, [opened, provider])
+
+  const { promises, steps, subtitle } = useMemo(() => {
+    if (provider === 'GCP') {
+      return {
+        promises: [
+          t`Files stay in your own bucket`,
+          t`No key file`,
+          t`Disconnect at any time`,
+        ],
+        // One step before Connect: the user signs in with a Google account that can open the bucket.
+        steps: [
+          {
+            body: t`Enter your bucket name, click Sign in with Google and allow access. Use a Google account that can add files to the bucket.`,
+            illustration: {
+              rows: [
+                { label: t`EZOFIS wants access to your Google Account` },
+                { label: t`Manage your data in Cloud Storage` },
+                { badge: t`Allow`, highlight: true, label: t`Continue` },
+              ],
+              url: 'accounts.google.com',
+            },
+            link: {
+              label: t`Open Cloud Storage`,
+              url: 'https://console.cloud.google.com/storage/browser',
+            },
+            points: [
+              t`EZOFIS can only reach buckets your account can open.`,
+              t`No service account or key file needed.`,
+            ],
+            title: t`Sign in with Google`,
+          },
+        ] as GuideStep[],
+        subtitle: t`It takes about a minute. You sign in with Google and choose the bucket for this folder's files.`,
+      }
+    }
+
+    if (provider === 'GOOGLE_DRIVE') {
+      return {
+        promises: [
+          t`Only files EZOFIS creates`,
+          t`Same folder structure as EZOFIS`,
+          t`Disconnect at any time`,
+        ],
+        // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
+        steps: [
+          {
+            body: t`Click Connect, choose your Google account and click Allow. You come back here automatically.`,
+            illustration: {
+              rows: [
+                { label: t`EZOFIS wants access to your Google Account` },
+                { label: t`See and change only the files it creates` },
+                { badge: t`Allow`, highlight: true, label: t`Continue` },
+              ],
+              url: 'accounts.google.com',
+            },
+            link: {
+              label: t`Open Google Drive`,
+              url: 'https://drive.google.com',
+            },
+            points: [
+              t`Files are saved in an EZOFIS folder in My Drive.`,
+              t`EZOFIS sees only the files it creates.`,
+            ],
+            title: t`Sign in with Google and allow access`,
+          },
+        ] as GuideStep[],
+        subtitle: t`It takes about a minute. You sign in with Google and allow EZOFIS to save this folder's files.`,
+      }
+    }
+
+    return {
+      promises: [
+        t`Only this folder's files`,
+        t`Same folder structure as EZOFIS`,
+        t`Disconnect at any time`,
+      ],
+      // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
+      steps: [
+        {
+          body: t`Click Connect, sign in with Microsoft and click Accept. You come back here automatically.`,
+          illustration: {
+            rows: [
+              { label: t`Permissions requested` },
+              { label: t`Read and write your files` },
+              {
+                badge: t`Accept`,
+                highlight: true,
+                label: t`Sign in to EZOFIS`,
+              },
+            ],
+            url: 'login.microsoftonline.com',
+          },
+          link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
+          points: [
+            t`Files are saved in an EZOFIS folder in your OneDrive.`,
+            t`Work account? Your IT admin may need to approve it once.`,
+          ],
+          title: t`Sign in with Microsoft and accept`,
+        },
+      ] as GuideStep[],
+      subtitle: t`It takes about a minute. You sign in with Microsoft and allow EZOFIS to save this folder's files.`,
+    }
+  }, [provider, t])
+
+  const total = steps.length + 1
+  const stepNumber = index + 1
+  const isLast = index >= steps.length
+  const step = isLast ? null : steps[index]
+
+  return (
+    <Modal opened={opened} width={880} onClose={onClose}>
+      <div className='flex flex-col gap-5 p-6'>
+        <div className='flex items-start justify-between gap-4'>
+          <div className='flex items-start gap-3'>
+            {logo ? (
+              <img alt='' className='mt-1 size-9 shrink-0' src={logo} />
+            ) : null}
+            <div>
+              <h2 className='text-xl font-semibold text-gray-12'>
+                {t`Connect ${title}`}
+              </h2>
+              <p className='mt-1 max-w-xl text-sm text-gray-11'>{subtitle}</p>
+            </div>
+          </div>
+          <button
+            aria-label={t`Close`}
+            className='rounded-md p-1 text-gray-10 hover:bg-gray-2 hover:text-gray-12'
+            type='button'
+            onClick={onClose}
+          >
+            <Icon className='size-5' name='lucide:x' />
+          </button>
+        </div>
+
+        <ul className='flex flex-wrap gap-x-5 gap-y-1 text-13 text-gray-11'>
+          {promises.map((item) => (
+            <li className='flex items-center gap-1.5' key={item}>
+              <Icon className='size-4 text-green-10' name='lucide:check' />
+              {item}
+            </li>
+          ))}
+        </ul>
+
+        <div className='flex gap-1.5' aria-hidden>
+          {Array.from({ length: total }, (_, i) => (
+            <span
+              key={i}
+              className={cn(
+                'h-1.5 flex-1 rounded-full transition-colors',
+                i <= index ? 'bg-primary-9' : 'bg-gray-3',
+              )}
+            />
+          ))}
+        </div>
+
+        <div className='grid gap-6 rounded-xl border border-gray-3 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'>
+          {step?.illustration ? (
+            <StepIllustration
+              caption={t`Illustration. The real page may look slightly different.`}
+              illustration={step.illustration}
+            />
+          ) : (
+            <div className='flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-2 p-6 text-center'>
+              {logo ? (
+                <img alt='' className='size-14' src={logo} />
+              ) : (
+                <Icon className='size-12 text-primary-9' name='lucide:plug' />
+              )}
+              <p className='text-sm text-gray-11'>
+                {provider === 'GCP'
+                  ? t`EZOFIS keeps this folder's files in your bucket, under the folder prefix if you enter one, in the same structure.`
+                  : t`EZOFIS creates a folder named EZOFIS and keeps this folder's files there, in the same structure.`}
+              </p>
+            </div>
+          )}
+
+          <div className='flex min-w-0 flex-col gap-3'>
+            <span className='w-fit rounded-full border border-gray-4 px-3 py-1 text-12 font-semibold tracking-wide text-gray-11 uppercase'>
+              {t`Step ${stepNumber} of ${total}`}
+            </span>
+            {step ? (
+              <>
+                <h3 className='text-lg font-semibold text-gray-12'>
+                  {step.title}
+                </h3>
+                <p className='text-sm text-gray-11'>{step.body}</p>
+                {step.copy ? <CopyField value={step.copy} /> : null}
+                {step.points?.length ? (
+                  <ul className='space-y-1.5'>
+                    {step.points.map((point) => (
+                      <li
+                        className='flex items-start gap-2 text-13 text-gray-11'
+                        key={point}
+                      >
+                        <Icon
+                          className='mt-0.5 size-4 shrink-0 text-primary-9'
+                          name='lucide:info'
+                        />
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className='mt-auto flex flex-wrap items-center gap-2 pt-2'>
+                  {step.link ? (
+                    <Button
+                      color='gray'
+                      icon='lucide:external-link'
+                      label={step.link.label}
+                      size='sm'
+                      variant='outline'
+                      onClick={() =>
+                        globalThis.open(step.link!.url, '_blank', 'noopener')
+                      }
+                    />
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className='text-lg font-semibold text-gray-12'>
+                  {provider === 'GCP'
+                    ? t`Connect the bucket`
+                    : t`Name the connection and connect`}
+                </h3>
+                {connectStep}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className='flex items-center justify-between'>
+          <Button
+            color='gray'
+            label={index === 0 ? t`Cancel` : t`Back`}
+            size='sm'
+            variant='outline'
+            onClick={() => (index === 0 ? onClose() : setIndex(index - 1))}
+          />
+          {!isLast ? (
+            <Button
+              icon='lucide:arrow-right'
+              label={t`Done, next`}
+              size='sm'
+              onClick={() => setIndex(index + 1)}
+            />
+          ) : null}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** A value to paste into the provider's page, shown in full with a Copy button. */
+function CopyField({ value }: { value: string }) {
+  const { t } = useLingui()
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked: the text stays selectable.
+    }
+  }
+
+  return (
+    <div className='flex items-center gap-2 rounded-lg border border-primary-6 bg-primary-1 p-2'>
+      {/* The whole value stays visible: long emails wrap inside the box instead of pushing Copy out. */}
+      <code className='min-w-0 flex-1 font-mono text-13 break-all text-gray-12 select-all'>
+        {value}
+      </code>
+      <Button
+        className='shrink-0'
+        color='primary'
+        icon={copied ? 'lucide:check' : 'lucide:copy'}
+        label={copied ? t`Copied` : t`Copy`}
+        size='sm'
+        variant='outline'
+        onClick={() => void copy()}
+      />
+    </div>
+  )
+}
+
+function StepIllustration({
+  caption,
+  illustration,
+}: {
+  caption: string
+  illustration: { rows: MockRow[]; url: string }
+}) {
+  return (
+    <div className='flex flex-col gap-2'>
+      <div className='overflow-hidden rounded-lg border border-gray-4 bg-surface shadow-sm'>
+        <div className='flex items-center gap-2 border-b border-gray-3 bg-gray-2 px-3 py-2'>
+          <span className='flex gap-1'>
+            <span className='size-2 rounded-full bg-gray-6' />
+            <span className='size-2 rounded-full bg-gray-6' />
+            <span className='size-2 rounded-full bg-gray-6' />
+          </span>
+          <span className='truncate rounded-md bg-surface px-2 py-0.5 font-mono text-11 text-gray-11'>
+            {illustration.url}
+          </span>
+        </div>
+        <div className='space-y-2 p-4'>
+          {illustration.rows.map((row) => (
+            <div
+              key={row.label}
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-13',
+                row.highlight
+                  ? 'border-primary-8 bg-primary-1 font-medium text-gray-12 ring-2 ring-primary-4'
+                  : 'border-gray-3 text-gray-10',
+              )}
+            >
+              <span className='truncate'>{row.label}</span>
+              {row.badge ? (
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full px-2 py-0.5 text-11 font-semibold',
+                    row.highlight
+                      ? 'bg-primary-9 text-white'
+                      : 'bg-gray-3 text-gray-11',
+                  )}
+                >
+                  {row.badge}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className='text-12 text-gray-9'>{caption}</p>
+    </div>
+  )
+}

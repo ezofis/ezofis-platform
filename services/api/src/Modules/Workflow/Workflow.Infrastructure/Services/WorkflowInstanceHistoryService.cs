@@ -52,18 +52,25 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             : Array.Empty<TransactionHistoryRow>();
 
         var userIds = transactions
-            .SelectMany(t => new[] { t.CreatedBy, t.ModifiedBy, t.ActivityUserId })
+            .SelectMany(t => new[] { t.CreatedBy, t.ModifiedBy, t.ActivityUserId }
+                .Concat(WorkflowLegacyTransactionSyncService.ParseUserIds(t.UserIds).Cast<Guid?>()))
             .Where(id => id is { } g && g != Guid.Empty)
-            .Cast<Guid>();
+            .Cast<Guid>()
+            .Distinct();
         var profileByUserId = await _userEmails.GetProfilesAsync(userIds, cancellationToken);
 
         var flows = new List<WorkflowInstanceHistoryFlowDto>();
         var sequence = 0;
 
-        foreach (var tx in transactions)
+        var timeline = TimelineRows(transactions).ToList();
+        for (var i = 0; i < timeline.Count; i++)
         {
             sequence++;
-            flows.Add(MapTransactionToFlow(sequence, tx, profileByUserId));
+            // SLA "Escalate to stage": the stage the request was moved to is the next step in time.
+            var movedToStage = IsSlaStageEscalation(timeline[i]) && i + 1 < timeline.Count
+                ? StageDisplay(timeline[i + 1])
+                : null;
+            flows.Add(MapTransactionToFlow(sequence, timeline[i], profileByUserId, movedToStage));
         }
 
         var nextOpen = transactions.LastOrDefault(t => t.ActionStatus == ActionStatusOpen);
@@ -83,10 +90,128 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             flows);
     }
 
+    private const string ForwardMarkerTag = "#fwd#";
+
+    private static bool IsSlaUser(Guid? userId) => userId == WorkflowSlaBackgroundService.SystemUserId;
+
+    /// <summary>A Forward written by the SLA (escalate to a user).</summary>
+    private static bool IsSlaForward(TransactionHistoryRow tx) =>
+        IsForwardReview(tx.Review) && (IsSlaUser(tx.ModifiedBy) || IsSlaUser(tx.CreatedBy));
+
+    /// <summary>A stage the SLA closed to move the request to another stage ("Escalate to stage").</summary>
+    private static bool IsSlaStageEscalation(TransactionHistoryRow tx) =>
+        string.Equals(tx.Review?.Trim(), WorkflowSlaTimerService.EscalationReview, StringComparison.OrdinalIgnoreCase);
+
+    private static string StageDisplay(TransactionHistoryRow tx)
+    {
+        var label = string.IsNullOrWhiteSpace(tx.StageName) ? tx.StageType : tx.StageName;
+        return string.IsNullOrWhiteSpace(label) ? "Stage" : label;
+    }
+
+    private static bool IsForwardMarker(TransactionHistoryRow tx) =>
+        IsForwardReview(tx.Review)
+        && tx.ActivityId is { } a
+        && (a.Contains(ForwardMarkerTag, StringComparison.Ordinal) || a.StartsWith("fwd#", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The rows in the order things happened. A Forward / SLA escalation moves the open stage row to the new
+    /// person (the row itself is reused), so a forwarded stage is shown as: the stage as first assigned (to the
+    /// person it was forwarded FROM), each Forward / Escalated step, then the new person's own action when
+    /// they act. Stages that were never forwarded are shown as before.
+    /// </summary>
+    private static IEnumerable<TransactionHistoryRow> TimelineRows(IReadOnlyList<TransactionHistoryRow> transactions)
+    {
+        var markers = transactions.Where(IsForwardMarker).ToList();
+        if (markers.Count == 0)
+            return transactions;
+
+        var stages = transactions.Where(t => !IsForwardMarker(t)).ToList();
+        var markersByStage = new Dictionary<int, List<TransactionHistoryRow>>();
+        foreach (var marker in markers)
+        {
+            var tagAt = marker.ActivityId!.IndexOf(ForwardMarkerTag, StringComparison.Ordinal);
+            var baseActivity = tagAt > 0 ? marker.ActivityId[..tagAt] : null;
+            var owner = baseActivity == null
+                ? null
+                : stages
+                    .Where(s => s.ActivityId == baseActivity && s.CreatedAt <= marker.CreatedAt)
+                    .OrderByDescending(s => s.CreatedAt)
+                    .ThenByDescending(s => s.Id)
+                    .FirstOrDefault();
+            if (owner == null)
+                continue;
+            if (!markersByStage.TryGetValue(owner.Id, out var list))
+                markersByStage[owner.Id] = list = [];
+            list.Add(marker);
+        }
+
+        var timeline = new List<(DateTime At, int Id, int Order, TransactionHistoryRow Row)>();
+        var attached = markersByStage.Values.SelectMany(l => l).Select(m => m.Id).ToHashSet();
+        foreach (var tx in transactions)
+        {
+            if (IsForwardMarker(tx))
+            {
+                // Attached markers are added with their stage below; others stay where they are.
+                if (!attached.Contains(tx.Id))
+                    timeline.Add((tx.CreatedAt, tx.Id, 0, tx));
+                continue;
+            }
+
+            if (!markersByStage.TryGetValue(tx.Id, out var stageMarkers))
+            {
+                timeline.Add((tx.CreatedAt, tx.Id, 0, tx));
+                continue;
+            }
+
+            stageMarkers.Sort((a, b) => a.CreatedAt != b.CreatedAt ? a.CreatedAt.CompareTo(b.CreatedAt) : a.Id.CompareTo(b.Id));
+
+            // Who had the stage first: the first forward's FROM (unknown for escalations recorded before this
+            // was kept, which were written by the SLA user).
+            // Escalations recorded before this was kept were written by the SLA user: fall back to the stage's
+            // own users (a "Users" stage keeps them in user_ids).
+            var firstFrom = stageMarkers[0].CreatedBy;
+            var originalAssignee = firstFrom is { } f && f != Guid.Empty && !IsSlaUser(f)
+                ? firstFrom
+                : WorkflowLegacyTransactionSyncService.ParseUserIds(tx.UserIds)
+                    .Cast<Guid?>()
+                    .FirstOrDefault(id => id != stageMarkers[0].ActivityUserId);
+            if (originalAssignee != null && IsSlaUser(stageMarkers[0].CreatedBy))
+                stageMarkers[0] = stageMarkers[0] with { CreatedBy = originalAssignee };
+            timeline.Add((tx.CreatedAt, tx.Id, 0, tx with
+            {
+                ActivityUserId = originalAssignee,
+                ActionStatus = ActionStatusOpen,
+                ModifiedAt = null,
+                ModifiedBy = null,
+                Review = null,
+            }));
+
+            foreach (var marker in stageMarkers)
+                timeline.Add((marker.CreatedAt, marker.Id, 1, marker));
+
+            // The new person's own action (submit / approve / complete), when they have acted, shown at the
+            // time they acted. Not for an SLA escalation: "Escalated — stage" stands for the escalated person's
+            // work on the stage, and the next step of the flow follows it.
+            if (!stageMarkers.Any(IsSlaForward)
+                && (!string.IsNullOrWhiteSpace(tx.Review) || tx.ActionStatus == ActionStatusCompleted))
+            {
+                var actedAt = tx.ModifiedAt ?? stageMarkers[^1].CreatedAt;
+                timeline.Add((actedAt, tx.Id, 2, tx with { CreatedAt = actedAt }));
+            }
+        }
+
+        return timeline
+            .OrderBy(e => e.At)
+            .ThenBy(e => e.Order)
+            .ThenBy(e => e.Id)
+            .Select(e => e.Row);
+    }
+
     private static WorkflowInstanceHistoryFlowDto MapTransactionToFlow(
         int sequence,
         TransactionHistoryRow tx,
-        IReadOnlyDictionary<Guid, UserProfileLookupDto> profileByUserId)
+        IReadOnlyDictionary<Guid, UserProfileLookupDto> profileByUserId,
+        string? movedToStage = null)
     {
         var stageLabel = string.IsNullOrWhiteSpace(tx.StageName) ? tx.StageType : tx.StageName;
         var stageDisplay = string.IsNullOrWhiteSpace(stageLabel) ? "Stage" : stageLabel;
@@ -117,9 +242,31 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             if (IsForwardReview(tx.Review))
             {
                 action = "forward";
-                title = "Forwarded";
                 var toUser = actionUser ?? "user";
-                description = $"Forwarded to {toUser}";
+                // created_by = forwarded FROM (unless an old escalation row, written by the SLA user).
+                var fromUser = IsSlaUser(tx.CreatedBy) ? null : createdByName;
+                if (IsSlaUser(tx.ModifiedBy) || IsSlaUser(tx.CreatedBy))
+                {
+                    title = $"Escalated — {stageDisplay}";
+                    description = fromUser != null
+                        ? $"Escalated by SLA from {fromUser} to {toUser}"
+                        : $"Escalated by SLA to {toUser}";
+                }
+                else
+                {
+                    title = "Forwarded";
+                    description = fromUser != null && !string.Equals(fromUser, toUser, StringComparison.OrdinalIgnoreCase)
+                        ? $"Forwarded from {fromUser} to {toUser}"
+                        : $"Forwarded to {toUser}";
+                }
+            }
+            else if (IsSlaStageEscalation(tx))
+            {
+                // Escalate to stage: named after the stage the request was moved to.
+                title = $"Escalated — {movedToStage ?? stageDisplay}";
+                description = movedToStage != null
+                    ? $"Moved by SLA from {stageDisplay} to {movedToStage}"
+                    : "Moved by SLA";
             }
             else if (AgentStepDetector.IsAgentStageType(tx.StageType))
             {
@@ -231,7 +378,10 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             return "completed";
 
         if (action == "forward" || IsForwardReview(tx.Review))
-            return "forwarded";
+            return IsSlaUser(tx.ModifiedBy) || IsSlaUser(tx.CreatedBy) ? "escalated" : "forwarded";
+
+        if (IsSlaStageEscalation(tx))
+            return "escalated";
 
         if (IsApAgentStage(tx))
             return "ap_agent";
@@ -339,7 +489,8 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
                 modified_at,
                 created_by,
                 modified_by,
-                activity_user_id
+                activity_user_id,
+                user_ids
             FROM {transactionTable}
             WHERE workflow_instance_id = @InstanceId
               AND is_deleted = false
@@ -363,7 +514,8 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
                 reader.IsDBNull(7) ? null : reader.GetDateTime(7),
                 reader.IsDBNull(8) ? null : reader.GetGuid(8),
                 reader.IsDBNull(9) ? null : reader.GetGuid(9),
-                reader.IsDBNull(10) ? null : reader.GetGuid(10)));
+                reader.IsDBNull(10) ? null : reader.GetGuid(10),
+                reader.IsDBNull(11) ? null : reader.GetString(11)));
         }
 
         return list;
@@ -398,5 +550,6 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
         DateTime? ModifiedAt,
         Guid? CreatedBy,
         Guid? ModifiedBy,
-        Guid? ActivityUserId);
+        Guid? ActivityUserId,
+        string? UserIds = null);
 }

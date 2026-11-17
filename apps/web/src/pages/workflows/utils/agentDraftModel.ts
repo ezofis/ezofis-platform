@@ -82,6 +82,10 @@ export const itemWarning = (item: AgentTextItem): 'empty' | 'large' | null => {
   return itemTokens(item) > ITEM_WARN_TOKENS ? 'large' : null
 }
 
+/** What the server accepts as a skill or rule name. */
+export const NAME_OK =
+  /^[A-Za-z0-9_.-](?:[A-Za-z0-9_. -]{0,62}[A-Za-z0-9_.-])?$/
+
 /**
  * Plain-language problems that would stop a save. Names are what the agent
  * sees, so they must be filled in and different.
@@ -93,6 +97,10 @@ export const draftProblems = (content: AgentDraftContent): string[] => {
     list.forEach((item, index) => {
       const name = item.name.trim()
       if (!name) problems.push(`${label} ${index + 1} has no name.`)
+      else if (!NAME_OK.test(item.name))
+        problems.push(
+          `${label} name "${name}" can only use letters, numbers, spaces, _ . and -, up to 64 characters, with no space at the start or end.`,
+        )
       else if (seen.has(name.toLowerCase()))
         problems.push(`Two ${label.toLowerCase()}s are called "${name}".`)
       seen.add(name.toLowerCase())
@@ -114,31 +122,6 @@ export const contentKey = (c: AgentDraftContent) =>
 
 export const isDirty = (a: AgentDraftContent, b: AgentDraftContent) =>
   contentKey(a) !== contentKey(b)
-
-/** Which skills and rules differ between two versions, for the versions view. */
-export const changedParts = (
-  from: AgentDraftContent,
-  to: AgentDraftContent,
-): string[] => {
-  const parts: string[] = []
-  if (from.instructions !== to.instructions) parts.push('Instruction')
-  const diffList = (label: string, a: AgentTextItem[], b: AgentTextItem[]) => {
-    const byId = new Map(a.map((i) => [i.id, i]))
-    const ids = new Set(b.map((i) => i.id))
-    b.forEach((i) => {
-      const old = byId.get(i.id)
-      if (!old) parts.push(`${label} added: ${i.name}`)
-      else if (JSON.stringify(old) !== JSON.stringify(i))
-        parts.push(`${label} changed: ${i.name}`)
-    })
-    a.forEach((i) => {
-      if (!ids.has(i.id)) parts.push(`${label} removed: ${i.name}`)
-    })
-  }
-  diffList('Skill', from.skills, to.skills)
-  diffList('Rule', from.rules, to.rules)
-  return parts
-}
 
 export interface DiffLine {
   kind: 'add' | 'remove' | 'same'

@@ -1,0 +1,50 @@
+{
+  "active_revision": 1,
+  "columns": [
+    "id",
+    "category",
+    "when",
+    "then",
+    "severity",
+    "authority"
+  ],
+  "etag": "r1",
+  "has_draft": false,
+  "kind": "rules",
+  "name": "rulebook",
+  "revision": 1,
+  "row_count": 1,
+  "rows": [
+    {
+      "authority": "Contract",
+      "category": "Price",
+      "enabled": true,
+      "extra": {},
+      "id": "R1",
+      "severity": "review",
+      "then": "flag it",
+      "when": "price differs"
+    }
+  ],
+  "saved_at": "2026-11-17T05:27:37.710872+00:00",
+  "saved_by": "admin@example.com",
+  "severities": [
+    {
+      "label": "Information",
+      "value": "info"
+    },
+    {
+      "label": "Needs review",
+      "value": "review"
+    },
+    {
+      "label": "Blocks",
+      "value": "block"
+    }
+  ],
+  "uploaded": false,
+  "uses": {
+    "declared": true,
+    "pinned_revision": null
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "form": {
+    "action": "replace",
+    "add_category": "part",
+    "add_codes": [
+      "{size}"
+    ],
+    "applies_when": {
+      "facts_false": [],
+      "facts_true": [
+        "heavy"
+      ],
+      "has_categories": [],
+      "missing_categories": []
+    },
+    "built_from": {
+      "category": "part",
+      "code_pattern": "^(?P<size>\\w+)$"
+    },
+    "key": "V2-1",
+    "never_use": {
+      "pattern": "",
+      "reason": ""
+    },
+    "no_option_text": "No option.",
+    "note": "",
+    "order": "1",
+    "place": "append",
+    "quantity_multiplier": "",
+    "remove_category": "part",
+    "rule_ids": [
+      "RT-1"
+    ],
+    "title": "Heavy duty",
+    "variant": "2"
+  },
+  "ok": true,
+  "problems": [],
+  "row": {
+    "action": "replace",
+    "forbids_categories": "",
+    "forbids_facts": "",
+    "key": "V2-1",
+    "line_note": "",
+    "no_option_reason": "No option.",
+    "order": "1",
+    "place": "",
+    "qty_multiplier": "",
+    "remove_category": "part",
+    "requires_categories": "",
+    "requires_facts": "heavy",
+    "rule_ids": "RT-1",
+    "skip_reason": "",
+    "skip_target_regex": "",
+    "source_category": "part",
+    "source_code_regex": "^(?P<size>\\w+)$",
+    "target_category": "part",
+    "target_codes": "{size}",
+    "title": "Heavy duty",
+    "variant": "2"
+  },
+  "summary": "Option 2, step 1 - Heavy duty: When heavy is true, replace the part lines with {size} (one per group of 'part' lines matching ^(?P<size>\\w+)$); authorised by RT-1."
+}

@@ -68,7 +68,7 @@ TanStack Query is the fetching/caching layer (provider + query client in `src/li
 When a user acts on a request (Approve, Reject, Submit, Forward, ...), validation **always runs form settings first, then workflow settings**:
 
 1. **Form settings**: the form's own required fields (field `settings.validation` + form rules), via `getMissingMandatoryFieldsList` in `workflow-request/utils/fieldRendering.ts`. Fields the form or the current stage's Security & Form Access hides or locks for this user are skipped.
-2. **Workflow (stage) settings**: from the current block's `settings`, in order: required checklist items → `documentRequired` → `userSignature` → stage `mandatoryFields`.
+2. **Workflow (stage) settings**: from the current block's `settings`, in order: required checklist items → `documentRequired` → `userSignature` → `documentSign` (a chosen signer must sign an attachment; not for Reject/Forward/Return/Cancel; the API checks it too) → stage `mandatoryFields`.
 
 Stop at the first failure and show one toast. In the request Overview this lives in `validateBeforeAction` (`src/pages/requests/components/request/Request.tsx`). Any new action path or new check must go through it and keep this order: form checks before stage checks, never the other way round.
 
