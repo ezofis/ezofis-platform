@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import config
 from app.agent_builder import api as run_api
-from app.agent_builder import api_common, catalog_api
+from app.agent_builder import api_common, catalog_api, draft_api
 from app.agent_builder.store import NotFoundError
 from tests.agent_builder.byo_support import GATEWAY_KEY
 
@@ -35,6 +35,15 @@ ROUTES = [
     ("policy_read", "GET", "/agents/ftl-qualify/publish-policy", {"manage"}, False),
     ("policy_write", "PUT", "/agents/ftl-qualify/publish-policy", {"manage"}, False),
     ("tenant_health", "GET", "/health", {"view"}, False),
+    ("draft_get", "GET", "/agents/ftl-qualify/draft", {"edit"}, False),
+    ("draft_section_get", "GET", "/agents/ftl-qualify/draft/sections/skills", {"edit"}, False),
+    ("draft_section_put", "PUT", "/agents/ftl-qualify/draft/sections/skills", {"edit"}, False),
+    ("draft_history", "GET", "/agents/ftl-qualify/draft/history", {"edit"}, False),
+    ("draft_diff", "GET", "/agents/ftl-qualify/draft/diff", {"edit"}, False),
+    ("draft_audit", "GET", "/agents/ftl-qualify/draft/audit", {"edit"}, False),
+    ("draft_rollback", "POST", "/agents/ftl-qualify/draft/rollback", {"edit"}, False),
+    ("draft_settings_get", "GET", "/agents/ftl-qualify/draft/settings", {"edit"}, False),
+    ("draft_settings_put", "PUT", "/agents/ftl-qualify/draft/settings", {"manage"}, False),
 ]
 
 
@@ -72,6 +81,7 @@ def client(monkeypatch):
     app = FastAPI()
     app.include_router(run_api.router)
     app.include_router(catalog_api.router)
+    app.include_router(draft_api.router)
 
     async def get_repo(tenant_id: str, actor=Depends(run_api.get_actor)):
         return StubRepo()
@@ -224,7 +234,7 @@ def test_engine_routes_cannot_be_widened_by_configuration(client, monkeypatch):
 
 def test_every_registered_route_has_a_route_key():
     """A new endpoint without an entry in ENDPOINT_ROUTES answers 403 (fail closed); this keeps the table complete."""
-    names = {r.name for router in (run_api.router, catalog_api.router) for r in router.routes if "/tenants/{tenant_id}/" in r.path or r.path.endswith("/health")}
+    names = {r.name for router in (run_api.router, catalog_api.router, draft_api.router) for r in router.routes if "/tenants/{tenant_id}/" in r.path or r.path.endswith("/health")}
     names.discard("subsystem_health")
     assert names <= set(api_common.ENDPOINT_ROUTES), names - set(api_common.ENDPOINT_ROUTES)
     assert set(api_common.ENDPOINT_ROUTES.values()) <= set(api_common.DEFAULT_ROUTE_ACTIONS)

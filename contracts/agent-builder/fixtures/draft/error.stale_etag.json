@@ -1,0 +1,7 @@
+{
+  "detail": {
+    "error": "stale_etag",
+    "current_etag": "v2-b8374fd2c842b970",
+    "detail": "The agent was changed by someone else since you opened it. Reload to see their change."
+  }
+}

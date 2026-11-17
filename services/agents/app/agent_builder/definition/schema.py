@@ -69,7 +69,7 @@ class ModelSpec(_Strict):
 
 class Skill(_Strict):
     name: str = Field(min_length=1)
-    mode: Literal["always", "on_demand"] = "always"
+    mode: Literal["always", "on_demand", "example"] = "always"
     description: str = ""
     body: str = Field(min_length=1)
     enabled: bool = True
@@ -320,8 +320,8 @@ class AgentDefinition(_Strict):
 
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
-        if any(s.mode == "on_demand" for s in self.skills) and not ({"load_skill"} & set(self.tools)):
-            problems.append("skills with mode 'on_demand' need the 'load_skill' tool")
+        if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):
+            problems.append("skills with mode 'on_demand' or 'example' need the 'load_skill' tool")
         if any(r.mode == "on_demand" for r in self.rules) and not ({"load_rule", "load_skill", "search_rules"} & set(self.tools)):
             problems.append("rules with mode 'on_demand' need the 'load_rule' (or 'search_rules') tool")
         if ({"lookup_many", "search_table", "derive_variant"} & set(self.tools)) and not any(r.kind in ("table", "catalog") for r in self.resources):

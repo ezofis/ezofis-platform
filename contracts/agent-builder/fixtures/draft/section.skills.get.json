@@ -1,0 +1,39 @@
+{
+  "section": "skills",
+  "writable": true,
+  "etag": "v1-ca5a729b50d12154",
+  "head": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 1,
+    "state": "published",
+    "content_hash": "ca5a729b50d12154e27395043a7213967ed14a7d71de8695e8c03bec68e07ca3",
+    "note": "Imported",
+    "saved_by": "seed@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": null,
+    "source": "import"
+  },
+  "value": [
+    {
+      "name": "tone",
+      "mode": "always",
+      "enabled": true,
+      "description": "How to sound",
+      "body": "Be polite.",
+      "chars": 10,
+      "tokens_estimate": 3
+    },
+    {
+      "name": "edge-cases",
+      "mode": "on_demand",
+      "enabled": true,
+      "description": "Odd requests",
+      "body": "Ask for help.",
+      "chars": 13,
+      "tokens_estimate": 4
+    }
+  ]
+}

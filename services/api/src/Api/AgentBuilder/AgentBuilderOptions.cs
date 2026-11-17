@@ -60,6 +60,10 @@ public static class AgentBuilderRoutes
     public const string Rollback = "rollback";
     public const string MappingSuggest = "mapping.suggest";
     public const string MappingValidate = "mapping.validate";
+    // Draft / save control plane (P4-0, contracts/agent-builder/draft-api.md). Reading returns instructions, skills and rules text, so it needs edit.
+    public const string DraftsRead = "drafts.read";
+    public const string DraftsWrite = "drafts.write";
+    public const string DraftsSettings = "drafts.settings";
 
     public static readonly IReadOnlyDictionary<string, string> DefaultActions = new Dictionary<string, string>
     {
@@ -75,5 +79,8 @@ public static class AgentBuilderRoutes
         [Rollback] = "view",
         [MappingSuggest] = "edit",
         [MappingValidate] = "edit",
+        [DraftsRead] = "edit",
+        [DraftsWrite] = "edit",
+        [DraftsSettings] = "manage",
     };
 }

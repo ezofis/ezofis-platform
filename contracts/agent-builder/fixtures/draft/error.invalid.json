@@ -1,0 +1,15 @@
+{
+  "detail": {
+    "error": "invalid",
+    "issues": [
+      {
+        "path": "skills[0].name",
+        "message": "a skill name is 1 to 64 letters, digits, spaces, '_', '.' or '-' (no line breaks or backticks, no space at the start or end)"
+      },
+      {
+        "path": "skills[1].mode",
+        "message": "Input should be 'always', 'on_demand' or 'example'"
+      }
+    ]
+  }
+}
