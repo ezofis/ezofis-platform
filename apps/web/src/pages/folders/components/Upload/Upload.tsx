@@ -37,6 +37,7 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import showToast from '@/components/base/toast/showToast'
+import useBackgroundExportStore from '@/stores/useBackgroundExportStore'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
@@ -3478,39 +3479,57 @@ export default function Upload({
       }
 
       try {
-        if (options?.keepList) {
-          setOpenFileId((current) => (current === id ? null : current))
-        }
-        updateEntry(id, { exportStatus: 'exporting', status: 'indexing' })
-
-        const { data, error } = await indexStageFile(
-          entry.stageFileId,
-          buildIndexPayload(entry),
-        )
-
-        if (error) {
-          updateEntry(id, {
-            errorMessage: String(error),
-            exportStatus: 'error',
-            status: 'error',
-          })
+        // Copying the file into the folder's storage (a large file, or OneDrive / Google Drive / GCP)
+        // can take a minute, so the export runs in the background: the topbar shows it and the user can
+        // carry on. If it fails the staged file is still there and shows up in Drafts again.
+        const stageFileId = entry.stageFileId
+        const payload = buildIndexPayload(entry)
+        const fileName = entry.fileName
+        const queued = useBackgroundExportStore.getState().start({
+          fileName,
+          id: stageFileId,
+          onFinished: ({ error }) => {
+            if (error) {
+              showToast({
+                message: t`Couldn't export ${fileName}: ${error}. It is still in Drafts.`,
+                variant: 'error',
+              })
+              return
+            }
+            if (!options?.quiet) {
+              showToast({
+                message: t`${fileName} exported successfully.`,
+                variant: 'success',
+              })
+            }
+            void onSuccess?.()
+          },
+          run: async () => {
+            const { error } = await indexStageFile(stageFileId, payload)
+            // Unexpected server errors arrive as a stack trace: keep the first line only.
+            return {
+              error: error
+                ? String(error).split(/\r?\n/)[0].slice(0, 300)
+                : undefined,
+            }
+          },
+        })
+        if (!queued) {
           showToast({
-            message: t`Error uploading file: ${error}`,
-            variant: 'error',
+            message: t`${fileName} is already exporting.`,
+            variant: 'info',
           })
           return null
         }
 
-        updateEntry(id, { exportStatus: 'success', status: 'indexed' })
         lastSavedValuesRef.current.set(id, JSON.stringify(entry.fieldValues))
         setAutoSaveStatus('saved')
         if (!options?.quiet) {
           showToast({
-            message: t`File exported successfully.`,
-            variant: 'success',
+            message: t`Exporting ${fileName} in the background.`,
+            variant: 'info',
           })
         }
-        await onSuccess?.()
 
         if (viewingDrafts || options?.keepList) {
           setQueue((prev) => {
@@ -3523,7 +3542,7 @@ export default function Upload({
           onBack?.()
         }
 
-        return data
+        return { queued: true, stageFileId }
       } catch (error: any) {
         const detail = error?.message || error
         updateEntry(id, {
@@ -4217,9 +4236,9 @@ export default function Upload({
         showToast({
           message:
             successCount === 1
-              ? t`File exported successfully.`
-              : t`${successCount} files exported successfully.`,
-          variant: 'success',
+              ? t`Exporting 1 file in the background.`
+              : t`Exporting ${successCount} files in the background.`,
+          variant: 'info',
         })
       }
     } finally {
