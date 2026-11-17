@@ -132,8 +132,15 @@ class LLMAdapter:
         max_completion_tokens: Optional[int] = None,
         tools: Optional[list] = None,
         check: Optional[dict] = None,
+        api_style: Optional[str] = None,
     ) -> dict:
         """Call the configured LLM with a list of {role, content} messages.
+
+        `api_style` is accepted and ignored: preset overrides
+        (`resolve_preset_overrides`) carry it for the Agent Builder runner,
+        which has its own client. This adapter always uses chat completions.
+        Before it was accepted, every catalog preset (api_style "chat") made
+        this call fail with a TypeError (OCR, Classification, Ramco OCR).
 
         `model`/`api_base`/`api_key`/`api_version` optionally override this
         adapter's configured defaults for THIS CALL ONLY — unlike
