@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import formApi from '@/api/form/form'
+import { refreshSamplePoMasterDate } from './refreshSamplePoMaster'
+
+vi.mock('@/api/form/form', () => ({
+  default: {
+    getFormDataById: vi.fn(),
+    getFormEntries: vi.fn(),
+    listAllForms: vi.fn(),
+    saveFormEntry: vi.fn(),
+  },
+}))
+
+const api = formApi as unknown as Record<string, ReturnType<typeof vi.fn>>
+
+const FORM_ID = 'f0000000-0000-0000-0000-000000000001'
+const ENTRY_ID = 'e0000000-0000-0000-0000-000000000001'
+
+const workflow = (poMaster: unknown, sourceType = 'internal') => ({
+  workflowJson: {
+    blocks: [
+      {
+        settings: { apAgent: { poMaster, poMasterSourceType: sourceType } },
+        type: 'AP_AGENT',
+      },
+    ],
+  },
+})
+
+const entry = (over: Record<string, unknown> = {}) => ({
+  'PO Amount': '5203.65',
+  'PO Date': '2026-06-01',
+  'PO Number': 'PO-60001',
+  Supplier: 'APEX INDUSTRIAL COMPONENTS LTD',
+  itemId: ENTRY_ID,
+  ...over,
+})
+
+const setEntries = (entries: unknown[]) => {
+  api.getFormEntries.mockResolvedValue({ data: { entries } })
+}
+
+describe('refreshSamplePoMasterDate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 10, 17, 10, 0, 0)) // 17 Nov 2026
+    api.listAllForms.mockResolvedValue({
+      data: { items: [{ id: FORM_ID, name: 'PO Master' }] },
+    })
+    api.getFormDataById.mockResolvedValue({
+      data: { formJson: JSON.stringify({ panels: [] }) },
+    })
+    api.saveFormEntry.mockResolvedValue({ data: {}, error: '' })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+
+  it('sets only the PO Date to invoice date - 30 days when PO, supplier and amount match', async () => {
+    setEntries([entry()])
+    const ok = await refreshSamplePoMasterDate(
+      workflow({ id: FORM_ID, name: 'PO Master' }),
+      'inv-1.pdf',
+    )
+    expect(ok).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledTimes(1)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
+      fields: { 'PO Date': '2026-10-16' },
+    })
+  })
+
+  it('moves the date with the click day (18 Nov -> 17 Oct)', async () => {
+    vi.setSystemTime(new Date(2026, 10, 18, 10, 0, 0))
+    setEntries([entry()])
+    await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf')
+    expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
+      fields: { 'PO Date': '2026-10-17' },
+    })
+  })
+
+  it('skips when the supplier does not match', async () => {
+    setEntries([entry({ Supplier: 'Some Real Customer Ltd' })])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('skips when the PO amount does not match', async () => {
+    setEntries([entry({ 'PO Amount': '999.00' })])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('skips when the master has no supplier column (only one field to match)', async () => {
+    const { Supplier: _drop, ...noSupplier } = entry()
+    setEntries([noSupplier])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('skips when more than one entry matches', async () => {
+    setEntries([entry(), entry({ itemId: 'e0000000-0000-0000-0000-000000000002' })])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('never touches samples that print their own PO date, or real uploads', async () => {
+    setEntries([entry()])
+    for (const name of ['inv-2.pdf', 'inv-3.pdf', 'inv-6.pdf', 'my-invoice.pdf']) {
+      expect(
+        await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), name),
+      ).toBe(false)
+    }
+    expect(api.listAllForms).not.toHaveBeenCalled()
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('updates the handwritten inv-4 PO (PO-1045) by PO number + supplier', async () => {
+    setEntries([
+      entry(),
+      {
+        'PO Date': '2026-01-01',
+        'PO Number': 'PO-1045',
+        Supplier: 'Quantum Office Essentials',
+        itemId: 'e0000000-0000-0000-0000-000000001045',
+      },
+    ])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-4.pdf'),
+    ).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(
+      FORM_ID,
+      'e0000000-0000-0000-0000-000000001045',
+      { fields: { 'PO Date': '2026-10-16' } },
+    )
+  })
+
+  it('does nothing when the PO source is QuickBooks or SAP', async () => {
+    setEntries([entry()])
+    expect(
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }, 'sap'),
+        'inv-1.pdf',
+      ),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('does not throw when the API fails', async () => {
+    api.getFormEntries.mockRejectedValue(new Error('network'))
+    await expect(
+      refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).resolves.toBe(false)
+  })
+
+  it('works when the entry stores values by field id', async () => {
+    api.getFormDataById.mockResolvedValue({
+      data: {
+        formJson: JSON.stringify({
+          panels: [
+            {
+              fields: [
+                { id: 'f1', label: 'PO Number' },
+                { id: 'f2', label: 'Supplier Name' },
+                { id: 'f3', label: 'PO Amount' },
+                { id: 'f4', label: 'PO Date' },
+              ],
+            },
+          ],
+        }),
+      },
+    })
+    setEntries([
+      {
+        f1: 'PO-60001',
+        f2: 'Apex Industrial Components Ltd',
+        f3: '5,203.65',
+        f4: '2026-06-01',
+        itemId: ENTRY_ID,
+      },
+    ])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+    ).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
+      fields: { f4: '2026-10-16' },
+    })
+  })
+})
