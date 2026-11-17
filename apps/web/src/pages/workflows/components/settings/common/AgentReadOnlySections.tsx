@@ -7,6 +7,28 @@ import SettingsSection from './SettingsSection'
 /** `ready` shows the lists; `loading` and `error` never look like "nothing exists". */
 export type LoadStatus = 'error' | 'loading' | 'ready'
 
+function Row({
+  meta,
+  name,
+  testId,
+}: {
+  meta: string
+  name: string
+  testId: string
+}) {
+  return (
+    <div
+      className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5'
+      data-testid={testId}
+    >
+      <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
+        {name}
+      </span>
+      <span className='shrink-0 text-11 text-gray-9'>{meta}</span>
+    </div>
+  )
+}
+
 export function StatusNote({
   noun,
   status,
@@ -35,28 +57,6 @@ export function StatusNote({
           onClick={onRetry}
         />
       ) : null}
-    </div>
-  )
-}
-
-function Row({
-  meta,
-  name,
-  testId,
-}: {
-  meta: string
-  name: string
-  testId: string
-}) {
-  return (
-    <div
-      className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5'
-      data-testid={testId}
-    >
-      <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
-        {name}
-      </span>
-      <span className='shrink-0 text-11 text-gray-9'>{meta}</span>
     </div>
   )
 }
