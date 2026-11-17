@@ -16,7 +16,13 @@ from tests.agent_builder.test_ftl_quote_definition import NO_COMPARE, quote  # n
 from tests.agent_builder.test_ftl_quote_parity_example import AD, CL, DET, OP, PANEL, RES, TOOL, _line, output  # noqa: E402
 
 ASSETS = BUILTIN_DIR / "ftl_quote_assets"
-INPUTS = {"email": {"subject": "RFQ"}, "documents": {}}
+REPLACE_SENTENCE = "The specification replaces the existing car door panels with new doors."
+ALTERNATE_SENTENCE = "Add alternate: new car doors priced separately from the base bid."
+INPUTS = {"email": {"subject": "RFQ", "body": f"Please quote. {REPLACE_SENTENCE} {ALTERNATE_SENTENCE}"}, "documents": {}}
+
+
+def ev(fact, quote):
+    return {fact: {"doc_id": "email", "page": None, "quote": quote}}
 
 
 def rows(name):
@@ -76,10 +82,11 @@ def final_output(req, base, flags):
     return submit(o)
 
 
-def derive_turn(base, facts2, facts3):
+def derive_turn(base, facts2, facts3, evidence=None):
     lines = q1_lines(base)
-    return tool_turn(("derive_variant", {"table": "ftl-recommendations", "price_table": "ftl-price-book", "variant": 2, "lines": lines, "facts": facts2}),
-                     ("derive_variant", {"table": "ftl-recommendations", "price_table": "ftl-price-book", "variant": 3, "lines": lines, "facts": facts3}))
+    common = {"table": "ftl-recommendations", "price_table": "ftl-price-book", "lines": lines}
+    return tool_turn(("derive_variant", {**common, "variant": 2, "facts": facts2, "evidence": evidence or {}}),
+                     ("derive_variant", {**common, "variant": 3, "facts": facts3, "evidence": evidence or {}}))
 
 
 async def run(script_builder):
@@ -108,7 +115,7 @@ async def test_tool_called_then_quote_2_is_the_universal_door_swap_and_quote_3_h
 
 async def test_forbidding_facts_give_the_tables_no_option_reason():
     facts = {"rfq_replaces_doors": True}
-    repo, fake, env = await run(lambda base: [derive_turn(base, facts, facts), lambda req: final_output(req, base, facts)])
+    repo, fake, env = await run(lambda base: [derive_turn(base, facts, facts, ev("rfq_replaces_doors", REPLACE_SENTENCE)), lambda req: final_output(req, base, facts)])
     assert env["status"] == "succeeded", (env["status"], env.get("warnings"))
     q2 = env["output"]["quotes"][1]
     assert q2["status"] == "no_valid_option" and q2["lines"] == [] and q2["total"] == 0
@@ -119,7 +126,7 @@ async def test_forbidding_facts_give_the_tables_no_option_reason():
 async def test_alternate_fact_builds_quote_3_only_when_it_differs_from_quote_2():
     # the RFQ prices new doors only as an alternate: Quote 2 must not offer the swap, Quote 3 does (QUOTE-003)
     f2 = {"rfq_prices_doors_as_alternate": True}
-    repo, fake, env = await run(lambda base: [derive_turn(base, f2, f2), lambda req: final_output(req, base, f2)])
+    repo, fake, env = await run(lambda base: [derive_turn(base, f2, f2, ev("rfq_prices_doors_as_alternate", ALTERNATE_SENTENCE)), lambda req: final_output(req, base, f2)])
     assert env["status"] == "succeeded", (env["status"], env.get("warnings"))
     q2, q3 = env["output"]["quotes"][1:]
     assert q2["status"] == "no_valid_option" and q3["status"] == "generated" and "QUOTE-003" in q3["rule_ids"] and PANEL in [l["code"] for l in q3["lines"]]
@@ -136,3 +143,29 @@ async def test_submitting_before_calling_the_tool_is_refused_and_does_not_use_a_
     assert [s["kind"] for s in steps].count("repair") == 0
     refusal = tool_results(fake.requests[1], 1)[0]
     assert "derive_variant" in json.dumps(refusal)
+
+
+async def test_a_true_fact_without_evidence_or_with_an_invented_quote_is_refused_and_the_echo_lands_in_the_result():
+    wrong = {"rfq_prices_doors_as_alternate": True}  # the REQ-18 mistake: an alternate the RFQ never mentions
+    repo, vid = await world()
+    base = output()
+    inputs = {"email": {"subject": "RFQ", "body": "Please quote the door package. Existing doors stay."}, "documents": {}}
+    script = [derive_turn(base, wrong, wrong),
+              derive_turn(base, wrong, wrong, ev("rfq_prices_doors_as_alternate", "new car doors are an alternate")),  # invented quote
+              derive_turn(base, {}, {}),
+              lambda req: final_output(req, base, {})]
+    runner, fake = make_runner(repo, script, validator_factory=cel_validator_factory())
+    env = await runner.run_version(vid, inputs)
+    assert env["status"] == "succeeded", (env["status"], env.get("warnings"))
+    first = tool_results(fake.requests[1], 2)
+    assert all("need evidence" in json.dumps(r) and "rfq_prices_doors_as_alternate: no evidence" in json.dumps(r) for r in first)
+    second = tool_results(fake.requests[2], 2)
+    assert all("does not appear" in json.dumps(r) for r in second)
+    assert env["output"]["quotes"][1]["status"] == "generated"  # the honest call (all facts false) derives the swap
+
+
+async def test_true_fact_with_a_real_quote_is_echoed_with_its_evidence():
+    f = {"rfq_replaces_doors": True}
+    repo, fake, env = await run(lambda base: [derive_turn(base, f, f, ev("rfq_replaces_doors", REPLACE_SENTENCE)), lambda req: final_output(req, base, f)])
+    r2 = tool_results(fake.requests[1], 2)[0]
+    assert r2["facts"] == f and r2["evidence"]["rfq_replaces_doors"]["quote"] == REPLACE_SENTENCE and r2["evidence"]["rfq_replaces_doors"]["doc_id"] == "email"

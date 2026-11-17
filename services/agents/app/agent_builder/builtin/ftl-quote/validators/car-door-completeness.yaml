@@ -1,0 +1,20 @@
+# Quote 1 completeness for the car doors: the Car Door Decision must agree with the lines, and with the default adaptor rule (DOOR-006)
+# every operator has its adaptor (or a hold item says why not).
+validators:
+- id: Q6-ADAPTOR-PER-OPERATOR
+  severity: error
+  expect: >-
+    quotes[0].status != 'generated' || !(car_door_decision in ['default_adaptor', 'panel_adaptor', 'retain_existing']) ||
+    sum_by(quotes[0].lines.filter(l, l.category == 'door_operator'), 'qty') == sum_by(quotes[0].lines.filter(l, l.category == 'panel_adaptor'), 'qty') ||
+    hold_items.exists(h, h.item.matches("(?i)adapt(o|e)rs? not priced"))
+  message: "The existing car doors are retained or not stated (default adaptor rule DOOR-006), so every door operator needs one panel adaptor line directly below it: the number of panel adaptor lines must equal the number of operators. Add the missing adaptor line(s): the GAL adaptor of the operator's type, width and hand (code SGV2(<type>)_PANEL_ADAPTOR_GAL<width>_<LH or RH>; confirm it with lookup), qty equal to the operators of that configuration, needs_engineering_review true with a note, and the REVIEW hold item citing DOOR-006. If an adaptor truly cannot be priced, add a REVIEW hold item whose item reads 'Panel adaptor not priced' and whose reason explains why (no price-book code for that OEM, type and width)."
+  applies_to: quotes
+- id: Q6-DECISION-MATCHES-LINES
+  severity: error
+  expect: >-
+    quotes[0].status != 'generated' || (
+    (!quotes[0].lines.exists(l, l.category == 'panel_adaptor') || car_door_decision in ['default_adaptor', 'panel_adaptor', 'retain_existing']) &&
+    (!quotes[0].lines.exists(l, l.category == 'car_door_panel') || car_door_decision == 'universal_doors') &&
+    (car_door_decision != 'universal_doors' || !quotes[0].lines.exists(l, l.category == 'panel_adaptor')))
+  message: "car_door_decision must agree with Quote 1: panel adaptor lines go with default_adaptor, panel_adaptor or retain_existing; universal car door panel lines go with universal_doors (and no adaptor on the same quote). Fix the decision or the lines."
+  applies_to: car_door_decision

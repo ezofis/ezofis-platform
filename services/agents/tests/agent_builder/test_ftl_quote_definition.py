@@ -174,13 +174,17 @@ def test_text_is_generic_and_the_prompt_is_bounded():
 
     d = definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 38_000  # about 7k tokens; the output schema is about half of it
-    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_500
+    assert len(prompt) < 50_000  # about 7k tokens; the output schema is about half of it
+    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 20_000  # the core skills arrive in the first prompt: no round trip per load_skill
     text = " ".join([d.instructions, *[s.body for s in d.skills], *[r.body for r in d.rules]])
     for needle in ("Telegram", "Hurontario", "Bloor", "Lorne", "EST-26", "SO-26", "search_pricelist", "submit_quote", "_enforce"):
         assert needle not in text, needle
     assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 7
-    assert {"price-book-and-codes", "output-fields"} == {s.name for s in d.skills if s.mode == "always"}
+    core = {"price-book-and-codes", "output-fields", "door-package", "flag-dont-hold", "variants", "panel-pricing", "survey-form", "door-configuration"}
+    assert core == {s.name for s in d.skills if s.mode == "always"}
+    required = [k for k in d.output.json_schema["required"] if "computed" not in d.output.json_schema["properties"][k]]
+    shape = next(s.body for s in d.skills if s.name == "output-fields")
+    assert all(f"`{k}`" in shape for k in required), [k for k in required if f"`{k}`" not in shape]  # the shape checklist lists every key the model must send
     assert "load_skill" in d.tools and "search_memory" not in text
 
 
@@ -190,7 +194,7 @@ def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
     assert a == b
     assert load_definition(builtin_definition_text("ftl-quote")).to_dict() == definition().to_dict()  # the text the import recipe will store
     ids = [v["id"] for v in a["validators"]]
-    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-5]-[A-Z0-9-]+$", i) for i in ids)
+    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-6]-[A-Z0-9-]+$", i) for i in ids)
     # a duplicate validator id across two files is refused
     d = tmp_path / "x"
     (d / "validators").mkdir(parents=True)
@@ -349,6 +353,8 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED": (_set(["compare", 0, "added"], [{"code": "X", "description": "x", "qty": 1, "unit_price": 1.0}]), ["Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED"]),
     "Q5-COMPARE-ADDED": (_after_q2(_set(["compare", 0, "added"], [])), ["Q5-COMPARE-ADDED"]),
     "Q5-COMPARE-REMOVED": (_after_q2(_set(["compare", 0, "removed"], [])), ["Q5-COMPARE-REMOVED"]),
+    "Q6-ADAPTOR-PER-OPERATOR": (_replace_lines([BASE[0], BASE[2], RESTRICTOR, BASE[4]]), ["Q6-ADAPTOR-PER-OPERATOR", "Q5-DEFAULT-ADAPTOR"][:1]),
+    "Q6-DECISION-MATCHES-LINES": (_set(["car_door_decision"], "universal_doors"), ["Q6-DECISION-MATCHES-LINES"]),
     "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
 }
 
@@ -374,7 +380,7 @@ async def test_validator_fails_its_negative_case(vid):
 async def test_the_legal_zero_line_one_s_panels_and_a_governor_with_tension_pass():
     out = valid_output()
     assert any(l["unit_price"] == 0 for l in out["quotes"][0]["lines"])  # the restriction line
-    _replace_lines([*BASE, line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", qty=2), GOV(), TENSION(), line("WRG_MOTION_GEAR150", "roller_guide", qty=4)], freight=0)(out)
+    _replace_lines([BASE[0], BASE[2], BASE[3], BASE[4], line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", qty=2), GOV(), TENSION(), line("WRG_MOTION_GEAR150", "roller_guide", qty=4)], freight=0, car_door_decision="universal_doors")(out)
     assert await V.errors(out) == []
 
 

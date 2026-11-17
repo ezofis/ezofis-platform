@@ -183,3 +183,40 @@ async def test_tool_through_the_registry_reads_the_tenant_tables():
     assert [a["key"] for a in res.content["applied"]] == ["universal_car_doors", "formula_3d_detector"]
     bad = await registry_for(TOOLS).execute("derive_variant", json.dumps({"table": "nope", "price_table": "ftl-price-book", "variant": 2, "lines": q1}), ctx)
     assert not bad.ok
+
+
+# ------------------------------------------------------------------ evidence for true facts (generic)
+async def _evidence_ctx(documents=None, inputs=None):
+    repo = MemoryRepo()
+    repo.add_table("agent-1", "rules", ["key"], TOY_RULES)
+    repo.add_table("agent-1", "prices", ["code"], [{"code": c, "category": r["category"], "automation_status": r["status"], "description": r["description"],
+                                                 **({"price_cad_cents": r["price_cents"]} if "price_cents" in r else {})} for c, r in TOY_PRICES.items()])
+    d = definition_from_dict(definition(tools=TOOLS, resources=[{"name": "rules", "kind": "table"}, {"name": "prices", "kind": "table"}]))
+    return ToolContext(repo=repo, agent_id="agent-1", definition=d, output_schema=d.output.json_schema, tables={"rules": None, "prices": None},
+                       documents=documents or {}, inputs=inputs or {})
+
+
+async def _call(ctx, **args):
+    return await registry_for(TOOLS).execute("derive_variant", json.dumps({"table": "rules", "price_table": "prices", "variant": 2, "lines": [box()], **args}), ctx)
+
+
+async def test_true_facts_need_evidence_that_is_really_in_the_source():
+    docs = {"form-1": {"name": "form.pdf", "pages": [{"page": 2, "text": "Door protection [Config #1] = None (selected)\nPanel: retain existing"}]}}
+    ctx = await _evidence_ctx(docs, {"email": {"subject": "Quote", "body": "No lids wanted, thanks."}, "steps": {"qualify": {"output": {"flags": ["ok"]}}}})
+    r = await _call(ctx, facts={"no_lids": True})
+    assert not r.ok and "no_lids: no evidence" in r.error  # a true fact without evidence is refused
+    r = await _call(ctx, facts={"no_lids": True}, evidence={"no_lids": {"doc_id": "email", "quote": "Lids are fine"}})
+    assert not r.ok and "does not appear" in r.error  # an invented quote is refused
+    r = await _call(ctx, facts={"no_lids": True}, evidence={"no_lids": {"doc_id": "nope", "quote": "No lids wanted"}})
+    assert not r.ok and "unknown source" in r.error
+    r = await _call(ctx, facts={"no_lids": True}, evidence={"no_lids": {"doc_id": "email", "page": None, "quote": "No lids wanted"}})
+    assert r.ok and r.content["facts"] == {"no_lids": True} and r.content["evidence"]["no_lids"]["doc_id"] == "email"  # echoed
+    assert [a["key"] for a in r.content["applied"]] == ["tags"]  # and the fact then blocks the lid rule
+    r = await _call(ctx, facts={"no_lids": True}, evidence={"no_lids": {"doc_id": "form-1", "page": 2, "quote": "panel retain existing"}})
+    assert r.ok  # case, punctuation and spacing do not matter; a prepared document is a source
+    r = await _call(ctx, facts={"no_lids": True}, evidence={"no_lids": {"doc_id": "steps.qualify", "quote": "flags ok"}})
+    assert r.ok  # a dotted input path is a source
+    r = await _call(ctx, facts={"no_lids": False})
+    assert r.ok and r.content["facts"] == {} and r.content["evidence"] == {}  # false or absent facts need none
+    r = await _call(ctx, facts={"no_lids": True}, require_evidence=False)
+    assert r.ok  # tables whose facts are not read from documents

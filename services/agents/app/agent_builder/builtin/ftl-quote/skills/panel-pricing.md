@@ -1,5 +1,5 @@
 ---
-mode: on_demand
+mode: always
 description: "Universal car door panels: 1S priced, 2C/2T held while conflict I-004 is open."
 ---
 1S universal panels (`1S_T1_UNIVERSAL_CAR_DOOR_PANEL - <width> X 84`) have ONE panel per car: qty = cars needing new panels, unit_price = the price-book price as is.

@@ -63,7 +63,7 @@ async def test_definition_publishes_with_the_data_recipe_and_validates_real_rows
              _line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", 0, desc="SGV2 Car Door Restriction Function - Included")]
     o = valid_output()
     o["quotes"] = [quote(1, lines, freight=375), quote(2), quote(3)]
-    o["car_door_decision"] = "retain_existing"
+    o["car_door_decision"] = "unresolved"
     o["hold_items"] = [{"item": "Car safeties", "reason": "never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "speed, load, rail, Fmax, linkage"}]
     fin = (await v.finalize(copy.deepcopy(o), ctx)).output
     assert fin["quotes"][0]["freight"] == 375 and fin["quote_1_total"] == fin["quotes"][0]["total"] and fin["release_status"] == "HOLD"

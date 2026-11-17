@@ -139,7 +139,8 @@ async def derive_call(**over):
     repo.add_table("agent-1", "policy-rules", ["key"], RULES)
     repo.add_table("agent-1", "premiums", ["code"], PRICES)
     d = definition_from_dict(definition(tools=["submit_output", "derive_variant"], resources=[{"name": "policy-rules", "kind": "table"}, {"name": "premiums", "kind": "table"}]))
-    ctx = ToolContext(repo=repo, agent_id="agent-1", definition=d, output_schema=d.output.json_schema, tables={"policy-rules": None, "premiums": None})
+    ctx = ToolContext(repo=repo, agent_id="agent-1", definition=d, output_schema=d.output.json_schema, tables={"policy-rules": None, "premiums": None},
+                      inputs={"request": "The customer wants roadside assistance with the cover."})
     res = await registry_for(["submit_output", "derive_variant"]).execute("derive_variant", json.dumps({**ARGS, **over}), ctx)
     assert res.ok, res.content
     return res.content
@@ -150,15 +151,15 @@ def cover(term="2Y", price=480.0):
 
 
 async def test_derive_variant_is_table_driven_on_an_insurance_quote():
-    r = await derive_call(variant=2, lines=[cover()], facts={"wants_roadside": True})
-    assert r["status"] == "generated" and r["rule_ids"] == ["POL-7", "POL-9"]
+    r = await derive_call(variant=2, lines=[cover()], facts={"wants_roadside": True}, evidence={"wants_roadside": {"doc_id": "request", "page": None, "quote": "wants roadside assistance"}})
+    assert r["status"] == "generated" and r["evidence"]["wants_roadside"]["doc_id"] == "request" and r["rule_ids"] == ["POL-7", "POL-9"]
     assert [(l["code"], l["unit_price"]) for l in r["lines"]] == [("COVER-PLUS-2Y", 690.0), ("ROADSIDE", 45.0)]
     assert [a["code"] for a in r["removed"]] == ["COVER-BASIC-2Y"] and r["subtotal_delta"] == 255.0  # 690 + 45 - 480
     r = await derive_call(variant=2, lines=[cover()], facts={})  # the add-on needs the fact
     assert [l["code"] for l in r["lines"]] == ["COVER-PLUS-2Y"] and any("wants_roadside" in s["why"] for s in r["skipped"])
     r = await derive_call(variant=2, lines=[cover("3Y")], facts={})  # a suspended product is never offered
     assert r["status"] == "no_valid_option" and r["reason"] == "No upgrade is available." and "SUSPENDED" in r["skipped"][0]["why"]
-    r = await derive_call(variant=3, lines=[{"code": "SEAT-STD", "category": "seat", "qty": 60, "unit_price": 10.0}], facts={"fleet_over_50": True})
+    r = await derive_call(variant=3, lines=[{"code": "SEAT-STD", "category": "seat", "qty": 60, "unit_price": 10.0}], facts={"fleet_over_50": True}, evidence={"fleet_over_50": {"doc_id": "request", "quote": "customer wants roadside assistance"}})
     assert r["status"] == "generated" and r["lines"][0]["code"] == "SEAT-VOL" and r["lines"][0]["qty"] == 60 and r["subtotal_delta"] == -60.0  # 60 x 9 - 60 x 10
 
 

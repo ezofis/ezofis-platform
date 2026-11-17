@@ -1,5 +1,5 @@
 ---
-mode: on_demand
+mode: always
 description: "A filled Wittur SGV survey form is the door-package spec."
 ---
 When the RFQ includes the Wittur "SGV Car Door Modernization Order/Survey Form", its typed answers ARE the door-package spec: operator quantity (5a), door type and hand (6), clear opening and height (7), clutch interface (8), cab door panel (10a: 0 = retain existing; a thickness plus finish code = new panel), panel interface (10b), detector (10d), programming tool (11). Use only those answers; never take a quantity, type, size or finish from the form's printed template text; never invent a missing answer. If the form is not filled in, price no door package at all and hold it. A blank answer, OTHER or Custom is a flagged question (price the standard default, flag the line, say what is missing in `assumptions`), not something to fill in; see `flag-dont-hold`.
