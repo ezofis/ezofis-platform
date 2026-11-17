@@ -40,7 +40,9 @@ jobs:
         run: |
           pip install "numpy<2"
           pip install "paddlepaddle==2.6.1" -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
-          pip install "paddleocr==2.7.3" "protobuf<=3.20.2" "opencv-contrib-python==4.6.0.66"
+          # Keep numpy below 2 in this same command. paddleocr's other packages (pandas, scipy, opencv) otherwise
+          # pull in numpy 2, and paddlepaddle 2.6.1 then fails to import.
+          pip install "paddleocr==2.7.3" "protobuf<=3.20.2" "opencv-contrib-python==4.6.0.66" "numpy<2"
           python download_paddle_models.py
       - uses: docker/login-action@v3
         with:
