@@ -282,7 +282,12 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
 
         <AgentKnowledgeSection docs={server?.knowledge ?? []} />
         <AgentTablesSection tables={server?.tables ?? []} />
-        <AgentChecksSection agent={agent} summary={summary} update={update} />
+        <AgentChecksSection
+          agent={agent}
+          slug={agent.agentSlug}
+          summary={summary}
+          update={update}
+        />
 
         <ConnectionsRouting
           node={node}

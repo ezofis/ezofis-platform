@@ -42,6 +42,10 @@ public class AgentBuilderControllerTests
         ("draft settings get", new[] { "edit" }, c => c.DraftSettingsGet("ftl-qualify", default)),
         ("draft settings put", new[] { "manage" }, c => c.DraftSettingsPut("ftl-qualify", JsonDocument.Parse("{\"evaluation_gate\":true}").RootElement, default)),
         ("draft audit", new[] { "edit" }, c => c.DraftAudit("ftl-qualify", null, default)),
+        ("checks editor", new[] { "edit" }, c => c.ChecksEditor("ftl-qualify", default)),
+        ("checks samples", new[] { "edit" }, c => c.ChecksSamples("ftl-qualify", null, default)),
+        ("checks compile", new[] { "edit" }, c => c.ChecksCompile("ftl-qualify", JsonDocument.Parse("{\"builder\":{}}").RootElement, default)),
+        ("checks test", new[] { "edit" }, c => c.ChecksTest("ftl-qualify", JsonDocument.Parse("{\"check\":{}}").RootElement, default)),
     };
 
     private static IEnumerable<string[]> Subsets()
@@ -353,13 +357,36 @@ public class AgentBuilderControllerTests
     {
         var client = new RecordingClient();
         var controller = Controller(client, new FakeAuthorizer(true));
-        foreach (var section in new[] { "knowledge", "tables", "checks", "tools", "output" })
+        foreach (var section in new[] { "knowledge", "tables", "tools", "output" })
             Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionGet("ftl-qualify", "nope", default)));
         Assert.Equal(400, StatusOf(await controller.DraftSectionPut("ftl-qualify", "skills", new(null, null, "v1-a"), default)));
         Assert.Equal(400, StatusOf(await controller.DraftDiff("ftl-qualify", 0, null, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task Checks_SaveIsTheSectionPut_AndTheEditorHelpersProxyWithEditAccessOnly()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        Assert.Equal(200, StatusOf(await controller.DraftSectionPut("ftl-quote", "checks", new(Json("[{\"id\":\"A\",\"expect\":\"true\"}]"), "New check", "v2-aa"), default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksEditor("ftl-quote", default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksSamples("ftl-quote", 500, default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksCompile("ftl-quote", Json("{\"builder\":{}}"), default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksTest("ftl-quote", Json("{\"check\":{},\"output\":{}}"), default)));
+        Assert.Equal(new[] { "agents/ftl-quote/draft/sections/checks", "agents/ftl-quote/draft/checks/editor", "agents/ftl-quote/draft/checks/samples?limit=100",
+            "agents/ftl-quote/draft/checks/compile", "agents/ftl-quote/draft/checks/test" }, client.Calls.Select(c => c.Path).ToArray());
+        Assert.Equal(HttpMethod.Post, client.Calls[4].Method);
+        Assert.Contains("\"output\"", client.Calls[4].Body);
+
+        Assert.Equal(404, StatusOf(await controller.ChecksEditor("Bad Slug!", default)));
+        Assert.Equal(400, StatusOf(await controller.ChecksTest("ftl-quote", Json("[]"), default)));
+        client.Calls.Clear();
+        var viewOnly = Controller(client, new FakeAuthorizer(false, "view"));
+        Assert.Equal(403, StatusOf(await viewOnly.ChecksTest("ftl-quote", Json("{}"), default)));
         Assert.Empty(client.Calls);
     }
 
