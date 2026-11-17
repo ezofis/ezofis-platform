@@ -4,25 +4,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useNodes } from '@xyflow/react'
 import { useMemo, useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
-import { agentBuilderApi } from '@/api/v6/agentBuilder'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
-import showToast from '@/components/base/toast/showToast'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
-import {
-  type AgentMappingEntry,
-  extractFormControls,
-  type FormControl,
-  suggestMappingLocal,
-} from '../../../utils/agentNode'
+import { extractFormControls, type FormControl } from '../../../utils/agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../../utils/nodeToolTypes'
 import useDefaultSectionOpen from '../../../utils/useDefaultSectionOpen'
 import useAgentNode from '../../agent/useAgentNode'
-import AgentMappingGrid from './AgentMappingGrid'
+import AgentFormMappingEditor from './AgentFormMappingEditor'
 import SettingsSection from './SettingsSection'
 
 const TICKET_SOURCES = [
@@ -49,12 +39,11 @@ export const renameKey = (
  */
 export default function AgentInputsMappingSection({ node }: { node: Node }) {
   const { t } = useLingui()
-  const { agent, summary, update, versionId } = useAgentNode(node)
+  const { agent, update } = useAgentNode(node)
   const nodes = useNodes()
   const workflowFormId = useWorkflowStore((state) => state.form)
   const defaultOpen = useDefaultSectionOpen()
   const [isOpen, setIsOpen] = useState(defaultOpen)
-  const [suggesting, setSuggesting] = useState(false)
 
   const formId = agent.form?.formId || String(workflowFormId || '')
   const formQuery = useQuery({
@@ -68,7 +57,6 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
     () => formQuery.data || [],
     [formQuery.data],
   )
-  const properties = useMemo(() => summary?.properties || [], [summary])
 
   const agentSteps = nodes
     .filter(
@@ -88,45 +76,6 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
       .map((c) => ({ id: `form.${c.id}`, name: `Form: ${c.label}` })),
   ]
 
-  const mapping = agent.form?.mapping || []
-  const setMapping = (next: AgentMappingEntry[]) =>
-    update((prev) => ({
-      ...prev,
-      form: { ...(prev.form as any), formId, mapping: next },
-    }))
-
-  const suggest = async () => {
-    setSuggesting(true)
-    try {
-      let suggestion: AgentMappingEntry[] = []
-      try {
-        const res = await agentBuilderApi.suggestMapping({
-          agentSlug: agent.agentSlug,
-          formId,
-          versionId,
-        })
-        suggestion = res.mapping as AgentMappingEntry[]
-      } catch {
-        // Endpoint not available: match by name in the browser.
-      }
-      if (suggestion.length === 0) {
-        suggestion = suggestMappingLocal(properties, controls, mapping)
-      }
-      const known = new Set(mapping.map((m) => m.path))
-      const added = suggestion.filter((s) => !known.has(s.path))
-      setMapping([...mapping, ...added])
-      showToast({
-        message:
-          added.length > 0
-            ? t`Added ${added.length} suggested mappings.`
-            : t`No new matches found.`,
-        variant: 'default',
-      })
-    } finally {
-      setSuggesting(false)
-    }
-  }
-
   return (
     <SettingsSection
       icon='lucide:arrow-left-right'
@@ -142,7 +91,7 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
             {t`All attachments on the request are sent to the agent.`}
           </p>
           <p
-            className='bg-orange-2 text-orange-11 rounded-lg px-3 py-2 text-11'
+            className='rounded-lg bg-orange-2 px-3 py-2 text-11 text-orange-11'
             data-testid='agent-scan-hint'
           >
             {t`Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review.`}
@@ -182,119 +131,7 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
           }
         />
 
-        {/* Form mapping */}
-        <div className='space-y-2.5 border-t border-gray-3 pt-3'>
-          <div className='flex items-center justify-between gap-3'>
-            <div className='flex flex-col'>
-              <span className='text-13 font-medium text-gray-12'>
-                {t`Write results to the request form`}
-              </span>
-              <span className='text-11 text-gray-9'>
-                {t`Fills the workflow form from the agent output.`}
-              </span>
-            </div>
-            <InputSwitch
-              checked={Boolean(agent.form)}
-              disabled={!workflowFormId && !agent.form}
-              onChange={(checked) =>
-                update((prev) => ({
-                  ...prev,
-                  form: checked
-                    ? {
-                        formId: String(workflowFormId || ''),
-                        mapping: [],
-                        skipCalculated: true,
-                      }
-                    : null,
-                }))
-              }
-            />
-          </div>
-          {!workflowFormId && !agent.form ? (
-            <p className='text-11 text-gray-9'>
-              {t`Select the workflow form in Workflow Settings first.`}
-            </p>
-          ) : null}
-
-          {agent.form ? (
-            <>
-              {formQuery.isError ? (
-                <p className='text-12 text-red-10'>
-                  {t`Could not load the form's controls.`}
-                </p>
-              ) : null}
-              <AgentMappingGrid
-                controls={controls}
-                mapping={mapping}
-                properties={properties}
-                onChange={setMapping}
-              />
-              <div className='flex flex-wrap gap-2'>
-                <Button
-                  color='primary'
-                  disabled={!summary || controls.length === 0}
-                  icon='lucide:wand-sparkles'
-                  loading={suggesting}
-                  size='sm'
-                  variant='outline'
-                  onClick={suggest}
-                >
-                  {t`Suggest mapping`}
-                </Button>
-                <Button
-                  color='gray'
-                  disabled={!summary}
-                  icon='lucide:plus'
-                  size='sm'
-                  variant='ghost'
-                  onClick={() =>
-                    setMapping([
-                      ...mapping,
-                      { controlJsonId: '', kind: 'field', path: '' },
-                    ])
-                  }
-                >
-                  {t`Add row`}
-                </Button>
-              </div>
-
-              <InputSelectMultiple
-                label={t`Keep these fields if already filled (rerun)`}
-                placeholder={t`Protected fields`}
-                options={controls
-                  .filter((c) => !c.table)
-                  .map((c) => ({ id: c.id, name: c.label }))}
-                value={(agent.form.protectedFields || []).map((id) => ({
-                  id,
-                  name: controls.find((c) => c.id === id)?.label || id,
-                }))}
-                onChange={(list) =>
-                  update((prev) => ({
-                    ...prev,
-                    form: {
-                      ...(prev.form as any),
-                      protectedFields: list.map((o) => String(o.id)),
-                    },
-                  }))
-                }
-              />
-              <div className='flex items-center justify-between gap-3'>
-                <span className='text-12 text-gray-11'>
-                  {t`Skip calculated fields`}
-                </span>
-                <InputSwitch
-                  checked={agent.form.skipCalculated !== false}
-                  onChange={(checked) =>
-                    update((prev) => ({
-                      ...prev,
-                      form: { ...(prev.form as any), skipCalculated: checked },
-                    }))
-                  }
-                />
-              </div>
-            </>
-          ) : null}
-        </div>
+        <AgentFormMappingEditor node={node} />
       </div>
     </SettingsSection>
   )
