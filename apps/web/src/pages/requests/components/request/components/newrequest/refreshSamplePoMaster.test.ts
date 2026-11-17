@@ -79,29 +79,53 @@ describe('refreshSamplePoMasterDate', () => {
     })
   })
 
-  it('skips when the supplier does not match', async () => {
-    setEntries([entry({ Supplier: 'Some Real Customer Ltd' })])
+  it('skips when neither the supplier nor the amount match', async () => {
+    setEntries([
+      entry({ 'PO Amount': '999.00', Supplier: 'Some Real Customer Ltd' }),
+    ])
     expect(
       await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
     ).toBe(false)
     expect(api.saveFormEntry).not.toHaveBeenCalled()
   })
 
-  it('skips when the PO amount does not match', async () => {
+  it('updates when PO number + supplier match (amount differs)', async () => {
     setEntries([entry({ 'PO Amount': '999.00' })])
     expect(
       await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
-    ).toBe(false)
-    expect(api.saveFormEntry).not.toHaveBeenCalled()
+    ).toBe(true)
   })
 
-  it('skips when the master has no supplier column (only one field to match)', async () => {
-    const { Supplier: _drop, ...noSupplier } = entry()
+  it('updates when PO number + amount match (supplier differs on purpose)', async () => {
+    setEntries([
+      entry({
+        'PO Amount': '1582.00',
+        'PO Number': 'PO-30001',
+        Supplier: 'Some Other Name Ltd',
+      }),
+    ])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-6.pdf'),
+    ).toBe(true)
+  })
+
+  it('skips when only the PO number matches', async () => {
+    const { Supplier: _drop, ...noSupplier } = entry({ 'PO Amount': '1.00' })
     setEntries([noSupplier])
     expect(
       await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
     ).toBe(false)
     expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the "PO Master" form when the workflow has no AP settings', async () => {
+    setEntries([entry()])
+    expect(await refreshSamplePoMasterDate({ id: 'wf' }, 'inv-1.pdf')).toBe(
+      true,
+    )
+    expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
+      fields: { 'PO Date': '2026-10-16' },
+    })
   })
 
   it('skips when more than one entry matches', async () => {
@@ -112,9 +136,9 @@ describe('refreshSamplePoMasterDate', () => {
     expect(api.saveFormEntry).not.toHaveBeenCalled()
   })
 
-  it('never touches samples that print their own PO date, or real uploads', async () => {
+  it('never touches real uploads or unknown files', async () => {
     setEntries([entry()])
-    for (const name of ['inv-2.pdf', 'inv-3.pdf', 'inv-6.pdf', 'my-invoice.pdf']) {
+    for (const name of ['my-invoice.pdf', 'inv-11.pdf', 'INV-1.PDF']) {
       expect(
         await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), name),
       ).toBe(false)
