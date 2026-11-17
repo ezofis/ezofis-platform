@@ -63,18 +63,6 @@ export default function GeneralTab({
         nodeData.internalForwardGroup.includes(String(o.id)),
       )
     : []
-  const documentSignUsers: Option[] = Array.isArray(nodeData.documentSignUsers)
-    ? userOptions.filter((o) =>
-        nodeData.documentSignUsers.includes(String(o.id)),
-      )
-    : []
-  const documentSignGroups: Option[] = Array.isArray(
-    nodeData.documentSignGroups,
-  )
-    ? groupOptions.filter((o) =>
-        nodeData.documentSignGroups.includes(String(o.id)),
-      )
-    : []
   const generatePDFFields: Option[] = Array.isArray(nodeData.generatePDFFields)
     ? fieldOptions.filter((o) =>
         nodeData.generatePDFFields.includes(String(o.id)),
@@ -448,56 +436,12 @@ export default function GeneralTab({
           />
           <AssigneeRow
             checked={!!nodeData.documentSign}
-            description='Selected users or groups sign a PDF attachment before acting; the signed PDF becomes the latest attachment. Word files cannot be signed.'
+            description='The users and groups assigned to this step sign a PDF attachment before acting; the signed PDF becomes the latest attachment. Word files cannot be signed.'
             icon='lucide:pen-line'
             iconClassName='text-primary-9 h-4 w-4 stroke-[2]'
             title='Document e-Sign'
             onChange={(checked) => updateNodeData('documentSign', checked)}
-          >
-            <div className='space-y-3'>
-              <div className='space-y-1.5'>
-                <div className='text-12 font-medium text-gray-12'>
-                  Signers (users)
-                </div>
-                <InputSelectMultiple
-                  className='bg-surface'
-                  options={userOptions}
-                  placeholder='Select users...'
-                  value={documentSignUsers}
-                  clearable
-                  searchable
-                  onChange={(val) =>
-                    updateNodeData(
-                      'documentSignUsers',
-                      val.map((v) => String(v.id)),
-                    )
-                  }
-                />
-              </div>
-              <div className='space-y-1.5'>
-                <div className='text-12 font-medium text-gray-12'>
-                  Signers (groups)
-                </div>
-                <InputSelectMultiple
-                  className='bg-surface'
-                  options={groupOptions}
-                  placeholder='Select groups...'
-                  value={documentSignGroups}
-                  clearable
-                  searchable
-                  onChange={(val) =>
-                    updateNodeData(
-                      'documentSignGroups',
-                      val.map((v) => String(v.id)),
-                    )
-                  }
-                />
-              </div>
-              <div className='text-11 text-gray-9'>
-                No signers selected: everyone assigned to this step signs.
-              </div>
-            </div>
-          </AssigneeRow>
+          />
           <AssigneeRow
             checked={!!nodeData.generatePDF}
             description='Generate a PDF of selected form fields on completion'

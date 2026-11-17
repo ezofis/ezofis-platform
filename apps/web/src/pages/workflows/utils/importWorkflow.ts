@@ -582,12 +582,6 @@ export const importWorkflow = (
           block.settings?.convertAttachmentsToPdf,
         ),
         documentSign: Boolean(block.settings?.documentSign),
-        documentSignGroups: Array.isArray(block.settings?.documentSignGroups)
-          ? block.settings.documentSignGroups.map(String)
-          : [],
-        documentSignUsers: Array.isArray(block.settings?.documentSignUsers)
-          ? block.settings.documentSignUsers.map(String)
-          : [],
         documentRequired: block.settings?.documentRequired ?? false,
         dynamicUserField: block.settings?.dynamicUserField ?? null,
         footerText: block.settings?.footerText ?? '',
