@@ -18,6 +18,7 @@ public static class AgentMapperRegistration
         services.AddScoped<IAgentNumberSeries, AgentNumberSeries>();
         services.AddScoped<SaaSApp.Api.Services.IAgentSeriesSetup, SaaSApp.Api.Services.AgentSeriesSetup>(); // Staff console: a bundle's number series in another customer's database
         services.AddScoped<IAgentOutputMapper, AgentOutputMapper>();
+        services.AddScoped<IAgentMappingEditor, AgentMappingEditor>(); // P4-5: derive-form-schema and preview
         return services;
     }
 }

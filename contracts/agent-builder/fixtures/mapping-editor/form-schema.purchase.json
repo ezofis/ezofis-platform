@@ -1,0 +1,259 @@
+{
+  "formId": "f1",
+  "fields": [
+    {
+      "controlJsonId": "c_vendor",
+      "label": "Vendor",
+      "type": "SHORT_TEXT",
+      "valueType": "text",
+      "kind": "field",
+      "required": true,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_amount",
+      "label": "Amount",
+      "type": "NUMBER",
+      "valueType": "number",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_needed",
+      "label": "Needed by",
+      "type": "DATE",
+      "valueType": "date",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_category",
+      "label": "Category",
+      "type": "SINGLE_SELECT",
+      "valueType": "choice",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": [
+        "Hardware",
+        "Software",
+        "Travel"
+      ],
+      "optionsSource": "list",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_cost_center",
+      "label": "Cost centre",
+      "type": "SINGLE_SELECT",
+      "valueType": "choice",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "external",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_total",
+      "label": "Total",
+      "type": "CALCULATED",
+      "valueType": "number",
+      "kind": "field",
+      "required": false,
+      "computed": true,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_notes",
+      "label": "Notes",
+      "type": "LONG_TEXT",
+      "valueType": "text",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    },
+    {
+      "controlJsonId": "c_items",
+      "label": "Items",
+      "type": "DYNAMIC_TABLE",
+      "valueType": "table",
+      "kind": "table",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": [
+        {
+          "columnJsonId": "k_name",
+          "label": "Item",
+          "type": "SHORT_TEXT",
+          "valueType": "text",
+          "computed": false,
+          "options": null,
+          "optionsSource": "none"
+        },
+        {
+          "columnJsonId": "k_qty",
+          "label": "Qty",
+          "type": "NUMBER",
+          "valueType": "number",
+          "computed": false,
+          "options": null,
+          "optionsSource": "none"
+        },
+        {
+          "columnJsonId": "k_product",
+          "label": "Product",
+          "type": "SINGLE_SELECT",
+          "valueType": "choice",
+          "computed": false,
+          "options": null,
+          "optionsSource": "external"
+        },
+        {
+          "columnJsonId": "k_sub",
+          "label": "Subtotal",
+          "type": "CALCULATED",
+          "valueType": "number",
+          "computed": true,
+          "options": null,
+          "optionsSource": "none"
+        }
+      ]
+    },
+    {
+      "controlJsonId": "c_ref",
+      "label": "Reference",
+      "type": "SHORT_TEXT",
+      "valueType": "text",
+      "kind": "field",
+      "required": false,
+      "computed": false,
+      "options": null,
+      "optionsSource": "none",
+      "columns": null
+    }
+  ],
+  "agentFields": [
+    {
+      "path": "confidence",
+      "label": "Confidence",
+      "valueType": "number",
+      "description": "How sure the agent is, from 0 to 1."
+    },
+    {
+      "path": "insight",
+      "label": "Insight",
+      "valueType": "text",
+      "description": "A short note from the agent about the result."
+    },
+    {
+      "path": "summary",
+      "label": "Summary",
+      "valueType": "text",
+      "description": "The agent\u0027s summary of what it did."
+    },
+    {
+      "path": "status",
+      "label": "Status",
+      "valueType": "text",
+      "description": "Whether the run succeeded or needs review."
+    },
+    {
+      "path": "outcome",
+      "label": "Outcome",
+      "valueType": "text",
+      "description": "The result the workflow routes on."
+    }
+  ],
+  "jsonSchema": {
+    "type": "object",
+    "properties": {
+      "c_vendor": {
+        "type": "string",
+        "title": "Vendor"
+      },
+      "c_amount": {
+        "type": "number",
+        "title": "Amount"
+      },
+      "c_needed": {
+        "type": "string",
+        "format": "date",
+        "title": "Needed by"
+      },
+      "c_category": {
+        "type": "string",
+        "enum": [
+          "Hardware",
+          "Software",
+          "Travel"
+        ],
+        "title": "Category"
+      },
+      "c_cost_center": {
+        "type": "string",
+        "title": "Cost centre"
+      },
+      "c_total": {
+        "type": "number",
+        "title": "Total",
+        "x-computed": true
+      },
+      "c_notes": {
+        "type": "string",
+        "title": "Notes"
+      },
+      "c_items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "k_name": {
+              "type": "string",
+              "title": "Item"
+            },
+            "k_qty": {
+              "type": "number",
+              "title": "Qty"
+            },
+            "k_product": {
+              "type": "string",
+              "title": "Product"
+            },
+            "k_sub": {
+              "type": "number",
+              "title": "Subtotal",
+              "x-computed": true
+            }
+          }
+        },
+        "title": "Items"
+      },
+      "c_ref": {
+        "type": "string",
+        "title": "Reference"
+      }
+    },
+    "required": [
+      "c_vendor"
+    ]
+  }
+}
