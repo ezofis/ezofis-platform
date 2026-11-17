@@ -41,6 +41,7 @@ part2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(part2)  # Session (typed login), write_gate, host guard
 from app.agent_builder.evaluation import quote_adapter as qa  # noqa: E402
 
+CONFIG = ROOT / "services" / "agents" / "app" / "agent_builder" / "evaluation" / "benchmarks" / "ftl-quote" / "quote-scoring.json"
 GENERIC_NAME = "RFQ Process (generic)"
 RUNNING = {"running", "queued", "pending", "started", "in_progress", "scheduled"}
 DEFAULT_SEND = {"Qualify": "Send to Quote", "Needs Review": "Send to Quote", "DisQualify": "QUALIFY"}
@@ -201,9 +202,7 @@ def cmd_score() -> int:
     d = out_dir()
     cases_dir = cfg("CASES_DIR") or sys.exit("set CASES_DIR")
     parity = cfg("PARITY_DIR", str(Path(cases_dir) / "parity"))
-    rep = qa.evaluate(cases_dir, str(d / "runs"), price_book=str(ROOT / "services/agents/app/agent_builder/builtin/ftl_quote_assets/ftl-quote-price-book.csv"),
-                      freight_csv=str(ROOT / "services/agents/app/agent_builder/builtin/ftl_quote_assets/ftl-freight.csv"),
-                      parity_dir=parity if Path(parity).is_dir() else None, only=set(filter(None, cfg("ONLY").split(","))) or None)
+    rep = qa.evaluate(cases_dir, str(d / "runs"), config=qa.ScoringConfig.load(str(CONFIG)), parity_dir=parity if Path(parity).is_dir() else None, only=set(filter(None, cfg("ONLY").split(","))) or None)
     (d / "score").mkdir(parents=True, exist_ok=True)
     (d / "score" / "quote-score.json").write_text(json.dumps(rep, indent=1))
     md = qa.render_markdown(rep)

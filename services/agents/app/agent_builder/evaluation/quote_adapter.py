@@ -1,4 +1,5 @@
-"""Scorer adapter for the generic ``ftl-quote`` agent: implements ``benchmarks/ftl-quote/SCORING.md`` (v2). Offline: no model, no network.
+"""Scorer adapter for a quote-shaped agent output: implements ``benchmarks/<set>/SCORING.md`` (v2). Set-specific names (categories, file names, labels) are data in
+``benchmarks/<set>/quote-scoring.json``, not code. Offline: no model, no network.
 
 Reads the run outputs saved by the dev-run harness (``scripts/agent-builder-dev-run.py``) and scores them against the DEV labels only:
 
@@ -33,7 +34,30 @@ from typing import Any, Iterable, Optional
 from .scoring import arith_check, code_key, item_tokens, match_token_sets, norm, quote_variants, to_cents
 from .split import SplitError, excluded, load_split, scored_ids
 
-FREIGHT_CATEGORIES_BLOCKING = ("governor", "governor_tension", "roller_guide")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+@dataclass
+class ScoringConfig:
+    data: dict[str, Any]
+    base: str
+
+    @classmethod
+    def load(cls, path: str) -> "ScoringConfig":
+        with open(path, encoding="utf-8") as fh:
+            return cls(json.load(fh), os.path.dirname(os.path.abspath(path)))
+
+    def path(self, key: str) -> str:
+        return os.path.normpath(os.path.join(self.base, self.data[key]))
+
+    @property
+    def package_category(self) -> str:
+        return self.data["freight_package_category"]
+
+    @property
+    def blocking(self) -> tuple:
+        return tuple(self.data["freight_blocking_categories"])
+
 FAILURE_CLASSES = ("retrieval", "instruction", "data", "extraction", "model", "validator_gap")
 ARITH_TOLERANCE = 1  # cents (SCORING.md: within 1 cent)
 _ALIAS_SPLIT = re.compile(r"[,;|\n]+")
@@ -48,15 +72,15 @@ class AdapterError(ValueError):
 class PriceBook:
     """Rule book v1.1 price book: ``code_key(code or alias) -> (current code, price in cents or None, category)``."""
     rows: dict[str, tuple[str, Optional[int], str]] = field(default_factory=dict)
-    inflow: set = field(default_factory=set)  # code_keys of the inFlow reference table (known to FTL, not quotable)
+    reference: set = field(default_factory=set)  # code_keys of a reference table (codes the business knows but the price book does not offer)
 
-    def load_inflow(self, path: str) -> None:
+    def load_reference(self, path: str) -> None:
         if os.path.isfile(path):
             with open(path, encoding="utf-8", newline="") as fh:
                 for r in csv.DictReader(fh):
                     for k in (r.get("product_name"), r.get("sku")):
                         if k:
-                            self.inflow.add(code_key(k))
+                            self.reference.add(code_key(k))
 
     @classmethod
     def load(cls, path: str) -> "PriceBook":
@@ -85,6 +109,8 @@ class PriceBook:
 @dataclass
 class FreightTable:
     rates: dict[str, int] = field(default_factory=dict)  # lower-case place -> cents
+    package_category: str = ""
+    blocking: tuple = ()
 
     @classmethod
     def load(cls, path: str) -> "FreightTable":
@@ -97,10 +123,9 @@ class FreightTable:
         return ft
 
     def expected_freight(self, lines: list[dict[str, Any]], place: Any) -> int:
-        """Same rule as the schema's computed ``freight``: exactly one SGV2 package (one door operator), no governor/tension/guide line, and a place that is
-        in the table: its rate; else 0 (manual review)."""
-        ops = sum(float(l.get("qty") or 0) for l in lines if l.get("category") == "door_operator")
-        blocked = any(l.get("category") in FREIGHT_CATEGORIES_BLOCKING for l in lines)
+        """Same rule as the output schema's computed freight (see ``freight_rule_note`` in the config): exactly one package, no blocking line, a place in the table -> its rate; else 0."""
+        ops = sum(float(l.get("qty") or 0) for l in lines if l.get("category") == self.package_category)
+        blocked = any(l.get("category") in self.blocking for l in lines)
         key = str(place or "").strip().lower()
         if ops == 1.0 and not blocked and key in self.rates:
             return self.rates[key]
@@ -254,7 +279,7 @@ def score_run(case: dict[str, Any], run: dict[str, Any], book: PriceBook, freigh
         for k in cmp1["missing"]:
             e = book.find(k)
             if k in {l["key"] for l in lab1["lines"] if not l["in_book"]}:
-                classes.append(("data", f"expected line {k} is not in the v1.1 price book" + (" (it is in the inFlow reference table: a book gap)" if k in book.inflow else " (nor in inFlow)")))
+                classes.append(("data", f"expected line {k} is not in the v1.1 price book" + (" (it is in the reference table: a book gap)" if k in book.reference else " (nor in the reference table)")))
             elif any(k in "".join(ch for ch in h.upper() if ch.isalnum()) for h in out["holds"]):
                 classes.append(("instruction", f"expected line {k} was held instead of quoted"))
             else:
@@ -388,9 +413,12 @@ def _read_runs(directory: Optional[str], case_id: str) -> list[dict[str, Any]]:
     return runs
 
 
-def evaluate(cases_dir: str, results_dir: str, *, price_book: str, freight_csv: str, parity_dir: Optional[str] = None, only: Optional[Iterable[str]] = None) -> dict[str, Any]:
-    book, ft = PriceBook.load(price_book), FreightTable.load(freight_csv)
-    book.load_inflow(os.path.join(os.path.dirname(os.path.abspath(price_book)), "ftl-inflow.csv"))
+def evaluate(cases_dir: str, results_dir: str, *, price_book: Optional[str] = None, freight_csv: Optional[str] = None, parity_dir: Optional[str] = None,
+             only: Optional[Iterable[str]] = None, config: ScoringConfig) -> dict[str, Any]:
+    book, ft = PriceBook.load(price_book or config.path("price_book")), FreightTable.load(freight_csv or config.path("freight_table"))
+    if config.data.get("reference_table"):
+        book.load_reference(config.path("reference_table"))
+    ft.package_category, ft.blocking = config.package_category, config.blocking
     cases = load_dev_cases(cases_dir, only)
     rows: list[dict[str, Any]] = []
     per_case: dict[str, Any] = {}
@@ -418,14 +446,14 @@ def evaluate(cases_dir: str, results_dir: str, *, price_book: str, freight_csv: 
                "freight_vs_rule_rate": rate("freight_vs_rule"), "arithmetic_rate": rate("arithmetic"),
                "cases_below_3_of_5": sorted(c for c, v in per_case.items() if v["runs"] and v["critical_pass_rate"] is not None and v["critical_pass_rate"] < 0.6),
                "tokens": sum(s["tokens"] for s in allrows), "failure_classes": dict(Counter(f["class"] for s in allrows for f in s["failure_classes"]))}
-    return {"scoring_definition": "benchmarks/ftl-quote/SCORING.md v2", "split_sha256": load_split(os.path.join(cases_dir, "split.json"))["sha256"],
+    return {"title": config.data["title"], "scoring_definition": config.data["scoring_definition"], "split_sha256": load_split(os.path.join(cases_dir, "split.json"))["sha256"],
             "excluded_not_scored": sorted(excluded(load_split(os.path.join(cases_dir, "split.json")))), "summary": summary, "cases": per_case}
 
 
 def render_markdown(report: dict[str, Any]) -> str:
     s = report["summary"]
     pct = lambda x: "-" if x is None else f"{round(100 * x)} %"  # noqa: E731
-    L = ["# FTL Quote dev run: scorer report", "",
+    L = ["# " + report.get("title", "Quote dev run: scorer report"), "",
          f"Split sha256 `{report['split_sha256'][:16]}…` · dev cases scored {s['cases_scored']} · runs {s['runs']} · tokens {s['tokens']:,}", "",
          f"Critical pass **{pct(s['critical_pass_rate'])}** · line set {pct(s['line_set_exact_rate'])} · price v1.1 {pct(s['price_v11_rate'])} · freight rule {pct(s['freight_vs_rule_rate'])} · arithmetic {pct(s['arithmetic_rate'])}",
          f"Cases below 3/5: {', '.join(s['cases_below_3_of_5']) or 'none'} · waiting for runs: {', '.join(s['cases_waiting']) or 'none'}", "",
@@ -456,13 +484,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     s.add_argument("--parity")
     s.add_argument("--out", required=True)
     s.add_argument("--case", action="append")
-    here = os.path.dirname(os.path.abspath(__file__))
-    assets = os.path.join(here, "..", "builtin", "ftl_quote_assets")
-    s.add_argument("--price-book", default=os.path.join(assets, "ftl-quote-price-book.csv"))
-    s.add_argument("--freight", default=os.path.join(assets, "ftl-freight.csv"))
+    s.add_argument("--config", required=True, help="benchmark scoring config of the set (benchmarks/<set>/quote-scoring.json)")
+    s.add_argument("--price-book")
+    s.add_argument("--freight")
     a = ap.parse_args(argv)
     try:
-        rep = evaluate(a.cases, a.results, price_book=a.price_book, freight_csv=a.freight, parity_dir=a.parity, only=a.case)
+        rep = evaluate(a.cases, a.results, price_book=a.price_book, freight_csv=a.freight, parity_dir=a.parity, only=a.case, config=ScoringConfig.load(a.config))
     except AdapterError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

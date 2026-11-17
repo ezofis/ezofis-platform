@@ -29,6 +29,19 @@ def _output(quotes, holds=(), ship="gta", outcome="QUOTED"):
 GOOD1 = [_line("A_OP", 1, 5000.0, "door_operator"), _line("A_CL", 1, 1000.0, "clutch")]
 
 
+def _cfg():
+    from pathlib import Path
+
+    return qa.ScoringConfig.load(str(Path(qa.__file__).parent / "benchmarks" / "ftl-quote" / "quote-scoring.json"))
+
+
+def _ft(tmp_path):
+    cfg = _cfg()
+    ft = qa.FreightTable.load(str(tmp_path / "freight.csv"))
+    ft.package_category, ft.blocking = cfg.package_category, cfg.blocking
+    return ft
+
+
 @pytest.fixture()
 def env(tmp_path):
     cases = tmp_path / "cases"
@@ -51,7 +64,7 @@ def env(tmp_path):
     (cases / "split.json").write_text(json.dumps(doc))
     (tmp_path / "book.csv").write_text(BOOK)
     (tmp_path / "freight.csv").write_text(FREIGHT)
-    return {"dir": tmp_path, "cases": str(cases), "scored": scored, "hold": hold, "excluded": dev[-1], "book": qa.PriceBook.load(str(tmp_path / "book.csv")), "ft": qa.FreightTable.load(str(tmp_path / "freight.csv")), "case": lambda cid: json.loads((cases / "quote" / f"{cid}.json").read_text())}
+    return {"dir": tmp_path, "cases": str(cases), "scored": scored, "hold": hold, "excluded": dev[-1], "book": qa.PriceBook.load(str(tmp_path / "book.csv")), "ft": _ft(tmp_path), "case": lambda cid: json.loads((cases / "quote" / f"{cid}.json").read_text())}
 
 
 def run_of(output, **kw):
@@ -143,7 +156,7 @@ def test_evaluate_writes_a_per_case_report_and_table(env):
         d = runs / cid
         d.mkdir(parents=True)
         (d / "run-1.json").write_text(json.dumps(run_of(_output([_quote(1, GOOD1), _quote(2, GOOD1 + [_line("GOV", 1, 2000.0, "governor")])]))))
-    rep = qa.evaluate(env["cases"], str(runs), price_book=str(env["dir"] / "book.csv"), freight_csv=str(env["dir"] / "freight.csv"))
+    rep = qa.evaluate(env["cases"], str(runs), price_book=str(env["dir"] / "book.csv"), freight_csv=str(env["dir"] / "freight.csv"), config=_cfg())
     assert rep["summary"]["runs"] == 2 and rep["summary"]["critical_pass_rate"] == 1.0
     assert rep["excluded_not_scored"] == [env["excluded"]] and len(rep["summary"]["cases_waiting"]) == len(env["scored"]) - 2
     md = qa.render_markdown(rep)
