@@ -308,7 +308,7 @@ export interface Question {
       isInteger?: boolean
       isSameMaster?: boolean
       isSearchField?: 'YES' | 'NO'
-      listUsersByGroup?: string
+      listUsersByGroup?: string | string[]
       loginType?: string
       lookupMaster?: string
       masterFormColumn?: string

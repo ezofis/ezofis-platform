@@ -310,6 +310,62 @@ public class AgentBuilderControllerTests
         Assert.Contains("unmapped_required_field", JsonSerializer.Serialize(validate.Value));
     }
 
+    // ---------------------------------------------------------------- form binding and mapping editor (P4-5)
+
+    [Fact]
+    public async Task MappingEditorEndpoints_AreGatedLikeTheirMappingTwins_And503WithoutTheEditor()
+    {
+        foreach (var held in new[] { Array.Empty<string>(), new[] { "view" } })
+        {
+            var denied = Controller(new RecordingClient(), new FakeAuthorizer(false, held));
+            Assert.Equal(403, StatusOf(await denied.MappingFormSchema(new("f1"), default)));
+            Assert.Equal(403, StatusOf(await denied.MappingPreview(new(new AgentNodeSettings { AgentSlug = "ftl-qualify", Form = new() { FormId = "f1" } }, Guid.NewGuid().ToString()), default)));
+        }
+
+        var c = Controller(new RecordingClient(), new FakeAuthorizer(false, "edit"));
+        Assert.Equal(503, StatusOf(await c.MappingFormSchema(new("f1"), default)));
+    }
+
+    [Fact]
+    public async Task MappingPreview_UsesTheRunOutput_RefusesAnotherAgentsRun_AndAnOutputlessRun()
+    {
+        var editor = new FakeEditor();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddSingleton<IAgentMappingEditor>(editor).BuildServiceProvider();
+        var run = "{\"run\":{\"agent\":\"ftl-qualify\",\"status\":\"succeeded\",\"output\":{\"vendor\":\"A\"}}}";
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, run) };
+        var controller = Controller(client, new FakeAuthorizer(false, "edit"), services: services);
+        var node = new AgentNodeSettings { AgentSlug = "ftl-qualify", Form = new AgentNodeForm { FormId = "f1" } };
+        var id = Guid.NewGuid().ToString();
+
+        var ok = Assert.IsType<OkObjectResult>(await controller.MappingPreview(new(node, id), default));
+        Assert.Equal("A", editor.Seen.GetProperty("vendor").GetString());
+        Assert.Contains("\"outputFromReview\":false", JsonSerializer.Serialize(ok.Value));
+        Assert.Equal($"agent-runs/{id}?detail=summary", Assert.Single(client.Calls).Path);
+
+        Assert.Equal(422, StatusOf(await controller.MappingPreview(new(node with { AgentSlug = "other" }, id), default)));
+
+        var review = "{\"run\":{\"agent\":\"ftl-qualify\",\"output\":null,\"review\":{\"rejected_output\":{\"vendor\":\"B\"}}}}";
+        var c2 = Controller(new RecordingClient { Respond = _ => new AgentBuilderReply(200, review) }, new FakeAuthorizer(false, "edit"), services: services);
+        var fromReview = Assert.IsType<OkObjectResult>(await c2.MappingPreview(new(node, id), default));
+        Assert.Contains("\"outputFromReview\":true", JsonSerializer.Serialize(fromReview.Value));
+
+        var none = "{\"run\":{\"agent\":\"ftl-qualify\",\"output\":null,\"review\":null}}";
+        var c3 = Controller(new RecordingClient { Respond = _ => new AgentBuilderReply(200, none) }, new FakeAuthorizer(false, "edit"), services: services);
+        Assert.Equal(422, StatusOf(await c3.MappingPreview(new(node, id), default)));
+        Assert.Equal(400, StatusOf(await controller.MappingPreview(new(node, "not-a-guid"), default)));
+    }
+
+    private sealed class FakeEditor : IAgentMappingEditor
+    {
+        public JsonElement Seen { get; private set; }
+        public Task<AgentFormSchema> DeriveFormSchemaAsync(string formId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgentMappingPreview> PreviewAsync(AgentMappingPreviewRequest request, CancellationToken cancellationToken = default)
+        {
+            Seen = request.Output;
+            return Task.FromResult(new AgentMappingPreview([], []));
+        }
+    }
+
     // ---------------------------------------------------------------- draft / save (P4-0)
 
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;

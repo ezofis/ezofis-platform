@@ -1,0 +1,139 @@
+{
+  "column_types": [
+    {
+      "label": "Text",
+      "value": "text"
+    },
+    {
+      "label": "Number",
+      "value": "number"
+    },
+    {
+      "label": "Money (2 decimals)",
+      "value": "money"
+    },
+    {
+      "label": "Yes / No",
+      "value": "yes_no"
+    }
+  ],
+  "templates": [
+    {
+      "columns": [
+        {
+          "name": "key",
+          "type": "text"
+        },
+        {
+          "name": "variant",
+          "type": "text"
+        },
+        {
+          "name": "order",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "rule_ids",
+          "type": "text"
+        },
+        {
+          "name": "action",
+          "type": "text"
+        },
+        {
+          "name": "requires_categories",
+          "type": "text"
+        },
+        {
+          "name": "forbids_categories",
+          "type": "text"
+        },
+        {
+          "name": "requires_facts",
+          "type": "text"
+        },
+        {
+          "name": "forbids_facts",
+          "type": "text"
+        },
+        {
+          "name": "source_category",
+          "type": "text"
+        },
+        {
+          "name": "source_code_regex",
+          "type": "text"
+        },
+        {
+          "name": "target_codes",
+          "type": "text"
+        },
+        {
+          "name": "target_category",
+          "type": "text"
+        },
+        {
+          "name": "remove_category",
+          "type": "text"
+        },
+        {
+          "name": "skip_target_regex",
+          "type": "text"
+        },
+        {
+          "name": "skip_reason",
+          "type": "text"
+        },
+        {
+          "name": "qty_multiplier",
+          "type": "text"
+        },
+        {
+          "name": "place",
+          "type": "text"
+        },
+        {
+          "name": "line_note",
+          "type": "text"
+        },
+        {
+          "name": "no_option_reason",
+          "type": "text"
+        }
+      ],
+      "description": "One row per approved rule that builds an alternative option (Quote 2, Quote 3, ...) from the base quote. Used by the 'derive variant' tool.",
+      "id": "variant_rules",
+      "key_columns": [
+        "key"
+      ],
+      "labels": {
+        "action": "What to do",
+        "forbids_categories": "Never applies when the quote has lines of",
+        "forbids_facts": "Never applies when these facts are true",
+        "key": "Rule id",
+        "line_note": "Note on the added lines",
+        "no_option_reason": "Text shown when no option applies",
+        "order": "Order",
+        "place": "Where to put the new lines",
+        "qty_multiplier": "Quantity multiplier",
+        "remove_category": "Lines to remove",
+        "requires_categories": "Applies when the quote has lines of",
+        "requires_facts": "Applies when these facts are true",
+        "rule_ids": "Rule book ids",
+        "skip_reason": "Why those are never used",
+        "skip_target_regex": "Never use codes matching",
+        "source_category": "Lines it is built from",
+        "source_code_regex": "Which of those lines (code pattern)",
+        "target_category": "Category of the added lines",
+        "target_codes": "Product codes to add",
+        "title": "Name",
+        "variant": "Option number"
+      },
+      "title": "Alternative-option rules"
+    }
+  ]
+}

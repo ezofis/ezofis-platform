@@ -1,0 +1,42 @@
+{
+  "documents": [],
+  "rule_sets": [
+    {
+      "declared": true,
+      "has_draft": false,
+      "live_revision": 1,
+      "name": "rulebook",
+      "revisions": 1,
+      "rows": 1,
+      "updated_at": "2026-11-17T05:27:37.710872+00:00",
+      "updated_by": "admin@example.com"
+    }
+  ],
+  "save": {
+    "evaluation_gate": false,
+    "mode": "live",
+    "server_default": false,
+    "source": "server",
+    "tenant_value": null
+  },
+  "tables": [
+    {
+      "declared": true,
+      "has_draft": false,
+      "live_revision": 2,
+      "name": "prices",
+      "revisions": 2,
+      "rows": 2,
+      "template": null,
+      "updated_at": "2026-11-17T05:27:37.684323+00:00",
+      "updated_by": "admin@example.com"
+    }
+  ],
+  "templates": [
+    {
+      "description": "One row per approved rule that builds an alternative option (Quote 2, Quote 3, ...) from the base quote. Used by the 'derive variant' tool.",
+      "id": "variant_rules",
+      "title": "Alternative-option rules"
+    }
+  ]
+}

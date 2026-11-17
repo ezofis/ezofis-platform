@@ -16,6 +16,9 @@ public static class AgentMappingSuggest
     public const string DuplicateControl = "duplicate_control";
     public const string CalculatedControlSkipped = "calculated_control_skipped";
     public const string TypeMismatch = "type_mismatch";
+    // Added by P4-5.
+    public const string OptionNotOnForm = "option_not_on_form";
+    public const string UnknownProtectedField = "unknown_protected_field";
 
     public static AgentMappingSuggestion Suggest(IReadOnlyList<AgentFormControl> controls, JsonElement outputSchema)
     {
@@ -100,6 +103,10 @@ public static class AgentMappingSuggest
                 else if (isTable && !string.Equals(entry.Kind, "table", StringComparison.OrdinalIgnoreCase))
                     issues.Add(new AgentMappingIssue("error", TypeMismatch, at, $"'{control.Label}' is a table; map it as a table."));
 
+                if (!isTable && !AgentFormText.IsCalculated(control.Type) && outputSchema.ValueKind == JsonValueKind.Object
+                    && TrySchemaAt(outputSchema, entry.Path, out var outNode))
+                    ValueFit(entry, control, outNode, at, issues);
+
                 if (isTable && entry.Columns is { Count: > 0 })
                 {
                     var children = AgentFormText.Children(controls, control);
@@ -125,6 +132,12 @@ public static class AgentMappingSuggest
                     }
                 }
             }
+        }
+
+        foreach (var id in form.ProtectedFields ?? [])
+        {
+            if (AgentMapperCore.FindControl(controls, id) is null)
+                issues.Add(new AgentMappingIssue("warning", UnknownProtectedField, "form.protectedFields", $"The protected field '{id}' is not on the form."));
         }
 
         var seriesControl = AgentMapperCore.FindControl(controls, form.NumberSeries?.ControlJsonId);
@@ -154,6 +167,38 @@ public static class AgentMappingSuggest
         }
 
         return issues;
+    }
+
+    /// <summary>Does what the agent gives fit the control? Warnings only: the mapper converts what it can and never writes an invalid option.</summary>
+    private static void ValueFit(AgentMappingEntry entry, AgentFormControl control, JsonElement outNode, string at, List<AgentMappingIssue> issues)
+    {
+        var valueType = AgentMappingEditor.ValueTypeOf(control.Type);
+        var outType = outNode.ValueKind == JsonValueKind.Object && outNode.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+        if (outType is null)
+            return;
+        var isArray = outType == "array";
+        var isObject = outType == "object";
+        string? problem = valueType switch
+        {
+            "number" when outType == "string" => $"'{control.Label}' expects a number, but the agent gives text.",
+            "number" when isArray || isObject => $"'{control.Label}' expects a number, but the agent gives a list or group.",
+            "date" when outType != "string" => $"'{control.Label}' expects a date, but the agent gives a {outType}.",
+            "yes_no" when outType != "boolean" => $"'{control.Label}' expects yes or no, but the agent gives a {outType}.",
+            "choice" when isArray || isObject => $"'{control.Label}' is a single choice, but the agent gives a list or group.",
+            "text" when isObject => $"'{control.Label}' is a text field, but the agent gives a group of fields.",
+            _ => null,
+        };
+        if (problem is not null)
+            issues.Add(new AgentMappingIssue("warning", TypeMismatch, at, problem));
+
+        if (valueType == "choice" && control.Options is { Count: > 0 }
+            && outNode.TryGetProperty("enum", out var values) && values.ValueKind == JsonValueKind.Array)
+        {
+            var missing = values.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)
+                .Where(v => !control.Options.Any(o => string.Equals(o.Trim(), v.Trim(), StringComparison.OrdinalIgnoreCase))).Take(5).ToList();
+            if (missing.Count > 0)
+                issues.Add(new AgentMappingIssue("warning", OptionNotOnForm, at, $"The agent can give {string.Join(", ", missing)}, which '{control.Label}' does not offer. Those would not be written."));
+        }
     }
 
     private static HashSet<string> MatchKeys(AgentFormControl control)

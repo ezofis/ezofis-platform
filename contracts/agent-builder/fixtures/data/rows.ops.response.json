@@ -1,0 +1,65 @@
+{
+  "etag": "r2",
+  "live": true,
+  "outcome": "published",
+  "revision": 2,
+  "table": {
+    "active_revision": 2,
+    "alias_columns": [],
+    "columns": [
+      {
+        "name": "Code",
+        "type": "text"
+      },
+      {
+        "name": "Price CAD",
+        "type": "money"
+      },
+      {
+        "name": "Status",
+        "type": "text"
+      },
+      {
+        "name": "Category",
+        "type": "text"
+      }
+    ],
+    "etag": "r2",
+    "has_draft": false,
+    "key_columns": [
+      "Code"
+    ],
+    "kind": "table",
+    "labels": null,
+    "name": "prices",
+    "revision": 2,
+    "row_count": 2,
+    "rows": [
+      {
+        "Category": "part",
+        "Code": "A1",
+        "Price CAD": 12,
+        "Status": null
+      },
+      {
+        "Category": null,
+        "Code": "B2",
+        "Price CAD": 3,
+        "Status": null
+      }
+    ],
+    "saved_at": "2026-11-17T05:27:37.684323+00:00",
+    "saved_by": "admin@example.com",
+    "template": null,
+    "type_labels": {
+      "money": "Money (2 decimals)",
+      "number": "Number",
+      "text": "Text",
+      "yes_no": "Yes / No"
+    },
+    "uses": {
+      "declared": true,
+      "pinned_revision": null
+    }
+  }
+}

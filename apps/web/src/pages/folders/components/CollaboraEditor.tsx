@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   buildViewerUrl,
   buildWopiSrc,
-  downloadEditedDocument,
+  downloadSavedDocument,
   fetchUpdatedPdfBlob,
+  getWopiFileVersion,
   uploadDocumentToCollabora,
 } from '@/api/collabora/collabora'
 import showToast from '@/components/base/toast/showToast'
@@ -39,6 +40,8 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
   const fileIdRef = useRef<string | null>(null)
   const tokenRef = useRef<string>('')
   const versionRef = useRef<number>(1)
+  // The viewer's file Version when Save was clicked; the download waits for a newer one.
+  const savedVersionRef = useRef<null | string>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -197,10 +200,11 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
                 'fileType:',
                 fileType,
               )
-              const editedBlob = await downloadEditedDocument(
+              const editedBlob = await downloadSavedDocument(
                 fileIdRef.current,
                 fileType,
                 tokenRef.current,
+                savedVersionRef.current,
               )
               onSave(editedBlob)
             }
@@ -240,6 +244,10 @@ const CollaboraEditor: React.FC<CollaboraEditorProps> = ({
   const handleSave = async () => {
     if (!fileIdRef.current) return
     setIsSaving(true)
+    savedVersionRef.current = await getWopiFileVersion(
+      fileIdRef.current,
+      tokenRef.current,
+    )
 
     // Commit active cell edits in spreadsheets (e.g. XLSX/Calc) before saving
     postToCollabora({

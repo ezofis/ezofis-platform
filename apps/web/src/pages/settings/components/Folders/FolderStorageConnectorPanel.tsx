@@ -103,6 +103,7 @@ export default function FolderStorageConnectorPanel({
   const session = authUserStore((state) => state.session)
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
+  const [openUpward, setOpenUpward] = useState(false)
   const [isCreatingConnection, setIsCreatingConnection] = useState(false)
   const [isConnecting, setIsConnecting] = useState(false)
   const [newConnectionName, setNewConnectionName] = useState('')
@@ -112,15 +113,28 @@ export default function FolderStorageConnectorPanel({
   const [pendingConnectorId, setPendingConnectorId] = useState<string | null>(
     null,
   )
-  // GCP Storage: bucket + service-account key instead of a sign-in popup.
+  // GCP Storage: a bucket, reached by default through the user's own Google sign-in (EZOFIS acts as them, so only
+  // buckets their account can open). Advanced: EZOFIS's service account, or the customer's own key file.
   const [gcpBucket, setGcpBucket] = useState('')
   const [gcpPrefix, setGcpPrefix] = useState('')
   const [gcpKeyText, setGcpKeyText] = useState('')
   const [gcpKeyFileName, setGcpKeyFileName] = useState('')
   const [gcpError, setGcpError] = useState('')
+  const [gcpMode, setGcpMode] = useState<'ezofis' | 'key' | 'signin'>('signin')
+  const [gcpShowAdvanced, setGcpShowAdvanced] = useState(false)
 
   const isGcp = isGcpOption(option)
   const optionTitle = option.title
+
+  const { data: gcpAccount } = useQuery({
+    enabled: isGcp,
+    queryKey: ['storage', 'gcp-ezofis-account'],
+    staleTime: 10 * 60 * 1000,
+    queryFn: () => connectorApi.getGcpEzofisAccount(),
+  })
+  const gcpEzofisEmail = gcpAccount?.available ? gcpAccount.email || null : null
+  const gcpOwnKey = gcpMode === 'key'
+  const gcpUsesEzofis = gcpMode === 'ezofis' && Boolean(gcpEzofisEmail)
 
   const { data: apiConnections, isLoading } = useQuery(
     getConnectionQueryOptions(option.connectorType),
@@ -179,6 +193,8 @@ export default function FolderStorageConnectorPanel({
     setGcpKeyText('')
     setGcpKeyFileName('')
     setGcpError('')
+    setGcpMode('signin')
+    setGcpShowAdvanced(false)
   }
 
   useEffect(() => {
@@ -192,14 +208,39 @@ export default function FolderStorageConnectorPanel({
     if (!result) return
 
     if (result.succeeded && result.connectorId) {
+      const connectorIdBack = result.connectorId
+      const nameBack = result.connectorName || optionTitle
       void queryClient.invalidateQueries({
         queryKey: ['connections', option.connectorType],
       })
-      onConnectorChange(result.connectorId, result.connectorName || optionTitle)
-      showToast({
-        message: t`${optionTitle} connected successfully.`,
-        variant: 'success',
-      })
+      if (!isGcp) {
+        onConnectorChange(connectorIdBack, nameBack)
+        showToast({
+          message: t`${optionTitle} connected successfully.`,
+          variant: 'success',
+        })
+        return
+      }
+      // GCP via Google sign-in: the account is connected; prove it can write to the bucket before using it.
+      void (async () => {
+        const check = await connectorApi.testStorageConnection(
+          'GCP',
+          connectorIdBack,
+        )
+        if (check.error || !check.payload?.succeeded) {
+          const why = check.payload?.error || check.error
+          showToast({
+            message: t`Signed in, but EZOFIS could not write to the bucket. Check that this Google account can add files to it. (${why})`,
+            variant: 'error',
+          })
+          return
+        }
+        onConnectorChange(connectorIdBack, nameBack)
+        showToast({
+          message: t`${optionTitle} connected successfully.`,
+          variant: 'success',
+        })
+      })()
       return
     }
 
@@ -273,6 +314,7 @@ export default function FolderStorageConnectorPanel({
   const startSignIn = async (
     connectionName: string,
     existingConnectorId?: string,
+    configJson?: string,
   ) => {
     if (!session?.tenantId) {
       showToast({
@@ -284,6 +326,7 @@ export default function FolderStorageConnectorPanel({
 
     setIsConnecting(true)
     const resp = await connectorApi.authorizeOAuth({
+      configJson,
       connectorId: existingConnectorId,
       name: connectionName,
       providerCode: toOAuthProviderCode(option),
@@ -341,7 +384,7 @@ export default function FolderStorageConnectorPanel({
       setGcpError(t`Enter the bucket name.`)
       return
     }
-    const keyError = validateServiceAccountKey(gcpKeyText)
+    const keyError = gcpOwnKey ? validateServiceAccountKey(gcpKeyText) : null
     if (keyError) {
       setGcpError(
         keyError === 'missing'
@@ -352,13 +395,22 @@ export default function FolderStorageConnectorPanel({
     }
 
     setGcpError('')
+    const prefix = gcpPrefix.trim() || undefined
+
+    // Default: sign in with Google; the bucket is saved on the connection with the sign-in, and the bucket test
+    // runs when the browser comes back (see the effect above).
+    if (!gcpOwnKey && !gcpUsesEzofis) {
+      await startSignIn(name, undefined, JSON.stringify({ bucket, prefix }))
+      return
+    }
+
     setIsConnecting(true)
     const created = await connectorApi.addConnector({
-      configJson: JSON.stringify({
-        bucket,
-        prefix: gcpPrefix.trim() || undefined,
-        serviceAccountKey: gcpKeyText,
-      }),
+      configJson: JSON.stringify(
+        gcpOwnKey
+          ? { bucket, prefix, serviceAccountKey: gcpKeyText }
+          : { auth: 'ezofis', bucket, prefix },
+      ),
       name,
       providerCode: 'GCP',
     })
@@ -380,7 +432,11 @@ export default function FolderStorageConnectorPanel({
 
     if (check.error || !check.payload?.succeeded) {
       const reason = check.payload?.error || check.error
-      setGcpError(t`EZOFIS could not write to this bucket: ${reason}`)
+      setGcpError(
+        gcpOwnKey
+          ? t`EZOFIS could not write to this bucket: ${reason}`
+          : t`EZOFIS could not write to this bucket. Check that ${gcpEzofisEmail} has the Storage Object Admin role on it. (${reason})`,
+      )
       return
     }
 
@@ -420,21 +476,70 @@ export default function FolderStorageConnectorPanel({
             value={gcpPrefix}
             onChange={setGcpPrefix}
           />
-          <div className='space-y-1'>
-            <label className='text-13 font-medium text-gray-11'>
-              {t`Service-account key (JSON)`}
-            </label>
-            <input
-              accept='application/json,.json'
-              className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
-              type='file'
-              onChange={(e) => void handleGcpKeyFile(e.target.files?.[0])}
+          <button
+            className='flex items-center gap-1 text-13 font-medium text-primary-9 hover:underline'
+            type='button'
+            onClick={() => {
+              setGcpShowAdvanced((value) => !value)
+              if (gcpShowAdvanced) setGcpMode('signin')
+            }}
+          >
+            <Icon
+              className='size-4'
+              name={
+                gcpShowAdvanced ? 'lucide:chevron-up' : 'lucide:chevron-down'
+              }
             />
-            <p className='text-12 text-gray-9'>
-              {gcpKeyFileName ||
-                t`A key for a service account with Storage Object Admin on this bucket.`}
-            </p>
-          </div>
+            {t`Other ways to connect`}
+          </button>
+          {gcpShowAdvanced ? (
+            <div className='space-y-2 rounded-lg border border-gray-3 p-3 text-13'>
+              {(
+                [
+                  ['signin', t`Sign in with Google (recommended)`],
+                  ...(gcpEzofisEmail
+                    ? [['ezofis', t`Give EZOFIS's service account access`]]
+                    : []),
+                  ['key', t`Use my own service-account key`],
+                ] as Array<[typeof gcpMode, string]>
+              ).map(([mode, label]) => (
+                <label
+                  className='flex items-center gap-2 text-gray-12'
+                  key={mode}
+                >
+                  <input
+                    checked={gcpMode === mode}
+                    name='gcp-connect-mode'
+                    type='radio'
+                    onChange={() => setGcpMode(mode)}
+                  />
+                  {label}
+                </label>
+              ))}
+              {gcpUsesEzofis ? (
+                <p className='text-12 text-gray-10'>
+                  {t`On the bucket's Permissions tab, grant ${gcpEzofisEmail} the Storage Object Admin role, then click Test and connect.`}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {gcpOwnKey ? (
+            <div className='space-y-1'>
+              <label className='text-13 font-medium text-gray-11'>
+                {t`Service-account key (JSON)`}
+              </label>
+              <input
+                accept='application/json,.json'
+                className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
+                type='file'
+                onChange={(e) => void handleGcpKeyFile(e.target.files?.[0])}
+              />
+              <p className='text-12 text-gray-9'>
+                {gcpKeyFileName ||
+                  t`A key for a service account with Storage Object Admin on this bucket.`}
+              </p>
+            </div>
+          ) : null}
           {gcpError ? <p className='text-13 text-red-11'>{gcpError}</p> : null}
         </>
       ) : (
@@ -445,9 +550,15 @@ export default function FolderStorageConnectorPanel({
       <div className='flex justify-end pt-1'>
         <Button
           icon='lucide:plug'
-          label={isGcp ? t`Test and connect` : t`Connect ${optionTitle}`}
           loading={isConnecting}
           size='sm'
+          label={
+            isGcp && (gcpOwnKey || gcpUsesEzofis)
+              ? t`Test and connect`
+              : isGcp
+                ? t`Sign in with Google`
+                : t`Connect ${optionTitle}`
+          }
           onClick={isGcp ? handleGcpConnect : handleAuthorize}
         />
       </div>
@@ -471,7 +582,14 @@ export default function FolderStorageConnectorPanel({
                 ? 'border-primary-9 ring-2 ring-primary-4'
                 : 'border-gray-3 hover:border-primary-5',
           )}
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={(event) => {
+            // Open upward when the list would not fit below the field (it is about 300px tall).
+            const rect = event.currentTarget.getBoundingClientRect()
+            setOpenUpward(
+              window.innerHeight - rect.bottom < 300 && rect.top > 300,
+            )
+            setIsOpen((open) => !open)
+          }}
         >
           <span
             className={cn(
@@ -491,8 +609,19 @@ export default function FolderStorageConnectorPanel({
         {isOpen ? (
           <>
             <div className='fixed inset-0 z-40' onClick={closeDropdown} />
-            <div className='absolute top-full left-0 z-50 mt-1 w-full overflow-hidden rounded-lg border border-gray-3 bg-surface py-1 shadow-lg'>
-              <>
+            <div
+              className={cn(
+                'absolute left-0 z-50 flex w-full flex-col overflow-hidden rounded-lg border border-gray-3 bg-surface shadow-lg',
+                openUpward ? 'bottom-full mb-1' : 'top-full mt-1',
+              )}
+            >
+              {/* The list scrolls on its own (about five rows); Add connection stays visible below it. */}
+              <div className='max-h-56 overflow-y-auto py-1'>
+                {connectionOptions.length === 0 ? (
+                  <p className='px-3 py-2 text-13 text-gray-10'>
+                    {t`No ${optionTitle} connections yet.`}
+                  </p>
+                ) : null}
                 {connectionOptions.map((item) => (
                   <div
                     key={item.value}
@@ -504,14 +633,24 @@ export default function FolderStorageConnectorPanel({
                     )}
                   >
                     <button
-                      className='min-w-0 flex-1 truncate text-left'
+                      className='flex min-w-0 flex-1 items-center gap-2 truncate text-left'
+                      title={item.label}
                       type='button'
                       onClick={() => {
                         onConnectorChange(item.value, item.label)
                         closeDropdown()
                       }}
                     >
-                      {item.label}
+                      <Icon
+                        name='lucide:check'
+                        className={cn(
+                          'size-4 shrink-0',
+                          connectorId === item.value
+                            ? 'text-primary-9'
+                            : 'invisible',
+                        )}
+                      />
+                      <span className='truncate'>{item.label}</span>
                       {item.needsReconnect ? (
                         <span className='ml-2 text-12 font-normal text-red-11'>
                           {t`Sign-in expired`}
@@ -529,11 +668,9 @@ export default function FolderStorageConnectorPanel({
                     ) : null}
                   </div>
                 ))}
+              </div>
 
-                {connectionOptions.length > 0 ? (
-                  <div className='my-1 h-px bg-gray-3' />
-                ) : null}
-
+              <div className='border-t border-gray-3 py-1'>
                 <button
                   className='flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-primary-9 transition-colors hover:bg-primary-1'
                   type='button'
@@ -549,7 +686,7 @@ export default function FolderStorageConnectorPanel({
                   <Icon className='size-4' name='lucide:plus' />
                   {t`Add connection`}
                 </button>
-              </>
+              </div>
             </div>
           </>
         ) : null}

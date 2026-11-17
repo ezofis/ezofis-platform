@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentDraftContent, AgentTextItem } from '@/api/v6/agentDraft'
+import type { AgentTextItem } from '@/api/v6/agentDraft'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentInstructionSection from './AgentInstructionSection'
 import {
@@ -235,24 +235,58 @@ describe('AgentSkillsSection', () => {
 })
 
 describe('read-only sections', () => {
-  it('lists documents and tables with a note that editing comes next', () => {
+  it('lists documents and tables with their versions and a note that editing comes next', () => {
     renderWithProviders(
       <>
         <AgentKnowledgeSection
-          docs={[{ name: 'Price book.pdf', pages: 4, size: 2048 }]}
+          status='ready'
+          docs={[
+            { activeRevision: 4, kind: 'rulebook', name: 'Price book' },
+            { activeRevision: null, kind: 'document', name: 'Guide' },
+          ]}
         />
-        <AgentTablesSection tables={[{ name: 'freight', rows: 120 }]} />
+        <AgentTablesSection
+          status='ready'
+          tables={[{ activeRevision: 3, kind: 'table', name: 'freight' }]}
+        />
       </>,
     )
     open('Knowledge')
     open('Tables')
-    expect(
-      screen.getByTestId('agent-doc-Price book.pdf').textContent,
-    ).toContain('4 pages · 2 KB')
+    expect(screen.getByTestId('agent-doc-Price book').textContent).toContain(
+      'Version 4',
+    )
+    expect(screen.getByTestId('agent-doc-Guide').textContent).toContain(
+      'Nothing uploaded yet',
+    )
     expect(screen.getByTestId('agent-table-freight').textContent).toContain(
-      '120 rows',
+      'Version 3',
     )
     expect(screen.getAllByText(/arrives next/).length).toBe(2)
+  })
+
+  it('shows an error, never "no documents", when loading failed', () => {
+    const retry = vi.fn()
+    renderWithProviders(
+      <>
+        <AgentKnowledgeSection docs={[]} status='error' onRetry={retry} />
+        <AgentTablesSection status='error' tables={[]} />
+      </>,
+    )
+    open('Knowledge')
+    open('Tables')
+    expect(screen.getAllByTestId('agent-section-error')).toHaveLength(2)
+    expect(screen.queryByText(/has no documents yet/)).toBeNull()
+    expect(screen.queryByText(/has no tables yet/)).toBeNull()
+    fireEvent.click(screen.getAllByText('Try again')[0])
+    expect(retry).toHaveBeenCalled()
+  })
+
+  it('shows Loading while the agent is read', () => {
+    renderWithProviders(<AgentKnowledgeSection docs={[]} status='loading' />)
+    open('Knowledge')
+    expect(screen.getByText('Loading...')).toBeTruthy()
+    expect(screen.queryByText(/has no documents yet/)).toBeNull()
   })
 })
 
@@ -261,8 +295,11 @@ const bar = (over: Partial<Parameters<typeof AgentSaveBar>[0]> = {}) => (
     gated={false}
     problems={[]}
     save={{ kind: 'idle' }}
-    usedBy={3}
     dirty
+    usedBy={{
+      count: 3,
+      items: [{ nodeName: 'n', pinned: false, workflowName: 'Order intake' }],
+    }}
     onReload={vi.fn()}
     onSave={vi.fn()}
     {...over}
@@ -273,7 +310,7 @@ describe('AgentSaveBar', () => {
   it('warns about the agent-wide edit before save and shows unsaved', () => {
     renderWithProviders(bar())
     expect(screen.getByTestId('agent-used-by').textContent).toContain(
-      'Used by 3 workflows',
+      'Used by 3 workflows (Order intake)',
     )
     expect(screen.getByTestId('agent-unsaved')).toBeTruthy()
   })
@@ -359,53 +396,75 @@ describe('AgentSaveBar', () => {
 })
 
 describe('AgentVersionsPanel', () => {
-  const current: AgentDraftContent = {
-    instructions: 'new',
-    rules: [],
-    skills: [],
-  }
-  const old: AgentDraftContent = {
-    instructions: 'old',
-    rules: [],
-    skills: [skill('s')],
+  const versions = [
+    {
+      id: 'v3',
+      live: true,
+      number: 3,
+      savedBy: 'ann@example.com',
+      state: 'published',
+    },
+    { id: 'v2', live: false, number: 2, state: 'retired' },
+  ]
+  const diff = {
+    changed: true,
+    instructions: '--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n',
+    otherSectionsChanged: [],
+    rules: { added: [], changed: false, changedItems: [], removed: [] },
+    skills: {
+      added: ['extra'],
+      changed: true,
+      changedItems: [{ bodyDiff: '-x\n+y\n', fields: ['body'], name: 'tone' }],
+      removed: ['old-one'],
+    },
   }
 
-  it('compares a version with the current copy and rolls back after confirm', async () => {
+  it('shows what changed since a version and rolls back after confirm', async () => {
     const onRollback = vi.fn()
     renderWithProviders(
       <AgentVersionsPanel
-        current={current}
-        liveVersion={3}
-        loadContent={() => Promise.resolve(old)}
-        versions={[
-          { id: 'v3', number: 3, state: 'published' },
-          { id: 'v2', number: 2, state: 'published' },
-        ]}
+        loadDiff={() => Promise.resolve(diff)}
+        pendingDraft={false}
+        versions={versions}
         onRollback={onRollback}
       />,
     )
     fireEvent.click(screen.getByTestId('agent-version-2'))
     const changes = await screen.findByTestId('agent-version-changes')
-    expect(changes.textContent).toContain('Instruction')
-    expect(changes.textContent).toContain('Skill removed: s')
-    expect(screen.getByTestId('agent-text-diff')).toBeTruthy()
+    expect(changes.textContent).toContain('Added: extra')
+    expect(changes.textContent).toContain('Removed: old-one')
+    expect(changes.textContent).toContain('Changed: tone')
+    expect(screen.getAllByTestId('agent-unified-diff').length).toBe(2)
     fireEvent.click(screen.getByText('Go back to v2'))
-    fireEvent.click((await screen.findAllByText('Go back')).pop()!)
-    await waitFor(() => expect(onRollback).toHaveBeenCalledWith('v2'))
+    await screen.findByText('Go back to an earlier version?')
+    fireEvent.click(screen.getAllByText('Go back').pop()!)
+    await waitFor(() => expect(onRollback).toHaveBeenCalledWith(2))
   })
 
-  it('offers no rollback for the live version', async () => {
+  it('offers no rollback for the newest version when nothing is pending', async () => {
     renderWithProviders(
       <AgentVersionsPanel
-        current={current}
-        liveVersion={3}
-        loadContent={() => Promise.resolve(current)}
-        versions={[{ id: 'v3', number: 3, state: 'published' }]}
+        loadDiff={() => Promise.resolve({ ...diff, changed: false })}
+        pendingDraft={false}
+        versions={versions}
         onRollback={vi.fn()}
       />,
     )
     fireEvent.click(screen.getByTestId('agent-version-3'))
-    await screen.findByText('Same as the current copy.')
-    expect(screen.queryByText(/Go back to/)).toBeNull()
+    await screen.findByText('Same as the newest version.')
+    expect(screen.queryByText(/Go back to v/)).toBeNull()
+  })
+
+  it('says when a version could not be loaded', async () => {
+    renderWithProviders(
+      <AgentVersionsPanel
+        loadDiff={() => Promise.reject(new Error('x'))}
+        pendingDraft={false}
+        versions={versions}
+        onRollback={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('agent-version-2'))
+    await screen.findByText('Could not load that version.')
   })
 })
