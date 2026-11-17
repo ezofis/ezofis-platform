@@ -161,3 +161,10 @@ def test_evaluate_writes_a_per_case_report_and_table(env):
     assert rep["excluded_not_scored"] == [env["excluded"]] and len(rep["summary"]["cases_waiting"]) == len(env["scored"]) - 2
     md = qa.render_markdown(rep)
     assert "| case |" in md and env["scored"][0] in md
+
+
+def test_config_points_at_real_files():
+    import os
+
+    cfg = _cfg()
+    assert all(os.path.isfile(cfg.path(k)) for k in ("price_book", "freight_table", "reference_table"))
