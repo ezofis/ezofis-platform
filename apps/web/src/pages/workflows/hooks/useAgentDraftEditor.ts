@@ -7,13 +7,17 @@ import {
   type AgentDraftContent,
   type AgentSaveIssue,
   type AgentSaveResult,
+  type AgentSection,
   AgentValidationError,
+  sectionValue,
 } from '@/api/v6/agentDraft'
 import { draftProblems, isDirty } from '../utils/agentDraftModel'
 import { agentBuilderKeys } from './useAgentBuilder'
 
 export const agentDraftKey = (slug: string) =>
   ['agent-builder', 'draft', slug] as const
+export const agentHistoryKey = (slug: string) =>
+  ['agent-builder', 'draft-history', slug] as const
 
 export type SaveState =
   | { kind: 'idle' }
@@ -23,18 +27,27 @@ export type SaveState =
   | { issues: AgentSaveIssue[]; kind: 'invalid' }
   | { kind: 'error' }
 
+const SECTIONS: AgentSection[] = ['instructions', 'skills', 'rules']
+
 const toContent = (d: AgentDraft): AgentDraftContent => ({
   instructions: d.instructions,
   rules: d.rules,
   skills: d.skills,
 })
 
+const changedSections = (work: AgentDraftContent, base: AgentDraftContent) =>
+  SECTIONS.filter(
+    (s) =>
+      JSON.stringify(sectionValue(s, work)) !==
+      JSON.stringify(sectionValue(s, base)),
+  )
+
 export type AgentDraftEditor = ReturnType<typeof useAgentDraftEditor>
 
 /**
  * Working copy of one agent's instruction, skills and rules, with save.
- * Edits stay local until Save; a save creates a new version of the agent
- * (live at once, or a draft when the tenant has the evaluation gate).
+ * Edits stay local until Save. Each changed section is saved in turn with the
+ * ETag the previous step returned; the last step decides the message.
  */
 export default function useAgentDraftEditor(slug: string) {
   const client = useQueryClient()
@@ -44,6 +57,13 @@ export default function useAgentDraftEditor(slug: string) {
     retry: false,
     staleTime: 0,
     queryFn: () => agentDraftApi.getDraft(slug),
+  })
+  const history = useQuery({
+    enabled: Boolean(slug) && query.isSuccess,
+    queryKey: agentHistoryKey(slug),
+    retry: false,
+    staleTime: 0,
+    queryFn: () => agentDraftApi.getHistory(slug),
   })
   const server = query.data
   const [work, setWork] = useState<AgentDraftContent | null>(null)
@@ -72,50 +92,86 @@ export default function useAgentDraftEditor(slug: string) {
     [],
   )
 
+  const refresh = useCallback(async () => {
+    await client.invalidateQueries({ queryKey: agentDraftKey(slug) })
+    await client.invalidateQueries({ queryKey: agentHistoryKey(slug) })
+    await client.invalidateQueries({
+      queryKey: agentBuilderKeys.versions(slug),
+    })
+  }, [client, slug])
+
   const reload = useCallback(async () => {
     setWork(null)
     setSave({ kind: 'idle' })
-    await client.invalidateQueries({ queryKey: agentDraftKey(slug) })
-  }, [client, slug])
+    await refresh()
+  }, [refresh])
 
-  const commit = useCallback(
-    async (run: () => Promise<AgentSaveResult>) => {
+  const fail = useCallback((error: unknown) => {
+    if (error instanceof AgentConflictError) setSave({ kind: 'conflict' })
+    else if (error instanceof AgentValidationError)
+      setSave({ issues: error.issues, kind: 'invalid' })
+    else setSave({ kind: 'error' })
+  }, [])
+
+  const saveNow = useCallback(async () => {
+    if (!server || !work || !base || problems.length > 0) return null
+    setSave({ kind: 'saving' })
+    let etag = server.etag
+    let last: AgentSaveResult | null = null
+    try {
+      for (const section of changedSections(work, base)) {
+        const step = await agentDraftApi.saveSection(
+          slug,
+          section,
+          sectionValue(section, work),
+          etag,
+        )
+        etag = step.etag || etag
+        if (!step.unchanged) last = step
+      }
+    } catch (error) {
+      fail(error)
+      // Earlier sections may already be saved: show the server's copy next time.
+      return null
+    }
+    if (!last) {
+      setSave({ kind: 'idle' })
+      return null
+    }
+    setSave({ kind: 'saved', result: last })
+    setWork(null)
+    await refresh()
+    return last
+  }, [base, fail, problems.length, refresh, server, slug, work])
+
+  const rollbackTo = useCallback(
+    async (version: number) => {
+      if (!server) return null
       setSave({ kind: 'saving' })
       try {
-        const result = await run()
+        const result = await agentDraftApi.rollback(
+          slug,
+          version,
+          server.etag,
+          server.pendingDraft,
+        )
         setSave({ kind: 'saved', result })
         setWork(null)
-        await client.invalidateQueries({ queryKey: agentDraftKey(slug) })
-        await client.invalidateQueries({
-          queryKey: agentBuilderKeys.versions(slug),
-        })
+        await refresh()
         return result
       } catch (error) {
-        if (error instanceof AgentConflictError) setSave({ kind: 'conflict' })
-        else if (error instanceof AgentValidationError)
-          setSave({ issues: error.issues, kind: 'invalid' })
-        else setSave({ kind: 'error' })
+        fail(error)
         return null
       }
     },
-    [client, slug],
-  )
-
-  const saveNow = useCallback(async () => {
-    if (!server || !work || problems.length > 0) return null
-    return commit(() => agentDraftApi.save(slug, server.etag, work))
-  }, [commit, problems.length, server, slug, work])
-
-  const rollbackTo = useCallback(
-    (versionId: string) =>
-      commit(() => agentDraftApi.rollback(slug, versionId)),
-    [commit, slug],
+    [fail, refresh, server, slug],
   )
 
   return {
     content: work ?? base,
     dirty,
     edit,
+    history: history.data ?? [],
     isError: query.isError,
     isLoading: query.isLoading,
     problems,
@@ -124,5 +180,6 @@ export default function useAgentDraftEditor(slug: string) {
     save,
     saveNow,
     server,
+    retry: () => void query.refetch(),
   }
 }
