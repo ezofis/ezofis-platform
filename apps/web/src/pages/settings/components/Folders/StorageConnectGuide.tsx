@@ -24,11 +24,6 @@ type MockRow = { badge?: string; highlight?: boolean; label: string }
 type Props = {
   /** The connect form (connection name, GCP fields, Connect button): the guide's last step. */
   connectStep: ReactNode
-  /**
-   * GCP: EZOFIS's own service account. When set, the customer only grants this email on their bucket (no key file),
-   * and the guide shows that step with a copy button instead of the service-account and key steps.
-   */
-  gcpEzofisEmail?: string | null
   logo?: string
   opened: boolean
   provider: StorageGuideProvider
@@ -42,7 +37,6 @@ type Props = {
  */
 export default function StorageConnectGuide({
   connectStep,
-  gcpEzofisEmail,
   logo,
   opened,
   provider,
@@ -57,128 +51,37 @@ export default function StorageConnectGuide({
   }, [opened, provider])
 
   const { promises, steps, subtitle } = useMemo(() => {
-    if (provider === 'GCP' && gcpEzofisEmail) {
-      return {
-        promises: [
-          t`Files stay in your own bucket`,
-          t`No key file to download`,
-          t`Disconnect at any time`,
-        ],
-        steps: [
-          {
-            body: t`In Google Cloud Console open Cloud Storage, then Buckets. Create a bucket for EZOFIS, or pick one you already have, and note its name.`,
-            illustration: {
-              rows: [
-                { label: t`Buckets` },
-                {
-                  badge: t`Create`,
-                  highlight: true,
-                  label: 'my-company-documents',
-                },
-                { label: t`Location · Storage class` },
-              ],
-              url: 'console.cloud.google.com/storage',
-            },
-            link: {
-              label: t`Open Cloud Storage`,
-              url: 'https://console.cloud.google.com/storage/browser',
-            },
-            title: t`Create or choose a bucket`,
-          },
-          {
-            body: t`Open the bucket, go to the Permissions tab and click Grant access. Paste the EZOFIS email below as the new principal, choose the role Storage Object Admin, and save.`,
-            copy: gcpEzofisEmail,
-            illustration: {
-              rows: [
-                { label: t`Permissions · Grant access` },
-                {
-                  badge: t`Role`,
-                  highlight: true,
-                  label: 'Storage Object Admin',
-                },
-                { label: t`New principals: EZOFIS email` },
-              ],
-              url: 'console.cloud.google.com/storage',
-            },
-            link: {
-              label: t`Open Cloud Storage`,
-              url: 'https://console.cloud.google.com/storage/browser',
-            },
-            points: [
-              t`EZOFIS can then add, read and delete files in this bucket only. It can't change the bucket or reach other buckets.`,
-            ],
-            title: t`Give EZOFIS access to the bucket`,
-          },
-        ] as GuideStep[],
-        subtitle: t`It takes about two minutes. You give EZOFIS access to one bucket; there's no key file to handle.`,
-      }
-    }
-
     if (provider === 'GCP') {
       return {
         promises: [
           t`Files stay in your own bucket`,
-          t`Same folder structure as EZOFIS`,
+          t`No key file`,
           t`Disconnect at any time`,
         ],
+        // One step before Connect: the user signs in with a Google account that can open the bucket.
         steps: [
           {
-            body: t`In Google Cloud Console open Cloud Storage, then Buckets. Create a bucket for EZOFIS, or pick one you already have, and note its name.`,
+            body: t`Enter your bucket name, click Sign in with Google and allow access. Use a Google account that can add files to the bucket.`,
             illustration: {
               rows: [
-                { label: t`Buckets` },
-                {
-                  badge: t`Create`,
-                  highlight: true,
-                  label: 'my-company-documents',
-                },
-                { label: t`Location · Storage class` },
+                { label: t`EZOFIS wants access to your Google Account` },
+                { label: t`Manage your data in Cloud Storage` },
+                { badge: t`Allow`, highlight: true, label: t`Continue` },
               ],
-              url: 'console.cloud.google.com/storage',
+              url: 'accounts.google.com',
             },
             link: {
               label: t`Open Cloud Storage`,
               url: 'https://console.cloud.google.com/storage/browser',
             },
-            title: t`Create or choose a bucket`,
-          },
-          {
-            body: t`Open IAM & Admin, then Service accounts, and create a service account for EZOFIS. Then open the bucket's Permissions tab and grant that service account the Storage Object Admin role.`,
-            illustration: {
-              rows: [
-                { label: t`Service accounts` },
-                {
-                  badge: t`Role`,
-                  highlight: true,
-                  label: 'Storage Object Admin',
-                },
-                { label: t`Principals with access` },
-              ],
-              url: 'console.cloud.google.com/iam-admin',
-            },
-            link: {
-              label: t`Open service accounts`,
-              url: 'https://console.cloud.google.com/iam-admin/serviceaccounts',
-            },
-            title: t`Give a service account access`,
-          },
-          {
-            body: t`Open the service account, go to Keys, then Add key, Create new key, and choose JSON. A .json file downloads to your computer.`,
-            illustration: {
-              rows: [
-                { label: t`Keys` },
-                { badge: 'JSON', highlight: true, label: t`Create new key` },
-                { label: t`Key type · P12` },
-              ],
-              url: 'console.cloud.google.com/iam-admin',
-            },
             points: [
-              t`Keep the file safe: anyone who has it can use the bucket.`,
+              t`EZOFIS can only reach buckets your account can open.`,
+              t`No service account or key file needed.`,
             ],
-            title: t`Download a JSON key`,
+            title: t`Sign in with Google`,
           },
         ] as GuideStep[],
-        subtitle: t`It takes a few minutes in Google Cloud Console. You need a bucket and a service-account key.`,
+        subtitle: t`It takes about a minute. You sign in with Google and choose the bucket for this folder's files.`,
       }
     }
 
@@ -248,7 +151,7 @@ export default function StorageConnectGuide({
       ] as GuideStep[],
       subtitle: t`It takes about a minute. You sign in with Microsoft and allow EZOFIS to save this folder's files.`,
     }
-  }, [gcpEzofisEmail, provider, t])
+  }, [provider, t])
 
   const total = steps.length + 1
   const stepNumber = index + 1

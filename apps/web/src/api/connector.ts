@@ -139,6 +139,8 @@ export interface AuthorizeOAuthPayload {
   name: string
   providerCode: OAuthProviderCode
   successRedirectUrl: string
+  /** Settings saved on the new connector with the sign-in, e.g. a GCP bucket and prefix. */
+  configJson?: string
   /** Existing connector to reconnect (keeps its id, so folders using it keep working). */
   connectorId?: string
 }

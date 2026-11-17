@@ -113,15 +113,15 @@ export default function FolderStorageConnectorPanel({
   const [pendingConnectorId, setPendingConnectorId] = useState<string | null>(
     null,
   )
-  // GCP Storage: bucket + service-account key instead of a sign-in popup.
+  // GCP Storage: a bucket, reached by default through the user's own Google sign-in (EZOFIS acts as them, so only
+  // buckets their account can open). Advanced: EZOFIS's service account, or the customer's own key file.
   const [gcpBucket, setGcpBucket] = useState('')
   const [gcpPrefix, setGcpPrefix] = useState('')
   const [gcpKeyText, setGcpKeyText] = useState('')
   const [gcpKeyFileName, setGcpKeyFileName] = useState('')
   const [gcpError, setGcpError] = useState('')
-  // EZOFIS's own service account: the customer grants its email on the bucket, no key file. Their own key is the
-  // advanced option, and the only one when this server has no EZOFIS account set up.
-  const [gcpUseOwnKey, setGcpUseOwnKey] = useState(false)
+  const [gcpMode, setGcpMode] = useState<'ezofis' | 'key' | 'signin'>('signin')
+  const [gcpShowAdvanced, setGcpShowAdvanced] = useState(false)
 
   const isGcp = isGcpOption(option)
   const optionTitle = option.title
@@ -133,7 +133,8 @@ export default function FolderStorageConnectorPanel({
     queryFn: () => connectorApi.getGcpEzofisAccount(),
   })
   const gcpEzofisEmail = gcpAccount?.available ? gcpAccount.email || null : null
-  const gcpOwnKey = gcpUseOwnKey || !gcpEzofisEmail
+  const gcpOwnKey = gcpMode === 'key'
+  const gcpUsesEzofis = gcpMode === 'ezofis' && Boolean(gcpEzofisEmail)
 
   const { data: apiConnections, isLoading } = useQuery(
     getConnectionQueryOptions(option.connectorType),
@@ -192,7 +193,8 @@ export default function FolderStorageConnectorPanel({
     setGcpKeyText('')
     setGcpKeyFileName('')
     setGcpError('')
-    setGcpUseOwnKey(false)
+    setGcpMode('signin')
+    setGcpShowAdvanced(false)
   }
 
   useEffect(() => {
@@ -206,14 +208,39 @@ export default function FolderStorageConnectorPanel({
     if (!result) return
 
     if (result.succeeded && result.connectorId) {
+      const connectorIdBack = result.connectorId
+      const nameBack = result.connectorName || optionTitle
       void queryClient.invalidateQueries({
         queryKey: ['connections', option.connectorType],
       })
-      onConnectorChange(result.connectorId, result.connectorName || optionTitle)
-      showToast({
-        message: t`${optionTitle} connected successfully.`,
-        variant: 'success',
-      })
+      if (!isGcp) {
+        onConnectorChange(connectorIdBack, nameBack)
+        showToast({
+          message: t`${optionTitle} connected successfully.`,
+          variant: 'success',
+        })
+        return
+      }
+      // GCP via Google sign-in: the account is connected; prove it can write to the bucket before using it.
+      void (async () => {
+        const check = await connectorApi.testStorageConnection(
+          'GCP',
+          connectorIdBack,
+        )
+        if (check.error || !check.payload?.succeeded) {
+          const why = check.payload?.error || check.error
+          showToast({
+            message: t`Signed in, but EZOFIS could not write to the bucket. Check that this Google account can add files to it. (${why})`,
+            variant: 'error',
+          })
+          return
+        }
+        onConnectorChange(connectorIdBack, nameBack)
+        showToast({
+          message: t`${optionTitle} connected successfully.`,
+          variant: 'success',
+        })
+      })()
       return
     }
 
@@ -287,6 +314,7 @@ export default function FolderStorageConnectorPanel({
   const startSignIn = async (
     connectionName: string,
     existingConnectorId?: string,
+    configJson?: string,
   ) => {
     if (!session?.tenantId) {
       showToast({
@@ -298,6 +326,7 @@ export default function FolderStorageConnectorPanel({
 
     setIsConnecting(true)
     const resp = await connectorApi.authorizeOAuth({
+      configJson,
       connectorId: existingConnectorId,
       name: connectionName,
       providerCode: toOAuthProviderCode(option),
@@ -366,16 +395,21 @@ export default function FolderStorageConnectorPanel({
     }
 
     setGcpError('')
+    const prefix = gcpPrefix.trim() || undefined
+
+    // Default: sign in with Google; the bucket is saved on the connection with the sign-in, and the bucket test
+    // runs when the browser comes back (see the effect above).
+    if (!gcpOwnKey && !gcpUsesEzofis) {
+      await startSignIn(name, undefined, JSON.stringify({ bucket, prefix }))
+      return
+    }
+
     setIsConnecting(true)
     const created = await connectorApi.addConnector({
       configJson: JSON.stringify(
         gcpOwnKey
-          ? {
-              bucket,
-              prefix: gcpPrefix.trim() || undefined,
-              serviceAccountKey: gcpKeyText,
-            }
-          : { auth: 'ezofis', bucket, prefix: gcpPrefix.trim() || undefined },
+          ? { bucket, prefix, serviceAccountKey: gcpKeyText }
+          : { auth: 'ezofis', bucket, prefix },
       ),
       name,
       providerCode: 'GCP',
@@ -442,18 +476,52 @@ export default function FolderStorageConnectorPanel({
             value={gcpPrefix}
             onChange={setGcpPrefix}
           />
-          {gcpEzofisEmail ? (
-            <label className='flex items-start gap-2 text-13 text-gray-11'>
-              <input
-                checked={gcpUseOwnKey}
-                className='mt-0.5'
-                type='checkbox'
-                onChange={(e) => setGcpUseOwnKey(e.target.checked)}
-              />
-              <span>
-                {t`Advanced: use my own service-account key instead of the EZOFIS account`}
-              </span>
-            </label>
+          <button
+            className='flex items-center gap-1 text-13 font-medium text-primary-9 hover:underline'
+            type='button'
+            onClick={() => {
+              setGcpShowAdvanced((value) => !value)
+              if (gcpShowAdvanced) setGcpMode('signin')
+            }}
+          >
+            <Icon
+              className='size-4'
+              name={
+                gcpShowAdvanced ? 'lucide:chevron-up' : 'lucide:chevron-down'
+              }
+            />
+            {t`Other ways to connect`}
+          </button>
+          {gcpShowAdvanced ? (
+            <div className='space-y-2 rounded-lg border border-gray-3 p-3 text-13'>
+              {(
+                [
+                  ['signin', t`Sign in with Google (recommended)`],
+                  ...(gcpEzofisEmail
+                    ? [['ezofis', t`Give EZOFIS's service account access`]]
+                    : []),
+                  ['key', t`Use my own service-account key`],
+                ] as Array<[typeof gcpMode, string]>
+              ).map(([mode, label]) => (
+                <label
+                  className='flex items-center gap-2 text-gray-12'
+                  key={mode}
+                >
+                  <input
+                    checked={gcpMode === mode}
+                    name='gcp-connect-mode'
+                    type='radio'
+                    onChange={() => setGcpMode(mode)}
+                  />
+                  {label}
+                </label>
+              ))}
+              {gcpUsesEzofis ? (
+                <p className='text-12 text-gray-10'>
+                  {t`On the bucket's Permissions tab, grant ${gcpEzofisEmail} the Storage Object Admin role, then click Test and connect.`}
+                </p>
+              ) : null}
+            </div>
           ) : null}
           {gcpOwnKey ? (
             <div className='space-y-1'>
@@ -471,11 +539,7 @@ export default function FolderStorageConnectorPanel({
                   t`A key for a service account with Storage Object Admin on this bucket.`}
               </p>
             </div>
-          ) : (
-            <p className='text-12 text-gray-9'>
-              {t`EZOFIS connects with its own account, ${gcpEzofisEmail}. Make sure you gave it Storage Object Admin on this bucket.`}
-            </p>
-          )}
+          ) : null}
           {gcpError ? <p className='text-13 text-red-11'>{gcpError}</p> : null}
         </>
       ) : (
@@ -486,9 +550,15 @@ export default function FolderStorageConnectorPanel({
       <div className='flex justify-end pt-1'>
         <Button
           icon='lucide:plug'
-          label={isGcp ? t`Test and connect` : t`Connect ${optionTitle}`}
           loading={isConnecting}
           size='sm'
+          label={
+            isGcp && (gcpOwnKey || gcpUsesEzofis)
+              ? t`Test and connect`
+              : isGcp
+                ? t`Sign in with Google`
+                : t`Connect ${optionTitle}`
+          }
           onClick={isGcp ? handleGcpConnect : handleAuthorize}
         />
       </div>
@@ -623,7 +693,6 @@ export default function FolderStorageConnectorPanel({
       </div>
       <StorageConnectGuide
         connectStep={connectForm}
-        gcpEzofisEmail={isGcp ? gcpEzofisEmail : null}
         logo={option.logo}
         opened={isCreatingConnection}
         provider={toOAuthProviderCode(option)}
