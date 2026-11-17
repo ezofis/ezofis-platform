@@ -29,7 +29,7 @@ function Row({
   )
 }
 
-function StatusNote({
+export function StatusNote({
   noun,
   status,
   onRetry,

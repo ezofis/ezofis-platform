@@ -45,6 +45,35 @@ vi.mock('../../hooks/useAgentBuilder', () => ({
     data: [{ name: 'Parts Quote', slug: 'parts-quote' }],
   }),
 }))
+vi.mock('@/api/v6/agentData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v6/agentData')>()),
+  agentDataApi: {
+    overview: () =>
+      Promise.resolve({
+        documents: [
+          {
+            editable: false,
+            kind: 'document',
+            name: 'Guide.pdf',
+            newest: { state: 'live' },
+            revisions: 1,
+          },
+        ],
+        rule_sets: [],
+        save: { evaluation_gate: false, mode: 'live' },
+        tables: [
+          {
+            declared: true,
+            has_draft: false,
+            name: 'limits',
+            revisions: 1,
+            rows: 4,
+          },
+        ],
+        templates: [],
+      }),
+  },
+}))
 vi.mock('../../stores/useWorkflowStore', () => ({
   default: (sel: (s: { form: string }) => unknown) => sel({ form: '' }),
 }))
@@ -142,21 +171,15 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
     expect(screen.queryByText(/No rules yet/)).toBeNull()
   })
 
-  it('shows the documents and tables the agent has', async () => {
+  it('shows the documents and tables the agent has (editors, loaded from the data API)', async () => {
     mount()
     await screen.findByTestId('agent-used-by')
     fireEvent.click(screen.getByText('Knowledge'))
     fireEvent.click(screen.getByText('Tables'))
-    expect(screen.getByTestId('agent-doc-overrides')).toBeTruthy()
-    expect(screen.getByTestId('agent-doc-rulebook').textContent).toContain(
-      'Version 4',
-    )
-    expect(screen.getByTestId('agent-table-price-book').textContent).toContain(
-      'Version 7',
-    )
+    expect(await screen.findByTestId('agent-doc-Guide.pdf')).toBeTruthy()
     expect(
-      screen.getByTestId('agent-table-recommendations').textContent,
-    ).toContain('Nothing uploaded yet')
+      (await screen.findByTestId('agent-table-limits')).textContent,
+    ).toContain('4 rows')
   })
 
   it('names the workflows that will change before Save', async () => {

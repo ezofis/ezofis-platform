@@ -18,13 +18,11 @@ import useAgentNode from '../agent/useAgentNode'
 import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
 import AgentInstructionSection from './common/AgentInstructionSection'
-import {
-  AgentKnowledgeSection,
-  AgentTablesSection,
-  type LoadStatus,
-} from './common/AgentReadOnlySections'
+import AgentKnowledgeEditor from './common/AgentKnowledgeEditor'
+import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentSkillsSection from './common/AgentSkillsSection'
+import AgentTablesEditor from './common/AgentTablesEditor'
 import AgentTestRun from './common/AgentTestRun'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
@@ -300,14 +298,16 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
         />
 
-        <AgentKnowledgeSection
-          docs={server?.knowledge ?? []}
+        <AgentKnowledgeEditor
+          disabledReason={editReason}
+          slug={agent.agentSlug}
           status={loadStatus}
           onRetry={editor.retry}
         />
-        <AgentTablesSection
+        <AgentTablesEditor
+          disabledReason={editReason}
+          slug={agent.agentSlug}
           status={loadStatus}
-          tables={server?.tables ?? []}
           onRetry={editor.retry}
         />
         <AgentChecksSection agent={agent} summary={summary} update={update} />
