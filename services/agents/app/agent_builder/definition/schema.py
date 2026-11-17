@@ -23,6 +23,7 @@ BUILTIN_TOOLS = frozenset(
         "lookup",
         "lookup_many",
         "search_table",
+        "derive_variant",
         "search_rules",
         "get_rule",
         "load_skill",
@@ -68,7 +69,7 @@ class ModelSpec(_Strict):
 
 class Skill(_Strict):
     name: str = Field(min_length=1)
-    mode: Literal["always", "on_demand"] = "always"
+    mode: Literal["always", "on_demand", "example"] = "always"
     description: str = ""
     body: str = Field(min_length=1)
     enabled: bool = True
@@ -268,6 +269,7 @@ class AgentDefinition(_Strict):
     rulebooks: list[RulebookRef] = Field(default_factory=list)
     resources: list[ResourceRef] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=lambda: ["submit_output"])
+    required_tools: list[str] = Field(default_factory=list)  # submit_output is refused until each was called successfully
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -309,15 +311,21 @@ class AgentDefinition(_Strict):
         dupes("resource name", [r.name for r in self.resources])
         dupes("validator id", [v.id for v in self.validators])
         dupes("tool name", self.tools)
+        dupes("required_tools entry", self.required_tools)
+        for rt in self.required_tools:
+            if rt == "submit_output":
+                problems.append("required_tools must not list 'submit_output' (it is the tool that is gated)")
+            elif rt not in self.tools:
+                problems.append(f"required_tools: {rt!r} is not in this agent's tools {self.tools}")
 
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
-        if any(s.mode == "on_demand" for s in self.skills) and not ({"load_skill"} & set(self.tools)):
-            problems.append("skills with mode 'on_demand' need the 'load_skill' tool")
+        if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):
+            problems.append("skills with mode 'on_demand' or 'example' need the 'load_skill' tool")
         if any(r.mode == "on_demand" for r in self.rules) and not ({"load_rule", "load_skill", "search_rules"} & set(self.tools)):
             problems.append("rules with mode 'on_demand' need the 'load_rule' (or 'search_rules') tool")
-        if ({"lookup_many", "search_table"} & set(self.tools)) and not any(r.kind in ("table", "catalog") for r in self.resources):
-            problems.append("tools 'lookup_many' and 'search_table' read lookup tables; add a resource of kind 'table'")
+        if ({"lookup_many", "search_table", "derive_variant"} & set(self.tools)) and not any(r.kind in ("table", "catalog") for r in self.resources):
+            problems.append("tools 'lookup_many', 'search_table' and 'derive_variant' read lookup tables; add a resource of kind 'table'")
         if self.rulebooks and not ({"search_rules", "get_rule"} & set(self.tools)):
             problems.append("rulebooks are used through the 'search_rules' / 'get_rule' tools; enable one")
         if self.output.schema_ref and self.output.json_schema:

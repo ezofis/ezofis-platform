@@ -21,12 +21,14 @@ public sealed class AiGatewayController : ControllerBase
     private readonly IAiGatewayAdminClient _client;
     private readonly ILogger<AiGatewayController> _logger;
     private readonly IOptions<AgentBuilderOptions>? _agentBuilder;
+    private readonly IAgentSeriesSetup? _series;
 
-    public AiGatewayController(IAiGatewayAdminClient client, ILogger<AiGatewayController> logger, IOptions<AgentBuilderOptions>? agentBuilder = null)
+    public AiGatewayController(IAiGatewayAdminClient client, ILogger<AiGatewayController> logger, IOptions<AgentBuilderOptions>? agentBuilder = null, IAgentSeriesSetup? series = null)
     {
         _client = client;
         _logger = logger;
         _agentBuilder = agentBuilder;
+        _series = series;
     }
 
     /// <summary>Settings (with which ones were changed by staff), our own boxes, Burgr's state, and a summary of recent calls.</summary>
@@ -149,6 +151,65 @@ public sealed class AiGatewayController : ControllerBase
         if (reply.Status is >= 200 and < 300)
             _logger.LogInformation("Staff {Staff} installed the Agent Builder starter agents for {Target}", User.FindFirst("sub")?.Value ?? "unknown", id);
         return Reply(reply);
+    }
+
+    /// <summary>
+    /// Install an agent bundle for the customer: the agent, its tables and rule documents (from the agents service) and the number series it uses (here).
+    /// Body <c>{"apply": false, "overwriteTenantEdits": false, "highestNumbers": {"NAME": 123}}</c>. A dry run (the default) changes nothing and says what
+    /// each part would do; <c>apply</c> does it. Idempotent; what the customer changed is kept unless <c>overwriteTenantEdits</c>.
+    /// </summary>
+    [HttpPost("tenants/{tenantId}/agent-builder/bundles/{bundle}/install")]
+    public async Task<IActionResult> InstallAgentBundle(string tenantId, string bundle, [FromBody] JsonElement body, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (SafeSegment(bundle) is not { } bundleId) return BadRequest(new { error = "That bundle id is not valid." });
+        if (AgentBuilderOff(id)) return NotFound(new { error = "agent_builder_disabled" });
+        if (body.ValueKind != JsonValueKind.Object) return BadRequest(new { error = "Send a JSON object." });
+
+        var apply = body.TryGetProperty("apply", out var a) && a.ValueKind == JsonValueKind.True;
+        var overwrite = body.TryGetProperty("overwriteTenantEdits", out var o) && o.ValueKind == JsonValueKind.True;
+        var highest = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        if (body.TryGetProperty("highestNumbers", out var h) && h.ValueKind == JsonValueKind.Object)
+            foreach (var p in h.EnumerateObject())
+            {
+                if (p.Value.ValueKind != JsonValueKind.Number || !p.Value.TryGetInt64(out var n) || n < 0 || n > 999_999_999_999_999)
+                    return BadRequest(new { error = $"highestNumbers.{p.Name} must be a whole number." });
+                highest[p.Name] = n;
+            }
+
+        var sent = JsonSerializer.Serialize(new { apply, overwrite_tenant_edits = overwrite });
+        using var content = new StringContent(sent, System.Text.Encoding.UTF8, "application/json");
+        var reply = await _client.SendContentAsync(HttpMethod.Post, $"tenants/{id}/agent-builder/bundles/{bundleId}/install", content, 240, cancellationToken);
+        if (reply.Status is < 200 or >= 300 || reply.NotConfigured)
+            return Reply(reply);
+
+        System.Text.Json.Nodes.JsonObject? result;
+        try { result = System.Text.Json.Nodes.JsonNode.Parse(reply.Body) as System.Text.Json.Nodes.JsonObject; }
+        catch (JsonException) { result = null; }
+        if (result is null) return Reply(reply);
+
+        var seriesResults = new System.Text.Json.Nodes.JsonArray();
+        if (_series is not null && Guid.TryParse(id, out var tenantGuid) && result["number_series"] is System.Text.Json.Nodes.JsonArray wanted)
+            foreach (var w in wanted.OfType<System.Text.Json.Nodes.JsonObject>())
+            {
+                var name = w["name"]?.GetValue<string>();
+                var format = w["format"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(format)) continue;
+                long? known = highest.TryGetValue(name, out var v) ? v : null;
+                try
+                {
+                    seriesResults.Add(await _series.RunAsync(tenantGuid, new AgentSeriesWanted(name, format, w["reset"]?.GetValue<string>() ?? "none"), apply, known, cancellationToken));
+                }
+                catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or ArgumentException)
+                {
+                    _logger.LogWarning(ex, "Number series {Series} could not be set up for {Target}", name, id);
+                    seriesResults.Add(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["state"] = "error", ["note"] = "The series could not be read or created." });
+                }
+            }
+        result["number_series"] = seriesResults;
+        if (apply)
+            _logger.LogInformation("Staff {Staff} installed the agent bundle {Bundle} for {Target} (overwrite customer changes: {Overwrite})", User.FindFirst("sub")?.Value ?? "unknown", bundleId, id, overwrite);
+        return new ContentResult { StatusCode = 200, Content = result.ToJsonString(), ContentType = "application/json" };
     }
 
     /// <summary>

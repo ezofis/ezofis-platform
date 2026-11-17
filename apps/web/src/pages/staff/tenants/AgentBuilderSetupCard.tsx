@@ -5,18 +5,21 @@ import { useState } from 'react'
 import type { Option } from '@/types/option'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import {
+  type BundleInstallResult,
   type FtlImportResult,
   importAgentBuilderFtl,
   installAgentBuilderStarters,
+  installAgentBundle,
   type StarterInstallResult,
 } from '@/api/v6/staff'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import Card from '@/components/base/Card'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
+import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import showToast from '@/components/base/toast/showToast'
-import { FTL_FIELDS, importSummaryLines } from './helpers'
+import { bundleInstallLines, FTL_FIELDS, importSummaryLines } from './helpers'
 
 type Props = { tenantId: string }
 
@@ -36,6 +39,9 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
   const [publish, setPublish] = useState(true)
   const [installed, setInstalled] = useState<null | StarterInstallResult>(null)
   const [imported, setImported] = useState<FtlImportResult | null>(null)
+  const [quote, setQuote] = useState<BundleInstallResult | null>(null)
+  const [highest, setHighest] = useState<number | string>('')
+  const [replaceEdits, setReplaceEdits] = useState(false)
 
   const embedders: Option[] = [
     {
@@ -73,6 +79,21 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
     onSuccess: setImported,
   })
 
+  const quoteRun = useMutation({
+    mutationFn: (apply: boolean) =>
+      installAgentBundle(tenantId, 'ftl-quote', {
+        apply,
+        highestNumbers:
+          highest === '' || Number(highest) < 0
+            ? undefined
+            : { EST: Math.floor(Number(highest)) },
+        overwriteTenantEdits: replaceEdits,
+      }),
+    onError: fail(t`Could not check or install the Quote agent`),
+    onSuccess: setQuote,
+  })
+
+  const quoteVersion = quote?.agent.published_version
   const chosen = FTL_FIELDS.filter((field) => files[field]).length
   const labels = {
     overrides: t`Written overrides (ftl-written-overrides.xlsx)`,
@@ -181,6 +202,79 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
                   : t`FTL Qualify is not published.`
               }
             />
+          </div>
+        )}
+      </div>
+
+      <div className='mt-6 space-y-3'>
+        <div className='text-13 font-medium text-gray-12'>
+          {t`FTL Quote agent`}
+        </div>
+        <p className='text-12 text-gray-10'>
+          {t`Installs and publishes the Quote agent with its price book, freight, recommendations and rule books, and sets up the EST number series. Check first: the check changes nothing and lists what would be created or updated. Data and agents the customer changed are kept unless you choose to replace them. Adding the Quote step to a workflow is a separate step.`}
+        </p>
+        <div className='grid items-end gap-3 md:grid-cols-2'>
+          <InputNumber
+            allowDecimal={false}
+            description={t`Leave empty to read it from the customer's tickets. Used only when the series does not exist yet.`}
+            label={t`Highest EST number already issued`}
+            min={0}
+            value={highest}
+            onChange={setHighest}
+          />
+          <InputCheckbox
+            checked={replaceEdits}
+            label={t`Replace changes made by the customer`}
+            onChange={setReplaceEdits}
+          />
+        </div>
+        <div className='flex flex-wrap gap-2'>
+          <Button
+            label={t`Check Quote install`}
+            loading={quoteRun.isPending && quoteRun.variables === false}
+            variant='outline'
+            onClick={() => quoteRun.mutate(false)}
+          />
+          <Button
+            disabled={!quote || quote.apply}
+            label={t`Install Quote agent`}
+            loading={quoteRun.isPending && quoteRun.variables === true}
+            onClick={() => quoteRun.mutate(true)}
+          />
+        </div>
+        {quote && (
+          <div
+            aria-label={t`Quote install result`}
+            className='space-y-2 text-12 text-gray-11'
+          >
+            <div className='font-medium text-gray-12'>
+              {quote.apply ? t`Done` : t`Check only, nothing was changed`}
+            </div>
+            <ul className='space-y-1'>
+              {bundleInstallLines(quote).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {quote.warnings.map((warning) => (
+              <div className='text-orange-11' key={warning}>
+                {t`Warning: ${warning}`}
+              </div>
+            ))}
+            {quote.issues.map((issue) => (
+              <div className='text-red-11' key={issue}>
+                {t`Issue: ${issue}`}
+              </div>
+            ))}
+            {quote.apply && (
+              <Alert
+                variant={quote.issues.length === 0 ? 'green' : 'primary'}
+                text={
+                  quote.agent.published_version
+                    ? t`The Quote agent is published (version ${quoteVersion}).`
+                    : t`The Quote agent is not published.`
+                }
+              />
+            )}
           </div>
         )}
       </div>

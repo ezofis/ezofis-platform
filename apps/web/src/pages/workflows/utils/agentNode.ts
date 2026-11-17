@@ -19,26 +19,23 @@ export interface AgentMappingEntry {
 }
 
 export interface AgentNodeDisplay {
+  [key: string]: unknown
   commentTemplate?: string
   headlineAmountPath?: string | null
   insightPath?: string
   partyPath?: string
   projectPath?: string
+  /** Ticket view: how the result is drawn. 'quote-form' = the quote screen over the form the mapper wrote (default: the schema-driven view). */
+  renderer?: 'default' | 'quote-form'
   scorePath?: string
   /** Ticket view: show this node's result inside the next Agent step's tab instead of its own tab. */
   showWithNext?: boolean
   summaryPath?: string
   tabTitle?: string
-  [key: string]: unknown
 }
 
 export interface AgentNodeSettings {
   agentSlug: string
-  onFailed: {
-    policy: 'retry' | 'route_to_review' | 'stop'
-    maxAttempts?: number
-    ruleId?: string
-  }
   outcomes: Record<string, string>
   versionPolicy: 'latest' | 'pinned'
   display?: AgentNodeDisplay
@@ -65,6 +62,11 @@ export interface AgentNodeSettings {
   } | null
   timeoutSec?: number
   validatorOverrides?: Record<string, 'error' | 'warn'>
+  onFailed: {
+    maxAttempts?: number
+    policy: 'retry' | 'route_to_review' | 'stop'
+    ruleId?: string
+  }
 }
 
 export const DEFAULT_TIMEOUT_SEC = 300
@@ -77,13 +79,13 @@ export const createAgentNode = (
   display,
   form: null,
   inputs: { attachments: 'all', fields: {}, nodeNote: '', steps: {} },
-  onFailed: { maxAttempts: 2, policy: 'stop' },
   outcomes: {},
   runMode: 'auto',
   scoring: null,
   timeoutSec: DEFAULT_TIMEOUT_SEC,
   validatorOverrides: {},
   versionPolicy: 'latest',
+  onFailed: { maxAttempts: 2, policy: 'stop' },
 })
 
 /** The node's settings, or null when the node has none yet. */

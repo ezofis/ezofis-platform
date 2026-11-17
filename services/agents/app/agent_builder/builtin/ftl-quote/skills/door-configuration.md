@@ -1,5 +1,5 @@
 ---
-mode: on_demand
+mode: always
 description: "Door type from the entrance type; the existing-equipment schedule."
 ---
 Door type almost always comes from the existing-equipment schedule, not the prose. Map its `Entrance Type` exactly:

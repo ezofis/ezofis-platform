@@ -1,0 +1,151 @@
+{
+  "agent": {
+    "slug": "toy",
+    "name": "toy",
+    "kind": "extract"
+  },
+  "etag": "v1-ca5a729b50d12154",
+  "head": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 1,
+    "state": "published",
+    "content_hash": "ca5a729b50d12154e27395043a7213967ed14a7d71de8695e8c03bec68e07ca3",
+    "note": "Imported",
+    "saved_by": "seed@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": null,
+    "source": "import"
+  },
+  "live": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 1,
+    "state": "published",
+    "content_hash": "ca5a729b50d12154e27395043a7213967ed14a7d71de8695e8c03bec68e07ca3",
+    "note": "Imported",
+    "saved_by": "seed@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": null,
+    "source": "import"
+  },
+  "pending_draft": false,
+  "save": {
+    "evaluation_gate": false,
+    "source": "server",
+    "mode": "live",
+    "tenant_value": null,
+    "server_default": false
+  },
+  "writable_sections": [
+    "instructions",
+    "skills",
+    "rules"
+  ],
+  "sections": {
+    "instructions": {
+      "text": "You qualify requests.\nBe brief.",
+      "chars": 31,
+      "tokens_estimate": 8
+    },
+    "skills": [
+      {
+        "name": "tone",
+        "mode": "always",
+        "enabled": true,
+        "description": "How to sound",
+        "body": "Be polite.",
+        "chars": 10,
+        "tokens_estimate": 3
+      },
+      {
+        "name": "edge-cases",
+        "mode": "on_demand",
+        "enabled": true,
+        "description": "Odd requests",
+        "body": "Ask for help.",
+        "chars": 13,
+        "tokens_estimate": 4
+      }
+    ],
+    "rules": [
+      {
+        "name": "no-guessing",
+        "mode": "always",
+        "description": "",
+        "body": "Never guess a price.",
+        "chars": 20,
+        "tokens_estimate": 5
+      }
+    ],
+    "knowledge": {
+      "rulebooks": [],
+      "documents": []
+    },
+    "tables": [],
+    "checks": [],
+    "tools": {
+      "enabled": [
+        "submit_output",
+        "load_skill"
+      ],
+      "required": []
+    },
+    "output": {
+      "json_schema": {
+        "type": "object",
+        "required": [
+          "summary",
+          "decision"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "ok",
+              "needs_review"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "routing": {
+        "field": "decision",
+        "map": {
+          "ok": "DONE",
+          "needs_review": "NEEDS_REVIEW"
+        }
+      },
+      "display": null,
+      "inputs": {
+        "documents": [],
+        "fields": []
+      }
+    }
+  },
+  "used_by": {
+    "count": 2,
+    "items": [
+      {
+        "workflow_id": "00000000-0000-4000-8000-0000000000a1",
+        "workflow_name": "Purchase request intake",
+        "node_name": "Triage agent",
+        "version_policy": "latest",
+        "pinned_version": null
+      },
+      {
+        "workflow_id": "00000000-0000-4000-8000-0000000000a2",
+        "workflow_name": "Vendor onboarding",
+        "node_name": "Check documents",
+        "version_policy": "pinned",
+        "pinned_version": 1
+      }
+    ]
+  }
+}

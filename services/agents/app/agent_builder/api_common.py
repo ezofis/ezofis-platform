@@ -31,6 +31,9 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "policy_read": ["manage"],         # GET /agents/{slug}/publish-policy
     "policy_write": ["manage"],        # PUT /agents/{slug}/publish-policy
     "tenant_health": ["view"],         # GET /health (tenant)
+    "draft_read": ["edit"],            # GET /agents/{slug}/draft[/sections/{s}|/history|/diff|/audit|/settings] (returns instructions, skills and rules text)
+    "draft_write": ["edit"],           # PUT /agents/{slug}/draft/sections/{s}, POST /agents/{slug}/draft/rollback
+    "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
 }
 ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
 
@@ -63,6 +66,8 @@ ENDPOINT_ROUTES: dict[str, str] = {
     "get_publish_policy": "policy_read", "set_publish_policy": "policy_write", "tenant_health": "tenant_health",
     "list_agents": "agent_read", "get_agent": "agent_read", "list_agent_versions": "agent_read", "version_summary": "agent_read",
     "import_agent": "agent_import", "install_starter_agents": "starter_install",
+    "draft_get": "draft_read", "draft_get_section": "draft_read", "draft_history": "draft_read", "draft_diff": "draft_read", "draft_audit": "draft_read",
+    "draft_settings_get": "draft_read", "draft_put_section": "draft_write", "draft_rollback": "draft_write", "draft_settings_put": "draft_settings_write",
 }
 
 

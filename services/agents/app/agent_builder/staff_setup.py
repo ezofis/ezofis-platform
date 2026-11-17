@@ -4,6 +4,7 @@ gateway key (``require_key``); the browser never reaches them.
 
     POST /internal/gateway/tenants/{tenant}/agent-builder/starter-agents/install   Document Preparation + FTL Qualify (idempotent; issues listed)
     POST /internal/gateway/tenants/{tenant}/agent-builder/ftl-import               multipart: rulebook, overrides, price_book (+ embedder, publish)
+    POST /internal/gateway/tenants/{tenant}/agent-builder/bundles/{bundle}/install  json {apply, overwrite_tenant_edits}: dry run, then apply
 
 The customer's model for these agents is the inference point ``agent-builder`` (a seeded catalog agent) of the existing
 ``PUT /internal/gateway/tenants/{tenant}/agents/{slug}`` route.
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel
 
 from app.agent_builder.api_common import Actor, canon, tenant_pool
 from app.llm.gateway_admin import require_key
@@ -51,6 +53,25 @@ async def install_starter_agents(tenant_id: str, request: Request) -> dict[str, 
     out = await install_starters(AgentBuilderRepository(pool, tid), STAFF_ACTOR)
     logger.info("staff_starter_agents_installed", extra={"tenant_id": tid, "installed": [i["slug"] for i in out["installed"]],
                                                         "skipped": [i["slug"] for i in out["skipped"]]})
+    return out
+
+
+class BundleInstallBody(BaseModel):
+    apply: bool = False  # false = dry run: read-only, says what would be created / updated / kept
+    overwrite_tenant_edits: bool = False
+
+
+@router.post("/{tenant_id}/agent-builder/bundles/{bundle}/install")
+async def install_agent_bundle(tenant_id: str, bundle: str, body: BundleInstallBody, request: Request) -> dict[str, Any]:
+    from app.agent_builder.builtin.bundles import BUNDLES, install_bundle
+
+    spec = BUNDLES.get(bundle)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="Unknown bundle.")
+    pool, tid = await _pool(request, tenant_id)
+    out = await install_bundle(pool, tid, spec, apply=body.apply, overwrite_tenant_edits=body.overwrite_tenant_edits, created_by="staff-console")
+    logger.info("staff_bundle_install", extra={"tenant_id": tid, "bundle": bundle, "apply": body.apply, "overwrite": body.overwrite_tenant_edits,
+                                              "summary": out.get("summary"), "issues": len(out.get("issues", []))})
     return out
 
 

@@ -17,7 +17,7 @@ from typing import Any, Optional
 from app.agent_builder.resources.models import ParseResult, TableData, Warn
 from app.agent_builder.resources.textutil import cell_text, norm_header, parse_number, text_value
 
-DEFAULT_KEY_CANDIDATES = ("code", "sku", "item_code", "product_code", "ftl_product_code", "part_no", "part_number", "item", "item_no", "id")
+DEFAULT_KEY_CANDIDATES = ("code", "sku", "item_code", "product_code", "part_no", "part_number", "item", "item_no", "id")
 PRICE_HINTS = ("price", "cost", "amount", "msrp", "rate", "fee", "list")
 _ALIAS_SPLIT = re.compile(r"[,;|\n]+")
 

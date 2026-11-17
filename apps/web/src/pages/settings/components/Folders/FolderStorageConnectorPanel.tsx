@@ -13,6 +13,9 @@ import {
 } from '@/lib/connectorOAuthReturn'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import StorageConnectGuide, {
+  type StorageGuideProvider,
+} from './StorageConnectGuide'
 
 export type CloudStorageOption = {
   connectorType: string
@@ -58,7 +61,9 @@ const buildConnectionName = (provider: string) => {
 }
 
 /** OAuth provider code the API knows for a storage option (ONE_DRIVE in the UI is ONEDRIVE in the API). */
-const toOAuthProviderCode = (option: CloudStorageOption): OAuthProviderCode => {
+const toOAuthProviderCode = (
+  option: CloudStorageOption,
+): Extract<OAuthProviderCode, StorageGuideProvider> => {
   const code = option.storageProviderCode.toUpperCase().replace(/[\s-]+/g, '_')
   if (code === 'ONE_DRIVE' || code === 'ONEDRIVE') return 'ONEDRIVE'
   if (code === 'GOOGLE_DRIVE' || code === 'GOOGLEDRIVE') return 'GOOGLE_DRIVE'
@@ -390,10 +395,64 @@ export default function FolderStorageConnectorPanel({
 
   const closeDropdown = () => {
     setIsOpen(false)
-    setIsCreatingConnection(false)
-    setNewConnectionName('')
-    setGcpError('')
   }
+
+  // Last step of the setup guide: name the connection (and, for GCP, the bucket and key), then connect.
+  const connectForm = (
+    <div className='space-y-3'>
+      <InputText
+        label={t`Connection name`}
+        placeholder={option.title}
+        value={newConnectionName}
+        onChange={setNewConnectionName}
+      />
+      {isGcp ? (
+        <>
+          <InputText
+            label={t`Bucket`}
+            placeholder='my-company-documents'
+            value={gcpBucket}
+            onChange={setGcpBucket}
+          />
+          <InputText
+            label={t`Folder prefix (optional)`}
+            placeholder='ezofis'
+            value={gcpPrefix}
+            onChange={setGcpPrefix}
+          />
+          <div className='space-y-1'>
+            <label className='text-13 font-medium text-gray-11'>
+              {t`Service-account key (JSON)`}
+            </label>
+            <input
+              accept='application/json,.json'
+              className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
+              type='file'
+              onChange={(e) => void handleGcpKeyFile(e.target.files?.[0])}
+            />
+            <p className='text-12 text-gray-9'>
+              {gcpKeyFileName ||
+                t`A key for a service account with Storage Object Admin on this bucket.`}
+            </p>
+          </div>
+          {gcpError ? <p className='text-13 text-red-11'>{gcpError}</p> : null}
+        </>
+      ) : (
+        <p className='text-13 text-gray-11'>
+          {t`Connect opens the ${optionTitle} sign-in in this tab. After you allow access you come back to this page with the connection selected.`}
+        </p>
+      )}
+      <div className='flex justify-end pt-1'>
+        <Button
+          icon='lucide:plug'
+          label={isGcp ? t`Test and connect` : t`Connect ${optionTitle}`}
+          loading={isConnecting}
+          size='sm'
+          onClick={isGcp ? handleGcpConnect : handleAuthorize}
+        />
+      </div>
+    </div>
+  )
 
   return (
     <div className='space-y-1.5'>
@@ -432,135 +491,79 @@ export default function FolderStorageConnectorPanel({
         {isOpen ? (
           <>
             <div className='fixed inset-0 z-40' onClick={closeDropdown} />
-            <div
-              className={cn(
-                'absolute top-full left-0 z-50 mt-1 w-full rounded-lg border border-gray-3 bg-surface shadow-lg',
-                isCreatingConnection ? 'p-3' : 'overflow-hidden py-1',
-              )}
-            >
-              {!isCreatingConnection ? (
-                <>
-                  {connectionOptions.map((item) => (
-                    <div
-                      key={item.value}
-                      className={cn(
-                        'flex items-center gap-2 px-3 py-2 text-sm transition-colors',
-                        connectorId === item.value
-                          ? 'bg-primary-1 font-medium text-primary-9'
-                          : 'text-gray-13 hover:bg-gray-2',
-                      )}
-                    >
-                      <button
-                        className='min-w-0 flex-1 truncate text-left'
-                        type='button'
-                        onClick={() => {
-                          onConnectorChange(item.value, item.label)
-                          closeDropdown()
-                        }}
-                      >
-                        {item.label}
-                        {item.needsReconnect ? (
-                          <span className='ml-2 text-12 font-normal text-red-11'>
-                            {t`Sign-in expired`}
-                          </span>
-                        ) : null}
-                      </button>
-                      {item.needsReconnect && !isGcp ? (
-                        <button
-                          className='shrink-0 text-12 font-medium text-primary-9 hover:underline'
-                          type='button'
-                          onClick={() => void handleReconnect(item)}
-                        >
-                          {t`Reconnect`}
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-
-                  {connectionOptions.length > 0 ? (
-                    <div className='my-1 h-px bg-gray-3' />
-                  ) : null}
-
-                  <button
-                    className='flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-primary-9 transition-colors hover:bg-primary-1'
-                    type='button'
-                    onClick={() => {
-                      setIsCreatingConnection(true)
-                      setNewConnectionName(
-                        buildConnectionName(option.oauthProvider),
-                      )
-                    }}
+            <div className='absolute top-full left-0 z-50 mt-1 w-full overflow-hidden rounded-lg border border-gray-3 bg-surface py-1 shadow-lg'>
+              <>
+                {connectionOptions.map((item) => (
+                  <div
+                    key={item.value}
+                    className={cn(
+                      'flex items-center gap-2 px-3 py-2 text-sm transition-colors',
+                      connectorId === item.value
+                        ? 'bg-primary-1 font-medium text-primary-9'
+                        : 'text-gray-13 hover:bg-gray-2',
+                    )}
                   >
-                    <Icon className='size-4' name='lucide:plus' />
-                    {t`Add connection`}
-                  </button>
-                </>
-              ) : (
-                <div className='space-y-3'>
-                  <InputText
-                    label={t`Connection name`}
-                    placeholder={option.title}
-                    value={newConnectionName}
-                    onChange={setNewConnectionName}
-                  />
-                  {isGcp ? (
-                    <>
-                      <InputText
-                        label={t`Bucket`}
-                        placeholder='my-company-documents'
-                        value={gcpBucket}
-                        onChange={setGcpBucket}
-                      />
-                      <InputText
-                        label={t`Folder prefix (optional)`}
-                        placeholder='ezofis'
-                        value={gcpPrefix}
-                        onChange={setGcpPrefix}
-                      />
-                      <div className='space-y-1'>
-                        <label className='text-13 font-medium text-gray-11'>
-                          {t`Service-account key (JSON)`}
-                        </label>
-                        <input
-                          accept='application/json,.json'
-                          className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
-                          type='file'
-                          onChange={(e) =>
-                            void handleGcpKeyFile(e.target.files?.[0])
-                          }
-                        />
-                        <p className='text-12 text-gray-9'>
-                          {gcpKeyFileName ||
-                            t`A key for a service account with Storage Object Admin on this bucket.`}
-                        </p>
-                      </div>
-                      {gcpError ? (
-                        <p className='text-13 text-red-11'>{gcpError}</p>
+                    <button
+                      className='min-w-0 flex-1 truncate text-left'
+                      type='button'
+                      onClick={() => {
+                        onConnectorChange(item.value, item.label)
+                        closeDropdown()
+                      }}
+                    >
+                      {item.label}
+                      {item.needsReconnect ? (
+                        <span className='ml-2 text-12 font-normal text-red-11'>
+                          {t`Sign-in expired`}
+                        </span>
                       ) : null}
-                    </>
-                  ) : null}
-                  <div className='flex items-center justify-end gap-2'>
-                    <Button
-                      color='gray'
-                      label={t`Cancel`}
-                      size='sm'
-                      variant='outline'
-                      onClick={resetForm}
-                    />
-                    <Button
-                      icon='lucide:plug'
-                      label={t`Connect`}
-                      loading={isConnecting}
-                      size='sm'
-                      onClick={isGcp ? handleGcpConnect : handleAuthorize}
-                    />
+                    </button>
+                    {item.needsReconnect && !isGcp ? (
+                      <button
+                        className='shrink-0 text-12 font-medium text-primary-9 hover:underline'
+                        type='button'
+                        onClick={() => void handleReconnect(item)}
+                      >
+                        {t`Reconnect`}
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-              )}
+                ))}
+
+                {connectionOptions.length > 0 ? (
+                  <div className='my-1 h-px bg-gray-3' />
+                ) : null}
+
+                <button
+                  className='flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-primary-9 transition-colors hover:bg-primary-1'
+                  type='button'
+                  onClick={() => {
+                    resetForm()
+                    setNewConnectionName(
+                      buildConnectionName(option.oauthProvider),
+                    )
+                    setIsCreatingConnection(true)
+                    closeDropdown()
+                  }}
+                >
+                  <Icon className='size-4' name='lucide:plus' />
+                  {t`Add connection`}
+                </button>
+              </>
             </div>
           </>
         ) : null}
       </div>
+      <StorageConnectGuide
+        connectStep={connectForm}
+        logo={option.logo}
+        opened={isCreatingConnection}
+        provider={toOAuthProviderCode(option)}
+        title={optionTitle}
+        onClose={() => {
+          if (!isConnecting) resetForm()
+        }}
+      />
       {selected?.needsReconnect ? (
         <p className='mt-2 text-13 text-red-11'>
           {t`The ${optionTitle} sign-in for this connector has expired. Reconnect it to keep using this folder.`}

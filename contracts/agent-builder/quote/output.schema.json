@@ -13,6 +13,9 @@
     "hold_items",
     "estimator_alignment",
     "release_status",
+    "release_reasons",
+    "assumptions",
+    "compare",
     "rulebook_version",
     "price_basis",
     "car_door_decision",
@@ -99,6 +102,8 @@
                 "discount",
                 "line_total",
                 "category",
+                "needs_engineering_review",
+                "note",
                 "rule_ids",
                 "trace"
               ],
@@ -151,6 +156,14 @@
                   ],
                   "description": "Same names as the price book's category column; restriction_function is the $0 SGV2_CAR_DOOR_RESTRICTOR line (book category 'other'), governor_tension the tension line (book category 'governor'). Car safeties have no category: they are never lines."
                 },
+                "needs_engineering_review": {
+                  "type": "boolean",
+                  "description": "true when the line is priced on a default, a best guess or an unconfirmed fact; the note says what to confirm. A flagged line is still priced."
+                },
+                "note": {
+                  "type": "string",
+                  "description": "What to confirm for a flagged line (the default used and the fact that is open); '' when nothing."
+                },
                 "rule_ids": {
                   "type": "array",
                   "items": {
@@ -164,7 +177,9 @@
                   "required": [
                     "source_quote",
                     "doc_id",
-                    "page"
+                    "page",
+                    "why",
+                    "quantity_source"
                   ],
                   "properties": {
                     "source_quote": {
@@ -179,6 +194,14 @@
                         "integer",
                         "null"
                       ]
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why the line is there: 'RFQ scope calls for ...; selected CODE - description'."
+                    },
+                    "quantity_source": {
+                      "type": "string",
+                      "description": "Where the quantity comes from, e.g. 'N = one value line per opening (BUNDLE-001), matches the N door operator(s)'."
                     }
                   }
                 }
@@ -208,6 +231,11 @@
                     "path": "unit_price",
                     "label": "Unit price",
                     "format": "currency"
+                  },
+                  {
+                    "path": "needs_engineering_review",
+                    "label": "Review",
+                    "format": "boolean"
                   },
                   {
                     "path": "line_total",
@@ -451,12 +479,157 @@
         "REVIEW",
         "HOLD"
       ],
-      "computed": "hold_items.exists(h, h.level == 'HOLD') ? 'HOLD' : (size(hold_items) > 0 ? 'REVIEW' : 'CLEAR')",
+      "computed": "hold_items.exists(h, h.level == 'HOLD') ? 'HOLD' : (size(hold_items) > 0 || quotes[0].lines.exists(l, l.needs_engineering_review) ? 'REVIEW' : 'CLEAR')",
       "x-display": {
         "section": "Decision",
         "order": 8,
         "label": "Release",
         "format": "status"
+      }
+    },
+    "release_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "computed": "hold_items.map(h, h.item + ' - ' + h.reason) + quotes[0].lines.filter(l, l.needs_engineering_review).map(l, 'Line ' + l.code + ' cannot auto-release.')",
+      "description": "Platform-computed: every hold item and every flagged Quote 1 line (as the legacy 'cannot auto-release' reasons).",
+      "x-display": {
+        "section": "Decision",
+        "order": 8,
+        "label": "Release reasons",
+        "layout": "list"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What the RFQ and survey confirmed (survey configuration, counts, interfaces), what is assumed or missing, and which lines or categories were left out as not called for (add back manually if in scope).",
+      "x-display": {
+        "section": "Assumptions",
+        "order": 9,
+        "label": "Assumptions",
+        "layout": "list"
+      }
+    },
+    "compare": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Quote 1 against Quote 2 and Quote 3: what changed. added/removed list line codes of the variant that are not in / only in Quote 1; empty for a variant that is not generated.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "variant",
+          "total_delta",
+          "added",
+          "removed",
+          "changed",
+          "summary"
+        ],
+        "properties": {
+          "variant": {
+            "type": "integer",
+            "enum": [
+              2,
+              3
+            ]
+          },
+          "total_delta": {
+            "type": "number",
+            "computed": "double(money(quotes[index + 1].total) - money(quotes[0].total)) / 100.0",
+            "description": "Variant total minus Quote 1 total (computed)."
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "description",
+                "qty",
+                "unit_price"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer"
+                },
+                "unit_price": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "description",
+                "qty",
+                "unit_price"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "integer"
+                },
+                "unit_price": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "what",
+                "from",
+                "to"
+              ],
+              "properties": {
+                "what": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "x-display": {
+        "section": "Compare",
+        "order": 10,
+        "label": "Quote 1 vs 2 / 3: what changed",
+        "layout": "cards"
       }
     },
     "rulebook_version": {

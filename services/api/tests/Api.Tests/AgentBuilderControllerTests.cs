@@ -33,6 +33,15 @@ public class AgentBuilderControllerTests
         ("test files", new[] { "create" }, c => c.UploadTestFiles(new(), default)),
         ("mapping suggest", new[] { "edit" }, c => c.MappingSuggest(new("form1", "ftl-qualify", null), default)),
         ("mapping validate", new[] { "edit" }, c => c.MappingValidate(new(new AgentNodeSettings { AgentSlug = "ftl-qualify" }), default)),
+        ("draft get", new[] { "edit" }, c => c.DraftGet("ftl-qualify", default)),
+        ("draft section get", new[] { "edit" }, c => c.DraftSectionGet("ftl-qualify", "skills", default)),
+        ("draft section put", new[] { "edit" }, c => c.DraftSectionPut("ftl-qualify", "skills", new(JsonDocument.Parse("[]").RootElement, null, "v1-abc"), default)),
+        ("draft history", new[] { "edit" }, c => c.DraftHistory("ftl-qualify", default)),
+        ("draft diff", new[] { "edit" }, c => c.DraftDiff("ftl-qualify", null, null, default)),
+        ("draft rollback", new[] { "edit" }, c => c.DraftRollback("ftl-qualify", new(1, null, "v2-abc", null), default)),
+        ("draft settings get", new[] { "edit" }, c => c.DraftSettingsGet("ftl-qualify", default)),
+        ("draft settings put", new[] { "manage" }, c => c.DraftSettingsPut("ftl-qualify", JsonDocument.Parse("{\"evaluation_gate\":true}").RootElement, default)),
+        ("draft audit", new[] { "edit" }, c => c.DraftAudit("ftl-qualify", null, default)),
     };
 
     private static IEnumerable<string[]> Subsets()
@@ -299,6 +308,182 @@ public class AgentBuilderControllerTests
 
         var validate = Assert.IsType<OkObjectResult>(await controller.MappingValidate(new(new AgentNodeSettings { AgentSlug = "ftl-qualify" }), default));
         Assert.Contains("unmapped_required_field", JsonSerializer.Serialize(validate.Value));
+    }
+
+    // ---------------------------------------------------------------- draft / save (P4-0)
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+
+    [Fact]
+    public async Task DraftSave_SendsTheValueNoteAndEtagToTheAgents_AndAuditsWithoutTheText()
+    {
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v3-ab\",\"outcome\":\"published\"}") };
+        var controller = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        var result = await controller.DraftSectionPut("ftl-qualify", "instructions", new(Json("\"New instructions\""), "Shorter", "\"v2-0123456789abcdef\""), default);
+        Assert.Equal(200, StatusOf(result));
+        var call = Assert.Single(client.Calls);
+        Assert.Equal(HttpMethod.Put, call.Method);
+        Assert.Equal("agents/ftl-qualify/draft/sections/instructions", call.Path);
+        using var body = JsonDocument.Parse(call.Body!);
+        Assert.Equal("New instructions", body.RootElement.GetProperty("value").GetString());
+        Assert.Equal("Shorter", body.RootElement.GetProperty("note").GetString());
+        Assert.Equal("v2-0123456789abcdef", body.RootElement.GetProperty("etag").GetString()); // quotes stripped
+        Assert.Equal("ftl-qualify", call.Caller.UserId == UserId.ToString("D") ? "ftl-qualify" : "wrong user"); // the actor is the token user
+    }
+
+    [Fact]
+    public async Task DraftSave_TheIfMatchHeaderIsAcceptedAndAMissingOrMalformedEtagNeverReachesTheAgents()
+    {
+        var client = new RecordingClient();
+        var withHeader = Controller(client, new FakeAuthorizer(false, "edit"), configure: http => http.Request.Headers["If-Match"] = "W/\"v4-aaaa\"");
+        Assert.Equal(200, StatusOf(await withHeader.DraftSectionPut("ftl-qualify", "rules", new(Json("[]"), null, null), default)));
+        using (var body = JsonDocument.Parse(client.Calls[0].Body!))
+            Assert.Equal("v4-aaaa", body.RootElement.GetProperty("etag").GetString());
+
+        client.Calls.Clear();
+        var plain = Controller(client, new FakeAuthorizer(false, "edit"));
+        Assert.Equal(422, StatusOf(await plain.DraftSectionPut("ftl-qualify", "rules", new(Json("[]"), null, null), default)));
+        Assert.Equal(422, StatusOf(await plain.DraftSectionPut("ftl-qualify", "rules", new(Json("[]"), null, "not an etag"), default)));
+        Assert.Equal(422, StatusOf(await plain.DraftRollback("ftl-qualify", new(1, null, null, null), default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task DraftSave_ReadOnlySectionsUnknownSectionsAndBadSlugsNeverReachTheAgents()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(true));
+        foreach (var section in new[] { "knowledge", "tables", "checks", "tools", "output" })
+            Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
+        Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
+        Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));
+        Assert.Equal(404, StatusOf(await controller.DraftSectionGet("ftl-qualify", "nope", default)));
+        Assert.Equal(400, StatusOf(await controller.DraftSectionPut("ftl-qualify", "skills", new(null, null, "v1-a"), default)));
+        Assert.Equal(400, StatusOf(await controller.DraftDiff("ftl-qualify", 0, null, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task DraftSave_AStaleEtagAnd422IssuesPassThroughAsTheBodiesTheContractDescribes()
+    {
+        var stale = "{\"detail\":{\"error\":\"stale_etag\",\"current_etag\":\"v5-ff\",\"detail\":\"changed\"}}";
+        var controller = Controller(new RecordingClient { Respond = _ => new AgentBuilderReply(409, stale) }, new FakeAuthorizer(false, "edit"));
+        var content = Assert.IsType<ContentResult>(await controller.DraftSectionPut("ftl-qualify", "skills", new(Json("[]"), null, "v1-a"), default));
+        Assert.Equal(409, content.StatusCode);
+        using var doc = JsonDocument.Parse(content.Content!);
+        Assert.Equal("stale_etag", doc.RootElement.GetProperty("error").GetString());
+        Assert.Equal("v5-ff", doc.RootElement.GetProperty("current_etag").GetString());
+    }
+
+    [Fact]
+    public async Task DraftRollback_SendsTheVersionEtagAndDiscardFlag()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "edit"));
+        Assert.Equal(400, StatusOf(await controller.DraftRollback("ftl-qualify", new(null, null, "v1-a", null), default)));
+        Assert.Equal(200, StatusOf(await controller.DraftRollback("ftl-qualify", new(2, "Back", "v3-ab", true), default)));
+        using var body = JsonDocument.Parse(Assert.Single(client.Calls).Body!);
+        Assert.Equal(2, body.RootElement.GetProperty("version").GetInt32());
+        Assert.True(body.RootElement.GetProperty("discard_pending_draft").GetBoolean());
+        Assert.Equal("Back", body.RootElement.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task DraftSettings_NeedManage_AndOnlyTakeTrueFalseOrNull()
+    {
+        var client = new RecordingClient();
+        Assert.Equal(403, StatusOf(await Controller(client, new FakeAuthorizer(false, "view", "edit")).DraftSettingsPut("ftl-qualify", Json("{\"evaluation_gate\":true}"), default)));
+        var controller = Controller(client, new FakeAuthorizer(false, "manage"));
+        Assert.Equal(422, StatusOf(await controller.DraftSettingsPut("ftl-qualify", Json("{\"evaluation_gate\":\"yes\"}"), default)));
+        Assert.Equal(422, StatusOf(await controller.DraftSettingsPut("ftl-qualify", Json("{}"), default)));
+        Assert.Empty(client.Calls);
+        Assert.Equal(200, StatusOf(await controller.DraftSettingsPut("ftl-qualify", Json("{\"evaluation_gate\":null}"), default)));
+        Assert.Equal("{\"evaluation_gate\":null}", client.Calls[0].Body);
+    }
+
+    [Fact]
+    public async Task DraftDiffAndAudit_BuildTheQueryFromNumbersOnly()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "edit"));
+        await controller.DraftDiff("ftl-qualify", 2, 5, default);
+        await controller.DraftDiff("ftl-qualify", null, null, default);
+        await controller.DraftAudit("ftl-qualify", 9999, default);
+        Assert.Equal(new[] { "agents/ftl-qualify/draft/diff?from=2&to=5", "agents/ftl-qualify/draft/diff", "agents/ftl-qualify/draft/audit?limit=200" }, client.Calls.Select(c => c.Path));
+    }
+
+    [Fact]
+    public async Task DraftGet_AddsTheNumberOfWorkflowsThatUseTheAgent()
+    {
+        var agentNode = (string slug, string policy, int? pinned) =>
+            "{\"Blocks\":[{\"Id\":\"a1\",\"Name\":\"Triage\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"" + slug + "\",\"versionPolicy\":\"" + policy + "\"" +
+            (pinned != null ? ",\"pinnedVersion\":" + pinned : "") + "}}},{\"Id\":\"a2\",\"Name\":\"Second\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"" + slug + "\"}}}]}";
+        var one = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Intake", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var two = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Onboarding", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var other = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Unrelated", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var json = new Dictionary<Guid, string>
+        {
+            [one.Id] = agentNode("ftl-qualify", "latest", null),   // two nodes on the agent: still one workflow
+            [two.Id] = agentNode("FTL-Qualify", "pinned", 3),
+            [other.Id] = agentNode("document-preparation", "latest", null),
+        };
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => name == "ListAsync"
+                ? Task.FromResult<IReadOnlyList<SaaSApp.Workflow.Domain.Entities.Workflow>>(new[] { one, two, other }) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, args) => name == "GetWorkflowJsonAsync"
+                ? Task.FromResult<string?>(json[(Guid)args[0]!]) : throw new NotSupportedException(name)))
+            .BuildServiceProvider();
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\",\"sections\":{}}") };
+        var content = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit"), services: services).DraftGet("ftl-qualify", default));
+        using var doc = JsonDocument.Parse(content.Content!);
+        Assert.Equal("v1-aa", doc.RootElement.GetProperty("etag").GetString());
+        var used = doc.RootElement.GetProperty("used_by");
+        Assert.Equal(2, used.GetProperty("count").GetInt32());
+        var items = used.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(new[] { "Intake", "Onboarding" }, items.Select(i => i.GetProperty("workflow_name").GetString()));
+        Assert.Equal("Triage", items[0].GetProperty("node_name").GetString());
+        Assert.Equal("pinned", items[1].GetProperty("version_policy").GetString());
+        Assert.Equal(3, items[1].GetProperty("pinned_version").GetInt32());
+    }
+
+    [Fact]
+    public async Task DraftGet_WithoutWorkflowServicesOrWhenTheyFail_UsedByIsNullAndTheViewStillAnswers()
+    {
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}") };
+        var plain = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit")).DraftGet("ftl-qualify", default));
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(plain.Content!).RootElement.GetProperty("used_by").ValueKind);
+
+        var failing = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => throw new InvalidOperationException("db down")))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, _) => throw new InvalidOperationException("storage down")))
+            .BuildServiceProvider();
+        var result = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit"), services: failing).DraftGet("ftl-qualify", default));
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(result.Content!).RootElement.GetProperty("used_by").ValueKind);
+    }
+
+    [Fact]
+    public void TheDraftRouteDefaults_AreEditForReadingAndSavingAndManageForTheGateSetting()
+    {
+        var options = new AgentBuilderOptions();
+        Assert.Equal(new[] { "edit" }, options.RequiredActions(AgentBuilderRoutes.DraftsRead));
+        Assert.Equal(new[] { "edit" }, options.RequiredActions(AgentBuilderRoutes.DraftsWrite));
+        Assert.Equal(new[] { "manage" }, options.RequiredActions(AgentBuilderRoutes.DraftsSettings));
+    }
+
+    /// <summary>A stand-in for an interface: every method call goes to the handler (name, arguments) and its result is returned.</summary>
+    private class StubProxy : System.Reflection.DispatchProxy
+    {
+        private Func<string, object?[], object?> _handler = (n, _) => throw new NotSupportedException(n);
+
+        public static T Create<T>(Func<string, object?[], object?> handler) where T : class
+        {
+            var proxy = Create<T, StubProxy>();
+            ((StubProxy)(object)proxy)._handler = handler;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) => _handler(targetMethod!.Name, args ?? Array.Empty<object?>());
     }
 
     private sealed class FakeMapper : IAgentOutputMapper

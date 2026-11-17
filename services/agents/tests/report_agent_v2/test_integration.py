@@ -305,6 +305,88 @@ async def test_workflow_system_fields_join_instances_and_inbox(world, make_clien
     assert first["Last Action By"] == "Kenneth" and first["Status"] in {"Pending", "Running"}
 
 
+# --- preview: errors are 4xx / 503 with a message, never a bare 500 ----------------------------------
+
+AP_SRC = {"sourceType": "Workflow", "workflowName": "Accounts Payable"}
+
+
+@pytest.mark.parametrize("bad_reply", [
+    {**AP_AGING_SPEC, "filters": [{"ref": "supplier", "op": "in", "value": None, "values": 5}]},  # scalar "values"
+    {**AP_AGING_SPEC, "derived": 7},  # scalar "derived"
+    {**AP_AGING_SPEC, "filters": [{"ref": "supplier", "op": "equals", "value": None, "values": True}]},
+])
+async def test_preview_repairs_a_malformed_model_reply_instead_of_failing(world, make_client, bad_reply):
+    """A model reply whose lists are scalars used to raise TypeError before validation (generic 500)."""
+    planner = StubPlanner([bad_reply, AP_AGING_SPEC])
+    client = await make_client(planner)
+    r = await client.post("/api/report-agent-v2/definitions/preview", json={"prompt": AP_PROMPT, **AP_SRC},
+                          headers=_h(world, world.owner))
+    assert r.status_code == 200, r.text
+    assert r.json()["attempts"] == 2 and planner.feedback[1]  # the bad reply went through a repair round
+
+
+async def test_preview_reports_malformed_model_replies_as_422(world, make_client):
+    client = await make_client(StubPlanner([{**AP_AGING_SPEC, "derived": 7}] * 5))
+    r = await client.post("/api/report-agent-v2/definitions/preview", json={"prompt": AP_PROMPT, **AP_SRC},
+                          headers=_h(world, world.owner))
+    assert r.status_code == 422, r.text
+    assert "could not build a valid report" in r.json()["error"]
+
+
+def _fail_preview_run(monkeypatch, exc: Exception) -> None:
+    """Make only the 50-row preview run fail (the LIMIT 1 probe of the generation still runs)."""
+    from app.report_agent_v2.api import routes
+
+    real = routes.run_compiled
+
+    async def run(conn, compiled, timeout_ms):
+        if "LIMIT 50" in compiled.query.as_string(conn):
+            raise exc
+        return await real(conn, compiled, timeout_ms)
+
+    monkeypatch.setattr(routes, "run_compiled", run)
+
+
+@pytest.mark.parametrize("exc, status, message", [
+    (pg_errors.QueryCanceled("canceling statement due to statement timeout"), 422, "took too long"),
+    (pg_errors.InvalidDatetimeFormat("invalid input syntax for type date"), 422, "could not be run"),
+    (pg_errors.AdminShutdown("terminating connection due to administrator command"), 503, "unavailable"),
+])
+async def test_preview_run_failures_are_not_500(world, make_client, monkeypatch, exc, status, message):
+    client = await make_client()
+    _fail_preview_run(monkeypatch, exc)
+    r = await client.post("/api/report-agent-v2/definitions/preview", json={"prompt": AP_PROMPT, **AP_SRC},
+                          headers=_h(world, world.owner))
+    assert r.status_code == status, r.text
+    assert message in r.json()["error"] and r.json()["correlationId"]
+
+
+async def test_tenant_pool_timeout_is_503(world, make_client, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from psycopg_pool import PoolTimeout
+
+    from app.report_agent_v2.db.pools import PoolRegistry
+
+    client = await make_client()
+    real = PoolRegistry.tenant
+    calls = {"n": 0}
+
+    @asynccontextmanager
+    async def tenant(self, conninfo):
+        calls["n"] += 1
+        if calls["n"] > 1:  # TenantMiddleware's user lookup succeeds, the route's connection times out
+            raise PoolTimeout("couldn't get a connection after 15.00 sec")
+        async with real(self, conninfo) as conn:
+            yield conn
+
+    monkeypatch.setattr(PoolRegistry, "tenant", tenant)
+    r = await client.post("/api/report-agent-v2/definitions/preview", json={"prompt": AP_PROMPT, **AP_SRC},
+                          headers=_h(world, world.owner))
+    assert r.status_code == 503, r.text
+    assert "busy" in r.json()["error"]
+
+
 # --- preview, then save separately -----------------------------------------------------------------
 
 async def test_preview_then_save_stores_exactly_the_previewed_spec(world, make_client):

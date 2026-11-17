@@ -11,6 +11,7 @@ using SaaSApp.BlobStorage;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -268,6 +269,208 @@ public sealed partial class AgentBuilderController : ControllerBase
             return BadRequest(new { error = "version_required" });
         return await Proxy(AgentBuilderRoutes.Rollback, HttpMethod.Post, $"agents/{slug}/rollback",
             new JsonObject { ["version"] = request.Version }.ToJsonString(), "rollback", $"{slug}@{request.Version}", null, cancellationToken);
+    }
+
+    // ------------------------------------------------------------------------------------------------ draft / save (P4-0)
+    // Contract: contracts/agent-builder/draft-api.md. The agents service owns every rule (validation, ETag, versions, audit rows);
+    // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
+    // passes the answers through unchanged (snake_case, like publish and rollback).
+
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules" };
+    private const int UsedByMaxItems = 50;
+    private const int UsedByMaxWorkflows = 1000;
+
+    public sealed record DraftSaveRequest(JsonElement? Value, string? Note, string? Etag);
+    public sealed record DraftRollbackRequest(int? Version, string? Note, string? Etag, bool? DiscardPendingDraft);
+
+    /// <summary>The editor view of the agent's newest version (instructions, skills, rules and the read-only sections) with the "used by" count.</summary>
+    [HttpGet("agents/{slug}/draft")]
+    public async Task<IActionResult> DraftGet(string slug, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsRead, cancellationToken);
+        if (denied != null)
+            return denied;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agents/{slug}/draft", null, cancellationToken);
+        if (!reply.Ok)
+            return Reply(reply);
+        try
+        {
+            var node = JsonNode.Parse(reply.Body)?.AsObject();
+            if (node == null)
+                return StatusCode(503, new { error = "agents_unavailable" });
+            node["used_by"] = await UsedByAsync(slug, cancellationToken);
+            return new ContentResult { StatusCode = reply.Status, ContentType = "application/json", Content = node.ToJsonString() };
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            _logger.LogWarning("Agent Builder: unexpected answer shape on drafts.get");
+            return StatusCode(503, new { error = "agents_unavailable" });
+        }
+    }
+
+    [HttpGet("agents/{slug}/draft/sections/{section}")]
+    public async Task<IActionResult> DraftSectionGet(string slug, string section, CancellationToken cancellationToken) =>
+        !IsSlug(slug) || !DraftReadSections.Contains(section) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/sections/{section}", null, "drafts.section", $"{slug}/{section}", null, cancellationToken);
+
+    /// <summary>Save instructions, skills or rules. Needs the ETag that was read (<c>If-Match</c> header or body <c>etag</c>): a stale one is 409 <c>stale_etag</c>.</summary>
+    [HttpPut("agents/{slug}/draft/sections/{section}")]
+    public async Task<IActionResult> DraftSectionPut(string slug, string section, [FromBody] DraftSaveRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || !DraftReadSections.Contains(section))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (!DraftWriteSections.Contains(section))
+            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills and rules can be saved here." });
+        var etag = ReadEtag(request?.Etag);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
+        if (request?.Value is not { } value || value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return BadRequest(new { error = "value_required" });
+        var body = new JsonObject { ["value"] = JsonNode.Parse(value.GetRawText()), ["etag"] = etag };
+        if (!string.IsNullOrWhiteSpace(request.Note))
+            body["note"] = request.Note;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/sections/{section}", body.ToJsonString(), cancellationToken);
+        Audit("drafts.save", caller!, $"agent={slug} section={section} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    [HttpGet("agents/{slug}/draft/history")]
+    public async Task<IActionResult> DraftHistory(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/history", null, "drafts.history", slug, null, cancellationToken);
+
+    /// <summary>What changed between two versions by number (<c>from</c>, <c>to</c>); default: the newest against the one before it.</summary>
+    [HttpGet("agents/{slug}/draft/diff")]
+    public async Task<IActionResult> DraftDiff(string slug, [FromQuery(Name = "from")] int? from, [FromQuery] int? to, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        if (from is < 1 || to is < 1)
+            return BadRequest(new { error = "invalid_version" });
+        var query = new List<string>();
+        if (from != null)
+            query.Add($"from={from}");
+        if (to != null)
+            query.Add($"to={to}");
+        var path = $"agents/{slug}/draft/diff" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
+        return await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, path, null, "drafts.diff", slug, null, cancellationToken);
+    }
+
+    /// <summary>Re-publish an earlier version as a new one. Needs the ETag; a draft waiting for its evaluation blocks it unless <c>discard_pending_draft</c>.</summary>
+    [HttpPost("agents/{slug}/draft/rollback")]
+    public async Task<IActionResult> DraftRollback(string slug, [FromBody] DraftRollbackRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (request?.Version is null or < 1)
+            return BadRequest(new { error = "version_required" });
+        var etag = ReadEtag(request.Etag);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
+        var body = new JsonObject { ["version"] = request.Version, ["etag"] = etag, ["discard_pending_draft"] = request.DiscardPendingDraft == true };
+        if (!string.IsNullOrWhiteSpace(request.Note))
+            body["note"] = request.Note;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Post, $"agents/{slug}/draft/rollback", body.ToJsonString(), cancellationToken);
+        Audit("drafts.rollback", caller!, $"agent={slug} version={request.Version} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    [HttpGet("agents/{slug}/draft/settings")]
+    public async Task<IActionResult> DraftSettingsGet(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/settings", null, "drafts.settings.get", slug, null, cancellationToken);
+
+    /// <summary>Switch the tenant's evaluation gate for Save (<c>{"evaluation_gate": true|false|null}</c>; null = the server default). Needs <c>manage</c>.</summary>
+    [HttpPut("agents/{slug}/draft/settings")]
+    public async Task<IActionResult> DraftSettingsPut(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsSettings, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty("evaluation_gate", out var gate)
+            || gate.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
+            return StatusCode(422, new { error = "invalid", detail = "Send {\"evaluation_gate\": true | false | null}." });
+        var body = new JsonObject { ["evaluation_gate"] = gate.ValueKind == JsonValueKind.Null ? null : gate.ValueKind == JsonValueKind.True };
+        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/settings", body.ToJsonString(), cancellationToken);
+        Audit("drafts.settings", caller!, $"agent={slug} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    [HttpGet("agents/{slug}/draft/audit")]
+    public async Task<IActionResult> DraftAudit(string slug, [FromQuery] int? limit, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/audit?limit={Math.Clamp(limit ?? 50, 1, 200)}", null, "drafts.audit", slug, null, cancellationToken);
+
+    /// <summary>The ETag from the <c>If-Match</c> header (quotes and a weak prefix allowed) or the body; null when absent or not shaped like one (<c>v&lt;n&gt;-&lt;hex&gt;</c>).</summary>
+    private string? ReadEtag(string? bodyEtag)
+    {
+        var raw = Request.Headers["If-Match"].FirstOrDefault() ?? bodyEtag;
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+        var text = raw.Trim();
+        if (text.StartsWith("W/", StringComparison.Ordinal))
+            text = text[2..];
+        text = text.Trim('"');
+        return EtagPattern().IsMatch(text) ? text : null;
+    }
+
+    [GeneratedRegex(@"^v\d{1,9}-[0-9a-f]{0,16}$")]
+    private static partial Regex EtagPattern();
+
+    /// <summary>
+    /// Workflows with an Agent node on this agent (counted per workflow). Null when it could not be read (the panel then says so rather than
+    /// showing 0). Reads the stored designer JSON of each workflow of the tenant, at most <see cref="UsedByMaxWorkflows"/>; the list shows
+    /// <see cref="UsedByMaxItems"/> items, the count is exact within that limit.
+    /// </summary>
+    private async Task<JsonNode?> UsedByAsync(string slug, CancellationToken cancellationToken)
+    {
+        var repository = _services.GetService<IWorkflowRepository>();
+        var storage = _services.GetService<IWorkflowJsonStorageService>();
+        if (repository == null || storage == null)
+            return null;
+        try
+        {
+            var items = new JsonArray();
+            var count = 0;
+            foreach (var workflow in (await repository.ListAsync(cancellationToken)).Where(w => !w.IsDeleted).Take(UsedByMaxWorkflows))
+            {
+                var json = await storage.GetWorkflowJsonAsync(workflow.Id, cancellationToken);
+                var nodes = WorkflowAgentNodeJson.ReadAll(json)
+                    .Where(n => string.Equals(n.Value.AgentSlug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (nodes.Count == 0)
+                    continue;
+                count++;
+                if (items.Count >= UsedByMaxItems)
+                    continue;
+                var first = nodes[0];
+                items.Add(new JsonObject
+                {
+                    ["workflow_id"] = workflow.Id.ToString("D"),
+                    ["workflow_name"] = workflow.Name,
+                    ["node_name"] = WorkflowAgentNodeJson.ReadBlockName(json, first.Key),
+                    ["version_policy"] = first.Value.VersionPolicy,
+                    ["pinned_version"] = first.Value.PinnedVersion,
+                });
+            }
+
+            return new JsonObject { ["count"] = count, ["items"] = items };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent Builder: could not count the workflows that use agent {Slug}", slug);
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ mapping (P2-C's mapper)

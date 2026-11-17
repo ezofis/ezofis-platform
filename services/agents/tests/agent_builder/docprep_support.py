@@ -71,6 +71,90 @@ def form_pdf() -> bytes:
     return data
 
 
+def add_radio_group(doc, page, name: str, options: list, selected: str) -> None:
+    """A real radio group (one parent field, one kid widget per option). PyMuPDF's own widget API cannot create one reliably.
+    ``options``: ``[((x0, y0, x1, y1), state_name)]`` with y from the top of the page."""
+    import re
+
+    import pymupdf
+
+    parent = doc.get_new_xref()
+    doc.update_object(parent, "<<>>")
+    kids = []
+    for rect, state in options:
+        r = pymupdf.Rect(*rect)
+        on, off, kid = doc.get_new_xref(), doc.get_new_xref(), doc.get_new_xref()
+        for x, body in ((on, b"0 g 3 3 6 6 re f"), (off, b"")):
+            doc.update_object(x, "<< /Type/XObject /Subtype/Form /BBox [0 0 12 12] >>")
+            doc.update_stream(x, body)
+        doc.update_object(kid, f"<< /Type/Annot /Subtype/Widget /Rect [{r.x0} {page.rect.height - r.y1} {r.x1} {page.rect.height - r.y0}] /F 4 "
+                               f"/Parent {parent} 0 R /AS /{state if state == selected else 'Off'} /AP << /N << /{state} {on} 0 R /Off {off} 0 R >> >> >>")
+        kids.append(kid)
+    doc.update_object(parent, f"<< /FT/Btn /Ff 49152 /T ({name}) /V /{selected} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>")
+    t, val = doc.xref_get_key(page.xref, "Annots")
+    doc.xref_set_key(page.xref, "Annots", "[" + " ".join((re.findall(r"\d+ 0 R", val) if t != "null" else []) + [f"{k} 0 R" for k in kids]) + "]")
+    cat = doc.pdf_catalog()
+    t, fv = doc.xref_get_key(cat, "AcroForm/Fields")
+    doc.xref_set_key(cat, "AcroForm/Fields", "[" + " ".join((re.findall(r"\d+ 0 R", fv) if t != "null" else []) + [f"{parent} 0 R"]) + "]")
+
+
+def survey_form_pdf() -> bytes:
+    """A synthetic multi-configuration survey form (AcroForm): an order header (text boxes, one empty), a grid with three numbered
+    configuration columns (text, choice), a check box group and a radio group, and a read-only caption box. Cryptic field names on
+    purpose (the printed captions are the only meaning), no real customer data."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    T = pymupdf.PDF_WIDGET_TYPE_TEXT
+
+    def text(rect, name, value="", kind=T, flags=0, choices=None):
+        w = pymupdf.Widget()
+        w.field_name, w.field_type, w.rect = name, kind, pymupdf.Rect(*rect)
+        w.field_value = value
+        if choices:
+            w.choice_values = choices
+        if flags:
+            w.field_flags = flags
+        page.add_widget(w)
+
+    page.insert_text((40, 40), "EXAMPLE ORDER / SURVEY FORM", fontsize=14)
+    page.insert_text((40, 70), "1 Contact", fontsize=10)
+    text((200, 58, 300, 74), "Form[0].TextField1[0]", "Pat Example")
+    text((305, 58, 420, 74), "Form[0].TextField1[1]", "pat@example.com")
+    page.insert_text((40, 100), "2 Company", fontsize=10)
+    text((200, 88, 420, 104), "Form[0].TextField1[2]", "")
+    for i, x in enumerate((200, 280, 360), start=1):
+        page.insert_text((x + 4, 130), f"Config #{i}", fontsize=10)
+    rows = [("5a Operator quantity", "TextField1[10]", ["1", "", "2"]), ("7 Clear opening, in", "TextField1[20]", ["42", "", "36"]),
+            ("8 Clutch interface", "ListBox1[3]", ["GAL/ECI", "", "MAC"])]
+    for r, (caption, base, vals) in enumerate(rows):
+        y = 140 + r * 24
+        page.insert_text((40, y + 12), caption, fontsize=10)
+        for c, x in enumerate((200, 280, 360)):
+            if base.startswith("ListBox"):
+                text((x, y, x + 70, y + 18), f"Form[0].{base}[{c}]", vals[c] or "   ", kind=pymupdf.PDF_WIDGET_TYPE_COMBOBOX, choices=["GAL/ECI", "MAC", "OTIS", "   "])
+            else:
+                text((x, y, x + 70, y + 18), f"Form[0].{base}[{c}]", vals[c])
+    page.insert_text((40, 240), "9 Operator mounting", fontsize=10)
+    for i, (x, cap, on) in enumerate(((200, "Standard brackets", False), (320, "Custom", True))):
+        w = pymupdf.Widget()
+        w.field_name, w.field_type, w.rect = f"Form[0].CheckBox1[{i}]", pymupdf.PDF_WIDGET_TYPE_CHECKBOX, pymupdf.Rect(x, 228, x + 12, 240)
+        w.field_value = on
+        page.add_widget(w)
+        page.insert_text((x + 16, 238), cap, fontsize=10)
+    page.insert_text((40, 270), "10 Door hand", fontsize=10)
+    opts = ((200, "Left"), (260, "Right"), (320, "Center"))
+    add_radio_group(doc, page, "Form[0].Hand", [((x, 258, x + 12, 270), cap) for x, cap in opts], "Left")
+    for x, cap in opts:
+        page.insert_text((x + 16, 268), cap, fontsize=10)
+    text((40, 290, 190, 304), "Form[0].Caption1", "11 Door protection", flags=1)  # a read-only box that is really a printed caption
+    text((200, 290, 330, 304), "Form[0].TextField1[90]", "Vision 3D")
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
 def docx_bytes() -> bytes:
     import docx
 

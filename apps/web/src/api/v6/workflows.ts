@@ -564,6 +564,28 @@ const reinitiate = async (instanceId: string, activityId: string) => {
   return response
 }
 
+/**
+ * Whether the signed-in user may re-initiate this finished request from the
+ * End block: only users involved in the stages the End block allows.
+ */
+const getReinitiateEligibility = async (
+  instanceId: string,
+  activityId: string,
+): Promise<boolean> => {
+  try {
+    const { data } = await axiosV6({
+      headers: getTenantHeaders(),
+      method: 'GET',
+      params: { activityId },
+      url: `/Workflows/instances/${instanceId}/reinitiate/eligibility`,
+    })
+    return data?.canReinitiate === true
+  } catch (e: unknown) {
+    console.error(e)
+    return false
+  }
+}
+
 export type RegenerateDocumentResponse = {
   attachmentId?: string
   documents?: {
@@ -597,7 +619,10 @@ const saveFtlClientField = async (
     return { error: '' }
   } catch (e: unknown) {
     console.error(e)
-    const err = e as { message?: string; response?: { data?: { error?: string } } }
+    const err = e as {
+      message?: string
+      response?: { data?: { error?: string } }
+    }
     return {
       error:
         err?.response?.data?.error || err?.message || 'error saving the field',
@@ -1165,8 +1190,8 @@ export const workflowsApiV6 = {
   raiseTicket,
   regenerateAgent,
   regenerateDocument,
-  saveFtlClientField,
   reinitiate,
+  saveFtlClientField,
   searchTickets,
   shareFile,
   startWorkflow,
@@ -1182,6 +1207,7 @@ export const workflowsApiV6 = {
   getInstanceComments,
   getInstanceCount,
   getInstanceHistory,
+  getReinitiateEligibility,
   getSentList,
   getWorkflowById,
   getWorkflows,

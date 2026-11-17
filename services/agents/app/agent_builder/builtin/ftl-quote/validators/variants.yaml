@@ -1,0 +1,37 @@
+# P3-VAR: Quote 2 (FTL recommended) is Quote 1 plus ONLY the approved branches (QUOTE-002): universal car door replaces the adaptor,
+# Formula 3D detector added when Quote 1 has none. Quote 3 only from a real alternate (QUOTE-003).
+validators:
+- id: Q5-Q2-ONLY-APPROVED-CHANGES
+  severity: error
+  expect: >-
+    quotes[1].status != 'generated' || (
+    quotes[1].lines.all(l, quotes[0].lines.exists(m, m.code == l.code && m.qty == l.qty && money(m.unit_price) == money(l.unit_price)) ||
+    l.category in ['car_door_panel', 'door_protective_device']) &&
+    quotes[0].lines.all(m, quotes[1].lines.exists(l, l.code == m.code && l.qty == m.qty) || m.category == 'panel_adaptor'))
+  message: "Quote 2 is Quote 1 plus only the approved branches: universal car door panels in place of the panel adaptors, and a Formula 3D detector when Quote 1 has none. Every other line must be identical (code, quantity, price); nothing else may be added or removed."
+  applies_to: quotes
+- id: Q5-Q2-BRANCH-CONDITIONS
+  severity: error
+  expect: >-
+    quotes[1].status != 'generated' || (
+    (!quotes[1].lines.exists(l, l.category == 'car_door_panel') || (quotes[0].lines.exists(m, m.category == 'panel_adaptor') &&
+    !quotes[0].lines.exists(m, m.category == 'car_door_panel') && !quotes[1].lines.exists(l, l.category == 'panel_adaptor'))) &&
+    (!quotes[0].lines.exists(m, m.category == 'door_protective_device') ||
+    sum_by(quotes[1].lines.filter(l, l.category == 'door_protective_device'), 'qty') == sum_by(quotes[0].lines.filter(m, m.category == 'door_protective_device'), 'qty')))
+  message: "Universal car door panels are offered only where Quote 1 carries panel adaptors (and no panels), and they replace ALL the adaptors. A detector is added only when Quote 1 has none."
+  applies_to: quotes
+- id: Q5-Q2-REAL-DIFFERENCE
+  severity: error
+  expect: quotes[1].status != 'generated' || size(quotes[1].lines) != size(quotes[0].lines) || quotes[1].lines.exists(l, !quotes[0].lines.exists(m, m.code == l.code && m.qty == l.qty))
+  message: "A generated Quote 2 must differ from Quote 1 through an approved branch; when none applies use no_valid_option. An upgrade is never invented."
+  applies_to: quotes
+- id: Q5-Q2-CITES-RULE
+  severity: error
+  expect: quotes[1].status != 'generated' || 'QUOTE-002' in quotes[1].rule_ids
+  message: "A generated Quote 2 cites QUOTE-002 and the rule id of each branch it applies (DOOR-005 universal doors, DET-001 detector)."
+  applies_to: quotes
+- id: Q5-Q3-CITES-RULE
+  severity: error
+  expect: quotes[2].status == 'no_valid_option' || 'QUOTE-003' in quotes[2].rule_ids
+  message: "Quote 3 exists only for a real alternate defined by the RFQ (QUOTE-003): cite it, or use no_valid_option."
+  applies_to: quotes

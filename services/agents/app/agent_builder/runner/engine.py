@@ -265,7 +265,9 @@ class AgentRunner:
         tool_rounds = repairs = calls = 0
         sent = 0
         last_errors: list[dict[str, Any]] = []
-        cap = (p.max_tool_rounds + max_repairs + 3) * 2
+        gate_rejects = 0  # submit_output refused only because a required tool was not called yet (not counted as repairs)
+        max_gate_rejects = 2 + len(definition.required_tools)
+        cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
 
         while True:
             used = usage["in"] + usage["out"]
@@ -277,7 +279,10 @@ class AgentRunner:
             if calls > cap:  # defensive; the counters below already bound the loop
                 raise RunFailure("round_limit", "model call limit reached")
             forced = tool_rounds >= p.max_tool_rounds
-            if forced:
+            missing_req = [t for t in definition.required_tools if t not in ctx.called_tools]
+            if forced and missing_req:  # the last round must still be able to call what submit_output is waiting for
+                tools, choice = registry.specs(["submit_output", *missing_req]), ToolChoice("auto")
+            elif forced:
                 tools, choice = registry.specs(["submit_output"]), ToolChoice("tool", "submit_output")
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
@@ -324,7 +329,7 @@ class AgentRunner:
 
             used_tool = False
             for tc in resp.tool_calls:
-                if forced and tc.name != "submit_output":
+                if forced and tc.name != "submit_output" and tc.name not in missing_req:
                     result = ToolResult(False, {"error": "only submit_output is allowed now"}, 0, "only submit_output is allowed now")
                 else:
                     result = await registry.execute(tc.name, tc.arguments, ctx, timeout_cap_s=self._tool_timeout)
@@ -334,17 +339,25 @@ class AgentRunner:
                     response={"ok": result.ok, **result.content},
                 )
                 stats["tool_calls"] += 1
+                if result.ok and tc.name != "submit_output":
+                    ctx.called_tools.add(tc.name)
                 for ev in ctx.events:
                     if ev["kind"] == "validator":
                         for issue in (ev["response"] or {}).get("issues", []):
                             stats["validator_errors" if issue.get("severity") != "warn" else "validator_warnings"] += 1
-                    await self.repo.add_run_step(run_id, kind=ev["kind"], response=ev["response"])
+                    await self.repo.add_run_step(run_id, kind=ev["kind"], request=ev.get("request"), response=ev["response"])
                 ctx.events.clear()
                 messages.append({"role": "tool", "tool_call_id": tc.id, "content": _j(result.content)})
 
                 if tc.name == "submit_output":
                     if ctx.accepted_output is not None:
                         raise _Done("succeeded", outcome=self._route(definition, ctx.accepted_output), output=ctx.accepted_output)
+                    if result.content.get("gate") == "required_tools":
+                        gate_rejects += 1
+                        if gate_rejects > max_gate_rejects:
+                            raise _Done("review", outcome=review_outcome, error=_j({
+                                "reason": "required_tools_missing", "repairs": repairs, "errors": result.content.get("errors", [])[:10]})[:1900])
+                        continue
                     repairs += 1
                     stats["repairs"] += 1
                     last_errors = result.content.get("errors") or [{"id": "tool_error", "message": result.error or "submit_output failed"}]

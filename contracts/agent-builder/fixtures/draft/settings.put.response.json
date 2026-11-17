@@ -1,0 +1,7 @@
+{
+  "evaluation_gate": true,
+  "source": "tenant",
+  "mode": "draft",
+  "tenant_value": true,
+  "server_default": false
+}

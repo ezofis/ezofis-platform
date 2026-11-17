@@ -1,10 +1,13 @@
 import type { Node } from '@xyflow/react'
 import { useNodes, useReactFlow } from '@xyflow/react'
 import { useMemo, useState } from 'react'
+import InputRadioGroup from '@/components/base/inputs/InputRadioGroup'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import {
   getReprocessStageOptions,
+  REPROCESS_AUDIENCE_OPTIONS,
   type ReprocessSettings,
 } from '../../../utils/reprocess'
 import SettingsSection from './SettingsSection'
@@ -31,6 +34,12 @@ export default function ReprocessSection({ node }: { node: Node }) {
     (option) => option.id === settings.targetBlockId,
   )
   const isStageMissing = Boolean(settings.targetBlockId) && !selectedStage
+  const audience = settings.audience === 'stages' ? 'stages' : 'all'
+  // Same list as Restart From (End blocks left out, the start block marked).
+  // Stages removed from the canvas drop out of the selection.
+  const selectedAudienceStages = stageOptions.filter((option) =>
+    (settings.audienceStageIds || []).includes(String(option.id)),
+  )
 
   const update = (patch: Partial<ReprocessSettings>) =>
     setNodes((nodes) =>
@@ -70,6 +79,56 @@ export default function ReprocessSection({ node }: { node: Node }) {
             }
           />
         </div>
+
+        {settings.enabled && (
+          <InputRadioGroup
+            label='Show Re-initiate To'
+            optionsPerLine={2}
+            description={
+              audience === 'all'
+                ? 'Everyone involved in any stage: the initiator, assigned users and group members, and whoever actioned it'
+                : 'Only users involved in the stages chosen below (assigned, group member or actioned)'
+            }
+            options={REPROCESS_AUDIENCE_OPTIONS.map((option, index) => ({
+              id: index + 1,
+              name: option.name,
+            }))}
+            value={
+              REPROCESS_AUDIENCE_OPTIONS.findIndex(
+                (option) => option.id === audience,
+              ) + 1
+            }
+            onChange={(value) =>
+              update(
+                REPROCESS_AUDIENCE_OPTIONS[value - 1]?.id === 'stages'
+                  ? { audience: 'stages' }
+                  : { audience: 'all', audienceStageIds: [] },
+              )
+            }
+          />
+        )}
+
+        {settings.enabled && audience === 'stages' && (
+          <InputSelectMultiple
+            label='Stages'
+            options={stageOptions}
+            placeholder='Select stages...'
+            value={selectedAudienceStages}
+            clearable
+            required
+            searchable
+            error={
+              selectedAudienceStages.length === 0
+                ? 'Choose at least one stage, or nobody sees the Re-initiate button.'
+                : undefined
+            }
+            onChange={(options) =>
+              update({
+                audienceStageIds: options.map((option) => String(option.id)),
+              })
+            }
+          />
+        )}
 
         {settings.enabled && (
           <InputSelect

@@ -1,0 +1,26 @@
+{
+  "etag": "v2-b8374fd2c842b970",
+  "outcome": "published",
+  "version": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "number": 2,
+    "state": "published",
+    "content_hash": "b8374fd2c842b970142fc13614d7b01428c403321475e1b61aed34f22b72bd00",
+    "note": "Warmer tone",
+    "saved_by": "ann@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": "skills",
+    "source": "save"
+  },
+  "live": true,
+  "save": {
+    "evaluation_gate": false,
+    "source": "server",
+    "mode": "live",
+    "tenant_value": null,
+    "server_default": false
+  }
+}

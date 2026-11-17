@@ -32,6 +32,7 @@ export function sanitizeEvent(
 ): CaptureResult | null {
   if (!event) return event
   const props = event.properties as Record<string, unknown>
+  if (event.event === '$exception' && isBrowserNoise(props)) return null
   cleanUrls(props)
   cleanUrls(event.$set as Record<string, unknown> | undefined)
   cleanUrls(event.$set_once as Record<string, unknown> | undefined)
@@ -56,6 +57,24 @@ export function sanitizeEvent(
     )
   }
   return event
+}
+
+// Messages the browser itself raises and that no one can act on. They carry no client data, so they are only read here
+// (before the message is dropped) to decide whether to keep the event. They would otherwise become one `Error` group per
+// page that uses a resizing canvas or table (workflow builder, request lists).
+const BROWSER_NOISE =
+  /^(?:ResizeObserver loop (?:limit exceeded|completed with undelivered notifications\.?)|Script error\.?)$/i
+
+/** True when every exception in the event is a known harmless browser message. */
+export function isBrowserNoise(props: Record<string, unknown>): boolean {
+  const list = props.$exception_list as ExceptionItem[] | undefined
+  const messages = (list ?? []).map((item) => item.value)
+  if (messages.length === 0 && typeof props.$exception_message === 'string')
+    messages.push(props.$exception_message)
+  return (
+    messages.length > 0 &&
+    messages.every((m) => typeof m === 'string' && BROWSER_NOISE.test(m.trim()))
+  )
 }
 
 export function stripQueryAndHash(value: string): string {

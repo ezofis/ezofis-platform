@@ -1025,6 +1025,13 @@ const DocumentFormSplitLayout = ({
                   run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                   title={formatAgentDisplayLabel(selectedAgentBlock)}
                   viewOnly={viewOnly}
+                  formView={{
+                    formModel,
+                    hiddenFieldIds,
+                    readOnlyFieldIds,
+                    onFieldChange,
+                    onFieldsChange,
+                  }}
                   onOpenForm={() => selectTab('summary')}
                 />
               ) : (
@@ -1911,6 +1918,13 @@ const GenericRequestOverview = ({
                         run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                         title={formatAgentDisplayLabel(selectedAgentBlock)}
                         viewOnly={viewOnly}
+                        formView={{
+                          formModel,
+                          hiddenFieldIds,
+                          readOnlyFieldIds,
+                          onFieldChange,
+                          onFieldsChange,
+                        }}
                         onOpenForm={() => setSelectedAgentBlockId(null)}
                       />
                     ) : (

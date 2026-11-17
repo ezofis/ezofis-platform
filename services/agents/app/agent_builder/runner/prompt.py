@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from app.agent_builder.contracts import rule_is_active
 from app.agent_builder.definition import AgentDefinition
+from app.agent_builder.validators.schema_info import strip_computed_schema
 
 INLINE_DOCUMENT_CHARS = 20000
 
@@ -68,8 +69,8 @@ def build_system_prompt(
 
     cat: list[str] = []
     for s in definition.skills:
-        if s.enabled and s.mode == "on_demand":
-            cat.append(f"- skill `{s.name}`: {s.description or '(no description)'}  -> load_skill")
+        if s.enabled and s.mode in ("on_demand", "example"):
+            cat.append(f"- {'example' if s.mode == 'example' else 'skill'} `{s.name}`: {s.description or '(no description)'}  -> load_skill")
     for r in definition.rules:
         if r.mode in ("on_demand", "example"):
             cat.append(f"- {'example' if r.mode == 'example' else 'rule'} `{r.name}`: {r.description or '(no description)'}  -> load_rule")
@@ -104,7 +105,10 @@ def build_system_prompt(
                 "Finish ONLY by calling `submit_output` with an `output` object that matches this JSON Schema. "
                 "Do not answer in plain text. If submit_output returns errors, fix them and submit again. "
                 "Never invent values: if information is missing, say so in the output fields provided for that.",
-                "```json\n" + json.dumps(output_schema, indent=2, ensure_ascii=False) + "\n```"]
+                "```json\n" + json.dumps(strip_computed_schema(output_schema), indent=2, ensure_ascii=False) + "\n```"]
+    if definition.required_tools:
+        contract.append("`submit_output` is refused until you have called these tools at least once each: "
+                        + ", ".join(f"`{t}`" for t in definition.required_tools) + ".")
     if definition.output.routing:
         contract.append(f"The field `{definition.output.routing.field}` decides the outcome.")
     parts.append("\n".join(contract))

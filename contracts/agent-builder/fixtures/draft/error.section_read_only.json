@@ -1,0 +1,7 @@
+{
+  "detail": {
+    "error": "section_read_only",
+    "section": "checks",
+    "detail": "Only instructions, skills and rules can be saved here."
+  }
+}

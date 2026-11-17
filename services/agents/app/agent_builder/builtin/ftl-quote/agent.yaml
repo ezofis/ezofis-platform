@@ -35,12 +35,16 @@ tools:
 - lookup
 - lookup_many
 - search_table
+- derive_variant
 - search_rules
 - get_rule
 - read_document
 - load_skill
 - load_rule
 - submit_output
+# The platform refuses submit_output until derive_variant has returned a result (variants are derived from FTL's approved rules, never invented).
+required_tools:
+- derive_variant
 inputs:
   documents:
   - documents

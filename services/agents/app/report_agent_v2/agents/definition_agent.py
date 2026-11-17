@@ -23,7 +23,7 @@ from app.report_agent_v2.agents.planner import ReportPlanner
 from app.report_agent_v2.config import Settings
 from app.report_agent_v2.domain import source_catalog
 from app.report_agent_v2.domain.compiler import CompiledQuery, SpecValidationError, compile_spec
-from app.report_agent_v2.domain.executor import run_compiled
+from app.report_agent_v2.domain.executor import is_connection_error, run_compiled, run_error
 from app.report_agent_v2.domain.source_catalog import SourceCatalog
 from app.report_agent_v2.domain.spec import OrderBy, OutputColumn, ReportSpec
 from app.report_agent_v2.errors import BadRequestError, UnprocessableError
@@ -205,11 +205,14 @@ def _user_filters_only(raw: dict, prompt: str, labels: dict[str, str]) -> None:
     for cond in filters:
         if not isinstance(cond, dict):
             continue
-        if cond.get("op") in _VALUE_FREE_OPS:
+        raw_values = cond.get("values")
+        if cond.get("op") in _VALUE_FREE_OPS or not isinstance(raw_values, (list, type(None))):
+            # A malformed "values" (e.g. a number) is left as sent: spec validation reports it to the
+            # model in a repair round. Iterating it here raised TypeError (a 500 from /definitions/preview).
             kept.append(cond)
             continue
         value = cond.get("value")
-        values = [v for v in (cond.get("values") or []) if _words(v)]
+        values = [v for v in (raw_values or []) if _words(v)]
         if not _words(value) and not values:
             continue  # no value: the user only wants to filter on it in the report screen
         label = _words(labels.get(str(cond.get("ref")), ""))
@@ -270,8 +273,10 @@ class ReportDefinitionAgent:
             attempts = attempt + 1
             raw, history, model = await self._planner.plan(request, catalog.llm_view(), feedback, history)
             raw["schemaVersion"] = 1
+            derived = raw.get("derived")
             _user_filters_only(raw, prompt, {**{f.id: f.label for f in catalog.fields.values()},
-                                             **{str(d.get("id")): str(d.get("label") or "") for d in raw.get("derived") or []
+                                             **{str(d.get("id")): str(d.get("label") or "")
+                                                for d in (derived if isinstance(derived, list) else [])
                                                 if isinstance(d, dict)}})
             try:
                 spec = with_ticket_columns(ReportSpec.model_validate(raw), catalog)
@@ -282,6 +287,9 @@ class ReportDefinitionAgent:
             except SpecValidationError as exc:
                 feedback = exc.errors
             except PgError as exc:
+                if is_connection_error(exc):
+                    # The database, not the spec, failed: a repair round cannot fix that.
+                    raise run_error(exc, self._settings.statement_timeout_ms) from exc
                 diag = getattr(exc, "diag", None)
                 message = (diag.message_primary if diag else None) or exc.__class__.__name__
                 feedback = [f"The database rejected the generated query: {message}"]

@@ -10,6 +10,7 @@ Frozen agreements between the Phase 2 packages so they can be built in parallel 
 | `responses.schema.json` | response bodies of 4.2/4.3 | P2-A, P2-D, P2-F, P2-G |
 | `agents-service-additions.md` | 4.2: routes, headers/roles, run request/response changes | P2-A (provider), P2-B, P2-D (consumers) |
 | `dotnet-endpoints.md` | 4.3: .NET endpoints for the web, permission check | P2-D, P2-B (two routes), P2-F, P2-G |
+| `draft-api.md` | Phase 4 (P4-0): draft and Save API for instructions, skills and rules (ETag, versions, rollback, audit, evaluation gate); fixtures in `fixtures/draft/` | P4-1/P4-2 (node panel), `AgentBuilderController` |
 | `summary-table.sql` | 4.5: `workflow.agent_ticket_summary` | P2-E (provider), P2-B/P2-G (consumers) |
 | `fixtures/` | envelopes (document-preparation: prepared, partial, needs_ocr, nothing-readable, failed; ftl-qualify: qualify, needs_review, disqualify, review-after-repairs, failed, running), output schemas with `x-display`, display blocks, node settings (RFQ clone: prep + qualify + workflow excerpt with rule ids), response bodies | everyone |
 | `fake-agents/` | FastAPI server returning the fixtures for 4.2 | P2-B, P2-D (client tests), P2-F, P2-G |

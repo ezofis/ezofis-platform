@@ -7,6 +7,7 @@ import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import SidebarToggle from '../sidebar/SidebarToggle'
+import ExportActivity from './components/ExportActivity'
 import GlobalSearch from './components/GlobalSearch'
 import Notifications from './components/notifications/Notifications'
 import PageTitle from './components/PageTitle'
@@ -50,6 +51,7 @@ const Topbar = () => {
       <div className='flex items-center'>
         {isGuestShare ? null : (
           <>
+            <ExportActivity />
             {!isSearchPage && <GlobalSearch />}
             <IconButton
               ariaLabel={t`Ask AI`}

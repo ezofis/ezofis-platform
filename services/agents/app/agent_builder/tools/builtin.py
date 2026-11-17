@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import Any
+from typing import Any, Optional
 
 from jsonschema import Draft202012Validator
 
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
+from app.agent_builder.validators.schema_info import drop_computed_values, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
 _WORD = re.compile(r"[a-z0-9]+")
@@ -34,33 +35,56 @@ async def run_validator(ctx: ToolContext, output: dict[str, Any]) -> list[Valida
     return list(res)
 
 
+def _reject(ctx: ToolContext, issues: list[ValidationIssue], warns: list[ValidationIssue], extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    return {"accepted": False, "errors": [i.to_dict() for i in issues], "warnings": [i.to_dict() for i in warns],
+            "instruction": "Fix every error and call submit_output again with the corrected full output.", **(extra or {})}
+
+
+def missing_required_tools(ctx: ToolContext) -> list[str]:
+    return [t for t in ctx.definition.required_tools if t not in ctx.called_tools]
+
+
 async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    """The only way to finish. Checks the output schema, then the validators.
-    Errors come back structured so the model can repair; warnings are recorded."""
+    """The only way to finish. First the ``required_tools`` gate, then the platform-computed fields are dropped from the
+    submission, the rest is checked against the schema (without the computed fields), the platform fills the computed fields,
+    and the validators run on the completed output. Errors come back structured so the model can repair; warnings are recorded."""
+    missing = missing_required_tools(ctx)
+    if missing:
+        msg = (f"Not accepted yet: call {', '.join(missing)} first (each at least once, successfully), use its result, "
+               "then call submit_output again with the complete output. This is not a repair of your output.")
+        ctx.events.append({"kind": "tool_call", "request": {"event": "required_tools"},
+                           "response": {"gate": "required_tools", "missing": missing, "called": sorted(ctx.called_tools)}})
+        return {"accepted": False, "gate": "required_tools", "missing_tools": missing,
+                "errors": [{"id": "required_tools", "message": msg, "severity": "error", "path": ""}], "instruction": msg}
     output = args.get("output")
     if not isinstance(output, dict):
         raise ToolError("call submit_output with {\"output\": {...}} where output is a JSON object")
-    issues = schema_issues(ctx.output_schema, output)
+    output, dropped = drop_computed_values(ctx.output_schema, output)
+    if dropped:  # the platform computes these; sending them is harmless and not an error
+        ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
+                           "response": {"ignored": dropped[:50], "count": len(dropped), "note": "platform-computed fields are recomputed; ignored: " + ", ".join(dropped[:10])}})
+    issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
+    warns: list[ValidationIssue] = []
+    final = output
+    fin = getattr(ctx.validator, "finalize", None)
+    fin_errors: list[ValidationIssue] = []
+    if not issues and fin is not None:  # the platform fills the computed fields BEFORE the validators, so they can read them
+        res = fin(output, ctx.validation_context())
+        if inspect.isawaitable(res):
+            res = await res
+        fin_errors = [i for i in res.issues if i.severity == "error"]
+        if not fin_errors:
+            final = res.output
     if not issues:  # semantic validators only make sense on a well-formed output
-        issues = await run_validator(ctx, output)
+        issues = await run_validator(ctx, final)
+        if not any(i.severity == "error" for i in issues):
+            issues = [*issues, *fin_errors]  # a field that cannot be computed is reported once the validators pass (as before)
     errors = [i for i in issues if i.severity == "error"]
     warns = [i for i in issues if i.severity == "warn"]
     ctx.events.append({"kind": "validator", "response": {"accepted": not errors, "issues": [i.to_dict() for i in issues]}})
     if errors:
-        return {"accepted": False, "errors": [i.to_dict() for i in errors], "warnings": [i.to_dict() for i in warns],
-                "instruction": "Fix every error and call submit_output again with the corrected full output."}
-    final = output
-    fin = getattr(ctx.validator, "finalize", None)
-    if fin is not None:  # platform-computed fields are filled AFTER validation, before the result is stored
-        res = fin(output, ctx.validation_context())
-        if inspect.isawaitable(res):
-            res = await res
-        final = res.output
-        f_errors = [i for i in res.issues if i.severity == "error"]
-        if f_errors:
-            ctx.events[-1]["response"] = {"accepted": False, "issues": [i.to_dict() for i in [*issues, *res.issues]]}
-            return {"accepted": False, "errors": [i.to_dict() for i in f_errors], "warnings": [i.to_dict() for i in warns],
-                    "instruction": "Fix every error and call submit_output again with the corrected full output."}
+        return _reject(ctx, errors, warns)
+    if final is not output:
         ctx.events[-1]["response"]["computed"] = [k for k in final if final.get(k) != output.get(k)]
     ctx.accepted_output = final
     ctx.warnings = [{"rule": i.id, "level": "warn", "msg": i.message, "path": i.path} for i in warns]
@@ -285,6 +309,9 @@ ALL_TOOLS.extend(DOCPREP_TOOLS)
 from app.agent_builder.tools.tables import TABLE_TOOLS  # noqa: E402  (lookup_many, search_table)
 
 ALL_TOOLS.extend(TABLE_TOOLS)
+from app.agent_builder.tools.variants import VARIANT_TOOLS  # noqa: E402  (derive_variant)
+
+ALL_TOOLS.extend(VARIANT_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 
