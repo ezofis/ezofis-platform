@@ -36,6 +36,53 @@ const timeOf = (file: AttachmentItem) => {
   return Number.isNaN(t) ? 0 : t
 }
 
+/** "REQ-3_v2.docx" and "REQ-3.pdf" both → "req-3" (no version, no extension). */
+const documentStem = (name: string) => {
+  const { base } = splitName(name)
+  const dot = base.lastIndexOf('.')
+  return dot > 0 ? base.slice(0, dot) : base
+}
+
+/**
+ * The newest file of the same document as the attachment whose item id is
+ * `itemId`: its edited versions (REQ-3_v2.docx) and its converted PDF
+ * (REQ-3.pdf) count as the same document. Used by a form's file field, which
+ * stores the file uploaded at the start, to show and open the latest one.
+ * Returns the matching attachment row, or null when the item isn't attached.
+ */
+export const findLatestRelatedAttachment = (
+  files: AttachmentItem[] | undefined,
+  itemId: string | undefined,
+): AttachmentItem | null => {
+  const wanted = String(itemId ?? '')
+    .trim()
+    .toLowerCase()
+  if (!files?.length || !wanted) return null
+  const source = files.find(
+    (file) =>
+      String(file.itemId ?? '')
+        .trim()
+        .toLowerCase() === wanted,
+  )
+  if (!source) return null
+  const stem = documentStem(String(source.name || source.fileName || ''))
+  if (!stem) return source
+  const repo = String(source.repositoryId ?? '')
+  const related = files.filter(
+    (file) =>
+      String(file.repositoryId ?? '') === repo &&
+      documentStem(String(file.name || file.fileName || '')) === stem,
+  )
+  return (
+    [...related].sort(
+      (a, b) =>
+        timeOf(b) - timeOf(a) ||
+        splitName(String(b.name || b.fileName || '')).version -
+          splitName(String(a.name || a.fileName || '')).version,
+    )[0] ?? source
+  )
+}
+
 /** Version info per attachment key (id); only documents with 2+ versions get an entry. */
 export const getAttachmentVersions = (
   files: AttachmentItem[],

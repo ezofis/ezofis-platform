@@ -1438,6 +1438,23 @@ const GenericRequestOverview = ({
   // through a form field.
   const [openedAttachment, setOpenedAttachment] =
     useState<AttachmentItem | null>(null)
+  // Form file fields know only the stored file's item id. Open the matching
+  // attachment row instead, so the workspace gets a real attachment (Edit
+  // needs its id).
+  const openAttachmentFromForm = useCallback(
+    (file: AttachmentItem | null) => {
+      if (!file) return setOpenedAttachment(null)
+      const itemId = String(file.itemId ?? '').toLowerCase()
+      const row =
+        itemId && String(file.id ?? '').toLowerCase() === itemId
+          ? attachments.find(
+              (a) => String(a.itemId ?? '').toLowerCase() === itemId,
+            )
+          : undefined
+      setOpenedAttachment(row ?? file)
+    },
+    [attachments],
+  )
   const [pendingUpload, setPendingUpload] = useState<PendingFieldUpload | null>(
     null,
   )
@@ -1721,7 +1738,7 @@ const GenericRequestOverview = ({
                       : undefined
                   }
                   onFieldChange={onFieldChange}
-                  onOpenAttachment={setOpenedAttachment}
+                  onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                 />
               }
@@ -1801,7 +1818,7 @@ const GenericRequestOverview = ({
                       : undefined
                   }
                   onFieldChange={onFieldChange}
-                  onOpenAttachment={setOpenedAttachment}
+                  onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                 />
               }
@@ -1848,7 +1865,7 @@ const GenericRequestOverview = ({
                         : undefined
                     }
                     onFieldChange={onFieldChange}
-                    onOpenAttachment={setOpenedAttachment}
+                    onOpenAttachment={openAttachmentFromForm}
                     onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                   />
                 ) : undefined
@@ -1965,7 +1982,7 @@ const GenericRequestOverview = ({
                           : undefined
                       }
                       onFieldChange={onFieldChange}
-                      onOpenAttachment={setOpenedAttachment}
+                      onOpenAttachment={openAttachmentFromForm}
                       onRequestUpload={
                         viewOnly ? undefined : handleRequestUpload
                       }
