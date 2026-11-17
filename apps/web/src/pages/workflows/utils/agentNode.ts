@@ -42,7 +42,17 @@ export interface AgentNodeSettings {
   form?: {
     formId: string
     mapping: AgentMappingEntry[]
-    numberSeries?: { controlJsonId: string; name: string } | null
+    numberSeries?: {
+      controlJsonId: string
+      /** Numbers built from the series number, e.g. EST-0007 becomes EST-0007-Q2 on another control. */
+      derived?: Array<{
+        controlJsonId: string
+        suffix: string
+        whenEquals?: string
+        whenPath: string
+      }>
+      name: string
+    } | null
     protectedFields?: string[]
     skipCalculated?: boolean
   } | null
