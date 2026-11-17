@@ -506,7 +506,7 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
           }
         : {}),
       general: {
-        coordinator: [],
+        coordinator: storeState.coordinators || [],
         description: storeState.workflowDescription,
         fileSize: 20,
         initiateUsing: {
@@ -542,7 +542,7 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
           ...serializeBusinessHours(storeState.businessHours ?? null),
         },
         smtpEmailId: 0,
-        superuser: [],
+        superuser: storeState.superusers || [],
         verifiedDocument: [],
       },
       publish: {

@@ -87,6 +87,9 @@ public sealed class UpdateWorkflowCommandHandler : IRequestHandler<UpdateWorkflo
         CancellationToken cancellationToken)
     {
         var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
+        // Last save before this one: superusers saved before stamping existed count from then.
+        var previousSavedAt = new DateTimeOffset(
+            DateTime.SpecifyKind(workflow.ModifiedAtUtc ?? workflow.CreatedAtUtc, DateTimeKind.Utc));
 
         var json = request.WorkflowJson;
         if (json == null && !string.IsNullOrWhiteSpace(request.WorkflowJsonRaw))
@@ -127,6 +130,12 @@ public sealed class UpdateWorkflowCommandHandler : IRequestHandler<UpdateWorkflo
         var workflowJsonString = !string.IsNullOrWhiteSpace(request.WorkflowJsonRaw)
             ? request.WorkflowJsonRaw
             : JsonSerializer.Serialize(json, Storage);
+        // Superusers only get requests raised after they were made superuser.
+        workflowJsonString = WorkflowGeneralUsers.StampSuperuserAssignedAt(
+            workflowJsonString,
+            await _jsonStorage.GetWorkflowJsonAsync(workflow.Id, cancellationToken),
+            DateTimeOffset.UtcNow,
+            previousSavedAt);
         await _jsonStorage.SaveWorkflowJsonAsync(workflow.Id, workflowJsonString, cancellationToken);
 
         _repository.Update(workflow);
