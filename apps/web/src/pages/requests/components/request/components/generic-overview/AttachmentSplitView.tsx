@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { AttachmentItem } from '@/pages/requests/hooks/useAttachments'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -29,6 +29,8 @@ interface Props {
   // A locally-picked file awaiting upload (preview comes from an object
   // URL); mutually exclusive with `attachment`.
   file?: File | null
+  // Extra buttons at the right of the header (e.g. Edit for an attachment).
+  headerActions?: ReactNode
   isSubmitting?: boolean
   // Seeded values for the pending-upload form (inherited from an existing
   // attachment on this request, OCR, and matching form fields).
@@ -74,6 +76,7 @@ const AttachmentSplitView = ({
   attachment,
   file,
   folderFields,
+  headerActions,
   isSubmitting,
   metadata,
   repositoryId,
@@ -222,6 +225,11 @@ const AttachmentSplitView = ({
         >
           {displayName}
         </span>
+        {headerActions ? (
+          <div className='flex shrink-0 items-center gap-2'>
+            {headerActions}
+          </div>
+        ) : null}
       </div>
 
       {/* Phones: switch between the file and its fields. */}

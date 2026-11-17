@@ -547,13 +547,11 @@ export const importWorkflow = (
         typeof block.settings.agentNode === 'object'
           ? { agentNode: block.settings.agentNode }
           : {}),
+        // Start node - any signed-in portal visitor may start the workflow
+        allowPortalUsers: Boolean(block.settings?.allowPortalUsers),
         // End node - post-completion sync (SAP / QuickBooks / Master Form)
         endSync: block.settings?.endSync,
         fromDomainName,
-        // Start node - any signed-in portal visitor may start the workflow
-        allowPortalUsers: Boolean(block.settings?.allowPortalUsers),
-        // End node - finished requests can be re-initiated
-        reprocess: block.settings?.reprocess,
         fromDomainNameEnabled,
         fromMailAddressEnabled,
         fromMailAddresses,
@@ -568,6 +566,8 @@ export const importWorkflow = (
             ? templateSource
             : undefined),
         pdfTemplateJson: templateJsonString,
+        // End node - finished requests can be re-initiated
+        reprocess: block.settings?.reprocess,
         ...(templateJsonString ? { templateJson: templateJsonString } : {}),
         actedActivityBlockId: block.settings?.actedActivityBlockId ?? null,
         // Manual User - Checklist
@@ -577,6 +577,16 @@ export const importWorkflow = (
               label: i.label || '',
               required: i.required !== false,
             }))
+          : [],
+        convertAttachmentsToPdf: Boolean(
+          block.settings?.convertAttachmentsToPdf,
+        ),
+        documentSign: Boolean(block.settings?.documentSign),
+        documentSignGroups: Array.isArray(block.settings?.documentSignGroups)
+          ? block.settings.documentSignGroups.map(String)
+          : [],
+        documentSignUsers: Array.isArray(block.settings?.documentSignUsers)
+          ? block.settings.documentSignUsers.map(String)
           : [],
         documentRequired: block.settings?.documentRequired ?? false,
         dynamicUserField: block.settings?.dynamicUserField ?? null,

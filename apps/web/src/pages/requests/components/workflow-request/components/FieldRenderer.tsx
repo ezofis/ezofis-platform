@@ -10,11 +10,11 @@ import Icon from '@/components/base/icon/Icon'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
+import InputRichText from '@/components/base/inputs/InputRichText'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
-import InputRichText from '@/components/base/inputs/InputRichText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import InputTime from '@/components/base/inputs/InputTime'
 import showToast from '@/components/base/toast/showToast'
@@ -30,8 +30,8 @@ import {
   getFileIcon,
   getFileIconClasses,
 } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
-import { getCurrentFormUser } from '@/utils/currentFormUser'
 import cn from '@/utils/cn'
+import { getCurrentFormUser } from '@/utils/currentFormUser'
 import {
   buildMasterConditions,
   buildMergedOcrFieldHints,
@@ -82,22 +82,22 @@ interface Props {
   field: any
   repositoryId: string | undefined
   value: any
+  // This field was just cleared by a change elsewhere; hold off auto-select
+  // and master fill so they don't refill it straight away.
+  autoFillSuppressed?: boolean
   error?: string
   fallbackAttachments?: any[]
   formModel?: Record<string, any>
   // The whole form is view-only (not just this field). Master/parent fill
   // still writes into read-only fields unless this is set.
   formViewOnly?: boolean
-  // A form rule locks this field (a stage may still have opened it). Single
-  // option auto-select is skipped so a deliberately empty value stays empty.
-  ruleLocked?: boolean
-  // This field was just cleared by a change elsewhere; hold off auto-select
-  // and master fill so they don't refill it straight away.
-  autoFillSuppressed?: boolean
   isPreparing?: boolean
   panels?: any[]
   preparePhase?: 'extracting' | 'uploading' | null
   repoFieldHints?: string[]
+  // A form rule locks this field (a stage may still have opened it). Single
+  // option auto-select is skipped so a deliberately empty value stays empty.
+  ruleLocked?: boolean
   /**
    * Stops master "Fill Value" syncing. Defaults to `viewOnly`; the form
    * renderer passes the form-level view-only flag so a disabled (locked)
@@ -105,6 +105,11 @@ interface Props {
    */
   syncReadOnly?: boolean
   viewOnly?: boolean
+  /**
+   * For a file field: the newest attachment of the same document as this item
+   * (edited version or converted PDF), or null when it isn't attached.
+   */
+  latestAttachmentFor?: (itemId: string) => any | null
   // Extra files picked on a multiple-files upload field; the first file stays
   // in the field, the rest join the request's attachments.
   onAddAttachments?: (files: File[]) => void
@@ -940,18 +945,19 @@ const EmailOtpVerification = ({
 // (TABLE, MATRIX, SIGNATURE, ADDRESS, RATING, ...) render a labeled
 // placeholder instead of silently disappearing.
 const FieldRendererBase = ({
+  autoFillSuppressed,
   error,
   fallbackAttachments,
   field,
   formModel,
   formViewOnly,
   isPreparing,
+  latestAttachmentFor,
   panels,
   preparePhase,
   repoFieldHints,
   repositoryId,
   ruleLocked,
-  autoFillSuppressed,
   syncReadOnly,
   value,
   viewOnly,
@@ -1210,8 +1216,10 @@ const FieldRendererBase = ({
       allFields={allFields}
       field={field}
       formModel={formModel || {}}
-      readOnly={Boolean(syncReadOnly ?? readOnly) || Boolean(autoFillSuppressed)}
       value={value}
+      readOnly={
+        Boolean(syncReadOnly ?? readOnly) || Boolean(autoFillSuppressed)
+      }
       onChange={onChange}
       onLoadingChange={setIsMasterFilling}
     />
@@ -1776,7 +1784,17 @@ const FieldRendererBase = ({
         onChange(null)
       }
 
-      const ext = staged ? getFileExtension(staged.fileName) : ''
+      // The field stores the file uploaded at the start. Once the request has
+      // newer versions of it (edited copy, converted PDF), show and open the
+      // newest attachment instead, so Edit and the latest content are there.
+      const latestStaged =
+        staged && stagedKey && latestAttachmentFor
+          ? latestAttachmentFor(stagedKey)
+          : null
+      const stagedName = String(
+        latestStaged?.name || latestStaged?.fileName || staged?.fileName || '',
+      )
+      const ext = staged ? getFileExtension(stagedName) : ''
       const icon = staged ? getFileIcon(ext) : ''
       const styles = staged ? getFileIconClasses(ext) : null
       const canOpenStaged = Boolean(
@@ -1793,13 +1811,15 @@ const FieldRendererBase = ({
             }`}
             onClick={() =>
               canOpenStaged &&
-              onOpenAttachment?.({
-                fileName: staged.fileName,
-                id: staged.itemId || staged.fileId,
-                itemId: staged.itemId || staged.fileId,
-                name: staged.fileName,
-                repositoryId: staged.repositoryId,
-              })
+              onOpenAttachment?.(
+                latestStaged ?? {
+                  fileName: staged.fileName,
+                  id: staged.itemId || staged.fileId,
+                  itemId: staged.itemId || staged.fileId,
+                  name: staged.fileName,
+                  repositoryId: staged.repositoryId,
+                },
+              )
             }
           >
             <div
@@ -1809,14 +1829,14 @@ const FieldRendererBase = ({
             </div>
             <div
               className='flex min-w-0 flex-1 items-center gap-1'
-              title={staged.fileName}
+              title={stagedName}
             >
               <span
                 className={`min-w-0 truncate text-12 font-semibold text-gray-12 ${
                   canOpenStaged ? 'hover:underline' : ''
                 }`}
               >
-                {staged.fileName}
+                {stagedName}
               </span>
               {!readOnly && (
                 <button
@@ -1935,12 +1955,17 @@ const FieldRendererBase = ({
             </div>
           )}
           {stagedChip}
-          {extraFallbacks.map((attachment) => {
+          {extraFallbacks.map((original) => {
+            // Show the newest file of this document (edited version / PDF).
+            const attachment =
+              (original.itemId &&
+                latestAttachmentFor?.(String(original.itemId))) ||
+              original
             const attName = attachment.name || attachment.fileName || ''
             const attExt = getFileExtension(attName)
             const attStyles = getFileIconClasses(attExt)
             const attKey = String(
-              attachment.itemId ?? attachment.id ?? attachment.fileId ?? '',
+              original.itemId ?? original.id ?? original.fileId ?? '',
             )
             return (
               <div
