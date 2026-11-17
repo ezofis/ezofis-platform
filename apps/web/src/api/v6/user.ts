@@ -948,3 +948,32 @@ export const usersApiV6 = {
 }
 
 export default usersApiV6
+
+/** Members of one group (any signed-in tenant user may read this). */
+export const getGroupMembers = async (
+  groupId: string,
+): Promise<{ data: V6GroupUser[]; error: string }> => {
+  const response: { data: V6GroupUser[]; error: string } = {
+    data: [],
+    error: '',
+  }
+  try {
+    const store = authUserStore.getState()
+    const tenantId = store.session?.tenantId || ''
+    const { data } = await axiosV6({
+      headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
+      method: 'GET',
+      url: `/Users/groups/${encodeURIComponent(groupId)}/members`,
+    })
+    const users = Array.isArray(data?.users) ? data.users : []
+    response.data = users.map((u: V6GroupUser) => ({
+      displayName: u.displayName,
+      email: u.email,
+      id: u.id ? String(u.id) : undefined,
+    }))
+  } catch (error: unknown) {
+    console.error(error)
+    response.error = 'error fetching group members'
+  }
+  return response
+}
