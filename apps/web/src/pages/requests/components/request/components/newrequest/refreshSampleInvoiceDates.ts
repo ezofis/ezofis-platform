@@ -54,7 +54,12 @@ const MONTH_NAMES = [
 const MONTH_RE =
   'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?'
 
+/** A PO date sits this many days before the new invoice date. */
+const PO_BEFORE_INVOICE_DAYS = 30
+
 const DUE_LABEL_RE = /\bdue\b/i
+const PO_DATE_LABEL_RE =
+  /\bdate\s+ordered\b|\bordered\s+on\b|\b(?:p\.?\s?o\.?|purchase\s+order|order)\s*(?:#|no\.?)?\s*date\b/i
 const NOT_DUE_DATE_RE = /overdue|past\s+due|(?:total|amount|balance)\s+due/i
 
 type FoundDate = {
@@ -62,6 +67,8 @@ type FoundDate = {
   format: (d: Date) => string
   index: number
   isDue: boolean
+  /** PO / order date: always set a fixed gap before the new invoice date. */
+  isPo: boolean
   itemIndex: number
   text: string
   value: Date
@@ -117,7 +124,7 @@ const formatDayNum = (original: string, d: number) =>
 
 /** Finds full dates (with a year) in one text item. */
 const findDatesInText = (text: string) => {
-  const found: Omit<FoundDate, 'isDue' | 'itemIndex'>[] = []
+  const found: Omit<FoundDate, 'isDue' | 'isPo' | 'itemIndex'>[] = []
   const taken: [number, number][] = []
   const overlaps = (start: number, end: number) =>
     taken.some(([s, e]) => start < e && end > s)
@@ -203,15 +210,56 @@ const findDatesInText = (text: string) => {
 const isDueLabel = (text: string) =>
   DUE_LABEL_RE.test(text) && !NOT_DUE_DATE_RE.test(text)
 
-/** A date is a due date when "Due" sits before it, left of it, or above it. */
-const looksLikeDueDate = (
+const isPoLabel = (text: string) => PO_DATE_LABEL_RE.test(text)
+
+/**
+ * pdf.js often splits one printed phrase into several pieces ("June", " ",
+ * "30", " ", "2026" or "DATE", " ", "ORDERED"). Join pieces that sit next to
+ * each other on the same line so dates and labels are read whole. A wide
+ * blank piece is a column gap and keeps columns apart.
+ */
+const mergeLineItems = (raw: TextItem[]): TextItem[] => {
+  const merged: TextItem[] = []
+  let current: TextItem | null = null
+  const fontSize = (it: TextItem) =>
+    Math.hypot(it.transform[2] || 0, it.transform[3] || 0) || 10
+
+  for (const item of raw) {
+    const blank = !item.str.trim()
+    const size = fontSize(item)
+    if (blank && item.width > size * 1.2) {
+      // Column gap: close the current phrase.
+      if (current) merged.push(current)
+      current = null
+      continue
+    }
+    if (current) {
+      const sameLine = Math.abs(current.transform[5] - item.transform[5]) < 1.5
+      const gap = item.transform[4] - (current.transform[4] + current.width)
+      if (sameLine && gap > -1 && gap < size * 0.6) {
+        const prev: TextItem = current
+        current = {
+          ...prev,
+          str: prev.str + item.str,
+          width: item.transform[4] + item.width - prev.transform[4],
+        }
+        continue
+      }
+      merged.push(current)
+    }
+    current = blank && !item.str ? null : { ...item }
+  }
+  if (current) merged.push(current)
+  return merged.filter((it) => it.str.trim())
+}
+
+/** Labels around a date: text before it, left of it, and above it. */
+const labelsAround = (
   items: TextItem[],
   itemIndex: number,
   charIndex: number,
 ) => {
   const item = items[itemIndex]
-  if (isDueLabel(item.str.slice(0, charIndex))) return true
-
   const [x, y] = [item.transform[4], item.transform[5]]
   const right = x + item.width
   let leftLabel: TextItem | null = null
@@ -232,7 +280,19 @@ const looksLikeDueDate = (
   })
 
   const label = (l: TextItem | null) => (l ? l.str : '')
-  return isDueLabel(label(leftLabel)) || isDueLabel(label(aboveLabel))
+  return [item.str.slice(0, charIndex), label(leftLabel), label(aboveLabel)]
+}
+
+/** Due date when "Due" sits before, left of or above it; PO date likewise. */
+const classifyDate = (
+  items: TextItem[],
+  itemIndex: number,
+  charIndex: number,
+) => {
+  const labels = labelsAround(items, itemIndex, charIndex)
+  const isDue = labels.some(isDueLabel)
+  const isPo = !isDue && labels.some(isPoLabel)
+  return { isDue, isPo }
 }
 
 export const refreshSampleInvoiceDates = async (
@@ -261,16 +321,18 @@ export const refreshSampleInvoiceDates = async (
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber)
       const content = await page.getTextContent()
-      const items = (content.items as any[]).filter(
-        (it): it is TextItem =>
-          typeof it?.str === 'string' && Array.isArray(it.transform),
+      const items = mergeLineItems(
+        (content.items as any[]).filter(
+          (it): it is TextItem =>
+            typeof it?.str === 'string' && Array.isArray(it.transform),
+        ),
       )
       const dates: FoundDate[] = []
       items.forEach((item, itemIndex) => {
         for (const date of findDatesInText(item.str)) {
           dates.push({
             ...date,
-            isDue: looksLikeDueDate(items, itemIndex, date.index),
+            ...classifyDate(items, itemIndex, date.index),
             itemIndex,
           })
         }
@@ -282,7 +344,8 @@ export const refreshSampleInvoiceDates = async (
     if (!allDates.length) return null
 
     // 2) Work out how far to move the dates.
-    const otherDates = allDates.filter((d) => !d.isDue)
+    // The invoice date is the latest date that is neither due nor PO date.
+    const otherDates = allDates.filter((d) => !d.isDue && !d.isPo)
     const anchor = otherDates.length
       ? otherDates.reduce((a, b) => (b.value > a.value ? b : a))
       : allDates.reduce((a, b) => (b.value > a.value ? b : a))
@@ -291,10 +354,18 @@ export const refreshSampleInvoiceDates = async (
       : todayPlus(DUE_DATE_OFFSET_DAYS)
     const shiftMs = anchorTarget.getTime() - anchor.value.getTime()
     const dueDate = todayPlus(DUE_DATE_OFFSET_DAYS)
+    const poDate = todayPlus(INVOICE_DATE_OFFSET_DAYS - PO_BEFORE_INVOICE_DAYS)
     const newValue = (d: FoundDate) =>
-      d.isDue ? dueDate : new Date(d.value.getTime() + shiftMs)
+      d.isDue
+        ? dueDate
+        : d.isPo
+          ? poDate
+          : new Date(d.value.getTime() + shiftMs)
 
-    if (Math.abs(shiftMs) < DAY_MS && allDates.every((d) => !d.isDue)) {
+    if (
+      Math.abs(shiftMs) < DAY_MS &&
+      allDates.every((d) => !d.isDue && !d.isPo)
+    ) {
       return null
     }
 

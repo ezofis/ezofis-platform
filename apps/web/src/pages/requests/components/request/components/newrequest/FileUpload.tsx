@@ -35,6 +35,7 @@ import {
   AnimateStagger,
 } from '../../../../../../components/common/animations'
 import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
+import { refreshSamplePoMasterDate } from './refreshSamplePoMaster'
 import {
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
@@ -935,6 +936,9 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
           await blob.arrayBuffer(),
           doc.fileName,
         )) ?? new File([blob], doc.fileName, { type: 'application/pdf' })
+      // Samples with no printed PO date take it from PO Master: keep that
+      // entry's PO date 30 days before the new invoice date. Never blocks.
+      await refreshSamplePoMasterDate(rawWorkflow, doc.fileName)
 
       setUploadStatus('idle')
       handleInvoiceFiles([file], true)
