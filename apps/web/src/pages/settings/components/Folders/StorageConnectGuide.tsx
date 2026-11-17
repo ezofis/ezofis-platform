@@ -10,6 +10,8 @@ export type StorageGuideProvider = 'GCP' | 'GOOGLE_DRIVE' | 'ONEDRIVE'
 
 type GuideStep = {
   body: string
+  /** Text the user copies into the provider's page (e.g. EZOFIS's service-account email), with a Copy button. */
+  copy?: string
   /** Small picture of the provider page this step happens on (not a screenshot). */
   illustration?: { rows: MockRow[]; url: string }
   link?: { label: string; url: string }
@@ -22,6 +24,11 @@ type MockRow = { badge?: string; highlight?: boolean; label: string }
 type Props = {
   /** The connect form (connection name, GCP fields, Connect button): the guide's last step. */
   connectStep: ReactNode
+  /**
+   * GCP: EZOFIS's own service account. When set, the customer only grants this email on their bucket (no key file),
+   * and the guide shows that step with a copy button instead of the service-account and key steps.
+   */
+  gcpEzofisEmail?: string | null
   logo?: string
   opened: boolean
   provider: StorageGuideProvider
@@ -35,6 +42,7 @@ type Props = {
  */
 export default function StorageConnectGuide({
   connectStep,
+  gcpEzofisEmail,
   logo,
   opened,
   provider,
@@ -49,6 +57,63 @@ export default function StorageConnectGuide({
   }, [opened, provider])
 
   const { promises, steps, subtitle } = useMemo(() => {
+    if (provider === 'GCP' && gcpEzofisEmail) {
+      return {
+        promises: [
+          t`Files stay in your own bucket`,
+          t`No key file to download`,
+          t`Disconnect at any time`,
+        ],
+        steps: [
+          {
+            body: t`In Google Cloud Console open Cloud Storage, then Buckets. Create a bucket for EZOFIS, or pick one you already have, and note its name.`,
+            illustration: {
+              rows: [
+                { label: t`Buckets` },
+                {
+                  badge: t`Create`,
+                  highlight: true,
+                  label: 'my-company-documents',
+                },
+                { label: t`Location · Storage class` },
+              ],
+              url: 'console.cloud.google.com/storage',
+            },
+            link: {
+              label: t`Open Cloud Storage`,
+              url: 'https://console.cloud.google.com/storage/browser',
+            },
+            title: t`Create or choose a bucket`,
+          },
+          {
+            body: t`Open the bucket, go to the Permissions tab and click Grant access. Paste the EZOFIS email below as the new principal, choose the role Storage Object Admin, and save.`,
+            copy: gcpEzofisEmail,
+            illustration: {
+              rows: [
+                { label: t`Permissions · Grant access` },
+                {
+                  badge: t`Role`,
+                  highlight: true,
+                  label: 'Storage Object Admin',
+                },
+                { label: t`New principals: EZOFIS email` },
+              ],
+              url: 'console.cloud.google.com/storage',
+            },
+            link: {
+              label: t`Open Cloud Storage`,
+              url: 'https://console.cloud.google.com/storage/browser',
+            },
+            points: [
+              t`EZOFIS can then add, read and delete files in this bucket only. It can't change the bucket or reach other buckets.`,
+            ],
+            title: t`Give EZOFIS access to the bucket`,
+          },
+        ] as GuideStep[],
+        subtitle: t`It takes about two minutes. You give EZOFIS access to one bucket; there's no key file to handle.`,
+      }
+    }
+
     if (provider === 'GCP') {
       return {
         promises: [
@@ -209,7 +274,7 @@ export default function StorageConnectGuide({
       ] as GuideStep[],
       subtitle: t`It takes about a minute. You sign in with Microsoft and allow EZOFIS to save this folder's files.`,
     }
-  }, [provider, t])
+  }, [gcpEzofisEmail, provider, t])
 
   const total = steps.length + 1
   const stepNumber = index + 1
@@ -293,6 +358,7 @@ export default function StorageConnectGuide({
                   {step.title}
                 </h3>
                 <p className='text-sm text-gray-11'>{step.body}</p>
+                {step.copy ? <CopyField value={step.copy} /> : null}
                 {step.points?.length ? (
                   <ul className='space-y-1.5'>
                     {step.points.map((point) => (
@@ -356,6 +422,41 @@ export default function StorageConnectGuide({
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** A value to paste into the provider's page, shown in full with a Copy button. */
+function CopyField({ value }: { value: string }) {
+  const { t } = useLingui()
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked: the text stays selectable.
+    }
+  }
+
+  return (
+    <div className='flex items-center gap-2 rounded-lg border border-primary-6 bg-primary-1 p-2'>
+      <code
+        className='min-w-0 flex-1 truncate font-mono text-13 text-gray-12 select-all'
+        title={value}
+      >
+        {value}
+      </code>
+      <Button
+        color='primary'
+        icon={copied ? 'lucide:check' : 'lucide:copy'}
+        label={copied ? t`Copied` : t`Copy`}
+        size='sm'
+        variant='outline'
+        onClick={() => void copy()}
+      />
+    </div>
   )
 }
 

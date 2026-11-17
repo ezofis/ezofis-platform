@@ -118,9 +118,21 @@ export default function FolderStorageConnectorPanel({
   const [gcpKeyText, setGcpKeyText] = useState('')
   const [gcpKeyFileName, setGcpKeyFileName] = useState('')
   const [gcpError, setGcpError] = useState('')
+  // EZOFIS's own service account: the customer grants its email on the bucket, no key file. Their own key is the
+  // advanced option, and the only one when this server has no EZOFIS account set up.
+  const [gcpUseOwnKey, setGcpUseOwnKey] = useState(false)
 
   const isGcp = isGcpOption(option)
   const optionTitle = option.title
+
+  const { data: gcpAccount } = useQuery({
+    enabled: isGcp,
+    queryKey: ['storage', 'gcp-ezofis-account'],
+    staleTime: 10 * 60 * 1000,
+    queryFn: () => connectorApi.getGcpEzofisAccount(),
+  })
+  const gcpEzofisEmail = gcpAccount?.available ? gcpAccount.email || null : null
+  const gcpOwnKey = gcpUseOwnKey || !gcpEzofisEmail
 
   const { data: apiConnections, isLoading } = useQuery(
     getConnectionQueryOptions(option.connectorType),
@@ -179,6 +191,7 @@ export default function FolderStorageConnectorPanel({
     setGcpKeyText('')
     setGcpKeyFileName('')
     setGcpError('')
+    setGcpUseOwnKey(false)
   }
 
   useEffect(() => {
@@ -341,7 +354,7 @@ export default function FolderStorageConnectorPanel({
       setGcpError(t`Enter the bucket name.`)
       return
     }
-    const keyError = validateServiceAccountKey(gcpKeyText)
+    const keyError = gcpOwnKey ? validateServiceAccountKey(gcpKeyText) : null
     if (keyError) {
       setGcpError(
         keyError === 'missing'
@@ -354,11 +367,15 @@ export default function FolderStorageConnectorPanel({
     setGcpError('')
     setIsConnecting(true)
     const created = await connectorApi.addConnector({
-      configJson: JSON.stringify({
-        bucket,
-        prefix: gcpPrefix.trim() || undefined,
-        serviceAccountKey: gcpKeyText,
-      }),
+      configJson: JSON.stringify(
+        gcpOwnKey
+          ? {
+              bucket,
+              prefix: gcpPrefix.trim() || undefined,
+              serviceAccountKey: gcpKeyText,
+            }
+          : { auth: 'ezofis', bucket, prefix: gcpPrefix.trim() || undefined },
+      ),
       name,
       providerCode: 'GCP',
     })
@@ -380,7 +397,11 @@ export default function FolderStorageConnectorPanel({
 
     if (check.error || !check.payload?.succeeded) {
       const reason = check.payload?.error || check.error
-      setGcpError(t`EZOFIS could not write to this bucket: ${reason}`)
+      setGcpError(
+        gcpOwnKey
+          ? t`EZOFIS could not write to this bucket: ${reason}`
+          : t`EZOFIS could not write to this bucket. Check that ${gcpEzofisEmail} has the Storage Object Admin role on it. (${reason})`,
+      )
       return
     }
 
@@ -420,21 +441,40 @@ export default function FolderStorageConnectorPanel({
             value={gcpPrefix}
             onChange={setGcpPrefix}
           />
-          <div className='space-y-1'>
-            <label className='text-13 font-medium text-gray-11'>
-              {t`Service-account key (JSON)`}
+          {gcpEzofisEmail ? (
+            <label className='flex items-start gap-2 text-13 text-gray-11'>
+              <input
+                checked={gcpUseOwnKey}
+                className='mt-0.5'
+                type='checkbox'
+                onChange={(e) => setGcpUseOwnKey(e.target.checked)}
+              />
+              <span>
+                {t`Advanced: use my own service-account key instead of the EZOFIS account`}
+              </span>
             </label>
-            <input
-              accept='application/json,.json'
-              className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
-              type='file'
-              onChange={(e) => void handleGcpKeyFile(e.target.files?.[0])}
-            />
+          ) : null}
+          {gcpOwnKey ? (
+            <div className='space-y-1'>
+              <label className='text-13 font-medium text-gray-11'>
+                {t`Service-account key (JSON)`}
+              </label>
+              <input
+                accept='application/json,.json'
+                className='block w-full text-13 text-gray-11 file:mr-3 file:rounded-md file:border file:border-gray-3 file:bg-surface file:px-3 file:py-1.5 file:text-13'
+                type='file'
+                onChange={(e) => void handleGcpKeyFile(e.target.files?.[0])}
+              />
+              <p className='text-12 text-gray-9'>
+                {gcpKeyFileName ||
+                  t`A key for a service account with Storage Object Admin on this bucket.`}
+              </p>
+            </div>
+          ) : (
             <p className='text-12 text-gray-9'>
-              {gcpKeyFileName ||
-                t`A key for a service account with Storage Object Admin on this bucket.`}
+              {t`EZOFIS connects with its own account, ${gcpEzofisEmail}. Make sure you gave it Storage Object Admin on this bucket.`}
             </p>
-          </div>
+          )}
           {gcpError ? <p className='text-13 text-red-11'>{gcpError}</p> : null}
         </>
       ) : (
@@ -556,6 +596,7 @@ export default function FolderStorageConnectorPanel({
       </div>
       <StorageConnectGuide
         connectStep={connectForm}
+        gcpEzofisEmail={isGcp ? gcpEzofisEmail : null}
         logo={option.logo}
         opened={isCreatingConnection}
         provider={toOAuthProviderCode(option)}

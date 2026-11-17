@@ -108,6 +108,17 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
+    /// EZOFIS's own Google service account for GCP buckets: the email customers grant Storage Object Admin on their
+    /// bucket, so they connect with a bucket name instead of a key file. <c>available</c> false when not set up here.
+    /// </summary>
+    [HttpGet("/api/repositories/storage-providers/gcp-account")]
+    public IActionResult GetGcpPlatformAccount()
+    {
+        var account = HttpContext.RequestServices.GetRequiredService<IGcpPlatformAccountInfo>();
+        return Ok(new { available = account.IsConfigured, email = account.IsConfigured ? account.Email : null });
+    }
+
+    /// <summary>
     /// Checks a cloud connector before a folder uses it: writes, reads back and deletes a small check file in
     /// that account (GCP bucket, OneDrive, Google Drive). 200 with <c>succeeded</c> false and the reason on failure.
     /// </summary>
