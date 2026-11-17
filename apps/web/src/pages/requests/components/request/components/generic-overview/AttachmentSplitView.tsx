@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useMemo, useState } from 'react'
 import type { AttachmentItem } from '@/pages/requests/hooks/useAttachments'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -36,6 +36,8 @@ interface Props {
   // attachment on this request, OCR, and matching form fields).
   metadata?: Record<string, string>
   repositoryId?: string | number
+  // Wraps the document viewer (inline signing draws on it).
+  viewerRef?: Ref<HTMLDivElement>
   onClose: () => void
   onConfirm?: (values: Record<string, string>) => void
 }
@@ -81,6 +83,7 @@ const AttachmentSplitView = ({
   metadata,
   repositoryId,
   title,
+  viewerRef,
   onClose,
   onConfirm,
 }: Props) => {
@@ -267,13 +270,15 @@ const AttachmentSplitView = ({
             mobileTab === 'details' && 'max-[768px]:hidden',
           )}
         >
-          <DocumentPreviewViewer
-            fileName={displayName}
-            fileUrl={previewUrl}
-            isImage={isImage(displayName, previewType)}
-            isLoading={Boolean(attachment) && isLoading}
-            isPdf={isPdf(displayName, previewType)}
-          />
+          <div className='relative flex h-full w-full flex-col' ref={viewerRef}>
+            <DocumentPreviewViewer
+              fileName={displayName}
+              fileUrl={previewUrl}
+              isImage={isImage(displayName, previewType)}
+              isLoading={Boolean(attachment) && isLoading}
+              isPdf={isPdf(displayName, previewType)}
+            />
+          </div>
         </div>
 
         {/* Phones: full width. Tablets: scales with the screen. Desktop: 400px. */}

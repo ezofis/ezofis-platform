@@ -434,6 +434,8 @@ const DocumentFormSplitLayout = ({
     attachmentKeyOf(recentDocument),
   )
   const knownAttachmentKeysRef = useRef<Set<string>>(new Set())
+  // Around the document viewers, so Sign can place signatures inline.
+  const viewerSurfaceRef = useRef<HTMLDivElement | null>(null)
   const hasSeededAttachmentKeysRef = useRef(false)
   const seededRequestIdentityRef = useRef('')
   const [newAttachmentKeys, setNewAttachmentKeys] = useState<Set<string>>(
@@ -923,6 +925,7 @@ const DocumentFormSplitLayout = ({
                 <AttachmentEditAction
                   attachment={viewerAttachment}
                   instanceId={viewerInstanceId}
+                  surfaceRef={viewerSurfaceRef}
                   workflowId={rawWorkflowData?.id}
                   onSaved={(saved) => {
                     onAttachmentsChanged?.()
@@ -933,13 +936,18 @@ const DocumentFormSplitLayout = ({
               </div>
             ) : null}
             {previewAttachment || waitingForAttachments ? (
-              <DocumentPreviewViewer
-                fileName={viewerFileName}
-                fileUrl={previewUrl || null}
-                isImage={viewerKind === 'image' || viewerKind === 'tiff'}
-                isLoading={previewLoading || waitingForAttachments}
-                isPdf={viewerKind === 'pdf'}
-              />
+              <div
+                className='relative flex h-full w-full flex-col'
+                ref={viewerSurfaceRef}
+              >
+                <DocumentPreviewViewer
+                  fileName={viewerFileName}
+                  fileUrl={previewUrl || null}
+                  isImage={viewerKind === 'image' || viewerKind === 'tiff'}
+                  isLoading={previewLoading || waitingForAttachments}
+                  isPdf={viewerKind === 'pdf'}
+                />
+              </div>
             ) : (
               <div className='flex h-full items-center justify-center text-13 text-gray-9'>
                 {t`No document attached`}
@@ -1443,6 +1451,8 @@ const GenericRequestOverview = ({
   // Full-screen file workspace (preview left, repository fields right) —
   // opened either by clicking an uploaded file or by picking a new one
   // through a form field.
+  // Around the opened attachment's viewer, so Sign can place signatures inline.
+  const splitViewerSurfaceRef = useRef<HTMLDivElement | null>(null)
   const [openedAttachment, setOpenedAttachment] =
     useState<AttachmentItem | null>(null)
   // Form file fields know only the stored file's item id. Open the matching
@@ -2030,11 +2040,13 @@ const GenericRequestOverview = ({
               folderFields={folderFields}
               repositoryId={repositoryId}
               title={openedAttachment.name || t`Attachment`}
+              viewerRef={splitViewerSurfaceRef}
               headerActions={
                 viewOnly ? null : (
                   <AttachmentEditAction
                     attachment={openedAttachment}
                     instanceId={instanceId}
+                    surfaceRef={splitViewerSurfaceRef}
                     workflowId={workflowId}
                     onSaved={(saved) => {
                       // The saved file is a new version (own attachment):
