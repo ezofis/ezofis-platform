@@ -1,0 +1,11 @@
+{
+  "title": "FTL Quote dev run: scorer report",
+  "scoring_definition": "benchmarks/ftl-quote/SCORING.md v2",
+  "price_book": "../../../builtin/ftl_quote_assets/ftl-quote-price-book.csv",
+  "freight_table": "../../../builtin/ftl_quote_assets/ftl-freight.csv",
+  "reference_table": "../../../builtin/ftl_quote_assets/ftl-inflow.csv",
+  "reference_table_label": "inFlow reference table",
+  "freight_package_category": "door_operator",
+  "freight_blocking_categories": ["governor", "governor_tension", "roller_guide"],
+  "freight_rule_note": "controlled freight: exactly one door package, no governor, tension or guide line, and a ship-to place that is in the freight table"
+}

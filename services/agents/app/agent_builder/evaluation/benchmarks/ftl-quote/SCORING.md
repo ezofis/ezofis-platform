@@ -69,7 +69,7 @@ Run-to-run spread of the legacy agent itself is reported so that parity is not d
 The gate runs on **gpt-6-luna** (the nonprod model). FTL's model after 2026-12-11 (GPT-5.4 nano) is **not validated** by this benchmark; a short re-check on
 nano (a few dev cases, R = 3) is a later option if the model changes. Record the model on every report.
 
-## 8. Not built yet (adapter work, no platform code)
-Per-case policy from tags (line set only for discounted historical estimates); price-vs-v1.1 and freight-vs-rule checks (need the price book and freight table
-from P3-DATA and the quote output schema from P3-DEF); parity against stored baseline outputs; variant mapping by the rule in section 6; `hold_items` overlap.
-The baseline itself needs none of these.
+## 8. Built and not built
+Built (`evaluation/quote_adapter.py`, run by `scripts/agent-builder-dev-run.py`, see `RUNBOOK.md`): line set and quantities, price vs v1.1, freight vs rule, arithmetic, variant rule,
+hold overlap, parity against saved hard-coded outputs, failure classes, per-case JSON and a table. Dev cases only.
+Not built: the hard-coded baseline run itself (it produces the parity reference); per-case `variant_rule` is read from the case record (default `variants`), set by the labeller for holdout cases at the gate.
