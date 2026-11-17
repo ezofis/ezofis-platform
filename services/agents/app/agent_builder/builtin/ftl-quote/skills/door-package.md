@@ -1,5 +1,5 @@
 ---
-mode: on_demand
+mode: always
 description: "Operator, clutch, restriction line, detector, programming tool per opening; the car door rule."
 ---
 Door hardware is counted per OPENING (a car with a rear door has two openings, two complete sets). Per SGV2 operator:

@@ -33,10 +33,17 @@ Rules table (one row per approved rule; kind ``table`` resource; columns, all te
 A rule applies only when ALL its groups find a target (all or nothing); otherwise it is skipped with the reason, so a variant is never
 half-built. A candidate price row is allowed when it has ``price_field`` (an approved price) and its ``status_field`` value is not in
 ``blocked_status``. Facts are free names the table and the instructions agree on; unknown facts that no row mentions are reported.
+
+EVIDENCE: a fact passed as TRUE must come with evidence ``{fact: {"doc_id": ..., "page": ... or null, "quote": "..."}}`` and the quote must appear
+in that document (``doc_id`` is a prepared document, ``email`` for the request message, or a dotted input path such as ``steps.qualify``). The tool
+refuses a true fact without valid evidence (the message says which); false or absent facts need none. The result echoes the true facts and their
+evidence, so the reason a rule was blocked or applied is in the run record. ``require_evidence`` (default true) can be turned off for tables whose
+facts are not read from documents.
 """
 from __future__ import annotations
 
 import copy
+import json
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Awaitable, Callable, Optional
@@ -198,6 +205,49 @@ async def derive(rows: list[dict[str, Any]], variant: int, lines: list[dict[str,
     }
 
 
+def _norm_words(text: Any) -> str:
+    return " ".join(re.findall(r"\w+", str(text or "").lower()))
+
+
+def _source_text(ctx: ToolContext, doc_id: str) -> Optional[str]:
+    """Text a quote may be cited from: a prepared document, the request message, or a dotted input path (``steps.qualify``)."""
+    from app.agent_builder.runner.prompt import document_text
+
+    if doc_id in ctx.documents:
+        return document_text(ctx.documents[doc_id])
+    node: Any = ctx.inputs
+    for part in doc_id.split("."):
+        if isinstance(node, dict) and part in node:
+            node = node[part]
+        else:
+            return None
+    return node if isinstance(node, str) else json.dumps(node, ensure_ascii=False, default=str)
+
+
+def check_evidence(facts: dict[str, Any], evidence: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Every TRUE fact needs ``{doc_id, quote}`` (page optional) whose quote appears in that source; returns the cleaned evidence of the true facts."""
+    problems: list[str] = []
+    cleaned: dict[str, Any] = {}
+    for fact, value in (facts or {}).items():
+        if value is not True:
+            continue
+        ev = (evidence or {}).get(fact)
+        if not isinstance(ev, dict) or not str(ev.get("doc_id") or "").strip() or len(_norm_words(ev.get("quote"))) < 2:
+            problems.append(f"{fact}: no evidence (needs doc_id and a quote of at least two words that states it)")
+            continue
+        text = _source_text(ctx, str(ev["doc_id"]).strip())
+        if text is None:
+            problems.append(f"{fact}: unknown source {ev['doc_id']!r} (documents: {sorted(ctx.documents)}; or 'email', or an input path)")
+        elif _norm_words(ev["quote"]) not in _norm_words(text):
+            problems.append(f"{fact}: the quote does not appear in {ev['doc_id']!r}")
+        else:
+            cleaned[fact] = {"doc_id": str(ev["doc_id"]).strip(), "page": ev.get("page"), "quote": str(ev["quote"]).strip()[:300]}
+    if problems:
+        raise ToolError("Facts passed as true need evidence from the documents: " + "; ".join(problems) +
+                        ". Quote the words that state the fact, or set the fact to false (and add a hold item when you are unsure). Never guess a fact to obtain or to avoid a variant.")
+    return cleaned
+
+
 async def derive_variant(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     table, price_table = args["table"], args["price_table"]
     for t in (table, price_table):
@@ -215,10 +265,15 @@ async def derive_variant(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     for l in lines:
         if not l.get("code") or not l.get("category"):
             raise ToolError("every line needs a code and a category")
-    return await derive(rows, int(args["variant"]), lines, args.get("facts") or {}, price_lookup, compare_with_lines=args.get("compare_with_lines"),
-                        price_field=args.get("price_field") or "price_cad_cents", status_field=args.get("status_field") or "automation_status",
-                        category_field=args.get("category_field") or "category",
-                        blocked_status=tuple(args["blocked_status"]) if args.get("blocked_status") is not None else DEFAULT_BLOCKED)
+    facts = args.get("facts") or {}
+    evidence = check_evidence(facts, args.get("evidence") or {}, ctx) if args.get("require_evidence", True) else dict(args.get("evidence") or {})
+    out = await derive(rows, int(args["variant"]), lines, facts, price_lookup, compare_with_lines=args.get("compare_with_lines"),
+                       price_field=args.get("price_field") or "price_cad_cents", status_field=args.get("status_field") or "automation_status",
+                       category_field=args.get("category_field") or "category",
+                       blocked_status=tuple(args["blocked_status"]) if args.get("blocked_status") is not None else DEFAULT_BLOCKED)
+    out["facts"] = {k: v for k, v in facts.items() if v is True}
+    out["evidence"] = evidence
+    return out
 
 
 def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -228,13 +283,15 @@ def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
 VARIANT_TOOLS: list[Tool] = [
     Tool("derive_variant",
          "Derive an alternative quote (variant 2, 3, ...) from the BASE quote lines by applying the approved rules of a rules table, with codes and prices from a price "
-         "table. Deterministic: call it after the base quote is final, and copy its lines, rule_ids, added/removed into the variant. Pass `facts` (booleans you read from "
-         "the request, named as the rules table expects). Returns status generated | no_valid_option, the variant lines, rule_ids, what was added and removed, "
+         "table. Deterministic: call it after the base quote is final, and copy its lines, rule_ids, added/removed into the variant. Pass `facts` (booleans, false unless the documents state them) and, for every true fact, `evidence` (document id, page, quote). "
+         " Returns status generated | no_valid_option, the variant lines, rule_ids, what was added and removed, "
          "subtotal_delta (before tax), and `skipped` (rules that did not apply and why).",
          _obj({"table": {"type": "string", "description": "rules table"}, "price_table": {"type": "string"}, "variant": {"type": "integer", "minimum": 2},
                "lines": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {"code": {"type": "string"}, "category": {"type": "string"},
                         "qty": {"type": "number"}, "unit_price": {"type": "number"}, "description": {"type": "string"}}, "required": ["code", "category", "qty"]}},
-               "facts": {"type": "object", "description": "fact name -> true/false"},
+               "facts": {"type": "object", "description": "fact name -> true/false; default false"},
+               "evidence": {"type": "object", "description": "REQUIRED for every fact that is true: {fact: {doc_id, page, quote}} with the words of the document that state it"},
+               "require_evidence": {"type": "boolean"},
                "compare_with_lines": {"type": "array", "items": {"type": "object"}, "description": "lines of another variant; a result equal to it is no extra option"},
                "price_field": {"type": "string", "description": "price column of the price table, integer cents (default price_cad_cents)"},
                "status_field": {"type": "string", "description": "status column of the price table (default automation_status)"},

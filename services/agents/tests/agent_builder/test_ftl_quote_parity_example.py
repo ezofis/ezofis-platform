@@ -144,3 +144,25 @@ async def test_holding_the_whole_package_for_an_open_detail_is_still_valid_only_
     o["compare"] = NO_COMPARE()
     warn = {i.id for i in await E.v.validate(o, E.ctx) if i.severity == "warn"}
     assert "Q5-WHOLE-HOLD-NEEDS-CAUSE" in warn
+
+
+async def test_default_adaptor_decision_needs_an_adaptor_line_per_operator():
+    """The REQ-18 shape: operator, clutch, restriction line, detector, tool, no adaptor, decision default_adaptor -> refused with a repair message that says what to add."""
+    o = output()
+    o["quotes"][0] = quote(1, [l for l in o["quotes"][0]["lines"] if l["category"] != "panel_adaptor"])
+    for i, l in enumerate(o["quotes"][0]["lines"], 1):
+        l["line_no"] = i
+    issues = [i for i in await E.v.validate(copy.deepcopy(o), E.ctx) if i.severity == "error"]
+    bad = {i.id: i.message for i in issues}
+    assert "Q6-ADAPTOR-PER-OPERATOR" in bad
+    msg = bad["Q6-ADAPTOR-PER-OPERATOR"]
+    assert "Add the missing adaptor line" in msg and "SGV2(<type>)_PANEL_ADAPTOR_GAL<width>" in msg and "DOOR-006" in msg
+    # an explicit hold item that says why not is accepted
+    o["hold_items"].append({"item": "Panel adaptor not priced", "reason": "no price-book code for this OEM, type and width", "rule_ids": [], "level": "REVIEW", "needed": "FTL to confirm"})
+    assert "Q6-ADAPTOR-PER-OPERATOR" not in await E.errors(o)
+    # putting the adaptor back passes without that hold item
+    assert "Q6-ADAPTOR-PER-OPERATOR" not in await E.errors(output())
+    # the decision must agree with the lines
+    p = output()
+    p["car_door_decision"] = "universal_doors"
+    assert "Q6-DECISION-MATCHES-LINES" in await E.errors(p)
