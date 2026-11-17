@@ -31,7 +31,7 @@ Versions are taken from the manifest files on `main` (October 2026). For the web
 
 ## AI agents — `services/agents/` (`services/agents/requirements.txt`)
 - **Runtime:** Python 3.12 (`python:3.12-slim`), FastAPI 0.115.0, Uvicorn 0.30.6, Pydantic 2.10.6
-- **LLM:** litellm 1.93.2, openai 2.20.0. Default models are set in `services/agents/app/config.py` (for example `gpt-4.1-mini` and `gpt-5-nano`), using Azure OpenAI endpoints and a self-hosted Qwen endpoint
+- **LLM:** litellm 1.93.2, openai 2.20.0. Default models are set in `services/agents/app/config.py` (for example `gpt-4.1-mini` and `gpt-5.4-nano`), using Azure OpenAI endpoints and a self-hosted Qwen endpoint
 - **Data:** PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16`), SQLAlchemy 2.0.36, psycopg2-binary 2.9.10, asyncpg 0.29.0. Redis 7 (redis-py 5.0.8)
 - **Documents / OCR:** PyMuPDF 1.26.7, pdfplumber, Tesseract (pytesseract 0.3.13), OpenCV 4.11, PassportEye 2.2.2, reportlab 4.2.5, python-docx, pandas 2.2.3, openpyxl
 - **Monitoring:** prometheus-client 0.21.0, with optional Prometheus + Grafana in `services/agents/docker-compose.yml`
