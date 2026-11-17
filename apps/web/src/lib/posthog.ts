@@ -27,6 +27,8 @@ export const posthogEnabled = key !== null
 
 if (typeof window !== 'undefined' && !posthog.__loaded) {
   posthog.init(key ?? 'phc_disabled_placeholder', {
+    // Without a key there is no project to ask: skip the feature-flags call (it answers 401 for the placeholder key).
+    advanced_disable_flags: !posthogEnabled,
     api_host: host,
     autocapture: posthogEnabled ? { capture_copied_text: false } : false,
     before_send: sanitizeEvent, // drops error messages and query strings before anything leaves the browser

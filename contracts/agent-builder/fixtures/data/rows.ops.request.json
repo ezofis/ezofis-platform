@@ -1,0 +1,20 @@
+{
+  "etag": "r1",
+  "note": "price change",
+  "ops": [
+    {
+      "key": "A1",
+      "op": "update",
+      "values": {
+        "Price CAD": "12.00"
+      }
+    },
+    {
+      "op": "add",
+      "values": {
+        "Code": "B2",
+        "Price CAD": 3
+      }
+    }
+  ]
+}

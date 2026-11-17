@@ -1,0 +1,31 @@
+{
+  "added": 1,
+  "applied": false,
+  "header_used": true,
+  "ignored_columns": [],
+  "issues": [],
+  "ok": true,
+  "pasted_rows": 2,
+  "preview": [
+    {
+      "Category": "part",
+      "Code": "A1",
+      "Price CAD": 11,
+      "Status": null
+    },
+    {
+      "Category": null,
+      "Code": "B2",
+      "Price CAD": 3,
+      "Status": null
+    },
+    {
+      "Category": null,
+      "Code": "C3",
+      "Price CAD": 7.25,
+      "Status": null
+    }
+  ],
+  "removed": 0,
+  "updated": 1
+}

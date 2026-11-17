@@ -19,6 +19,8 @@ import {
   getRepositoryItemFilterFields,
   getRepositorys,
 } from '@/api/v6/folder/folder'
+import { getGroups } from '@/api/v6/user'
+import { toGroupRefs } from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputLabel from '@/components/base/inputs/InputLabel'
@@ -357,6 +359,35 @@ const QuestionSettings = ({
     activeQuestion.settings.specific.optionsType === 'MASTER_TABLE'
   const currentMasterColumn =
     activeQuestion.settings.specific.masterFormColumn || ''
+
+  // Predefined Lists → User Directory: the company's groups, to limit the
+  // list to their members (picked by name; the group ids are stored).
+  const isPredefinedUserList =
+    activeQuestion.settings.specific.optionsType === 'PREDEFINED' &&
+    (activeQuestion.settings.specific.predefinedType || 'USER') === 'USER'
+  const { data: groupOptions = [] } = useQuery({
+    enabled: isPredefinedUserList,
+    queryKey: ['formBuilderGroupOptions'],
+    staleTime: 60_000,
+    queryFn: async (): Promise<Option[]> => {
+      const res = await getGroups()
+      return (res.data || [])
+        .map((g) => ({
+          id: String(g.id ?? g.groupId ?? ''),
+          name: String(g.name ?? ''),
+        }))
+        .filter((g) => g.id && g.name)
+        .sort((a, b) => a.name.localeCompare(b.name))
+    },
+  })
+  const selectedGroups = toGroupRefs(
+    activeQuestion.settings.specific.listUsersByGroup,
+  ).flatMap((ref) => {
+    const match = groupOptions.find(
+      (g) => g.id === ref || g.name.toLowerCase() === ref.toLowerCase(),
+    )
+    return match ? [match] : []
+  })
 
   const { data: activeMasterOptions = [] } = useQuery({
     enabled:
@@ -2183,7 +2214,11 @@ const QuestionSettings = ({
                         placeholder='Select a built-in list'
                         options={[
                           { id: 'USER', name: 'User Directory' },
-                          { id: 'WORKSPACE', name: 'Workspaces' },
+                          // V6 has no workspaces: only kept for forms that already use it.
+                          ...(activeQuestion.settings.specific
+                            .predefinedType === 'WORKSPACE'
+                            ? [{ id: 'WORKSPACE', name: 'Workspaces' }]
+                            : []),
                           { id: 'FOLDER', name: 'Folders / Repositories' },
                           { id: 'WORKFLOW', name: 'Workflows' },
                         ]}
@@ -2258,17 +2293,18 @@ const QuestionSettings = ({
                       'USER' ||
                       !activeQuestion.settings.specific.predefinedType) && (
                       <SettingRow
-                        help='Type a group name or ID to limit the list. Leave empty to include everyone.'
-                        label='Only people in this group'
+                        help='Pick groups to list only their members, shown under each group name. Picking a group name on the form selects all its members. Leave empty to include everyone.'
+                        label='Only people in these groups'
                       >
-                        <InputText
-                          placeholder='Group Name or ID (Leave empty for all users)'
-                          value={
-                            activeQuestion.settings.specific.listUsersByGroup ||
-                            ''
-                          }
-                          onChange={(val: string) =>
-                            updateNested('specific', { listUsersByGroup: val })
+                        <InputSelectMultiple
+                          options={groupOptions}
+                          placeholder='All users'
+                          value={selectedGroups}
+                          searchable
+                          onChange={(vals: Option[]) =>
+                            updateNested('specific', {
+                              listUsersByGroup: vals.map((v) => String(v.id)),
+                            })
                           }
                         />
                       </SettingRow>

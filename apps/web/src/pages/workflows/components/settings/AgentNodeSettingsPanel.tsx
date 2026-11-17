@@ -21,6 +21,7 @@ import AgentInstructionSection from './common/AgentInstructionSection'
 import {
   AgentKnowledgeSection,
   AgentTablesSection,
+  type LoadStatus,
 } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentSkillsSection from './common/AgentSkillsSection'
@@ -51,8 +52,13 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
     : editor.isLoading
       ? t`Loading the agent...`
       : editor.isError || !content
-        ? t`Editing this agent here is not available yet.`
+        ? t`The agent could not be loaded, so nothing can be edited here.`
         : undefined
+  const loadStatus: LoadStatus = editor.isLoading
+    ? 'loading'
+    : editor.isError
+      ? 'error'
+      : 'ready'
 
   const issues = validateAgentNode(agent, {
     controls: agent.form ? formQuery.data : undefined,
@@ -101,6 +107,24 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   return (
     <div className='h-full overflow-y-auto p-4' data-testid='agent-node-panel'>
       <div className='flex flex-col gap-1'>
+        {agent.agentSlug && editor.isError ? (
+          <div
+            className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
+            data-testid='agent-load-error'
+            role='alert'
+          >
+            <span>
+              {t`Could not load this agent's instruction, skills, rules, documents and tables. They are not empty, they just could not be read.`}
+            </span>
+            <Button
+              color='red'
+              label={t`Try again`}
+              size='sm'
+              variant='outline'
+              onClick={editor.retry}
+            />
+          </div>
+        ) : null}
         {errors.length > 0 ? (
           <div
             className='mb-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
@@ -253,14 +277,9 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
 
         <AgentInstructionSection
           disabledReason={editReason}
+          failed={editor.isError}
           instructions={content?.instructions ?? ''}
           note={agent.inputs?.nodeNote || ''}
-          improve={
-            server?.improveAvailable
-              ? (text) =>
-                  agentDraftApi.improveInstructions(agent.agentSlug, text)
-              : undefined
-          }
           onInstructions={(value) =>
             editor.edit((prev) => ({ ...prev, instructions: value }))
           }
@@ -274,14 +293,23 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
 
         <AgentSkillsSection
           disabledReason={editReason}
+          failed={editor.isError}
           rules={content?.rules ?? []}
           skills={content?.skills ?? []}
           onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
           onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
         />
 
-        <AgentKnowledgeSection docs={server?.knowledge ?? []} />
-        <AgentTablesSection tables={server?.tables ?? []} />
+        <AgentKnowledgeSection
+          docs={server?.knowledge ?? []}
+          status={loadStatus}
+          onRetry={editor.retry}
+        />
+        <AgentTablesSection
+          status={loadStatus}
+          tables={server?.tables ?? []}
+          onRetry={editor.retry}
+        />
         <AgentChecksSection
           agent={agent}
           slug={agent.agentSlug}
@@ -400,16 +428,13 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           gated={server.gated}
           problems={editor.problems}
           save={editor.save}
-          usedBy={server.usedByWorkflows}
+          usedBy={server.usedBy}
           versions={
             <AgentVersionsPanel
-              current={content}
-              liveVersion={server.liveVersion}
-              versions={versions}
-              loadContent={(id) =>
-                agentDraftApi.getVersion(agent.agentSlug, id)
-              }
-              onRollback={(id) => void editor.rollbackTo(id)}
+              loadDiff={(from) => agentDraftApi.getDiff(agent.agentSlug, from)}
+              pendingDraft={server.pendingDraft}
+              versions={editor.history}
+              onRollback={(n) => void editor.rollbackTo(n)}
             />
           }
           onReload={() => void editor.reload()}

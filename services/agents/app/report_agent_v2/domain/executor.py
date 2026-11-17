@@ -6,16 +6,45 @@ import json
 from datetime import date, datetime
 from decimal import Decimal
 
+import logging
+
 from psycopg import AsyncConnection
+from psycopg import Error as PgError
+from psycopg import errors as pg_errors
 
 from app.report_agent_v2.db.pools import read_only_transaction
 from app.report_agent_v2.domain.compiler import ColumnMeta, CompiledQuery
+from app.report_agent_v2.errors import AppError, ServiceUnavailableError, UnprocessableError
+
+logger = logging.getLogger(__name__)
+
+RUN_FAILED = "The report could not be run against this data source. Change its filters or columns and preview it again."
 
 
 async def run_compiled(conn: AsyncConnection, compiled: CompiledQuery, statement_timeout_ms: int) -> list[tuple]:
     async with read_only_transaction(conn, statement_timeout_ms):
         cur = await conn.execute(compiled.query, compiled.params)
         return await cur.fetchall()
+
+
+def is_connection_error(exc: BaseException) -> bool:
+    """The database or the connection failed (not the query): retrying may work, the spec is not at fault.
+    QueryCanceled (statement timeout) is an OperationalError too, but it is the query's fault."""
+    return isinstance(exc, pg_errors.OperationalError) and not isinstance(exc, pg_errors.QueryCanceled)
+
+
+def run_error(exc: PgError, statement_timeout_ms: int, message: str = RUN_FAILED) -> AppError:
+    """A clear API error for a report query the database rejected (the details only go to the log)."""
+    diag = getattr(exc, "diag", None)
+    logger.warning("Report query failed: %s %s", type(exc).__name__,
+                   (diag.message_primary if diag else None) or str(exc)[:300])
+    if is_connection_error(exc):
+        return ServiceUnavailableError()
+    if isinstance(exc, pg_errors.QueryCanceled):
+        seconds = max(1, round(statement_timeout_ms / 1000))
+        return UnprocessableError(f"The report took too long to run (over {seconds} s). "
+                                  "Add filters or remove columns and try again.")
+    return UnprocessableError(message)
 
 
 def _flatten_json(value: object) -> str:

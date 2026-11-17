@@ -143,7 +143,9 @@ export default function GeneralTab({
               icon='lucide:globe'
               iconClassName='text-teal-10 h-4 w-4 stroke-[2]'
               title='Portal Users'
-              onChange={(checked) => updateNodeData('allowPortalUsers', checked)}
+              onChange={(checked) =>
+                updateNodeData('allowPortalUsers', checked)
+              }
             />
           )}
 
@@ -433,6 +435,14 @@ export default function GeneralTab({
             onChange={(checked) => updateNodeData('userSignature', checked)}
           />
           <AssigneeRow
+            checked={!!nodeData.documentSign}
+            description='The users and groups assigned to this step sign a PDF attachment before acting; the signed PDF becomes the latest attachment. Word files cannot be signed.'
+            icon='lucide:pen-line'
+            iconClassName='text-primary-9 h-4 w-4 stroke-[2]'
+            title='Document e-Sign'
+            onChange={(checked) => updateNodeData('documentSign', checked)}
+          />
+          <AssigneeRow
             checked={!!nodeData.generatePDF}
             description='Generate a PDF of selected form fields on completion'
             icon='lucide:file-text'
@@ -471,6 +481,16 @@ export default function GeneralTab({
               )}
             </div>
           </AssigneeRow>
+          <AssigneeRow
+            checked={!!nodeData.convertAttachmentsToPdf}
+            description='Convert Word attachments to PDF on completion and add them as the latest attachment'
+            icon='lucide:file-output'
+            iconClassName='text-red-10 h-4 w-4 stroke-[2]'
+            title='Convert Attachments to PDF'
+            onChange={(checked) =>
+              updateNodeData('convertAttachmentsToPdf', checked)
+            }
+          />
           <AssigneeRow
             checked={!!nodeData.generateCSV}
             description='Export selected fields to Excel/CSV on completion'

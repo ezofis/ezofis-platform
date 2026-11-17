@@ -78,6 +78,11 @@ import { getPendingUploadSource } from '@/pages/form-builder/helpers/uploadFillL
 import MasterFillSync from '@/pages/requests/components/workflow-request/components/MasterFillSync'
 import MasterPreselectSync from '@/pages/requests/components/workflow-request/components/MasterPreselectSync'
 import TableFieldRenderer from '@/pages/requests/components/workflow-request/components/TableFieldRenderer'
+import {
+  applyGroupedChange,
+  groupedMultiSelect,
+  usePredefinedFieldOptions,
+} from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 
@@ -448,254 +453,262 @@ const LivePreview = () => {
               </div>
             ) : (
               <>
-              {previewLayout === 'SINGLE' && shownPanels.length > 1 && (
-                <div className='flex flex-col gap-2.5'>
-                  <div className='flex items-center justify-between gap-3'>
-                    <span className='text-11 font-semibold tracking-wider text-gray-10 uppercase'>
-                      Step {currentStep + 1} of {shownPanels.length}
-                    </span>
-                    <span className='text-11 font-medium text-gray-9'>
-                      {Math.round(
-                        ((currentStep + 1) / shownPanels.length) * 100,
-                      )}
-                      %
-                    </span>
-                  </div>
-                  <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
-                    <div
-                      className='h-full rounded-full bg-primary-9 transition-all duration-500'
-                      style={{
-                        width: `${((currentStep + 1) / shownPanels.length) * 100}%`,
-                      }}
-                    />
-                  </div>
-                  <div className='custom-scrollbar flex gap-1.5 overflow-x-auto pb-1'>
-                    {shownPanels.map((panel, idx) => {
-                      const isActive = idx === currentStep
-                      const hasErrors = panelErrorCount(panel) > 0
-                      return (
-                        <button
-                          key={panel.id}
-                          type='button'
-                          className={cn(
-                            'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-12 font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary-6 active:scale-[0.98]',
-                            isActive
-                              ? 'border-primary-6 bg-primary-1 text-primary-11'
-                              : hasErrors
-                                ? 'border-red-6 bg-surface text-red-9 hover:bg-red-1'
-                                : 'border-gray-3 bg-surface text-gray-11 hover:border-primary-5 hover:text-gray-13',
-                          )}
-                          onClick={() => setStep(idx)}
-                        >
-                          <span
-                            className={cn(
-                              'flex size-5 items-center justify-center rounded-full text-11 font-bold',
-                              isActive
-                                ? 'bg-primary-9 text-white'
-                                : hasErrors
-                                  ? 'bg-red-9 text-white'
-                                  : 'bg-gray-3 text-gray-11',
-                            )}
-                          >
-                            {hasErrors && !isActive ? '!' : idx + 1}
-                          </span>
-                          <span className='max-w-40 truncate'>
-                            {panel.settings.title ||
-                              `Section ${panels.indexOf(panel) + 1}`}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              {panels.map((panel, idx) => {
-                if (panelStates[panel.id]?.visible === false) return null
-                if (previewLayout === 'SINGLE' && panel.id !== activeStepId) {
-                  return null
-                }
-                const errorCount = panelErrorCount(panel)
-                return (
-                  <div
-                    key={panel.id}
-                    className={cn(
-                      'animate-in fade-in space-y-4 rounded-xl border border-gray-3 bg-surface p-5 shadow-2xs duration-300',
-                      panelStates[panel.id]?.disabled && 'opacity-70',
-                      errorCount > 0 && 'border-red-6',
-                    )}
-                  >
-                    {/* Section Title & Description Header */}
-                    <div className='flex items-center justify-between gap-3 border-b border-gray-3 pb-3'>
-                      <div>
-                        <h3 className='text-base font-bold text-gray-12'>
-                          {panel.settings.title || `Section ${idx + 1}`}
-                        </h3>
-                        {panel.settings.description && (
-                          <p className='mt-1 text-xs font-normal text-gray-10'>
-                            {panel.settings.description}
-                          </p>
+                {previewLayout === 'SINGLE' && shownPanels.length > 1 && (
+                  <div className='flex flex-col gap-2.5'>
+                    <div className='flex items-center justify-between gap-3'>
+                      <span className='text-11 font-semibold tracking-wider text-gray-10 uppercase'>
+                        Step {currentStep + 1} of {shownPanels.length}
+                      </span>
+                      <span className='text-11 font-medium text-gray-9'>
+                        {Math.round(
+                          ((currentStep + 1) / shownPanels.length) * 100,
                         )}
-                      </div>
-                      {errorCount > 0 && (
-                        <span className='flex shrink-0 items-center gap-1 text-11 font-semibold text-red-9'>
-                          <Icon
-                            height={14}
-                            name='tabler:alert-circle'
-                            width={14}
-                          />
-                          {errorCount === 1
-                            ? '1 field needs attention'
-                            : `${errorCount} fields need attention`}
-                        </span>
-                      )}
+                        %
+                      </span>
                     </div>
-
-                    {/* Section Fields Grid */}
-                    <div className='grid grid-cols-12 gap-x-4 gap-y-4'>
-                      {panel.fields.map((field) => {
-                        const state = fieldStates[field.id]
-                        if (state && !state.visible) return null
-                        const isRequired = state
-                          ? state.required
-                          : field.settings.validation.fieldRule === 'REQUIRED'
-                        const isDisabled =
-                          isFieldReadOnly(field) || Boolean(state?.disabled)
-                        // Fields an upload field fills wait for its file.
-                        const pendingUpload = getPendingUploadSource(
-                          field,
-                          panels,
-                          previewModel,
-                        )
-                        const effectiveLabel = getEffectiveFieldLabel(
-                          field,
-                          'Untitled Question',
-                        )
-                        const effectiveDesc =
-                          getEffectiveFieldDescription(field)
-                        const isDivider =
-                          resolveRuntimeFieldType(field) === 'DIVIDER'
-
+                    <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
+                      <div
+                        className='h-full rounded-full bg-primary-9 transition-all duration-500'
+                        style={{
+                          width: `${((currentStep + 1) / shownPanels.length) * 100}%`,
+                        }}
+                      />
+                    </div>
+                    <div className='custom-scrollbar flex gap-1.5 overflow-x-auto pb-1'>
+                      {shownPanels.map((panel, idx) => {
+                        const isActive = idx === currentStep
+                        const hasErrors = panelErrorCount(panel) > 0
                         return (
-                          <div
-                            key={field.id}
+                          <button
+                            key={panel.id}
+                            type='button'
                             className={cn(
-                              'col-span-12',
-                              deviceType !== 'mobile' &&
-                                field.settings.general.size === 'col-6' &&
-                                'md:col-span-6',
-                              deviceType !== 'mobile' &&
-                                field.settings.general.size === 'col-4' &&
-                                'md:col-span-4',
-                              deviceType !== 'mobile' &&
-                                field.settings.general.size === 'col-3' &&
-                                'md:col-span-3',
+                              'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-12 font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary-6 active:scale-[0.98]',
+                              isActive
+                                ? 'border-primary-6 bg-primary-1 text-primary-11'
+                                : hasErrors
+                                  ? 'border-red-6 bg-surface text-red-9 hover:bg-red-1'
+                                  : 'border-gray-3 bg-surface text-gray-11 hover:border-primary-5 hover:text-gray-13',
                             )}
+                            onClick={() => setStep(idx)}
                           >
-                            {!isDivider && !isFieldLabelHidden(field) && (
-                              <div className='mb-1.5 flex items-center justify-between'>
-                                <label className='block text-xs font-semibold text-gray-12'>
-                                  {effectiveLabel}
-                                  {isRequired && (
-                                    <span className='ml-1 font-bold text-red-11'>
-                                      *
-                                    </span>
-                                  )}
-                                </label>
-                                {isDisabled && (
-                                  <Badge color='gray' size='xs' variant='light'>
-                                    Read-only
-                                  </Badge>
-                                )}
-                              </div>
-                            )}
-                            {!isDivider && effectiveDesc && (
-                              <p className='mb-1.5 text-[11px] font-normal text-gray-10'>
-                                {effectiveDesc}
-                              </p>
-                            )}
-                            {renderPreviewInput(
-                              field,
-                              previewModel,
-                              handleFieldValueChange,
-                              (files) => handleOcrFileSelect(files, field),
-                              extractingFieldId === field.id,
-                              selectedRepoId,
-                              (patch) =>
-                                setPreviewModel((prev) =>
-                                  applyCalculatedFields(
-                                    panels,
-                                    {
-                                      ...prev,
-                                      ...patch,
-                                    },
-                                    rules,
-                                  ),
-                                ),
-                              isDisabled || Boolean(pendingUpload),
-                            )}
-                            {pendingUpload && (
-                              <p className='animate-in fade-in mt-1 flex items-center gap-1 text-[11px] font-medium text-gray-10 duration-200'>
-                                <Icon
-                                  height={12}
-                                  name='lucide:lock'
-                                  width={12}
-                                />
-                                Upload "
-                                {getEffectiveFieldLabel(
-                                  pendingUpload,
-                                  'the file',
-                                )}
-                                " first to fill this field.
-                              </p>
-                            )}
-                            {hasAttemptedSubmit &&
-                              validationErrors[field.id] && (
-                                <p className='animate-in fade-in mt-1 text-[11px] font-medium text-red-11 duration-200'>
-                                  {validationErrors[field.id]}
-                                </p>
+                            <span
+                              className={cn(
+                                'flex size-5 items-center justify-center rounded-full text-11 font-bold',
+                                isActive
+                                  ? 'bg-primary-9 text-white'
+                                  : hasErrors
+                                    ? 'bg-red-9 text-white'
+                                    : 'bg-gray-3 text-gray-11',
                               )}
-                          </div>
+                            >
+                              {hasErrors && !isActive ? '!' : idx + 1}
+                            </span>
+                            <span className='max-w-40 truncate'>
+                              {panel.settings.title ||
+                                `Section ${panels.indexOf(panel) + 1}`}
+                            </span>
+                          </button>
                         )
                       })}
                     </div>
                   </div>
-                )
-              })}
-              {previewLayout === 'SINGLE' && shownPanels.length > 1 && (
-                <div className='flex items-center justify-between gap-3'>
-                  <Button
-                    className='h-9 cursor-pointer rounded-xl font-medium'
-                    color='gray'
-                    disabled={currentStep === 0}
-                    leftSection={
-                      <Icon height={14} name='tabler:arrow-left' width={14} />
-                    }
-                    size='sm'
-                    variant='outline'
-                    onClick={() => setStep(currentStep - 1)}
-                  >
-                    Back
-                  </Button>
-                  {currentStep >= shownPanels.length - 1 ? (
-                    <span className='text-12 font-medium text-gray-9'>
-                      Last section — review and submit
-                    </span>
-                  ) : (
+                )}
+                {panels.map((panel, idx) => {
+                  if (panelStates[panel.id]?.visible === false) return null
+                  if (previewLayout === 'SINGLE' && panel.id !== activeStepId) {
+                    return null
+                  }
+                  const errorCount = panelErrorCount(panel)
+                  return (
+                    <div
+                      key={panel.id}
+                      className={cn(
+                        'animate-in fade-in space-y-4 rounded-xl border border-gray-3 bg-surface p-5 shadow-2xs duration-300',
+                        panelStates[panel.id]?.disabled && 'opacity-70',
+                        errorCount > 0 && 'border-red-6',
+                      )}
+                    >
+                      {/* Section Title & Description Header */}
+                      <div className='flex items-center justify-between gap-3 border-b border-gray-3 pb-3'>
+                        <div>
+                          <h3 className='text-base font-bold text-gray-12'>
+                            {panel.settings.title || `Section ${idx + 1}`}
+                          </h3>
+                          {panel.settings.description && (
+                            <p className='mt-1 text-xs font-normal text-gray-10'>
+                              {panel.settings.description}
+                            </p>
+                          )}
+                        </div>
+                        {errorCount > 0 && (
+                          <span className='flex shrink-0 items-center gap-1 text-11 font-semibold text-red-9'>
+                            <Icon
+                              height={14}
+                              name='tabler:alert-circle'
+                              width={14}
+                            />
+                            {errorCount === 1
+                              ? '1 field needs attention'
+                              : `${errorCount} fields need attention`}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Section Fields Grid */}
+                      <div className='grid grid-cols-12 gap-x-4 gap-y-4'>
+                        {panel.fields.map((field) => {
+                          const state = fieldStates[field.id]
+                          if (state && !state.visible) return null
+                          const isRequired = state
+                            ? state.required
+                            : field.settings.validation.fieldRule === 'REQUIRED'
+                          const isDisabled =
+                            isFieldReadOnly(field) || Boolean(state?.disabled)
+                          // Fields an upload field fills wait for its file.
+                          const pendingUpload = getPendingUploadSource(
+                            field,
+                            panels,
+                            previewModel,
+                          )
+                          const effectiveLabel = getEffectiveFieldLabel(
+                            field,
+                            'Untitled Question',
+                          )
+                          const effectiveDesc =
+                            getEffectiveFieldDescription(field)
+                          const isDivider =
+                            resolveRuntimeFieldType(field) === 'DIVIDER'
+
+                          return (
+                            <div
+                              key={field.id}
+                              className={cn(
+                                'col-span-12',
+                                deviceType !== 'mobile' &&
+                                  field.settings.general.size === 'col-6' &&
+                                  'md:col-span-6',
+                                deviceType !== 'mobile' &&
+                                  field.settings.general.size === 'col-4' &&
+                                  'md:col-span-4',
+                                deviceType !== 'mobile' &&
+                                  field.settings.general.size === 'col-3' &&
+                                  'md:col-span-3',
+                              )}
+                            >
+                              {!isDivider && !isFieldLabelHidden(field) && (
+                                <div className='mb-1.5 flex items-center justify-between'>
+                                  <label className='block text-xs font-semibold text-gray-12'>
+                                    {effectiveLabel}
+                                    {isRequired && (
+                                      <span className='ml-1 font-bold text-red-11'>
+                                        *
+                                      </span>
+                                    )}
+                                  </label>
+                                  {isDisabled && (
+                                    <Badge
+                                      color='gray'
+                                      size='xs'
+                                      variant='light'
+                                    >
+                                      Read-only
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+                              {!isDivider && effectiveDesc && (
+                                <p className='mb-1.5 text-[11px] font-normal text-gray-10'>
+                                  {effectiveDesc}
+                                </p>
+                              )}
+                              {renderPreviewInput(
+                                field,
+                                previewModel,
+                                handleFieldValueChange,
+                                (files) => handleOcrFileSelect(files, field),
+                                extractingFieldId === field.id,
+                                selectedRepoId,
+                                (patch) =>
+                                  setPreviewModel((prev) =>
+                                    applyCalculatedFields(
+                                      panels,
+                                      {
+                                        ...prev,
+                                        ...patch,
+                                      },
+                                      rules,
+                                    ),
+                                  ),
+                                isDisabled || Boolean(pendingUpload),
+                              )}
+                              {pendingUpload && (
+                                <p className='animate-in fade-in mt-1 flex items-center gap-1 text-[11px] font-medium text-gray-10 duration-200'>
+                                  <Icon
+                                    height={12}
+                                    name='lucide:lock'
+                                    width={12}
+                                  />
+                                  Upload "
+                                  {getEffectiveFieldLabel(
+                                    pendingUpload,
+                                    'the file',
+                                  )}
+                                  " first to fill this field.
+                                </p>
+                              )}
+                              {hasAttemptedSubmit &&
+                                validationErrors[field.id] && (
+                                  <p className='animate-in fade-in mt-1 text-[11px] font-medium text-red-11 duration-200'>
+                                    {validationErrors[field.id]}
+                                  </p>
+                                )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })}
+                {previewLayout === 'SINGLE' && shownPanels.length > 1 && (
+                  <div className='flex items-center justify-between gap-3'>
                     <Button
                       className='h-9 cursor-pointer rounded-xl font-medium'
-                      color='primary'
-                      size='sm'
-                      variant='filled'
-                      rightSection={
-                        <Icon height={14} name='tabler:arrow-right' width={14} />
+                      color='gray'
+                      disabled={currentStep === 0}
+                      leftSection={
+                        <Icon height={14} name='tabler:arrow-left' width={14} />
                       }
-                      onClick={() => setStep(currentStep + 1)}
+                      size='sm'
+                      variant='outline'
+                      onClick={() => setStep(currentStep - 1)}
                     >
-                      Next
+                      Back
                     </Button>
-                  )}
-                </div>
-              )}
+                    {currentStep >= shownPanels.length - 1 ? (
+                      <span className='text-12 font-medium text-gray-9'>
+                        Last section — review and submit
+                      </span>
+                    ) : (
+                      <Button
+                        className='h-9 cursor-pointer rounded-xl font-medium'
+                        color='primary'
+                        size='sm'
+                        variant='filled'
+                        rightSection={
+                          <Icon
+                            height={14}
+                            name='tabler:arrow-right'
+                            width={14}
+                          />
+                        }
+                        onClick={() => setStep(currentStep + 1)}
+                      >
+                        Next
+                      </Button>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -854,12 +867,18 @@ const useLivePreviewFieldOptions = (
       ),
   })
 
+  // "Predefined Lists" source: User Directory, Folders, Workflows.
+  const predefined = usePredefinedFieldOptions(field)
+
   const selectOptions = useMemo(() => {
     if (masterInfo.enabled) {
       return masterFieldOptions
     }
     if (optionsType === 'USER_LIST') {
       return userFieldOptions
+    }
+    if (predefined.enabled) {
+      return predefined.options
     }
     if (facetSource.enabled) {
       return uniqueFieldOptions
@@ -872,6 +891,8 @@ const useLivePreviewFieldOptions = (
     masterFieldOptions,
     optionsType,
     userFieldOptions,
+    predefined.enabled,
+    predefined.options,
     facetSource.enabled,
     uniqueFieldOptions,
     field,
@@ -902,6 +923,8 @@ const LivePreviewDropdown = ({
     model,
     fallbackRepositoryId,
   )
+  // Same query as inside useLivePreviewFieldOptions (cached), for the groups.
+  const predefined = usePredefinedFieldOptions(field)
 
   useEffect(() => {
     if (selectOptions.length === 1) {
@@ -936,6 +959,36 @@ const LivePreviewDropdown = ({
         return [opt]
       },
     )
+
+    if (predefined.enabled && predefined.groups.length > 0) {
+      const grouped = groupedMultiSelect(
+        predefined.groups,
+        selectedOptions,
+        (count) =>
+          count === 1 ? 'Select its 1 member' : `Select all ${count} members`,
+      )
+      return (
+        <InputSelectMultiple
+          disabled={disabled}
+          options={grouped.rows}
+          placeholder={
+            getEffectiveFieldPlaceholder(field) || 'Select options...'
+          }
+          searchable
+          value={grouped.value}
+          onChange={(opts: Option[]) =>
+            onChange(
+              applyGroupedChange(
+                predefined.groups,
+                grouped.value,
+                opts,
+                selectedOptions.map((o) => String(o.id)),
+              ),
+            )
+          }
+        />
+      )
+    }
 
     return (
       <InputSelectMultiple

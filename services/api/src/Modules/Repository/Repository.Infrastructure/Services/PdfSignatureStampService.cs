@@ -13,7 +13,7 @@ namespace SaaSApp.Repository.Infrastructure.Services;
 /// FE coordinates: top-left of the <b>upright displayed</b> page, in PDF points.
 /// Handles page <c>/Rotate</c> (common on Arabic scans) so the stamp matches the viewer.
 /// </summary>
-internal static class PdfSignatureStampService
+public static class PdfSignatureStampService
 {
     public static byte[] StampSignature(
         Stream pdfInput,

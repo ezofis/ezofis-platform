@@ -87,6 +87,8 @@ public sealed class CreateWorkflowCommandHandler : IRequestHandler<CreateWorkflo
             workflowJsonString = !string.IsNullOrWhiteSpace(request.WorkflowJsonRaw)
                 ? request.WorkflowJsonRaw
                 : JsonSerializer.Serialize(request.WorkflowJson!, Storage);
+            workflowJsonString = WorkflowGeneralUsers.StampSuperuserAssignedAt(
+                workflowJsonString, previousJson: null, DateTimeOffset.UtcNow);
             await _jsonStorage.SaveWorkflowJsonAsync(workflow.Id, workflowJsonString, cancellationToken);
         }
 

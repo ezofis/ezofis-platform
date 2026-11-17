@@ -438,7 +438,7 @@ public sealed class UploadAndIndexController : ControllerBase
     [Consumes("application/json")]
     [ProducesResponseType(typeof(UploadIndexArchiveQueuedResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Index(string id, [FromBody] JsonElement body, CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(string id, [FromBody] JsonElement body)
     {
         if (!Guid.TryParse(id, out var stageId) || stageId == Guid.Empty)
             return BadRequest(new { error = "id must be a valid GUID." });
@@ -459,7 +459,9 @@ public sealed class UploadAndIndexController : ControllerBase
         var tenantId = RequireTenantId();
         try
         {
-            var result = await _uploadIndex.QueueArchiveAsync(stageId, tenantId, request, GetUserId(), cancellationToken);
+            // Not tied to the request: copying a large file into OneDrive / Google Drive / GCP can outlast the
+            // browser tab or a gateway timeout, and stopping half way would leave the file in neither place.
+            var result = await _uploadIndex.QueueArchiveAsync(stageId, tenantId, request, GetUserId(), CancellationToken.None);
             if (result == null)
                 return NotFound(new { error = "Index record not found." });
 

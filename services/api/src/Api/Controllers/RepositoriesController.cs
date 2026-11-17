@@ -108,6 +108,17 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
+    /// EZOFIS's own Google service account for GCP buckets: the email customers grant Storage Object Admin on their
+    /// bucket, so they connect with a bucket name instead of a key file. <c>available</c> false when not set up here.
+    /// </summary>
+    [HttpGet("/api/repositories/storage-providers/gcp-account")]
+    public IActionResult GetGcpPlatformAccount()
+    {
+        var account = HttpContext.RequestServices.GetRequiredService<IGcpPlatformAccountInfo>();
+        return Ok(new { available = account.IsConfigured, email = account.IsConfigured ? account.Email : null });
+    }
+
+    /// <summary>
     /// Checks a cloud connector before a folder uses it: writes, reads back and deletes a small check file in
     /// that account (GCP bucket, OneDrive, Google Drive). 200 with <c>succeeded</c> false and the reason on failure.
     /// </summary>
@@ -123,6 +134,55 @@ public sealed class RepositoriesController : ControllerBase
         var tester = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageConnectionTester>();
         var result = await tester.TestAsync(RequireTenantId(), body.StorageProviderCode, connectorId, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Before changing the storage of a folder that has files: how many files (all versions) and drafts are not on
+    /// the chosen storage yet, their size and a rough move time. Also returns a switch already in progress.
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch-preview")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> PreviewStorageSwitch(Guid id, [FromBody] StorageSwitchTarget body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var preview = await service.PreviewAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return preview == null ? NotFound(new { error = "Folder not found." }) : Ok(preview);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Starts switching a folder's storage in the background. <c>mode</c> "move" copies every file to the new storage
+    /// and then switches the folder; "replace" switches now and deletes the old files (needs <c>confirmDeleteCount</c>).
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> StartStorageSwitch(Guid id, [FromBody] StartStorageSwitchRequest body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var started = await service.StartAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return started == null ? NotFound(new { error = "Folder not found." }) : Ok(started);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The folder's latest storage switch and its progress; 204 when it never had one.</summary>
+    [HttpGet("/api/repositories/{id:guid}/storage/switch")]
+    public async Task<IActionResult> GetStorageSwitch(Guid id, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        var latest = await service.GetLatestAsync(id, RequireTenantId(), cancellationToken);
+        return latest == null ? NoContent() : Ok(latest);
     }
 
     [HttpPost("/api/repositories")]

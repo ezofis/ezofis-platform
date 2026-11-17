@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
+import type { AgentUsage } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import type { SaveState } from '../../../hooks/useAgentDraftEditor'
@@ -12,7 +13,7 @@ interface Props {
   problems: string[]
   save: SaveState
   /** Workflows of the tenant that use the agent. */
-  usedBy: number
+  usedBy: AgentUsage | null
   /** Versions view, shown inline when opened. */
   versions?: ReactNode
   onReload: () => void
@@ -36,6 +37,11 @@ export default function AgentSaveBar({
   const { t } = useLingui()
   const [showVersions, setShowVersions] = useState(false)
   const saving = save.kind === 'saving'
+  const usedCount = usedBy?.count ?? 0
+  const usedNames = (usedBy?.items ?? [])
+    .map((i) => i.workflowName)
+    .filter(Boolean)
+    .join(', ')
   const savedVersion = save.kind === 'saved' ? save.result.version : 0
   return (
     <div
@@ -48,9 +54,11 @@ export default function AgentSaveBar({
       >
         <Icon className='mt-0.5 size-3.5 shrink-0' name='lucide:users' />
         <span>
-          {usedBy > 0
-            ? t`Used by ${usedBy} workflows. Saving changes this agent in all of them.`
-            : t`Saving changes this agent for every workflow of your company that uses it.`}
+          {usedBy === null
+            ? t`Could not check which workflows use this agent. Saving changes it in every workflow of your company that uses it.`
+            : usedCount > 0
+              ? t`Used by ${usedCount} workflows (${usedNames}). Saving changes this agent in all of them, except workflows pinned to an older version.`
+              : t`No workflow uses this agent yet. Saving changes it for every workflow of your company that uses it.`}
           {gated
             ? ` ${t`Your company checks changes first: a saved version stays a draft until the evaluation passes.`}`
             : ''}
@@ -66,8 +74,20 @@ export default function AgentSaveBar({
           <Icon className='size-4' name='lucide:circle-check' />
           {save.result.state === 'live'
             ? t`Saved, live (v${savedVersion})`
-            : t`Saved as draft (v${savedVersion}), waiting for evaluation`}
+            : save.result.needs === 'fixes'
+              ? t`Saved as draft (v${savedVersion}). It cannot go live yet, see below.`
+              : t`Saved as draft (v${savedVersion}), waiting for evaluation`}
         </div>
+      ) : null}
+      {save.kind === 'saved' && save.result.problems ? (
+        <ul
+          className='list-disc space-y-0.5 pl-5 text-11 text-orange-11'
+          data-testid='agent-save-blocked'
+        >
+          {save.result.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
       ) : null}
       {save.kind === 'conflict' ? (
         <div
