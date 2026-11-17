@@ -125,6 +125,55 @@ public sealed class RepositoriesController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Before changing the storage of a folder that has files: how many files (all versions) and drafts are not on
+    /// the chosen storage yet, their size and a rough move time. Also returns a switch already in progress.
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch-preview")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> PreviewStorageSwitch(Guid id, [FromBody] StorageSwitchTarget body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var preview = await service.PreviewAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return preview == null ? NotFound(new { error = "Folder not found." }) : Ok(preview);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Starts switching a folder's storage in the background. <c>mode</c> "move" copies every file to the new storage
+    /// and then switches the folder; "replace" switches now and deletes the old files (needs <c>confirmDeleteCount</c>).
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> StartStorageSwitch(Guid id, [FromBody] StartStorageSwitchRequest body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var started = await service.StartAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return started == null ? NotFound(new { error = "Folder not found." }) : Ok(started);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The folder's latest storage switch and its progress; 204 when it never had one.</summary>
+    [HttpGet("/api/repositories/{id:guid}/storage/switch")]
+    public async Task<IActionResult> GetStorageSwitch(Guid id, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        var latest = await service.GetLatestAsync(id, RequireTenantId(), cancellationToken);
+        return latest == null ? NoContent() : Ok(latest);
+    }
+
     [HttpPost("/api/repositories")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     public async Task<IActionResult> Create([FromBody] CreateRepositoryRequest body, CancellationToken cancellationToken)
