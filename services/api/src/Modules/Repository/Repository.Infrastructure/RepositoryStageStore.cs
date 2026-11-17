@@ -423,6 +423,27 @@ internal static class RepositoryStageStore
     public const string UploadingStageStatus = "Uploading";
 
     /// <summary>Sets status / stage_status only (no field or OCR changes).</summary>
+    /// <summary>Storage binding of the draft stored at <paramref name="filePath"/>, or null when no draft has it.</summary>
+    public static async Task<Guid?> FindStorageProviderIdByPathAsync(
+        NpgsqlConnection connection,
+        string stageTableName,
+        Guid tenantId,
+        string filePath,
+        CancellationToken cancellationToken)
+    {
+        var table = RepositorySqlHelper.QualifiedItemsTable(stageTableName);
+        var sql = $"""
+            SELECT storage_provider_id FROM {table}
+            WHERE tenant_id = @TenantId AND file_path = @FilePath
+            ORDER BY is_deleted
+            LIMIT 1;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@FilePath", filePath);
+        return await cmd.ExecuteScalarAsync(cancellationToken) is Guid id ? id : null;
+    }
+
     public static async Task SetStatusAsync(
         NpgsqlConnection connection,
         string stageTableName,
