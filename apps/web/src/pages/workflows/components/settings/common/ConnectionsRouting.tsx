@@ -54,6 +54,15 @@ export type ConnectionButtonColor = Extract<
 interface ConnectionsRoutingProps {
   node: Node
   defaultOpen?: boolean
+  /**
+   * Which sections to draw (all by default). The Agent panel draws them one at
+   * a time so they sit in the legacy order.
+   */
+  parts?: {
+    dataIntegration?: boolean
+    requestPage?: boolean
+    routing?: boolean
+  }
 }
 
 const BUTTON_COLOR_OPTIONS: Array<{
@@ -100,6 +109,7 @@ const getRoutingAction = (data: Record<string, unknown> | undefined) =>
 export default function ConnectionsRouting({
   defaultOpen = false,
   node,
+  parts,
 }: ConnectionsRoutingProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen)
   const [isAddingRoute, setIsAddingRoute] = useState(false)
@@ -403,15 +413,24 @@ export default function ConnectionsRouting({
   const isAgentNode = /agent/i.test(String(nodeToolType || ''))
   const isGenericAgent = nodeToolType === NODE_TOOL_TYPE.AGENT
 
-  return (
+  const head = (
     <>
-      {isAgentNode ? (
+      {isAgentNode && parts?.requestPage !== false ? (
         <RequestPageVisibilitySetting node={node}>
           {isGenericAgent ? <AgentRequestPageFields node={node} /> : null}
         </RequestPageVisibilitySetting>
       ) : null}
       {/* Every block type can sync its data (configured per block). */}
-      <DataIntegrationSection node={node} />
+      {parts?.dataIntegration !== false ? (
+        <DataIntegrationSection node={node} />
+      ) : null}
+    </>
+  )
+  if (parts?.routing === false) return head
+
+  return (
+    <>
+      {head}
       <SettingsSection
         icon='lucide:git-branch'
         isOpen={isOpen}

@@ -3,29 +3,31 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
+import { agentDraftApi } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
-import useWorkflowStore from '../../stores/useWorkflowStore'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
-import {
-  extractFormControls,
-  validateAgentNode,
-} from '../../utils/agentNode'
+import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
+import useWorkflowStore from '../../stores/useWorkflowStore'
+import { extractFormControls, validateAgentNode } from '../../utils/agentNode'
 import useAgentNode from '../agent/useAgentNode'
+import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
+import AgentInstructionSection from './common/AgentInstructionSection'
+import {
+  AgentKnowledgeSection,
+  AgentTablesSection,
+} from './common/AgentReadOnlySections'
+import AgentSaveBar from './common/AgentSaveBar'
+import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTestRun from './common/AgentTestRun'
+import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
-
-const FAILURE_OPTIONS = [
-  { id: 'route_to_review', name: 'Send to review' },
-  { id: 'retry', name: 'Retry' },
-  { id: 'stop', name: 'Stop' },
-]
 
 export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   const { t } = useLingui()
@@ -36,12 +38,21 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   const formId = agent.form?.formId || String(workflowFormId || '')
   const formQuery = useQuery({
     enabled: Boolean(agent.form && formId),
-    queryFn: async () =>
-      extractFormControls((await requestApi.getForm(formId))?.formJson),
     queryKey: ['agent-node-form-controls', formId],
     staleTime: 60_000,
+    queryFn: async () =>
+      extractFormControls((await requestApi.getForm(formId))?.formJson),
   })
-  const [open, setOpen] = useState({ basic: true, scoring: false, validation: false })
+  const [open, setOpen] = useState({ basic: true, scoring: false })
+  const editor = useAgentDraftEditor(agent.agentSlug)
+  const { content, server } = editor
+  const editReason = !agent.agentSlug
+    ? t`Choose an agent under Basic Setup first.`
+    : editor.isLoading
+      ? t`Loading the agent...`
+      : editor.isError || !content
+        ? t`Editing this agent here is not available yet.`
+        : undefined
 
   const issues = validateAgentNode(agent, {
     controls: agent.form ? formQuery.data : undefined,
@@ -77,7 +88,10 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
         : {
             ...prev,
             agentSlug: slug,
-            display: { ...prev.display, tabTitle: picked?.tabTitle || prev.display?.tabTitle },
+            display: {
+              ...prev.display,
+              tabTitle: picked?.tabTitle || prev.display?.tabTitle,
+            },
             outcomes: {},
             pinnedVersion: undefined,
           },
@@ -116,10 +130,13 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
               <div className='text-12 font-medium text-gray-12'>{t`Agent`}</div>
               <InputSelect
                 options={agentOptions}
-                placeholder={
-                  agents.isLoading ? t`Loading agents...` : t`Select an agent...`
-                }
                 rightSectionIcon='lucide:chevrons-up-down'
+                searchable
+                placeholder={
+                  agents.isLoading
+                    ? t`Loading agents...`
+                    : t`Select an agent...`
+                }
                 value={
                   agent.agentSlug
                     ? (agentOptions.find((o) => o.id === agent.agentSlug) ?? {
@@ -128,7 +145,6 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                       })
                     : null
                 }
-                searchable
                 onChange={(val) => val && chooseAgent(String(val.id))}
               />
               {agents.isError ? (
@@ -229,119 +245,56 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
               </div>
             </div>
 
-            <Button color='gray' disabled size='sm' variant='outline'>
+            <Button color='gray' size='sm' variant='outline' disabled>
               {t`Open agent in builder`}
             </Button>
           </div>
         </SettingsSection>
 
+        <AgentInstructionSection
+          disabledReason={editReason}
+          instructions={content?.instructions ?? ''}
+          note={agent.inputs?.nodeNote || ''}
+          improve={
+            server?.improveAvailable
+              ? (text) =>
+                  agentDraftApi.improveInstructions(agent.agentSlug, text)
+              : undefined
+          }
+          onInstructions={(value) =>
+            editor.edit((prev) => ({ ...prev, instructions: value }))
+          }
+          onNote={(value) =>
+            update((prev) => ({
+              ...prev,
+              inputs: { ...prev.inputs, nodeNote: value },
+            }))
+          }
+        />
+
+        <AgentSkillsSection
+          disabledReason={editReason}
+          rules={content?.rules ?? []}
+          skills={content?.skills ?? []}
+          onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
+          onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
+        />
+
+        <AgentKnowledgeSection docs={server?.knowledge ?? []} />
+        <AgentTablesSection tables={server?.tables ?? []} />
+        <AgentChecksSection agent={agent} summary={summary} update={update} />
+
+        <ConnectionsRouting
+          node={node}
+          parts={{ dataIntegration: false, requestPage: true, routing: false }}
+        />
+
         <AgentInputsMappingSection node={node} />
 
-        <SettingsSection
-          icon='lucide:shield-check'
-          isOpen={open.validation}
-          title={t`Validation & Sync`}
-          onToggle={() => setOpen((o) => ({ ...o, validation: !o.validation }))}
-        >
-          <div className='space-y-3'>
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                {t`When the agent fails`}
-              </div>
-              <InputSelect
-                options={FAILURE_OPTIONS}
-                rightSectionIcon='lucide:chevrons-up-down'
-                value={
-                  FAILURE_OPTIONS.find((o) => o.id === agent.onFailed.policy) ||
-                  null
-                }
-                onChange={(val) =>
-                  val &&
-                  update((prev) => ({
-                    ...prev,
-                    onFailed: {
-                      ...prev.onFailed,
-                      maxAttempts:
-                        val.id === 'retry'
-                          ? (prev.onFailed.maxAttempts ?? 2)
-                          : undefined,
-                      policy: val.id as 'retry' | 'route_to_review' | 'stop',
-                    },
-                  }))
-                }
-              />
-              {agent.onFailed.policy === 'retry' ? (
-                <InputNumber
-                  allowDecimal={false}
-                  label={t`Attempts`}
-                  max={5}
-                  min={1}
-                  value={agent.onFailed.maxAttempts ?? 2}
-                  onChange={(v) =>
-                    update((prev) => ({
-                      ...prev,
-                      onFailed: {
-                        ...prev.onFailed,
-                        maxAttempts: v === '' ? 2 : Number(v),
-                      },
-                    }))
-                  }
-                />
-              ) : null}
-              <p className='text-11 text-gray-9'>
-                {t`Choose the failure route under Connections & Routing.`}
-              </p>
-            </div>
-
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                {t`Checks`}
-              </div>
-              {(summary?.validators || []).length === 0 ? (
-                <p className='text-11 text-gray-9'>
-                  {t`This agent version has no checks to tune.`}
-                </p>
-              ) : (
-                (summary?.validators || []).map((v) => {
-                  const strict =
-                    v.severity === 'error' ||
-                    agent.validatorOverrides?.[v.id] === 'error'
-                  return (
-                    <div
-                      className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5'
-                      data-testid={`agent-validator-${v.id}`}
-                      key={v.id}
-                    >
-                      <div className='min-w-0'>
-                        <div className='truncate text-12 font-medium text-gray-12'>
-                          {v.id}
-                        </div>
-                        <div className='line-clamp-2 text-11 text-gray-9'>
-                          {v.message}
-                        </div>
-                      </div>
-                      <InputSwitch
-                        checked={strict}
-                        disabled={v.severity === 'error'}
-                        onChange={(checked) =>
-                          update((prev) => {
-                            const next = { ...prev.validatorOverrides }
-                            if (checked) next[v.id] = 'error'
-                            else delete next[v.id]
-                            return { ...prev, validatorOverrides: next }
-                          })
-                        }
-                      />
-                    </div>
-                  )
-                })
-              )}
-              <p className='text-11 text-gray-9'>
-                {t`A check can be made stricter here, never looser than the agent's own errors.`}
-              </p>
-            </div>
-          </div>
-        </SettingsSection>
+        <ConnectionsRouting
+          node={node}
+          parts={{ dataIntegration: true, requestPage: false, routing: false }}
+        />
 
         <SettingsSection
           icon='lucide:gauge'
@@ -355,9 +308,13 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 {t`Confidence field`}
               </div>
               <InputSelect
-                options={scalarProps.map((p) => ({ id: p.path, name: p.label }))}
                 placeholder={t`Select a number output...`}
                 rightSectionIcon='lucide:chevrons-up-down'
+                clearable
+                options={scalarProps.map((p) => ({
+                  id: p.path,
+                  name: p.label,
+                }))}
                 value={
                   agent.scoring?.confidencePath
                     ? {
@@ -369,7 +326,6 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                       }
                     : null
                 }
-                clearable
                 onChange={(val) =>
                   update((prev) => ({
                     ...prev,
@@ -383,7 +339,6 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
             </div>
             <div className='grid grid-cols-2 gap-3'>
               <InputNumber
-                allowDecimal
                 decimalScale={2}
                 description={t`0 to 1`}
                 label={t`Auto-proceed at or above`}
@@ -391,6 +346,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 min={0}
                 step={0.05}
                 value={agent.scoring?.autoProceedAt ?? ''}
+                allowDecimal
                 onChange={(v) =>
                   update((prev) => ({
                     ...prev,
@@ -402,7 +358,6 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 }
               />
               <InputNumber
-                allowDecimal
                 decimalScale={2}
                 description={t`0 to 1`}
                 label={t`Send to review below`}
@@ -410,6 +365,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 min={0}
                 step={0.05}
                 value={agent.scoring?.reviewBelow ?? ''}
+                allowDecimal
                 onChange={(v) =>
                   update((prev) => ({
                     ...prev,
@@ -424,12 +380,37 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           </div>
         </SettingsSection>
 
-        <ConnectionsRouting node={node} />
+        <ConnectionsRouting
+          node={node}
+          parts={{ dataIntegration: false, requestPage: false, routing: true }}
+        />
 
         <div className='mt-2'>
           <AgentTestRun node={node} />
         </div>
       </div>
+      {server && content ? (
+        <AgentSaveBar
+          dirty={editor.dirty}
+          gated={server.gated}
+          problems={editor.problems}
+          save={editor.save}
+          usedBy={server.usedByWorkflows}
+          versions={
+            <AgentVersionsPanel
+              current={content}
+              liveVersion={server.liveVersion}
+              versions={versions}
+              loadContent={(id) =>
+                agentDraftApi.getVersion(agent.agentSlug, id)
+              }
+              onRollback={(id) => void editor.rollbackTo(id)}
+            />
+          }
+          onReload={() => void editor.reload()}
+          onSave={() => void editor.saveNow()}
+        />
+      ) : null}
     </div>
   )
 }
