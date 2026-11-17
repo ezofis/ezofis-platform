@@ -14,8 +14,8 @@ import showToast from '@/components/base/toast/showToast'
 import DocumentSigningPage from '@/pages/folders/components/DocumentSigningPage'
 import authUserStore from '@/stores/authUserStore'
 
-/** File types that can be signed (same list as the API); Word is signed as PDF. */
-const SIGNABLE_EXTENSIONS = new Set(['doc', 'docx', 'odt', 'pdf', 'rtf'])
+/** Only PDF attachments can be signed (same rule as the API). */
+const SIGNABLE_EXTENSIONS = new Set(['pdf'])
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -38,7 +38,7 @@ interface Props {
 /**
  * "Sign" for a ticket attachment (step option Document e-Sign). Shown only to
  * the step's chosen signers while the request is in their inbox. The user
- * places their signature on a PDF copy (Word is converted); the signed PDF is
+ * places their signature on the PDF; the signed PDF is
  * saved as the newest attachment.
  */
 const AttachmentSignAction = ({

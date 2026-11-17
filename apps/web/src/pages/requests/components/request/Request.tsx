@@ -2700,7 +2700,7 @@ const Request = ({
       !/reject|forward|return|send\s*back|cancel/i.test(action || '')
     ) {
       showToast({
-        message: t`Please sign the document before continuing. Open the attachment and click Sign.`,
+        message: t`Please sign the document before continuing. Open the PDF attachment and click Sign.`,
         variant: 'info',
       })
       return false

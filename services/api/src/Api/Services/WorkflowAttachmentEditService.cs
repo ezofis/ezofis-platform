@@ -98,7 +98,6 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentE
     private readonly RepositoryWorkflowAttachService _workflowAttach;
     private readonly IWorkflowProcessAddonService _processAddon;
     private readonly ITenantProvider _tenantProvider;
-    private readonly IViewerUploadClient _viewer;
     private readonly ILogger<WorkflowAttachmentEditService> _logger;
 
     private static readonly Regex VersionSuffix = new(@"_v\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -117,10 +116,8 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentE
         RepositoryWorkflowAttachService workflowAttach,
         IWorkflowProcessAddonService processAddon,
         ITenantProvider tenantProvider,
-        IViewerUploadClient viewer,
         ILogger<WorkflowAttachmentEditService> logger)
     {
-        _viewer = viewer;
         _connectionProvider = connectionProvider;
         _jsonStorage = jsonStorage;
         _provisioner = provisioner;

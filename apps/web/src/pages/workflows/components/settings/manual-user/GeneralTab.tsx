@@ -448,7 +448,7 @@ export default function GeneralTab({
           />
           <AssigneeRow
             checked={!!nodeData.documentSign}
-            description='Selected users or groups sign the attachment before acting; the signed PDF becomes the latest attachment'
+            description='Selected users or groups sign a PDF attachment before acting; the signed PDF becomes the latest attachment. Word files cannot be signed.'
             icon='lucide:pen-line'
             iconClassName='text-primary-9 h-4 w-4 stroke-[2]'
             title='Document e-Sign'

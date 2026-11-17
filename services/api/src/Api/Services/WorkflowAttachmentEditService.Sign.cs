@@ -10,7 +10,7 @@ namespace SaaSApp.Api.Services;
 /// Step option "Document e-Sign" (designer JSON settings <c>documentSign</c>,
 /// <c>documentSignUsers</c>, <c>documentSignGroups</c>): the chosen users/groups (or, when none
 /// are chosen, everyone assigned to the step) sign an attachment while the request is in their
-/// inbox. The signature is stamped into a PDF (Word is converted first) that is added as the
+/// inbox. Only PDF attachments can be signed; the signature is stamped into a copy that is added as the
 /// newest attachment, and Approve/Submit waits until the acting signer has signed.
 /// </summary>
 public interface IWorkflowAttachmentSignService
@@ -18,7 +18,7 @@ public interface IWorkflowAttachmentSignService
     Task<WorkflowAttachmentSignAccess> GetSignAccessAsync(
         Guid workflowId, Guid instanceId, Guid attachmentId, Guid userId, CancellationToken cancellationToken = default);
 
-    /// <summary>The attachment as a PDF to sign on (Word converted). Same access rules as signing.</summary>
+    /// <summary>The PDF attachment to sign on. Same access rules as signing.</summary>
     Task<(byte[] Pdf, string FileName)> OpenSignDocumentAsync(
         Guid tenantId, Guid workflowId, Guid instanceId, Guid attachmentId, Guid userId, CancellationToken cancellationToken = default);
 
@@ -49,7 +49,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
 {
     private static readonly HashSet<string> SignableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".pdf", ".docx", ".doc", ".odt", ".rtf"
+        ".pdf"
     };
 
     /// <summary>Actions that never need a signature first.</summary>
@@ -168,7 +168,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
         Guid workflowId, Guid instanceId, Guid userId, CancellationToken cancellationToken = default)
     {
         var activities = await FindSignerActivitiesAsync(workflowId, instanceId, userId, cancellationToken);
-        if (activities.Count == 0)
+        if (activities.Count == 0 || !await HasPdfAttachmentAsync(workflowId, instanceId, cancellationToken))
             return new WorkflowSignStatus(false, false);
         return new WorkflowSignStatus(true, await HasSignedAllAsync(workflowId, instanceId, activities, userId, cancellationToken));
     }
@@ -187,7 +187,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
         var activities = (await FindSignerActivitiesAsync(workflowId, instanceId, userId, cancellationToken))
             .Where(a => string.Equals(a.ActivityId, activityId, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (activities.Count == 0)
+        if (activities.Count == 0 || !await HasPdfAttachmentAsync(workflowId, instanceId, cancellationToken))
             return null;
 
         return await HasSignedAllAsync(workflowId, instanceId, activities, userId, cancellationToken)
@@ -202,7 +202,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
         Guid workflowId, Guid instanceId, AttachmentRow attachment, Guid userId, CancellationToken cancellationToken)
     {
         if (!SignableExtensions.Contains(Path.GetExtension(attachment.FileName)))
-            return ("Only PDF and Word files can be signed.", Array.Empty<SignerActivity>());
+            return ("Only PDF files can be signed.", Array.Empty<SignerActivity>());
 
         var activities = await FindSignerActivitiesAsync(workflowId, instanceId, userId, cancellationToken);
         if (activities.Count == 0)
@@ -398,7 +398,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
         SignatureTableEnsured[connectionString] = true;
     }
 
-    /// <summary>The attachment as PDF bytes: PDFs as stored, Word converted through the viewer.</summary>
+    /// <summary>The attachment's PDF bytes (only PDFs can be signed).</summary>
     private async Task<byte[]> LoadAsPdfAsync(Guid tenantId, AttachmentRow attachment, CancellationToken cancellationToken)
     {
         var file = await _itemQuery.OpenItemFileAsync(attachment.RepositoryId, tenantId, attachment.ItemId, cancellationToken)
@@ -406,23 +406,39 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
 
         await using (file.Stream)
         {
-            if (string.Equals(Path.GetExtension(attachment.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
-            {
-                using var buffer = new MemoryStream();
-                await file.Stream.CopyToAsync(buffer, cancellationToken);
-                return buffer.ToArray();
-            }
-
-            var reply = await _viewer.ConvertToPdfAsync(file.Stream, attachment.FileName, cancellationToken);
-            if (reply.Status != 200 || reply.Pdf is not { Length: > 0 } pdf)
-                throw new WorkflowAttachmentEditException(
-                    WorkflowAttachmentEditError.Invalid,
-                    reply.Error ?? "The file could not be converted to PDF for signing.");
-            return pdf;
+            using var buffer = new MemoryStream();
+            await file.Stream.CopyToAsync(buffer, cancellationToken);
+            return buffer.ToArray();
         }
     }
 
-    /// <summary>"REQ-4_v2.docx" → "REQ-4.pdf"; "REQ-4_v2.pdf" → "REQ-4.pdf" (the archive picks the next version).</summary>
+    /// <summary>
+    /// Signing needs a PDF on the request. Without one there is nothing to sign, so the
+    /// "sign before acting" rule doesn't apply (otherwise the step could never move on).
+    /// </summary>
+    private async Task<bool> HasPdfAttachmentAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken)
+    {
+        var suffix = workflowId.ToString("N")[..8];
+        var sql = $"""
+            SELECT 1 FROM workflow.workflow_attachments_{suffix}
+            WHERE workflow_instance_id = @InstanceId AND is_deleted = false
+              AND item_id IS NOT NULL AND LOWER(file_name) LIKE '%.pdf'
+            LIMIT 1;
+            """;
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@InstanceId", instanceId);
+        try
+        {
+            return await cmd.ExecuteScalarAsync(cancellationToken) != null;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>"REQ-4_v2.pdf" → "REQ-4.pdf" (the archive picks the next version).</summary>
     private static string SignedFileName(string fileName)
         => Path.GetFileNameWithoutExtension(BaseFileName(fileName)) + ".pdf";
 
