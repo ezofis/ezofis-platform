@@ -103,6 +103,7 @@ export default function FolderStorageConnectorPanel({
   const session = authUserStore((state) => state.session)
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
+  const [openUpward, setOpenUpward] = useState(false)
   const [isCreatingConnection, setIsCreatingConnection] = useState(false)
   const [isConnecting, setIsConnecting] = useState(false)
   const [newConnectionName, setNewConnectionName] = useState('')
@@ -511,7 +512,14 @@ export default function FolderStorageConnectorPanel({
                 ? 'border-primary-9 ring-2 ring-primary-4'
                 : 'border-gray-3 hover:border-primary-5',
           )}
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={(event) => {
+            // Open upward when the list would not fit below the field (it is about 300px tall).
+            const rect = event.currentTarget.getBoundingClientRect()
+            setOpenUpward(
+              window.innerHeight - rect.bottom < 300 && rect.top > 300,
+            )
+            setIsOpen((open) => !open)
+          }}
         >
           <span
             className={cn(
@@ -531,8 +539,19 @@ export default function FolderStorageConnectorPanel({
         {isOpen ? (
           <>
             <div className='fixed inset-0 z-40' onClick={closeDropdown} />
-            <div className='absolute top-full left-0 z-50 mt-1 w-full overflow-hidden rounded-lg border border-gray-3 bg-surface py-1 shadow-lg'>
-              <>
+            <div
+              className={cn(
+                'absolute left-0 z-50 flex w-full flex-col overflow-hidden rounded-lg border border-gray-3 bg-surface shadow-lg',
+                openUpward ? 'bottom-full mb-1' : 'top-full mt-1',
+              )}
+            >
+              {/* The list scrolls on its own (about five rows); Add connection stays visible below it. */}
+              <div className='max-h-56 overflow-y-auto py-1'>
+                {connectionOptions.length === 0 ? (
+                  <p className='px-3 py-2 text-13 text-gray-10'>
+                    {t`No ${optionTitle} connections yet.`}
+                  </p>
+                ) : null}
                 {connectionOptions.map((item) => (
                   <div
                     key={item.value}
@@ -544,14 +563,24 @@ export default function FolderStorageConnectorPanel({
                     )}
                   >
                     <button
-                      className='min-w-0 flex-1 truncate text-left'
+                      className='flex min-w-0 flex-1 items-center gap-2 truncate text-left'
+                      title={item.label}
                       type='button'
                       onClick={() => {
                         onConnectorChange(item.value, item.label)
                         closeDropdown()
                       }}
                     >
-                      {item.label}
+                      <Icon
+                        name='lucide:check'
+                        className={cn(
+                          'size-4 shrink-0',
+                          connectorId === item.value
+                            ? 'text-primary-9'
+                            : 'invisible',
+                        )}
+                      />
+                      <span className='truncate'>{item.label}</span>
                       {item.needsReconnect ? (
                         <span className='ml-2 text-12 font-normal text-red-11'>
                           {t`Sign-in expired`}
@@ -569,11 +598,9 @@ export default function FolderStorageConnectorPanel({
                     ) : null}
                   </div>
                 ))}
+              </div>
 
-                {connectionOptions.length > 0 ? (
-                  <div className='my-1 h-px bg-gray-3' />
-                ) : null}
-
+              <div className='border-t border-gray-3 py-1'>
                 <button
                   className='flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-primary-9 transition-colors hover:bg-primary-1'
                   type='button'
@@ -589,7 +616,7 @@ export default function FolderStorageConnectorPanel({
                   <Icon className='size-4' name='lucide:plus' />
                   {t`Add connection`}
                 </button>
-              </>
+              </div>
             </div>
           </>
         ) : null}

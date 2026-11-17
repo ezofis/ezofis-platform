@@ -189,25 +189,10 @@ export default function StorageConnectGuide({
           t`Same folder structure as EZOFIS`,
           t`Disconnect at any time`,
         ],
+        // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
         steps: [
           {
-            body: t`Use the Google account whose Drive should hold this folder's files, and make sure it has free space.`,
-            illustration: {
-              rows: [
-                { label: t`My Drive` },
-                { badge: t`Free`, highlight: true, label: t`Storage` },
-                { label: t`Shared with me` },
-              ],
-              url: 'drive.google.com',
-            },
-            link: {
-              label: t`Open Google Drive`,
-              url: 'https://drive.google.com',
-            },
-            title: t`Have a Google account with Drive`,
-          },
-          {
-            body: t`When you click Connect, Google asks you to choose an account and shows what EZOFIS may do. Allow it and you come back here.`,
+            body: t`Use the Google account whose Drive should hold this folder's files. When you click Connect, Google asks you to choose that account and shows what EZOFIS may do. Allow it and you come back here.`,
             illustration: {
               rows: [
                 { label: t`EZOFIS wants access to your Google Account` },
@@ -216,12 +201,16 @@ export default function StorageConnectGuide({
               ],
               url: 'accounts.google.com',
             },
+            link: {
+              label: t`Open Google Drive`,
+              url: 'https://drive.google.com',
+            },
             points: [
               t`EZOFIS sees only the files it creates itself, never the rest of your Drive.`,
-              t`Files are saved in My Drive, in a folder named EZOFIS.`,
+              t`Files are saved in My Drive, in a folder named EZOFIS. Make sure the Drive has free space.`,
               t`If Google says the app isn't verified, ask your administrator.`,
             ],
-            title: t`Sign in and allow access`,
+            title: t`Sign in with Google and allow access`,
           },
         ] as GuideStep[],
         subtitle: t`It takes about a minute. You sign in with Google and allow EZOFIS to save this folder's files.`,
@@ -234,25 +223,10 @@ export default function StorageConnectGuide({
         t`Same folder structure as EZOFIS`,
         t`Disconnect at any time`,
       ],
+      // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
       steps: [
         {
-          body: t`Use the work, school or personal Microsoft account whose OneDrive should hold this folder's files, and make sure it has free space.`,
-          illustration: {
-            rows: [
-              { label: t`My files` },
-              { badge: t`Free`, highlight: true, label: t`Storage` },
-              { label: t`Shared` },
-            ],
-            url: 'onedrive.live.com',
-          },
-          link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
-          points: [
-            t`Work or school account: your IT admin may need to approve EZOFIS the first time.`,
-          ],
-          title: t`Have a Microsoft account with OneDrive`,
-        },
-        {
-          body: t`When you click Connect, Microsoft asks you to sign in and shows what EZOFIS may do. Click Accept and you come back here.`,
+          body: t`Use the work, school or personal Microsoft account whose OneDrive should hold this folder's files. When you click Connect, Microsoft asks you to sign in and shows what EZOFIS may do. Click Accept and you come back here.`,
           illustration: {
             rows: [
               { label: t`Permissions requested` },
@@ -265,11 +239,13 @@ export default function StorageConnectGuide({
             ],
             url: 'login.microsoftonline.com',
           },
+          link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
           points: [
             t`EZOFIS asks to read and write files in your OneDrive, and to read your name and email.`,
-            t`Files are saved in your OneDrive, in a folder named EZOFIS.`,
+            t`Files are saved in your OneDrive, in a folder named EZOFIS. Make sure it has free space.`,
+            t`Work or school account: your IT admin may need to approve EZOFIS the first time.`,
           ],
-          title: t`Sign in and accept`,
+          title: t`Sign in with Microsoft and accept`,
         },
       ] as GuideStep[],
       subtitle: t`It takes about a minute. You sign in with Microsoft and allow EZOFIS to save this folder's files.`,
@@ -327,7 +303,7 @@ export default function StorageConnectGuide({
           ))}
         </div>
 
-        <div className='grid gap-6 rounded-xl border border-gray-3 p-5 md:grid-cols-[1fr_1fr]'>
+        <div className='grid gap-6 rounded-xl border border-gray-3 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'>
           {step?.illustration ? (
             <StepIllustration
               caption={t`Illustration. The real page may look slightly different.`}
@@ -348,7 +324,7 @@ export default function StorageConnectGuide({
             </div>
           )}
 
-          <div className='flex flex-col gap-3'>
+          <div className='flex min-w-0 flex-col gap-3'>
             <span className='w-fit rounded-full border border-gray-4 px-3 py-1 text-12 font-semibold tracking-wide text-gray-11 uppercase'>
               {t`Step ${stepNumber} of ${total}`}
             </span>
@@ -442,13 +418,12 @@ function CopyField({ value }: { value: string }) {
 
   return (
     <div className='flex items-center gap-2 rounded-lg border border-primary-6 bg-primary-1 p-2'>
-      <code
-        className='min-w-0 flex-1 truncate font-mono text-13 text-gray-12 select-all'
-        title={value}
-      >
+      {/* The whole value stays visible: long emails wrap inside the box instead of pushing Copy out. */}
+      <code className='min-w-0 flex-1 font-mono text-13 break-all text-gray-12 select-all'>
         {value}
       </code>
       <Button
+        className='shrink-0'
         color='primary'
         icon={copied ? 'lucide:check' : 'lucide:copy'}
         label={copied ? t`Copied` : t`Copy`}
