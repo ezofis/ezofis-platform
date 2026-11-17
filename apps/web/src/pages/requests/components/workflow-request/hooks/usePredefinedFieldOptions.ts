@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRepositorys } from '@/api/v6/folder/folder'
-import { getGroupMembers, getGroups, getUsers } from '@/api/v6/user'
+import {
+  getGroupMembers,
+  getGroupsUncancelled,
+  getUsersUncancelled,
+} from '@/api/v6/user'
 import workflowsApiV6 from '@/api/v6/workflows'
 import type { Option } from '@/types/option'
 import type { FieldOption } from '../utils/fieldRendering'
@@ -80,7 +84,10 @@ const loadUsers = async (
   column: string,
   groupRefs: string[],
 ): Promise<PredefinedData> => {
-  const users = ((await getUsers()).data || []) as unknown as AnyRecord[]
+  // Not cancellable: other user fields on the request load the same list at the
+  // same time, and a cancelled call would come back empty (0 members matched).
+  const users = ((await getUsersUncancelled()).data ||
+    []) as unknown as AnyRecord[]
   const keys = USER_COLUMNS[column] || USER_COLUMNS.email
   // Fall back to the email when the chosen detail is empty for a user.
   const valueOf = (u: AnyRecord) => pick(u, keys) || text(u.email)
@@ -89,7 +96,7 @@ const loadUsers = async (
     return { groups: [], options: toOptions(users.map(valueOf)) }
   }
 
-  const allGroups = (await getGroups()).data || []
+  const allGroups = (await getGroupsUncancelled()).data || []
   const groups: PredefinedGroup[] = []
   for (const ref of groupRefs) {
     // The builder stores group ids; older forms may hold the group name.
