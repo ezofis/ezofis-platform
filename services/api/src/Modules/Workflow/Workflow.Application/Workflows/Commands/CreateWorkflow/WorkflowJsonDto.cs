@@ -140,6 +140,13 @@ public record WorkflowBlockSettingsDto(
     /// <summary>On step complete, convert the request's Word attachments to PDF and attach the PDFs.</summary>
     [property: JsonPropertyName("convertAttachmentsToPdf")]
     bool? ConvertAttachmentsToPdf = null,
+    /// <summary>Document e-Sign: selected users/groups (or, when none, the step's assignees) sign an attachment before acting.</summary>
+    [property: JsonPropertyName("documentSign")]
+    bool? DocumentSign = null,
+    [property: JsonPropertyName("documentSignUsers")]
+    string[]? DocumentSignUsers = null,
+    [property: JsonPropertyName("documentSignGroups")]
+    string[]? DocumentSignGroups = null,
     /// <summary>Designer Data Integration: copy mapped fields onto a master form on step complete.</summary>
     [property: JsonPropertyName("endSync")]
     WorkflowEndSyncSettingsDto? EndSync = null,

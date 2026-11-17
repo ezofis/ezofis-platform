@@ -75,7 +75,7 @@ public sealed class WorkflowAttachmentEditException : Exception
     public WorkflowAttachmentEditError Error { get; }
 }
 
-public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditService
+public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentEditService, IWorkflowAttachmentSignGate
 {
     /// <summary>File types the Collabora editor opens for editing.</summary>
     private static readonly HashSet<string> EditableExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -98,6 +98,7 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
     private readonly RepositoryWorkflowAttachService _workflowAttach;
     private readonly IWorkflowProcessAddonService _processAddon;
     private readonly ITenantProvider _tenantProvider;
+    private readonly IViewerUploadClient _viewer;
     private readonly ILogger<WorkflowAttachmentEditService> _logger;
 
     private static readonly Regex VersionSuffix = new(@"_v\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -116,8 +117,10 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
         RepositoryWorkflowAttachService workflowAttach,
         IWorkflowProcessAddonService processAddon,
         ITenantProvider tenantProvider,
+        IViewerUploadClient viewer,
         ILogger<WorkflowAttachmentEditService> logger)
     {
+        _viewer = viewer;
         _connectionProvider = connectionProvider;
         _jsonStorage = jsonStorage;
         _provisioner = provisioner;
@@ -193,6 +196,22 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
                 $"The edited file must stay a {originalExtension} file.");
         }
 
+        var (_, item) = await LoadRepositoryItemAsync(tenantId, attachment, cancellationToken);
+        var storedName = string.IsNullOrWhiteSpace(item.FileName) ? attachment.FileName : item.FileName!;
+        var resolvedContentType = string.IsNullOrWhiteSpace(contentType) ? item.FileType : contentType;
+
+        var saved = await SaveAsNextVersionAsync(
+            tenantId, workflowId, instanceId, attachment, fileStream, storedName, resolvedContentType, fileSize, userId, cancellationToken);
+
+        await RecordEditedEventAsync(tenantId, attachment, saved.ItemId, saved.FileVersion, userId, cancellationToken);
+        return saved;
+    }
+
+    private async Task<(RepositoryDetailDto Repository, RepositoryItemDetailDto Item)> LoadRepositoryItemAsync(
+        Guid tenantId,
+        AttachmentRow attachment,
+        CancellationToken cancellationToken)
+    {
         var repository = await _provisioner.GetRepositoryAsync(attachment.RepositoryId, tenantId, cancellationToken)
             ?? throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "The attachment's folder was not found.");
 
@@ -208,12 +227,30 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
 
         if (item == null)
             throw new WorkflowAttachmentEditException(WorkflowAttachmentEditError.NotFound, "The attachment's file was not found.");
+        return (repository, item);
+    }
+
+    /// <summary>
+    /// Stores <paramref name="fileStream"/> in the attachment's folder under <paramref name="storedName"/>
+    /// (same name = next version) and adds it to the ticket as a new attachment row.
+    /// </summary>
+    private async Task<WorkflowAttachmentReplaceResult> SaveAsNextVersionAsync(
+        Guid tenantId,
+        Guid workflowId,
+        Guid instanceId,
+        AttachmentRow attachment,
+        Stream fileStream,
+        string storedName,
+        string? resolvedContentType,
+        long fileSize,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var (repository, item) = await LoadRepositoryItemAsync(tenantId, attachment, cancellationToken);
 
         // Same folder fields and name as the current version, so the upload lands next to it as
         // the next version (RepositoryItemVersionResolver keys on folder + base file name).
         var metadataJson = BuildMetadataJson(repository.Fields, item.Fields);
-        var storedName = string.IsNullOrWhiteSpace(item.FileName) ? attachment.FileName : item.FileName!;
-        var resolvedContentType = string.IsNullOrWhiteSpace(contentType) ? item.FileType : contentType;
 
         var upload = await _archiveUpload.UploadItemAsync(
             attachment.RepositoryId,
@@ -266,8 +303,6 @@ public sealed class WorkflowAttachmentEditService : IWorkflowAttachmentEditServi
             instanceId,
             userId,
             cancellationToken);
-
-        await RecordEditedEventAsync(tenantId, attachment, upload.ItemId, upload.FileVersion, userId, cancellationToken);
 
         return new WorkflowAttachmentReplaceResult(
             newAttachmentId,

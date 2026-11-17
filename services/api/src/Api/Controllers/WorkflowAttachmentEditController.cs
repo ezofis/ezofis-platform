@@ -17,18 +17,117 @@ namespace SaaSApp.Api.Controllers;
 public sealed class WorkflowAttachmentEditController : ControllerBase
 {
     private readonly IWorkflowAttachmentEditService _attachmentEdit;
+    private readonly IWorkflowAttachmentSignService _attachmentSign;
     private readonly ITenantProvider _tenantProvider;
     private readonly ILogger<WorkflowAttachmentEditController> _logger;
 
     public WorkflowAttachmentEditController(
         IWorkflowAttachmentEditService attachmentEdit,
+        IWorkflowAttachmentSignService attachmentSign,
         ITenantProvider tenantProvider,
         ILogger<WorkflowAttachmentEditController> logger)
     {
         _attachmentEdit = attachmentEdit;
+        _attachmentSign = attachmentSign;
         _tenantProvider = tenantProvider;
         _logger = logger;
     }
+
+    /// <summary>Whether the signed-in user may sign this attachment now (Document e-Sign step option).</summary>
+    [HttpGet("sign-access")]
+    [ProducesResponseType(typeof(WorkflowAttachmentSignAccess), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSignAccess(
+        Guid workflowId, Guid instanceId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (_tenantProvider.GetTenantId() is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+        try
+        {
+            return Ok(await _attachmentSign.GetSignAccessAsync(workflowId, instanceId, attachmentId, userId.Value, cancellationToken));
+        }
+        catch (WorkflowAttachmentEditException ex)
+        {
+            return ToResult(ex);
+        }
+    }
+
+    /// <summary>The attachment as a PDF to place the signature on (Word files are converted).</summary>
+    [HttpGet("sign-document")]
+    public async Task<IActionResult> GetSignDocument(
+        Guid workflowId, Guid instanceId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var tenantId = _tenantProvider.GetTenantId();
+        var userId = GetCurrentUserId();
+        if (tenantId is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+        try
+        {
+            var (pdf, fileName) = await _attachmentSign.OpenSignDocumentAsync(
+                tenantId.Value, workflowId, instanceId, attachmentId, userId.Value, cancellationToken);
+            return File(pdf, "application/pdf", fileName);
+        }
+        catch (WorkflowAttachmentEditException ex)
+        {
+            return ToResult(ex);
+        }
+    }
+
+    /// <summary>
+    /// Stamps the placed signatures and saves the signed PDF as the newest attachment.
+    /// Body: { placements: [{ pageNumber, x, y, width, height, signatureImageBase64 }], expectedItemId }.
+    /// </summary>
+    [HttpPost("sign")]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(WorkflowAttachmentReplaceResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Sign(
+        Guid workflowId,
+        Guid instanceId,
+        Guid attachmentId,
+        [FromBody] SignAttachmentRequest body,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = _tenantProvider.GetTenantId();
+        var userId = GetCurrentUserId();
+        if (tenantId is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+        try
+        {
+            var result = await _attachmentSign.SignAsync(
+                tenantId.Value,
+                workflowId,
+                instanceId,
+                attachmentId,
+                body.Placements ?? new List<WorkflowAttachmentSignPlacement>(),
+                body.ExpectedItemId,
+                userId.Value,
+                cancellationToken);
+            return Ok(result);
+        }
+        catch (WorkflowAttachmentEditException ex)
+        {
+            return ToResult(ex);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "Signing attachment {AttachmentId} failed.", attachmentId);
+            return BadRequest(new { error = "The signed document could not be saved." });
+        }
+    }
+
+    /// <summary>Whether the user must sign before acting at their current step of this request, and whether they did.</summary>
+    [HttpGet("~/api/workflows/{workflowId:guid}/instances/{instanceId:guid}/sign-status")]
+    [ProducesResponseType(typeof(WorkflowSignStatus), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSignStatus(Guid workflowId, Guid instanceId, CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (_tenantProvider.GetTenantId() is null || userId is null)
+            return BadRequest(new { error = "Tenant and authenticated user are required." });
+        return Ok(await _attachmentSign.GetSignStatusAsync(workflowId, instanceId, userId.Value, cancellationToken));
+    }
+
+    public sealed record SignAttachmentRequest(List<WorkflowAttachmentSignPlacement>? Placements, Guid? ExpectedItemId);
 
     /// <summary>Whether the signed-in user may edit this attachment now, and why not.</summary>
     [HttpGet("edit-access")]

@@ -17,6 +17,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IWorkflowEzfbFormDataLoader _ezfbFormDataLoader;
     private readonly IWorkflowPdfGenerationService _pdfGeneration;
     private readonly IWorkflowAttachmentPdfConversionService? _attachmentPdfConversion;
+    private readonly IWorkflowAttachmentSignGate? _attachmentSignGate;
     private readonly IWorkflowMoveNotificationService _moveNotifications;
     private readonly IHanaCloudPurchaseOrderService _hanaPurchaseOrders;
     private readonly IWorkflowJsonStorageService _workflowJsonStorage;
@@ -56,9 +57,11 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowConnectorRunner connectorRunner,
         ILogger<MoveToNextStepCommandHandler> logger,
         IAgentJobClient? agentJobClient = null,
-        IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null)
+        IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null,
+        IWorkflowAttachmentSignGate? attachmentSignGate = null)
     {
         _attachmentPdfConversion = attachmentPdfConversion;
+        _attachmentSignGate = attachmentSignGate;
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
         _legacyTransactionSync = legacyTransactionSync;
@@ -93,6 +96,16 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         var instance = await _repository.GetInstanceByIdAsync(request.WorkflowInstanceId, cancellationToken);
         if (instance == null)
             throw new InvalidOperationException("Workflow instance not found.");
+
+        // Document e-Sign step option: a chosen signer must sign before Approve/Submit
+        // (Reject/Forward/Return/Cancel are never blocked). Shown to the user as the error.
+        if (!request.IsReinitiate && _attachmentSignGate != null)
+        {
+            var missingSignature = await _attachmentSignGate.GetMissingSignatureMessageAsync(
+                instance.WorkflowId, instance.Id, request.ActivityId, request.Review, userId, cancellationToken);
+            if (missingSignature != null)
+                throw new InvalidOperationException(missingSignature);
+        }
 
         if (instance.Status == WorkflowInstanceStatus.Completed)
         {

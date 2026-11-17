@@ -12,6 +12,7 @@ import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import { ONLINE_EDIT_MAX_BYTES } from '@/lib/largeUpload/constants'
 import CollaboraEditor from '@/pages/folders/components/CollaboraEditor'
+import AttachmentSignAction from './AttachmentSignAction'
 
 /** File types the Collabora editor opens for editing (same list as the API). */
 const EDITABLE_EXTENSIONS = new Set([
@@ -191,10 +192,21 @@ const AttachmentEditAction = ({
     [attachment, attachmentId, editing, instId, onSaved, queryClient, t, wfId],
   )
 
-  if (!eligible || !access?.canEdit) return null
+  // Sign (step option Document e-Sign) sits next to Edit; it has its own rules.
+  const signAction = (
+    <AttachmentSignAction
+      attachment={attachment}
+      instanceId={instanceId}
+      workflowId={workflowId}
+      onSaved={onSaved}
+    />
+  )
+
+  if (!eligible || !access?.canEdit) return signAction
 
   return (
     <>
+      {signAction}
       <Button
         disabled={isOpening || isSaving}
         icon='tabler:edit'

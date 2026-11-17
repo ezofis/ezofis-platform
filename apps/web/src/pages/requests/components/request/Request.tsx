@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiPlaygroundContext } from '@/components/playground/ApiPlayground'
 import formApi from '@/api/form/form'
 import { getGroups, getUsers } from '@/api/v6/user'
+import { getWorkflowSignStatus } from '@/api/v6/workflowAttachmentEdit'
 import workflowsApiV6 from '@/api/v6/workflows'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
@@ -1861,6 +1862,21 @@ const Request = ({
 
   const currentBlockSettings: Record<string, any> = currentBlock?.settings || {}
 
+  // Document e-Sign (stage setting): whether this user must still sign an
+  // attachment before acting. Checked in validateBeforeAction.
+  const signWorkflowId = String(rawWorkflowData?.id ?? '')
+  const signInstanceId = String(
+    selectedItem?.workflowInstanceId || request?.workflowInstanceId || '',
+  )
+  const { data: signStatus } = useQuery({
+    enabled: Boolean(
+      currentBlockSettings.documentSign && signWorkflowId && signInstanceId,
+    ),
+    queryKey: ['workflow-sign-status', signWorkflowId, signInstanceId],
+    staleTime: 15_000,
+    queryFn: () => getWorkflowSignStatus(signWorkflowId, signInstanceId),
+  })
+
   // Outgoing workflow rules for the current activity are the source of truth
   // for which action buttons belong on this stage. Preferring
   // settings.actions instead pulls in stale prior-stage labels (e.g.
@@ -2553,7 +2569,7 @@ const Request = ({
   // 2. Workflow (stage) settings — checklist, document, signature, then the
   //    stage's mandatory fields.
   // Returns false (and toasts) on the first failure.
-  const validateBeforeAction = (): boolean => {
+  const validateBeforeAction = (action?: string): boolean => {
     if (isFormUploading) {
       showToast({
         message: t`A file is still uploading. Please wait for it to finish.`,
@@ -2675,6 +2691,20 @@ const Request = ({
       })
       return false
     }
+    // Document e-Sign: a chosen signer signs an attachment first. Reject,
+    // Forward, Return and Cancel never need it (same rule as the API).
+    if (
+      currentBlockSettings.documentSign &&
+      signStatus?.required &&
+      !signStatus.signed &&
+      !/reject|forward|return|send\s*back|cancel/i.test(action || '')
+    ) {
+      showToast({
+        message: t`Please sign the document before continuing. Open the attachment and click Sign.`,
+        variant: 'info',
+      })
+      return false
+    }
     const mandatoryFields: string[] = Array.isArray(
       currentBlockSettings.mandatoryFields,
     )
@@ -2699,7 +2729,7 @@ const Request = ({
 
   const handleMoveNext = async (action: string) => {
     setActiveAction(action)
-    if (!validateBeforeAction()) {
+    if (!validateBeforeAction(action)) {
       setActiveAction(null)
       return
     }
@@ -2974,7 +3004,7 @@ const Request = ({
       return
     }
 
-    if (action !== 'Save' && !validateBeforeAction()) {
+    if (action !== 'Save' && !validateBeforeAction(action)) {
       setActiveAction(null)
       return
     }
