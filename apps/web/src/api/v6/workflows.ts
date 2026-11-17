@@ -268,6 +268,7 @@ export interface StartWorkflowJsonPayload {
     fieldName?: string
     fileId: string
     fileName?: string
+    itemId?: string
     jsonId?: string
     repositoryId: string
   }[]

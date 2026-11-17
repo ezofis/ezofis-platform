@@ -10,6 +10,7 @@ import {
   applySubWorkflowPrefill,
   buildSubWorkflowPrefill,
   flattenFormFields,
+  type SubWorkflowParentAttachment,
   useLinkSubProcess,
 } from '@/features/sub-workflow'
 import useLatestWorkflow from '@/features/sub-workflow/hooks/useLatestWorkflow'
@@ -20,6 +21,7 @@ import {
   extractApAgentJobId,
   registerApAgentJobProcessing,
 } from '@/pages/requests/utils/registerApAgentJobProcessing'
+import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import {
   computeWorkflowStages,
   extractBlocks,
@@ -45,14 +47,6 @@ import CommentsPanel from './components/CommentsPanel'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
-import WorkflowFormRenderer from './WorkflowFormRenderer'
-import {
-  WorkflowNameContext,
-  WorkflowRepositoryIdContext,
-  WorkflowTableUploadContext,
-  type TableUploadRequest,
-} from './WorkflowNameContext'
-import { getWorkflowRepositoryId } from './utils/gmailFormAttachment'
 import {
   buildRepoFieldDescriptors,
   getMissingMandatoryFieldIds,
@@ -61,7 +55,14 @@ import {
   syntheticFieldId,
   withoutRequestNumberMandatory,
 } from './utils/fieldRendering'
-import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
+import { getWorkflowRepositoryId } from './utils/gmailFormAttachment'
+import WorkflowFormRenderer from './WorkflowFormRenderer'
+import {
+  type TableUploadRequest,
+  WorkflowNameContext,
+  WorkflowRepositoryIdContext,
+  WorkflowTableUploadContext,
+} from './WorkflowNameContext'
 import WorkflowRequestSidebar from './WorkflowRequestSidebar'
 
 export interface WorkflowRequestSubmitted {
@@ -82,7 +83,11 @@ interface Props {
   /** Start a request in another workflow from here (Workflow Initiator). */
   allowSubWorkflow?: boolean
   /** Parent form + values; same-label fields are copied in once on load. */
-  prefill?: { fields: any[]; model: Record<string, unknown> }
+  prefill?: {
+    attachments?: SubWorkflowParentAttachment[]
+    fields: any[]
+    model: Record<string, unknown>
+  }
   title?: string
   onClose: () => void
   /** Runs after a successful submit, before the form closes. */
@@ -269,10 +274,10 @@ const WorkflowRequest = ({
   const workflowStages = useMemo(
     () =>
       computeWorkflowStages({
-        workflow,
-        history: requestData?._history || [],
         currentActivityId,
+        history: requestData?._history || [],
         isCompleted,
+        workflow,
       }),
     [workflow, requestData?._history, currentActivityId, isCompleted],
   )
@@ -520,6 +525,7 @@ const WorkflowRequest = ({
       flattenFormFields(prefill.fields),
       prefill.model,
       flattenFormFields(panels),
+      prefill.attachments,
     )
     const next = applySubWorkflowPrefill(formModel, copies)
     for (const { targetId } of copies) {
@@ -950,16 +956,21 @@ const WorkflowRequest = ({
               budget={headerBudget}
               commentCount={comments.length}
               extraActions={subWorkflowActions}
+              isSubmitting={isSubmitting}
+              stageTrail={stageTrail}
+              title={title ?? t`New Submission`}
               isSubmitDisabled={
                 isLoadingForm ||
                 !!loadError ||
                 Boolean(activeTableUpload) ||
                 isUploadingAttachment
               }
-              isSubmitting={isSubmitting}
-              stageTrail={stageTrail}
-              title={title ?? t`New Submission`}
               onClose={onClose}
+              onSubmit={
+                createdInstanceId || (isDocumentForm && hasAgents)
+                  ? undefined
+                  : handleSubmit
+              }
               onTogglePanel={
                 isFormInitiated
                   ? (panel) =>
@@ -967,11 +978,6 @@ const WorkflowRequest = ({
                         current === panel ? null : panel,
                       )
                   : undefined
-              }
-              onSubmit={
-                createdInstanceId || (isDocumentForm && hasAgents)
-                  ? undefined
-                  : handleSubmit
               }
             />
 
@@ -1030,10 +1036,10 @@ const WorkflowRequest = ({
                           <RepoFieldsPanel
                             descriptors={tableUploadDescriptors}
                             formModel={tableUploadModel}
-                            hasAttemptedSubmit
                             missingMandatoryFieldIds={missingTableUploadIds}
                             repoFieldHints={repoFieldHints}
                             repositoryId={workflowRepositoryId}
+                            hasAttemptedSubmit
                             onFieldChange={(fieldId, value) =>
                               setTableUploadValues((prev) => ({
                                 ...prev,
@@ -1122,7 +1128,7 @@ const WorkflowRequest = ({
                             />
                           </div>
                         )}
-                        <div className='no-scrollbar scrollbar-none sticky top-0 z-10 shrink-0 overflow-x-auto border-b border-gray-3 bg-surface px-4 pt-2'>
+                        <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-gray-3 bg-surface px-4 pt-2'>
                           <div className='flex items-center justify-between gap-4'>
                             <div className='no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-6 md:gap-8'>
                               {tabs.map((tab) => (
@@ -1181,16 +1187,16 @@ const WorkflowRequest = ({
                                 hasAttemptedSubmit={hasAttemptedSubmit}
                                 hiddenFieldIds={summaryHiddenFieldIds}
                                 hidePanels={agentBlocks.length > 0}
-                                missingMandatoryFieldIds={
-                                  missingMandatoryFieldIds
-                                }
                                 panels={panels}
                                 presentation='extracted'
                                 repoFieldHints={repoFieldHints}
                                 repositoryId={workflowRepositoryId}
                                 submitAttempt={submitAttempt}
-                                onFieldChange={setFieldValue}
+                                missingMandatoryFieldIds={
+                                  missingMandatoryFieldIds
+                                }
                                 onAddAttachments={addAttachment}
+                                onFieldChange={setFieldValue}
                                 onOcrFieldList={applyOcrFieldList}
                               />
                             </div>
@@ -1203,15 +1209,15 @@ const WorkflowRequest = ({
                                 hasAttemptedSubmit={hasAttemptedSubmit}
                                 hiddenFieldIds={lineItemsHiddenFieldIds.ids}
                                 hidePanels={agentBlocks.length > 0}
-                                missingMandatoryFieldIds={
-                                  missingMandatoryFieldIds
-                                }
                                 panels={panels}
                                 repoFieldHints={repoFieldHints}
                                 repositoryId={workflowRepositoryId}
                                 submitAttempt={submitAttempt}
-                                onFieldChange={setFieldValue}
+                                missingMandatoryFieldIds={
+                                  missingMandatoryFieldIds
+                                }
                                 onAddAttachments={addAttachment}
+                                onFieldChange={setFieldValue}
                                 onOcrFieldList={applyOcrFieldList}
                               />
                             </div>
@@ -1259,8 +1265,8 @@ const WorkflowRequest = ({
                         repoFieldHints={repoFieldHints}
                         repositoryId={workflowRepositoryId}
                         submitAttempt={submitAttempt}
-                        onFieldChange={setFieldValue}
                         onAddAttachments={addAttachment}
+                        onFieldChange={setFieldValue}
                         onOcrFieldList={applyOcrFieldList}
                       />
                     </div>
@@ -1305,11 +1311,11 @@ const WorkflowRequest = ({
                               descriptors={repoFieldDescriptors}
                               formModel={formModel}
                               hasAttemptedSubmit={hasAttemptedSubmit}
+                              repoFieldHints={repoFieldHints}
+                              repositoryId={workflowRepositoryId}
                               missingMandatoryFieldIds={
                                 missingMandatoryFieldIds
                               }
-                              repoFieldHints={repoFieldHints}
-                              repositoryId={workflowRepositoryId}
                               onFieldChange={setFieldValue}
                               onFieldFocus={handleFieldFocus}
                               onOcrFieldList={applyOcrFieldList}
