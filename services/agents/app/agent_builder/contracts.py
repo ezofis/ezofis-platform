@@ -74,7 +74,7 @@ ValidatorFactory = Callable[[Any], Validator]  # Callable[[AgentDefinition], Val
 
 
 # A rule-book row's ``status`` is stored lower-case from the source column, which is often a STRENGTH ("required", "recommended",
-# "block", "ftl standard") and not a lifecycle state. Only these values take a rule out of use; everything else is a usable rule.
+# "block", "standard") and not a lifecycle state. Only these values take a rule out of use; everything else is a usable rule.
 INACTIVE_RULE_STATUSES = frozenset({"inactive", "retired", "superseded", "deprecated", "withdrawn", "obsolete", "disabled", "archived", "deleted", "draft"})
 
 

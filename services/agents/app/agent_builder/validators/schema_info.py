@@ -139,3 +139,62 @@ def _walk(node: Mapping[str, Any], path: tuple[str, ...], scopes: tuple[Mapping[
             _walk(child, path + ((name, "[]") if is_array else (name,)), scopes + (child,), out, depth + 1)
         if isinstance(spec, Mapping) and isinstance(spec.get("computed"), str):
             out.append(ComputedEntry(path + (name,), spec["computed"], spec, scopes))
+
+
+# ------------------------------------------------------------ platform-computed fields in submissions
+def _platform_only(name: str, spec: Any) -> bool:
+    """A computed field the model has no part in. One whose expression reads ITSELF (``clip(note, 120)``: the model's text
+    is the input) is model-supplied and then adjusted, so it stays in the schema and is not dropped."""
+    if not (isinstance(spec, Mapping) and isinstance(spec.get("computed"), str)):
+        return False
+    n = re.escape(name)
+    return re.search(rf"(?<![\w.]){n}\b|\b(?:item|output)\.{n}\b", spec["computed"]) is None
+
+
+def strip_computed_schema(schema: Any, _depth: int = 0) -> Any:
+    """A copy of an output JSON Schema without the ``computed`` properties (at any depth, also dropped from ``required``):
+    what the MODEL is asked to produce (computed fields that read themselves stay: the model supplies the input) and what its submission is checked against. The platform fills the rest."""
+    if _depth > 30 or not isinstance(schema, Mapping):
+        return schema
+    out = {k: v for k, v in schema.items() if k not in ("properties", "items", "required")}
+    props = schema.get("properties")
+    if isinstance(props, Mapping):
+        kept = {n: strip_computed_schema(s, _depth + 1) for n, s in props.items() if not _platform_only(n, s)}
+        out["properties"] = kept
+        if "required" in schema:
+            out["required"] = [r for r in schema["required"] if r in kept]
+            if not out["required"]:
+                del out["required"]
+    elif "required" in schema:
+        out["required"] = schema["required"]
+    if "items" in schema:
+        out["items"] = strip_computed_schema(schema["items"], _depth + 1)
+    return out
+
+
+def drop_computed_values(schema: Any, value: Any, path: str = "", _depth: int = 0) -> tuple[Any, list[str]]:
+    """``(copy of value without the computed fields the schema declares, paths dropped)``. Unknown fields stay (they fail
+    the schema check as before); paths look like ``quotes[0].subtotal``."""
+    dropped: list[str] = []
+    if _depth > 30 or not isinstance(schema, Mapping):
+        return value, dropped
+    if isinstance(value, dict) and isinstance(schema.get("properties"), Mapping):
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            spec = schema["properties"].get(k)
+            p = f"{path}.{k}" if path else k
+            if _platform_only(k, spec):
+                dropped.append(p)
+                continue
+            nv, d = drop_computed_values(spec, v, p, _depth + 1) if spec is not None else (v, [])
+            out[k] = nv
+            dropped += d
+        return out, dropped
+    if isinstance(value, list) and isinstance(schema.get("items"), Mapping):
+        items = []
+        for i, v in enumerate(value):
+            nv, d = drop_computed_values(schema["items"], v, f"{path}[{i}]", _depth + 1)
+            items.append(nv)
+            dropped += d
+        return items, dropped
+    return value, dropped

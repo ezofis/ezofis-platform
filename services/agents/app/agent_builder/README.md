@@ -275,3 +275,22 @@ Contract: `contracts/agent-builder/agents-service-additions.md` (fixtures in `co
 
 ## PDF form fields in prepared documents
 `docprep/formfields.py` ties every AcroForm widget to what a person sees: the printed caption of its row, the numbered column header above a grid cell (`Config #1`), the nearest bold heading, and for check boxes / radio buttons the option text and an explicit `selected` / `not_selected` state. Empty or blank-only fields are `empty`. The answers are appended to the text of their page (`[Form fields on this page ...]` block), so every consumer of the document text (`read_attachment`, `read_document`, the prompt of agents such as Qualify that take `inputs.documents`) sees them; before, the answers lived only in a `form_fields` list of cryptic names (`TextField1[24]`) that only the Document Preparation tool exposed. `read_form_fields` returns answered fields with captions, `not_selected` and `unfilled` caption lists. Generic: no form is special-cased. Tests: `test_docprep_formfields.py` (synthetic form from `docprep_support.survey_form_pdf`).
+
+## `required_tools`: make the agent use a tool before it can finish
+
+```yaml
+tools: [submit_output, lookup, derive_variant]
+required_tools: [derive_variant]     # optional, default []
+```
+
+- Each name must be in the agent's `tools` (not `submit_output`); checked when the definition loads and at publish.
+- `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
+- A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
+
+## Platform-computed fields in a submission
+
+A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
+
+## `derive_variant` (table-driven alternatives of a quote)
+
+Generic: the model supplies base lines (`code`, `category`, `qty`, `unit_price`) and boolean `facts`; a rules table (kind `table`) decides, a price table gives codes and prices (integer cents). Arguments `price_field`, `status_field`, `category_field`, `blocked_status` name the price table's columns. Rules table columns (all text): `key`, `variant`, `order`, `title`, `rule_ids`, `action` (`replace` | `add`, else the rule is reported as not derivable), `requires_categories`, `forbids_categories`, `requires_facts`, `forbids_facts`, `source_category`, `source_code_regex` (named groups become `{placeholders}`), `target_codes` (`|` separated templates), `target_category`, `remove_category`, `skip_target_regex`, `skip_reason`, `qty_multiplier`, `place` (`after_source` | `append`), `line_note`, `no_option_reason`. Full semantics: the docstring of `tools/variants.py`; an insurance example is in `tests/agent_builder/test_required_tools_and_generic.py`. Engine code must not name a customer or product: a test scans for that (customer-specific data lives in `builtin/`).
