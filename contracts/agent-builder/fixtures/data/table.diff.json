@@ -1,0 +1,75 @@
+{
+  "added": {
+    "items": [
+      {
+        "key": "B2",
+        "values": {
+          "Category": null,
+          "Code": "B2",
+          "Price CAD": 3,
+          "Status": null
+        }
+      }
+    ],
+    "total": 1
+  },
+  "changed": true,
+  "changed_rows": {
+    "items": [
+      {
+        "changes": [
+          {
+            "after": 12,
+            "before": 10.5,
+            "column": "Price CAD"
+          }
+        ],
+        "key": "A1"
+      }
+    ],
+    "total": 1
+  },
+  "columns": {
+    "added": [],
+    "removed": [],
+    "retyped": []
+  },
+  "from": {
+    "chunks": 1,
+    "effective_from": null,
+    "error": null,
+    "file": null,
+    "kind": "table",
+    "note": "Created",
+    "revision": 1,
+    "rolled_back_from": null,
+    "rows": 1,
+    "saved_at": "2026-11-17T05:27:37.653787+00:00",
+    "saved_by": "admin@example.com",
+    "source": "editor",
+    "state": "older",
+    "warnings": 0
+  },
+  "key_changed": false,
+  "removed": {
+    "items": [],
+    "total": 0
+  },
+  "summary": "1 added, 0 removed, 1 changed",
+  "to": {
+    "chunks": 1,
+    "effective_from": null,
+    "error": null,
+    "file": null,
+    "kind": "table",
+    "note": "price change",
+    "revision": 2,
+    "rolled_back_from": null,
+    "rows": 2,
+    "saved_at": "2026-11-17T05:27:37.684323+00:00",
+    "saved_by": "admin@example.com",
+    "source": "editor",
+    "state": "live",
+    "warnings": 0
+  }
+}
