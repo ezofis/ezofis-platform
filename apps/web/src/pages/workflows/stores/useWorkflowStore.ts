@@ -14,6 +14,7 @@ import {
   isFilledValue,
   type WorkflowValidationErrors,
 } from '../utils/validateWorkflowSettings'
+import { normalizeWorkflowUserIds } from '../utils/workflowRoles'
 
 export type PrefixSegment = { id: string; key: string; value: string | number }
 
@@ -80,6 +81,8 @@ type Store = {
   addMenu: AddMenuState
   /** Business hours for SLA deadlines (`settings.general.slaSettings`); null = calendar time. */
   businessHours: BusinessHours | null
+  /** User ids saved as `settings.general.coordinator`. */
+  coordinators: string[]
   folder: number | null
   form: number | null
   initiateUsing: string
@@ -101,6 +104,8 @@ type Store = {
   showSlaErrors: boolean
   /** Workflow-level resolution SLA (`settings.SlaSettings`); null = none. */
   slaSettings: null | SlaSettings
+  /** User ids saved as `settings.general.superuser`: they get every open request in their inbox. */
+  superusers: string[]
   workflowDescription: string
   workflowId: number | null
   workflowName: string
@@ -121,6 +126,7 @@ type Store = {
   setActiveEdge: (edgeId: string | null) => void
   setActiveNode: (nodeId: string | null) => void
   setBusinessHours: (hours: BusinessHours | null) => void
+  setCoordinators: (userIds: string[]) => void
   setFolder: (value: number | null) => void
   setForm: (value: number | null) => void
   setInitiateUsing: (value: string) => void
@@ -132,6 +138,7 @@ type Store = {
   setSettingsValidationErrors: (errors: WorkflowValidationErrors | null) => void
   setShowSlaErrors: (show: boolean) => void
   setSlaSettings: (settings: null | SlaSettings) => void
+  setSuperusers: (userIds: string[]) => void
   setWorkflowDescription: (description: string) => void
   setWorkflowId: (id: number | null) => void
   setWorkflowName: (name: string) => void
@@ -151,6 +158,7 @@ const useWorkflowStore = create<Store>()((set) => ({
     position: null,
   },
   businessHours: null,
+  coordinators: [],
   folder: null,
   form: null,
   initiateUsing: 'document-form',
@@ -169,6 +177,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   selectedNode: null,
   showSlaErrors: false,
   slaSettings: null,
+  superusers: [],
   workflowDescription: '',
   workflowId: null,
   workflowName: `Workflow - ${new Date()
@@ -274,6 +283,9 @@ const useWorkflowStore = create<Store>()((set) => ({
       businessHours: normalizeBusinessHours(
         legacyJson.settings?.general?.slaSettings,
       ),
+      coordinators: normalizeWorkflowUserIds(
+        legacyJson.settings?.general?.coordinator,
+      ),
       folder: isFilledValue(rawFolder)
         ? typeof rawFolder === 'number'
           ? rawFolder
@@ -300,6 +312,9 @@ const useWorkflowStore = create<Store>()((set) => ({
         legacyJson.settings?.SlaSettings,
         'workflow',
       ),
+      superusers: normalizeWorkflowUserIds(
+        legacyJson.settings?.general?.superuser,
+      ),
       workflowDescription,
       workflowId: legacyJson.id || apiData?.id || null,
       workflowName,
@@ -322,6 +337,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   resetWorkflow: () =>
     set({
       businessHours: null,
+      coordinators: [],
       folder: null,
       form: null,
       initiateUsing: 'document-form',
@@ -335,6 +351,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       selectedEdge: null,
       selectedNode: null,
       slaSettings: null,
+      superusers: [],
       workflowDescription: '',
       workflowId: null,
       workflowName: `Workflow - ${new Date()
@@ -373,6 +390,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   setActiveEdge: (edgeId) => set({ activeEdgeId: edgeId }),
   setActiveNode: (nodeId) => set({ activeNodeId: nodeId }),
   setBusinessHours: (businessHours) => set({ businessHours }),
+  setCoordinators: (coordinators) => set({ coordinators }),
   setFolder: (value) => set({ folder: value }),
   setForm: (value) => set({ form: value }),
   setInitiateUsing: (value) => set({ initiateUsing: value }),
@@ -385,6 +403,7 @@ const useWorkflowStore = create<Store>()((set) => ({
     set({ settingsValidationErrors: errors }),
   setShowSlaErrors: (showSlaErrors) => set({ showSlaErrors }),
   setSlaSettings: (slaSettings) => set({ slaSettings }),
+  setSuperusers: (superusers) => set({ superusers }),
   settingsValidationErrors: null,
   setWorkflowDescription: (description) =>
     set({ workflowDescription: description }),

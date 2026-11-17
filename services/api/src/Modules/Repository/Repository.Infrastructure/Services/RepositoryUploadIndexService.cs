@@ -79,15 +79,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var providerCode = providers.First(p => p.Id == storageProviderId).Code;
 
-        // Drafts (monitor/…) of cloud folders are staged in EZOFIS storage; only the archived document goes to
-        // the folder's GCP / OneDrive / Google Drive storage, so the customer's drive never fills with temp files.
-        if (!StorageRef.From(providerCode).IsEzofis)
-        {
-            storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(
-                tenantId, null, StorageRef.EzofisCode, cancellationToken);
-            providerCode = StorageRef.EzofisCode;
-        }
-
+        // Drafts (monitor/…) go to the folder's own storage like its archived files, so a GCP / OneDrive /
+        // Google Drive folder keeps every file of the customer in the customer's storage. Exporting then
+        // copies inside that storage. (Large chunked uploads still assemble in EZOFIS; see RepositoryLargeUploadService.)
         var storage = StorageRef.From(providerCode, storageProviderId);
 
         var relativePath = RepositoryFilePathHelper.BuildMonitorRelativePath(repositoryId, fileName);
@@ -1072,7 +1066,8 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         if (path == null)
             throw new ArgumentException("path must be a monitor file path, for example monitor/{repositoryId}/{timestamp}/{fileName}.");
 
-        var stream = await _fileStorage.OpenReadAsync(tenantId, path, StorageRef.Ezofis, cancellationToken);
+        var storage = await ResolveMonitorPathStorageAsync(path, tenantId, cancellationToken);
+        var stream = await _fileStorage.OpenReadAsync(tenantId, path, storage, cancellationToken);
         var fileName = Path.GetFileName(path.TrimEnd('/'));
         if (string.IsNullOrWhiteSpace(fileName))
             fileName = "file.bin";
@@ -1082,6 +1077,32 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             fileName,
             RepositoryOcrFileSupport.ResolveContentType(fileName),
             null);
+    }
+
+    /// <summary>
+    /// Where the draft at a monitor/{repositoryId}/... path lives: the storage its stage row names (a cloud
+    /// folder's drive, for drafts staged there); EZOFIS for older drafts or paths no row knows.
+    /// </summary>
+    private async Task<StorageRef> ResolveMonitorPathStorageAsync(string path, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 2 || !Guid.TryParse(segments[1], out var repositoryId))
+            return StorageRef.Ezofis;
+
+        var repo = await _provisioner.GetRepositoryAsync(repositoryId, tenantId, cancellationToken);
+        var connectionString = _connectionProvider.ConnectionString;
+        if (repo == null || string.IsNullOrWhiteSpace(repo.StageTableName) || connectionString == null)
+            return StorageRef.Ezofis;
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        var providerId = await RepositoryStageStore.FindStorageProviderIdByPathAsync(
+            connection, repo.StageTableName, tenantId, path, cancellationToken);
+        if (providerId is not Guid id)
+            return StorageRef.Ezofis;
+
+        var provider = (await _storageSeed.ListProvidersAsync(tenantId, cancellationToken)).FirstOrDefault(p => p.Id == id);
+        return provider == null ? StorageRef.Ezofis : StorageRef.From(provider.Code, provider.Id);
     }
 
     private static string? NormalizeMonitorPath(string? raw)

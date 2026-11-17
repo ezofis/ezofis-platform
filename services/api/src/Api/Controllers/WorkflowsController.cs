@@ -2618,6 +2618,23 @@ public sealed class WorkflowsController : ControllerBase
     }
 
     /// <summary>
+    /// Whether the current user may re-initiate this finished request from the given End block: the setting
+    /// is on and the user actioned the request at a stage the End block allows. Drives the Re-initiate button.
+    /// </summary>
+    [HttpGet("instances/{instanceId:guid}/reinitiate/eligibility")]
+    [ProducesResponseType(typeof(ReinitiateEligibilityResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetReinitiateEligibility(
+        Guid instanceId,
+        [FromQuery] string activityId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(
+            new GetReinitiateEligibilityQuery(instanceId, activityId ?? string.Empty),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Bulk move-next: pass comma-separated instance ids, activityId and review. No formData — moves tickets only.
     /// </summary>
     [HttpPost("instances/bulk-move-next")]

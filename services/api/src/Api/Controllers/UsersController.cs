@@ -360,6 +360,30 @@ public sealed class UsersController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Members of a group (id, email, display name) for any signed-in tenant user. Used by form
+    /// fields that list "User Directory" people limited to one group. Guests are refused, the
+    /// same rule as the users list.
+    /// </summary>
+    [HttpGet("groups/{groupId:guid}/members")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListGroupMembers(Guid groupId, CancellationToken cancellationToken)
+    {
+        if (User.IsInRole(SaaSApp.Users.Domain.Entities.User.RoleExternalUser))
+            return Forbid();
+
+        var result = await _mediator.Send(new GetGroupByIdQuery(groupId), cancellationToken);
+        if (result == null)
+            return NotFound();
+        return Ok(new
+        {
+            groupId = result.Id,
+            name = result.Name,
+            users = result.Users.Select(u => new { id = u.Id, email = u.Email, displayName = u.DisplayName })
+        });
+    }
+
     /// <summary>Get a user group by ID with member users. Admin only.</summary>
     [HttpGet("groups/{groupId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]

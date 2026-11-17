@@ -5,6 +5,7 @@ import type { Option } from '@/types/option'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getWorkflowFormsQueryOptions } from '@/api/form/queries'
 import { requestApi } from '@/api/requests/requests'
+import { getUsers } from '@/api/v6/user'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -65,6 +66,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   const defaultOpen = useDefaultSectionOpen()
   const [openGeneral, setOpenGeneral] = useState(defaultOpen)
   const [openConfiguration, setOpenConfiguration] = useState(false)
+  const [openPeople, setOpenPeople] = useState(false)
   const [openRequestNumber, setOpenRequestNumber] = useState(false)
   const [openKanban, setOpenKanban] = useState(false)
   const [openRequestViews, setOpenRequestViews] = useState(false)
@@ -75,6 +77,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   const {
     businessHours,
     closeSettings,
+    coordinators,
     folder,
     form,
     initiateUsing,
@@ -86,11 +89,13 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     requestTitleField,
     showSlaErrors,
     slaSettings,
+    superusers,
     workflowDescription,
     workflowName,
     workflowShortName,
     workflowStatus,
     setBusinessHours,
+    setCoordinators,
     setFolder,
     setForm,
     setInitiateUsing,
@@ -102,6 +107,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     setSettingsValidationErrors,
     setShowSlaErrors,
     setSlaSettings,
+    setSuperusers,
     settingsValidationErrors,
     setWorkflowDescription,
     setWorkflowName,
@@ -144,6 +150,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     if (!isSettingsOpen) return
     setOpenGeneral(useWorkflowStore.getState().workflowId === null)
     setOpenConfiguration(false)
+    setOpenPeople(false)
     setOpenRequestNumber(false)
     setOpenKanban(false)
     setOpenRequestViews(false)
@@ -185,6 +192,30 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
       name: 'Document & Form',
     },
   ]
+
+  // Tenant users, listed by email, for the Coordinator / Superuser pickers.
+  const { data: usersResponse } = useQuery({
+    queryFn: getUsers,
+    queryKey: ['v6-users'],
+  })
+  const userOptions: Option[] = useMemo(() => {
+    const users = usersResponse?.data
+    if (!Array.isArray(users)) return []
+    return users
+      .map((user: Record<string, unknown>) => ({
+        id: String(user.id || user.value || ''),
+        name: String(
+          user.email || user.loginName || user.name || user.value || '',
+        ),
+      }))
+      .filter((option) => option.id && option.name)
+  }, [usersResponse])
+  // Saved ids whose user is not loaded (yet) still show, by id.
+  const toUserOptions = (ids: string[]): Option[] =>
+    ids.map(
+      (id) =>
+        userOptions.find((option) => option.id === id) || { id, name: id },
+    )
 
   const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
   const { data: folderOptionsData } = useQuery(getRepositoriesQueryOptions())
@@ -482,6 +513,39 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               })}
             </div>
           </div>
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:users'
+          isOpen={openPeople}
+          title='Coordinator & Superuser'
+          variant='premium'
+          onToggle={() => setOpenPeople(!openPeople)}
+        >
+          <InputSelectMultiple
+            description='Users who coordinate requests of this workflow'
+            label='Coordinator'
+            options={userOptions}
+            placeholder='Search users by email...'
+            value={toUserOptions(coordinators)}
+            clearable
+            searchable
+            onChange={(options) =>
+              setCoordinators(options.map((option) => String(option.id)))
+            }
+          />
+          <InputSelectMultiple
+            description='Get every request raised after they are added, in their inbox at every stage, and can act on it'
+            label='Superuser'
+            options={userOptions}
+            placeholder='Search users by email...'
+            value={toUserOptions(superusers)}
+            clearable
+            searchable
+            onChange={(options) =>
+              setSuperusers(options.map((option) => String(option.id)))
+            }
+          />
         </SettingsSection>
 
         <SettingsSection

@@ -167,3 +167,44 @@ def test_catalog_overrides_hardcoded_preset_default(runtime_presets, monkeypatch
         assert cfg.reasoning_effort == "medium"
     finally:
         get_settings.cache_clear()
+
+
+# ------------------------------------------------- shared LLMAdapter with catalog overrides
+# OCR, Classification and Ramco OCR pass preset overrides straight into LLMAdapter.chat_completion(**overrides).
+# Catalog rows always carry api_style, so the adapter must accept it (and ignore it) instead of raising TypeError.
+@pytest.fixture
+def fake_litellm(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.llm import adapter as adapter_module
+    from app.llm import burgr_route
+
+    calls = []
+
+    async def fake_acompletion(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"), finish_reason="stop")],
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+        )
+
+    monkeypatch.setattr(adapter_module.litellm, "acompletion", fake_acompletion)
+    token = burgr_route.suppress_routing.set(True)
+    yield calls
+    burgr_route.suppress_routing.reset(token)
+
+
+@pytest.mark.parametrize("style", ["chat", "responses"])
+async def test_shared_adapter_accepts_catalog_overrides_with_api_style(runtime_presets, fake_litellm, style):
+    from app.config import get_settings
+    from app.llm.adapter import LLMAdapter
+
+    runtime_presets([_catalog_row(id="nano", model="azure/gpt-5.4-nano", api_style=style, reasoning_effort=None)])
+    overrides = model_presets.preset_call_overrides("nano")
+    assert overrides["api_style"] == style  # the Agent Builder still gets it
+
+    out = await LLMAdapter(get_settings()).chat_completion([{"role": "user", "content": "hi"}], **overrides)
+
+    assert out["content"] == "ok"
+    assert fake_litellm and fake_litellm[-1]["model"] == "azure/gpt-5.4-nano"
+    assert "api_style" not in fake_litellm[-1]  # never sent to the provider

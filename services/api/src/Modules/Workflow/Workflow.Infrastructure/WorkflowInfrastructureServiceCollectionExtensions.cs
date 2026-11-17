@@ -106,6 +106,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowMlService, WorkflowMlService>();
         services.AddScoped<WorkflowLegacyMailboxSyncService>();
         services.AddScoped<IWorkflowLegacyMailboxSyncService>(sp => sp.GetRequiredService<WorkflowLegacyMailboxSyncService>());
+        services.AddScoped<IWorkflowStageActorService, WorkflowStageActorService>();
         services.AddScoped<IUserEmailLookup, UserEmailLookup>();
         services.AddScoped<IWorkflowLegacyMailboxQueryService, WorkflowLegacyMailboxQueryService>();
         services.AddScoped<IWorkflowInstanceHistoryService, WorkflowInstanceHistoryService>();

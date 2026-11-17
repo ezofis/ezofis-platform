@@ -114,4 +114,43 @@ describe('error frame', () => {
     })
     expect((sanitizeEvent(e)!.properties as any).error_frame).toBe('a.js:5')
   })
+
+  describe('harmless browser messages', () => {
+    const exc = (value: string, type = 'Error') =>
+      make('$exception', {
+        $current_url: 'https://x.test/workflow-builder/new',
+        $exception_list: [{ type, value }],
+      })
+
+    it('drops ResizeObserver loop and cross-origin "Script error." events', () => {
+      for (const m of [
+        'ResizeObserver loop completed with undelivered notifications.',
+        'ResizeObserver loop limit exceeded',
+        'Script error.',
+      ]) {
+        expect(sanitizeEvent(exc(m))).toBeNull()
+      }
+    })
+
+    it('keeps real errors, empty messages, and mixed lists', () => {
+      expect(
+        sanitizeEvent(exc('Cannot read properties of undefined')),
+      ).not.toBeNull()
+      expect(sanitizeEvent(exc(''))).not.toBeNull()
+      const mixed = make('$exception', {
+        $current_url: 'https://x.test/a',
+        $exception_list: [
+          { type: 'Error', value: 'Script error.' },
+          { type: 'TypeError', value: 'x is undefined' },
+        ],
+      })
+      expect(sanitizeEvent(mixed)).not.toBeNull()
+    })
+
+    it('never drops other event types', () => {
+      expect(
+        sanitizeEvent(make('$pageview', { $current_url: 'https://x.test/a' })),
+      ).not.toBeNull()
+    })
+  })
 })

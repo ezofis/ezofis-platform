@@ -12,7 +12,13 @@ public sealed record ViewerUploadReply(int Status, string? FileId, string? Token
 public interface IViewerUploadClient
 {
     Task<ViewerUploadReply> UploadAsync(Stream content, string fileName, string? contentType, CancellationToken cancellationToken);
+
+    /// <summary>Converts a document (e.g. .docx) to PDF through the viewer. Pdf is set only when Status is 200.</summary>
+    Task<ViewerConvertReply> ConvertToPdfAsync(Stream content, string fileName, CancellationToken cancellationToken);
 }
+
+/// <summary>What the viewer answered to a PDF conversion.</summary>
+public sealed record ViewerConvertReply(int Status, byte[]? Pdf, string? Error);
 
 public sealed class ViewerUploadClient : IViewerUploadClient
 {
@@ -27,6 +33,52 @@ public sealed class ViewerUploadClient : IViewerUploadClient
         _http = http;
         _options = options.Value;
         _logger = logger;
+    }
+
+    public async Task<ViewerConvertReply> ConvertToPdfAsync(Stream content, string fileName, CancellationToken cancellationToken)
+    {
+        var baseUrl = (_options.BaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(_options.ApiKey) || baseUrl.Length == 0)
+            return new ViewerConvertReply(503, null, "The document viewer is not configured.");
+
+        using var form = new MultipartFormDataContent();
+        // The extension tells Collabora which import filter to use.
+        form.Add(new StreamContent(content), "document", fileName);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/convert/pdf") { Content = form };
+        request.Headers.Add(KeyHeader, _options.ApiKey);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 5, 600)));
+        try
+        {
+            using var response = await _http.SendAsync(request, timeout.Token);
+            var status = (int)response.StatusCode;
+            if (status == 401)
+            {
+                _logger.LogError("The viewer refused this environment's caller key (401). Check Viewer__ApiKey against VIEWER_API_KEYS.");
+                return new ViewerConvertReply(503, null, "The document viewer is not configured.");
+            }
+            if (status < 200 || status > 299)
+            {
+                _logger.LogWarning("The viewer answered {Status} to a PDF conversion of {FileName}.", status, fileName);
+                return new ViewerConvertReply(502, null, "The file could not be converted to PDF.");
+            }
+
+            var pdf = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+            return pdf.Length == 0
+                ? new ViewerConvertReply(502, null, "The converted PDF is empty.")
+                : new ViewerConvertReply(200, pdf, null);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ViewerConvertReply(504, null, "The document viewer took too long.");
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "The viewer could not be reached for a PDF conversion.");
+            return new ViewerConvertReply(502, null, "The document viewer could not be reached.");
+        }
     }
 
     public async Task<ViewerUploadReply> UploadAsync(Stream content, string fileName, string? contentType, CancellationToken cancellationToken)

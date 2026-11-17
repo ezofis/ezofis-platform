@@ -29,6 +29,12 @@ import {
   updateRepository,
 } from '@/api/createFolder'
 import formApi from '@/api/form/form'
+import {
+  previewStorageSwitch,
+  startStorageSwitch,
+  type StorageSwitchPreview,
+  type StorageSwitchTarget,
+} from '@/api/storageSwitch'
 import { getRepositoryById, getRepositorys } from '@/api/v6/folder/folder'
 import {
   completeWizardDraft,
@@ -118,6 +124,10 @@ import FolderStorageConnectorPanel, {
   type CloudStorageOption,
 } from './FolderStorageConnectorPanel'
 import MasterFieldSelectDropdown from './MasterFieldSelectDropdown'
+import StorageSwitchDialog, {
+  type StorageSwitchChoice,
+} from './StorageSwitchDialog'
+import StorageSwitchProgress from './StorageSwitchProgress'
 
 const SESSION_KEY = 'ezofis_dms_settings_state'
 
@@ -749,6 +759,12 @@ const toFieldTypeOptions = (types: string[]): SelectOption[] =>
       value: type,
     }))
 
+/** Storage codes compare without case or separators (ONE_DRIVE === ONEDRIVE). */
+const normalizeStorageCode = (code?: string | null) =>
+  String(code || 'EZOFIS')
+    .toUpperCase()
+    .replace(/[\s_-]+/g, '')
+
 const mapStorageCodeToOptionId = (storageProviderCode?: string | null) => {
   const code = String(storageProviderCode || 'EZOFIS').toUpperCase()
   const matched = storageOptions.find(
@@ -829,6 +845,35 @@ export default function DmsFolderConfiguration({
     string | null
   >(storedState?.storageConnectorLabel ?? null)
   const [isSavingRepository, setIsSavingRepository] = useState(false)
+  // Storage of the folder being edited, as loaded: a change to it on a folder with files asks move or delete.
+  const originalStorageRef = useRef<{
+    code: string
+    label: string
+    providerId: string | null
+  } | null>(null)
+  const [switchPrompt, setSwitchPrompt] = useState<{
+    currentLabel: string
+    preview: StorageSwitchPreview
+    targetLabel: string
+  } | null>(null)
+  const switchResolveRef = useRef<
+    ((choice: StorageSwitchChoice | null) => void) | null
+  >(null)
+  const [switchRefreshKey, setSwitchRefreshKey] = useState(0)
+  const askStorageSwitch = (prompt: {
+    currentLabel: string
+    preview: StorageSwitchPreview
+    targetLabel: string
+  }) =>
+    new Promise<StorageSwitchChoice | null>((resolve) => {
+      switchResolveRef.current = resolve
+      setSwitchPrompt(prompt)
+    })
+  const answerStorageSwitch = (choice: StorageSwitchChoice | null) => {
+    switchResolveRef.current?.(choice)
+    switchResolveRef.current = null
+    setSwitchPrompt(null)
+  }
   const [showConnectorError, setShowConnectorError] = useState(false)
   const [versioning, setVersioning] = useState(
     storedState?.versioning ?? 'Incremental Version',
@@ -1241,6 +1286,16 @@ export default function DmsFolderConfiguration({
         setStorage(storageOption.id)
         setShowConnectorError(false)
 
+        originalStorageRef.current = {
+          code: storageProviderCode,
+          // The binding's name is the provider's display name, so the option title alone says it.
+          label:
+            storageOption.storageProviderCode === 'EZOFIS'
+              ? t`EZOFIS storage`
+              : storageOption.title,
+          providerId:
+            storageOption.storageProviderCode === 'EZOFIS' ? null : providerId,
+        }
         if (storageOption.storageProviderCode === 'EZOFIS' || !providerId) {
           setStorageConnectorId(null)
           setStorageConnectorLabel(null)
@@ -1449,6 +1504,7 @@ export default function DmsFolderConfiguration({
     setShowWizard(false)
     setShowAiBuilder(false)
     setEditingRepositoryId(null)
+    originalStorageRef.current = null
     setOriginalFieldIds(new Set())
     setStep(1)
     setStorageConnectorId(null)
@@ -1813,6 +1869,62 @@ export default function DmsFolderConfiguration({
           : storageConnectorId,
     }
 
+    // A folder that already has files can't simply change storage: ask whether to move the files to the new
+    // storage in the background, or change now and delete the old files. The folder's other changes save as usual.
+    let pendingSwitch: {
+      files: number
+      mode: StorageSwitchChoice
+      target: StorageSwitchTarget
+    } | null = null
+    const original = originalStorageRef.current
+    if (
+      isEditing &&
+      editingRepositoryId &&
+      original &&
+      (normalizeStorageCode(original.code) !==
+        normalizeStorageCode(selectedStorageOption.storageProviderCode) ||
+        (selectedStorageOption.storageProviderCode !== 'EZOFIS' &&
+          (storageConnectorId || null) !== original.providerId))
+    ) {
+      const target: StorageSwitchTarget = {
+        storageProviderCode: selectedStorageOption.storageProviderCode,
+        storageProviderId: payload.storageProviderId ?? null,
+      }
+      setIsSavingRepository(true)
+      const check = await previewStorageSwitch(editingRepositoryId, target)
+      setIsSavingRepository(false)
+      if (check.error || !check.data) {
+        showToast({
+          message: t`Failed to update folder: ${check.error}`,
+          variant: 'error',
+        })
+        return
+      }
+      if (check.data.activeSwitch) {
+        showToast({
+          message: t`This folder is already switching storage. Wait for it to finish, then try again.`,
+          variant: 'info',
+        })
+        return
+      }
+      const files = check.data.fileCount + check.data.draftCount
+      if (files > 0) {
+        const choice = await askStorageSwitch({
+          currentLabel: original.label,
+          preview: check.data,
+          targetLabel:
+            selectedStorageOption.storageProviderCode === 'EZOFIS'
+              ? t`EZOFIS storage`
+              : storageConnectorLabel &&
+                  storageConnectorLabel !== selectedStorageOption.title
+                ? `${selectedStorageOption.title} (${storageConnectorLabel})`
+                : selectedStorageOption.title,
+        })
+        if (!choice) return
+        pendingSwitch = { files, mode: choice, target }
+      }
+    }
+
     setIsSavingRepository(true)
 
     try {
@@ -2113,9 +2225,41 @@ export default function DmsFolderConfiguration({
         payload.storageDrive = finalStorageDrive
       }
       console.log('create or upload api called')
+      // With a storage switch pending, the switch changes the storage; this save keeps the current one.
+      const savePayload = pendingSwitch
+        ? {
+            ...payload,
+            storageProviderCode: undefined,
+            storageProviderId: undefined,
+          }
+        : payload
       const response = isEditing
-        ? await updateRepository(editingRepositoryId as string, payload)
+        ? await updateRepository(editingRepositoryId as string, savePayload)
         : await createRepository(payload)
+
+      if (!response.error && pendingSwitch && editingRepositoryId) {
+        const started = await startStorageSwitch(editingRepositoryId, {
+          ...pendingSwitch.target,
+          confirmDeleteCount:
+            pendingSwitch.mode === 'replace' ? pendingSwitch.files : undefined,
+          mode: pendingSwitch.mode,
+        })
+        if (started.error) {
+          showToast({
+            message: t`The folder was saved, but the storage switch didn't start: ${started.error}`,
+            variant: 'error',
+          })
+        } else {
+          setSwitchRefreshKey((value) => value + 1)
+          showToast({
+            message:
+              pendingSwitch.mode === 'move'
+                ? t`Moving ${pendingSwitch.files} files in the background. Follow the progress in the folder's Storage settings.`
+                : t`The folder now uses the new storage. Deleting ${pendingSwitch.files} old files in the background.`,
+            variant: 'info',
+          })
+        }
+      }
 
       if (response.error) {
         showToast({
@@ -2267,8 +2411,22 @@ export default function DmsFolderConfiguration({
           setStep(next)
         }}
       >
+        <StorageSwitchDialog
+          currentLabel={switchPrompt?.currentLabel ?? ''}
+          opened={switchPrompt != null}
+          preview={switchPrompt?.preview ?? null}
+          targetLabel={switchPrompt?.targetLabel ?? ''}
+          onCancel={() => answerStorageSwitch(null)}
+          onChoose={(choice) => answerStorageSwitch(choice)}
+        />
         <AnimatePresence initial={false} mode='wait'>
           <AnimateFadeIn className='flex flex-col gap-6 md:gap-7'>
+            {step === 3 && editingRepositoryId ? (
+              <StorageSwitchProgress
+                refreshKey={switchRefreshKey}
+                repositoryId={editingRepositoryId}
+              />
+            ) : null}
             <WizardContent
               description={description}
               displayMode={displayMode}

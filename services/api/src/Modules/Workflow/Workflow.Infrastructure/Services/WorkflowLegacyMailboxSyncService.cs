@@ -41,14 +41,136 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
         string? FormEntryId,
         string? FormData);
 
+    private readonly IWorkflowJsonStorageService? _workflowJsonStorage;
+
+    // Superusers per workflow (with when each was made superuser), read once per scope from the workflow JSON.
+    private readonly Dictionary<Guid, IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)>> _superusersByWorkflow = new();
+
     public WorkflowLegacyMailboxSyncService(
         ITenantContext tenantContext,
         IWorkflowTableCreator tableCreator,
-        ILogger<WorkflowLegacyMailboxSyncService> logger)
+        ILogger<WorkflowLegacyMailboxSyncService> logger,
+        IWorkflowJsonStorageService? workflowJsonStorage = null)
     {
         _tenantContext = tenantContext;
         _tableCreator = tableCreator;
         _logger = logger;
+        _workflowJsonStorage = workflowJsonStorage;
+    }
+
+    /// <summary>
+    /// The workflow's superusers (<c>settings.general.superuser</c>) and when each was made superuser.
+    /// </summary>
+    private async Task<IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)>> GetSuperusersAsync(
+        Guid workflowId,
+        CancellationToken cancellationToken)
+    {
+        if (_workflowJsonStorage == null)
+            return Array.Empty<(Guid, DateTimeOffset?)>();
+        if (_superusersByWorkflow.TryGetValue(workflowId, out var cached))
+            return cached;
+
+        IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)> users;
+        try
+        {
+            var json = await _workflowJsonStorage.GetWorkflowJsonAsync(workflowId, cancellationToken);
+            users = WorkflowGeneralUsers.ReadSuperusers(json).Count == 0
+                ? Array.Empty<(Guid, DateTimeOffset?)>()
+                : WorkflowGeneralUsers.ReadSuperusersWithAssignedAt(
+                    json, await GetWorkflowLastSavedAtAsync(workflowId, cancellationToken));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not read superusers for workflow {WorkflowId}", workflowId);
+            users = Array.Empty<(Guid, DateTimeOffset?)>();
+        }
+
+        _superusersByWorkflow[workflowId] = users;
+        return users;
+    }
+
+    /// <summary>The workflow's last save (fallback time for superusers saved before stamping existed).</summary>
+    private async Task<DateTimeOffset?> GetWorkflowLastSavedAtAsync(Guid workflowId, CancellationToken cancellationToken)
+    {
+        var connectionString = _tenantContext.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+            return null;
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(
+            """SELECT COALESCE("ModifiedAtUtc", "CreatedAtUtc") FROM workflow."Workflows" WHERE "Id" = @WorkflowId;""",
+            connection);
+        cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
+        return ToUtc(await cmd.ExecuteScalarAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Superusers who get this request: it was raised after they were made superuser. Requests raised
+    /// before that stay with their own users only.
+    /// </summary>
+    private static IReadOnlyList<Guid> SuperusersForRequest(
+        IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)> superusers,
+        DateTimeOffset? requestCreatedAt)
+    {
+        if (superusers.Count == 0 || requestCreatedAt is not DateTimeOffset createdAt)
+            return Array.Empty<Guid>();
+        return superusers
+            .Where(s => s.AssignedAt is DateTimeOffset assignedAt && createdAt >= assignedAt)
+            .Select(s => s.UserId)
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<Guid>> GetSuperusersForInstanceAsync(
+        Guid workflowId,
+        Guid workflowInstanceId,
+        NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var superusers = await GetSuperusersAsync(workflowId, cancellationToken);
+        if (superusers.Count == 0)
+            return Array.Empty<Guid>();
+
+        var instancesTable = $"workflow.workflow_instances_{workflowId.ToString("N")[..8]}";
+        if (!await TableExistsAsync(connection, instancesTable, cancellationToken))
+            return Array.Empty<Guid>();
+
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT created_at_utc FROM {instancesTable} WHERE id = @InstanceId;",
+            connection);
+        cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
+        var value = await cmd.ExecuteScalarAsync(cancellationToken);
+        return SuperusersForRequest(superusers, ToUtc(value));
+    }
+
+    private static DateTimeOffset? ToUtc(object? value) => value switch
+    {
+        DateTime dt => new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc)),
+        DateTimeOffset dto => dto,
+        _ => null,
+    };
+
+    private static async Task<bool> TableExistsAsync(
+        NpgsqlConnection connection,
+        string table,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT to_regclass(@Table) IS NOT NULL;", connection);
+        cmd.Parameters.AddWithValue("@Table", table);
+        return await cmd.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    private static IReadOnlyList<Guid> WithUsers(IReadOnlyList<Guid> users, IReadOnlyList<Guid> extra)
+    {
+        if (extra.Count == 0)
+            return users;
+        var combined = users.ToList();
+        foreach (var id in extra)
+        {
+            if (id != Guid.Empty && !combined.Contains(id))
+                combined.Add(id);
+        }
+        return combined;
     }
 
     public async Task SyncTransactionRowAsync(
@@ -130,17 +252,29 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
         if (!await EnsureAssigneeColumnsAsync(connection, transactionTable, cancellationToken))
             return;
 
-        var openRows = new List<(int Id, string? ActivityId, string? UserIds)>();
+        var openRows = new List<(int Id, string? ActivityId, string? UserIds, DateTimeOffset? CreatedAt)>();
+        var instancesTable = $"workflow.workflow_instances_{suffix}";
+        var createdAtSql = await TableExistsAsync(connection, instancesTable, cancellationToken)
+            ? $"(SELECT i.created_at_utc FROM {instancesTable} i WHERE i.id = t.workflow_instance_id)"
+            : "NULL::timestamptz";
         // A row escalated to a group (group_ids holds its id) keeps the group's members, not the stage's users.
         // A Dynamic User row keeps the people from its own request.
+        // Requests that already reached End are left alone: a step row left open there is history.
         var sql = $@"
-SELECT id, activity_id, user_ids
-FROM {transactionTable}
-WHERE is_deleted = false
-  AND action_status = 0
-  AND UPPER(TRIM(COALESCE(stage_type, ''))) <> 'END'
-  AND COALESCE(dynamic_user_ids, '') = ''
-  AND COALESCE(group_ids, '') !~* '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-';";
+SELECT t.id, t.activity_id, t.user_ids, {createdAtSql}
+FROM {transactionTable} t
+WHERE t.is_deleted = false
+  AND t.action_status = 0
+  AND UPPER(TRIM(COALESCE(t.stage_type, ''))) <> 'END'
+  AND COALESCE(t.dynamic_user_ids, '') = ''
+  AND COALESCE(t.group_ids, '') !~* '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM {transactionTable} e
+      WHERE e.is_deleted = false
+        AND e.workflow_instance_id = t.workflow_instance_id
+        AND {WorkflowStepTransitionHelper.FinishedEndRowSql("e")}
+  );";
         await using (var cmd = new NpgsqlCommand(sql, connection))
         await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
         {
@@ -149,21 +283,28 @@ WHERE is_deleted = false
                 openRows.Add((
                     reader.GetInt32(0),
                     reader.IsDBNull(1) ? null : reader.GetString(1),
-                    reader.IsDBNull(2) ? null : reader.GetString(2)));
+                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : ToUtc(reader.GetValue(3))));
             }
         }
 
         var pending = new List<int>();
-        var usersByActivity = new Dictionary<string, IReadOnlyList<Guid>>(StringComparer.OrdinalIgnoreCase);
+        var assigneesByActivity = new Dictionary<string, IReadOnlyList<Guid>>(StringComparer.OrdinalIgnoreCase);
+        var superusers = await GetSuperusersAsync(workflowId, cancellationToken);
         foreach (var row in openRows)
         {
             var activityKey = row.ActivityId ?? string.Empty;
-            if (!usersByActivity.TryGetValue(activityKey, out var users))
+            if (!assigneesByActivity.TryGetValue(activityKey, out var assignees))
             {
-                users = await ListStepAssigneeUserIdsAsync(connection, workflowId, row.ActivityId, cancellationToken);
-                usersByActivity[activityKey] = users;
+                assignees = await ListStepAssigneeUserIdsAsync(connection, workflowId, row.ActivityId, cancellationToken);
+                assigneesByActivity[activityKey] = assignees;
             }
-            if (users.Count < 2)
+            // Superusers join only requests raised after they were made superuser.
+            var users = WithUsers(assignees, SuperusersForRequest(superusers, row.CreatedAt));
+
+            // One user: the row's own assignee, nothing to add, unless user_ids still names someone
+            // else (such as a superuser added to an older request).
+            if (users.Count < 2 && ParseUserIds(row.UserIds).All(users.Contains))
                 continue;
 
             var expected = string.Join(',', users.Select(id => id.ToString("D")));
@@ -176,6 +317,12 @@ WHERE is_deleted = false
         foreach (var rowId in pending)
             await SyncTransactionRowAsync(workflowId, rowId, cancellationToken);
     }
+
+    private static IEnumerable<Guid> ParseUserIds(string? userIds) =>
+        (userIds ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(raw => Guid.TryParse(raw, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty);
 
     public async Task SyncInstanceEndTransactionsAsync(
         Guid workflowId,
@@ -350,9 +497,14 @@ WHERE t.id = @TransactionRowId;";
                 transactionTable,
                 workflowInstanceId,
                 cancellationToken);
+            var superusers = await GetSuperusersForInstanceAsync(
+                workflowId, workflowInstanceId, connection, cancellationToken);
             completedWatcherUserIds = mailboxWatchers
                 .Concat(participants)
+                .Concat(superusers.Select(id => id.ToString("D")))
                 .Where(id => !string.IsNullOrWhiteSpace(id))
+                // The SLA system user (escalations) is not a person: no Completed copy for it.
+                .Where(id => !Guid.TryParse(id, out var g) || g != WorkflowSlaBackgroundService.SystemUserId)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
@@ -605,8 +757,13 @@ INSERT INTO {ownerTable}
                 ?? await ListDynamicUserIdsAsync(connection, transactionTable, transactionRowId, cancellationToken)
                 ?? await ListStepAssigneeUserIdsAsync(connection, workflowId, activityId, cancellationToken)
             : Array.Empty<Guid>();
-        if (stepUserIds.Count > 0)
-            await SetTransactionUserIdsAsync(connection, transactionTable, transactionRowId, stepUserIds, cancellationToken);
+        // Superusers share every open step with its own users (user_ids and an inbox row each).
+        var superuserIds = targetTable == inboxTable
+            ? await GetSuperusersForInstanceAsync(workflowId, workflowInstanceId, connection, cancellationToken)
+            : Array.Empty<Guid>();
+        var inboxUserIds = WithUsers(stepUserIds, superuserIds);
+        if (inboxUserIds.Count > 0)
+            await SetTransactionUserIdsAsync(connection, transactionTable, transactionRowId, inboxUserIds, cancellationToken);
 
         // Submitter/initiator is not the next assignee: remove from Inbox (Forward puts them on Sent above).
         // A user configured on the step stays on Inbox with the ticket.
@@ -616,7 +773,7 @@ INSERT INTO {ownerTable}
             && activityUserId is Guid openUserId
             && openUserId != Guid.Empty
             && submitterId != openUserId
-            && !stepUserIds.Contains(submitterId))
+            && !inboxUserIds.Contains(submitterId))
         {
             await DeleteMailboxRowsForInstanceAndUserAsync(
                 connection,
@@ -682,6 +839,47 @@ INSERT INTO {ownerTable}
                     transactionRowId,
                     txIdStr,
                     stepUserId.ToString("D"),
+                    resolvedAction,
+                    extras,
+                    cancellationToken);
+            }
+        }
+
+        // Superusers: the same inbox row as the stage's users, on every open step.
+        if (targetTable == inboxTable && superuserIds.Count > 0)
+        {
+            var primaryUserId = activityUserId ?? Guid.Empty;
+            foreach (var superuserId in superuserIds)
+            {
+                if (superuserId == Guid.Empty
+                    || superuserId == primaryUserId
+                    || (stepUserIds.Count > 1 && stepUserIds.Contains(superuserId)))
+                    continue;
+
+                if (!keepMjbStages)
+                {
+                    await DeleteSentRowsForInstanceAndUserAsync(
+                        connection,
+                        workflowIdValue,
+                        workflowIdCompact,
+                        workflowInstanceId,
+                        workflowInstanceIdStr,
+                        sentTable,
+                        superuserId,
+                        cancellationToken);
+                }
+
+                await EnsureUserMailboxCopyAsync(
+                    connection,
+                    inboxTable,
+                    sourceSql,
+                    workflowId,
+                    workflowIdValue,
+                    workflowInstanceId,
+                    workflowInstanceIdStr,
+                    transactionRowId,
+                    txIdStr,
+                    superuserId.ToString("D"),
                     resolvedAction,
                     extras,
                     cancellationToken);

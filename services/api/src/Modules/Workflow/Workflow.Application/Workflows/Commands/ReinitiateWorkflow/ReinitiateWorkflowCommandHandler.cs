@@ -14,19 +14,22 @@ public sealed class ReinitiateWorkflowCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly IMediator _mediator;
+    private readonly IWorkflowStageActorService _stageActors;
 
     public ReinitiateWorkflowCommandHandler(
         IWorkflowRepository repository,
         IWorkflowJsonStorageService workflowJsonStorage,
         IUnitOfWork unitOfWork,
         ICurrentUserProvider currentUserProvider,
-        IMediator mediator)
+        IMediator mediator,
+        IWorkflowStageActorService stageActors)
     {
         _repository = repository;
         _workflowJsonStorage = workflowJsonStorage;
         _unitOfWork = unitOfWork;
         _currentUserProvider = currentUserProvider;
         _mediator = mediator;
+        _stageActors = stageActors;
     }
 
     public async Task<MoveToNextStepCommandResult> Handle(
@@ -57,6 +60,11 @@ public sealed class ReinitiateWorkflowCommandHandler
         var settings = WorkflowReprocessSettings.Read(workflowJson, endStep.ActivityId ?? request.ActivityId);
         if (!settings.Enabled)
             throw new InvalidOperationException("Re-initiate is not turned on for this workflow.");
+
+        // Only users involved in the request (at the chosen stages, when the End block names some).
+        var refusal = await ReinitiateAccess.CheckUserAsync(_stageActors, instance, settings, userId, cancellationToken);
+        if (refusal != null)
+            throw new InvalidOperationException(refusal);
 
         var target = ResolveTarget(orderedSteps, settings);
         var endActivityId = endStep.ActivityId ?? endStep.Id.ToString("D");

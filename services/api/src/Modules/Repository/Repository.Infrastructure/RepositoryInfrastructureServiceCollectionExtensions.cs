@@ -73,6 +73,8 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IStorageProvider, Storage.Cloud.GoogleDriveStorageProvider>();
         services.AddScoped<StorageBindingResolver>();
         services.AddScoped<IRepositoryStorageConnectionTester, StorageConnectionTester>();
+        services.AddScoped<IRepositoryStorageSwitchService, RepositoryStorageSwitchService>();
+        services.AddScoped<StorageSwitchJob>();
         services.AddScoped<IRepositoryAgentFileLinks, RepositoryAgentFileLinks>();
         services.AddHttpClient("repository-cloud-storage");
         // The Workflow module (connectors) registers the real one; this keeps other hosts resolvable.

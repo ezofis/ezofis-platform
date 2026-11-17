@@ -71,9 +71,10 @@ internal sealed class RepositoryLargeUploadService : IRepositoryLargeUploadServi
             tenantId, repo.StorageProviderId, null, cancellationToken);
         var providerCode = await ResolveProviderCodeAsync(tenantId, storageProviderId, cancellationToken);
 
-        // Cloud folders (GCP / OneDrive / Google Drive): the browser's parallel chunks are staged in EZOFIS
-        // storage, as for every folder; archiving the draft then writes the file into the folder's own storage
-        // (RepositoryArchiveFileUploadService streams it there) and removes the staged copy.
+        // Cloud folders (GCP / OneDrive / Google Drive): the browser's parallel chunks can only be assembled in
+        // EZOFIS storage (blob blocks), so a large draft stays there until it is exported; archiving then writes
+        // the file into the folder's own storage (RepositoryArchiveFileUploadService streams it there) and removes
+        // the staged copy. Normal-size drafts of these folders are stored in the folder's storage directly.
         if (!StorageRef.From(providerCode).IsEzofis)
         {
             storageProviderId = await _storageSeed.ResolveStorageProviderIdAsync(

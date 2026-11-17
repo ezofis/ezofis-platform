@@ -181,13 +181,18 @@ const ComboboxTarget = forwardRef<HTMLButtonElement, Props>(
         )
       }
 
+      // Options marked hideChip stay selected but get no chip of their own
+      // (e.g. members of a group whose chip is already shown).
+      const chips = list.filter(
+        (opt) => !(opt as Option & { hideChip?: boolean }).hideChip,
+      )
       const limit = maxDisplayCount ?? 3
       const visibleList =
-        limit && list.length > limit ? list.slice(0, limit) : list
+        limit && chips.length > limit ? chips.slice(0, limit) : chips
       const remainingCount =
-        limit && list.length > limit ? list.length - limit : 0
+        limit && chips.length > limit ? chips.length - limit : 0
       const remainingItems =
-        limit && list.length > limit ? list.slice(limit) : []
+        limit && chips.length > limit ? chips.slice(limit) : []
 
       return (
         <div className='flex min-w-0 flex-wrap items-center gap-1'>
@@ -222,7 +227,7 @@ const ComboboxTarget = forwardRef<HTMLButtonElement, Props>(
                   onClick={(event) => {
                     event.preventDefault()
                     event.stopPropagation()
-                    onChange(list.filter((_, itemIndex) => itemIndex !== index))
+                    onChange(list.filter((item) => item !== opt))
                   }}
                   onMouseDown={(event) => {
                     event.preventDefault()

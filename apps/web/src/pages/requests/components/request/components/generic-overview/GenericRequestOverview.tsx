@@ -82,6 +82,7 @@ import AgentSummaryBoxes, {
   getMergedAgentBlocks,
   isShownInRequestPage,
 } from './AgentSummaryBoxes'
+import AttachmentEditAction from './AttachmentEditAction'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
 import AttachmentSplitView from './AttachmentSplitView'
 import LeftViewerAttachmentStrip, {
@@ -380,6 +381,7 @@ const DocumentFormSplitLayout = ({
   selectedItem,
   taskNode,
   viewOnly,
+  onAttachmentsChanged,
   onFieldChange,
   onFieldsChange,
 }: {
@@ -400,10 +402,17 @@ const DocumentFormSplitLayout = ({
   selectedItem: any
   taskNode: ReactNode
   viewOnly?: boolean
+  onAttachmentsChanged?: () => void
   onFieldChange?: (fieldId: string, value: any) => void
   onFieldsChange?: (patch: Record<string, any>) => void
 }) => {
   const { t } = useLingui()
+  const viewerInstanceId =
+    selectedItem?.workflowInstanceId ||
+    selectedItem?.instanceId ||
+    selectedItem?.processId ||
+    selectedItem?.id ||
+    ''
   // The viewer centres on the request's original file(s) (isOriginal). Older
   // data without the flag falls back to every attachment.
   const originalAttachments = useMemo(() => {
@@ -425,6 +434,8 @@ const DocumentFormSplitLayout = ({
     attachmentKeyOf(recentDocument),
   )
   const knownAttachmentKeysRef = useRef<Set<string>>(new Set())
+  // Around the document viewers, so Sign can place signatures inline.
+  const viewerSurfaceRef = useRef<HTMLDivElement | null>(null)
   const hasSeededAttachmentKeysRef = useRef(false)
   const seededRequestIdentityRef = useRef('')
   const [newAttachmentKeys, setNewAttachmentKeys] = useState<Set<string>>(
@@ -909,14 +920,34 @@ const DocumentFormSplitLayout = ({
           )}
         >
           <div className='relative h-full min-h-0 overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-2xs'>
+            {!viewOnly && viewerAttachment ? (
+              <div className='absolute top-2 right-2 z-10'>
+                <AttachmentEditAction
+                  attachment={viewerAttachment}
+                  instanceId={viewerInstanceId}
+                  surfaceRef={viewerSurfaceRef}
+                  workflowId={rawWorkflowData?.id}
+                  onSaved={(saved) => {
+                    onAttachmentsChanged?.()
+                    // Show the new version (the latest) in the viewer.
+                    if (saved) handleSelectViewerAttachment(saved)
+                  }}
+                />
+              </div>
+            ) : null}
             {previewAttachment || waitingForAttachments ? (
-              <DocumentPreviewViewer
-                fileName={viewerFileName}
-                fileUrl={previewUrl || null}
-                isImage={viewerKind === 'image' || viewerKind === 'tiff'}
-                isLoading={previewLoading || waitingForAttachments}
-                isPdf={viewerKind === 'pdf'}
-              />
+              <div
+                className='relative flex h-full w-full flex-col'
+                ref={viewerSurfaceRef}
+              >
+                <DocumentPreviewViewer
+                  fileName={viewerFileName}
+                  fileUrl={previewUrl || null}
+                  isImage={viewerKind === 'image' || viewerKind === 'tiff'}
+                  isLoading={previewLoading || waitingForAttachments}
+                  isPdf={viewerKind === 'pdf'}
+                />
+              </div>
             ) : (
               <div className='flex h-full items-center justify-center text-13 text-gray-9'>
                 {t`No document attached`}
@@ -1420,8 +1451,27 @@ const GenericRequestOverview = ({
   // Full-screen file workspace (preview left, repository fields right) —
   // opened either by clicking an uploaded file or by picking a new one
   // through a form field.
+  // Around the opened attachment's viewer, so Sign can place signatures inline.
+  const splitViewerSurfaceRef = useRef<HTMLDivElement | null>(null)
   const [openedAttachment, setOpenedAttachment] =
     useState<AttachmentItem | null>(null)
+  // Form file fields know only the stored file's item id. Open the matching
+  // attachment row instead, so the workspace gets a real attachment (Edit
+  // needs its id).
+  const openAttachmentFromForm = useCallback(
+    (file: AttachmentItem | null) => {
+      if (!file) return setOpenedAttachment(null)
+      const itemId = String(file.itemId ?? '').toLowerCase()
+      const row =
+        itemId && String(file.id ?? '').toLowerCase() === itemId
+          ? attachments.find(
+              (a) => String(a.itemId ?? '').toLowerCase() === itemId,
+            )
+          : undefined
+      setOpenedAttachment(row ?? file)
+    },
+    [attachments],
+  )
   const [pendingUpload, setPendingUpload] = useState<PendingFieldUpload | null>(
     null,
   )
@@ -1705,7 +1755,7 @@ const GenericRequestOverview = ({
                       : undefined
                   }
                   onFieldChange={onFieldChange}
-                  onOpenAttachment={setOpenedAttachment}
+                  onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                 />
               }
@@ -1785,7 +1835,7 @@ const GenericRequestOverview = ({
                       : undefined
                   }
                   onFieldChange={onFieldChange}
-                  onOpenAttachment={setOpenedAttachment}
+                  onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                 />
               }
@@ -1832,7 +1882,7 @@ const GenericRequestOverview = ({
                         : undefined
                     }
                     onFieldChange={onFieldChange}
-                    onOpenAttachment={setOpenedAttachment}
+                    onOpenAttachment={openAttachmentFromForm}
                     onRequestUpload={viewOnly ? undefined : handleRequestUpload}
                   />
                 ) : undefined
@@ -1849,6 +1899,7 @@ const GenericRequestOverview = ({
                   onSignatureToggle={onSignatureToggle}
                 />
               }
+              onAttachmentsChanged={onAttachmentsChanged}
               onFieldChange={onFieldChange}
               onFieldsChange={onFieldsChange}
             />
@@ -1955,7 +2006,7 @@ const GenericRequestOverview = ({
                           : undefined
                       }
                       onFieldChange={onFieldChange}
-                      onOpenAttachment={setOpenedAttachment}
+                      onOpenAttachment={openAttachmentFromForm}
                       onRequestUpload={
                         viewOnly ? undefined : handleRequestUpload
                       }
@@ -1989,6 +2040,23 @@ const GenericRequestOverview = ({
               folderFields={folderFields}
               repositoryId={repositoryId}
               title={openedAttachment.name || t`Attachment`}
+              viewerRef={splitViewerSurfaceRef}
+              headerActions={
+                viewOnly ? null : (
+                  <AttachmentEditAction
+                    attachment={openedAttachment}
+                    instanceId={instanceId}
+                    surfaceRef={splitViewerSurfaceRef}
+                    workflowId={workflowId}
+                    onSaved={(saved) => {
+                      // The saved file is a new version (own attachment):
+                      // open it so the latest version is the one selected.
+                      setOpenedAttachment(saved ?? null)
+                      onAttachmentsChanged?.()
+                    }}
+                  />
+                )
+              }
               onClose={() => setOpenedAttachment(null)}
             />
           </div>
