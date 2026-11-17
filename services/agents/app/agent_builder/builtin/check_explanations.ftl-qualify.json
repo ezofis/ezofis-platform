@@ -1,0 +1,50 @@
+{
+ "FTL-NEWCON": {
+  "text": "A new-construction project must be disqualified.",
+  "hash": "b64d9ac3606a"
+ },
+ "FTL-UNKNOWN": {
+  "text": "When the project type is unknown, the decision follows the evidence: needs review if some item is clearly grounded or content is missing, otherwise disqualify.",
+  "hash": "41b58ecbc5b5"
+ },
+ "FTL-THRESHOLD": {
+  "text": "A modernization with at least one clearly grounded in-scope item must be qualified.",
+  "hash": "9048ea46ce50"
+ },
+ "FTL-ZERO": {
+  "text": "A modernization with no clearly grounded in-scope item must be disqualified (or sent to review only when content is missing).",
+  "hash": "98faabad988f"
+ },
+ "FTL-LONE": {
+  "text": "A lone door operator or detector (or its power supply) is not enough to qualify a request.",
+  "hash": "442f364a0abb"
+ },
+ "FTL-INSIGHT": {
+  "text": "The one-line insight must start with Pursue, Skip or Review to match the decision and stay short.",
+  "hash": "8d0915bce90e"
+ },
+ "FTL-GROUNDED": {
+  "text": "Every matched item must show its evidence: the document and the words that request it.",
+  "hash": "5395853d90ec"
+ },
+ "FTL-CATALOG": {
+  "text": "A catalog reference must be a real price-book code, or empty.",
+  "hash": "112bcab5fa77"
+ },
+ "FTL-SAFETY": {
+  "text": "Car safeties must be listed as ambiguous and flagged for engineering review.",
+  "hash": "c058b4187303"
+ },
+ "FTL-AMBIGUOUS": {
+  "text": "Every ambiguous item must be flagged for engineering review.",
+  "hash": "372312683a8f"
+ },
+ "FTL-POWER-SUPPLY": {
+  "text": "A separate power supply may be listed only with a detector that has no matching door operator.",
+  "hash": "d3dfb97ec3bc"
+ },
+ "FTL-RULE-IDS": {
+  "text": "Every rule id cited must exist in the rule books.",
+  "hash": "f189fdedbc38"
+ }
+}

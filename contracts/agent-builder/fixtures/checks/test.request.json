@@ -1,0 +1,59 @@
+{
+  "check": {
+    "name": "Clutch per operator",
+    "builder": {
+      "v": 1,
+      "template": "sum_equals",
+      "scope": {
+        "path": "orders[]",
+        "quantifier": "every"
+      },
+      "params": {
+        "left": {
+          "kind": "sum",
+          "array": "item.lines",
+          "field": "qty",
+          "where": [
+            {
+              "field": "each.category",
+              "op": "eq",
+              "value": "operator"
+            }
+          ]
+        },
+        "right": {
+          "kind": "sum",
+          "array": "item.lines",
+          "field": "qty",
+          "where": [
+            {
+              "field": "each.category",
+              "op": "eq",
+              "value": "clutch"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "output": {
+    "decision": "ok",
+    "freight": 375,
+    "orders": [
+      {
+        "lines": [
+          {
+            "code": "A",
+            "category": "operator",
+            "qty": 2
+          },
+          {
+            "code": "B",
+            "category": "clutch",
+            "qty": 1
+          }
+        ]
+      }
+    ]
+  }
+}

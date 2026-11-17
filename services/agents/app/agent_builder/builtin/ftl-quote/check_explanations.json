@@ -1,0 +1,210 @@
+{
+ "Q1-HOLD-COMPLETE": {
+  "text": "Every item put on hold must say what the item is, why it is held, and what is needed to release it.",
+  "hash": "48d3ae74b4a0"
+ },
+ "Q1-ALIGNED-FLAG": {
+  "text": "The 'aligned with estimator' flag may be true only when no item from the qualification step was dropped.",
+  "hash": "536abfaf0a8b"
+ },
+ "Q1-ALIGNMENT-REASON": {
+  "text": "Any qualification item that was held or dropped (not quoted) must come with a reason.",
+  "hash": "9d840109f752"
+ },
+ "Q1-LINE-TOTAL": {
+  "text": "For every line of every quote, the line total must equal quantity times unit price.",
+  "hash": "93e2033d3ef0"
+ },
+ "Q1-SUBTOTAL": {
+  "text": "For every quote, the subtotal must equal the sum of quantity times unit price over its lines.",
+  "hash": "861500974010"
+ },
+ "Q1-HST": {
+  "text": "For every quote, HST must be 13% of (subtotal minus discount plus freight), rounded to the cent.",
+  "hash": "59175eebde67"
+ },
+ "Q1-TOTAL": {
+  "text": "For every quote, the total must equal subtotal minus discount plus freight plus HST.",
+  "hash": "f52ba5f36bdd"
+ },
+ "Q6-ADAPTOR-PER-OPERATOR": {
+  "text": "When the first quote is generated and the car doors are kept or not stated, there must be exactly one panel adaptor line per door operator.",
+  "hash": "0fb5d95a880a"
+ },
+ "Q6-DECISION-MATCHES-LINES": {
+  "text": "The car door decision must agree with the first quote: adaptor lines go with the adaptor decisions, universal door panels go with the universal doors decision.",
+  "hash": "ad4b83c22ea0"
+ },
+ "Q1-CLUTCH-PER-OPERATOR": {
+  "text": "In every quote, the number of clutches must equal the number of door operators.",
+  "hash": "ed620b9f7315"
+ },
+ "Q1-CLUTCH-OWN-CODE": {
+  "text": "No clutch line may reuse the code of a door operator in the same quote (that would bill the same item twice).",
+  "hash": "1314f8c5811a"
+ },
+ "Q5-COMPARE-SHAPE": {
+  "text": "The comparison list must have exactly two entries: variant 2, then variant 3.",
+  "hash": "bb37c1228ce6"
+ },
+ "Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED": {
+  "text": "If a variant was not generated, its comparison must show nothing added, removed or changed.",
+  "hash": "7b5f1415fe92"
+ },
+ "Q5-COMPARE-ADDED": {
+  "text": "The 'added' list of a variant's comparison must be exactly the lines that the variant has and quote 1 does not.",
+  "hash": "58c17e275dfd"
+ },
+ "Q5-COMPARE-REMOVED": {
+  "text": "The 'removed' list of a variant's comparison must be exactly the lines that quote 1 has and the variant does not.",
+  "hash": "f550084e220c"
+ },
+ "Q4-NO-TBD": {
+  "text": "Customer name, contact, email and phone must not be filled with 'TBD'; leave a field empty if the request does not state it.",
+  "hash": "77acbc3af2dc"
+ },
+ "Q2-RESTRICTION-PER-OPERATOR": {
+  "text": "Every door operator needs exactly one zero-price 'car door restriction function' line.",
+  "hash": "5666eab20321"
+ },
+ "Q2-ONE-PROGRAMMING-TOOL": {
+  "text": "A quote may contain at most one door programming tool.",
+  "hash": "4ccdd7f2e6b1"
+ },
+ "Q2-TOOL-WITH-OPERATOR": {
+  "text": "A door programming tool may be on a quote only if the quote also has a door operator.",
+  "hash": "c804d21af6b5"
+ },
+ "Q2-NO-OPEN-UOM-PANELS": {
+  "text": "Universal car door panels of the 2C or 2T family must not be priced while the unit-of-measure conflict in the rule book is open.",
+  "hash": "ae65b627404b"
+ },
+ "Q1-FREIGHT-SET": {
+  "text": "Freight in every quote must be exactly 0, 375 or 450.",
+  "hash": "358d2fdd76fb"
+ },
+ "Q1-FREIGHT-CONTROLLED": {
+  "text": "A freight charge is allowed only when exactly one door package ships, with no governors or guides, and the ship-to place is known.",
+  "hash": "8632139c16fb"
+ },
+ "Q4-FREIGHT-ZONE": {
+  "text": "Any freight above zero must equal the freight rate of the ship-to place found in the freight table.",
+  "hash": "f4d03a15343f"
+ },
+ "Q4-FREIGHT-UNKNOWN-PLACE": {
+  "text": "When a single door package ships to a place that is unknown or not in the freight table, a hold item about freight is required.",
+  "hash": "3a319e2c6324"
+ },
+ "Q3-TENSION-PER-GOVERNOR": {
+  "text": "In every quote, each governor needs its own tension line: tension quantity must equal governor quantity.",
+  "hash": "e0af064f25f9"
+ },
+ "Q3-GUIDE-SETS-OF-4": {
+  "text": "Roller guide quantities must be a multiple of 4.",
+  "hash": "44ac486079b7"
+ },
+ "Q5-FLAG-NOTE": {
+  "text": "A line flagged for engineering review must carry a note saying what to confirm.",
+  "hash": "56c186258390"
+ },
+ "Q5-TRACE-COMPLETE": {
+  "text": "Every line must explain why it is on the quote and where its quantity comes from.",
+  "hash": "528c81dbe2b4"
+ },
+ "Q5-DEFAULT-ADAPTOR": {
+  "text": "When the default adaptor decision is used, every adaptor line must be flagged for engineering review and a hold item must cite the default adaptor rule.",
+  "hash": "6f43a1824c64"
+ },
+ "Q5-WHOLE-HOLD-NEEDS-CAUSE": {
+  "text": "A warning: when nothing at all is quoted, at least one hold item must cite a rule that explains why.",
+  "hash": "d858bbb6b2bc"
+ },
+ "Q1-NO-DISCOUNT": {
+  "text": "No discount may be applied to any quote or line; every discount must be zero.",
+  "hash": "099486da7ef8"
+ },
+ "Q1-NO-FREE-LINES": {
+  "text": "The only line allowed to cost nothing is the car door restriction line; every other line needs a price above zero and a quantity of at least one.",
+  "hash": "5978847c8f8d"
+ },
+ "Q1-NO-DISCOUNT-WORDS": {
+  "text": "No line description may call the item a discount, rebate, free or no-charge item.",
+  "hash": "585f464d81d5"
+ },
+ "Q1-CODE-KNOWN": {
+  "text": "Every line code must exist in the price book.",
+  "hash": "a349da95b5b0"
+ },
+ "Q1-PRICED": {
+  "text": "Every code on a line must have an approved price in the price book.",
+  "hash": "8e5029aa7c29"
+ },
+ "Q1-PRICE": {
+  "text": "Every line's unit price must equal the price-book price of its code.",
+  "hash": "b44cae1ae4fa"
+ },
+ "Q1-CODE-NOT-HELD": {
+  "text": "No line may use a code the price book marks as hold, do-not-auto-add or replacement-only.",
+  "hash": "446814f14272"
+ },
+ "Q1-CATEGORY": {
+  "text": "Every line's category must be the category the price book gives its code.",
+  "hash": "160ff901da47"
+ },
+ "Q1-SAFETY-NEVER-PRICED": {
+  "text": "No quote may contain a car safety line; those are never auto-selected or priced.",
+  "hash": "2141d18e981d"
+ },
+ "Q1-SAFETY-HELD": {
+  "text": "A car safety item from the qualification step must always be shown as held.",
+  "hash": "442912a7a70d"
+ },
+ "Q1-SAFETY-HOLD-ITEM": {
+  "text": "When a car safety is in scope, there must be a hold item at HOLD level for technical review.",
+  "hash": "7829d242d126"
+ },
+ "Q1-VARIANTS": {
+  "text": "The answer must contain exactly three quotes, in the order variant 1, 2, 3.",
+  "hash": "ae3c0fe72c2a"
+ },
+ "Q1-UNUSED-EMPTY": {
+  "text": "A variant marked 'no valid option' must have no lines, zero freight and zero total.",
+  "hash": "4e3859283e3e"
+ },
+ "Q1-GENERATED-HAS-LINES": {
+  "text": "A variant marked 'generated' must have at least one line.",
+  "hash": "c809d1d1e0d2"
+ },
+ "Q1-OUTCOME": {
+  "text": "The overall outcome must match the quotes: 'quoted' needs quote 1 generated with lines; 'no quote' needs every variant to be 'no valid option'.",
+  "hash": "74f0adc958c1"
+ },
+ "Q1-VARIANT-RULES": {
+  "text": "Variants 2 and 3 may be generated only if they cite the rule that allows them.",
+  "hash": "aca872b7eda0"
+ },
+ "Q1-HEADER-AMOUNT": {
+  "text": "The headline amount must equal the total of quote 1.",
+  "hash": "54b28da87d5a"
+ },
+ "Q5-Q2-ONLY-APPROVED-CHANGES": {
+  "text": "Quote 2 may differ from quote 1 only by the approved changes (universal door panels instead of adaptors; a detector when quote 1 has none).",
+  "hash": "e4ea6a009a65"
+ },
+ "Q5-Q2-BRANCH-CONDITIONS": {
+  "text": "Universal door panels may appear in quote 2 only where quote 1 has adaptors and no panels, and they must replace all adaptors; a detector is added only when quote 1 has none.",
+  "hash": "aab7a757c4e3"
+ },
+ "Q5-Q2-REAL-DIFFERENCE": {
+  "text": "A generated quote 2 must really differ from quote 1; otherwise it must be marked 'no valid option'.",
+  "hash": "0cd92cbfe248"
+ },
+ "Q5-Q2-CITES-RULE": {
+  "text": "A generated quote 2 must cite the quote-2 rule.",
+  "hash": "33df0ec87cd6"
+ },
+ "Q5-Q3-CITES-RULE": {
+  "text": "Quote 3 may exist only if it cites the quote-3 rule; otherwise it must be 'no valid option'.",
+  "hash": "072a5c7af8fe"
+ }
+}

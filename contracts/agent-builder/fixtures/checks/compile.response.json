@@ -1,0 +1,8 @@
+{
+  "ok": true,
+  "when": null,
+  "expect": "output.orders.all(row1, sum_by(row1.lines.filter(elem, elem.category == \"operator\"), \"qty\") == sum_by(row1.lines.filter(elem, elem.category == \"clutch\"), \"qty\"))",
+  "summary": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+  "applies_to": "orders",
+  "issues": []
+}
