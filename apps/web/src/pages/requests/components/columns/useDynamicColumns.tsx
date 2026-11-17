@@ -26,6 +26,7 @@ import {
   extractDueDate,
   getCompletedOutcome,
 } from '@/pages/requests/utils/inboxItemDisplay'
+import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import {
   extractPreviewValues,
   getGenericStageInfo,
@@ -799,19 +800,8 @@ export const extractInvoiceNumber = (row: any): string => {
   return '-'
 }
 
-const calculateDaysDifference = (
-  invoiceDateStr: any,
-  dueDateStr: any,
-): number | null => {
-  if (!invoiceDateStr || !dueDateStr || dueDateStr === '-') return null
-  const invDate = dayjs(invoiceDateStr)
-  const dueDate = dayjs(dueDateStr)
-  if (!invDate.isValid() || !dueDate.isValid()) return null
-  return dueDate.startOf('day').diff(invDate.startOf('day'), 'day')
-}
-
 const computeDueDateInfo = (
-  _row: any,
+  row: any,
   terms: string,
   dueDate: string,
 ): {
@@ -819,8 +809,7 @@ const computeDueDateInfo = (
   calculationTheme: string
   termsDisplay: string
 } => {
-  const todayStr = new Date().toISOString().split('T')[0]
-  const daysDiff = calculateDaysDifference(todayStr, dueDate)
+  const daysDiff = resolveDaysUntilDue(dueDate, terms, extractInvoiceDate(row))
 
   let termsDisplay = terms === '-' ? 'Immediate' : terms
   if (termsDisplay.toLowerCase() === 'immediate') {
@@ -845,7 +834,8 @@ const computeDueDateInfo = (
           ? 'border-[var(--orange-4)] bg-[var(--orange-2)] text-[var(--orange-11)]'
           : 'border-[var(--blue-4)] bg-[var(--blue-2)] text-[var(--blue-11)]'
       return {
-        calculationText: `In ${days} days`,
+        // Terms only (no due or invoice date): not a countdown.
+        calculationText: `${days}-day terms`,
         calculationTheme: theme,
         termsDisplay,
       }

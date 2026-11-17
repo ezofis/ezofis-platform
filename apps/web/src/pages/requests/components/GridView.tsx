@@ -36,6 +36,7 @@ import {
   extractDueDate,
   getCompletedOutcome,
 } from '@/pages/requests/utils/inboxItemDisplay'
+import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import {
   getRowProcessId,
   SubProcessListContext,
@@ -653,17 +654,6 @@ const extractPaymentTerms = (row: any): string => {
   return '-'
 }
 
-const calculateDaysDifference = (
-  invoiceDateStr: any,
-  dueDateStr: any,
-): number | null => {
-  if (!invoiceDateStr || !dueDateStr || dueDateStr === '-') return null
-  const invDate = dayjs(invoiceDateStr)
-  const dueDate = dayjs(dueDateStr)
-  if (!invDate.isValid() || !dueDate.isValid()) return null
-  return dueDate.startOf('day').diff(invDate.startOf('day'), 'day')
-}
-
 const extractInvoiceDate = (row: any): string => {
   if (!row) return '-'
   const agentData = row._agentData?.[0] || row._agentData || {}
@@ -861,20 +851,20 @@ const TermsColumn = ({ activeTab, row }: TermsColumnProps) => {
 
   const terms = extractPaymentTerms(row)
   const dueDate = extractDueDate(row)
-  const todayStr = new Date().toISOString().split('T')[0]
-  const daysDiff = calculateDaysDifference(todayStr, dueDate)
+  const daysDiff = resolveDaysUntilDue(dueDate, terms, extractInvoiceDate(row))
 
   let topText = ''
   let bottomText = ''
   let calculationTheme = ''
 
   if (daysDiff === null) {
-    // fallback to terms numeric days diff if due date is not clear
+    // No due date and no invoice date: show the terms as terms, not as
+    // days left (they are not a countdown).
     const numMatch = /\d+/.exec(terms)
     if (numMatch) {
       const days = Number.parseInt(numMatch[0], 10)
       topText = `${days} days`
-      bottomText = 'In due'
+      bottomText = 'Terms'
       calculationTheme =
         days <= 15
           ? 'border-[var(--orange-4)] bg-[var(--orange-2)] text-[var(--orange-11)]'
