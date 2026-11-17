@@ -1,0 +1,13 @@
+{
+  "detail": {
+    "error": "invalid",
+    "issues": [
+      {
+        "column": "Price CAD",
+        "message": "Row 1, Price CAD: 'x' is not a number.",
+        "path": "rows[0].Price CAD",
+        "row": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "valid": true,
+  "outcome": "passed",
+  "passed": true,
+  "severity": "error",
+  "message": "",
+  "rule_id": "preview",
+  "explanation": "Passed: the check holds for this output. (For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.)",
+  "plain": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+  "evidence": [],
+  "sample": {
+    "kind": "pasted"
+  }
+}

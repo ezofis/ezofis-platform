@@ -53,6 +53,12 @@
     "changed_items": [],
     "reordered": false
   },
+  "checks": {
+    "changed": false,
+    "added": [],
+    "removed": [],
+    "changed_items": []
+  },
   "other_sections_changed": [],
   "changed": true
 }

@@ -79,3 +79,15 @@ public static class StorageProviderNames
         _ => "EZOFIS storage"
     };
 }
+
+/// <summary>
+/// EZOFIS's own Google service account for GCP buckets: customers grant its email access to their bucket instead of
+/// uploading a key. Not configured on a server without the key setting; the folder wizard then asks for a key.
+/// </summary>
+public interface IGcpPlatformAccountInfo
+{
+    bool IsConfigured { get; }
+
+    /// <summary>The service account's email (client_email), shown to customers to grant on their bucket.</summary>
+    string? Email { get; }
+}

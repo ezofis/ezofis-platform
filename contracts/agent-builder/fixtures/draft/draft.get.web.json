@@ -44,7 +44,8 @@
   "writable_sections": [
     "instructions",
     "skills",
-    "rules"
+    "rules",
+    "checks"
   ],
   "sections": {
     "instructions": {

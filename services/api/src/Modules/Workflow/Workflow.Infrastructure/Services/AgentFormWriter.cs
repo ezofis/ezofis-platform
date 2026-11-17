@@ -125,13 +125,14 @@ public sealed class AgentFormWriter : IAgentFormStore
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 string.IsNullOrWhiteSpace(dbName) ? null : dbName.Trim(),
                 detail.Required,
-                detail.Options));
+                detail.Options,
+                detail.OptionsExternal));
         }
 
         return controls;
     }
 
-    internal readonly record struct FormJsonDetail(string? Label, bool Required, IReadOnlyList<string>? Options);
+    internal readonly record struct FormJsonDetail(string? Label, bool Required, IReadOnlyList<string>? Options, bool OptionsExternal = false);
 
     /// <summary>
     /// Label, required flag and choices per control id from the form JSON. UNVERIFIED against live form JSON: choices are read from
@@ -175,6 +176,7 @@ public sealed class AgentFormWriter : IAgentFormStore
             string? label = element.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
             var required = false;
             List<string>? options = null;
+            var external = false;
             if (element.TryGetProperty("settings", out var settings) && settings.ValueKind == JsonValueKind.Object)
             {
                 if (settings.TryGetProperty("general", out var general) && general.ValueKind == JsonValueKind.Object)
@@ -199,10 +201,26 @@ public sealed class AgentFormWriter : IAgentFormStore
                                 : o.ValueKind == JsonValueKind.Object && o.TryGetProperty("label", out var ol) && ol.ValueKind == JsonValueKind.String ? ol.GetString() : null)
                             .Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o!).ToList();
                     }
+
+                    // Choices the form fetches itself (catalog, API, lookup): UNVERIFIED key names, any non-empty source-like setting counts.
+                    if (options is null or { Count: 0 })
+                    {
+                        foreach (var p in specific.EnumerateObject())
+                        {
+                            var key = p.Name;
+                            var sourceLike = key.Contains("api", StringComparison.OrdinalIgnoreCase)
+                                || key.Contains("datasource", StringComparison.OrdinalIgnoreCase)
+                                || key.Contains("catalog", StringComparison.OrdinalIgnoreCase)
+                                || key.Contains("lookup", StringComparison.OrdinalIgnoreCase);
+                            if (sourceLike && p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                                || sourceLike && p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString()))
+                                external = true;
+                        }
+                    }
                 }
             }
 
-            into[id.GetString()!] = new FormJsonDetail(label, required, options is { Count: > 0 } ? options : null);
+            into[id.GetString()!] = new FormJsonDetail(label, required, options is { Count: > 0 } ? options : null, external);
         }
 
         foreach (var prop in element.EnumerateObject())

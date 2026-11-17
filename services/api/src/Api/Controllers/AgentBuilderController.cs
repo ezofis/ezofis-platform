@@ -277,7 +277,7 @@ public sealed partial class AgentBuilderController : ControllerBase
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
     private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
@@ -326,7 +326,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (denied != null)
             return denied;
         if (!DraftWriteSections.Contains(section))
-            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills and rules can be saved here." });
+            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules and checks can be saved here." });
         var etag = ReadEtag(request?.Etag);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
@@ -339,6 +339,35 @@ public sealed partial class AgentBuilderController : ControllerBase
         Audit("drafts.save", caller!, $"agent={slug} section={section} status={reply.Status}");
         return Reply(reply);
     }
+
+    // ---- Checks editor (P4-4). Contract: contracts/agent-builder/checks-api.md. Saving checks is the section PUT above (section "checks").
+    // The helpers below only read or test (route key drafts.read: edit); the agents service owns the builder, the CEL and the tester.
+
+    /// <summary>Checks of the newest version with their plain-language reading, the field picker, templates, operators and tables.</summary>
+    [HttpGet("agents/{slug}/draft/checks/editor")]
+    public async Task<IActionResult> ChecksEditor(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/checks/editor", null, "checks.editor", slug, null, cancellationToken);
+
+    /// <summary>Recent runs and saved test cases a check can be tested against.</summary>
+    [HttpGet("agents/{slug}/draft/checks/samples")]
+    public async Task<IActionResult> ChecksSamples(string slug, [FromQuery] int? limit, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/checks/samples?limit={Math.Clamp(limit ?? 30, 1, 100)}", null, "checks.samples", slug, null, cancellationToken);
+
+    /// <summary>Plain-language builder form to CEL and a plain sentence; nothing is stored.</summary>
+    [HttpPost("agents/{slug}/draft/checks/compile")]
+    public async Task<IActionResult> ChecksCompile(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Post, $"agents/{slug}/draft/checks/compile", request.GetRawText(), "checks.compile", slug, null, cancellationToken);
+
+    /// <summary>Run one check (saved or not yet saved) on a past run, a saved test case or a pasted output; nothing is stored.</summary>
+    [HttpPost("agents/{slug}/draft/checks/test")]
+    public async Task<IActionResult> ChecksTest(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Post, $"agents/{slug}/draft/checks/test", request.GetRawText(), "checks.test", slug, null, cancellationToken);
 
     [HttpGet("agents/{slug}/draft/history")]
     public async Task<IActionResult> DraftHistory(string slug, CancellationToken cancellationToken) =>

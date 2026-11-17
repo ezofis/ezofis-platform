@@ -1,0 +1,64 @@
+{
+  "added": [],
+  "applied": [
+    {
+      "added": [
+        {
+          "code": "A1",
+          "description": "A1",
+          "qty": 2,
+          "unit_price": 12.0
+        }
+      ],
+      "key": "V2-1",
+      "removed": [
+        {
+          "code": "A1",
+          "description": "",
+          "qty": 2,
+          "unit_price": 10.0
+        }
+      ],
+      "rule_ids": [
+        "RT-1"
+      ],
+      "title": "Heavy duty"
+    }
+  ],
+  "base_lines": [
+    {
+      "category": "part",
+      "code": "A1",
+      "description": "",
+      "qty": 2,
+      "unit_price": 10.0
+    }
+  ],
+  "lines": [
+    {
+      "category": "part",
+      "code": "A1",
+      "description": "A1",
+      "needs_engineering_review": true,
+      "note": "",
+      "qty": 2,
+      "rule_ids": [
+        "RT-1"
+      ],
+      "source": "rule:V2-1",
+      "unit_price": 12.0
+    }
+  ],
+  "price_field": "Price CAD_cents",
+  "reason": "Base quote plus: Heavy duty.",
+  "removed": [],
+  "rule_ids": [
+    "RT-1"
+  ],
+  "skipped": [],
+  "skipped_readable": [],
+  "status": "generated",
+  "subtotal_delta": 0.0,
+  "unused_facts": [],
+  "variant": 2
+}

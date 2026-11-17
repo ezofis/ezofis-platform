@@ -3,8 +3,8 @@ import { useState } from 'react'
 import type { AgentVersionSummary } from '@/api/v6/agentBuilder'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
 import type { AgentNodeSettings } from '../../../utils/agentNode'
+import AgentChecksEditor from './AgentChecksEditor'
 import SettingsSection from './SettingsSection'
 
 const FAILURE_OPTIONS = [
@@ -15,15 +15,20 @@ const FAILURE_OPTIONS = [
 
 interface Props {
   agent: AgentNodeSettings
+  slug: string
   summary: AgentVersionSummary | null
   update: (patch: (prev: AgentNodeSettings) => AgentNodeSettings) => void
 }
 
-/** What to do when the agent fails, and the agent's checks (stricter per node only). */
-export default function AgentChecksSection({ agent, summary, update }: Props) {
+/** What to do when the agent fails, and the agent's checks (edited agent-wide; severity can be raised per node). */
+export default function AgentChecksSection({
+  agent,
+  slug,
+  summary,
+  update,
+}: Props) {
   const { t } = useLingui()
   const [isOpen, setIsOpen] = useState(false)
-  const validators = summary?.validators || []
   return (
     <SettingsSection
       icon='lucide:shield-check'
@@ -83,48 +88,12 @@ export default function AgentChecksSection({ agent, summary, update }: Props) {
 
         <div className='space-y-1.5'>
           <div className='text-12 font-medium text-gray-12'>{t`Checks`}</div>
-          {validators.length === 0 ? (
-            <p className='text-11 text-gray-9'>
-              {t`This agent version has no checks to tune.`}
-            </p>
-          ) : (
-            validators.map((v) => {
-              const strict =
-                v.severity === 'error' ||
-                agent.validatorOverrides?.[v.id] === 'error'
-              return (
-                <div
-                  className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5'
-                  data-testid={`agent-validator-${v.id}`}
-                  key={v.id}
-                >
-                  <div className='min-w-0'>
-                    <div className='truncate text-12 font-medium text-gray-12'>
-                      {v.id}
-                    </div>
-                    <div className='line-clamp-2 text-11 text-gray-9'>
-                      {v.message}
-                    </div>
-                  </div>
-                  <InputSwitch
-                    checked={strict}
-                    disabled={v.severity === 'error'}
-                    onChange={(checked) =>
-                      update((prev) => {
-                        const next = { ...prev.validatorOverrides }
-                        if (checked) next[v.id] = 'error'
-                        else delete next[v.id]
-                        return { ...prev, validatorOverrides: next }
-                      })
-                    }
-                  />
-                </div>
-              )
-            })
-          )}
-          <p className='text-11 text-gray-9'>
-            {t`A check can be made stricter here, never looser than the agent's own errors. Writing your own checks arrives next.`}
-          </p>
+          <AgentChecksEditor
+            agent={agent}
+            fallback={summary?.validators}
+            slug={slug}
+            update={update}
+          />
         </div>
       </div>
     </SettingsSection>

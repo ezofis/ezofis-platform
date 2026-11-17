@@ -1,0 +1,11 @@
+{
+  "detail": {
+    "error": "invalid",
+    "issues": [
+      {
+        "path": "checks[0].expect",
+        "message": "unknown field 'lins' on o (did you mean 'lines'?) (line 1, column 17)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "etag": "v2-9f2418cb734565cc",
+  "head": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "number": 2,
+    "state": "published",
+    "content_hash": "9f2418cb734565cccf38c49d8cdda4fd745bbae732f8ca3cac2146f6faee7676",
+    "note": "Edited checks",
+    "saved_by": "admin@example.com",
+    "saved_at": "2026-11-16T09:30:00+00:00",
+    "published_at": "2026-11-16T09:30:00+00:00",
+    "live": true,
+    "rolled_back_from": null,
+    "section": "checks",
+    "source": "save"
+  },
+  "checks": [
+    {
+      "id": "CLUTCH-PER-OPERATOR",
+      "name": "Clutch per operator",
+      "expect": "output.orders.all(row1, sum_by(row1.lines.filter(elem, elem.category == \"operator\"), \"qty\") == sum_by(row1.lines.filter(elem, elem.category == \"clutch\"), \"qty\"))",
+      "builder": {
+        "v": 1,
+        "scope": {
+          "path": "orders[]",
+          "quantifier": "every"
+        },
+        "params": {
+          "left": {
+            "kind": "sum",
+            "array": "item.lines",
+            "field": "qty",
+            "where": [
+              {
+                "op": "eq",
+                "field": "each.category",
+                "value": "operator"
+              }
+            ]
+          },
+          "right": {
+            "kind": "sum",
+            "array": "item.lines",
+            "field": "qty",
+            "where": [
+              {
+                "op": "eq",
+                "field": "each.category",
+                "value": "clutch"
+              }
+            ]
+          }
+        },
+        "template": "sum_equals"
+      },
+      "message": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+      "severity": "error",
+      "applies_to": "orders",
+      "plain": {
+        "kind": "builder",
+        "text": "For every row of orders: the sum of qty in lines where category is operator must equal the sum of qty in lines where category is clutch.",
+        "source": "builder"
+      }
+    },
+    {
+      "id": "ADV-1",
+      "expect": "orders.all(o, size(o.lines) > 0)",
+      "message": "",
+      "severity": "error",
+      "explanation": "Orders cannot be empty.",
+      "plain": {
+        "kind": "advanced",
+        "text": "Orders cannot be empty.",
+        "source": "saved"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "path": "orders[]",
+      "label": "orders",
+      "type": "array",
+      "array": true,
+      "in_array": null,
+      "relative": "orders"
+    },
+    {
+      "path": "orders[].lines[]",
+      "label": "lines",
+      "type": "array",
+      "array": true,
+      "in_array": "orders[]",
+      "relative": "lines"
+    },
+    {
+      "path": "orders[].lines[].qty",
+      "label": "qty",
+      "type": "number",
+      "array": false,
+      "in_array": "orders[].lines[]",
+      "relative": "qty"
+    },
+    {
+      "path": "orders[].lines[].code",
+      "label": "code",
+      "type": "string",
+      "array": false,
+      "in_array": "orders[].lines[]",
+      "relative": "code"
+    },
+    {
+      "path": "orders[].lines[].category",
+      "label": "category",
+      "type": "string",
+      "array": false,
+      "in_array": "orders[].lines[]",
+      "relative": "category"
+    },
+    {
+      "path": "freight",
+      "label": "freight",
+      "type": "number",
+      "array": false,
+      "in_array": null,
+      "relative": "freight"
+    },
+    {
+      "path": "decision",
+      "label": "decision",
+      "type": "string",
+      "array": false,
+      "in_array": null,
+      "relative": "decision"
+    }
+  ],
+  "templates": [
+    {
+      "id": "equals_lookup",
+      "title": "Value equals a lookup value",
+      "sentence": "{field} must equal {column} of the row of table {table} found by {key}",
+      "params": [
+        {
+          "name": "field",
+          "type": "field"
+        },
+        {
+          "name": "table",
+          "type": "table"
+        },
+        {
+          "name": "key",
+          "type": "field"
+        },
+        {
+          "name": "column",
+          "type": "text"
+        },
+        {
+          "name": "if_row_missing",
+          "type": "choice",
+          "choices": [
+            "fail",
+            "pass"
+          ],
+          "default": "fail",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "count_equals",
+      "title": "Count of A equals count of B",
+      "sentence": "the number of A must equal the number of B",
+      "params": [
+        {
+          "name": "left",
+          "type": "measure",
+          "kinds": [
+            "count"
+          ]
+        },
+        {
+          "name": "right",
+          "type": "measure",
+          "kinds": [
+            "count"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "value_in_list",
+      "title": "Value is in a list",
+      "sentence": "{field} must be one of the listed values",
+      "params": [
+        {
+          "name": "field",
+          "type": "field"
+        },
+        {
+          "name": "values",
+          "type": "list"
+        },
+        {
+          "name": "negate",
+          "type": "bool",
+          "default": false,
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "sum_equals",
+      "title": "Sum equals",
+      "sentence": "the sum of A must equal B",
+      "params": [
+        {
+          "name": "left",
+          "type": "measure",
+          "kinds": [
+            "sum",
+            "field",
+            "number"
+          ]
+        },
+        {
+          "name": "right",
+          "type": "measure",
+          "kinds": [
+            "sum",
+            "field",
+            "number"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "required_when",
+      "title": "Required when",
+      "sentence": "{field} must be filled in when the conditions hold",
+      "params": [
+        {
+          "name": "field",
+          "type": "field"
+        }
+      ],
+      "needs_when": true
+    },
+    {
+      "id": "none_of_category",
+      "title": "None of a category",
+      "sentence": "no row of {array} may have {field} in the listed values",
+      "params": [
+        {
+          "name": "array",
+          "type": "field"
+        },
+        {
+          "name": "field",
+          "type": "text"
+        },
+        {
+          "name": "values",
+          "type": "list"
+        }
+      ]
+    },
+    {
+      "id": "at_most",
+      "title": "At most N",
+      "sentence": "{measure} must be at most {max}",
+      "params": [
+        {
+          "name": "measure",
+          "type": "measure",
+          "kinds": [
+            "count",
+            "sum",
+            "field"
+          ]
+        },
+        {
+          "name": "max",
+          "type": "number"
+        },
+        {
+          "name": "op",
+          "type": "choice",
+          "choices": [
+            "lte",
+            "lt",
+            "gte",
+            "gt",
+            "eq"
+          ],
+          "default": "lte",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "text_not_empty",
+      "title": "Text is not empty",
+      "sentence": "{field} must not be empty",
+      "params": [
+        {
+          "name": "field",
+          "type": "field"
+        }
+      ]
+    }
+  ],
+  "operators": [
+    {
+      "id": "eq",
+      "label": "is",
+      "needs_value": true
+    },
+    {
+      "id": "ne",
+      "label": "is not",
+      "needs_value": true
+    },
+    {
+      "id": "gt",
+      "label": "is more than",
+      "needs_value": true
+    },
+    {
+      "id": "gte",
+      "label": "is at least",
+      "needs_value": true
+    },
+    {
+      "id": "lt",
+      "label": "is less than",
+      "needs_value": true
+    },
+    {
+      "id": "lte",
+      "label": "is at most",
+      "needs_value": true
+    },
+    {
+      "id": "in",
+      "label": "is one of",
+      "needs_value": true,
+      "list": true
+    },
+    {
+      "id": "not_in",
+      "label": "is none of",
+      "needs_value": true,
+      "list": true
+    },
+    {
+      "id": "empty",
+      "label": "is empty",
+      "needs_value": false
+    },
+    {
+      "id": "not_empty",
+      "label": "is not empty",
+      "needs_value": false
+    },
+    {
+      "id": "contains",
+      "label": "contains",
+      "needs_value": true
+    },
+    {
+      "id": "starts_with",
+      "label": "starts with",
+      "needs_value": true
+    }
+  ],
+  "tables": [],
+  "rule_ids": [],
+  "on_failed_allow_node_loosen": false
+}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentTextItem } from '@/api/v6/agentDraft'
 import {
-  changedParts,
   diffLines,
   draftProblems,
   duplicateItem,
@@ -59,24 +58,14 @@ describe('agent draft model', () => {
     expect(isDirty(a, { ...a, instructions: 'y' })).toBe(true)
   })
 
-  it('lists what changed between versions', () => {
-    const from = {
-      instructions: 'a',
-      rules: [],
-      skills: [item('a'), item('b')],
-    }
-    const to = {
-      instructions: 'b',
-      rules: [item('r')],
-      skills: [item('a', 'new text'), item('c')],
-    }
-    expect(changedParts(from, to)).toEqual([
-      'Instruction',
-      'Skill changed: a',
-      'Skill added: c',
-      'Skill removed: b',
-      'Rule added: r',
-    ])
+  it('rejects names the server would refuse', () => {
+    const problems = draftProblems({
+      instructions: '',
+      rules: [{ ...item('r'), name: ' padded' }],
+      skills: [{ ...item('s'), name: 'bad`name' }, item('x'.repeat(65))],
+    })
+    expect(problems.length).toBe(3)
+    expect(problems[0]).toContain('can only use letters')
   })
 
   it('diffs lines', () => {

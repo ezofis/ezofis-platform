@@ -42,6 +42,10 @@ public class AgentBuilderControllerTests
         ("draft settings get", new[] { "edit" }, c => c.DraftSettingsGet("ftl-qualify", default)),
         ("draft settings put", new[] { "manage" }, c => c.DraftSettingsPut("ftl-qualify", JsonDocument.Parse("{\"evaluation_gate\":true}").RootElement, default)),
         ("draft audit", new[] { "edit" }, c => c.DraftAudit("ftl-qualify", null, default)),
+        ("checks editor", new[] { "edit" }, c => c.ChecksEditor("ftl-qualify", default)),
+        ("checks samples", new[] { "edit" }, c => c.ChecksSamples("ftl-qualify", null, default)),
+        ("checks compile", new[] { "edit" }, c => c.ChecksCompile("ftl-qualify", JsonDocument.Parse("{\"builder\":{}}").RootElement, default)),
+        ("checks test", new[] { "edit" }, c => c.ChecksTest("ftl-qualify", JsonDocument.Parse("{\"check\":{}}").RootElement, default)),
     };
 
     private static IEnumerable<string[]> Subsets()
@@ -310,6 +314,62 @@ public class AgentBuilderControllerTests
         Assert.Contains("unmapped_required_field", JsonSerializer.Serialize(validate.Value));
     }
 
+    // ---------------------------------------------------------------- form binding and mapping editor (P4-5)
+
+    [Fact]
+    public async Task MappingEditorEndpoints_AreGatedLikeTheirMappingTwins_And503WithoutTheEditor()
+    {
+        foreach (var held in new[] { Array.Empty<string>(), new[] { "view" } })
+        {
+            var denied = Controller(new RecordingClient(), new FakeAuthorizer(false, held));
+            Assert.Equal(403, StatusOf(await denied.MappingFormSchema(new("f1"), default)));
+            Assert.Equal(403, StatusOf(await denied.MappingPreview(new(new AgentNodeSettings { AgentSlug = "ftl-qualify", Form = new() { FormId = "f1" } }, Guid.NewGuid().ToString()), default)));
+        }
+
+        var c = Controller(new RecordingClient(), new FakeAuthorizer(false, "edit"));
+        Assert.Equal(503, StatusOf(await c.MappingFormSchema(new("f1"), default)));
+    }
+
+    [Fact]
+    public async Task MappingPreview_UsesTheRunOutput_RefusesAnotherAgentsRun_AndAnOutputlessRun()
+    {
+        var editor = new FakeEditor();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddSingleton<IAgentMappingEditor>(editor).BuildServiceProvider();
+        var run = "{\"run\":{\"agent\":\"ftl-qualify\",\"status\":\"succeeded\",\"output\":{\"vendor\":\"A\"}}}";
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, run) };
+        var controller = Controller(client, new FakeAuthorizer(false, "edit"), services: services);
+        var node = new AgentNodeSettings { AgentSlug = "ftl-qualify", Form = new AgentNodeForm { FormId = "f1" } };
+        var id = Guid.NewGuid().ToString();
+
+        var ok = Assert.IsType<OkObjectResult>(await controller.MappingPreview(new(node, id), default));
+        Assert.Equal("A", editor.Seen.GetProperty("vendor").GetString());
+        Assert.Contains("\"outputFromReview\":false", JsonSerializer.Serialize(ok.Value));
+        Assert.Equal($"agent-runs/{id}?detail=summary", Assert.Single(client.Calls).Path);
+
+        Assert.Equal(422, StatusOf(await controller.MappingPreview(new(node with { AgentSlug = "other" }, id), default)));
+
+        var review = "{\"run\":{\"agent\":\"ftl-qualify\",\"output\":null,\"review\":{\"rejected_output\":{\"vendor\":\"B\"}}}}";
+        var c2 = Controller(new RecordingClient { Respond = _ => new AgentBuilderReply(200, review) }, new FakeAuthorizer(false, "edit"), services: services);
+        var fromReview = Assert.IsType<OkObjectResult>(await c2.MappingPreview(new(node, id), default));
+        Assert.Contains("\"outputFromReview\":true", JsonSerializer.Serialize(fromReview.Value));
+
+        var none = "{\"run\":{\"agent\":\"ftl-qualify\",\"output\":null,\"review\":null}}";
+        var c3 = Controller(new RecordingClient { Respond = _ => new AgentBuilderReply(200, none) }, new FakeAuthorizer(false, "edit"), services: services);
+        Assert.Equal(422, StatusOf(await c3.MappingPreview(new(node, id), default)));
+        Assert.Equal(400, StatusOf(await controller.MappingPreview(new(node, "not-a-guid"), default)));
+    }
+
+    private sealed class FakeEditor : IAgentMappingEditor
+    {
+        public JsonElement Seen { get; private set; }
+        public Task<AgentFormSchema> DeriveFormSchemaAsync(string formId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgentMappingPreview> PreviewAsync(AgentMappingPreviewRequest request, CancellationToken cancellationToken = default)
+        {
+            Seen = request.Output;
+            return Task.FromResult(new AgentMappingPreview([], []));
+        }
+    }
+
     // ---------------------------------------------------------------- draft / save (P4-0)
 
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
@@ -353,13 +413,36 @@ public class AgentBuilderControllerTests
     {
         var client = new RecordingClient();
         var controller = Controller(client, new FakeAuthorizer(true));
-        foreach (var section in new[] { "knowledge", "tables", "checks", "tools", "output" })
+        foreach (var section in new[] { "knowledge", "tables", "tools", "output" })
             Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionGet("ftl-qualify", "nope", default)));
         Assert.Equal(400, StatusOf(await controller.DraftSectionPut("ftl-qualify", "skills", new(null, null, "v1-a"), default)));
         Assert.Equal(400, StatusOf(await controller.DraftDiff("ftl-qualify", 0, null, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task Checks_SaveIsTheSectionPut_AndTheEditorHelpersProxyWithEditAccessOnly()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        Assert.Equal(200, StatusOf(await controller.DraftSectionPut("ftl-quote", "checks", new(Json("[{\"id\":\"A\",\"expect\":\"true\"}]"), "New check", "v2-aa"), default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksEditor("ftl-quote", default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksSamples("ftl-quote", 500, default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksCompile("ftl-quote", Json("{\"builder\":{}}"), default)));
+        Assert.Equal(200, StatusOf(await controller.ChecksTest("ftl-quote", Json("{\"check\":{},\"output\":{}}"), default)));
+        Assert.Equal(new[] { "agents/ftl-quote/draft/sections/checks", "agents/ftl-quote/draft/checks/editor", "agents/ftl-quote/draft/checks/samples?limit=100",
+            "agents/ftl-quote/draft/checks/compile", "agents/ftl-quote/draft/checks/test" }, client.Calls.Select(c => c.Path).ToArray());
+        Assert.Equal(HttpMethod.Post, client.Calls[4].Method);
+        Assert.Contains("\"output\"", client.Calls[4].Body);
+
+        Assert.Equal(404, StatusOf(await controller.ChecksEditor("Bad Slug!", default)));
+        Assert.Equal(400, StatusOf(await controller.ChecksTest("ftl-quote", Json("[]"), default)));
+        client.Calls.Clear();
+        var viewOnly = Controller(client, new FakeAuthorizer(false, "view"));
+        Assert.Equal(403, StatusOf(await viewOnly.ChecksTest("ftl-quote", Json("{}"), default)));
         Assert.Empty(client.Calls);
     }
 
