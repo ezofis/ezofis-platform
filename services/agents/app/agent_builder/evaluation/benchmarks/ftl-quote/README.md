@@ -4,6 +4,7 @@
 |---|---|
 | `split.json` | The frozen dev/holdout assignment of the 21 quote cases (case ids and strata only) with its sha256, plus a hash of each dev label. 14 dev, 7 holdout, stratified, seed 42. Two dev cases are `excluded` (reason in the file, outside the hash): scored set is 12 dev and 7 holdout (6 scorable). |
 | `SCORING.md` | What is scored, what is only reported, what is not built, and the open decisions. |
+| `RUNBOOK.md` | Commands, cost and how to read the dev-run report. |
 | `BASELINE_PLAN.md` | Plan and token estimate for the legacy baseline on nonprod (not run). |
 
 * The cases, files and expected values are **not in this repository** (customer data). The loader reads them from `--cases DIR`; keep a copy of
