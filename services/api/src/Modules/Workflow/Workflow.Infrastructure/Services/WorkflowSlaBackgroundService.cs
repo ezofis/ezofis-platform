@@ -19,7 +19,8 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// </summary>
 public sealed class WorkflowSlaBackgroundService : BackgroundService
 {
-    private static readonly Guid SystemUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    /// <summary>The user SLA timers act as (escalations, moves). A forward by it is an SLA escalation.</summary>
+    internal static readonly Guid SystemUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WorkflowSlaOptions _options;
