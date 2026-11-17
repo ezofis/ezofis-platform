@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { type RefObject, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AttachmentItem } from '@/pages/requests/hooks/useAttachments'
 import fileApi from '@/api/file/file'
@@ -45,6 +45,8 @@ const formatMb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
 interface Props {
   attachment: AttachmentItem | null | undefined
   instanceId?: number | string
+  /** The element around the document viewer; Sign places signatures on it. */
+  surfaceRef?: RefObject<HTMLDivElement | null>
   workflowId?: number | string
   /**
    * Called after a save (and after a "newer version exists" conflict) to reload
@@ -63,6 +65,7 @@ interface Props {
 const AttachmentEditAction = ({
   attachment,
   instanceId,
+  surfaceRef,
   workflowId,
   onSaved,
 }: Props) => {
@@ -197,6 +200,7 @@ const AttachmentEditAction = ({
     <AttachmentSignAction
       attachment={attachment}
       instanceId={instanceId}
+      surfaceRef={surfaceRef}
       workflowId={workflowId}
       onSaved={onSaved}
     />

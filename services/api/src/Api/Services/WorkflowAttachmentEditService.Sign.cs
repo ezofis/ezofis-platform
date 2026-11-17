@@ -7,9 +7,8 @@ using SaaSApp.Repository.Infrastructure.Services;
 namespace SaaSApp.Api.Services;
 
 /// <summary>
-/// Step option "Document e-Sign" (designer JSON settings <c>documentSign</c>,
-/// <c>documentSignUsers</c>, <c>documentSignGroups</c>): the chosen users/groups (or, when none
-/// are chosen, everyone assigned to the step) sign an attachment while the request is in their
+/// Step option "Document e-Sign" (designer JSON setting <c>documentSign</c>): the users and
+/// groups assigned to the step sign an attachment while the request is in their
 /// inbox. Only PDF attachments can be signed; the signature is stamped into a copy that is added as the
 /// newest attachment, and Approve/Submit waits until the acting signer has signed.
 /// </summary>
@@ -217,7 +216,7 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
 
     /// <summary>
     /// The user's open tasks on this request at steps with Document e-Sign on, where the user is a
-    /// chosen signer (listed user, member of a listed group, or any assignee when none are listed).
+    /// assignee (directly or through a group assigned to the step).
     /// </summary>
     private async Task<IReadOnlyList<SignerActivity>> FindSignerActivitiesAsync(
         Guid workflowId, Guid instanceId, Guid userId, CancellationToken cancellationToken)
@@ -280,39 +279,12 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
                 || flag.ValueKind != JsonValueKind.True)
                 continue;
 
-            var users = ReadIdList(s, "documentSignUsers");
-            var groups = ReadIdList(s, "documentSignGroups");
-            if ((users.Count == 0 && groups.Count == 0)
-                || users.Contains(userId.ToString("D"))
-                || await IsInAnyGroupAsync(userId, groups, cancellationToken))
-                result.Add(activity);
+            // Signers are the step's assignees: whoever holds this open task (directly or
+            // through a group assigned to the step).
+            result.Add(activity);
         }
 
         return result;
-    }
-
-    private async Task<bool> IsInAnyGroupAsync(Guid userId, IReadOnlyCollection<string> groupIds, CancellationToken cancellationToken)
-    {
-        if (groupIds.Count == 0)
-            return false;
-
-        const string sql = """
-            SELECT 1 FROM workflow."groupUser"
-            WHERE "UserId" = @UserId AND "IsDeleted" = false AND "GroupId"::text = ANY(@GroupIds)
-            LIMIT 1;
-            """;
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@UserId", userId);
-        cmd.Parameters.AddWithValue("@GroupIds", groupIds.Select(g => g.ToLowerInvariant()).ToArray());
-        try
-        {
-            return await cmd.ExecuteScalarAsync(cancellationToken) != null;
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
-        {
-            return false;
-        }
     }
 
     /// <summary>True when the user signed at each of these steps since the step's task was created.</summary>
@@ -441,20 +413,6 @@ public sealed partial class WorkflowAttachmentEditService : IWorkflowAttachmentS
     /// <summary>"REQ-4_v2.pdf" → "REQ-4.pdf" (the archive picks the next version).</summary>
     private static string SignedFileName(string fileName)
         => Path.GetFileNameWithoutExtension(BaseFileName(fileName)) + ".pdf";
-
-    private static HashSet<string> ReadIdList(JsonElement settings, string name)
-    {
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!settings.TryGetProperty(name, out var arr) || arr.ValueKind != JsonValueKind.Array)
-            return ids;
-        foreach (var entry in arr.EnumerateArray())
-        {
-            var id = entry.ValueKind == JsonValueKind.Object ? ReadIdString(entry, "id") : ScalarToString(entry);
-            if (!string.IsNullOrWhiteSpace(id))
-                ids.Add(id.Trim());
-        }
-        return ids;
-    }
 
     private sealed record SignerActivity(string ActivityId, DateTime TaskCreatedAt);
 }

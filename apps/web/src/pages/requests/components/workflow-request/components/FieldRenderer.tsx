@@ -33,6 +33,11 @@ import {
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
 import {
+  applyGroupedChange,
+  groupedMultiSelect,
+  usePredefinedFieldOptions,
+} from '../hooks/usePredefinedFieldOptions'
+import {
   buildMasterConditions,
   buildMergedOcrFieldHints,
   extractCurrencyCode,
@@ -1142,9 +1147,13 @@ const FieldRendererBase = ({
         ),
     })
 
+  // "Predefined Lists" source: User Directory, Folders, Workflows.
+  const predefined = usePredefinedFieldOptions(field)
+
   const isOptionsLoading =
     (masterInfo.enabled && isMasterLoading) ||
     (optionsType === 'USER_LIST' && isUserOptionsLoading) ||
+    predefined.isLoading ||
     (isRepoFacetEnabled && isFacetLoading)
 
   const selectOptions = useMemo(() => {
@@ -1153,6 +1162,9 @@ const FieldRendererBase = ({
     }
     if (optionsType === 'USER_LIST') {
       return userFieldOptions
+    }
+    if (predefined.enabled) {
+      return predefined.options
     }
     if (facetSource.enabled) {
       return uniqueFieldOptions
@@ -1165,6 +1177,8 @@ const FieldRendererBase = ({
     masterFieldOptions,
     optionsType,
     userFieldOptions,
+    predefined.enabled,
+    predefined.options,
     facetSource.enabled,
     uniqueFieldOptions,
     field,
@@ -1593,6 +1607,40 @@ const FieldRendererBase = ({
         seen.add(key)
         return [opt]
       })
+      // Predefined User Directory limited to groups: group headers (select
+      // all members) with their members below; only members are stored.
+      if (predefined.enabled && predefined.groups.length > 0) {
+        const grouped = groupedMultiSelect(
+          predefined.groups,
+          selected,
+          (count) =>
+            count === 1
+              ? t`Select its 1 member`
+              : t`Select all ${count} members`,
+        )
+        return (
+          <>
+            {preselectSync}
+            <InputSelectMultiple
+              {...common}
+              loading={isOptionsLoading}
+              options={grouped.rows}
+              value={grouped.value}
+              searchable
+              onChange={(opts: Option[]) =>
+                onChange(
+                  applyGroupedChange(
+                    predefined.groups,
+                    grouped.value,
+                    opts,
+                    selected.map((o) => String(o.id)),
+                  ),
+                )
+              }
+            />
+          </>
+        )
+      }
       return (
         <>
           {preselectSync}

@@ -1,8 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { SignaturePlacement } from '@/pages/folders/components/DocumentSigningPage'
+import type {
+  DocumentSigningActionRef,
+  DocumentSigningState,
+  SignaturePlacement,
+} from '@/pages/folders/components/DocumentSigningPage'
 import type { AttachmentItem } from '@/pages/requests/hooks/useAttachments'
 import {
   getAttachmentSignAccess,
@@ -30,6 +34,11 @@ const extensionOf = (name: string) => {
 interface Props {
   attachment: AttachmentItem | null | undefined
   instanceId?: number | string
+  /**
+   * The element around the document viewer. When set, signatures are placed
+   * on the document already shown (inline); otherwise a full-screen page opens.
+   */
+  surfaceRef?: RefObject<HTMLDivElement | null>
   workflowId?: number | string
   /** Called after signing with the signed PDF's attachment, so the screen can open it. */
   onSaved?: (saved?: AttachmentItem) => void
@@ -44,6 +53,7 @@ interface Props {
 const AttachmentSignAction = ({
   attachment,
   instanceId,
+  surfaceRef,
   workflowId,
   onSaved,
 }: Props) => {
@@ -72,6 +82,15 @@ const AttachmentSignAction = ({
     queryFn: () => getAttachmentSignAccess(wfId, instId, attachmentId),
   })
 
+  const triggerRef = useRef<HTMLDivElement | null>(null)
+  const signingActionRef = useRef<DocumentSigningActionRef | null>(null)
+  const [pickerKey, setPickerKey] = useState(0)
+  const [signingState, setSigningState] = useState<DocumentSigningState>({
+    canSave: false,
+    hasPlacements: false,
+    isSaving: false,
+    workspaceMode: 'create',
+  })
   const [isOpening, setIsOpening] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [signing, setSigning] = useState<{
@@ -87,7 +106,17 @@ const AttachmentSignAction = ({
     return () => URL.revokeObjectURL(url)
   }, [signing])
 
+  // A different attachment was opened: leave signing.
+  useEffect(() => {
+    setSigning(null)
+  }, [attachmentId])
+
   const handleOpen = async () => {
+    if (signing && surfaceRef) {
+      // Already signing inline: Sign reopens the signature menu.
+      setPickerKey((value) => value + 1)
+      return
+    }
     if (isOpening || isSaving) return
     setIsOpening(true)
     try {
@@ -101,6 +130,7 @@ const AttachmentSignAction = ({
           pdf.type ? pdf : new Blob([pdf], { type: 'application/pdf' }),
         ),
       })
+      setPickerKey((value) => value + 1)
     } catch (error) {
       console.error('Could not open attachment for signing', error)
       showToast({
@@ -184,6 +214,68 @@ const AttachmentSignAction = ({
     email?: string
   } | null
 
+  const signerProps = {
+    documentName: signing?.name,
+    documentUrl: signing?.url ?? '',
+    signerEmail: session?.email,
+    signerName: session?.displayName,
+    onBack: handleClose,
+    onCompleteSigning: handleComplete,
+  }
+
+  if (surfaceRef) {
+    const busy = isOpening || isSaving || signingState.isSaving
+    return (
+      <div className='flex items-center gap-2'>
+        {signing ? (
+          <Button
+            disabled={busy}
+            label={t`Cancel`}
+            size='sm'
+            type='button'
+            variant='outline'
+            onClick={handleClose}
+          />
+        ) : null}
+        {signing && (signingState.hasPlacements || signingState.canSave) ? (
+          <Button
+            disabled={!signingState.canSave || busy}
+            icon='tabler:check'
+            label={busy ? t`Signing...` : t`Submit Signature`}
+            loading={busy}
+            size='sm'
+            type='button'
+            onClick={() => void signingActionRef.current?.save()}
+          />
+        ) : null}
+        <div ref={triggerRef}>
+          <Button
+            disabled={busy}
+            icon='tabler:signature'
+            loading={isOpening}
+            size='sm'
+            type='button'
+            variant='outline'
+            label={signing ? t`Sign` : access.signed ? t`Sign again` : t`Sign`}
+            onClick={handleOpen}
+          />
+        </div>
+        {signing ? (
+          <DocumentSigningPage
+            {...signerProps}
+            actionRef={signingActionRef}
+            externalSurfaceRef={surfaceRef}
+            mode='inline'
+            openPickerKey={pickerKey}
+            pickerAnchorRef={triggerRef}
+            isPdf
+            onStateChange={setSigningState}
+          />
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <>
       <Button
@@ -201,16 +293,7 @@ const AttachmentSignAction = ({
       {signing
         ? createPortal(
             <div className='fixed inset-0 z-[100] flex min-h-0 flex-col overflow-hidden bg-surface-secondary'>
-              <DocumentSigningPage
-                documentName={signing.name}
-                documentUrl={signing.url}
-                mode='page'
-                signerEmail={session?.email}
-                signerName={session?.displayName}
-                isPdf
-                onBack={handleClose}
-                onCompleteSigning={handleComplete}
-              />
+              <DocumentSigningPage {...signerProps} mode='page' isPdf />
             </div>,
             document.body,
           )

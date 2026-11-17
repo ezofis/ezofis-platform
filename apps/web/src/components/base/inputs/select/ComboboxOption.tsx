@@ -11,6 +11,8 @@ import InputRadioIndicator from '../InputRadioIndicator'
 interface Props extends Option {
   icon?: string
   iconKey?: string
+  /** Shows the row indented under the row above (e.g. a group's members). */
+  indent?: boolean
   isSelected?: boolean
   /** Shown on the trailing edge of the option row (e.g. folder / workflow). */
   rightIconKey?: string
@@ -23,6 +25,7 @@ const ComboboxOption = ({
   disabled,
   iconKey,
   id,
+  indent,
   isSelected,
   name,
   rightIconKey,
@@ -34,6 +37,7 @@ const ComboboxOption = ({
     !description && !wrapLabel && 'items-center',
     wrapLabel && 'items-start',
     disabled && 'cursor-not-allowed',
+    indent && 'ml-6',
   )
 
   const renderIcon = (
