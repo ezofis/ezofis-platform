@@ -8,9 +8,13 @@ import { extractBlocks } from '@/pages/requests/utils/workflow.utils'
  * the AP agent, set the PO Date of its PO Master entry to invoice date - 30
  * days (invoice date = today - 2).
  *
+ * The AP agent takes the PO date from PO Master even when the file prints one,
+ * so every sample with a PO number is listed here.
+ *
  * Safety: only the entries listed here are touched, and only when the PO
- * number AND the supplier match (and the PO amount too, when known). Only the
- * PO Date field is written. Anything unexpected = skip, never an error.
+ * number AND a second field match (supplier or PO amount), with exactly one
+ * matching entry. Only the PO Date column is written (the API updates only the
+ * submitted columns). Anything unexpected = skip, never an error.
  */
 
 type SamplePo = {
@@ -21,12 +25,29 @@ type SamplePo = {
   supplier: string
 }
 
-/** Samples with no PO date printed on the file, by sample file name. */
+/** Quick Try samples and their PO Master entry, by sample file name. */
 const SAMPLE_POS: Record<string, SamplePo> = {
   'inv-1.pdf': {
     amount: 5203.65,
     poNumber: 'PO-60001',
     supplier: 'Apex Industrial Components',
+  },
+  // These print a PO date ("Date Ordered"), but the AP agent still reads the
+  // PO date from PO Master. Amount = the PO value (invoice total incl. tax).
+  'inv-2.pdf': {
+    amount: 1582,
+    poNumber: 'PO-31001',
+    supplier: 'Nexus Industrial Solutions',
+  },
+  'inv-3.pdf': {
+    amount: 949.2,
+    poNumber: 'PO-30005',
+    supplier: 'Vertex Industrial Supply',
+  },
+  'inv-6.pdf': {
+    amount: 1582,
+    poNumber: 'PO-30001',
+    supplier: 'Pioneer Industrial Technologies',
   },
   'inv-10.pdf': {
     amount: 5203.65,
@@ -142,7 +163,9 @@ const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
       b?.toolType === 'ap_agent' ||
       b?.data?.toolType === 'ap_agent',
   )
-  if (!block) return null
+  // Settings not available (e.g. the workflow came back without its designer
+  // JSON): use the standard "PO Master" form.
+  if (!block) return { name: 'PO Master' }
   const ap =
     block.settings?.apAgent ||
     block.data?.apAgent ||
@@ -155,7 +178,7 @@ const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
   if (source && source !== 'internal') return null // QuickBooks / SAP
 
   const raw = ap.poMaster
-  if (!raw) return null
+  if (!raw) return { name: 'PO Master' }
   if (typeof raw === 'string') return { name: raw }
   const id = String(raw.id || raw.formId || raw.value || '')
   const name = String(raw.name || raw.label || '')
@@ -222,18 +245,18 @@ export const refreshSamplePoMasterDate = async (
         labels.map((l) => values.get(l)).find(Boolean)
 
       const po = cell(PO_NUMBER_LABELS)
-      const supplier = cell(SUPPLIER_LABELS)
       if (!po || compact(po.value) !== compact(sample.poNumber)) return []
-      // Second field is required: no supplier column = not sure = skip.
-      if (!supplier || !compact(supplier.value).includes(compact(sample.supplier))) {
-        return []
-      }
-      if (sample.amount !== undefined) {
-        const amount = toAmount(cell(AMOUNT_LABELS)?.value)
-        if (amount === null || Math.abs(amount - sample.amount) > 0.01) {
-          return []
-        }
-      }
+      // A second field must match too: the supplier, or the PO amount (some
+      // samples deliberately differ from the master on the supplier).
+      const supplierMatches = compact(cell(SUPPLIER_LABELS)?.value).includes(
+        compact(sample.supplier),
+      )
+      const amount = toAmount(cell(AMOUNT_LABELS)?.value)
+      const amountMatches =
+        sample.amount !== undefined &&
+        amount !== null &&
+        Math.abs(amount - sample.amount) <= 0.01
+      if (!supplierMatches && !amountMatches) return []
       const id = String(
         entry.itemId ?? entry.item_id ?? entry.entryId ?? entry.id ?? '',
       )
