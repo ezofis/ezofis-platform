@@ -6,6 +6,7 @@ export interface ConnectorHistoryEntry {
 }
 
 interface HistoryLike {
+  processedOn?: unknown
   receivedOn?: unknown
   stage?: string
   status?: string
@@ -17,6 +18,41 @@ const norm = (value?: string) =>
   String(value || '')
     .trim()
     .toLowerCase()
+
+const timeOf = (value: unknown): number | null => {
+  if (value === undefined || value === null || value === '') return null
+  const ms = new Date(value as string).getTime()
+  return Number.isNaN(ms) ? null : ms
+}
+
+/** When the request reached a row's step (falls back to when it was acted on). */
+const rowTime = (row: HistoryLike) =>
+  timeOf(row.receivedOn) ?? timeOf(row.processedOn)
+
+/**
+ * Where an extra connector row goes: right after the last step the request
+ * had reached when the sub-ticket started (the Workflow Connector step), so
+ * the steps that came later — and the current stage — stay below it. Works
+ * for oldest-first and newest-first lists; without dates it goes at the end.
+ */
+const connectorInsertIndex = (
+  rows: HistoryLike[],
+  startedAt: number | null,
+) => {
+  if (startedAt === null) return rows.length
+  const times = rows.map(rowTime)
+  const known = times.filter((v): v is number => v !== null)
+  const newestFirst = known.length > 1 && known[0] > known[known.length - 1]
+  if (newestFirst) {
+    const i = times.findIndex((v) => v !== null && v <= startedAt)
+    return i < 0 ? rows.length : i
+  }
+  let index = -1
+  times.forEach((v, i) => {
+    if (v !== null && v <= startedAt) index = i
+  })
+  return index < 0 ? rows.length : index + 1
+}
 
 /** Child steps a history row carries, or [] when it isn't a connector stage. */
 export const getConnectorSteps = (row: HistoryLike): SubWorkflowHistoryRow[] =>
@@ -38,7 +74,7 @@ export const isConnectorFinished = (
 /**
  * Attaches connector entries (child request steps) to a request's history:
  * onto the row whose stage/title matches, otherwise as an extra
- * "connector" row at the end. Rows that already carry
+ * "connector" row placed by time, under the step that started it. Rows that already carry
  * `subWorkflowHistory` (live V5-style history) are left as they are.
  */
 export const attachConnectorHistory = <T extends HistoryLike>(
@@ -60,8 +96,9 @@ export const attachConnectorHistory = <T extends HistoryLike>(
       match.subWorkflowHistory = entry.subWorkflowHistory
       continue
     }
-    result.push({
-      receivedOn: entry.subWorkflowHistory[0]?.receivedOn,
+    const receivedOn = entry.subWorkflowHistory[0]?.receivedOn
+    result.splice(connectorInsertIndex(result, timeOf(receivedOn)), 0, {
+      receivedOn,
       stage: entry.stage,
       status: 'Connector',
       subWorkflowHistory: entry.subWorkflowHistory,
