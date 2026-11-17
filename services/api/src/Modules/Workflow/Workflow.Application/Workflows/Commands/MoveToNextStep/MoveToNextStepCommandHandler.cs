@@ -663,6 +663,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             }
         }
 
+        // A finished sub-process hands its newest files back to its parent while the parent is open.
+        if (isCompleted)
+            await _connectorRunner.SyncFilesToParentAsync(instance.Id, cancellationToken);
+
         // Condition block: the API checks its rules and moves on by itself (SATISFIED / NOT SATISFIED),
         // after everything above has run for this move. Return where the ticket ended up.
         if (!isCompleted

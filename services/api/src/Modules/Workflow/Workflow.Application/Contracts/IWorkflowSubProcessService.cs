@@ -15,6 +15,10 @@ public interface IWorkflowSubProcessService
     Task<bool> IsSubProcessAsync(
         Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);
 
+    /// <summary>The request's parent link (workflow id, request id), with no access check; null when it has none.</summary>
+    Task<(Guid WorkflowId, Guid ProcessId)?> FindParentAsync(
+        Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);
+
     /// <summary>Children of a request, limited to workflows the user can access.</summary>
     Task<IReadOnlyList<WorkflowSubProcessRowDto>> GetChildrenAsync(
         Guid tenantId, Guid userId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);

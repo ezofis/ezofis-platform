@@ -32,4 +32,11 @@ public interface IWorkflowConnectorRunner
         string? review,
         Guid? exceptStepId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// When a sub-process finishes and its parent is still open, attaches the child's newest file of
+    /// each File Upload field to the parent's File Upload field with the same label (and its
+    /// Attachments). Files the parent already has are skipped. Never throws.
+    /// </summary>
+    Task SyncFilesToParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default);
 }

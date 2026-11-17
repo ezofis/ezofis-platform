@@ -273,6 +273,10 @@ public sealed class WorkflowConnectorRunnerTests
                 return Task.FromResult(Guid.NewGuid());
             }),
             Stub.Of<ICurrentUserProvider>((_, _) => (Guid?)Guid.NewGuid()),
+            Stub.Of<ITenantContext>((_, _) => null),
+            new StagedFileEzfbBinder(
+                Stub.Of<IWorkflowApAgentMoveNextService>((_, _) => null),
+                NullLogger<StagedFileEzfbBinder>.Instance),
             Stub.Of<IMediator>((m, a) =>
             {
                 if (m.Name != nameof(IMediator.Send))
