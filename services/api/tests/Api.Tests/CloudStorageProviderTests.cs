@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Web;
+using Microsoft.Extensions.Configuration;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Repository.Infrastructure.Storage;
@@ -153,6 +154,48 @@ public sealed class CloudStorageProviderTests
         await router.DeleteAsync(TenantId, "archive/a.pdf", storage);
 
         Assert.Single(((FakeGoogleDrive)fake).Items.Values, i => i.Name == "a.pdf" && i.Trashed);
+    }
+
+    [Fact]
+    public async Task Gcs_EzofisAccount_SignsWithTheServerKey_WhenTheConnectorHasNoKey()
+    {
+        var gcs = new FakeGcs();
+        var platform = new GcpPlatformAccount(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [GcpPlatformAccount.SettingKey] = gcs.KeyJson })
+            .Build());
+        var connectors = new FakeConnectors("GCP", JsonSerializer.Serialize(new { bucket = "acme-docs", prefix = "ezofis", auth = "ezofis" }));
+        var bindings = new StorageBindingResolver(new NoTenantConnection());
+        var bindingId = Guid.NewGuid();
+        bindings.Use(new StorageBinding(bindingId, "GCP", connectors.ConnectorId, null, null));
+        var router = new RepositoryFileStorageRouter([new GcsStorageProvider(bindings, connectors, new FakeHttpClientFactory(gcs), platform)]);
+
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "a.pdf", new MemoryStream([4]), new StorageRef("GCP", bindingId), "archive/a.pdf");
+
+        Assert.Contains("ezofis/archive/a.pdf", gcs.Objects.Keys);
+        Assert.Equal(0, connectors.TokenRequests); // neither an OAuth token nor a customer key
+        Assert.Equal(FakeGcs.ClientEmail, platform.Email);
+        var parts = Assert.Single(gcs.Assertions.Distinct()).Split('.');
+        Assert.True(gcs.Rsa.VerifyData(
+            Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), FromBase64Url(parts[2]),
+            HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GcpPlatformAccount_ReadsRawOrBase64Key_AndIgnoresJunk(bool base64)
+    {
+        var key = new FakeGcs().KeyJson;
+        var value = base64 ? Convert.ToBase64String(Encoding.UTF8.GetBytes(key)) : key;
+        Assert.Equal(FakeGcs.ClientEmail, Account(value).Email);
+        Assert.False(Account("not a key").IsConfigured);
+        Assert.False(Account(null).IsConfigured);
+        Assert.True(GcpPlatformAccount.IsUsedBy("""{"bucket":"b","auth":"EZOFIS"}"""));
+        Assert.False(GcpPlatformAccount.IsUsedBy("""{"bucket":"b"}"""));
+
+        static GcpPlatformAccount Account(string? setting) => new(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [GcpPlatformAccount.SettingKey] = setting })
+            .Build());
     }
 
     [Fact]
