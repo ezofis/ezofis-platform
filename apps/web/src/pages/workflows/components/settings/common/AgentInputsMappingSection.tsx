@@ -11,7 +11,6 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
-import InputTextarea from '@/components/base/inputs/InputTextarea'
 import showToast from '@/components/base/toast/showToast'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import {
@@ -179,20 +178,6 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
             update((prev) => ({
               ...prev,
               inputs: { ...prev.inputs, steps: rec },
-            }))
-          }
-        />
-
-        <InputTextarea
-          description={t`Added to the agent's instructions for this step only.`}
-          label={t`Step note`}
-          maxLength={1000}
-          rows={2}
-          value={agent.inputs?.nodeNote || ''}
-          onChange={(value) =>
-            update((prev) => ({
-              ...prev,
-              inputs: { ...prev.inputs, nodeNote: value },
             }))
           }
         />
