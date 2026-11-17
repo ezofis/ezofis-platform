@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using SaaSApp.Api.Controllers;
+using SaaSApp.Api.Services;
 using static SaaSApp.Api.Tests.AgentBuilderTestSupport;
 
 namespace SaaSApp.Api.Tests;
