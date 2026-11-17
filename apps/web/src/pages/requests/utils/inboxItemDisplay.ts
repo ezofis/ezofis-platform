@@ -3,6 +3,7 @@ import {
   getItemDecision,
 } from '@/pages/requests/utils/inboxList.utils'
 import { formatUtcToLocalDate } from '@/utils/utcDate'
+import { parseInvoiceDate, termsToDays } from './dueDays'
 import { getWorkflowAiInsightText } from './workflowAiInsight'
 
 export type InboxCardData = {
@@ -242,14 +243,12 @@ export const extractDueDate = (row: any): string => {
       pickFromForm(parsedForm, TERMS_FORM_KEYS) ||
       searchByKeys(header, ['Payment Terms', 'Terms', 'terms']) ||
       ''
-    const numMatch = /\d+/.exec(String(termsStr))
-    if (invDateStr && numMatch) {
-      const days = Number.parseInt(numMatch[0], 10)
-      const d = new Date(invDateStr)
-      if (!Number.isNaN(d.getTime())) {
-        d.setDate(d.getDate() + days)
-        val = d.toISOString().split('T')[0]
-      }
+    const days = termsToDays(termsStr)
+    const d = parseInvoiceDate(invDateStr)
+    if (d && days !== null) {
+      d.setDate(d.getDate() + days)
+      // Local date parts: toISOString() would shift it a day back in IST.
+      val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     }
   }
 
