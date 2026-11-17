@@ -170,7 +170,7 @@ def blob_reader_for(app_state: Any) -> BlobReader:
 
 
 async def prepare_inputs(definition: Any, inputs: dict[str, Any], run_files: Optional[RunFiles]) -> dict[str, Any]:
-    """Server-side document preparation for agents that declare ``inputs.documents`` (FTL Qualify).
+    """Server-side document preparation for agents that declare ``inputs.documents`` (a qualification agent).
 
     When the caller gave ``files`` but no ``documents``, the files are prepared with the text-layer reader (cached by content hash, so
     Document Preparation and Qualify parse the same bytes once) and the result becomes ``inputs.documents`` (doc id -> prepared

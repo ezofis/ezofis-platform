@@ -269,6 +269,7 @@ class AgentDefinition(_Strict):
     rulebooks: list[RulebookRef] = Field(default_factory=list)
     resources: list[ResourceRef] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=lambda: ["submit_output"])
+    required_tools: list[str] = Field(default_factory=list)  # submit_output is refused until each was called successfully
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -310,6 +311,12 @@ class AgentDefinition(_Strict):
         dupes("resource name", [r.name for r in self.resources])
         dupes("validator id", [v.id for v in self.validators])
         dupes("tool name", self.tools)
+        dupes("required_tools entry", self.required_tools)
+        for rt in self.required_tools:
+            if rt == "submit_output":
+                problems.append("required_tools must not list 'submit_output' (it is the tool that is gated)")
+            elif rt not in self.tools:
+                problems.append(f"required_tools: {rt!r} is not in this agent's tools {self.tools}")
 
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")

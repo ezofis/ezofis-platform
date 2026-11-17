@@ -33,6 +33,7 @@ class ToolContext:
     validator: Optional[Validator] = None
     rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
     # filled by tools
+    called_tools: set[str] = field(default_factory=set)  # tools that returned a result (not an error) in this run
     accepted_output: Optional[dict[str, Any]] = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)  # extra trace steps (e.g. validator results)

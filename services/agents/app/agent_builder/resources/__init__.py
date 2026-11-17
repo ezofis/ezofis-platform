@@ -1,7 +1,7 @@
 """Agent Builder resources: documents (RAG), rule books and price books.
 
 Pure functions (parsers, chunker, rule/table extraction) plus the async
-``ingest_resource`` service. Independent of the hard-coded FTL agents.
+``ingest_resource`` service. Independent of the hard-coded agents.
 """
 from app.agent_builder.resources.chunker import chunk_blocks
 from app.agent_builder.resources.embedder import (

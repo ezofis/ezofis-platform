@@ -216,7 +216,9 @@ async def derive_variant(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         if not l.get("code") or not l.get("category"):
             raise ToolError("every line needs a code and a category")
     return await derive(rows, int(args["variant"]), lines, args.get("facts") or {}, price_lookup, compare_with_lines=args.get("compare_with_lines"),
-                        price_field=args.get("price_field") or "price_cad_cents")
+                        price_field=args.get("price_field") or "price_cad_cents", status_field=args.get("status_field") or "automation_status",
+                        category_field=args.get("category_field") or "category",
+                        blocked_status=tuple(args["blocked_status"]) if args.get("blocked_status") is not None else DEFAULT_BLOCKED)
 
 
 def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -234,6 +236,9 @@ VARIANT_TOOLS: list[Tool] = [
                         "qty": {"type": "number"}, "unit_price": {"type": "number"}, "description": {"type": "string"}}, "required": ["code", "category", "qty"]}},
                "facts": {"type": "object", "description": "fact name -> true/false"},
                "compare_with_lines": {"type": "array", "items": {"type": "object"}, "description": "lines of another variant; a result equal to it is no extra option"},
-               "price_field": {"type": "string"}}, ["table", "price_table", "variant", "lines"]),
+               "price_field": {"type": "string", "description": "price column of the price table, integer cents (default price_cad_cents)"},
+               "status_field": {"type": "string", "description": "status column of the price table (default automation_status)"},
+               "category_field": {"type": "string", "description": "category column of the price table (default category)"},
+               "blocked_status": {"type": "array", "items": {"type": "string"}, "description": "status values that must never be added (default HOLD, DO NOT AUTO-ADD, REPLACEMENT ONLY)"}}, ["table", "price_table", "variant", "lines"]),
          derive_variant),
 ]
