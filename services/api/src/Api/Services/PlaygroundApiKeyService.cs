@@ -37,7 +37,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
 
         var id = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        var email = request.Email.Trim();
+        var email = (request.Email ?? "").Trim();
         var apiKey = request.ApiKey.Trim();
         var label = string.IsNullOrWhiteSpace(request.KeyLabel) ? "Playground key" : request.KeyLabel.Trim();
 
@@ -47,14 +47,13 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO dbo."playgroundApiKeys"
-                  ("Id", "Email", "ApiKey", "KeyLabel", "ProtectedPassword", "CreatedAtUtc", "ExpiresAtUtc", "IsActive")
-                  VALUES (@id, @email, @apiKey, @label, @pwd, @created, @expires, true)
+                  ("Id", "Email", "ApiKey", "KeyLabel", "CreatedAtUtc", "ExpiresAtUtc", "IsActive")
+                  VALUES (@id, @email, @apiKey, @label, @created, @expires, true)
                 """, conn);
             cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@email", email);
             cmd.Parameters.AddWithValue("@apiKey", apiKey);
             cmd.Parameters.AddWithValue("@label", label);
-            cmd.Parameters.AddWithValue("@pwd", (object?)request.ProtectedPassword ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@created", now);
             cmd.Parameters.AddWithValue("@expires", (object?)request.ExpiresAtUtc ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
@@ -90,7 +89,6 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             Email = email,
             ApiKey = apiKey,
             KeyLabel = label,
-            ProtectedPassword = request.ProtectedPassword,
             CreatedAtUtc = now,
             ExpiresAtUtc = request.ExpiresAtUtc,
             IsActive = true,
@@ -112,7 +110,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await conn.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT "Id", "Email", "ApiKey", "KeyLabel", "ProtectedPassword", "CreatedAtUtc", "ExpiresAtUtc", "IsActive"
+            SELECT "Id", "Email", "ApiKey", "KeyLabel", "CreatedAtUtc", "ExpiresAtUtc", "IsActive"
               FROM dbo."playgroundApiKeys"
               WHERE "IsActive" = true AND "Email" = @email
               ORDER BY "CreatedAtUtc" DESC
@@ -122,7 +120,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var expiresAt = reader.IsDBNull(6) ? (DateTime?)null : reader.GetDateTime(6);
+            var expiresAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
             list.Add(new PlaygroundApiKeyDto
             {
                 Id = reader.GetGuid(0),
@@ -130,10 +128,9 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
                 Email = reader.GetString(1),
                 ApiKey = reader.GetString(2),
                 KeyLabel = reader.IsDBNull(3) ? null : reader.GetString(3),
-                ProtectedPassword = reader.IsDBNull(4) ? null : reader.GetString(4),
-                CreatedAtUtc = reader.GetDateTime(5),
+                CreatedAtUtc = reader.GetDateTime(4),
                 ExpiresAtUtc = expiresAt,
-                IsActive = reader.GetBoolean(7),
+                IsActive = reader.GetBoolean(6),
                 IsExpired = expiresAt.HasValue && expiresAt.Value < now
             });
         }
@@ -186,7 +183,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await conn.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT "Id", "Email", "ApiKey", "KeyLabel", "ProtectedPassword", "CreatedAtUtc", "ExpiresAtUtc", "IsActive"
+            SELECT "Id", "Email", "ApiKey", "KeyLabel", "CreatedAtUtc", "ExpiresAtUtc", "IsActive"
               FROM dbo."playgroundApiKeys"
               WHERE "ApiKey" = @apiKey AND "IsActive" = true
               LIMIT 1
@@ -197,7 +194,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        var expiresAt = reader.IsDBNull(6) ? (DateTime?)null : reader.GetDateTime(6);
+        var expiresAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
         return new PlaygroundApiKeyDto
         {
             Id = reader.GetGuid(0),
@@ -205,34 +202,11 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             Email = reader.GetString(1),
             ApiKey = reader.GetString(2),
             KeyLabel = reader.IsDBNull(3) ? null : reader.GetString(3),
-            ProtectedPassword = reader.IsDBNull(4) ? null : reader.GetString(4),
-            CreatedAtUtc = reader.GetDateTime(5),
+            CreatedAtUtc = reader.GetDateTime(4),
             ExpiresAtUtc = expiresAt,
-            IsActive = reader.GetBoolean(7),
+            IsActive = reader.GetBoolean(6),
             IsExpired = expiresAt.HasValue && expiresAt.Value < now
         };
-    }
-
-    public async Task UpdateAccessTokenPasswordAsync(
-        Guid tenantId,
-        string tenantConnectionString,
-        string apiKey,
-        string? protectedPassword,
-        CancellationToken cancellationToken = default)
-    {
-        await EnsureTenantSchemaAsync(tenantId, tenantConnectionString, cancellationToken);
-
-        await using var conn = new NpgsqlConnection(tenantConnectionString);
-        await conn.OpenAsync(cancellationToken);
-        await using var cmd = new NpgsqlCommand(
-            """
-            UPDATE dbo."playgroundApiKeys"
-              SET "ProtectedPassword" = @pwd
-              WHERE "ApiKey" = @apiKey AND "IsActive" = true
-            """, conn);
-        cmd.Parameters.AddWithValue("@pwd", (object?)protectedPassword ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@apiKey", apiKey.Trim());
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task RecordUsageAsync(

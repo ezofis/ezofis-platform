@@ -29,3 +29,7 @@ CREATE TABLE IF NOT EXISTS dbo."playgroundApiUsageLog" (
 );
 CREATE INDEX IF NOT EXISTS "IX_playgroundApiUsageLog_ApiKeyId" ON dbo."playgroundApiUsageLog" ("ApiKeyId");
 CREATE INDEX IF NOT EXISTS "IX_playgroundApiUsageLog_Email_RequestedAtUtc" ON dbo."playgroundApiUsageLog" ("Email", "RequestedAtUtc" DESC);
+
+-- Passwords are no longer stored (they were kept base64-encoded and returned by /api/playground).
+-- Clear any left from before. Safe to run again; does nothing once the column is empty.
+UPDATE dbo."playgroundApiKeys" SET "ProtectedPassword" = NULL WHERE "ProtectedPassword" IS NOT NULL;

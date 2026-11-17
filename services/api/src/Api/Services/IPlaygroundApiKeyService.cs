@@ -24,13 +24,6 @@ public interface IPlaygroundApiKeyService
         string apiKey,
         CancellationToken cancellationToken = default);
 
-    Task UpdateAccessTokenPasswordAsync(
-        Guid tenantId,
-        string tenantConnectionString,
-        string apiKey,
-        string? protectedPassword,
-        CancellationToken cancellationToken = default);
-
     Task RecordUsageAsync(
         Guid tenantId,
         string tenantConnectionString,
@@ -44,11 +37,14 @@ public interface IPlaygroundApiKeyService
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Passwords are never accepted or stored (a "protectedPassword" field in the body is ignored).
+/// They used to be kept base64-encoded and returned by these endpoints.
+/// </summary>
 public sealed record CreatePlaygroundApiKeyRequest(
-    string Email,
+    string? Email,
     string ApiKey,
     string? KeyLabel,
-    string? ProtectedPassword,
     DateTime? ExpiresAtUtc);
 
 public sealed record RecordPlaygroundApiUsageRequest(
@@ -67,7 +63,6 @@ public sealed class PlaygroundApiKeyDto
     public string Email { get; set; } = "";
     public string ApiKey { get; set; } = "";
     public string? KeyLabel { get; set; }
-    public string? ProtectedPassword { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? ExpiresAtUtc { get; set; }
     public bool IsActive { get; set; }

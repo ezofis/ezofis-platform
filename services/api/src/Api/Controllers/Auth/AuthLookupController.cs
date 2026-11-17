@@ -57,60 +57,8 @@ public sealed class AuthLookupController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// List emails registered in the catalog for a tenant (or all tenants if tenantId omitted).
-    /// Used by playground "Choose an account" social login UI.
-    /// </summary>
-    [HttpGet("emails")]
-    [ProducesResponseType(typeof(TenantEmailListResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListEmails(
-        [FromQuery] Guid? tenantId,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
-
-            var query =
-                from ut in context.UserTenants.AsNoTracking()
-                join t in context.Tenants.AsNoTracking() on ut.TenantId equals t.Id
-                where t.IsActive
-                select new { ut.Email, ut.Role, ut.TenantId, TenantName = t.Name };
-
-            if (tenantId.HasValue && tenantId.Value != Guid.Empty)
-                query = query.Where(x => x.TenantId == tenantId.Value);
-
-            var rows = await query
-                .OrderBy(x => x.Email)
-                .ToListAsync(cancellationToken);
-
-            var emails = rows
-                .GroupBy(r => (r.TenantId, Email: r.Email.Trim().ToLowerInvariant()))
-                .Select(g =>
-                {
-                    var first = g.First();
-                    var email = first.Email.Trim();
-                    var local = email.Contains('@') ? email.Split('@')[0] : email;
-                    var displayName = string.Join(' ', local.Split('.', '_', '-', ' ')
-                        .Where(p => p.Length > 0)
-                        .Select(p => char.ToUpperInvariant(p[0]) + (p.Length > 1 ? p[1..] : "")));
-                    return new TenantEmailItem(
-                        email,
-                        displayName,
-                        first.Role,
-                        first.TenantId,
-                        first.TenantName);
-                })
-                .OrderBy(e => e.Email, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            return Ok(new TenantEmailListResponse(tenantId, emails));
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
-        {
-            return Ok(new TenantEmailListResponse(tenantId, Array.Empty<TenantEmailItem>()));
-        }
-    }
+    // GET /api/auth/emails was removed: it listed every user's email (for one tenant, or all
+    // tenants) without sign-in. Its only caller was the external V6 Playground's account picker.
 }
 
 public record TenantLookupResponse(
@@ -118,12 +66,3 @@ public record TenantLookupResponse(
     bool RequiresOrgSelection = false);
 
 public record TenantLookupItem(Guid TenantId, string Name, string Role);
-
-public record TenantEmailListResponse(Guid? TenantId, IReadOnlyList<TenantEmailItem> Emails);
-
-public record TenantEmailItem(
-    string Email,
-    string DisplayName,
-    string Role,
-    Guid TenantId,
-    string TenantName);
