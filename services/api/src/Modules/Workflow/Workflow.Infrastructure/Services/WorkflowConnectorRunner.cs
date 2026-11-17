@@ -321,9 +321,13 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
             throw new WorkflowConnectorException(
                 "this request is itself a sub-process, and sub-processes can only be one level deep.");
 
-        var childFields = await BuildChildFieldsAsync(formId, formEntryId, childWorkflow.FormId, cancellationToken);
+        var (childFields, stagedFiles) = await BuildChildFieldsAsync(
+            instance, formId, formEntryId, childWorkflow.FormId, cancellationToken);
         var started = await _mediator.Send(
-            new StartWorkflowCommand(childWorkflowId, FormDataFields: childFields.Count > 0 ? childFields : null),
+            new StartWorkflowCommand(
+                childWorkflowId,
+                FormDataFields: childFields.Count > 0 ? childFields : null,
+                StagedFiles: stagedFiles.Count > 0 ? stagedFiles : null),
             cancellationToken);
 
         try
@@ -391,14 +395,22 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
         }
     }
 
-    private async Task<Dictionary<string, string>> BuildChildFieldsAsync(
+    /// <summary>
+    /// The child's form values copied by label, plus the parent's files for child File Upload fields
+    /// with a matching label. Each file is the newest version of the parent's document (edited or
+    /// signed copies are their own attachment rows) and is attached to the child as the same
+    /// repository item, so it shows in the child's field and Attachments panel.
+    /// </summary>
+    private async Task<(Dictionary<string, string> Fields, List<StartWorkflowStagedFileRef> StagedFiles)> BuildChildFieldsAsync(
+        WorkflowInstance instance,
         string? parentFormId,
         Guid parentFormEntryId,
         string? childFormId,
         CancellationToken cancellationToken)
     {
+        var stagedFiles = new List<StartWorkflowStagedFileRef>();
         if (string.IsNullOrWhiteSpace(parentFormId) || parentFormEntryId == Guid.Empty || string.IsNullOrWhiteSpace(childFormId))
-            return new Dictionary<string, string>();
+            return (new Dictionary<string, string>(), stagedFiles);
 
         var parentValues = await WorkflowFormFieldValues.ResolveAsync(
             _ezfbFormDataLoader,
@@ -410,7 +422,42 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
             cancellationToken);
         var parentFormJson = await _formJsonStorage.GetFormJsonAsync(parentFormId, cancellationToken);
         var childFormJson = await _formJsonStorage.GetFormJsonAsync(childFormId, cancellationToken);
-        return WorkflowConnectorPrefill.Build(parentFormJson, parentValues, childFormJson);
+        var fields = WorkflowConnectorPrefill.Build(parentFormJson, parentValues, childFormJson);
+
+        var filePairs = WorkflowConnectorPrefill.FileFieldPairs(parentFormJson, childFormJson);
+        if (filePairs.Count == 0)
+            return (fields, stagedFiles);
+
+        IReadOnlyList<WorkflowAttachmentRowDto> attachments;
+        try
+        {
+            attachments = await _dynamicTableRepository.GetAttachmentsAsync(instance.WorkflowId, instance.Id, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not read attachments of instance {InstanceId} for the connector's file fields.", instance.Id);
+            return (fields, stagedFiles);
+        }
+
+        foreach (var (parentId, childId) in filePairs)
+        {
+            parentValues.TryGetValue(parentId, out var raw);
+            var newest = WorkflowAttachmentVersions.FindNewest(
+                attachments, WorkflowAttachmentVersions.ReadItemId(raw), parentId);
+            if (newest?.ItemId is not { } itemId || newest.RepositoryId is not { } repositoryId)
+                continue;
+
+            stagedFiles.Add(new StartWorkflowStagedFileRef(
+                RepositoryId: repositoryId,
+                FileId: itemId,
+                ItemId: itemId,
+                FileName: newest.FileName,
+                FieldId: childId));
+            // The start binds the attached item id into the field; don't send the parent's raw value.
+            fields.Remove(childId);
+        }
+
+        return (fields, stagedFiles);
     }
 
     private async Task LeaveOnConnectorAsync(

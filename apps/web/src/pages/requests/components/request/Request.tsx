@@ -3444,6 +3444,7 @@ const Request = ({
       <SubWorkflowRequest
         childWorkflow={subWorkflow.childWorkflow}
         parent={{
+          attachments: isGenericWorkflow ? genericAttachments : undefined,
           fields: isGenericWorkflow
             ? genericFormPanels
             : getFormPanels(overviewWorkflowData),

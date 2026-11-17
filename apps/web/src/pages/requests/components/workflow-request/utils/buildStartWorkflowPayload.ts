@@ -19,6 +19,10 @@ export interface StagedFile {
   fieldId?: string
   fieldName?: string
   fileName?: string
+  // Set when the value is an existing repository item (e.g. a sub-process
+  // copying the parent's file): the API attaches that item instead of
+  // promoting a stage row.
+  itemId?: string
   jsonId?: string
 }
 
@@ -64,12 +68,19 @@ export const buildStartWorkflowPayload = (
       if (FILE_FIELD_TYPES.has(field.type)) {
         const fileId = String(value.fileId || value.itemId || '').trim()
         const repositoryId = String(value.repositoryId || '').trim()
+        // An existing item: itemId only, or fileId equal to itemId.
+        const itemId = String(value.itemId || '').trim()
+        const existingItemId =
+          itemId && (!value.fileId || String(value.fileId).trim() === itemId)
+            ? itemId
+            : undefined
         if (fileId && repositoryId) {
           stagedFiles.push({
             fieldId: field.id,
             fieldName: field.label,
             fileId,
             fileName: value.fileName,
+            itemId: existingItemId,
             jsonId: field.id,
             repositoryId,
           })
@@ -78,13 +89,18 @@ export const buildStartWorkflowPayload = (
       }
 
       const normalizedType = String(field.type || '').toUpperCase()
-      if ((normalizedType === 'TABLE' || normalizedType === 'DYNAMIC_TABLE') && Array.isArray(value)) {
+      if (
+        (normalizedType === 'TABLE' || normalizedType === 'DYNAMIC_TABLE') &&
+        Array.isArray(value)
+      ) {
         const tableColumns = field.settings?.specific?.tableColumns || []
         const fileColIds = new Set(
           tableColumns
             .filter((c: any) => {
               const ct = String(c?.type || '').toUpperCase()
-              return ct === 'FILE_UPLOAD' || ct === 'IMAGE_UPLOAD' || ct === 'IMAGE'
+              return (
+                ct === 'FILE_UPLOAD' || ct === 'IMAGE_UPLOAD' || ct === 'IMAGE'
+              )
             })
             .map((c: any) => c.id),
         )
@@ -97,7 +113,9 @@ export const buildStartWorkflowPayload = (
 
             const processCellFile = (fileItem: any) => {
               if (!fileItem || typeof fileItem !== 'object') return fileItem
-              const fid = String(fileItem.fileId || fileItem.itemId || '').trim()
+              const fid = String(
+                fileItem.fileId || fileItem.itemId || '',
+              ).trim()
               const repId = String(fileItem.repositoryId || '').trim()
               if (fid && repId) {
                 const targetCol = tableColumns.find((c: any) => c.id === colKey)
@@ -114,7 +132,11 @@ export const buildStartWorkflowPayload = (
               return rest
             }
 
-            if (fileColIds.has(colKey) || 'rawFile' in (cellVal as any) || 'fileId' in (cellVal as any)) {
+            if (
+              fileColIds.has(colKey) ||
+              'rawFile' in (cellVal as any) ||
+              'fileId' in (cellVal as any)
+            ) {
               if (Array.isArray(cellVal)) {
                 cleanRow[colKey] = cellVal.map(processCellFile)
               } else {
