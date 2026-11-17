@@ -95,6 +95,10 @@ public class WorkflowSubProcessControllerTests
             Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<(Guid WorkflowId, Guid ProcessId)?> FindParentAsync(
+            Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<WorkflowSubProcessRowDto>> GetChildrenAsync(
             Guid tenantId, Guid userId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
