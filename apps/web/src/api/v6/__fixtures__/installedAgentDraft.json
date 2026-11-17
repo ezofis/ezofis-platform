@@ -1,0 +1,273 @@
+{
+ "agent": {
+  "slug": "parts-quote",
+  "name": "Parts Quote",
+  "kind": "generate"
+ },
+ "etag": "v5-0123456789abcdef",
+ "head": {
+  "id": "00000000-0000-4000-8000-000000000005",
+  "number": 5,
+  "state": "published",
+  "live": true
+ },
+ "live": {
+  "id": "00000000-0000-4000-8000-000000000005",
+  "number": 5,
+  "state": "published",
+  "live": true
+ },
+ "pending_draft": false,
+ "save": {
+  "evaluation_gate": false,
+  "source": "server",
+  "mode": "live",
+  "tenant_value": null,
+  "server_default": false
+ },
+ "writable_sections": [
+  "instructions",
+  "skills",
+  "rules"
+ ],
+ "sections": {
+  "instructions": {
+   "text": "You build the priced estimate for a request.\n\nFollow the skills. Never guess a price; look it up.\n",
+   "chars": 98,
+   "tokens_estimate": 25
+  },
+  "skills": [
+   {
+    "name": "customer-information",
+    "mode": "always",
+    "enabled": true,
+    "description": "How to read the customer block",
+    "body": "# customer-information\n\nStep one for customer-information.\nStep two for customer-information.\n",
+    "chars": 94,
+    "tokens_estimate": 24
+   },
+   {
+    "name": "door-configuration",
+    "mode": "always",
+    "enabled": true,
+    "description": "Door options",
+    "body": "# door-configuration\n\nStep one for door-configuration.\nStep two for door-configuration.\n",
+    "chars": 88,
+    "tokens_estimate": 22
+   },
+   {
+    "name": "door-package",
+    "mode": "on_demand",
+    "enabled": true,
+    "description": "Door package rules",
+    "body": "# door-package\n\nStep one for door-package.\nStep two for door-package.\n",
+    "chars": 70,
+    "tokens_estimate": 18
+   },
+   {
+    "name": "price-lookup",
+    "mode": "always",
+    "enabled": true,
+    "description": "Price book lookups",
+    "body": "# price-lookup\n\nStep one for price-lookup.\nStep two for price-lookup.\n",
+    "chars": 70,
+    "tokens_estimate": 18
+   },
+   {
+    "name": "freight",
+    "mode": "on_demand",
+    "enabled": true,
+    "description": "Freight rules",
+    "body": "# freight\n\nStep one for freight.\nStep two for freight.\n",
+    "chars": 55,
+    "tokens_estimate": 14
+   },
+   {
+    "name": "recommendations",
+    "mode": "on_demand",
+    "enabled": true,
+    "description": "When to offer Quote 2 or 3",
+    "body": "# recommendations\n\nStep one for recommendations.\nStep two for recommendations.\n",
+    "chars": 79,
+    "tokens_estimate": 20
+   },
+   {
+    "name": "rounding",
+    "mode": "always",
+    "enabled": true,
+    "description": "Money rounding",
+    "body": "# rounding\n\nStep one for rounding.\nStep two for rounding.\n",
+    "chars": 58,
+    "tokens_estimate": 15
+   },
+   {
+    "name": "units",
+    "mode": "always",
+    "enabled": true,
+    "description": "Units and quantities",
+    "body": "# units\n\nStep one for units.\nStep two for units.\n",
+    "chars": 49,
+    "tokens_estimate": 13
+   },
+   {
+    "name": "missing-data",
+    "mode": "always",
+    "enabled": true,
+    "description": "What to do when data is missing",
+    "body": "# missing-data\n\nStep one for missing-data.\nStep two for missing-data.\n",
+    "chars": 70,
+    "tokens_estimate": 18
+   },
+   {
+    "name": "example-simple",
+    "mode": "example",
+    "enabled": true,
+    "description": "A worked simple case",
+    "body": "# example-simple\n\nStep one for example-simple.\nStep two for example-simple.\n",
+    "chars": 76,
+    "tokens_estimate": 19
+   },
+   {
+    "name": "example-complex",
+    "mode": "example",
+    "enabled": true,
+    "description": "A worked complex case",
+    "body": "# example-complex\n\nStep one for example-complex.\nStep two for example-complex.\n",
+    "chars": 79,
+    "tokens_estimate": 20
+   }
+  ],
+  "rules": [
+   {
+    "name": "example-rule-1",
+    "mode": "example",
+    "description": "",
+    "body": "When case 1, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   },
+   {
+    "name": "example-rule-2",
+    "mode": "always",
+    "description": "",
+    "body": "When case 2, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   },
+   {
+    "name": "example-rule-3",
+    "mode": "example",
+    "description": "",
+    "body": "When case 3, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   },
+   {
+    "name": "example-rule-4",
+    "mode": "always",
+    "description": "",
+    "body": "When case 4, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   },
+   {
+    "name": "example-rule-5",
+    "mode": "example",
+    "description": "",
+    "body": "When case 5, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   },
+   {
+    "name": "example-rule-6",
+    "mode": "always",
+    "description": "",
+    "body": "When case 6, do the thing.",
+    "chars": 24,
+    "tokens_estimate": 6
+   }
+  ],
+  "knowledge": {
+   "rulebooks": [
+    {
+     "name": "overrides",
+     "revision": "latest-active",
+     "active_revision": 2
+    }
+   ],
+   "documents": [
+    {
+     "name": "overrides",
+     "kind": "rulebook",
+     "revision": "latest-active",
+     "active_revision": 2
+    },
+    {
+     "name": "rulebook",
+     "kind": "rulebook",
+     "revision": "latest-active",
+     "active_revision": 4
+    },
+    {
+     "name": "inflow",
+     "kind": "document",
+     "revision": "latest-active",
+     "active_revision": null
+    }
+   ]
+  },
+  "tables": [
+   {
+    "name": "price-book",
+    "kind": "table",
+    "revision": "latest-active",
+    "active_revision": 7
+   },
+   {
+    "name": "freight",
+    "kind": "table",
+    "revision": "latest-active",
+    "active_revision": 3
+   },
+   {
+    "name": "recommendations",
+    "kind": "table",
+    "revision": "latest-active",
+    "active_revision": null
+   }
+  ],
+  "checks": [],
+  "tools": {
+   "enabled": [
+    "submit_output",
+    "load_skill"
+   ],
+   "required": []
+  },
+  "output": {
+   "json_schema": {},
+   "routing": null,
+   "display": null,
+   "inputs": {}
+  }
+ },
+ "used_by": {
+  "count": 2,
+  "items": [
+   {
+    "workflow_id": "a1",
+    "workflow_name": "Order intake",
+    "node_name": "Quote",
+    "version_policy": "latest",
+    "pinned_version": null
+   },
+   {
+    "workflow_id": "a2",
+    "workflow_name": "Order intake (copy)",
+    "node_name": "Quote",
+    "version_policy": "pinned",
+    "pinned_version": 3
+   }
+  ]
+ }
+}
