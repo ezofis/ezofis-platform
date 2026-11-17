@@ -56,6 +56,35 @@ vi.mock('../../hooks/useAgentDraftEditor', () => ({
     },
   }),
 }))
+vi.mock('@/api/v6/agentData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v6/agentData')>()),
+  agentDataApi: {
+    overview: () =>
+      Promise.resolve({
+        documents: [
+          {
+            editable: false,
+            kind: 'document',
+            name: 'Guide.pdf',
+            newest: { state: 'live' },
+            revisions: 1,
+          },
+        ],
+        rule_sets: [],
+        save: { evaluation_gate: false, mode: 'live' },
+        tables: [
+          {
+            declared: true,
+            has_draft: false,
+            name: 'limits',
+            revisions: 1,
+            rows: 4,
+          },
+        ],
+        templates: [],
+      }),
+  },
+}))
 vi.mock('../../stores/useWorkflowStore', () => ({
   default: (sel: (s: { form: string }) => unknown) => sel({ form: '' }),
 }))
@@ -116,7 +145,7 @@ describe('AgentNodeSettingsPanel layout', () => {
     expect(update).toHaveBeenCalled()
   })
 
-  it('shows what exists today in Knowledge, Tables and Checks', () => {
+  it('shows what exists today in Knowledge, Tables and Checks', async () => {
     renderWithProviders(
       <AgentNodeSettingsPanel
         node={{ data: {}, id: 'n1', position: { x: 0, y: 0 } } as Node}
@@ -125,10 +154,10 @@ describe('AgentNodeSettingsPanel layout', () => {
     fireEvent.click(screen.getByText('Knowledge'))
     fireEvent.click(screen.getByText('Tables'))
     fireEvent.click(screen.getByText('Checks'))
-    expect(screen.getByTestId('agent-doc-Guide.pdf')).toBeTruthy()
-    expect(screen.getByTestId('agent-table-limits').textContent).toContain(
-      '4 rows',
-    )
+    expect(await screen.findByTestId('agent-doc-Guide.pdf')).toBeTruthy()
+    expect(
+      (await screen.findByTestId('agent-table-limits')).textContent,
+    ).toContain('4 rows')
     expect(screen.getByTestId('agent-validator-price_ok')).toBeTruthy()
   })
 })

@@ -1,0 +1,446 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RulesModel, TableModel } from '@/api/v6/agentData'
+import { AgentConflictError } from '@/api/v6/agentDraft'
+import { renderWithProviders } from '@/test-utils/renderWithProviders'
+
+const api = vi.hoisted(() => ({
+  createRules: vi.fn(),
+  createTable: vi.fn(),
+  diff: vi.fn(),
+  history: vi.fn(),
+  overview: vi.fn(),
+  publish: vi.fn(),
+  rollback: vi.fn(),
+  saveRules: vi.fn(),
+  saveTable: vi.fn(),
+  searchRows: vi.fn(),
+  variantPreview: vi.fn(),
+  variantRowPreview: vi.fn(),
+  variantTest: vi.fn(),
+  getRules: vi.fn(),
+  getTable: vi.fn(),
+}))
+
+vi.mock('@/api/axios', () => ({ axiosV6: {} }))
+vi.mock('@/api/v6/agentData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v6/agentData')>()),
+  agentDataApi: api,
+}))
+vi.mock('@iconify/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@iconify/react')>()),
+  Icon: () => <span />,
+}))
+
+import AgentKnowledgeEditor from './AgentKnowledgeEditor'
+import AgentTableEditor from './AgentTableEditor'
+import AgentTablesEditor from './AgentTablesEditor'
+
+const table = (over: Partial<TableModel> = {}): TableModel => ({
+  alias_columns: [],
+  columns: [
+    { name: 'Code', type: 'text' },
+    { name: 'Price', type: 'money' },
+  ],
+  etag: 'r1',
+  has_draft: false,
+  key_columns: ['Code'],
+  name: 'prices',
+  revision: 1,
+  row_count: 1,
+  rows: [{ Code: 'A1', Price: 10.5 }],
+  uses: { declared: true, pinned_revision: null },
+  ...over,
+})
+
+const overview = (over: object = {}) => ({
+  documents: [],
+  rule_sets: [],
+  save: { evaluation_gate: false, mode: 'live' },
+  tables: [
+    { declared: true, has_draft: false, name: 'prices', revisions: 1, rows: 1 },
+  ],
+  templates: [
+    {
+      description: 'Rules for options',
+      id: 'variant_rules',
+      title: 'Option rules',
+    },
+  ],
+  ...over,
+})
+
+beforeEach(() => {
+  Object.values(api).forEach((m) => m.mockReset())
+})
+afterEach(cleanup)
+
+const mountTable = (props: object = {}) =>
+  renderWithProviders(
+    <AgentTableEditor
+      name='prices'
+      slug='toy'
+      onChanged={() => {}}
+      onClose={() => {}}
+      {...props}
+    />,
+  )
+
+describe('table editor', () => {
+  it('edits a cell and saves with the ETag that was read, then shows the new revision', async () => {
+    api.getTable.mockResolvedValue(table())
+    api.saveTable.mockResolvedValue({
+      etag: 'r2',
+      live: true,
+      outcome: 'published',
+      revision: 2,
+      table: table({
+        etag: 'r2',
+        revision: 2,
+        rows: [{ Code: 'A1', Price: 12 }],
+      }),
+    })
+    mountTable()
+    const price = await screen.findByTestId('cell-0-Price')
+    expect((price as HTMLInputElement).value).toBe('10.5')
+    expect(
+      (screen.getByTestId('data-save') as HTMLButtonElement).disabled,
+    ).toBe(true)
+    fireEvent.change(price, { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('data-save'))
+    await waitFor(() => expect(api.saveTable).toHaveBeenCalled())
+    const [slug, name, etag, body] = api.saveTable.mock.calls[0]
+    expect([slug, name, etag]).toEqual(['toy', 'prices', 'r1'])
+    expect(body.rows[0]).toEqual({ Code: 'A1', Price: '12' })
+    expect((await screen.findByTestId('data-saved')).textContent).toContain(
+      'revision 2',
+    )
+  })
+
+  it('adds, duplicates and deletes rows, and pastes several cells from a sheet', async () => {
+    api.getTable.mockResolvedValue(table())
+    mountTable()
+    await screen.findByTestId('cell-0-Code')
+    fireEvent.click(screen.getByLabelText('Duplicate row 1'))
+    expect((screen.getByTestId('cell-1-Code') as HTMLInputElement).value).toBe(
+      'A1 copy',
+    )
+    fireEvent.click(screen.getByTestId('grid-add-row'))
+    expect(screen.getByTestId('grid-row-2')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Delete row 3'))
+    expect(screen.queryByTestId('grid-row-2')).toBeNull()
+    fireEvent.paste(screen.getByTestId('cell-1-Code'), {
+      clipboardData: { getData: () => 'B2\t7.25\nC3\t8' },
+    })
+    expect((screen.getByTestId('cell-1-Code') as HTMLInputElement).value).toBe(
+      'B2',
+    )
+    expect((screen.getByTestId('cell-2-Price') as HTMLInputElement).value).toBe(
+      '8',
+    )
+  })
+
+  it('shows key and number problems on the cells before anything is sent', async () => {
+    api.getTable.mockResolvedValue(table())
+    mountTable()
+    fireEvent.change(await screen.findByTestId('cell-0-Price'), {
+      target: { value: 'abc' },
+    })
+    expect(
+      (await screen.findByTestId('data-local-issues')).textContent,
+    ).toContain("'abc' is not a number")
+    fireEvent.click(screen.getByTestId('data-save'))
+    expect(api.saveTable).not.toHaveBeenCalled()
+    expect((await screen.findByTestId('data-issues')).textContent).toContain(
+      'not a number',
+    )
+  })
+
+  it('says when someone else saved first and nothing was written', async () => {
+    api.getTable.mockResolvedValue(table())
+    api.saveTable.mockRejectedValue(new AgentConflictError())
+    mountTable()
+    fireEvent.change(await screen.findByTestId('cell-0-Price'), {
+      target: { value: '11' },
+    })
+    fireEvent.click(screen.getByTestId('data-save'))
+    expect(await screen.findByTestId('data-conflict')).toBeTruthy()
+  })
+
+  it('lists the revisions and goes back to an older one with the current ETag', async () => {
+    api.getTable.mockResolvedValue(table({ etag: 'r2', revision: 2 }))
+    api.history.mockResolvedValue({
+      etag: 'r2',
+      name: 'prices',
+      revisions: [
+        {
+          chunks: 1,
+          kind: 'table',
+          note: 'price change',
+          revision: 2,
+          rows: 2,
+          saved_at: null,
+          saved_by: 'ed@example.com',
+          source: 'editor',
+          state: 'live',
+          warnings: 0,
+        },
+        {
+          chunks: 1,
+          file: 'book.csv',
+          kind: 'table',
+          revision: 1,
+          rows: 1,
+          saved_at: null,
+          saved_by: null,
+          source: 'upload',
+          state: 'older',
+          warnings: 0,
+        },
+      ],
+    })
+    api.rollback.mockResolvedValue({
+      etag: 'r3',
+      live: true,
+      outcome: 'published',
+      revision: 3,
+    })
+    mountTable()
+    await screen.findByTestId('cell-0-Code')
+    fireEvent.click(screen.getByTestId('data-history'))
+    fireEvent.click(await screen.findByTestId('data-revision-1'))
+    fireEvent.click(await screen.findByTestId('data-rollback'))
+    fireEvent.click(await screen.findByText('Go back'))
+    await waitFor(() =>
+      expect(api.rollback).toHaveBeenCalledWith(
+        'toy',
+        'tables',
+        'prices',
+        1,
+        'r2',
+      ),
+    )
+  })
+})
+
+describe('tables section', () => {
+  it('creates a table from pasted sheet text and opens it', async () => {
+    api.overview.mockResolvedValue(overview({ tables: [] }))
+    api.createTable.mockResolvedValue({
+      etag: 'r1',
+      live: true,
+      outcome: 'published',
+      revision: 1,
+    })
+    api.getTable.mockResolvedValue(table({ name: 'book' }))
+    renderWithProviders(<AgentTablesEditor slug='toy' />)
+    fireEvent.click(screen.getByText('Tables'))
+    fireEvent.click(await screen.findByTestId('table-new'))
+    fireEvent.change(screen.getByTestId('new-table-name'), {
+      target: { value: 'book' },
+    })
+    fireEvent.click(screen.getByLabelText('From a sheet'))
+    fireEvent.change(screen.getByTestId('new-table-text'), {
+      target: { value: 'Code\tPrice\nA1\t5' },
+    })
+    fireEvent.click(screen.getByTestId('new-table-create'))
+    await waitFor(() =>
+      expect(api.createTable).toHaveBeenCalledWith('toy', {
+        key_columns: ['Code'],
+        name: 'book',
+        text: 'Code\tPrice\nA1\t5',
+      }),
+    )
+    expect(await screen.findByTestId('agent-table-editor-book')).toBeTruthy()
+  })
+})
+
+describe('option rules (template table)', () => {
+  const variant = () =>
+    table({
+      columns: ['key', 'variant', 'order', 'title', 'action'].map((name) => ({
+        name,
+        type: 'text' as const,
+      })),
+      key_columns: ['key'],
+      name: 'variants',
+      rows: [
+        {
+          action: 'add',
+          key: 'V2-1',
+          order: '1',
+          title: 'Heavy',
+          variant: '2',
+        },
+      ],
+      summaries: ['Option 2, step 1 - Heavy: When always, add X.'],
+      template: 'variant_rules',
+    })
+
+  it('shows each rule as one sentence and TEST says why a rule was skipped', async () => {
+    api.getTable.mockResolvedValue(variant())
+    api.variantTest.mockResolvedValue({
+      added: [],
+      applied: [],
+      lines: [],
+      reason: 'No heavy option.',
+      removed: [],
+      rule_ids: [],
+      skipped_readable: [
+        {
+          key: 'V2-1',
+          title: 'Heavy',
+          why: 'required fact is not true: heavy',
+        },
+      ],
+      status: 'no_valid_option',
+      subtotal_delta: 0,
+      unused_facts: [],
+    })
+    mountTable({ name: 'variants', otherTables: ['prices'] })
+    expect((await screen.findByTestId('variant-rule-0')).textContent).toContain(
+      'Option 2, step 1 - Heavy',
+    )
+    fireEvent.click(screen.getByText('▸ Test the rules'))
+    fireEvent.change(screen.getByTestId('vt-lines'), {
+      target: { value: '40-STD\tclutch\t2\t30' },
+    })
+    fireEvent.change(screen.getByTestId('vt-price'), {
+      target: { value: 'prices' },
+    })
+    fireEvent.click(screen.getByTestId('vt-run'))
+    expect((await screen.findByTestId('vt-skipped')).textContent).toContain(
+      'required fact is not true: heavy',
+    )
+    expect(api.variantTest.mock.calls[0][1]).toMatchObject({
+      price_table: 'prices',
+      table: 'variants',
+      variant: 2,
+    })
+  })
+
+  it('adds a rule by form and refuses problems the server finds', async () => {
+    api.getTable.mockResolvedValue(variant())
+    api.variantPreview.mockResolvedValueOnce({
+      form: {},
+      ok: false,
+      problems: ['add at least one product code'],
+      row: {},
+      summary: '',
+    })
+    api.variantPreview.mockResolvedValueOnce({
+      form: {},
+      ok: true,
+      problems: [],
+      row: {
+        action: 'add',
+        key: 'V3-1',
+        order: '1',
+        title: 'New',
+        variant: '3',
+      },
+      summary: 'Option 3, step 1 - New: add Y.',
+    })
+    mountTable({ name: 'variants', otherTables: ['prices'] })
+    fireEvent.click(await screen.findByTestId('variant-add'))
+    fireEvent.change(screen.getByTestId('vf-key'), {
+      target: { value: 'V3-1' },
+    })
+    fireEvent.click(screen.getByTestId('vf-apply'))
+    expect((await screen.findByTestId('vf-problems')).textContent).toContain(
+      'add at least one product code',
+    )
+    fireEvent.change(screen.getByTestId('vf-codes'), { target: { value: 'Y' } })
+    fireEvent.click(screen.getByTestId('vf-apply'))
+    expect((await screen.findByTestId('variant-rule-1')).textContent).toContain(
+      'Option 3, step 1 - New',
+    )
+    expect(api.variantPreview.mock.calls[1][1].add_codes).toEqual(['Y'])
+  })
+})
+
+describe('knowledge section', () => {
+  it('lists rule sets and uploaded documents with their state, and edits a rule row', async () => {
+    api.overview.mockResolvedValue(
+      overview({
+        documents: [
+          {
+            editable: true,
+            kind: 'rulebook',
+            live_revision: 1,
+            name: 'rulebook',
+            newest: { error: 'bad file', file: 'rules2.xlsx', state: 'failed' },
+            revisions: 2,
+          },
+        ],
+        rule_sets: [
+          {
+            declared: true,
+            has_draft: false,
+            name: 'rulebook',
+            revisions: 2,
+            rows: 1,
+          },
+        ],
+      }),
+    )
+    const rules: RulesModel = {
+      etag: 'r2',
+      has_draft: false,
+      name: 'rulebook',
+      revision: 2,
+      row_count: 1,
+      rows: [
+        {
+          authority: '',
+          category: 'Price',
+          id: 'R1',
+          severity: 'info',
+          then: 'flag',
+          when: 'differs',
+        },
+      ],
+      uploaded: false,
+      uses: { declared: true, pinned_revision: null },
+    }
+    api.getRules.mockResolvedValue(rules)
+    api.saveRules.mockResolvedValue({
+      etag: 'r3',
+      live: true,
+      outcome: 'published',
+      revision: 3,
+      rules: { ...rules, etag: 'r3', revision: 3 },
+    })
+    renderWithProviders(<AgentKnowledgeEditor slug='toy' />)
+    fireEvent.click(screen.getByText('Knowledge'))
+    expect(
+      (await screen.findByTestId('agent-doc-rulebook')).textContent,
+    ).toContain('last upload failed')
+    fireEvent.click(screen.getByTestId('agent-rules-rulebook'))
+    fireEvent.change(await screen.findByTestId('cell-0-severity'), {
+      target: { value: 'block' },
+    })
+    fireEvent.click(screen.getByTestId('grid-add-row'))
+    fireEvent.change(screen.getByTestId('cell-1-id'), {
+      target: { value: 'r1' },
+    })
+    fireEvent.change(screen.getByTestId('cell-1-when'), {
+      target: { value: 'x' },
+    })
+    expect((await screen.findByTestId('data-local-issues')).textContent).toMatch(/already used by rule 1/)
+    fireEvent.change(screen.getByTestId('cell-1-id'), {
+      target: { value: 'R2' },
+    })
+    fireEvent.click(screen.getByTestId('data-save'))
+    await waitFor(() => expect(api.saveRules).toHaveBeenCalled())
+    const [, , etag, rows] = api.saveRules.mock.calls[0]
+    expect(etag).toBe('r2')
+    expect(
+      rows.map((r: { id: string; severity: string }) => [r.id, r.severity]),
+    ).toEqual([
+      ['R1', 'block'],
+      ['R2', 'info'],
+    ])
+  })
+})
