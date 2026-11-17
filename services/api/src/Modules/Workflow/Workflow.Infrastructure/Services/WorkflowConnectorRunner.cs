@@ -134,18 +134,16 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
                 started.InstanceId,
                 childWorkflowId);
 
-            return await _mediator.Send(
-                new MoveToNextStepCommand(
-                    instance.Id,
-                    activityId,
-                    Review: review,
-                    Comments: $"Workflow Connector '{step.Name}': started {DescribeRequest(started.RequestNo)} in '{childWorkflow.Name}'."
-                        + (siblingNotes.Count > 0 ? " Also " + string.Join("; ", siblingNotes) + "." : string.Empty),
-                    CommentAuthorName: CommentAuthorName,
-                    FormId: formId,
-                    FormEntryId: formEntryId == Guid.Empty ? null : formEntryId,
-                    ConditionDepth: depth + 1),
+            // The request waits on this step until the sub-process(es) finish (ResumeParentAsync).
+            await AddCommentAsync(
+                instance,
+                stepInstance,
+                $"Workflow Connector '{step.Name}': started {DescribeRequest(started.RequestNo)} in '{childWorkflow.Name}'."
+                    + (siblingNotes.Count > 0 ? " Also " + string.Join("; ", siblingNotes) + "." : string.Empty)
+                    + " This request moves on when the sub-process is finished.",
                 cancellationToken);
+            _ = review; // validated above: the connector must have a connection to move on along later
+            return null;
         }
         catch (WorkflowConnectorException ex)
         {
@@ -467,6 +465,82 @@ public sealed class WorkflowConnectorRunner : IWorkflowConnectorRunner
         }
 
         return (fields, stagedFiles);
+    }
+
+    public async Task ResumeParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var child = await _repository.GetInstanceByIdAsync(childInstanceId, cancellationToken);
+            if (child == null
+                || await _subProcesses.FindParentAsync(child.TenantId, child.WorkflowId, child.Id, cancellationToken)
+                    is not { } link)
+                return;
+
+            var parent = await _repository.GetInstanceByIdAsync(link.ProcessId, cancellationToken);
+            if (parent == null
+                || parent.Status is WorkflowInstanceStatus.Completed or WorkflowInstanceStatus.Cancelled or WorkflowInstanceStatus.Failed
+                || parent.CurrentStepInstanceId is not { } currentId)
+                return;
+
+            var stepInstance = parent.StepInstances.FirstOrDefault(s => s.Id == currentId);
+            if (stepInstance == null
+                || stepInstance.Status is not (StepInstanceStatus.InProgress or StepInstanceStatus.WaitingForApproval))
+                return;
+
+            var workflow = await _repository.GetByIdWithStepsAsync(parent.WorkflowId, cancellationToken);
+            var step = workflow?.Steps.FirstOrDefault(s => s.Id == stepInstance.WorkflowStepId);
+            if (workflow == null || step == null || !WorkflowStepTransitionHelper.IsConnectorStep(step))
+                return;
+
+            // Children started on this visit of the connector step (a little slack for clock rounding).
+            var since = (stepInstance.StartedAtUtc ?? stepInstance.CreatedAtUtc).AddSeconds(-5);
+            var links = (await _subProcesses.GetChildLinksAsync(parent.TenantId, parent.WorkflowId, parent.Id, cancellationToken))
+                .Where(l => l.LinkedAtUtc >= since)
+                .ToList();
+            if (links.Count == 0)
+                return;
+            foreach (var l in links)
+            {
+                var other = l.ProcessId == child.Id ? child : await _repository.GetInstanceByIdAsync(l.ProcessId, cancellationToken);
+                if (other != null
+                    && other.Status is not (WorkflowInstanceStatus.Completed or WorkflowInstanceStatus.Cancelled))
+                    return; // another sub-process of this connector is still running
+            }
+
+            var review = WorkflowStepActionsHelper.ParseActions(step.ActionsJson)
+                .Select(a => a.ProceedAction?.Trim())
+                .FirstOrDefault(a => !string.IsNullOrEmpty(a));
+            if (review == null)
+                return;
+
+            var activityId = !string.IsNullOrWhiteSpace(step.ActivityId)
+                ? step.ActivityId!.Trim()
+                : step.Id.ToString("D");
+            var identity = await _mailboxSync.TryGetProcessFormIdentityAsync(
+                parent.WorkflowId, parent.Id, cancellationToken);
+            var formId = FirstNonBlank(identity?.FormId, workflow.FormId);
+            var formEntryId = identity?.FormEntryId ?? Guid.Empty;
+
+            _logger.LogInformation(
+                "Sub-process {ChildInstanceId} finished; connector {StepName} moves parent {ParentInstanceId} on.",
+                child.Id, step.Name, parent.Id);
+
+            await _mediator.Send(
+                new MoveToNextStepCommand(
+                    parent.Id,
+                    activityId,
+                    Review: review,
+                    Comments: $"Workflow Connector '{step.Name}': sub-process {DescribeRequest(child.ReferenceNumber)} finished, so this request moves on.",
+                    CommentAuthorName: CommentAuthorName,
+                    FormId: formId,
+                    FormEntryId: formEntryId == Guid.Empty ? null : formEntryId),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not move the parent of sub-process {InstanceId} on.", childInstanceId);
+        }
     }
 
     public async Task SyncFilesToParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default)
