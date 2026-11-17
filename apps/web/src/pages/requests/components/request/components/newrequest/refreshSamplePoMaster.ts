@@ -33,6 +33,11 @@ const SAMPLE_POS: Record<string, SamplePo> = {
     poNumber: 'PO-50003',
     supplier: 'Northstar Industrial Products',
   },
+  // Handwritten scan: prints the PO number but no PO date.
+  'inv-4.pdf': {
+    poNumber: 'PO-1045',
+    supplier: 'Quantum Office Essentials',
+  },
   'inv-5.pdf': {
     poNumber: 'PO-900001',
     supplier: 'Everest Industrial Supply',

@@ -114,13 +114,33 @@ describe('refreshSamplePoMasterDate', () => {
 
   it('never touches samples that print their own PO date, or real uploads', async () => {
     setEntries([entry()])
-    for (const name of ['inv-2.pdf', 'inv-3.pdf', 'inv-6.pdf', 'inv-4.pdf', 'my-invoice.pdf']) {
+    for (const name of ['inv-2.pdf', 'inv-3.pdf', 'inv-6.pdf', 'my-invoice.pdf']) {
       expect(
         await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), name),
       ).toBe(false)
     }
     expect(api.listAllForms).not.toHaveBeenCalled()
     expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
+  it('updates the handwritten inv-4 PO (PO-1045) by PO number + supplier', async () => {
+    setEntries([
+      entry(),
+      {
+        'PO Date': '2026-01-01',
+        'PO Number': 'PO-1045',
+        Supplier: 'Quantum Office Essentials',
+        itemId: 'e0000000-0000-0000-0000-000000001045',
+      },
+    ])
+    expect(
+      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-4.pdf'),
+    ).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(
+      FORM_ID,
+      'e0000000-0000-0000-0000-000000001045',
+      { fields: { 'PO Date': '2026-10-16' } },
+    )
   })
 
   it('does nothing when the PO source is QuickBooks or SAP', async () => {
