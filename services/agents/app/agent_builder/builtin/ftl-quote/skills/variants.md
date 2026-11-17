@@ -1,15 +1,27 @@
 ---
 mode: on_demand
-description: "Quote 2 (FTL recommended) and Quote 3 (alternate): how to derive them with derive_variant, the facts to pass, and the compare card."
+description: "Quote 2 (FTL recommended) and Quote 3 (alternate): calling derive_variant, setting each fact, using its result verbatim, and the compare card."
 ---
-Variants are derived by the platform from the approved rules (QUOTE-002 for Quote 2, QUOTE-003 for Quote 3) kept in the `ftl-recommendations` table; you do not decide which upgrades exist. After Quote 1 is final:
-1. Call `derive_variant` with `table` `ftl-recommendations`, `price_table` `ftl-price-book`, `variant` 2, `lines` = Quote 1's lines (`code`, `category`, `qty`, `unit_price`, `description`) and `facts` read from the RFQ (true or false):
-   - `rfq_replaces_doors`: the specification itself replaces or skins the car doors (they are then in Quote 1);
-   - `rfq_prices_doors_as_alternate`: new car doors are requested only as an alternate;
-   - `car_door_statement_contradictory`: the RFQ contradicts itself about the car doors;
-   - `rfq_calls_for_3d_detector`: the specification or email calls for a 3D door-edge detector;
-   - `detection_not_required_from_ftl`: the customer says detection is not FTL's scope.
-2. For Quote 3 call it again with `variant` 3, the same facts, and `compare_with_lines` = Quote 2's lines when Quote 2 was generated (a result equal to Quote 2 is no extra option).
-3. If `status` is `generated`: copy `lines` into the variant (keep Quote 1's lines unchanged, the added lines are flagged for review already; give every line `line_no` and `trace`), `reason`, and `rule_ids`; compare `added` / `removed` come from the result and `subtotal_delta` is the difference before tax. If `no_valid_option`: copy the `reason`, empty `lines`, `rule_ids` empty. `skipped` says why a rule did not apply (for example 2C/2T universal doors are held while I-004 is open): mention it in `internal_notes` when it matters.
-A Quote 3 that the tool cannot derive but the RFQ clearly defines (an alternate that is not a car-door swap) is `alternate_manual`: no lines, the alternate quoted in `reason`, rule QUOTE-003. Never invent an upgrade, never reuse Quote 1's total for another variant.
-`compare` has two items (variants 2 and 3): `added` and `removed` as above (empty for a variant that is not generated), `changed` lists configuration changes (for example "Car door: panel adaptor -> universal car door"), `summary` one sentence. `total_delta` is computed.
+FTL's written rule: Quote 2 is Quote 1 plus ONLY the branches an approved FTL rule authorises (QUOTE-002); no upgrade is ever invented to raise the quote value. Quote 3 is only a real alternate defined by the RFQ, the consultant or the customer (QUOTE-003); a third quote is never filled for the sake of having three. The approved rules are the rows of `ftl-recommendations`; the tool `derive_variant` applies them. You do not decide which upgrades exist, and you do not add a variant by hand.
+
+## What to do, in order
+1. Build Quote 1 and its hold items first.
+2. Call `derive_variant` TWICE (both are required): `table` `ftl-recommendations`, `price_table` `ftl-price-book`, `lines` = Quote 1's lines (`code`, `category`, `qty`, `unit_price`, `description`, exactly as in Quote 1), `facts` = the five facts below, with `variant` 2, then with `variant` 3 (add `compare_with_lines` = Quote 2's lines when Quote 2 came back generated).
+   If Quote 1 has no lines at all, pass its first hold item as the single line (`code` NONE, its category, `qty` 1): the answer is then no_valid_option.
+3. Use each result verbatim. `generated`: copy `lines` (Quote 1's lines unchanged; the added lines are already flagged for review), `reason`, `rule_ids` and set `status` generated; give every line `line_no` and `trace` (why: the rule's note; quantity_source: how the tool derived it). `no_valid_option`: copy its `reason`, empty `lines`, empty `rule_ids`, every amount 0. Never edit its lines, add a line it did not return, or reuse a reason of your own. Mention a `skipped` entry in `internal_notes` when it matters (for example 2C/2T universal doors are held while I-004 is open).
+4. `compare[0]` and `compare[1]` take `added`, `removed` from the results (empty for a variant that is not generated), `changed` (for example "Car door: panel adaptor -> universal car door") and a one-sentence `summary`; `total_delta` is computed.
+A Quote 3 that the RFQ clearly defines but the tool cannot derive (an alternate that is not a car-door swap) is `alternate_manual`: no lines, the alternate described in `reason`, rule QUOTE-003.
+
+## The facts (each is true or false)
+Read them from the RFQ email, the specification, the survey and `steps.qualify` (its flags and item notes). The table's `requires_facts` and `forbids_facts` columns use exactly these names:
+| fact | set true ONLY when | otherwise | blocks / needed by |
+|---|---|---|---|
+| `rfq_replaces_doors` | the specification or email puts new, replaced or skinned car doors in the BASE scope | false when the doors are retained or the RFQ is silent | forbids Quote 2 doors |
+| `rfq_prices_doors_as_alternate` | new car doors are asked for only as a separately priced alternate or option | false when not asked, or asked in the base scope | forbids Quote 2 doors; REQUIRED for Quote 3 |
+| `car_door_statement_contradictory` | two statements about the car doors conflict (for example retain and replace) | false when consistent or silent | forbids Quote 2 doors and Quote 3 |
+| `rfq_calls_for_3d_detector` | the email, specification or survey explicitly calls for a 3D, light-curtain or VisionPlus door-edge detector for the operators FTL supplies | false when none is mentioned or the survey says none and nothing else asks | forbids the Quote 2 detector |
+| `detection_not_required_from_ftl` | the customer says door detection is not required from FTL, or is by others | false otherwise | forbids the Quote 2 detector |
+When a fact is true, say where in `internal_notes` (the words and document).
+
+## When a fact is unsure
+Two sources disagree, or the wording is ambiguous: do NOT guess the value that would produce (or remove) a variant. Set the value that BLOCKS the variant (true for a fact that forbids; false for `rfq_prices_doors_as_alternate` on the variant 3 call) and add a REVIEW hold item naming the fact, what is unclear and what is needed to settle it ("Quote 2 / 3 not derived: ..."). `rfq_prices_doors_as_alternate` is read the other way on the variant 2 call (it forbids there): on that call an unsure value is true. An unsure fact therefore never creates a quote; an estimator can add the variant after the question is answered.
