@@ -34,6 +34,7 @@ import {
   AnimateSlideUp,
   AnimateStagger,
 } from '../../../../../../components/common/animations'
+import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
 import {
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
@@ -927,7 +928,13 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
       setUploadStatus('uploading')
       const response = await fetch(doc.url)
       const blob = await response.blob()
-      const file = new File([blob], doc.fileName, { type: 'application/pdf' })
+      // Samples have fixed printed dates; put current ones on the file so
+      // new sample tickets are not "Overdue". Falls back to the original.
+      const file =
+        (await refreshSampleInvoiceDates(
+          await blob.arrayBuffer(),
+          doc.fileName,
+        )) ?? new File([blob], doc.fileName, { type: 'application/pdf' })
 
       setUploadStatus('idle')
       handleInvoiceFiles([file], true)
