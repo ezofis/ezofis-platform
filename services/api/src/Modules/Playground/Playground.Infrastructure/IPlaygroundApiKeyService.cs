@@ -1,34 +1,41 @@
-namespace SaaSApp.Api.Services;
+namespace SaaSApp.Playground.Infrastructure;
 
+/// <summary>
+/// Playground API keys and their usage log. Keys live in the tenant database; a catalog row points a key's hash at its
+/// tenant. Only SHA-256 hashes are stored: the full key is returned once, by <see cref="CreateAsync"/>.
+/// </summary>
 public interface IPlaygroundApiKeyService
 {
-    Task<PlaygroundApiKeyDto> CreateAsync(
+    /// <summary>Creates a new random key for <paramref name="request"/>.Email. The result is the only place the full key appears.</summary>
+    Task<PlaygroundApiKeyCreated> CreateAsync(
         Guid tenantId,
         string tenantConnectionString,
         CreatePlaygroundApiKeyRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The active keys of <paramref name="email"/>, newest first. Never includes the key itself, only a hint.</summary>
     Task<IReadOnlyList<PlaygroundApiKeyDto>> ListAsync(
         Guid tenantId,
         string tenantConnectionString,
         string email,
         CancellationToken cancellationToken = default);
 
-    Task<PlaygroundApiKeyLookupDto?> LookupByApiKeyAsync(
-        string apiKey,
+    /// <summary>Turns off one of <paramref name="email"/>'s keys. False when it isn't theirs or doesn't exist.</summary>
+    Task<bool> RevokeAsync(
+        Guid tenantId,
+        string tenantConnectionString,
+        string email,
+        Guid keyId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Which tenant a key belongs to (catalog lookup by hash). Null for unknown or revoked keys.</summary>
+    Task<PlaygroundApiKeyRoute?> FindRouteAsync(string apiKey, CancellationToken cancellationToken = default);
+
+    /// <summary>The key's row in its tenant database (by hash). Null when unknown or revoked.</summary>
     Task<PlaygroundApiKeyDto?> GetByApiKeyAsync(
         Guid tenantId,
         string tenantConnectionString,
         string apiKey,
-        CancellationToken cancellationToken = default);
-
-    Task UpdateAccessTokenPasswordAsync(
-        Guid tenantId,
-        string tenantConnectionString,
-        string apiKey,
-        string? protectedPassword,
         CancellationToken cancellationToken = default);
 
     Task RecordUsageAsync(
@@ -44,50 +51,47 @@ public interface IPlaygroundApiKeyService
         CancellationToken cancellationToken = default);
 }
 
+/// <param name="Scope"><see cref="PlaygroundKeyScope.Read"/> (default) or <see cref="PlaygroundKeyScope.ReadWrite"/>.</param>
 public sealed record CreatePlaygroundApiKeyRequest(
     string Email,
-    string ApiKey,
     string? KeyLabel,
-    string? ProtectedPassword,
-    DateTime? ExpiresAtUtc);
+    DateTime? ExpiresAtUtc,
+    string? Scope);
 
 public sealed record RecordPlaygroundApiUsageRequest(
     Guid ApiKeyId,
-    string ApiKey,
+    string KeyHint,
     string Email,
     string Endpoint,
     string HttpMethod,
     int StatusCode,
     long DurationMs);
 
+/// <summary>A new key. <see cref="ApiKey"/> is shown to the user once and never stored.</summary>
+public sealed record PlaygroundApiKeyCreated(PlaygroundApiKeyDto Key, string ApiKey);
+
+public sealed record PlaygroundApiKeyRoute(Guid TenantId, Guid KeyId, string Email);
+
 public sealed class PlaygroundApiKeyDto
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public string Email { get; set; } = "";
-    public string ApiKey { get; set; } = "";
+    /// <summary>Safe to show, e.g. <c>pg_8f3…c91e</c>.</summary>
+    public string KeyHint { get; set; } = "";
     public string? KeyLabel { get; set; }
-    public string? ProtectedPassword { get; set; }
+    public string Scope { get; set; } = PlaygroundKeyScope.Read;
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? ExpiresAtUtc { get; set; }
     public bool IsActive { get; set; }
     public bool IsExpired { get; set; }
 }
 
-public sealed class PlaygroundApiKeyLookupDto
-{
-    public Guid TenantId { get; set; }
-    public Guid KeyId { get; set; }
-    public string Email { get; set; } = "";
-    public string ApiKey { get; set; } = "";
-    public bool IsActive { get; set; }
-}
-
 public sealed class PlaygroundApiUsageLogDto
 {
     public Guid Id { get; set; }
     public Guid ApiKeyId { get; set; }
-    public string ApiKey { get; set; } = "";
+    public string KeyHint { get; set; } = "";
     public string Email { get; set; } = "";
     public string Endpoint { get; set; } = "";
     public string HttpMethod { get; set; } = "";

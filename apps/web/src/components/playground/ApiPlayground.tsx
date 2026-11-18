@@ -49,7 +49,9 @@ interface ApiPlaygroundProps {
   onClose: () => void
 }
 
-const DEFAULT_PLAYGROUND_URL = 'https://v6playground.onrender.com/'
+/** The V6 API Playground pages, served by this site (apps/web/public/playground). */
+export const PLAYGROUND_URL = '/playground/'
+const DEFAULT_PLAYGROUND_URL = PLAYGROUND_URL
 
 const DEFAULT_DOCUMENT: Required<
   Pick<

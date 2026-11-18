@@ -1,7 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ApiPlaygroundContext } from '@/components/playground/ApiPlayground'
 import formApi from '@/api/form/form'
 import { getGroups, getUsers } from '@/api/v6/user'
 import { getWorkflowSignStatus } from '@/api/v6/workflowAttachmentEdit'
@@ -10,6 +9,10 @@ import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 // Import your custom animation components
 import { AnimateFadeIn } from '@/components/common/animations'
+import {
+  type ApiPlaygroundContext,
+  PLAYGROUND_URL,
+} from '@/components/playground/ApiPlayground'
 import {
   hasSubWorkflowSetup,
   useLinkSubProcess,
@@ -3309,7 +3312,7 @@ const Request = ({
           const context: ApiPlaygroundContext = {
             actionName: action?.label || 'Paid',
             document: docInfo,
-            endpoint: action?.endpoint || 'https://v6playground.onrender.com/',
+            endpoint: action?.endpoint || PLAYGROUND_URL,
             requestPayload: docInfo,
           }
           setPlaygroundContext(context)

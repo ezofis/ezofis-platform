@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Developer Docs - API Playground</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/playground-animations.css">
+  <link rel="stylesheet" href="css/playground-v6.css">
+    <link rel="stylesheet" href="css/playground-docs.css">
+    <link rel="stylesheet" href="css/playground-dark.css">
+    <link rel="stylesheet" href="css/playground-sidebar.css">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+</head>
+<body class="pg-app pg-docs-page flex flex-col" style="height:100vh;margin:0;overflow:hidden;">
+    <nav class="bg-white shadow-md h-12 flex items-center justify-between px-6 sticky top-0 z-40">
+        <a href="index.html" class="pg-brand flex items-center gap-2.5 flex-shrink-0 min-w-0 no-underline">
+            <img src="ezofis-logo.png?v=20260721" alt="EZOFIS" class="pg-brand-logo" width="36" height="36">
+            
+            <h1 class="pg-brand-title">API Playground</h1>
+        </a>
+        <div class="flex space-x-4 text-sm">
+            <a href="examples.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">Code Examples</a>
+            <a href="playground-documentation.html" class="px-3 py-1 rounded text-white bg-gradient-to-r from-neutral-800 to-neutral-900">Developer Docs</a>
+            <a href="my-api-keys.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">My API Keys</a>
+            <a href="usage-report.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Usage</a>
+        </div>
+    </nav>
+    <div class="flex flex-1 overflow-hidden">
+        <aside id="sidebar"></aside>
+        <script src="js/playground-base.js"></script>
+    <script src="js/playground-sidebar.js"></script><script>PlaygroundSidebar.mount('playground-documentation.html');</script>
+        <main class="flex-1 overflow-y-auto p-4 md:p-6 min-w-0">
+            <div class="pg-docs-inner">
+                <header class="pg-doc-header animate-fadeInUp">
+                    <h1>Developer documentation</h1>
+                    <p>EZOFIS API reference. Send your <code>X-API-Key</code> to any EZOFIS API endpoint.</p>
+                    <p class="text-xs text-gray-600 mt-2">API address: <code id="v6ApiBaseUrl"></code></p>
+                </header>
+                <div class="doc-jump-bar animate-slideInLeft delay-100">
+                    <p class="doc-jump-label">Jump to section</p>
+                    <div class="doc-jump-pills">
+                        <a href="#api-key">API Key</a>
+                        <a href="#workflow-list">Workflow List</a>
+                        <a href="#initiate-request">Initiate Request</a>
+                        <a href="#move-transaction">Move Transaction</a>
+                        <a href="#upload-file">Upload File To Repository</a>
+                        <a href="#download-file">Download File From Repository</a>
+                        <a href="#repository-filter">Repository Filter</a>
+                    </div>
+                </div>
+                <div id="docSections" class="animate-slideInRight delay-200">
+                    <section id="api-key" class="doc-section anchor">
+                        <article class="doc-card">
+                            <header class="doc-card-header">
+                                <h2>API key</h2>
+                                <p class="doc-lead">One key works on every EZOFIS API endpoint: send it as <code>X-API-Key</code>. It acts as your own account (same organization and permissions), read-only unless you chose read and write, and is limited to 60 calls a minute. Keys can't call sign-in or admin endpoints. New endpoints work with your key automatically; see Try Any Endpoint.</p>
+                            </header>
+                            <div class="doc-card-body">
+                                <ul class="doc-meta">
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Endpoints</span><span class="doc-meta-v"><code>POST /api/playground/keys</code> (sign in, new key shown once), <code>GET /api/playground/keys</code> (your keys), <code>DELETE /api/playground/keys/{id}</code> (revoke)</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">JSON body</span><span class="doc-meta-v"><code>userName</code>, <code>password</code>, optional <code>tenantId</code>, <code>daysValid</code> (max 365), <code>scope</code> (<code>read</code> or <code>read-write</code>). The password is never stored or put in the URL.</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Response</span><span class="doc-meta-v"><code>apiKey</code> (shown once; only a hash is stored), <code>key</code> (id, hint, scope, expiry), <code>tenantName</code></span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Errors</span><span class="doc-meta-v"><code>401</code> bad or expired key, <code>403</code> read-only key on a write call or blocked endpoint, <code>429</code> over the rate limit (see <code>Retry-After</code>)</span></li>
+                                </ul>
+                            </div>
+                        </article>
+                    </section>
+                    <section id="workflow-list" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Workflow List</h2><p class="doc-lead">List all workflows available in the selected tenant.</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Endpoint</span><span class="doc-meta-v"><code>GET /api/workflows</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Headers</span><span class="doc-meta-v"><code>X-API-Key</code></span></li></ul></div></article>
+                    </section>
+                    <section id="initiate-request" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Initiate Request</h2><p class="doc-lead">Find the workflow id with <code>GET /api/workflows</code>, then start the ticket (multipart). Needs a read-write key.</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Endpoint</span><span class="doc-meta-v"><code>POST /api/workflows/{id}/start</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Fields</span><span class="doc-meta-v"><code>file</code>, <code>context</code>, <code>envType</code></span></li></ul></div></article>
+                    </section>
+                    <section id="move-transaction" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Move Transaction</h2><p class="doc-lead">Moves the ticket to the next step. Send the workflow id (from <code>GET /api/workflows</code>). Needs a read-write key.</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Endpoint</span><span class="doc-meta-v"><code>POST /api/workflows/instances/{instanceId}/move-next</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Body</span><span class="doc-meta-v"><code>workflowId</code>, <code>activityid</code>, optional <code>review</code> / <code>comments</code></span></li></ul></div></article>
+                    </section>
+                    <section id="upload-file" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Upload File To Repository</h2><p class="doc-lead">Two calls: load repository fields, OCR the file (<code>uploadForOcr</code>), map <code>ocrFieldList</code> to metadata, then archive (<code>upload-archive</code>).</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Endpoint</span><span class="doc-meta-v"><code>POST /api/uploadAndIndex/uploadForOcr</code>, then <code>POST /api/repositories/{id}/items/upload-archive</code> (read-write key)</span></li><li class="doc-meta-row"><span class="doc-meta-k">OCR fields</span><span class="doc-meta-v">Auto-built from repository field definitions (e.g. <code>["Supplier, SHORT_TEXT","InvoiceDate, DATE"]</code>)</span></li><li class="doc-meta-row"><span class="doc-meta-k">Steps</span><span class="doc-meta-v"><code>GET /api/repositories/{id}</code> → <code>POST /api/uploadAndIndex/uploadForOcr</code> → <code>POST /api/repositories/{id}/items/upload-archive</code></span></li></ul></div></article>
+                    </section>
+                    <section id="download-file" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Download File From Repository</h2><p class="doc-lead">List files in a repository, then download one by item ID.</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Endpoint</span><span class="doc-meta-v"><code>GET /api/repositories/{repositoryId}/items/{itemId}/file</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Query</span><span class="doc-meta-v"><code>disposition=attachment</code> (download) or <code>inline</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">List files</span><span class="doc-meta-v"><code>GET /api/repositories/{repositoryId}/items</code></span></li></ul></div></article>
+                    </section>
+                    <section id="repository-filter" class="doc-section anchor">
+                        <article class="doc-card"><header class="doc-card-header"><h2>Repository Filter</h2><p class="doc-lead">Click a repository, then a filter field (e.g. Supplier), then a value, then see matching files.</p></header><div class="doc-card-body"><ul class="doc-meta"><li class="doc-meta-row"><span class="doc-meta-k">Filters</span><span class="doc-meta-v"><code>GET /api/repositories/{id}/items/filter-fields</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Values</span><span class="doc-meta-v"><code>GET /api/repositories/{id}/items/facets/{fieldName}</code></span></li><li class="doc-meta-row"><span class="doc-meta-k">Files</span><span class="doc-meta-v"><code>POST /api/repositories/{id}/items/query</code> body <code>{ "filters": { "Supplier": ["ACME"] } }</code></span></li></ul></div></article>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script>
+        // The playground is served by the same site as the API.
+        document.getElementById('v6ApiBaseUrl').textContent = window.location.origin + '/api';
+    </script>
+</body>
+</html>

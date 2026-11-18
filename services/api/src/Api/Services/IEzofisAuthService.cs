@@ -23,6 +23,14 @@ public interface IEzofisAuthService
     Task<LoginResult> SocialLoginAsync(string email, string provider, Guid tenantId, SocialProof? proof, CancellationToken cancellationToken = default, string? loggedFrom = null);
 
     /// <summary>
+    /// Access token for the owner of a valid V6 API Playground key. The caller must already have checked the key
+    /// (active, not expired, belongs to <paramref name="tenantId"/>). No password is involved. The tenant connection
+    /// for <paramref name="tenantId"/> must be set on this scope. Throws <see cref="UnauthorizedAccessException"/>
+    /// when the user no longer exists in that tenant or is deleted.
+    /// </summary>
+    Task<LoginSuccess> IssueApiKeyAccessTokenAsync(Guid tenantId, string email, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Mobile refresh token → new access token and new refresh token (the old one stops working).
     /// Throws <see cref="UnauthorizedAccessException"/> when the token is unknown, expired or revoked, or the user can't sign in any more.
     /// </summary>

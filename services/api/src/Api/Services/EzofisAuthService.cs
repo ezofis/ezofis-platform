@@ -280,6 +280,23 @@ public sealed class EzofisAuthService : IEzofisAuthService
         return await IssueGuestAccessTokenAsync(verified.TenantId, verified.Email, cancellationToken);
     }
 
+    public async Task<LoginSuccess> IssueApiKeyAccessTokenAsync(
+        Guid tenantId,
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("TenantId is required.");
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("Email is required.");
+
+        var user = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken);
+        if (user == null || user.TenantId != tenantId || user.IsDeleted)
+            throw new UnauthorizedAccessException("The owner of this API key can no longer sign in.");
+
+        return BuildLoginSuccess(user, tenantId);
+    }
+
     public async Task<LoginResult> IssuePortalAccessTokenAsync(
         Guid tenantId,
         string email,

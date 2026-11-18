@@ -15,7 +15,6 @@ import { Route as AuthRouteRouteImport } from './routes/_auth/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as EmbedRouteRouteImport } from './routes/embed/route'
 import { Route as MsalRedirectRouteImport } from './routes/msal-redirect'
-import { Route as PlaygroundRouteRouteImport } from './routes/playground/route'
 import { Route as StoriesRouteRouteImport } from './routes/stories/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppFoldersRouteImport } from './routes/_app/folders'
@@ -132,11 +131,6 @@ const EmbedRouteRoute = EmbedRouteRouteImport.update({
 const MsalRedirectRoute = MsalRedirectRouteImport.update({
   id: '/msal-redirect',
   path: '/msal-redirect',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PlaygroundRouteRoute = PlaygroundRouteRouteImport.update({
-  id: '/playground',
-  path: '/playground',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoriesRouteRoute = StoriesRouteRouteImport.update({
@@ -593,7 +587,6 @@ const AppFormsFormIdEntriesRoute = AppFormsFormIdEntriesRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/embed': typeof EmbedRouteRouteWithChildren
-  '/playground': typeof PlaygroundRouteRoute
   '/stories': typeof StoriesRouteRouteWithChildren
   '/$encryptedName': typeof EncryptedNameRoute
   '/auth': typeof AuthRoute
@@ -689,7 +682,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/embed': typeof EmbedRouteRouteWithChildren
-  '/playground': typeof PlaygroundRouteRoute
   '/$encryptedName': typeof EncryptedNameRoute
   '/auth': typeof AuthRoute
   '/msal-redirect': typeof MsalRedirectRoute
@@ -786,7 +778,6 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteRouteWithChildren
   '/_auth': typeof AuthRouteRouteWithChildren
   '/embed': typeof EmbedRouteRouteWithChildren
-  '/playground': typeof PlaygroundRouteRoute
   '/stories': typeof StoriesRouteRouteWithChildren
   '/$encryptedName': typeof EncryptedNameRoute
   '/auth': typeof AuthRoute
@@ -885,7 +876,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/embed'
-    | '/playground'
     | '/stories'
     | '/$encryptedName'
     | '/auth'
@@ -981,7 +971,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/embed'
-    | '/playground'
     | '/$encryptedName'
     | '/auth'
     | '/msal-redirect'
@@ -1077,7 +1066,6 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_auth'
     | '/embed'
-    | '/playground'
     | '/stories'
     | '/$encryptedName'
     | '/auth'
@@ -1176,7 +1164,6 @@ export interface RootRouteChildren {
   AppRouteRoute: typeof AppRouteRouteWithChildren
   AuthRouteRoute: typeof AuthRouteRouteWithChildren
   EmbedRouteRoute: typeof EmbedRouteRouteWithChildren
-  PlaygroundRouteRoute: typeof PlaygroundRouteRoute
   StoriesRouteRoute: typeof StoriesRouteRouteWithChildren
   EncryptedNameRoute: typeof EncryptedNameRoute
   AuthRoute: typeof AuthRoute
@@ -1234,13 +1221,6 @@ declare module '@tanstack/react-router' {
       path: '/msal-redirect'
       fullPath: '/msal-redirect'
       preLoaderRoute: typeof MsalRedirectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/playground': {
-      id: '/playground'
-      path: '/playground'
-      fullPath: '/playground'
-      preLoaderRoute: typeof PlaygroundRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stories': {
@@ -2071,7 +2051,6 @@ const rootRouteChildren: RootRouteChildren = {
   AppRouteRoute: AppRouteRouteWithChildren,
   AuthRouteRoute: AuthRouteRouteWithChildren,
   EmbedRouteRoute: EmbedRouteRouteWithChildren,
-  PlaygroundRouteRoute: PlaygroundRouteRoute,
   StoriesRouteRoute: StoriesRouteRouteWithChildren,
   EncryptedNameRoute: EncryptedNameRoute,
   AuthRoute: AuthRoute,
