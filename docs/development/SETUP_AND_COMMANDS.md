@@ -3,7 +3,7 @@
 Nothing here has been run during this analysis. Treat these as the documented commands.
 
 ## Web app — `apps/web/`
-Copy `apps/web/.env.example` to `apps/web/.env` and set the values. `VITE_BASE_URL` is required by `apps/web/src/env.ts`.
+Copy `apps/web/.env.example` to `apps/web/.env` and set the values. `VITE_BASE_URL` is required by `apps/web/src/env.ts`. It can be a full address or a path such as `/`, which means "the site the page was opened on" (`apps/web/src/utils/origin.ts`); nonprod uses `/` so it works on every name it is served on (see `docs/devops/custom-domains.md`).
 
 ```bash
 cd app

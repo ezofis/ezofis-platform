@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import React, { useEffect, useMemo, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
+import { getBaseUrl } from '@/utils/origin'
 
 type FileLike = {
   id: string | number
@@ -146,10 +147,7 @@ function buildPreviewUrl(args: {
 
 function resolveApiBaseUrl(explicit?: string) {
   // try the usual suspects used in React/Vite/CRA
-  const v =
-    explicit ||
-    import.meta.env?.VITE_BASE_URL ||
-    process.env.REACT_APP_API_URLfallback
+  const v = explicit || getBaseUrl() || process.env.REACT_APP_API_URLfallback
   return String(v || '').replace(/\/$/, '')
 }
 

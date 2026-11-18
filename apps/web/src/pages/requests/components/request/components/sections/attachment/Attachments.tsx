@@ -20,6 +20,7 @@ import {
 } from '@/pages/requests/utils/instanceAttachmentUpload'
 import { toUploadMetadata } from '@/pages/requests/utils/repoFolderMetadata'
 import authUserStore from '@/stores/authUserStore'
+import { getBaseUrl } from '@/utils/origin'
 import { formatUtcToLocalDateTime } from '@/utils/utcDate'
 import AttachmentSplitView from '../../generic-overview/AttachmentSplitView'
 import RelatedDocumentsFinder from '../overview/RelatedDocumentsFinder'
@@ -85,8 +86,7 @@ function cn(...inputs: ClassValue[]) {
 // }
 
 function resolveApiBaseUrl() {
-  const v = (import.meta as any)?.env?.VITE_BASE_URL
-  return String(v || '').replace(/\/$/, '')
+  return getBaseUrl()
 }
 
 export const getExt = (file?: AttachmentItem) => {

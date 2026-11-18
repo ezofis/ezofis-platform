@@ -1,3 +1,5 @@
+import { getBaseUrl } from '@/utils/origin'
+
 const MAX_SIZE = 50 * 1024 * 1024 // 50MB
 
 // Document & Media Types accepted for DMS: PDF, Office, Text, Images, Archives, Emails
@@ -72,7 +74,7 @@ const isXlsx = (file: File) =>
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
   file.name.toLowerCase().endsWith('.xlsx')
 
-const API_URL = import.meta.env?.VITE_BASE_URL
+const API_URL = getBaseUrl()
 
 function downloadTemplate(tenantId: string) {
   const downloadURL = `${API_URL}/form/downloadExcel/${tenantId}/3`

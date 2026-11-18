@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import authUserStore from '@/stores/authUserStore'
+import { getBaseUrl } from '@/utils/origin'
 
 export default function useProfileImage() {
   const session = authUserStore((state) => state.session)
-  const API_URI = import.meta.env?.VITE_BASE_URL
+  const API_URI = getBaseUrl()
   const defaultUrl = session
     ? `${API_URI}/user/avatar/${session.tenantId}/${session.id}`
     : ''
