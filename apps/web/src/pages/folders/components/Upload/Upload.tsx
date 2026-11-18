@@ -28,7 +28,6 @@ import BaseButton from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import Icon from '@/components/base/icon/Icon'
-import { getDateFieldDefault } from '@/pages/requests/utils/repoFolderMetadata'
 import InfoCard from '@/components/base/InfoCard'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputDate from '@/components/base/inputs/InputDate'
@@ -56,6 +55,7 @@ import {
   clearResumeRecord,
   fileFingerprint as largeUploadFingerprint,
 } from '@/lib/largeUpload/resumeStore'
+import { getDateFieldDefault } from '@/pages/requests/utils/repoFolderMetadata'
 import cn from '@/utils/cn'
 import type { DynamicRepositoryColumn } from '../../api/folderApi'
 import type { QueuedFileStatus, QueuedUploadFile } from './uploadQueueTypes'
@@ -2125,6 +2125,81 @@ export default function Upload({
     [masterFormSyncData, repositoryFields, handleSync],
   )
 
+  // Master sync fields of this folder, matched to their repository field
+  // (by name or column), for the draft files Extracted Data panel.
+  const masterSyncFieldsByKey = useMemo(() => {
+    const byKey = new Map<
+      string,
+      Array<{ formFieldId: string; formId: string; repoField: string }>
+    >()
+    masterFormSyncData?.syncFields?.forEach((syncField) => {
+      const norm = syncField.repoField.trim().toLowerCase()
+      const repoField = repositoryFields.find(
+        (field) =>
+          String(field.name || '')
+            .trim()
+            .toLowerCase() === norm ||
+          String(field.sqlColumnName || '')
+            .trim()
+            .toLowerCase() === norm,
+      )
+      if (!repoField) return
+      const key = getFieldKey(repoField)
+      byKey.set(key, [...(byKey.get(key) ?? []), syncField])
+    })
+    return byKey
+  }, [masterFormSyncData, repositoryFields])
+
+  const masterSyncFieldKeys = useMemo(
+    () => Array.from(masterSyncFieldsByKey.keys()),
+    [masterSyncFieldsByKey],
+  )
+
+  const handleDraftSync = useCallback(
+    (entryId: string, fieldKey: string, value: string) => {
+      const syncFields = masterSyncFieldsByKey.get(fieldKey) ?? []
+      const triggeredFormIds = new Set<string>()
+      syncFields.forEach((syncField) => {
+        if (triggeredFormIds.has(syncField.formId)) return
+        triggeredFormIds.add(syncField.formId)
+        void handleSync(entryId, value, syncField.repoField, syncField.formId)
+      })
+    },
+    [handleSync, masterSyncFieldsByKey],
+  )
+
+  // Typing or picking a value in a master sync field looks the record up on
+  // its own, once the user pauses (the Sync button stays for a manual retry).
+  const masterAutoSyncTimersRef = useRef<Map<string, number>>(new Map())
+  const scheduleMasterAutoSync = useCallback(
+    (entryId: string, fieldKey: string, value: string) => {
+      if (!masterSyncFieldsByKey.has(fieldKey)) return
+      const timerKey = `${entryId}:${fieldKey}`
+      const timers = masterAutoSyncTimersRef.current
+      const pending = timers.get(timerKey)
+      if (pending) window.clearTimeout(pending)
+      timers.delete(timerKey)
+      const trimmed = String(value ?? '').trim()
+      if (!trimmed) return
+      timers.set(
+        timerKey,
+        window.setTimeout(() => {
+          timers.delete(timerKey)
+          handleDraftSync(entryId, fieldKey, trimmed)
+        }, 800),
+      )
+    },
+    [handleDraftSync, masterSyncFieldsByKey],
+  )
+
+  useEffect(() => {
+    const timers = masterAutoSyncTimersRef.current
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      timers.clear()
+    }
+  }, [])
+
   const openDraftFilesView = useCallback(
     async (options?: {
       preferredLocal?: QueuedUploadFile[]
@@ -3023,9 +3098,13 @@ export default function Upload({
 
   const updateFieldValue = (field: RepositoryField, value: string) => {
     if (!activeEntry) return
+    const fieldKey = getFieldKey(field)
+    const changed =
+      String(activeEntry.fieldValues?.[fieldKey] ?? '') !== String(value ?? '')
     updateEntry(activeEntry.id, (entry) => ({
-      fieldValues: { ...entry.fieldValues, [getFieldKey(field)]: value },
+      fieldValues: { ...entry.fieldValues, [fieldKey]: value },
     }))
+    if (changed) scheduleMasterAutoSync(activeEntry.id, fieldKey, value)
   }
 
   const handleInvoiceFiles = (fileList: FileList | File[] | null) => {
@@ -3684,6 +3763,21 @@ export default function Upload({
     const label = field.name
     const required = Boolean(field.isMandatory)
     const options = getSelectOptions(column)
+    // Table fields have no input box: sync controls go in the label row.
+    const rightSectionInLabel = fieldType.includes('table')
+    // Dropdown and date inputs take the sync controls as a trailing action,
+    // inside the field next to their own chevron/calendar icon.
+    const inlineTrailing =
+      !rightSectionInLabel &&
+      (fieldType === 'date' ||
+        fieldType === 'datetime' ||
+        fieldType === 'select' ||
+        fieldType === 'dropdown' ||
+        fieldType === 'single_select' ||
+        fieldType === 'multi_select' ||
+        fieldType === 'single_choice' ||
+        fieldType === 'multiple_choice' ||
+        options.length > 0)
     const fieldStatus = activeEntry
       ? resolveVisibleOcrFieldStatus(field, activeEntry)
       : ''
@@ -3740,26 +3834,24 @@ export default function Upload({
         elements.push(
           <Tooltip
             content={t`Sync Master Data`}
-            disabled={!value}
             key='sync-btn-tooltip'
             position='top'
           >
-            <Button
-              aria-label={t`Sync`}
+            <button
+              aria-label={t`Sync Master Data`}
               disabled={!value || syncingField !== null}
               key='sync-btn'
+              type='button'
               className={cn(
-                'flex h-[20px] w-[40px] items-center justify-center gap-1',
-                'rounded-[4px] px-1.5',
-                'text-[10px] font-medium tracking-[0.04em] uppercase',
-                'transition-colors',
+                'flex size-6 shrink-0 items-center justify-center rounded-md transition-colors',
                 isThisFieldSyncing
-                  ? 'cursor-not-allowed bg-[var(--primary-4)] text-[var(--primary-11)]'
-                  : value
-                    ? 'border border-[var(--primary-5)] bg-[var(--surface)] text-[var(--primary-9)] shadow-sm hover:bg-[var(--gray-2)]'
-                    : 'cursor-not-allowed bg-transparent text-[var(--gray-8)]',
+                  ? 'cursor-wait bg-primary-3 text-primary-11'
+                  : value && syncingField === null
+                    ? 'text-primary-9 hover:bg-primary-3 active:bg-primary-4'
+                    : 'cursor-not-allowed text-gray-8',
               )}
-              onClick={() => {
+              onClick={(event) => {
+                event.stopPropagation()
                 if (!activeEntry) return
                 const uniqueFormIds = new Set<string>()
                 matchingSyncFields.forEach((sf) => {
@@ -3775,11 +3867,13 @@ export default function Upload({
                 })
               }}
             >
-              {isThisFieldSyncing && (
-                <Icon className='size-2.5 animate-spin' name='tabler:loader' />
-              )}
-              <span className='text-[9px]'> {t`SYNC`}</span>
-            </Button>
+              <Icon
+                className={cn('size-3.5', isThisFieldSyncing && 'animate-spin')}
+                name={
+                  isThisFieldSyncing ? 'tabler:loader' : 'lucide:refresh-cw'
+                }
+              />
+            </button>
           </Tooltip>,
         )
       }
@@ -3787,7 +3881,12 @@ export default function Upload({
       if (elements.length === 0) return undefined
 
       return (
-        <div className='flex w-full items-center justify-end gap-1.5 pr-2.5'>
+        <div
+          className={cn(
+            'flex items-center justify-end gap-1.5',
+            !rightSectionInLabel && !inlineTrailing && 'w-full pr-2.5',
+          )}
+        >
           {elements}
         </div>
       )
@@ -3871,11 +3970,7 @@ export default function Upload({
           disabled={disabled}
           label={inputLabel}
           required={inputRequired}
-          // @ts-ignore
-          rightSection={renderRightSection()}
-          rightSectionPointerEvents='auto'
-          // @ts-ignore
-          rightSectionWidth={90}
+          trailingAction={renderRightSection()}
           value={value || ''}
           onChange={(nextValue: string | null) =>
             updateFieldValue(field, nextValue || '')
@@ -3915,11 +4010,7 @@ export default function Upload({
           label={inputLabel}
           options={effectiveOptions}
           required={inputRequired}
-          // @ts-ignore
-          rightSection={renderRightSection()}
-          rightSectionPointerEvents='auto'
-          // @ts-ignore
-          rightSectionWidth={90}
+          trailingAction={renderRightSection()}
           value={selectedOption}
           creatable
           searchable
@@ -4005,6 +4096,11 @@ export default function Upload({
             {required ? <span className='text-red-9'>*</span> : null}
           </div>
           <div className='flex shrink-0 items-center gap-1.5'>
+            {/* Dropdown, date and table inputs don't draw a rightSection, so
+                their sync controls sit in the label row instead. */}
+            {rightSectionInLabel ? renderRightSection() : null}
+            {/* Table fields have no input box, so their sync controls stay
+                in the label row. */}
             {fromOcr ? (
               <Tooltip content={t`Extracted by OCR`} position='top'>
                 <span className='inline-flex'>
@@ -4357,6 +4453,7 @@ export default function Upload({
           repositoryFields={repositoryFields}
           selectedIds={selectedDraftIds}
           someSelected={someVisibleSelected}
+          syncFieldKeys={masterSyncFieldKeys}
           title={`${t`Draft Files`} (${draftTitleCount})`}
           missingMandatoryById={Object.fromEntries(
             draftQueue.map((entry) => [
@@ -4379,6 +4476,11 @@ export default function Upload({
           onBulkExport={() => setBulkExportConfirmOpen(true)}
           onExport={handleExportQueuedFile}
           onFieldChange={(entryId, fieldKey, value) => {
+            const current = queueRef.current.find(
+              (entry) => entry.id === entryId,
+            )
+            const changed =
+              String(current?.fieldValues?.[fieldKey] ?? '') !== value
             updateEntry(entryId, (entry) => {
               if (String(entry.fieldValues?.[fieldKey] ?? '') === value) {
                 return {}
@@ -4387,6 +4489,7 @@ export default function Upload({
                 fieldValues: { ...entry.fieldValues, [fieldKey]: value },
               }
             })
+            if (changed) scheduleMasterAutoSync(entryId, fieldKey, value)
           }}
           onFocus={(id) => {
             setFocusedDraftId(id)
@@ -4404,6 +4507,7 @@ export default function Upload({
             )
           }}
           onShowOtherDrafts={() => void loadOtherDrafts()}
+          onSync={handleDraftSync}
           onToggleSelect={toggleDraftSelection}
         />
       ) : null}

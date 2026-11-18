@@ -398,16 +398,36 @@ public sealed class FormEntryService : IFormEntryService
         };
         var parameters = new List<NpgsqlParameter>();
 
-        foreach (var filter in (request.FilterBy ?? new List<FormAllFilterGroup>())
+        // Filter keys may be a physical column, a field label or a field jsonId (folder master
+        // sync sends the jsonId). Resolve them through the form's controls, like by-column does.
+        IReadOnlyList<FormControlRow>? controls = null;
+        var usesScalarCompare = false;
+        foreach (var rawFilter in (request.FilterBy ?? new List<FormAllFilterGroup>())
                      .SelectMany(g => g.Filters ?? new List<FormAllFilter>()))
         {
-            if (TryBuildEntryFilterCondition(filter, ezfbColumns, out var condition, out var filterParam))
+            var filter = rawFilter;
+            if (filter != null
+                && !string.IsNullOrWhiteSpace(filter.Criteria)
+                && !ezfbColumns.Contains(filter.Criteria.Trim()))
+            {
+                controls ??= await LoadFormControlsAsync(
+                    connection, await ResolveWFormIdParameterAsync(normalizedFormId), cancellationToken);
+                if (TryResolveLookupColumn(filter.Criteria.Trim(), controls, ezfbColumns, out var resolvedColumn))
+                    filter = filter with { Criteria = resolvedColumn };
+            }
+
+            if (TryBuildEntryFilterCondition(filter!, ezfbColumns, out var condition, out var filterParam))
             {
                 whereParts.Add(condition);
                 if (filterParam != null)
                     parameters.Add(filterParam);
+                if (condition.Contains("dbo.try_json_scalar", StringComparison.Ordinal))
+                    usesScalarCompare = true;
             }
         }
+
+        if (usesScalarCompare)
+            await EnsureTryJsonScalarFunctionAsync(connection, cancellationToken);
 
         var whereSql = string.Join(" AND ", whereParts);
         var countSql = $"""SELECT COUNT(1) FROM dbo.{tableName} WHERE {whereSql};""";
@@ -505,6 +525,28 @@ public sealed class FormEntryService : IFormEntryService
                 catch (JsonException ex)
                 {
                     _logger.LogDebug(ex, "Could not merge jsonId form data for entry {EntryId}.", entryId);
+                }
+            }
+        }
+
+        // Rows imported straight into the ezfb table (master Excel upload) have no form-data
+        // JSON, so also expose each field's value under its jsonId for callers keyed by field id.
+        if (entries.Count > 0)
+        {
+            controls ??= await LoadFormControlsAsync(
+                connection, await ResolveWFormIdParameterAsync(normalizedFormId), cancellationToken);
+            foreach (var control in controls)
+            {
+                if (string.IsNullOrWhiteSpace(control.JsonId)
+                    || !EzfbColumnNaming.TryResolveEzfbColumn(control.ColumnName, control.Name, control.JsonId, ezfbColumns, out var column))
+                    continue;
+                foreach (var entry in entries)
+                {
+                    var hasJsonValue = entry.TryGetValue(control.JsonId, out var existing)
+                        && existing != null
+                        && !(existing is string text && string.IsNullOrWhiteSpace(text));
+                    if (!hasJsonValue && entry.TryGetValue(column, out var columnValue) && columnValue != null)
+                        entry[control.JsonId] = columnValue;
                 }
             }
         }
@@ -1217,7 +1259,8 @@ public sealed class FormEntryService : IFormEntryService
 
         if (cond is "eq" or "=" or "equal")
         {
-            conditionSql = $"\"{escaped}\" = {paramName}";
+            // Text-safe, case/space-insensitive match (numeric columns, "7711924" vs 7711924).
+            conditionSql = ScalarEqualsSql($"\"{escaped}\"", paramName);
             parameter = new NpgsqlParameter(paramName, filter.Value ?? string.Empty);
             return true;
         }

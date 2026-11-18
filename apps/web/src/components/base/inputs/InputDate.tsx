@@ -1,3 +1,4 @@
+import type React from 'react'
 import { DateInput as Base } from '@mantine/dates'
 import { forwardRef } from 'react'
 import Icon from '@/components/base/icon/Icon'
@@ -28,6 +29,8 @@ interface Props extends Omit<
   maxDate?: string
   minDate?: string
   popoverProps?: Record<string, any>
+  /** Extra control drawn inside the field, before the calendar icon. */
+  trailingAction?: React.ReactNode
   valueFormat?: string
   onChange: (value: string | null) => void
 }
@@ -45,6 +48,7 @@ const InputDate = forwardRef<HTMLInputElement, Props>(
       required,
       tooltip,
       tooltipWidth,
+      trailingAction,
       value,
       valueFormat = 'DD-MMM-YYYY',
       onChange,
@@ -64,12 +68,20 @@ const InputDate = forwardRef<HTMLInputElement, Props>(
 
     const normalizedValue = normalizeDateInputValue(value)
     const _clearable = !loading && clearable && normalizedValue
-    const _rightSection = loading ? (
+    const _baseRightSection = loading ? (
       <Icon className='animate-spin text-gray-10' name='fa:spinner' />
     ) : _clearable ? (
       <ClearButton onClick={() => onChange(null)} />
     ) : (
       <Icon className='text-gray-9' name='lucide:calendar' />
+    )
+    const _rightSection = trailingAction ? (
+      <span className='flex items-center gap-1.5'>
+        {trailingAction}
+        {_baseRightSection}
+      </span>
+    ) : (
+      _baseRightSection
     )
 
     const _previousIcon = <Icon name='lucide:chevron-left' />
@@ -108,7 +120,7 @@ const InputDate = forwardRef<HTMLInputElement, Props>(
         previousIcon={_previousIcon}
         ref={ref}
         rightSection={_rightSection}
-        rightSectionPointerEvents={_clearable ? 'auto' : 'none'}
+        rightSectionWidth={trailingAction ? 60 : undefined}
         type='default'
         value={normalizedValue}
         valueFormat={valueFormat}
@@ -140,6 +152,9 @@ const InputDate = forwardRef<HTMLInputElement, Props>(
             ...popoverProps?.classNames,
           },
         }}
+        rightSectionPointerEvents={
+          _clearable || trailingAction ? 'auto' : 'none'
+        }
         styles={{
           input: { cursor: 'pointer' },
           wrapper: {
