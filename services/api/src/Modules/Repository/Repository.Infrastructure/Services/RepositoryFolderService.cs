@@ -39,25 +39,7 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
         // Highest folder field (or dedicated Level > max) is the file name — not a path segment.
         var pathFolderFields = RepositoryArchiveFileNameResolver.PathFolderFields(allFields, folderFields);
 
-        var missing = new List<string>();
-        var folderNames = new List<string>();
-
-        foreach (var field in pathFolderFields)
-        {
-            var segmentName = RepositoryFolderMetadataResolver.ResolveSegmentName(metadata, field);
-            if (string.IsNullOrWhiteSpace(segmentName))
-            {
-                if (field.IsMandatory && !allowIncompleteFolderMetadata)
-                {
-                    missing.Add($"{field.Name} (sql: {field.SqlColumnName}, level: {field.Level})");
-                    continue;
-                }
-
-                segmentName = RepositoryFolderMetadataResolver.DefaultSegmentForMissingField(field);
-            }
-
-            folderNames.Add(segmentName);
-        }
+        var folderNames = ResolveFolderNames(pathFolderFields, metadata, allowIncompleteFolderMetadata, out var missing);
 
         if (missing.Count > 0)
         {
@@ -84,7 +66,7 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
             var field = pathFolderFields[i];
             var segmentName = folderNames[i];
 
-            var folderId = await FindOrCreateFolderAsync(
+            var (folderId, storedName) = await FindOrCreateFolderAsync(
                 connection,
                 tenantId,
                 repositoryId,
@@ -95,6 +77,10 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
                 userId,
                 cancellationToken);
 
+            // "INVOICE" from OCR reuses an existing "Invoice" folder and its spelling, so the file
+            // path matches the folder row (and OneDrive / Google Drive, which ignore case anyway).
+            segmentName = storedName;
+            folderNames[i] = storedName;
             folderChain.Add(folderId);
             parentId = folderId;
             parentPathId = string.IsNullOrEmpty(parentPathId)
@@ -104,6 +90,41 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
 
         var leafFolderId = folderChain.Count > 0 ? folderChain[^1] : Guid.Empty;
         return new RepositoryFolderResolveResult(leafFolderId, folderChain, folderNames, repositoryName);
+    }
+
+    /// <summary>
+    /// Folder segment names for <paramref name="pathFolderFields"/> (already ordered, naming field
+    /// excluded). A missing value becomes the default "Inbox" segment unless it is mandatory and
+    /// incomplete metadata is not allowed, in which case it is reported in <paramref name="missing"/>.
+    /// Shared by archive upload and by refiling an item after its fields are filled (AP agent OCR).
+    /// </summary>
+    internal static List<string> ResolveFolderNames(
+        IReadOnlyList<RepositoryFieldDto> pathFolderFields,
+        IReadOnlyDictionary<string, string> metadata,
+        bool allowIncompleteFolderMetadata,
+        out List<string> missing)
+    {
+        missing = new List<string>();
+        var folderNames = new List<string>();
+
+        foreach (var field in pathFolderFields)
+        {
+            var segmentName = RepositoryFolderMetadataResolver.ResolveSegmentName(metadata, field);
+            if (string.IsNullOrWhiteSpace(segmentName))
+            {
+                if (field.IsMandatory && !allowIncompleteFolderMetadata)
+                {
+                    missing.Add($"{field.Name} (sql: {field.SqlColumnName}, level: {field.Level})");
+                    continue;
+                }
+
+                segmentName = RepositoryFolderMetadataResolver.DefaultSegmentForMissingField(field);
+            }
+
+            folderNames.Add(segmentName);
+        }
+
+        return folderNames;
     }
 
     private static async Task<string?> LoadRepositoryNameAsync(
@@ -160,7 +181,7 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
         return list;
     }
 
-    private static async Task<Guid> FindOrCreateFolderAsync(
+    private static async Task<(Guid Id, string Name)> FindOrCreateFolderAsync(
         NpgsqlConnection connection,
         Guid tenantId,
         Guid repositoryId,
@@ -171,18 +192,21 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
         Guid? userId,
         CancellationToken cancellationToken)
     {
+        // Case-insensitive: same folder-structure value = same folder, however OCR cased it. An
+        // exact-case match wins when an older duplicate exists.
         const string findSql = """
-            SELECT "Id"
+            SELECT "Id", "Name"
             FROM repository."Folders"
             WHERE "TenantId" = @TenantId
               AND "RepositoryId" = @RepositoryId
               AND "IsDeleted" = false
               AND "LevelId" = @LevelId
-              AND "Name" = @Name
+              AND lower("Name") = lower(@Name)
               AND (
                     (@ParentId IS NULL AND "ParentId" IS NULL)
                  OR ("ParentId" = @ParentId)
               )
+            ORDER BY ("Name" = @Name) DESC, "CreatedAtUtc"
             LIMIT 1;
             """;
 
@@ -202,9 +226,9 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
                 Value = (object?)parentId ?? DBNull.Value
             });
 
-            var existing = await findCmd.ExecuteScalarAsync(cancellationToken);
-            if (existing is Guid g)
-                return g;
+            await using var reader = await findCmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+                return (reader.GetGuid(0), reader.IsDBNull(1) ? name : reader.GetString(1));
         }
 
         var newId = Guid.NewGuid();
@@ -230,6 +254,6 @@ public sealed class RepositoryFolderService : IRepositoryFolderService
         insertCmd.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
         await insertCmd.ExecuteNonQueryAsync(cancellationToken);
 
-        return newId;
+        return (newId, name);
     }
 }

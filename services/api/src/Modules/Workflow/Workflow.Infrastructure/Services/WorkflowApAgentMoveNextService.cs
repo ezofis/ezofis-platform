@@ -103,17 +103,20 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     private readonly IWorkflowTableCreator _tableCreator;
     private readonly IRepositoryItemQueryService _repositoryItems;
     private readonly ILogger<WorkflowApAgentMoveNextService> _logger;
+    private readonly IRepositoryItemRefileService? _refile;
 
     public WorkflowApAgentMoveNextService(
         ITenantContext tenantContext,
         IWorkflowTableCreator tableCreator,
         IRepositoryItemQueryService repositoryItems,
-        ILogger<WorkflowApAgentMoveNextService> logger)
+        ILogger<WorkflowApAgentMoveNextService> logger,
+        IRepositoryItemRefileService? refile = null)
     {
         _tenantContext = tenantContext;
         _tableCreator = tableCreator;
         _repositoryItems = repositoryItems;
         _logger = logger;
+        _refile = refile;
     }
 
     public Task SaveAgentValidationAsync(
@@ -2030,6 +2033,18 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
             userId,
             payload,
             cancellationToken);
+
+        // AP archives the file at start, before OCR, so its folder-structure fields were empty then.
+        // The agent has finished and its values are on the item now: move the file into the
+        // configured folder structure, as the next version of a matching file there -- the same rule
+        // as any other archive. Done here, not on each metadata push, so the file the agent is
+        // reading (start payload path) stays put until the run is over.
+        if (payload.RepositoryId is Guid refileRepositoryId && payload.RepositoryItemId is Guid refileItemId)
+        {
+            await TryRefileAfterOcrAsync(
+                workflowId, workflowInstanceId, refileRepositoryId, tenantId, refileItemId, userId, cancellationToken);
+        }
+
         await BindEzfbFromRepositoryAsync(tenantId, payload, cancellationToken);
         await TryApplyDecisionToMatchedStatusFormAsync(tenantId, payload, cancellationToken);
     }
@@ -2210,6 +2225,94 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
             _logger.LogWarning(ex, "AIAGENTResponse repository sync failed for instance {InstanceId}.", workflowInstanceId);
+        }
+    }
+
+    /// <summary>
+    /// Refiles the AP item into its folder structure and points this ticket's attachment rows at the
+    /// moved file. Best-effort: on failure the file stays where it was archived.
+    /// </summary>
+    private async Task TryRefileAfterOcrAsync(
+        Guid workflowId,
+        Guid workflowInstanceId,
+        Guid repositoryId,
+        Guid tenantId,
+        Guid itemId,
+        Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        if (_refile == null || repositoryId == Guid.Empty || itemId == Guid.Empty)
+            return;
+
+        try
+        {
+            var refiled = await _refile.RefileAsync(repositoryId, tenantId, itemId, userId, cancellationToken);
+            if (refiled is not { Moved: true })
+                return;
+
+            var connectionString = _tenantContext.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString) || workflowId == Guid.Empty)
+                return;
+
+            var suffix = workflowId.ToString("N")[..8];
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using (var cmd = new NpgsqlCommand(
+                $"""
+                UPDATE workflow.workflow_attachments_{suffix}
+                SET file_name = @FileName, file_path = @FilePath, modified_at_utc = now()
+                WHERE item_id = @ItemId AND is_deleted = false;
+                """,
+                connection))
+            {
+                cmd.Parameters.AddWithValue("@FileName", refiled.FileName);
+                cmd.Parameters.AddWithValue("@FilePath", refiled.FilePath);
+                cmd.Parameters.AddWithValue("@ItemId", itemId);
+                await cmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using (var cmd = new NpgsqlCommand(
+                $"""
+                UPDATE workflow.process_addon_{suffix}
+                SET file_name = @FileName
+                WHERE item_id = @ItemId AND is_deleted = false;
+                """,
+                connection))
+            {
+                cmd.Parameters.AddWithValue("@FileName", refiled.FileName);
+                cmd.Parameters.AddWithValue("@ItemId", itemId);
+                await cmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // The stored AP start payload (blobPath / filepath) is reused by "run AP agent" -- point it
+            // at the moved file. Paths are compared JSON-encoded, as they sit in the payload.
+            if (!string.IsNullOrWhiteSpace(refiled.PreviousFilePath))
+            {
+                var oldJson = JsonSerializer.Serialize(refiled.PreviousFilePath)[1..^1];
+                var newJson = JsonSerializer.Serialize(refiled.FilePath)[1..^1];
+                await using var cmd = new NpgsqlCommand(
+                    $"""
+                    UPDATE workflow.workflow_forms_{suffix}
+                    SET form_data = replace(form_data, @Old, @New), modified_at_utc = now()
+                    WHERE workflow_instance_id = @InstanceId
+                      AND is_deleted = false
+                      AND strpos(form_data, @Old) > 0
+                      AND length(replace(form_data, @Old, @New)) <= 4000;
+                    """,
+                    connection);
+                cmd.Parameters.AddWithValue("@Old", oldJson);
+                cmd.Parameters.AddWithValue("@New", newJson);
+                cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
+                await cmd.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                ex,
+                "Refile after OCR failed for repository item {ItemId}; it stays where it was archived.",
+                itemId);
         }
     }
 
