@@ -15,12 +15,15 @@ import {
 import cn from '@/utils/cn'
 import { formatUtcToLocalDateTime, parseUtcDate } from '@/utils/utcDate'
 
-/** Done-step circle color from the connection's button color. */
+/**
+ * Done-step circle color from the connection's button color. Red is left out
+ * on purpose: a step reached by a red route (e.g. a condition's "not
+ * satisfied") is not an error, so it keeps the default green / primary.
+ */
 const DONE_COLOR_CLASS: Record<string, string> = {
   green: 'bg-green-9 text-white',
   orange: 'bg-orange-9 text-white',
   primary: 'bg-primary-9 text-white',
-  red: 'bg-red-9 text-white',
   secondary: 'bg-secondary-9 text-white',
 }
 

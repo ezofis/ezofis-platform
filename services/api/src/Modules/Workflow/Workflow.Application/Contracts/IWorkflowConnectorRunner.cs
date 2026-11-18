@@ -39,4 +39,12 @@ public interface IWorkflowConnectorRunner
     /// Attachments). Files the parent already has are skipped. Never throws.
     /// </summary>
     Task SyncFilesToParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A Workflow Connector keeps its parent request on the connector step until the sub-processes it
+    /// started are finished. Called when a sub-process finishes: when every child started on the
+    /// parent's current connector step is completed or cancelled, the parent moves on along the
+    /// connector's connection. Never throws.
+    /// </summary>
+    Task ResumeParentAsync(Guid childInstanceId, CancellationToken cancellationToken = default);
 }

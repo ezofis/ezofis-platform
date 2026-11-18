@@ -664,8 +664,12 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         }
 
         // A finished sub-process hands its newest files back to its parent while the parent is open.
+        // Then the parent, waiting on its Workflow Connector step, moves on once all its children are done.
         if (isCompleted)
+        {
             await _connectorRunner.SyncFilesToParentAsync(instance.Id, cancellationToken);
+            await _connectorRunner.ResumeParentAsync(instance.Id, cancellationToken);
+        }
 
         // Condition block: the API checks its rules and moves on by itself (SATISFIED / NOT SATISFIED),
         // after everything above has run for this move. Return where the ticket ended up.
@@ -681,8 +685,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                 return routed;
         }
 
-        // Connector block: the API starts the connected workflow, links it as a sub-process and moves
-        // on by itself without waiting for the child. Return where the ticket ended up.
+        // Connector block: the API starts the connected workflow and links it as a sub-process. The
+        // ticket waits on the connector until the child finishes (IWorkflowConnectorRunner.ResumeParentAsync).
         if (!isCompleted
             && nextDefinitionStep != null
             && WorkflowStepTransitionHelper.IsConnectorStep(nextDefinitionStep))

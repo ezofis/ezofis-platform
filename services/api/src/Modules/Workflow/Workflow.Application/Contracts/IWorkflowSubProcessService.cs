@@ -19,6 +19,10 @@ public interface IWorkflowSubProcessService
     Task<(Guid WorkflowId, Guid ProcessId)?> FindParentAsync(
         Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);
 
+    /// <summary>The request's child links (workflow id, request id, when linked, UTC), oldest first, with no access check.</summary>
+    Task<IReadOnlyList<(Guid WorkflowId, Guid ProcessId, DateTime LinkedAtUtc)>> GetChildLinksAsync(
+        Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);
+
     /// <summary>Children of a request, limited to workflows the user can access.</summary>
     Task<IReadOnlyList<WorkflowSubProcessRowDto>> GetChildrenAsync(
         Guid tenantId, Guid userId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default);
