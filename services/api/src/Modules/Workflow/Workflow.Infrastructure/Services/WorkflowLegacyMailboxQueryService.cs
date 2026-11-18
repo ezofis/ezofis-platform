@@ -1065,6 +1065,12 @@ EXISTS (
 )
 """;
 
+    /// <summary>
+    /// A request waiting on a Workflow Connector step has an open row on it, but nobody acts there:
+    /// it is not in anyone's Inbox and stays in Sent for the people who moved it there.
+    /// </summary>
+    private static readonly string ConnectorStageType = WorkflowConnectorJson.BlockType.ToUpperInvariant();
+
     /// <summary>Inbox = open transaction (action_status 0) for this instance and user.</summary>
     private static IEnumerable<string> BuildInboxOpenTransactionFilter(string transactionTable)
     {
@@ -1076,7 +1082,7 @@ EXISTS (
     FROM {transactionTable} tx
     WHERE tx.is_deleted = false
       AND tx.action_status = 0
-      AND UPPER(TRIM(COALESCE(tx.stage_type, ''))) <> 'END'
+      AND UPPER(TRIM(COALESCE(tx.stage_type, ''))) NOT IN ('END', '{ConnectorStageType}')
       AND {instanceJoin}
       AND {assigneeMatch}
 )
@@ -1104,7 +1110,7 @@ NOT EXISTS (
     FROM {transactionTable} tx_open
     WHERE tx_open.is_deleted = false
       AND tx_open.action_status = 0
-      AND UPPER(TRIM(COALESCE(tx_open.stage_type, ''))) <> 'END'
+      AND UPPER(TRIM(COALESCE(tx_open.stage_type, ''))) NOT IN ('END', '{ConnectorStageType}')
       AND {instanceJoin}
       AND {assigneeMatch}
 )

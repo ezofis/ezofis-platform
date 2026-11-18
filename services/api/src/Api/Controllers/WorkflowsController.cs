@@ -1111,6 +1111,8 @@ public sealed class WorkflowsController : ControllerBase
             "t.is_deleted = false",
             "wi.status = @RunningStatus",
             "t.action_status = 0",
+            // A request waiting on a Workflow Connector is nobody's task (it shows in Sent).
+            "UPPER(TRIM(COALESCE(t.stage_type, ''))) <> 'WORKFLOW_CONNECTOR'",
             """
             (
                 t.activity_user_id = @CurrentUserId

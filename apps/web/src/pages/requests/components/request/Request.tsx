@@ -1842,6 +1842,13 @@ const Request = ({
 
   // Agent nodes auto-route from their decision — do not surface their
   // QUALIFY / DISQUALIFY / MATCHED edges as clickable header buttons.
+  // A request on a Workflow Connector waits for its sub-process; nobody acts
+  // on it (it shows in Sent for the people who moved it there).
+  const isConnectorStage =
+    String(
+      stageRow?.stageType || selectedItem?.stageType || currentBlock?.type || '',
+    ).toUpperCase() === 'WORKFLOW_CONNECTOR'
+
   const isAutoRoutedAgentStage = useMemo(() => {
     const liveType = String(
       stageRow?.stageType || selectedItem?.stageType || '',
@@ -2131,7 +2138,8 @@ const Request = ({
   // request with no action for this user (completed, someone else's stage,
   // an agent stage) is fully read-only.
   const canActOnRequest = useMemo(() => {
-    if (isApAgentStage || isAutoRoutedAgentStage) return false
+    if (isApAgentStage || isAutoRoutedAgentStage || isConnectorStage)
+      return false
 
     const completedAt = stageRow?.completedAtUtc || selectedItem?.completedAtUtc
     if (completedAt) return false
@@ -2147,6 +2155,7 @@ const Request = ({
   }, [
     isApAgentStage,
     isAutoRoutedAgentStage,
+    isConnectorStage,
     hasCustomTabConfig,
     isInboxTab,
     isUserEmailMatched,
