@@ -50,6 +50,9 @@ APPLY=1 MAX_TOKENS=3000000 python3 scripts/agent-builder-dev-run.py baseline    
 python3 scripts/agent-builder-dev-run.py score baseline                              # score the hard-coded runs alone (offline)
 python3 scripts/agent-builder-dev-run.py compare                                     # offline: hard-coded vs generic -> $OUT_DIR/compare/hard-coded-vs-generic.md
 ```
+**Reading the result.** The stored response may be JSON or a Python-repr dict (single quotes; parsed with `ast.literal_eval`, never `eval`). The structured `quote_result` is looked up inside it; if absent, the ticket's
+form data (label keys), and only then the markdown `reply` (best effort). The run file records `source` (`quote_result`, `form_data`, `markdown_reply`) and `source_note`: read a `markdown_reply` run with care.
+To see what a ticket row holds, without any model call or change (shape only is printed; the full row is saved outside the repo): `INSTANCE=<instance id> python3 scripts/agent-builder-dev-run.py dump`.
 Interrupted? Run the same command again: a started ticket is resumed on its saved instance id (`$OUT_DIR/baseline/started/`). The ticket also runs the legacy Document/Qualify agents, so it costs more than
 a quote-only call (expect about 0.1M to 0.2M tokens per case; the saved response's `total_tokens` is recorded when present, otherwise 0).
 **Optional direct call** (only where the agents service is reachable, e.g. a local one): `AGENTS_BASE=http://localhost:8010` (path `/api/ftl/quote`, or `BASELINE_PATH` / `BASELINE_URL`) posts the `.eml` straight to the
