@@ -55,6 +55,7 @@ More details: @docs/development/SETUP_AND_COMMANDS.md
 - Request actions: always validate form settings before stage settings (`validateBeforeAction`).
 - API: Domain/Application/Infrastructure per module, registered through `Add<Module>*()` in `Program.cs`. Tenant schema changes need SQL in `services/api/scripts/postgres/` plus the schema-ensuring middleware.
 - Agents: unit tests must not call real LLMs. `python -m app.evals.run` costs money.
+- API Playground keys (`X-API-Key`) work on every API endpoint through `PlaygroundApiKeyMiddleware`, as the key owner. Don't add playground copies of endpoints. Details: `docs/development/PLAYGROUND.md`.
 
 ## Reference docs
 @docs/architecture/OVERVIEW.md

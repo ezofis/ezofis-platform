@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   pluginLingui.configs['flat/recommended'],
-  { ignores: ['dist'] },
+  { ignores: ['dist', 'public/playground'] }, // V6 API Playground: plain static HTML/JS, served as-is
   {
     extends: [
       js.configs.recommended,

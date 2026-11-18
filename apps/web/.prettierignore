@@ -1,3 +1,5 @@
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+# V6 API Playground: plain static HTML/JS, served as-is
+public/playground

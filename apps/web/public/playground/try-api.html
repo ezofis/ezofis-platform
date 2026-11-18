@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Try Any Endpoint - API Playground</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="css/playground-sidebar.css">
+    <link rel="stylesheet" href="css/playground-animations.css">
+    <link rel="stylesheet" href="css/playground-v6.css">
+    <link rel="stylesheet" href="css/playground-dark.css">
+    <script src="js/playground-base.js"></script>
+    <script src="js/playground-shell.js" defer></script>
+    <style>
+        .method-badge { display: inline-block; min-width: 3.6rem; text-align: center; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
+        .m-get { background: #dcfce7; color: #166534; }
+        .m-post { background: #dbeafe; color: #1e40af; }
+        .m-put, .m-patch { background: #fef3c7; color: #92400e; }
+        .m-delete { background: #fee2e2; color: #991b1b; }
+        .ep-row { cursor: pointer; }
+        .ep-row:hover, .ep-row.active { background: #f3f4f6; }
+    </style>
+</head>
+<body class="pg-app bg-gradient-to-br from-gray-50 via-neutral-100 to-neutral-50 flex flex-col" style="height:100vh;margin:0;overflow:hidden;">
+    <nav class="bg-white shadow-md h-12 flex items-center justify-between px-6 sticky top-0 z-40">
+        <a href="index.html" class="pg-brand flex items-center gap-2.5 flex-shrink-0 min-w-0 no-underline">
+            <img src="ezofis-logo.png?v=20260721" alt="EZOFIS" class="pg-brand-logo" width="36" height="36">
+            <h1 class="pg-brand-title">API Playground</h1>
+        </a>
+        <div class="flex space-x-4 text-sm">
+            <a href="examples.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">Code Examples</a>
+            <a href="playground-documentation.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">Developer Docs</a>
+            <a href="my-api-keys.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">My API Keys</a>
+            <a href="usage-report.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">API Usage</a>
+        </div>
+    </nav>
+
+    <div id="toast" class="hidden fixed top-14 right-4 z-50 bg-white shadow-lg rounded-lg p-3 border-l-4 border-neutral-800 max-w-md">
+        <p id="toastMessage" class="text-sm font-medium text-neutral-900"></p>
+    </div>
+
+    <div class="flex flex-1 overflow-hidden">
+        <aside id="sidebar"></aside>
+        <script src="js/playground-sidebar.js"></script>
+        <script>PlaygroundSidebar.mount('try-api.html');</script>
+        <main class="flex-1 overflow-y-auto p-4">
+            <div class="max-w-7xl mx-auto">
+                <div class="text-center mb-4 py-1 animate-fadeInUp">
+                    <h2 class="text-xl font-semibold text-gray-900">Try Any Endpoint</h2>
+                    <p class="text-xs text-gray-600 mt-1">Every EZOFIS API endpoint your key can call, read live from the API's own description. New endpoints appear here automatically.</p>
+                </div>
+
+                <div class="bg-white rounded-lg shadow-md p-3 mb-4 flex flex-wrap items-end gap-3">
+                    <div class="flex-1 min-w-[16rem]">
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Playground API key <span class="text-red-500">*</span></label>
+                        <input type="text" id="apiKey" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm font-mono" placeholder="X-API-Key value" autocomplete="off">
+                    </div>
+                    <button type="button" id="loadBtn" class="py-2 px-4 rounded-md text-white text-sm font-medium pg-btn-primary">Load endpoints</button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-lg shadow-md p-3 flex flex-col" style="max-height:75vh;">
+                        <input type="search" id="filter" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm mb-2" placeholder="Filter, e.g. workflows or GET inbox" disabled>
+                        <p id="listHint" class="text-xs text-gray-500 py-6 text-center">Enter your API key and load the endpoint list.</p>
+                        <div id="endpointList" class="overflow-y-auto text-xs"></div>
+                    </div>
+
+                    <div class="lg:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-4">
+                        <div class="bg-white rounded-lg shadow-md p-4 space-y-3">
+                            <h3 class="text-base font-semibold text-gray-900">Request</h3>
+                            <div id="noEndpoint" class="text-xs text-gray-500 py-8 text-center">Pick an endpoint from the list.</div>
+                            <div id="requestForm" class="hidden space-y-3">
+                                <div>
+                                    <div class="flex items-center gap-2"><span id="epMethod" class="method-badge"></span><code id="epPath" class="text-xs break-all"></code></div>
+                                    <p id="epSummary" class="text-xs text-gray-600 mt-1"></p>
+                                    <p id="writeNote" class="hidden text-[11px] text-amber-700 mt-1">This call changes data, so it needs a read-write key. Calls run as your own account.</p>
+                                </div>
+                                <div id="paramFields" class="space-y-2"></div>
+                                <div id="bodyWrap" class="hidden">
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">JSON body</label>
+                                    <textarea id="bodyJson" rows="10" class="w-full border border-gray-300 rounded-md px-3 py-2 text-xs font-mono"></textarea>
+                                </div>
+                                <div id="formWrap" class="hidden space-y-2">
+                                    <p class="text-xs font-semibold text-gray-700">Form fields (multipart)</p>
+                                    <div id="formFields" class="space-y-2"></div>
+                                </div>
+                                <button type="button" id="sendBtn" class="w-full py-2 rounded-md text-white text-sm font-medium pg-btn-primary flex items-center justify-center gap-2">
+                                    <span id="btnLabel">Send</span>
+                                    <svg id="spinner" class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                                </button>
+                                <div id="errBox" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5"></div>
+                                <details class="text-xs">
+                                    <summary class="cursor-pointer text-gray-600">curl for this call</summary>
+                                    <pre id="curlOut" class="bg-gray-50 border rounded p-2 mt-1 overflow-auto whitespace-pre-wrap"></pre>
+                                </details>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-lg shadow-md p-4">
+                            <h3 class="text-base font-semibold text-gray-900 mb-2">Response <span id="statusBadge" class="ml-2 text-xs font-medium"></span></h3>
+                            <div id="emptyHint" class="text-gray-500 text-xs text-center py-10">Send a request to see the response.</div>
+                            <pre id="response" class="hidden bg-gray-50 border rounded p-3 text-xs overflow-auto max-h-[70vh]"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/playground-common.js"></script>
+    <script>
+        const PC = window.PlaygroundCommon;
+        PC.restoreFields();
+        const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ESC[c]);
+        const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+        let spec = null;
+        let endpoints = [];
+        let current = null;
+
+        // Follows "$ref": "#/components/schemas/X" one level at a time.
+        function resolve(schema) {
+            let s = schema;
+            for (let i = 0; i < 10 && s && s.$ref; i++) {
+                const name = s.$ref.split('/').pop();
+                s = (spec.components && spec.components.schemas && spec.components.schemas[name]) || {};
+            }
+            return s || {};
+        }
+
+        // A small example value for a schema, so the JSON body starts filled in.
+        function example(schema, depth) {
+            const s = resolve(schema);
+            if (s.example !== undefined) return s.example;
+            if (depth > 4) return null;
+            if (s.enum && s.enum.length) return s.enum[0];
+            if (s.type === 'object' || s.properties) {
+                const o = {};
+                Object.keys(s.properties || {}).forEach(k => { o[k] = example(s.properties[k], depth + 1); });
+                return o;
+            }
+            if (s.type === 'array') return [example(s.items || {}, depth + 1)];
+            if (s.type === 'integer' || s.type === 'number') return 0;
+            if (s.type === 'boolean') return false;
+            if (s.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
+            if (s.format === 'date-time') return new Date().toISOString();
+            return s.type === 'string' ? '' : null;
+        }
+
+        async function loadEndpoints() {
+            const hint = document.getElementById('listHint');
+            hint.textContent = 'Loading endpoints…';
+            hint.classList.remove('hidden');
+            document.getElementById('endpointList').innerHTML = '';
+            const res = await PC.apiFetch('/api/playground/endpoints');
+            if (!res.ok) {
+                hint.textContent = (res.data && (res.data.error || res.data.message)) || ('Could not load endpoints (' + res.status + ').');
+                return;
+            }
+            spec = res.data;
+            endpoints = [];
+            Object.keys(spec.paths || {}).sort().forEach(path => {
+                const item = spec.paths[path];
+                METHODS.forEach(m => {
+                    if (!item[m]) return;
+                    const op = item[m];
+                    endpoints.push({
+                        method: m.toUpperCase(),
+                        path,
+                        tag: (op.tags && op.tags[0]) || 'Other',
+                        summary: op.summary || '',
+                        op,
+                        params: (item.parameters || []).concat(op.parameters || [])
+                    });
+                });
+            });
+            hint.classList.add('hidden');
+            const filter = document.getElementById('filter');
+            filter.disabled = false;
+            renderList();
+            PC.saveSession({ apiKey: document.getElementById('apiKey').value.trim() });
+        }
+
+        function renderList() {
+            const words = document.getElementById('filter').value.toLowerCase().split(/\s+/).filter(Boolean);
+            const shown = endpoints.filter(e => {
+                const text = (e.method + ' ' + e.path + ' ' + e.tag + ' ' + e.summary).toLowerCase();
+                return words.every(w => text.includes(w));
+            });
+            const groups = {};
+            shown.forEach(e => { (groups[e.tag] = groups[e.tag] || []).push(e); });
+            let html = '<p class="text-[11px] text-gray-500 mb-2">' + shown.length + ' of ' + endpoints.length + ' endpoints</p>';
+            Object.keys(groups).sort().forEach(tag => {
+                html += '<p class="font-semibold text-gray-700 mt-3 mb-1">' + esc(tag) + '</p>';
+                groups[tag].forEach(e => {
+                    const i = endpoints.indexOf(e);
+                    html += '<div class="ep-row rounded px-1.5 py-1 flex items-center gap-2' + (e === current ? ' active' : '') + '" data-i="' + i + '">'
+                        + '<span class="method-badge m-' + e.method.toLowerCase() + '">' + e.method + '</span>'
+                        + '<span class="break-all">' + esc(e.path) + '</span></div>';
+                });
+            });
+            const list = document.getElementById('endpointList');
+            list.innerHTML = html;
+            list.querySelectorAll('[data-i]').forEach(row => { row.onclick = () => selectEndpoint(endpoints[+row.dataset.i]); });
+        }
+
+        function inputRow(id, label, required, placeholder, type) {
+            return '<div><label class="block text-[11px] font-semibold text-gray-700 mb-0.5">' + esc(label)
+                + (required ? ' <span class="text-red-500">*</span>' : '') + '</label>'
+                + '<input ' + (type === 'file' ? 'type="file"' : 'type="text"') + ' id="' + id + '" class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-xs font-mono" placeholder="' + esc(placeholder || '') + '"></div>';
+        }
+
+        function selectEndpoint(e) {
+            current = e;
+            renderList();
+            document.getElementById('noEndpoint').classList.add('hidden');
+            document.getElementById('requestForm').classList.remove('hidden');
+            const badge = document.getElementById('epMethod');
+            badge.textContent = e.method;
+            badge.className = 'method-badge m-' + e.method.toLowerCase();
+            document.getElementById('epPath').textContent = e.path;
+            document.getElementById('epSummary').textContent = e.summary;
+            document.getElementById('writeNote').classList.toggle('hidden', e.method === 'GET');
+
+            const params = e.params.filter(p => p.in === 'path' || p.in === 'query');
+            document.getElementById('paramFields').innerHTML = params.map((p, i) =>
+                inputRow('p_' + i, p.name + ' (' + p.in + ')', p.required, (resolve(p.schema).type || '') + (resolve(p.schema).format ? ' ' + resolve(p.schema).format : ''))).join('');
+
+            const content = (e.op.requestBody && e.op.requestBody.content) || {};
+            const json = content['application/json'] || content['text/json'] || content['application/*+json'];
+            const form = content['multipart/form-data'] || content['application/x-www-form-urlencoded'];
+            document.getElementById('bodyWrap').classList.toggle('hidden', !json);
+            document.getElementById('bodyJson').value = json ? JSON.stringify(example(json.schema || {}, 0), null, 2) : '';
+            const formFields = document.getElementById('formFields');
+            formFields.innerHTML = '';
+            document.getElementById('formWrap').classList.toggle('hidden', !!json || !form);
+            if (!json && form) {
+                const props = resolve(form.schema || {}).properties || {};
+                const required = resolve(form.schema || {}).required || [];
+                formFields.innerHTML = Object.keys(props).map((name, i) => {
+                    const s = resolve(props[name]);
+                    const isFile = s.format === 'binary' || (s.type === 'array' && resolve(s.items || {}).format === 'binary');
+                    return inputRow('f_' + i, name, required.includes(name), s.type || '', isFile ? 'file' : 'text');
+                }).join('');
+            }
+            updateCurl();
+        }
+
+        function buildUrl() {
+            let path = current.path;
+            const query = new URLSearchParams();
+            const missing = [];
+            current.params.filter(p => p.in === 'path' || p.in === 'query').forEach((p, i) => {
+                const v = (document.getElementById('p_' + i) || {}).value || '';
+                if (!v.trim()) { if (p.required) missing.push(p.name); return; }
+                if (p.in === 'path') path = path.replace('{' + p.name + '}', encodeURIComponent(v.trim()));
+                else query.append(p.name, v.trim());
+            });
+            const qs = query.toString();
+            return { url: path + (qs ? '?' + qs : ''), missing };
+        }
+
+        function updateCurl() {
+            if (!current) return;
+            const { url } = buildUrl();
+            let curl = 'curl -X ' + current.method + ' "' + window.location.origin + url + '" \\\n  -H "X-API-Key: YOUR_API_KEY"';
+            if (!document.getElementById('bodyWrap').classList.contains('hidden')) {
+                curl += ' \\\n  -H "Content-Type: application/json" \\\n  -d \'' + document.getElementById('bodyJson').value.replace(/'/g, "'\\''") + '\'';
+            }
+            document.getElementById('curlOut').textContent = curl;
+        }
+
+        async function send() {
+            const err = document.getElementById('errBox');
+            err.classList.add('hidden');
+            if (!current) return;
+            const { url, missing } = buildUrl();
+            if (missing.length) { err.textContent = 'Required: ' + missing.join(', '); err.classList.remove('hidden'); return; }
+
+            const options = { method: current.method };
+            if (!document.getElementById('bodyWrap').classList.contains('hidden')) {
+                const text = document.getElementById('bodyJson').value.trim();
+                if (text) {
+                    try { JSON.parse(text); } catch (e) { err.textContent = 'Invalid JSON: ' + e.message; err.classList.remove('hidden'); return; }
+                    options.body = text;
+                }
+            } else if (!document.getElementById('formWrap').classList.contains('hidden')) {
+                const fd = new FormData();
+                const props = Object.keys(resolve(((current.op.requestBody || {}).content['multipart/form-data'] || (current.op.requestBody || {}).content['application/x-www-form-urlencoded']).schema || {}).properties || {});
+                props.forEach((name, i) => {
+                    const el = document.getElementById('f_' + i);
+                    if (!el) return;
+                    if (el.type === 'file') Array.from(el.files || []).forEach(f => fd.append(name, f, f.name));
+                    else if (el.value.trim()) fd.append(name, el.value.trim());
+                });
+                options.body = fd;
+            }
+
+            document.getElementById('btnLabel').textContent = 'Sending…';
+            document.getElementById('spinner').classList.remove('hidden');
+            try {
+                const res = await PC.apiFetch(url, options);
+                document.getElementById('emptyHint').classList.add('hidden');
+                const out = document.getElementById('response');
+                out.classList.remove('hidden');
+                out.textContent = PC.prettyJson(res.data ?? res.text ?? '');
+                const badge = document.getElementById('statusBadge');
+                badge.textContent = res.status;
+                badge.className = 'ml-2 text-xs font-medium ' + (res.ok ? 'text-green-700' : 'text-red-700');
+            } catch (e) {
+                err.textContent = e.message || String(e);
+                err.classList.remove('hidden');
+            } finally {
+                document.getElementById('btnLabel').textContent = 'Send';
+                document.getElementById('spinner').classList.add('hidden');
+            }
+        }
+
+        document.getElementById('loadBtn').onclick = loadEndpoints;
+        document.getElementById('filter').oninput = renderList;
+        document.getElementById('sendBtn').onclick = send;
+        document.getElementById('requestForm').addEventListener('input', updateCurl);
+        if (document.getElementById('apiKey').value.trim()) loadEndpoints();
+    </script>
+</body>
+</html>

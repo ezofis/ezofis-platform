@@ -17,6 +17,7 @@ using SaaSApp.Billing.Infrastructure;
 using SaaSApp.Catalog;
 using SaaSApp.Logging;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Reporting.Application;
 using SaaSApp.Reporting.Infrastructure;
 using SaaSApp.Security;
@@ -67,7 +68,10 @@ builder.Services.AddHttpsRedirection(options =>
 // Multi-tenancy (database-per-tenant: catalog + tenant connection resolution)
 builder.Services.AddMultiTenancy();
 builder.Services.AddCatalog(builder.Configuration);
-builder.Services.AddScoped<IPlaygroundApiKeyService, PlaygroundApiKeyService>();
+// API Playground: key storage (module) plus the X-API-Key check that lets a key call any endpoint.
+builder.Services.AddPlaygroundInfrastructure();
+builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
+builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
@@ -475,6 +479,8 @@ if (swaggerEnabled)
     });
 }
 
+// X-API-Key (API Playground key) -> checked, rate-limited, swapped for the owner's token. Must run before sign-in.
+app.UseMiddleware<PlaygroundApiKeyMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
