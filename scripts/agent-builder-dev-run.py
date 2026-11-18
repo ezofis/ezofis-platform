@@ -12,7 +12,7 @@ Only dev.ezofis.com / nonprod hosts are accepted (the host guard of agent-builde
 Per (case, repeat): POST /Workflows/{id}/start with the case's .eml; press Submit on Enquiry; wait for Document Preparation and Qualify (agent steps); when the
 ticket reaches the human Qualify / Needs Review / DisQualify step, press its Send-to-Quote action through POST /Workflows/instances/{id}/move-next the way the UI does;
 wait for the FTL Quote node; read the runs from GET /Workflows/{id}/instances/{inst}/agent-runs (the .NET API reads the agents service; nothing is called on the agents
-service directly); save OUT_DIR/runs/<case>/run-<n>.json. Resumable (a saved run is skipped). Scored by app.agent_builder.evaluation.quote_adapter.
+service directly); save OUT_DIR/runs/<case>/run-<n>.json. Resumable: a saved run is skipped, and a started-but-unfinished ticket is driven again on its saved instance id (FRESH=1 starts a new ticket instead). Scored by app.agent_builder.evaluation.quote_adapter.
 
 Settings (environment):
   CASES_DIR (required)  the local cases directory (split.json, quote/*.json); only scored DEV cases are read; holdout and excluded cases are never opened
@@ -83,6 +83,24 @@ def pending(cases: list[dict], repeats: int, runs_dir: Path) -> list[tuple[dict,
     return [(c, n) for c in cases for n in range(1, repeats + 1) if not (runs_dir / c["case_id"] / f"run-{n}.json").is_file()]
 
 
+def state_file(d: Path, case_id: str, n: int) -> Path:
+    return d / "started" / f"{case_id}-{n}.json"
+
+
+def load_state(d: Path, case_id: str, n: int) -> dict | None:
+    f = state_file(d, case_id, n)
+    try:
+        return json.loads(f.read_text()) if f.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_state(d: Path, case_id: str, n: int, inst: str, sent: list[str], workflow_id: str) -> None:
+    f = state_file(d, case_id, n)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"case_id": case_id, "repeat": n, "instance_id": inst, "sent": sent, "workflow_id": workflow_id, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=1))
+
+
 def tokens_used(runs_dir: Path) -> int:
     total = 0
     for f in runs_dir.glob("*/run-*.json"):
@@ -96,7 +114,38 @@ def tokens_used(runs_dir: Path) -> int:
 
 # ------------------------------------------------------------------ driving one ticket
 class Failure(Exception):
-    pass
+    """A readable failure: what went wrong, plus the ticket to open and the step it was at (no traceback is ever shown)."""
+
+    def __init__(self, message: str, inst: str | None = None, ref: str | None = None, step: str | None = None) -> None:
+        super().__init__(message)
+        self.message, self.inst, self.ref, self.step = message, inst, ref, step
+
+    def __str__(self) -> str:
+        parts = [self.message]
+        if self.step:
+            parts.append(f"at step: {self.step}")
+        if self.inst:
+            parts.append(f"open the ticket: {('number ' + self.ref + ', ') if self.ref else ''}instance id {self.inst}")
+            parts.append("run the same command again to resume this ticket (no new ticket; the steps that already ran are not paid again); FRESH=1 starts a new one")
+        return " | ".join(parts)
+
+
+def clean(v):
+    """A request value as the real API gives it, passed through UNCHANGED (ids are GUID strings, numbers stay numbers); None for empty / zero / the empty GUID."""
+    if v is None or v == "" or v == 0 or v == "0" or v == "00000000-0000-0000-0000-000000000000":
+        return None
+    return v
+
+
+def move_payload(inst: str, row: dict, review: str) -> dict:
+    """The body of POST /Workflows/instances/{id}/move-next as the UI sends it. Field types follow MoveToNextStepRequest (WorkflowsController.cs):
+    activityid string; activityUserId, instanceId, itemId, formEntryId Guid?; formId string; formData JSON (a string of JSON is accepted); isItemTable bool.
+    The ids come from the ticket's `locate` row and are sent as they are; nothing is cast."""
+    fd = get(row, "formData")
+    payload = {"activityid": get(row, "activityId"), "review": review, "comments": "", "activityUserId": clean(get(row, "userId")), "formId": clean(get(row, "formId")),
+               "formEntryId": clean(get(row, "formEntryId")), "instanceId": inst, "itemId": clean(get(row, "itemId")), "isItemTable": True,
+               "formData": fd if isinstance(fd, str) and fd else json.dumps(fd if fd is not None else {})}
+    return {k: v for k, v in payload.items() if v is not None}
 
 
 class Driver:
@@ -107,6 +156,7 @@ class Driver:
         self.quote_node = cfg("QUOTE_NODE", "FTL Quote")
         self.wait_step = float(cfg("WAIT_STEP_S", "1800"))
         self.wait_agent = float(cfg("WAIT_AGENT_S", "1500"))
+        self.ctx: dict = {"step": "", "ref": None}
 
     def start(self, eml: Path) -> str:
         b = "----devrun" + os.urandom(8).hex()
@@ -114,7 +164,7 @@ class Driver:
         code, out = self.s.call("POST", f"/Workflows/{self.wid}/start", data=body, ctype=f"multipart/form-data; boundary={b}", timeout=300)
         inst = get(out, "instanceId")
         if code not in (200, 201) or not inst:
-            raise Failure(f"start failed ({code}): {str(out)[:200]}")
+            raise Failure(f"start failed ({code}): {str(out)[:200]}", None, None, "starting the ticket")
         return str(inst)
 
     def locate(self, inst: str):
@@ -122,12 +172,12 @@ class Driver:
         return row if code == 200 and isinstance(row, dict) else None
 
     def move_next(self, inst: str, row: dict, review: str) -> None:
-        payload = {"activityid": get(row, "activityId"), "review": review, "comments": "", "activityUserId": get(row, "userId"), "formId": get(row, "formId"),
-                   "formEntryId": int(get(row, "formEntryId", default=0) or 0), "instanceId": inst, "itemId": get(row, "itemId"), "isItemTable": True,
-                   "formData": get(row, "formData", default="{}") if isinstance(get(row, "formData"), str) else json.dumps(get(row, "formData", default={}))}
-        code, out = self.s.call("POST", f"/Workflows/instances/{inst}/move-next", payload)
+        self.ctx["step"] = f"pressing '{review}' on stage {get(row, 'stage', default='?')}"
+        if not get(row, "activityId"):
+            raise Failure("the ticket row has no activity id, so the action cannot be pressed", inst, self.ctx.get("ref"), self.ctx["step"])
+        code, out = self.s.call("POST", f"/Workflows/instances/{inst}/move-next", move_payload(inst, row, review))
         if code not in (200, 201, 204):
-            raise Failure(f"move-next '{review}' failed ({code}): {str(out)[:200]}")
+            raise Failure(f"move-next '{review}' was refused ({code}): {str(out)[:200]}", inst, self.ctx.get("ref"), self.ctx["step"])
 
     def runs(self, inst: str) -> list[dict]:
         code, out = self.s.call("GET", f"/Workflows/{self.wid}/instances/{inst}/agent-runs")
@@ -138,29 +188,54 @@ class Driver:
         found.sort(key=lambda r: int(get(r, "attempt", default=1) or 1))
         return found[-1] if found else None
 
-    def drive(self, eml: Path) -> dict:
-        inst = self.start(eml)
+    def drive(self, eml: Path, resume: dict | None = None, on_progress=None) -> dict:
+        """Start a ticket (or resume `resume` = {instance_id, sent}) and drive it to a finished Quote run. `on_progress(inst, sent)` is called as soon as the
+        ticket exists and after every pressed action, so a crash never loses the instance id. Any error comes out as a Failure that names the ticket and the step."""
+        self.ctx = {"step": "starting the ticket", "ref": None}
+        inst = str(resume["instance_id"]) if resume else None
+        try:
+            if not inst:
+                inst = self.start(eml)
+            sent: list[str] = list(resume.get("sent", [])) if resume else []
+            if on_progress:
+                on_progress(inst, sent)
+            return self._loop(inst, sent, on_progress)
+        except Failure as exc:
+            exc.inst = exc.inst or inst
+            exc.ref = exc.ref or self.ctx.get("ref")
+            exc.step = exc.step or self.ctx.get("step")
+            raise
+        except Exception as exc:  # noqa: BLE001 - never a traceback for the person running this
+            raise Failure(f"{type(exc).__name__}: {exc}", inst, self.ctx.get("ref"), self.ctx.get("step")) from None
+
+    def _loop(self, inst: str, sent: list[str], on_progress) -> dict:
         t0 = self.clock()
-        sent: list[str] = []
         while True:
+            self.ctx["step"] = "waiting for the Quote step"
             q = self.quote_run(inst)
             if q is not None:
                 run = get(q, "run", default={}) or {}
                 if str(get(run, "status", default="")).lower() not in RUNNING:
                     return self.collect(inst, q, sent)
             elif self.clock() - t0 > self.wait_step:
-                raise Failure(f"ticket {inst} did not reach the Quote step in {int(self.wait_step)} s (stages sent: {sent})")
+                raise Failure(f"the ticket did not reach the Quote step in {int(self.wait_step)} s (actions pressed: {sent})", inst, self.ctx.get("ref"), self.ctx["step"])
             row = self.locate(inst)
+            if row and get(row, "referenceNumber"):
+                self.ctx["ref"] = str(get(row, "referenceNumber"))
             stage = str(get(row, "stage", default="") or "").strip() if row else ""
             if row and stage and stage not in sent[-1:]:
+                pressed = None
                 if stage.lower() == "enquiry":
-                    self.move_next(inst, row, "Submit")
-                    sent.append(stage)
+                    pressed = "Submit"
                 elif stage in self.send and q is None:
-                    self.move_next(inst, row, self.send[stage])
+                    pressed = self.send[stage]
+                if pressed:
+                    self.move_next(inst, row, pressed)
                     sent.append(stage)
+                    if on_progress:
+                        on_progress(inst, sent)
             if self.clock() - t0 > self.wait_step + self.wait_agent:
-                raise Failure(f"ticket {inst}: the Quote run did not finish in time (stages sent: {sent})")
+                raise Failure(f"the Quote run did not finish in time (actions pressed: {sent})", inst, self.ctx.get("ref"), "waiting for the Quote run to finish")
             self.sleep(self.poll)
 
     def collect(self, inst: str, quote: dict, sent: list[str]) -> dict:
@@ -185,10 +260,13 @@ class Driver:
 def plan_text(cases, repeats, runs_dir) -> tuple[str, int]:
     est = int(cfg("EST_PER_CASE", "200000"))
     todo = pending(cases, repeats, runs_dir)
+    resuming = [f"{c['case_id']}#{n}" for c, n in todo if load_state(runs_dir.parent, c["case_id"], n)]
     used, cap = tokens_used(runs_dir), int(cfg("MAX_TOKENS", "3000000"))
     lines = [f"dev cases runnable: {len(cases)}   repeats R={repeats}   runs in total {len(cases) * repeats}   still to do {len(todo)}",
              f"estimate: {est:,} tokens per run (Document Preparation + Qualify + Quote), {len(todo) * est:,} tokens for what is left; whole pass {len(cases) * repeats * est:,}",
              f"cap MAX_TOKENS {cap:,}; used so far {used:,}; stops before a run that would pass the cap", "cases: " + ", ".join(c["case_id"] for c in cases)]
+    if resuming:
+        lines.append("started but unfinished (will be RESUMED on their saved ticket, no new ticket; FRESH=1 starts a new one instead): " + ", ".join(resuming))
     return "\n".join(lines), len(todo)
 
 
@@ -240,9 +318,18 @@ def cmd_run() -> int:
         if used + est > cap:
             print(f"STOP: {used:,} used + {est:,} estimated would pass MAX_TOKENS {cap:,}")
             break
-        part2.write_gate(f"start a ticket on '{GENERIC_NAME}' for {case['case_id']} repeat {n} (real model calls)")
+        saved = load_state(d, case["case_id"], n)
+        fresh = cfg("FRESH") == "1"
+        if saved and fresh:
+            state_file(d, case["case_id"], n).rename(state_file(d, case["case_id"], n).with_suffix(f".old-{int(time.time())}"))
+            print(f"FRESH=1: the saved ticket {saved['instance_id']} for {case['case_id']} #{n} is set aside; a NEW ticket is started")
+            saved = None
+        if saved:
+            print(f"RESUME: {case['case_id']} #{n} on the saved ticket {saved['instance_id']} (no new ticket)")
+        else:
+            part2.write_gate(f"start a ticket on '{GENERIC_NAME}' for {case['case_id']} repeat {n} (real model calls)")
         try:
-            res = driver.drive(Path(case["eml"]))
+            res = driver.drive(Path(case["eml"]), resume=saved, on_progress=lambda inst, sent, c=case, k=n: save_state(d, c["case_id"], k, inst, sent, wid))
         except Failure as exc:
             failures += 1
             (d / "failures").mkdir(parents=True, exist_ok=True)

@@ -36,7 +36,7 @@ APPLY=1 R=1 python3 scripts/agent-builder-dev-run.py run                   # 12 
 APPLY=1 R=3 MAX_TOKENS=8000000 python3 scripts/agent-builder-dev-run.py run   # three repeats (resumable: saved runs are skipped)
 python3 scripts/agent-builder-dev-run.py score                              # re-score what is saved, no login
 ```
-Interrupted? Run the same command again: a saved `runs/<case>/run-<n>.json` is never re-run. Saved: `$OUT_DIR/runs/`, `failures/`, `score/quote-score.{json,md}`.
+Interrupted or failed? Run the same command again: a ticket that was started but not finished is **resumed on its saved instance id** (kept in `$OUT_DIR/started/`; no second ticket, the tokens already spent are not wasted; `FRESH=1` starts a new ticket instead). A failure prints the ticket number and instance id to open and the step it was at. Also: a saved `runs/<case>/run-<n>.json` is never re-run. Saved: `$OUT_DIR/runs/`, `failures/`, `score/quote-score.{json,md}`.
 
 ## 5. The hard-coded reference (parity)
 Parity needs the legacy agent's outputs on the same RFQs: `PARITY_DIR` (default `$CASES_DIR/parity`) with `<case_id>/run-<n>.json`, the legacy `quote_result` as `output`
