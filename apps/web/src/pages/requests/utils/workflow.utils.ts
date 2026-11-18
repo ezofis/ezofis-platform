@@ -1105,11 +1105,15 @@ export const getGenericStageInfo = (
   // the connection into it carries.
   // Ids can arrive as number or string, so compare as strings here.
   const isEnd = isAtEndBlock(workflow, activityId)
+  const incoming = incomingColors.length === 1 ? incomingColors[0] : undefined
+  // Red is never a stage color (same rule as the stage trail): a stage
+  // reached by a red route (e.g. a condition's "not satisfied") is waiting
+  // with someone, not an error, so it shows primary.
   const color = isEnd
     ? 'green'
-    : incomingColors.length === 1
-      ? incomingColors[0]
-      : undefined
+    : incoming?.toLowerCase() === 'red'
+      ? 'primary'
+      : incoming
 
   return { color, currentLabel, isEnd, isTerminal, previousLabel }
 }

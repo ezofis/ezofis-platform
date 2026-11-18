@@ -15,12 +15,11 @@ interface Props {
 // color that carries meaning — primary while it's sitting with someone,
 // green once it's landed on a terminal (ACTION/END) block. When the
 // connection into the stage has a button color, that color is used instead,
-// matching the list icon and the header stage trail.
+// matching the list icon and the header stage trail. Red is never used.
 const PILL_TONE: Record<string, string> = {
   green: 'border-green-3 bg-green-1 text-green-11',
   orange: 'border-orange-3 bg-orange-1 text-orange-11',
   primary: 'border-primary-3 bg-primary-1 text-primary-11',
-  red: 'border-red-3 bg-red-1 text-red-11',
   secondary: 'border-secondary-3 bg-secondary-1 text-secondary-11',
 }
 

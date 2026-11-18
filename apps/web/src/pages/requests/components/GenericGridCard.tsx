@@ -30,12 +30,11 @@ import LiveRunningTime from './LiveRunningTime'
 import RequestSlaBadge from './RequestSlaBadge'
 import SubProcessRows from './sub-workflow/SubProcessRows'
 
-/** Card icon colors for a connection's button color (stage trail colors). */
+/** Card icon colors for a connection's button color (stage trail colors; never red). */
 const STAGE_TONE: Record<string, { bg: string; text: string }> = {
   green: { bg: 'bg-green-2', text: 'text-green-9' },
   orange: { bg: 'bg-orange-2', text: 'text-orange-9' },
   primary: { bg: 'bg-primary-2', text: 'text-primary-9' },
-  red: { bg: 'bg-red-2', text: 'text-red-9' },
   secondary: { bg: 'bg-secondary-2', text: 'text-secondary-9' },
 }
 
