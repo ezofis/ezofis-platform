@@ -88,6 +88,7 @@ import {
   formatUtcToLocalDateTime,
   parseUtcDate,
 } from '@/utils/utcDate'
+import type { VersionSibling } from '../hooks/useVersionFamily'
 import {
   type DynamicRepositoryColumn,
   folderApi,
@@ -135,6 +136,7 @@ import FolderSharePopover from './FolderSharePopover'
 import { DynamicIcon } from './icons'
 import { InlineMetadataEditPanel } from './InlineMetadataEditPanel'
 import { Button, Card, PrimaryButton, StatusPill } from './Ui'
+import { VersionHistoryCard } from './versions/VersionHistoryCard'
 const EMPTY_SIGNATURE_FIELDS: SignRequestFieldDto[] = []
 
 type CommentItem = {
@@ -420,9 +422,11 @@ export function DocumentDetailsView({
   repositoryId,
   signatureFields: initialSignatureFieldsProp,
   signRequestId: initialSignRequestId = '',
+  versionSiblings,
   // onEdit,
   onAiSummary,
   onBack,
+  onCompareVersions,
   onDecline,
   onMetadataEditOpened,
   onMetadataSaved,
@@ -463,9 +467,13 @@ export function DocumentDetailsView({
   repositoryId: string
   signatureFields?: SignRequestFieldDto[]
   signRequestId?: string
+  /** Files in the open folder; Version History matches names among them only when the API has no version data. */
+  versionSiblings?: VersionSibling[]
   onAiSummary?: () => void
   /** Leave the details view. Omit when there is nowhere to go back to. */
   onBack?: () => void
+  /** Compare two versions of this file (earlier first). Omit to hide Version History. */
+  onCompareVersions?: (payload: { leftId: string; rightId: string }) => void
   onDecline?: (reason: string) => Promise<void> | void
   onEdit?: () => void
   /** The auto-opened metadata edit mode was entered. */
@@ -4332,6 +4340,28 @@ export function DocumentDetailsView({
                   </Card>
                 ),
               )}
+              {!isEditingMetadata &&
+              onCompareVersions &&
+              !isGuestShare &&
+              !inviteToken &&
+              repositoryId &&
+              id ? (
+                <VersionHistoryCard
+                  fileName={data?.fileName || fileName}
+                  itemId={id}
+                  repositoryId={repositoryId}
+                  siblings={versionSiblings}
+                  onCompare={(leftId, rightId) =>
+                    onCompareVersions({ leftId, rightId })
+                  }
+                  onOpenVersion={(version) =>
+                    onOpenRelatedDocument?.({
+                      id: version.id,
+                      repositoryId: version.repositoryId,
+                    })
+                  }
+                />
+              ) : null}
               {!isEditingMetadata &&
               hasTicketForm &&
               (ticketForm.isLoading || ticketForm.isError) ? (

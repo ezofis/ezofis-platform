@@ -62,6 +62,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRepositoryBrowseService, RepositoryBrowseService>();
         services.AddScoped<IRepositoryFolderService, RepositoryFolderService>();
         services.AddScoped<IRepositoryItemQueryService, RepositoryItemQueryService>();
+        services.AddScoped<IRepositoryItemVersionService, RepositoryItemVersionService>();
         services.AddScoped<IRepositoryRelatedDocumentsService, RepositoryRelatedDocumentsService>();
         services.AddScoped<IRepositoryItemActivityService, RepositoryItemActivityService>();
         services.AddScoped<LocalRepositoryFileStorage>();

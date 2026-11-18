@@ -1108,6 +1108,65 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
+    /// Version family of this file: every non-deleted file in the same folder with the same base
+    /// name (<c>invoice.pdf</c>, <c>invoice_v2.pdf</c>, …), oldest first, limited to the ones the
+    /// caller may view. 403 when the caller may not view the opened file itself.
+    /// </summary>
+    [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/versions")]
+    public async Task<IActionResult> GetItemVersions(
+        Guid id,
+        Guid itemId,
+        [FromQuery] string? shareToken,
+        [FromQuery] string? sharedtoken,
+        CancellationToken cancellationToken)
+    {
+        if (await EnsureShareContextAsync(cancellationToken) is { } shareError)
+            return shareError;
+
+        var (repoId, resolvedItemId, tenantId) = ResolveItemAccess(id, itemId);
+        var versionService = HttpContext.RequestServices.GetRequiredService<IRepositoryItemVersionService>();
+        try
+        {
+            var family = await versionService.GetVersionFamilyAsync(repoId, tenantId, resolvedItemId, cancellationToken);
+            if (family == null)
+                return NotFound();
+
+            var opened = family.Versions.FirstOrDefault(v => v.Id == resolvedItemId);
+            if (opened != null
+                && await EnsureItemAccessAsync(repoId, tenantId, opened.SecurityFields, RepositorySecurityPermissions.View, cancellationToken) is { } denied)
+            {
+                return denied;
+            }
+
+            // A file share covers only the shared file, not its other versions.
+            if (RepositoryShareContext.TryGet(HttpContext, out var share) && share is { IsFilterShare: false })
+                return Ok(family with { Versions = family.Versions.Where(v => v.Id == resolvedItemId).ToList() });
+
+            if (IsCurrentUserAdmin() || RepositoryShareContext.TryGet(HttpContext, out _))
+                return Ok(family);
+
+            var userId = GetUserId();
+            if (userId is null)
+                return Unauthorized(new { error = "User id is required." });
+
+            var visible = await _security.FilterAccessibleItemsAsync(
+                repoId,
+                tenantId,
+                userId.Value,
+                isAdmin: false,
+                family.Versions,
+                v => v.SecurityFields,
+                RepositorySecurityPermissions.View,
+                cancellationToken);
+            return Ok(family with { Versions = visible });
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Ticket raised for this file (if any): reference, current stage, assignee, and full history
     /// (Request initiated / Approved / Forwarded / …). Separate from workspace.
     /// </summary>
