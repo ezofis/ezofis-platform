@@ -38,7 +38,9 @@ public sealed record UploadIndexPromoteResult(
     string FilePath,
     string? MetadataJson,
     long? FileSize,
-    string? ContentType);
+    string? ContentType,
+    /// <summary>True when the stage was archived earlier (e.g. OCR auto-archive) and only looked up now.</summary>
+    bool AlreadyArchived = false);
 
 /// <summary>v5 resArray.</summary>
 public sealed record UploadIndexRefDto(string? Id, string? Value);

@@ -85,6 +85,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<RepositoryWorkflowAttachService>();
         services.AddScoped<IRepositoryFileUploadService, RepositoryFileUploadService>();
         services.AddScoped<IRepositoryArchiveFileUploadService, RepositoryArchiveFileUploadService>();
+        services.AddScoped<IRepositoryItemRefileService, RepositoryItemRefileService>();
         services.AddScoped<IRepositoryUploadIndexService, RepositoryUploadIndexService>();
         services.AddScoped<LargeUploadStorage>();
         services.AddScoped<IRepositoryLargeUploadService, RepositoryLargeUploadService>();

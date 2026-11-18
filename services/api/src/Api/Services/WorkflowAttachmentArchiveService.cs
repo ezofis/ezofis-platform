@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
@@ -15,6 +16,8 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
     private readonly RepositoryWorkflowAttachService _workflowAttach;
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositoryItemActivityService _itemActivity;
+    private readonly IRepositoryItemRefileService _refile;
+    private readonly ILogger<WorkflowAttachmentArchiveService> _logger;
 
     public WorkflowAttachmentArchiveService(
         IRepositoryArchiveFileUploadService archiveUpload,
@@ -23,7 +26,9 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
         IRepositoryItemQueryService itemQuery,
         RepositoryWorkflowAttachService workflowAttach,
         ITenantConnectionProvider connectionProvider,
-        IRepositoryItemActivityService itemActivity)
+        IRepositoryItemActivityService itemActivity,
+        IRepositoryItemRefileService refile,
+        ILogger<WorkflowAttachmentArchiveService> logger)
     {
         _archiveUpload = archiveUpload;
         _uploadIndex = uploadIndex;
@@ -32,6 +37,8 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
         _workflowAttach = workflowAttach;
         _connectionProvider = connectionProvider;
         _itemActivity = itemActivity;
+        _refile = refile;
+        _logger = logger;
     }
 
     public async Task<WorkflowAttachmentArchiveResult> UploadAsync(
@@ -150,6 +157,19 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
         var filePath = string.IsNullOrWhiteSpace(promoted.FilePath)
             ? $"repository/{promoted.RepositoryId:N}/{promoted.ItemId:N}"
             : promoted.FilePath;
+
+        // Archived earlier (before the ticket existed), and the naming field may only have been
+        // filled just now: put it in its folder-structure place / version, and link the item's
+        // real archive path rather than the old stage path.
+        if (promoted.AlreadyArchived)
+        {
+            var refiled = await TryRefileAsync(promoted.RepositoryId, tenantId, promoted.ItemId, userId, cancellationToken);
+            if (refiled != null)
+            {
+                fileName = refiled.FileName;
+                filePath = refiled.FilePath;
+            }
+        }
 
         var attachmentId = await _workflowAttach.AttachAsync(
             workflowId,
@@ -299,6 +319,26 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
             1,
             null,
             Array.Empty<string>());
+    }
+
+    private async Task<RepositoryItemRefileResult?> TryRefileAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid itemId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _refile.RefileAsync(repositoryId, tenantId, itemId, userId, cancellationToken);
+            return result is null || string.IsNullOrWhiteSpace(result.FilePath) ? null : result;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Never block attaching the file to the ticket; it stays where it was archived.
+            _logger.LogWarning(ex, "Refile of repository item {ItemId} failed; it stays where it was archived.", itemId);
+            return null;
+        }
     }
 
     private async Task<string?> FindReferenceNumberAsync(

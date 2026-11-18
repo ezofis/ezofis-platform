@@ -25,7 +25,10 @@ internal static class RepositoryItemVersionResolver
     }
 
     /// <summary>
-    /// Next version for the same repository folder + file name (1 = first upload).
+    /// Next version for the same repository folder + file name (1 = first upload). The folder is the
+    /// leaf of the folder-structure values, so "same folder + same name" is "same folder-structure
+    /// values + same file name". Matching is <see cref="RepositoryItemVersionMatcher"/>.
+    /// <paramref name="excludeItemId"/> leaves out the item being refiled itself.
     /// </summary>
     public static async Task<int> ResolveNextFileVersionAsync(
         NpgsqlConnection connection,
@@ -34,7 +37,9 @@ internal static class RepositoryItemVersionResolver
         Guid repositoryId,
         Guid? folderId,
         string fileName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? excludeItemId = null,
+        NpgsqlTransaction? transaction = null)
     {
         await EnsureFileVersionColumnAsync(connection, itemsTableName, cancellationToken);
 
@@ -46,45 +51,50 @@ internal static class RepositoryItemVersionResolver
         if (string.IsNullOrWhiteSpace(baseFileName))
             return 1;
 
-        var versionedLike = RepositoryFilePathHelper.BuildVersionedFileNameLikePattern(baseFileName);
-
+        // ILIKE prefix (escaped) narrows the rows; the exact match is done in C#. The old
+        // "file_name LIKE stem_v%" let '_' in names like INV_1 match any character, and was
+        // case-sensitive although OneDrive / Google Drive paths are not.
         var table = RepositorySqlHelper.QualifiedItemsTable(itemsTableName);
         var sql = $"""
-            SELECT MAX(COALESCE(file_version, 1))
+            SELECT file_name, file_version
             FROM {table}
             WHERE tenant_id = @TenantId
               AND repository_id = @RepositoryId
               AND is_deleted = false
-              AND (
-                    file_name = @BaseFileName
-                 OR file_name LIKE @VersionedLike
-              )
+              AND file_name ILIKE @StemPrefix ESCAPE '\'
+              AND (@ExcludeItemId IS NULL OR id <> @ExcludeItemId)
               AND (
                     (@FolderId IS NULL AND folder_id IS NULL)
                  OR folder_id = @FolderId
               );
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, connection);
+        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
         cmd.Parameters.AddWithValue("@TenantId", tenantId);
         cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
-        cmd.Parameters.AddWithValue("@BaseFileName", baseFileName);
-        cmd.Parameters.AddWithValue("@VersionedLike", versionedLike);
-        // Explicit NpgsqlDbType.Uuid (not AddWithValue): @FolderId is also used in a bare
-        // "@FolderId IS NULL" test with no column context at that node, and Postgres can fail
-        // to infer the parameter's type from the other, typed usage ("folder_id = @FolderId")
-        // alone -- confirmed empirically elsewhere in this migration (42P08 "could not
-        // determine data type of parameter"), so this is typed defensively up front.
+        cmd.Parameters.AddWithValue("@StemPrefix", RepositoryItemVersionMatcher.BuildStemPrefixPattern(baseFileName));
+        // Explicit NpgsqlDbType.Uuid (not AddWithValue): @FolderId / @ExcludeItemId are also used in a
+        // bare "IS NULL" test with no column context, where Postgres cannot infer the type (42P08).
         cmd.Parameters.Add(new NpgsqlParameter("FolderId", NpgsqlDbType.Uuid)
         {
             Value = (object?)folderId ?? DBNull.Value
         });
+        cmd.Parameters.Add(new NpgsqlParameter("ExcludeItemId", NpgsqlDbType.Uuid)
+        {
+            Value = (object?)excludeItemId ?? DBNull.Value
+        });
 
-        var scalar = await cmd.ExecuteScalarAsync(cancellationToken);
-        if (scalar is null or DBNull)
-            return 1;
+        var rows = new List<(string? FileName, int? FileVersion)>();
+        await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add((
+                    reader.IsDBNull(0) ? null : reader.GetString(0),
+                    reader.IsDBNull(1) ? null : Convert.ToInt32(reader.GetValue(1))));
+            }
+        }
 
-        var max = Convert.ToInt32(scalar);
-        return max < 1 ? 1 : max + 1;
+        return RepositoryItemVersionMatcher.NextVersion(rows, baseFileName);
     }
 }
