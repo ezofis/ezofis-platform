@@ -76,3 +76,32 @@ def test_parsed_markdown_scores_through_the_adapter_shape():
     book = qa.PriceBook.load.__func__ if False else qa.PriceBook()
     c = qa.canon_output(qr, book)
     assert sorted(c["variants"]) == [1, 2] and c["variants"][1]["total"] == 833375 and c["holds"] == ["ZZ-9"]
+
+
+HELD = {"Line Item": [], "Line Traceability": [], "Held Items": [{"item": "ZZ-9", "reason": "not in price book"}, {"item": "YY-1", "reason": "no price"}], "Release Reasons": ["a", "b"],
+        "Release Status": "HOLD", "Subtotal": 0.0, "Freight": 0.0, "Hst": 0.0, "Total": 0.0, "quote_2": {}, "quote_3": {}, "compare": {}}
+
+
+def test_a_quote_result_with_no_lines_is_a_valid_held_result():
+    qr, source, note = lp.extract_quote({"quoteAgentResponse": repr({"session_id": "1", "reply": MD, "quote_result": HELD})})
+    assert source == "quote_result" and "no priced lines" in note and qr["Held Items"][0]["item"] == "ZZ-9"  # MD is not consulted
+
+
+def test_held_result_scores_and_compares_without_crashing(tmp_path):
+    import json
+
+    from app.agent_builder.evaluation import quote_adapter as qa
+    from app.agent_builder.evaluation import run_compare as rc
+
+    book = qa.PriceBook()
+    c = qa.canon_output(HELD, book)
+    assert all(not v["lines"] for v in c["variants"].values()) and c["holds"] == ["ZZ-9", "YY-1"]
+    side = rc._side({"case_id": "c", "expected_accepted": {"estimates": [{"estimate_number": "E1", "lines": [{"product_code": "A", "qty": 1, "unit_price": 1}], "total": 10}]}},
+                    [{"output": HELD, "status": "succeeded", "tokens_in": 5}], book, qa.FreightTable())
+    assert side["no_lines"] is True and side["line_set_exact"] is None or side["line_set_exact"] is False
+    rep = {"summary": {"cases": 1, "compared": 1, "waiting_hard_coded": [], "waiting_generic": [], "line_set_exact": {"hard_coded": 0, "generic": 0}, "critical_pass": {"hard_coded": 0, "generic": 0},
+                       "variants_match": {"hard_coded": 0, "generic": 0}, "match_issued": {"both": 0, "hard-coded": 0, "generic": 0, "neither": 1}, "differing_cases": [], "tokens": {"hard_coded": 5, "generic": 5}},
+           "cases": [{"case_id": "c", "hard_hard": None, "hard_coded": side, "generic": side, "matches_issued": "neither", "flags": []}]}
+    md = rc.render_markdown(rep)
+    assert "no lines (held)" in md and "no quote lines (held)" in md
+    json.dumps(rep)

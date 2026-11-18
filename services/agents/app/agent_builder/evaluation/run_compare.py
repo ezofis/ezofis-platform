@@ -32,7 +32,7 @@ def _side(case: dict[str, Any], runs: list[dict[str, Any]], book, ft) -> Optiona
             "critical_pass": s["gating"].get("critical_pass"), "quote_1": bool(s["gating"].get("quote_1_present")),
             "total": q1.get("total"), "freight": q1.get("freight"), "issued_total": lab.get("total"), "total_vs_issued_pct": rep.get("total_vs_issued_pct"),
             "variants_present": var.get("present", []), "variants_expected": var.get("expected", []), "variants_match": var.get("presence_match"),
-            "holds": out["holds"], "tokens": sum(x["tokens"] for x in scored), "missing": ls.get("missing", []), "extra": ls.get("extra", []),
+            "no_lines": not q1.get("lines"), "holds": out["holds"], "tokens": sum(x["tokens"] for x in scored), "missing": ls.get("missing", []), "extra": ls.get("extra", []),
             "qty_mismatch": sorted(ls.get("qty_mismatch", {}))}
 
 
@@ -81,7 +81,9 @@ def _money(c: Optional[int]) -> str:
     return "-" if c is None else f"{c / 100:,.2f}"
 
 
-def _mark(v: Any) -> str:
+def _mark(v: Any, held: bool = False) -> str:
+    if held:
+        return "no lines (held)"
     return "-" if v is None else ("yes" if v else "NO")
 
 
@@ -111,7 +113,7 @@ def render_markdown(rep: dict[str, Any]) -> str:
         if not b or not g:
             L.append(f"| {r['case_id']} | waiting ({'hard-coded' if not b else 'generic'} not run) | - | - | - | - | - | - | - | - | - |")
             continue
-        L.append(f"| {r['case_id']} | {r['matches_issued']} | {_mark(b['line_set_exact'])} / {_mark(g['line_set_exact'])} | {_money(b['total'])} | {_money(g['total'])} | {_money(b['issued_total'])} | "
+        L.append(f"| {r['case_id']} | {r['matches_issued']} | {_mark(b['line_set_exact'], b['no_lines'])} / {_mark(g['line_set_exact'], g['no_lines'])} | {_money(b['total']) if not b['no_lines'] else 'no quote lines (held)'} | {_money(g['total']) if not g['no_lines'] else 'no quote lines (held)'} | {_money(b['issued_total'])} | "
                  f"{_pct(b['total_vs_issued_pct'])} / {_pct(g['total_vs_issued_pct'])} | {_q(b['variants_expected'])} | {_q(b['variants_present'])} / {_q(g['variants_present'])} | "
                  f"{len(b['holds'])} / {len(g['holds'])} | {'; '.join(r['flags']) or '-'} |")
     L += ["", "HC = hard-coded, GEN = generic. Totals are Quote 1 incl. tax. An issued estimate's prices are informational (old, often discounted): `matches issued` rests on the line set and quantities.",

@@ -330,3 +330,16 @@ def test_unreadable_quote_fails_readably_and_stays_resumable(tmp_path):
     finally:
         LEGACY_RESP = old
     assert set(saved) == {"inst-1"}
+
+
+def test_legacy_driver_saves_a_held_quote_as_a_normal_run(tmp_path):
+    s = LegacySession()
+    global LEGACY_RESP
+    old = LEGACY_RESP
+    LEGACY_RESP = repr({"reply": "### x", "quote_result": {"Line Item": [], "Held Items": [{"item": "ZZ"}], "Total": 0.0, "quote_2": {}}})
+    try:
+        t = [0.0]
+        res = dr.LegacyDriver(s, "w", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0]).drive(_eml(tmp_path))
+    finally:
+        LEGACY_RESP = old
+    assert res["source"] == "quote_result" and res["no_priced_lines"] is True and "no priced lines" in res["source_note"] and res["output"]["Held Items"] == [{"item": "ZZ"}]

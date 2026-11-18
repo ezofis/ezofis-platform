@@ -187,10 +187,15 @@ def extract_quote(row: dict[str, Any]) -> tuple[Optional[dict], str, str]:
         v = low.get(name)
         if v:
             docs.append((name, loads_lenient(v) if isinstance(v, str) else v))
+    empty = None
     for name, doc in docs:
         qr = _as_dict(find_key(doc, "quote_result"))
         if qr and has_lines(qr):
             return qr, "quote_result", f"quote_result found in {name}"
+        if qr and empty is None:
+            empty = (qr, name)
+    if empty:  # a real result with no priced lines (everything held): valid, not a read failure; no weaker source is consulted
+        return empty[0], "quote_result", f"quote_result found in {empty[1]}: hard-coded returned no priced lines"
     qr = from_form_data(low.get("formdata"))
     if qr:
         return qr, "form_data", "structured quote read from the ticket's form data (label keys)"
