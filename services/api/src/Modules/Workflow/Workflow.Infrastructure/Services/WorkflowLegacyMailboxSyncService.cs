@@ -524,6 +524,21 @@ WHERE t.id = @TransactionRowId;";
         if (isDeleted)
             return;
 
+        // Workflow Connector: the request waits there for its sub-process and nobody acts on it.
+        // Its row never makes an Inbox or Sent copy, and it must not clear anyone's Sent (the people
+        // who moved the request there keep it in Sent). Only stale Inbox rows of the request go.
+        if (string.Equals(stageType?.Trim(), WorkflowConnectorJson.BlockType, StringComparison.OrdinalIgnoreCase))
+        {
+            if (actionStatus == 0)
+            {
+                await DeleteMailboxRowsForInstanceAsync(
+                    connection, workflowIdValue, workflowIdCompact, workflowInstanceId, workflowInstanceIdStr,
+                    inboxTable, cancellationToken);
+            }
+
+            return;
+        }
+
         // Re-initiated: this End row is history now and the request is running again, so it
         // leaves Completed. The next step's row puts it in the right inbox.
         if (isEnd && WorkflowStepTransitionHelper.IsReinitiateReview(rowReview))
