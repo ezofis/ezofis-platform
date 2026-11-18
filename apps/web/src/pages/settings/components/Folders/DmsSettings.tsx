@@ -1456,8 +1456,14 @@ export default function DmsFolderConfiguration({
 
   const loadTrash = useCallback(async () => {
     setIsLoadingTrash(true)
+    let superseded = false
     try {
       const response = await listTrashedRepositories()
+      // Replaced by a newer load of the same list: that one shows the result.
+      if (response.canceled) {
+        superseded = true
+        return
+      }
       if (response.error) {
         showToast({ message: t`Failed to load Trash`, variant: 'error' })
         return
@@ -1471,7 +1477,7 @@ export default function DmsFolderConfiguration({
       )
       setTrashLoaded(true)
     } finally {
-      setIsLoadingTrash(false)
+      if (!superseded) setIsLoadingTrash(false)
     }
   }, [])
 
