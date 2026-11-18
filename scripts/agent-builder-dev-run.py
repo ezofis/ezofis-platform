@@ -30,7 +30,7 @@ Baseline (hard-coded agent) only. Default = the ORIGINAL hard-coded workflow, dr
   BASELINE_WORKFLOW     name (default "RFQ Process") or id of the legacy workflow; refused unless exactly one workflow has that name. No workflow is ever modified.
   The result is read from the ticket's own row (GET .../locate -> quoteAgentResponse) and mapped to run-1.json. Tokens: the response's total_tokens when present, else 0 (see the saved run).
   Optional direct call instead (only when the agents service is reachable): set AGENTS_BASE (root; default path /api/ftl/quote) or BASELINE_PATH / BASELINE_URL (a full URL).
-  BASELINE_EST_PER_CASE tokens per run for the cap (default 71000: mean of 104 recorded runs)   BASELINE_TIMEOUT_S default 600   (MAX_TOKENS, ONLY, R, STOP_ON_FIRST_FAILURE as above)
+  BASELINE_EST_PER_CASE tokens per run for the cap (default 150000 for the workflow path (Document + Qualify + Quote), 71000 for a direct call)   BASELINE_TIMEOUT_S default 600   (MAX_TOKENS, ONLY, R, STOP_ON_FIRST_FAILURE as above)
   The same login prompt as `run` (typed, in memory only; sent as the Bearer token and X-Tenant-Id). One POST per run: the case's .eml as multipart `file`, nothing else, no ticket.
   Written to OUT_DIR/baseline/{runs,failures,score}; `run-<n>.json` has the agent's quote_result as `output`, so `score baseline` and `compare` read it like a generic run.
 """
@@ -476,7 +476,7 @@ def cmd_baseline() -> int:
     runs_dir = d / "runs"
     cases = runnable_cases(only)
     todo = pending(cases, repeats, runs_dir)
-    est, cap = int(cfg("BASELINE_EST_PER_CASE", "71000")), int(cfg("MAX_TOKENS", "3000000"))
+    est, cap = int(cfg("BASELINE_EST_PER_CASE", "71000" if direct_mode() else "150000")), int(cfg("MAX_TOKENS", "3000000"))
     print(f"hard-coded baseline: {len(cases)} dev cases, R={repeats}, runs still to do {len(todo)}; about {est:,} tokens per run, {len(todo) * est:,} for what is left; cap MAX_TOKENS {cap:,}, used {tokens_used(runs_dir):,}")
     print("path: " + (f"direct call to {baseline_url()}" if direct_mode() else f"the original workflow '{cfg('BASELINE_WORKFLOW', 'RFQ Process')}' (tickets, like `run`; nothing is modified)"))
     print("cases: " + ", ".join(c["case_id"] for c in cases))
