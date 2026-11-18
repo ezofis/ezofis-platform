@@ -1,0 +1,36 @@
+{
+  "builder": {
+    "v": 1,
+    "template": "sum_equals",
+    "scope": {
+      "path": "orders[]",
+      "quantifier": "every"
+    },
+    "params": {
+      "left": {
+        "kind": "sum",
+        "array": "item.lines",
+        "field": "qty",
+        "where": [
+          {
+            "field": "each.category",
+            "op": "eq",
+            "value": "operator"
+          }
+        ]
+      },
+      "right": {
+        "kind": "sum",
+        "array": "item.lines",
+        "field": "qty",
+        "where": [
+          {
+            "field": "each.category",
+            "op": "eq",
+            "value": "clutch"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -16,6 +16,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IWorkflowApAgentMoveNextService _apAgentMoveNext;
     private readonly IWorkflowEzfbFormDataLoader _ezfbFormDataLoader;
     private readonly IWorkflowPdfGenerationService _pdfGeneration;
+    private readonly IWorkflowAttachmentPdfConversionService? _attachmentPdfConversion;
+    private readonly IWorkflowAttachmentSignGate? _attachmentSignGate;
     private readonly IWorkflowMoveNotificationService _moveNotifications;
     private readonly IHanaCloudPurchaseOrderService _hanaPurchaseOrders;
     private readonly IWorkflowJsonStorageService _workflowJsonStorage;
@@ -54,8 +56,12 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowConditionRouter conditionRouter,
         IWorkflowConnectorRunner connectorRunner,
         ILogger<MoveToNextStepCommandHandler> logger,
-        IAgentJobClient? agentJobClient = null)
+        IAgentJobClient? agentJobClient = null,
+        IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null,
+        IWorkflowAttachmentSignGate? attachmentSignGate = null)
     {
+        _attachmentPdfConversion = attachmentPdfConversion;
+        _attachmentSignGate = attachmentSignGate;
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
         _legacyTransactionSync = legacyTransactionSync;
@@ -90,6 +96,16 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         var instance = await _repository.GetInstanceByIdAsync(request.WorkflowInstanceId, cancellationToken);
         if (instance == null)
             throw new InvalidOperationException("Workflow instance not found.");
+
+        // Document e-Sign step option: a chosen signer must sign before Approve/Submit
+        // (Reject/Forward/Return/Cancel are never blocked). Shown to the user as the error.
+        if (!request.IsReinitiate && _attachmentSignGate != null)
+        {
+            var missingSignature = await _attachmentSignGate.GetMissingSignatureMessageAsync(
+                instance.WorkflowId, instance.Id, request.ActivityId, request.Review, userId, cancellationToken);
+            if (missingSignature != null)
+                throw new InvalidOperationException(missingSignature);
+        }
 
         if (instance.Status == WorkflowInstanceStatus.Completed)
         {
@@ -353,6 +369,25 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     legacySync.CurrentTransactionId,
                     cancellationToken,
                     submittedFormDataJson: request.SubmittedFormDataJson);
+            }
+
+            // Stage option "Convert attachments to PDF": Word attachments get a PDF copy as the
+            // latest attachment. Best effort: a conversion problem never blocks the action.
+            if (!request.IsReinitiate && _attachmentPdfConversion != null)
+            {
+                try
+                {
+                    await _attachmentPdfConversion.ConvertOnStepCompleteAsync(
+                        instance.WorkflowId,
+                        instance.Id,
+                        targetDefinitionStep.ActivityId,
+                        userId,
+                        cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Attachment PDF conversion failed for instance {InstanceId}.", instance.Id);
+                }
             }
 
             // PDF is archived after the first mailbox sync — re-sync so itemId / FILE binds appear.
@@ -628,6 +663,14 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             }
         }
 
+        // A finished sub-process hands its newest files back to its parent while the parent is open.
+        // Then the parent, waiting on its Workflow Connector step, moves on once all its children are done.
+        if (isCompleted)
+        {
+            await _connectorRunner.SyncFilesToParentAsync(instance.Id, cancellationToken);
+            await _connectorRunner.ResumeParentAsync(instance.Id, cancellationToken);
+        }
+
         // Condition block: the API checks its rules and moves on by itself (SATISFIED / NOT SATISFIED),
         // after everything above has run for this move. Return where the ticket ended up.
         if (!isCompleted
@@ -642,8 +685,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                 return routed;
         }
 
-        // Connector block: the API starts the connected workflow, links it as a sub-process and moves
-        // on by itself without waiting for the child. Return where the ticket ended up.
+        // Connector block: the API starts the connected workflow and links it as a sub-process. The
+        // ticket waits on the connector until the child finishes (IWorkflowConnectorRunner.ResumeParentAsync).
         if (!isCompleted
             && nextDefinitionStep != null
             && WorkflowStepTransitionHelper.IsConnectorStep(nextDefinitionStep))

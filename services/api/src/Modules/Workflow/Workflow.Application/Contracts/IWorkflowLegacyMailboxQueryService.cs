@@ -116,7 +116,13 @@ public sealed record LegacyMailboxRowDto(
     /// have none, so legacy tickets serialise exactly as before.
     /// </summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    LegacyMailboxAgentSummaryDto? AgentSummary = null);
+    LegacyMailboxAgentSummaryDto? AgentSummary = null,
+    /// <summary>
+    /// Designer block id of the step <see cref="Stage"/> / <see cref="StageType"/> describe: the ticket's
+    /// current step on the lists that show the current stage. <see cref="ActivityId"/> stays the step this
+    /// row was written on (a Sent row keeps the step its user acted on), which drives the row's actions.
+    /// </summary>
+    string? CurrentActivityId = null);
 
 /// <summary>One DTO for the UI: the list-card view of a generic agent result (contract 4.5).</summary>
 public sealed record LegacyMailboxAgentSummaryDto(

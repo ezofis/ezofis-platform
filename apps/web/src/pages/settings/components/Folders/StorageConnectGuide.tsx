@@ -10,6 +10,8 @@ export type StorageGuideProvider = 'GCP' | 'GOOGLE_DRIVE' | 'ONEDRIVE'
 
 type GuideStep = {
   body: string
+  /** Text the user copies into the provider's page (e.g. EZOFIS's service-account email), with a Copy button. */
+  copy?: string
   /** Small picture of the provider page this step happens on (not a screenshot). */
   illustration?: { rows: MockRow[]; url: string }
   link?: { label: string; url: string }
@@ -53,67 +55,33 @@ export default function StorageConnectGuide({
       return {
         promises: [
           t`Files stay in your own bucket`,
-          t`Same folder structure as EZOFIS`,
+          t`No key file`,
           t`Disconnect at any time`,
         ],
+        // One step before Connect: the user signs in with a Google account that can open the bucket.
         steps: [
           {
-            body: t`In Google Cloud Console open Cloud Storage, then Buckets. Create a bucket for EZOFIS, or pick one you already have, and note its name.`,
+            body: t`Enter your bucket name, click Sign in with Google and allow access. Use a Google account that can add files to the bucket.`,
             illustration: {
               rows: [
-                { label: t`Buckets` },
-                {
-                  badge: t`Create`,
-                  highlight: true,
-                  label: 'my-company-documents',
-                },
-                { label: t`Location · Storage class` },
+                { label: t`EZOFIS wants access to your Google Account` },
+                { label: t`Manage your data in Cloud Storage` },
+                { badge: t`Allow`, highlight: true, label: t`Continue` },
               ],
-              url: 'console.cloud.google.com/storage',
+              url: 'accounts.google.com',
             },
             link: {
               label: t`Open Cloud Storage`,
               url: 'https://console.cloud.google.com/storage/browser',
             },
-            title: t`Create or choose a bucket`,
-          },
-          {
-            body: t`Open IAM & Admin, then Service accounts, and create a service account for EZOFIS. Then open the bucket's Permissions tab and grant that service account the Storage Object Admin role.`,
-            illustration: {
-              rows: [
-                { label: t`Service accounts` },
-                {
-                  badge: t`Role`,
-                  highlight: true,
-                  label: 'Storage Object Admin',
-                },
-                { label: t`Principals with access` },
-              ],
-              url: 'console.cloud.google.com/iam-admin',
-            },
-            link: {
-              label: t`Open service accounts`,
-              url: 'https://console.cloud.google.com/iam-admin/serviceaccounts',
-            },
-            title: t`Give a service account access`,
-          },
-          {
-            body: t`Open the service account, go to Keys, then Add key, Create new key, and choose JSON. A .json file downloads to your computer.`,
-            illustration: {
-              rows: [
-                { label: t`Keys` },
-                { badge: 'JSON', highlight: true, label: t`Create new key` },
-                { label: t`Key type · P12` },
-              ],
-              url: 'console.cloud.google.com/iam-admin',
-            },
             points: [
-              t`Keep the file safe: anyone who has it can use the bucket.`,
+              t`EZOFIS can only reach buckets your account can open.`,
+              t`No service account or key file needed.`,
             ],
-            title: t`Download a JSON key`,
+            title: t`Sign in with Google`,
           },
         ] as GuideStep[],
-        subtitle: t`It takes a few minutes in Google Cloud Console. You need a bucket and a service-account key.`,
+        subtitle: t`It takes about a minute. You sign in with Google and choose the bucket for this folder's files.`,
       }
     }
 
@@ -124,25 +92,10 @@ export default function StorageConnectGuide({
           t`Same folder structure as EZOFIS`,
           t`Disconnect at any time`,
         ],
+        // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
         steps: [
           {
-            body: t`Use the Google account whose Drive should hold this folder's files, and make sure it has free space.`,
-            illustration: {
-              rows: [
-                { label: t`My Drive` },
-                { badge: t`Free`, highlight: true, label: t`Storage` },
-                { label: t`Shared with me` },
-              ],
-              url: 'drive.google.com',
-            },
-            link: {
-              label: t`Open Google Drive`,
-              url: 'https://drive.google.com',
-            },
-            title: t`Have a Google account with Drive`,
-          },
-          {
-            body: t`When you click Connect, Google asks you to choose an account and shows what EZOFIS may do. Allow it and you come back here.`,
+            body: t`Click Connect, choose your Google account and click Allow. You come back here automatically.`,
             illustration: {
               rows: [
                 { label: t`EZOFIS wants access to your Google Account` },
@@ -151,12 +104,15 @@ export default function StorageConnectGuide({
               ],
               url: 'accounts.google.com',
             },
+            link: {
+              label: t`Open Google Drive`,
+              url: 'https://drive.google.com',
+            },
             points: [
-              t`EZOFIS sees only the files it creates itself, never the rest of your Drive.`,
-              t`Files are saved in My Drive, in a folder named EZOFIS.`,
-              t`If Google says the app isn't verified, ask your administrator.`,
+              t`Files are saved in an EZOFIS folder in My Drive.`,
+              t`EZOFIS sees only the files it creates.`,
             ],
-            title: t`Sign in and allow access`,
+            title: t`Sign in with Google and allow access`,
           },
         ] as GuideStep[],
         subtitle: t`It takes about a minute. You sign in with Google and allow EZOFIS to save this folder's files.`,
@@ -169,25 +125,10 @@ export default function StorageConnectGuide({
         t`Same folder structure as EZOFIS`,
         t`Disconnect at any time`,
       ],
+      // One step before Connect: sign-in is all it takes, so what to expect fits on one page.
       steps: [
         {
-          body: t`Use the work, school or personal Microsoft account whose OneDrive should hold this folder's files, and make sure it has free space.`,
-          illustration: {
-            rows: [
-              { label: t`My files` },
-              { badge: t`Free`, highlight: true, label: t`Storage` },
-              { label: t`Shared` },
-            ],
-            url: 'onedrive.live.com',
-          },
-          link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
-          points: [
-            t`Work or school account: your IT admin may need to approve EZOFIS the first time.`,
-          ],
-          title: t`Have a Microsoft account with OneDrive`,
-        },
-        {
-          body: t`When you click Connect, Microsoft asks you to sign in and shows what EZOFIS may do. Click Accept and you come back here.`,
+          body: t`Click Connect, sign in with Microsoft and click Accept. You come back here automatically.`,
           illustration: {
             rows: [
               { label: t`Permissions requested` },
@@ -200,11 +141,12 @@ export default function StorageConnectGuide({
             ],
             url: 'login.microsoftonline.com',
           },
+          link: { label: t`Open OneDrive`, url: 'https://onedrive.live.com' },
           points: [
-            t`EZOFIS asks to read and write files in your OneDrive, and to read your name and email.`,
-            t`Files are saved in your OneDrive, in a folder named EZOFIS.`,
+            t`Files are saved in an EZOFIS folder in your OneDrive.`,
+            t`Work account? Your IT admin may need to approve it once.`,
           ],
-          title: t`Sign in and accept`,
+          title: t`Sign in with Microsoft and accept`,
         },
       ] as GuideStep[],
       subtitle: t`It takes about a minute. You sign in with Microsoft and allow EZOFIS to save this folder's files.`,
@@ -262,7 +204,7 @@ export default function StorageConnectGuide({
           ))}
         </div>
 
-        <div className='grid gap-6 rounded-xl border border-gray-3 p-5 md:grid-cols-[1fr_1fr]'>
+        <div className='grid gap-6 rounded-xl border border-gray-3 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'>
           {step?.illustration ? (
             <StepIllustration
               caption={t`Illustration. The real page may look slightly different.`}
@@ -283,7 +225,7 @@ export default function StorageConnectGuide({
             </div>
           )}
 
-          <div className='flex flex-col gap-3'>
+          <div className='flex min-w-0 flex-col gap-3'>
             <span className='w-fit rounded-full border border-gray-4 px-3 py-1 text-12 font-semibold tracking-wide text-gray-11 uppercase'>
               {t`Step ${stepNumber} of ${total}`}
             </span>
@@ -293,6 +235,7 @@ export default function StorageConnectGuide({
                   {step.title}
                 </h3>
                 <p className='text-sm text-gray-11'>{step.body}</p>
+                {step.copy ? <CopyField value={step.copy} /> : null}
                 {step.points?.length ? (
                   <ul className='space-y-1.5'>
                     {step.points.map((point) => (
@@ -356,6 +299,40 @@ export default function StorageConnectGuide({
         </div>
       </div>
     </Modal>
+  )
+}
+
+/** A value to paste into the provider's page, shown in full with a Copy button. */
+function CopyField({ value }: { value: string }) {
+  const { t } = useLingui()
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked: the text stays selectable.
+    }
+  }
+
+  return (
+    <div className='flex items-center gap-2 rounded-lg border border-primary-6 bg-primary-1 p-2'>
+      {/* The whole value stays visible: long emails wrap inside the box instead of pushing Copy out. */}
+      <code className='min-w-0 flex-1 font-mono text-13 break-all text-gray-12 select-all'>
+        {value}
+      </code>
+      <Button
+        className='shrink-0'
+        color='primary'
+        icon={copied ? 'lucide:check' : 'lucide:copy'}
+        label={copied ? t`Copied` : t`Copy`}
+        size='sm'
+        variant='outline'
+        onClick={() => void copy()}
+      />
+    </div>
   )
 }
 

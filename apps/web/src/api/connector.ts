@@ -139,6 +139,8 @@ export interface AuthorizeOAuthPayload {
   name: string
   providerCode: OAuthProviderCode
   successRedirectUrl: string
+  /** Settings saved on the new connector with the sign-in, e.g. a GCP bucket and prefix. */
+  configJson?: string
   /** Existing connector to reconnect (keeps its id, so folders using it keep working). */
   connectorId?: string
 }
@@ -407,6 +409,33 @@ export const testStorageConnection = async (
   return _response
 }
 
+export interface GcpEzofisAccount {
+  available: boolean
+  email?: string | null
+}
+
+/**
+ * EZOFIS's own Google service account for GCP buckets. When available, customers grant its email access to their
+ * bucket instead of uploading a key file.
+ */
+export const getGcpEzofisAccount = async (): Promise<GcpEzofisAccount> => {
+  try {
+    const store = authUserStore.getState()
+    const tenantId = store.session?.tenantId || ''
+    const response = await axiosV6.get(
+      '/repositories/storage-providers/gcp-account',
+      { headers: { 'X-Tenant-Id': tenantId } },
+    )
+    const data = response.data as GcpEzofisAccount
+    return {
+      available: Boolean(data?.available && data.email),
+      email: data?.email ?? null,
+    }
+  } catch {
+    return { available: false, email: null }
+  }
+}
+
 export const connectorApi = {
   addConnector,
   authorizeOAuth,
@@ -415,6 +444,7 @@ export const connectorApi = {
   getConnection,
   getConnectorById,
   getConnectorStatus,
+  getGcpEzofisAccount,
 }
 
 export default connectorApi

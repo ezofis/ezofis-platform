@@ -17,7 +17,7 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 39 / 6.1.0 (Android) and 6.1.0 (iOS, build number from the TestFlight workflow).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 40 / 6.2.0 (Android) and 6.2.0 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
 - `src/api.js`: `API_BASE` (production unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).

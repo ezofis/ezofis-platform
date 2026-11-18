@@ -147,6 +147,41 @@ public sealed class WorkflowSubProcessService : IWorkflowSubProcessService
             && await FindParentLinkAsync(connection, tenantId, workflowId, processId, cancellationToken) is not null;
     }
 
+    public async Task<(Guid WorkflowId, Guid ProcessId)?> FindParentAsync(
+        Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(RequireConnection());
+        await connection.OpenAsync(cancellationToken);
+        return await LinksTableExistsAsync(connection, cancellationToken)
+            ? await FindParentLinkAsync(connection, tenantId, workflowId, processId, cancellationToken)
+            : null;
+    }
+
+    public async Task<IReadOnlyList<(Guid WorkflowId, Guid ProcessId, DateTime LinkedAtUtc)>> GetChildLinksAsync(
+        Guid tenantId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(RequireConnection());
+        await connection.OpenAsync(cancellationToken);
+        if (!await LinksTableExistsAsync(connection, cancellationToken))
+            return [];
+
+        const string sql = """
+            SELECT sub_workflow_id, sub_process_id, created_at_utc
+            FROM workflow.sub_process_links
+            WHERE tenant_id = @TenantId AND main_workflow_id = @WorkflowId AND main_process_id = @ProcessId
+            ORDER BY created_at_utc;
+            """;
+        var links = new List<(Guid, Guid, DateTime)>();
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
+        cmd.Parameters.AddWithValue("@ProcessId", processId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            links.Add((reader.GetGuid(0), reader.GetGuid(1), reader.GetDateTime(2)));
+        return links;
+    }
+
     public async Task<IReadOnlyList<WorkflowSubProcessRowDto>> GetChildrenAsync(
         Guid tenantId, Guid userId, Guid workflowId, Guid processId, CancellationToken cancellationToken = default)
     {

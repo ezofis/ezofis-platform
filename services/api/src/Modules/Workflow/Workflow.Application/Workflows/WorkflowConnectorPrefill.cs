@@ -68,6 +68,35 @@ public static class WorkflowConnectorPrefill
         return result;
     }
 
+    private static readonly HashSet<string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FILE_UPLOAD", "IMAGE_UPLOAD"
+    };
+
+    /// <summary>
+    /// Parent and child file fields (File Upload / Image Upload) with the same label, each parent
+    /// field used once. The connector attaches the parent's file to the child for each pair.
+    /// </summary>
+    public static List<(string ParentId, string ChildId)> FileFieldPairs(string? parentFormJson, string? childFormJson)
+    {
+        var pairs = new List<(string ParentId, string ChildId)>();
+        var parentFields = ReadFields(parentFormJson).Where(f => FileTypes.Contains(f.Type)).ToList();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var child in ReadFields(childFormJson))
+        {
+            if (!FileTypes.Contains(child.Type) || child.Disabled)
+                continue;
+            var key = Key(child.Label);
+            var parent = parentFields.FirstOrDefault(p => !used.Contains(p.Id) && key.Length > 0 && Key(p.Label) == key);
+            if (parent == null)
+                continue;
+            used.Add(parent.Id);
+            pairs.Add((parent.Id, child.Id));
+        }
+
+        return pairs;
+    }
+
     /// <summary>The form's controls in order. Table columns are listed under their table only.</summary>
     public static IReadOnlyList<FormField> ReadFields(string? formJson)
     {

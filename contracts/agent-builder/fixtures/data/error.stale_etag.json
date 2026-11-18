@@ -1,0 +1,7 @@
+{
+  "detail": {
+    "current_etag": "r2",
+    "detail": "This was changed by someone else since you opened it. Reload to see their change.",
+    "error": "stale_etag"
+  }
+}

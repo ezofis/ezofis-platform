@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import type { SubWorkflowParentAttachment } from '@/features/sub-workflow'
 import Icon from '@/components/base/icon/Icon'
 import WorkflowRequest, {
   type WorkflowRequestSubmitted,
@@ -8,6 +9,8 @@ export interface SubWorkflowParentContext {
   /** Parent form controls (panels or flat fields) for the label pre-fill. */
   fields: any[]
   model: Record<string, unknown>
+  /** Parent attachments, so file fields copy the newest version. */
+  attachments?: SubWorkflowParentAttachment[]
   /** Parent request number; empty while the parent is still a new request. */
   requestNo?: string
   workflowName?: string
@@ -52,9 +55,13 @@ const SubWorkflowRequest = ({
       <div className='flex min-h-0 flex-1 overflow-hidden'>
         <WorkflowRequest
           allowSubWorkflow={false}
-          prefill={{ fields: parent.fields, model: parent.model }}
           title={t`New ${childName}`}
           workflow={childWorkflow}
+          prefill={{
+            attachments: parent.attachments,
+            fields: parent.fields,
+            model: parent.model,
+          }}
           onClose={onClose}
           onSubmitted={onCreated}
         />

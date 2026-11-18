@@ -68,11 +68,16 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<EzofisBlobRepositoryFileStorage>();
         // Storage providers, picked by code in RepositoryFileStorageRouter. Add one line per new provider.
         services.AddScoped<IStorageProvider, EzofisStorageProvider>();
+        services.AddSingleton<Storage.Cloud.GcpPlatformAccount>();
+        services.AddSingleton<IGcpPlatformAccountInfo>(sp => sp.GetRequiredService<Storage.Cloud.GcpPlatformAccount>());
         services.AddScoped<IStorageProvider, Storage.Cloud.GcsStorageProvider>();
         services.AddScoped<IStorageProvider, Storage.Cloud.OneDriveStorageProvider>();
         services.AddScoped<IStorageProvider, Storage.Cloud.GoogleDriveStorageProvider>();
         services.AddScoped<StorageBindingResolver>();
         services.AddScoped<IRepositoryStorageConnectionTester, StorageConnectionTester>();
+        services.AddScoped<IRepositoryStorageSwitchService, RepositoryStorageSwitchService>();
+        services.AddScoped<IRepositoryTrashService, RepositoryTrashService>();
+        services.AddScoped<StorageSwitchJob>();
         services.AddScoped<IRepositoryAgentFileLinks, RepositoryAgentFileLinks>();
         services.AddHttpClient("repository-cloud-storage");
         // The Workflow module (connectors) registers the real one; this keeps other hosts resolvable.
@@ -81,6 +86,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<RepositoryWorkflowAttachService>();
         services.AddScoped<IRepositoryFileUploadService, RepositoryFileUploadService>();
         services.AddScoped<IRepositoryArchiveFileUploadService, RepositoryArchiveFileUploadService>();
+        services.AddScoped<IRepositoryItemRefileService, RepositoryItemRefileService>();
         services.AddScoped<IRepositoryUploadIndexService, RepositoryUploadIndexService>();
         services.AddScoped<LargeUploadStorage>();
         services.AddScoped<IRepositoryLargeUploadService, RepositoryLargeUploadService>();

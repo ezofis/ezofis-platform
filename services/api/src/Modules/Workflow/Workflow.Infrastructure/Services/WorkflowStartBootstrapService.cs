@@ -188,13 +188,37 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         Guid? repositoryItemId = null;
         if (request.AttachmentStream != null
             && !string.IsNullOrWhiteSpace(request.AttachmentFileName)
-            && _attachmentUploader != null)
+            && (_attachmentArchive != null || _attachmentUploader != null))
         {
-            if (repositoryGuid is Guid repoId)
+            if (repositoryGuid is Guid repoId && _attachmentArchive != null)
+            {
+                // Same archive as every other workflow (folder structure, naming, versioning). The
+                // fields are still empty here -- OCR runs after the ticket is sent -- so the file
+                // starts in the "Inbox" placeholder folders and is refiled into its real folder
+                // when the AP agent finishes (WorkflowApAgentMoveNextService.AfterApAgentApproveAsync).
+                // It used to go through the flat uploader (repository/<repo>/<item>), outside any folder.
+                var archived = await _attachmentArchive.UploadAsync(
+                    instance.TenantId,
+                    workflow.Id,
+                    instance.Id,
+                    repoId,
+                    request.AttachmentStream,
+                    request.AttachmentFileName,
+                    request.AttachmentContentType,
+                    request.AttachmentStream.CanSeek ? request.AttachmentStream.Length : null,
+                    metadataJson: null,
+                    currentTransactionId,
+                    userId,
+                    cancellationToken,
+                    allowIncompleteFolderMetadata: true);
+                blobPath = archived.FilePath;
+                repositoryItemId = archived.ItemId;
+            }
+            else if (repositoryGuid is Guid legacyRepoId && _attachmentUploader != null)
             {
                 var upload = await _attachmentUploader.UploadAsync(
                     instance.TenantId,
-                    repoId,
+                    legacyRepoId,
                     workflow.Id,
                     instance.Id,
                     currentTransactionId,

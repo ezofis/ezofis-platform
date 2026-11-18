@@ -119,6 +119,7 @@ const ComboboxOptions = ({
                 <ComboboxOption
                   {...option}
                   iconKey={(option as Option & { iconKey?: string }).iconKey}
+                  indent={(option as Option & { indent?: boolean }).indent}
                   isSelected={isSelected(option.id)}
                   variant={variant}
                   wrapLabel={wrapOptions}

@@ -26,9 +26,18 @@ import { axiosV6 } from '@/api/axios'
 import {
   createRepository,
   deleteRepository,
+  deleteRepositoryPermanently,
+  listTrashedRepositories,
+  restoreRepository,
   updateRepository,
 } from '@/api/createFolder'
 import formApi from '@/api/form/form'
+import {
+  previewStorageSwitch,
+  startStorageSwitch,
+  type StorageSwitchPreview,
+  type StorageSwitchTarget,
+} from '@/api/storageSwitch'
 import { getRepositoryById, getRepositorys } from '@/api/v6/folder/folder'
 import {
   completeWizardDraft,
@@ -61,6 +70,8 @@ import useLocalSearch from '@/components/base/inputs/shared/hooks/useLocalSearch
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import Pagination from '@/components/base/pagination/Pagination'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
@@ -118,6 +129,10 @@ import FolderStorageConnectorPanel, {
 } from './FolderStorageConnectorPanel'
 import MasterFieldSelectDropdown from './MasterFieldSelectDropdown'
 import PiiRedactionWizardStep from './PiiRedactionWizardStep'
+import StorageSwitchDialog, {
+  type StorageSwitchChoice,
+} from './StorageSwitchDialog'
+import StorageSwitchProgress from './StorageSwitchProgress'
 
 const SESSION_KEY = 'ezofis_dms_settings_state'
 
@@ -749,6 +764,12 @@ const toFieldTypeOptions = (types: string[]): SelectOption[] =>
       value: type,
     }))
 
+/** Storage codes compare without case or separators (ONE_DRIVE === ONEDRIVE). */
+const normalizeStorageCode = (code?: string | null) =>
+  String(code || 'EZOFIS')
+    .toUpperCase()
+    .replace(/[\s_-]+/g, '')
+
 const mapStorageCodeToOptionId = (storageProviderCode?: string | null) => {
   const code = String(storageProviderCode || 'EZOFIS').toUpperCase()
   const matched = storageOptions.find(
@@ -813,6 +834,17 @@ export default function DmsFolderConfiguration({
     string | null
   >(null)
   const [isDeletingRepository, setIsDeletingRepository] = useState(false)
+  // Folder list vs Trash (deleted folders: restore or delete for good).
+  const [folderView, setFolderView] = useState<'folders' | 'trash'>('folders')
+  const [trashRepositories, setTrashRepositories] = useState<RepositoryRow[]>(
+    [],
+  )
+  const [isLoadingTrash, setIsLoadingTrash] = useState(false)
+  const [trashLoaded, setTrashLoaded] = useState(false)
+  const [purgingRepositoryId, setPurgingRepositoryId] = useState<string | null>(
+    null,
+  )
+  const [trashBusyId, setTrashBusyId] = useState<string | null>(null)
   const [showWizard, setShowWizard] = useState(storedState?.showWizard ?? false)
   const [showAiBuilder, setShowAiBuilder] = useState(
     storedState?.showAiBuilder ?? false,
@@ -829,6 +861,35 @@ export default function DmsFolderConfiguration({
     string | null
   >(storedState?.storageConnectorLabel ?? null)
   const [isSavingRepository, setIsSavingRepository] = useState(false)
+  // Storage of the folder being edited, as loaded: a change to it on a folder with files asks move or delete.
+  const originalStorageRef = useRef<{
+    code: string
+    label: string
+    providerId: string | null
+  } | null>(null)
+  const [switchPrompt, setSwitchPrompt] = useState<{
+    currentLabel: string
+    preview: StorageSwitchPreview
+    targetLabel: string
+  } | null>(null)
+  const switchResolveRef = useRef<
+    ((choice: StorageSwitchChoice | null) => void) | null
+  >(null)
+  const [switchRefreshKey, setSwitchRefreshKey] = useState(0)
+  const askStorageSwitch = (prompt: {
+    currentLabel: string
+    preview: StorageSwitchPreview
+    targetLabel: string
+  }) =>
+    new Promise<StorageSwitchChoice | null>((resolve) => {
+      switchResolveRef.current = resolve
+      setSwitchPrompt(prompt)
+    })
+  const answerStorageSwitch = (choice: StorageSwitchChoice | null) => {
+    switchResolveRef.current?.(choice)
+    switchResolveRef.current = null
+    setSwitchPrompt(null)
+  }
   const [showConnectorError, setShowConnectorError] = useState(false)
   const [versioning, setVersioning] = useState(
     storedState?.versioning ?? 'Incremental Version',
@@ -1241,6 +1302,16 @@ export default function DmsFolderConfiguration({
         setStorage(storageOption.id)
         setShowConnectorError(false)
 
+        originalStorageRef.current = {
+          code: storageProviderCode,
+          // The binding's name is the provider's display name, so the option title alone says it.
+          label:
+            storageOption.storageProviderCode === 'EZOFIS'
+              ? t`EZOFIS storage`
+              : storageOption.title,
+          providerId:
+            storageOption.storageProviderCode === 'EZOFIS' ? null : providerId,
+        }
         if (storageOption.storageProviderCode === 'EZOFIS' || !providerId) {
           setStorageConnectorId(null)
           setStorageConnectorLabel(null)
@@ -1383,6 +1454,85 @@ export default function DmsFolderConfiguration({
     void loadRepositories()
   }, [loadRepositories])
 
+  const loadTrash = useCallback(async () => {
+    setIsLoadingTrash(true)
+    try {
+      const response = await listTrashedRepositories()
+      if (response.error) {
+        showToast({ message: t`Failed to load Trash`, variant: 'error' })
+        return
+      }
+      setTrashRepositories(
+        extractRepositories(response.data)
+          .map((repository) => mapRepositoryToRow(repository))
+          .filter(
+            (repository): repository is RepositoryRow => repository !== null,
+          ),
+      )
+      setTrashLoaded(true)
+    } finally {
+      setIsLoadingTrash(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadTrash()
+  }, [loadTrash])
+
+  const reloadFolderView = useCallback(() => {
+    void (folderView === 'trash' ? loadTrash() : loadRepositories())
+  }, [folderView, loadRepositories, loadTrash])
+
+  const restoreTrashedRepository = useCallback(
+    async (repository: RepositoryRow) => {
+      setTrashBusyId(repository.id)
+      try {
+        const response = await restoreRepository(repository.id)
+        if (response.error) {
+          showToast({ message: response.error, variant: 'error' })
+          return
+        }
+        const folderName = repository.name
+        showToast({
+          message: t`Folder "${folderName}" restored.`,
+          variant: 'success',
+        })
+        await Promise.all([loadTrash(), loadRepositories()])
+      } finally {
+        setTrashBusyId(null)
+      }
+    },
+    [loadRepositories, loadTrash],
+  )
+
+  const purgingRepository = useMemo(
+    () =>
+      trashRepositories.find(
+        (repository) => repository.id === purgingRepositoryId,
+      ) || null,
+    [purgingRepositoryId, trashRepositories],
+  )
+
+  const confirmPurgeRepository = useCallback(async () => {
+    if (!purgingRepositoryId) return
+    setTrashBusyId(purgingRepositoryId)
+    try {
+      const response = await deleteRepositoryPermanently(purgingRepositoryId)
+      if (response.error) {
+        showToast({ message: response.error, variant: 'error' })
+        return
+      }
+      showToast({
+        message: t`Folder deleted permanently.`,
+        variant: 'success',
+      })
+      setPurgingRepositoryId(null)
+      await loadTrash()
+    } finally {
+      setTrashBusyId(null)
+    }
+  }, [loadTrash, purgingRepositoryId])
+
   const deletingRepository = useMemo(
     () =>
       repositories.find(
@@ -1433,22 +1583,26 @@ export default function DmsFolderConfiguration({
         }
       }
 
+      const isDraft = Boolean(deleting && isWizardDraftRow(deleting))
       showToast({
-        message: t`Folder deleted successfully.`,
+        message: isDraft
+          ? t`Folder deleted successfully.`
+          : t`Folder moved to Trash.`,
         variant: 'success',
       })
       setDeletingRepositoryId(null)
-      await loadRepositories()
+      await Promise.all([loadRepositories(), isDraft ? null : loadTrash()])
     } finally {
       setIsDeletingRepository(false)
     }
-  }, [deletingRepositoryId, loadRepositories, repositories])
+  }, [deletingRepositoryId, loadRepositories, loadTrash, repositories])
 
   const resetWizardUi = () => {
     usePiiAiFieldsStore.getState().reset(null)
     setShowWizard(false)
     setShowAiBuilder(false)
     setEditingRepositoryId(null)
+    originalStorageRef.current = null
     setOriginalFieldIds(new Set())
     setStep(1)
     setStorageConnectorId(null)
@@ -1813,6 +1967,62 @@ export default function DmsFolderConfiguration({
           : storageConnectorId,
     }
 
+    // A folder that already has files can't simply change storage: ask whether to move the files to the new
+    // storage in the background, or change now and delete the old files. The folder's other changes save as usual.
+    let pendingSwitch: {
+      files: number
+      mode: StorageSwitchChoice
+      target: StorageSwitchTarget
+    } | null = null
+    const original = originalStorageRef.current
+    if (
+      isEditing &&
+      editingRepositoryId &&
+      original &&
+      (normalizeStorageCode(original.code) !==
+        normalizeStorageCode(selectedStorageOption.storageProviderCode) ||
+        (selectedStorageOption.storageProviderCode !== 'EZOFIS' &&
+          (storageConnectorId || null) !== original.providerId))
+    ) {
+      const target: StorageSwitchTarget = {
+        storageProviderCode: selectedStorageOption.storageProviderCode,
+        storageProviderId: payload.storageProviderId ?? null,
+      }
+      setIsSavingRepository(true)
+      const check = await previewStorageSwitch(editingRepositoryId, target)
+      setIsSavingRepository(false)
+      if (check.error || !check.data) {
+        showToast({
+          message: t`Failed to update folder: ${check.error}`,
+          variant: 'error',
+        })
+        return
+      }
+      if (check.data.activeSwitch) {
+        showToast({
+          message: t`This folder is already switching storage. Wait for it to finish, then try again.`,
+          variant: 'info',
+        })
+        return
+      }
+      const files = check.data.fileCount + check.data.draftCount
+      if (files > 0) {
+        const choice = await askStorageSwitch({
+          currentLabel: original.label,
+          preview: check.data,
+          targetLabel:
+            selectedStorageOption.storageProviderCode === 'EZOFIS'
+              ? t`EZOFIS storage`
+              : storageConnectorLabel &&
+                  storageConnectorLabel !== selectedStorageOption.title
+                ? `${selectedStorageOption.title} (${storageConnectorLabel})`
+                : selectedStorageOption.title,
+        })
+        if (!choice) return
+        pendingSwitch = { files, mode: choice, target }
+      }
+    }
+
     setIsSavingRepository(true)
 
     try {
@@ -2148,9 +2358,41 @@ export default function DmsFolderConfiguration({
         payload.storageDrive = finalStorageDrive
       }
       console.log('create or upload api called')
+      // With a storage switch pending, the switch changes the storage; this save keeps the current one.
+      const savePayload = pendingSwitch
+        ? {
+            ...payload,
+            storageProviderCode: undefined,
+            storageProviderId: undefined,
+          }
+        : payload
       const response = isEditing
-        ? await updateRepository(editingRepositoryId as string, payload)
+        ? await updateRepository(editingRepositoryId as string, savePayload)
         : await createRepository(payload)
+
+      if (!response.error && pendingSwitch && editingRepositoryId) {
+        const started = await startStorageSwitch(editingRepositoryId, {
+          ...pendingSwitch.target,
+          confirmDeleteCount:
+            pendingSwitch.mode === 'replace' ? pendingSwitch.files : undefined,
+          mode: pendingSwitch.mode,
+        })
+        if (started.error) {
+          showToast({
+            message: t`The folder was saved, but the storage switch didn't start: ${started.error}`,
+            variant: 'error',
+          })
+        } else {
+          setSwitchRefreshKey((value) => value + 1)
+          showToast({
+            message:
+              pendingSwitch.mode === 'move'
+                ? t`Moving ${pendingSwitch.files} files in the background. Follow the progress in the folder's Storage settings.`
+                : t`The folder now uses the new storage. Deleting ${pendingSwitch.files} old files in the background.`,
+            variant: 'info',
+          })
+        }
+      }
 
       if (response.error) {
         showToast({
@@ -2211,19 +2453,32 @@ export default function DmsFolderConfiguration({
     pagination,
     table: repositoryTable,
     tableSearchOptions,
-  } = useRepositoryTable(filteredRepositories, {
-    onDeleteRepository: openDeleteRepository,
-    onEditRepository: (repository) => {
-      void openEditRepository(repository)
+  } = useRepositoryTable(
+    folderView === 'trash' ? trashRepositories : filteredRepositories,
+    {
+      busyRepositoryId: trashBusyId,
+      isTrash: folderView === 'trash',
+      onDeleteRepository: openDeleteRepository,
+      onEditRepository: (repository) => {
+        void openEditRepository(repository)
+      },
+      onPurgeRepository: (repository) => setPurgingRepositoryId(repository.id),
+      onRestoreRepository: (repository) => {
+        void restoreTrashedRepository(repository)
+      },
+      onSecurityRepository: openSecurityRepository,
     },
-    onSecurityRepository: openSecurityRepository,
-  })
+  )
+  const deletingName = deletingRepository?.name ?? ''
+  const purgingName = purgingRepository?.name ?? ''
+  const folderCount = repositories.length
+  const trashCount = trashRepositories.length
+  const isLoadingFolderView =
+    folderView === 'trash' ? isLoadingTrash : isLoadingRepositories
   const repositoryToolbar = useSettingsTableToolbar({
-    isReLoading: isLoadingRepositories,
+    isReLoading: isLoadingFolderView,
     table: repositoryTable,
-    onReload: () => {
-      void loadRepositories()
-    },
+    onReload: reloadFolderView,
   })
 
   const formattedWizardSteps = useMemo(() => {
@@ -2299,8 +2554,22 @@ export default function DmsFolderConfiguration({
           setStep(next)
         }}
       >
+        <StorageSwitchDialog
+          currentLabel={switchPrompt?.currentLabel ?? ''}
+          opened={switchPrompt != null}
+          preview={switchPrompt?.preview ?? null}
+          targetLabel={switchPrompt?.targetLabel ?? ''}
+          onCancel={() => answerStorageSwitch(null)}
+          onChoose={(choice) => answerStorageSwitch(choice)}
+        />
         <AnimatePresence initial={false} mode='wait'>
           <AnimateFadeIn className='flex flex-col gap-6 md:gap-7'>
+            {step === 3 && editingRepositoryId ? (
+              <StorageSwitchProgress
+                refreshKey={switchRefreshKey}
+                repositoryId={editingRepositoryId}
+              />
+            ) : null}
             <WizardContent
               description={description}
               displayMode={displayMode}
@@ -2337,19 +2606,36 @@ export default function DmsFolderConfiguration({
   return (
     <div className='flex h-full min-h-0 flex-col bg-[var(--surface)]'>
       <ConfirmDialog
-        confirmLabel='Delete'
+        confirmLabel={t`Delete`}
         isConfirming={isDeletingRepository}
         opened={deletingRepositoryId != null}
-        title='Delete Folder'
+        title={t`Delete Folder`}
         variant='danger'
         description={
-          deletingRepository
-            ? `Are you sure you want to delete "${deletingRepository.name}"? This action cannot be undone.`
-            : 'Are you sure you want to delete this folder? This action cannot be undone.'
+          deletingRepository && isWizardDraftRow(deletingRepository)
+            ? t`Delete the draft "${deletingName}"? This cannot be undone.`
+            : t`Move "${deletingName}" to Trash? You can restore it from Trash, or delete it for good there.`
         }
         onCancel={cancelDeleteRepository}
         onConfirm={() => {
           void confirmDeleteRepository()
+        }}
+      />
+      <ConfirmDialog
+        confirmLabel={t`Delete permanently`}
+        description={t`Delete "${purgingName}" for good? All its files, their versions and the folder data are removed from storage and cannot be restored.`}
+        opened={purgingRepositoryId != null}
+        title={t`Delete Folder Permanently`}
+        variant='danger'
+        isConfirming={
+          purgingRepositoryId != null && trashBusyId === purgingRepositoryId
+        }
+        onCancel={() => {
+          if (trashBusyId) return
+          setPurgingRepositoryId(null)
+        }}
+        onConfirm={() => {
+          void confirmPurgeRepository()
         }}
       />
       <div className='flex min-h-0 flex-1 flex-col'>
@@ -2360,18 +2646,39 @@ export default function DmsFolderConfiguration({
         />
 
         <div className='flex flex-1 flex-col gap-4 overflow-hidden px-4 py-4'>
+          <div className='-mt-2 border-b border-gray-3'>
+            <Tabs
+              color='primary'
+              tabClassName='h-10'
+              value={folderView}
+              onChange={(value) =>
+                setFolderView(value === 'trash' ? 'trash' : 'folders')
+              }
+            >
+              <Tab
+                icon='tabler:folder'
+                label={t`Folders (${folderCount})`}
+                value='folders'
+              />
+              <Tab
+                icon='lucide:trash-2'
+                value='trash'
+                label={trashLoaded ? t`Trash (${trashCount})` : t`Trash`}
+              />
+            </Tabs>
+          </div>
           <CustomFilter
             activeFilters={activeFilters}
             actionButtons={[
               {
                 color: 'gray',
-                disabled: isLoadingRepositories,
+                disabled: isLoadingFolderView,
                 icon: 'tabler:refresh',
                 id: 'refresh',
                 isIconButton: true,
                 tooltip: t`Refresh`,
                 variant: 'outline',
-                onClick: loadRepositories,
+                onClick: reloadFolderView,
               },
             ]}
             customSearchComponent={
@@ -2468,8 +2775,8 @@ export default function DmsFolderConfiguration({
           <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
             <div className='min-h-0 flex-1 overflow-hidden'>
               <DataTable
-                isLoading={isLoadingRepositories || isLoadingEditRepository}
-                isReLoading={isLoadingRepositories || isLoadingEditRepository}
+                isLoading={isLoadingFolderView || isLoadingEditRepository}
+                isReLoading={isLoadingFolderView || isLoadingEditRepository}
                 pageSize={pagination.pageSize}
                 rowSize={repositoryToolbar.rowSize}
                 table={repositoryTable}
@@ -4100,12 +4407,22 @@ function StepNav({
 function useRepositoryTable(
   rows: RepositoryRow[],
   {
+    busyRepositoryId,
+    isTrash,
     onDeleteRepository,
     onEditRepository,
+    onPurgeRepository,
+    onRestoreRepository,
     onSecurityRepository,
   }: {
+    /** Trash row with a restore/delete in progress. */
+    busyRepositoryId: string | null
+    /** Trash view: rows are deleted folders; actions are Restore and Delete permanently. */
+    isTrash: boolean
     onDeleteRepository: (repository: RepositoryRow) => void
     onEditRepository: (repository: RepositoryRow) => void
+    onPurgeRepository: (repository: RepositoryRow) => void
+    onRestoreRepository: (repository: RepositoryRow) => void
     onSecurityRepository: (repository: RepositoryRow) => void
   },
 ) {
@@ -4148,15 +4465,20 @@ function useRepositoryTable(
         meta: { ...settingsHeaderMeta.start, label: t`Folder` },
         minSize: 40,
         size: 200,
-        cell: ({ row }) => (
-          <button
-            className='max-w-full text-left text-sm font-semibold text-[var(--gray-13)] transition-colors hover:underline'
-            type='button'
-            onClick={() => onEditRepository(row.original)}
-          >
-            {String(row.original.name || '')}
-          </button>
-        ),
+        cell: ({ row }) =>
+          isTrash ? (
+            <span className='text-sm font-semibold text-[var(--gray-13)]'>
+              {String(row.original.name || '')}
+            </span>
+          ) : (
+            <button
+              className='max-w-full text-left text-sm font-semibold text-[var(--gray-13)] transition-colors hover:underline'
+              type='button'
+              onClick={() => onEditRepository(row.original)}
+            >
+              {String(row.original.name || '')}
+            </button>
+          ),
       }),
       columnHelper.accessor('description', {
         enableSorting: false,
@@ -4204,6 +4526,13 @@ function useRepositoryTable(
         minSize: 40,
         size: 110,
         cell: ({ getValue }) => {
+          if (isTrash) {
+            return (
+              <span className='inline-flex items-center rounded-[10px] border border-[var(--red-5)] bg-[var(--red-2)] px-2.5 py-0.5 text-xs font-normal text-[var(--red-11)]'>
+                {t`In Trash`}
+              </span>
+            )
+          }
           const status = getValue()
           const isActive = status === 'active'
           const isDraft = status === 'draft'
@@ -4260,6 +4589,44 @@ function useRepositoryTable(
         cell: ({ row }) => {
           const repository = row.original
 
+          if (isTrash) {
+            const isBusy = busyRepositoryId === repository.id
+            return (
+              <div
+                className='flex items-center justify-end gap-1'
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Menu
+                  position='bottom-end'
+                  width={190}
+                  withinPortal
+                  target={
+                    <IconButton
+                      color='gray'
+                      disabled={isBusy}
+                      icon='lucide:more-horizontal'
+                      size='md'
+                      variant='ghost'
+                    />
+                  }
+                >
+                  <MenuItem
+                    icon='lucide:rotate-ccw'
+                    label={t`Restore`}
+                    onClick={() => onRestoreRepository(repository)}
+                  />
+                  <MenuItem
+                    className='text-red-11'
+                    icon='lucide:trash-2'
+                    iconClass='text-red-11'
+                    label={t`Delete permanently`}
+                    onClick={() => onPurgeRepository(repository)}
+                  />
+                </Menu>
+              </div>
+            )
+          }
+
           return (
             <div
               className='flex items-center justify-end gap-1'
@@ -4294,7 +4661,7 @@ function useRepositoryTable(
                   className='text-red-11'
                   icon='lucide:trash-2'
                   iconClass='text-red-11'
-                  label='Delete'
+                  label={t`Delete`}
                   onClick={() => onDeleteRepository(repository)}
                 />
               </Menu>
@@ -4303,7 +4670,16 @@ function useRepositoryTable(
         },
       }),
     ],
-    [columnHelper, onDeleteRepository, onEditRepository, onSecurityRepository],
+    [
+      busyRepositoryId,
+      columnHelper,
+      isTrash,
+      onDeleteRepository,
+      onEditRepository,
+      onPurgeRepository,
+      onRestoreRepository,
+      onSecurityRepository,
+    ],
   )
 
   const table = useReactTable({

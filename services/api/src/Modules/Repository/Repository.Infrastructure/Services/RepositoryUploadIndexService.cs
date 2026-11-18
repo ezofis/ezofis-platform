@@ -440,7 +440,8 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
                 row.FilePath ?? string.Empty,
                 JsonSerializer.Serialize(fieldValuesForReturn),
                 row.FileSize,
-                row.FileType);
+                row.FileType,
+                AlreadyArchived: true);
         }
 
         if (string.IsNullOrWhiteSpace(row.FilePath) || string.IsNullOrWhiteSpace(row.FileName))

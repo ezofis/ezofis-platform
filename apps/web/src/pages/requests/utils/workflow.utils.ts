@@ -131,6 +131,14 @@ export function extractBlocks(workflow: any): any[] {
 export function getStageNameFromWorkflow(
   activityId?: string | null,
   workflow?: any,
+  /**
+   * The stage type the caller's row says it is on. When the block at
+   * activityId is a different kind of block, its name is not this row's
+   * stage, so nothing is returned. A Sent row keeps the activity id of the
+   * step it was written on (e.g. a Condition) while its stage and stage type
+   * are the request's current step (e.g. a Workflow Connector).
+   */
+  expectedStageType?: string | null,
 ): string | null {
   if (!activityId || !workflow) return null
 
@@ -163,6 +171,14 @@ export function getStageNameFromWorkflow(
   )
 
   if (!match) return null
+
+  const blockType = String(match.type || match.data?.type || '')
+    .trim()
+    .toUpperCase()
+  const rowType = String(expectedStageType || '')
+    .trim()
+    .toUpperCase()
+  if (blockType && rowType && blockType !== rowType) return null
 
   const name =
     match.name ||
@@ -1072,7 +1088,9 @@ export const getGenericStageInfo = (
   row: any,
 ): GenericStageInfo => {
   const { blocks, rules } = extractWorkflowGraph(workflow)
-  const activityId = row?.activityId
+  // The block of the stage shown (the request's current step); activityId
+  // alone can be an earlier step on a Sent row.
+  const activityId = row?.currentActivityId || row?.activityId
   const currentLabel = row?.stage || row?.stageName || 'In Progress'
 
   const incomingRule = rules.find((r: any) => r.toBlockId === activityId)
@@ -1105,11 +1123,15 @@ export const getGenericStageInfo = (
   // the connection into it carries.
   // Ids can arrive as number or string, so compare as strings here.
   const isEnd = isAtEndBlock(workflow, activityId)
+  const incoming = incomingColors.length === 1 ? incomingColors[0] : undefined
+  // Red is never a stage color (same rule as the stage trail): a stage
+  // reached by a red route (e.g. a condition's "not satisfied") is waiting
+  // with someone, not an error, so it shows primary.
   const color = isEnd
     ? 'green'
-    : incomingColors.length === 1
-      ? incomingColors[0]
-      : undefined
+    : incoming?.toLowerCase() === 'red'
+      ? 'primary'
+      : incoming
 
   return { color, currentLabel, isEnd, isTerminal, previousLabel }
 }

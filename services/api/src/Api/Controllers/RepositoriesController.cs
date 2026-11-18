@@ -17,6 +17,7 @@ using SaaSApp.Repository.Infrastructure;
 using SaaSApp.Repository.Infrastructure.Options;
 using SaaSApp.Repository.Infrastructure.Services;
 using SaaSApp.Security;
+using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -40,6 +41,7 @@ public sealed class RepositoriesController : ControllerBase
     private readonly ITenantConnectionStringResolver _connectionResolver;
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositoryAiSummaryService _aiSummary;
+    private readonly IRepositoryTrashService _trash;
     private readonly IMediator _mediator;
     private readonly ILogger<RepositoriesController> _logger;
     private readonly TenantPilotUserOptions _pilotUserOptions;
@@ -61,6 +63,7 @@ public sealed class RepositoriesController : ControllerBase
         ITenantConnectionStringResolver connectionResolver,
         ITenantConnectionProvider connectionProvider,
         IRepositoryAiSummaryService aiSummary,
+        IRepositoryTrashService trash,
         IMediator mediator,
         ILogger<RepositoriesController> logger,
         IOptions<TenantPilotUserOptions> pilotUserOptions,
@@ -81,6 +84,7 @@ public sealed class RepositoriesController : ControllerBase
         _connectionResolver = connectionResolver;
         _connectionProvider = connectionProvider;
         _aiSummary = aiSummary;
+        _trash = trash;
         _mediator = mediator;
         _logger = logger;
         _pilotUserOptions = pilotUserOptions.Value;
@@ -108,6 +112,17 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
+    /// EZOFIS's own Google service account for GCP buckets: the email customers grant Storage Object Admin on their
+    /// bucket, so they connect with a bucket name instead of a key file. <c>available</c> false when not set up here.
+    /// </summary>
+    [HttpGet("/api/repositories/storage-providers/gcp-account")]
+    public IActionResult GetGcpPlatformAccount()
+    {
+        var account = HttpContext.RequestServices.GetRequiredService<IGcpPlatformAccountInfo>();
+        return Ok(new { available = account.IsConfigured, email = account.IsConfigured ? account.Email : null });
+    }
+
+    /// <summary>
     /// Checks a cloud connector before a folder uses it: writes, reads back and deletes a small check file in
     /// that account (GCP bucket, OneDrive, Google Drive). 200 with <c>succeeded</c> false and the reason on failure.
     /// </summary>
@@ -123,6 +138,55 @@ public sealed class RepositoriesController : ControllerBase
         var tester = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageConnectionTester>();
         var result = await tester.TestAsync(RequireTenantId(), body.StorageProviderCode, connectorId, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Before changing the storage of a folder that has files: how many files (all versions) and drafts are not on
+    /// the chosen storage yet, their size and a rough move time. Also returns a switch already in progress.
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch-preview")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> PreviewStorageSwitch(Guid id, [FromBody] StorageSwitchTarget body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var preview = await service.PreviewAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return preview == null ? NotFound(new { error = "Folder not found." }) : Ok(preview);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Starts switching a folder's storage in the background. <c>mode</c> "move" copies every file to the new storage
+    /// and then switches the folder; "replace" switches now and deletes the old files (needs <c>confirmDeleteCount</c>).
+    /// </summary>
+    [HttpPost("/api/repositories/{id:guid}/storage/switch")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> StartStorageSwitch(Guid id, [FromBody] StartStorageSwitchRequest body, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        try
+        {
+            var started = await service.StartAsync(id, RequireTenantId(), body, GetUserId(), cancellationToken);
+            return started == null ? NotFound(new { error = "Folder not found." }) : Ok(started);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The folder's latest storage switch and its progress; 204 when it never had one.</summary>
+    [HttpGet("/api/repositories/{id:guid}/storage/switch")]
+    public async Task<IActionResult> GetStorageSwitch(Guid id, CancellationToken cancellationToken)
+    {
+        var service = HttpContext.RequestServices.GetRequiredService<IRepositoryStorageSwitchService>();
+        var latest = await service.GetLatestAsync(id, RequireTenantId(), cancellationToken);
+        return latest == null ? NoContent() : Ok(latest);
     }
 
     [HttpPost("/api/repositories")]
@@ -153,7 +217,7 @@ public sealed class RepositoriesController : ControllerBase
     {
         var tenantId = RequireTenantId();
         var userId = GetUserId();
-        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, userId);
+        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, userId, deleted: false);
 
         // TenantAdmin-created repositories are hidden from non-TenantAdmins by the list above, unless
         // this user was explicitly given access (folder/document security or a share).
@@ -161,7 +225,7 @@ public sealed class RepositoriesController : ControllerBase
         if (userId is Guid requesterId)
         {
             var visibleIds = list.Select(r => r.Id).ToHashSet();
-            var all = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken);
+            var all = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, deleted: false);
             foreach (var repo in all.Where(r => !visibleIds.Contains(r.Id)))
             {
                 if (await _security.HasExplicitAccessAsync(repo.Id, tenantId, requesterId, cancellationToken))
@@ -315,6 +379,65 @@ public sealed class RepositoriesController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Delete a folder: moves it to Trash (<c>IsDeleted = true</c>). Restore or delete it for good from Trash.</summary>
+    [HttpDelete("/api/repositories/{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> MoveToTrash(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var moved = await _trash.MoveToTrashAsync(id, tenantId, GetUserId(), cancellationToken);
+        return moved ? Ok(new { id, isDeleted = true }) : NotFound(new { error = "Folder not found." });
+    }
+
+    /// <summary>Folders in Trash (same shape as the folder list).</summary>
+    [HttpGet("/api/repositories/trash")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> ListTrash(CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, GetUserId(), deleted: true);
+        return Ok(list);
+    }
+
+    /// <summary>Bring a folder back from Trash.</summary>
+    [HttpPost("/api/repositories/{id:guid}/restore")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> RestoreFromTrash(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var restored = await _trash.RestoreAsync(id, tenantId, GetUserId(), cancellationToken);
+        return restored ? Ok(new { id, isDeleted = false }) : NotFound(new { error = "Folder is not in Trash." });
+    }
+
+    /// <summary>
+    /// Delete a folder in Trash for good: its stored files, rows, items/stage/history tables and the folder itself.
+    /// 409 with the failed files when some stored files could not be deleted (the folder then stays in Trash).
+    /// </summary>
+    [HttpDelete("/api/repositories/{id:guid}/permanent")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> DeletePermanently(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        try
+        {
+            var result = await _trash.PurgeAsync(id, tenantId, cancellationToken);
+            if (!result.Found)
+                return NotFound(new { error = "Folder is not in Trash." });
+            if (!result.Purged)
+                return Conflict(new
+                {
+                    error = $"{result.FailedFiles.Count} stored file(s) could not be deleted. The folder is still in Trash; try again.",
+                    filesDeleted = result.FilesDeleted,
+                    failedFiles = result.FailedFiles,
+                });
+            return Ok(new { id, deleted = true, filesDeleted = result.FilesDeleted });
         }
         catch (InvalidOperationException ex)
         {
@@ -1303,6 +1426,8 @@ public sealed class RepositoriesController : ControllerBase
         [FromQuery] string? shareToken = null,
         [FromQuery] string? sharedtoken = null,
         [FromQuery] bool retained = false,
+        [FromQuery] Guid? workflowId = null,
+        [FromQuery] Guid? instanceId = null,
         CancellationToken cancellationToken = default)
     {
         if (await EnsureShareContextAsync(cancellationToken) is { } shareError)
@@ -1311,6 +1436,7 @@ public sealed class RepositoriesController : ControllerBase
         var (repoId, resolvedItemId, tenantId) = ResolveItemAccess(id, itemId);
         var includeRetained = await AllowRetainedAsync(retained);
         var inline = string.Equals(disposition, "inline", StringComparison.OrdinalIgnoreCase);
+        // The cache key is per user, so a file opened through a request stays cached for that user only.
         var cache = HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
         var cacheKey = ItemFileCacheKey(repoId, resolvedItemId, tenantId);
 
@@ -1350,12 +1476,15 @@ public sealed class RepositoriesController : ControllerBase
             var item = await _items.GetItemAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
             if (item == null)
                 return NotFound();
+            var itemFields = RepositorySecurityFieldMap.FromDetail(item);
             if (await EnsureItemAccessAsync(
                     repoId,
                     tenantId,
-                    RepositorySecurityFieldMap.FromDetail(item),
+                    itemFields,
                     RepositorySecurityPermissions.Download,
-                    cancellationToken) is { } denied)
+                    cancellationToken) is { } denied
+                && !await CanOpenAsRequestAttachmentAsync(
+                    repoId, tenantId, resolvedItemId, itemFields, workflowId, instanceId, cancellationToken))
                 return denied;
 
             var content = await _items.OpenItemFileAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
@@ -1389,6 +1518,53 @@ public sealed class RepositoriesController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Repository security said no; the file may still open when it was asked for from a workflow
+    /// request the user can open and is attached to that request (see <see cref="WorkflowAttachmentFileAccess"/>).
+    /// Not for share links, and a document security Hide rule still wins. PII redaction is applied
+    /// afterwards as for any other reader.
+    /// </summary>
+    private async Task<bool> CanOpenAsRequestAttachmentAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid itemId,
+        IReadOnlyDictionary<string, string?> itemFields,
+        Guid? workflowId,
+        Guid? instanceId,
+        CancellationToken cancellationToken)
+    {
+        if (workflowId is not { } wfId || instanceId is not { } instId)
+            return false;
+        if (RepositoryShareContext.TryGet(HttpContext, out var share) && share != null)
+            return false;
+        if (GetUserId() is not { } userId)
+            return false;
+
+        try
+        {
+            if (await _security.IsItemHiddenAsync(repositoryId, tenantId, userId, isAdmin: false, itemFields, cancellationToken))
+                return false;
+
+            var services = HttpContext.RequestServices;
+            var tables = services.GetRequiredService<IDynamicTableRepository>();
+            return await WorkflowAttachmentFileAccess.CanOpenAsync(
+                services.GetRequiredService<IWorkflowSecurityService>(),
+                ct => tables.GetAttachmentsAsync(wfId, instId, ct),
+                userId,
+                wfId,
+                instId,
+                repositoryId,
+                itemId,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unknown workflow or a missing attachments table is a "no", never a 500.
+            _logger.LogWarning(ex, "Request attachment access check failed for item {ItemId} on instance {InstanceId}.", itemId, instId);
+            return false;
         }
     }
 

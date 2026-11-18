@@ -326,7 +326,7 @@ const extractMenuItems = (data: unknown): V6MenuItem[] => {
   return []
 }
 
-export const getUsers = async () => {
+const fetchUsers = async (options?: { skipCancellation?: boolean }) => {
   const response: {
     canceled?: boolean
     data: V6UserListItem[]
@@ -343,6 +343,7 @@ export const getUsers = async () => {
     const { data, status } = await axiosV6({
       headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
       method: 'GET',
+      skipCancellation: options?.skipCancellation,
       url: '/Users',
     })
 
@@ -544,7 +545,7 @@ export const deleteRole = async (roleId: string) => {
   return response
 }
 
-export const getGroups = async () => {
+const fetchGroups = async (options?: { skipCancellation?: boolean }) => {
   const response: {
     canceled?: boolean
     data: V6GroupItem[]
@@ -561,6 +562,7 @@ export const getGroups = async () => {
     const { data, status } = await axiosV6({
       headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
       method: 'GET',
+      skipCancellation: options?.skipCancellation,
       url: '/Users/groups',
     })
 
@@ -924,7 +926,23 @@ export const updateUserConfiguration = async (
   return response
 }
 
-export const usersApiV6 = {
+export /** Users of the tenant. */
+const getUsers = () => fetchUsers()
+
+/**
+ * Users of the tenant, never cancelled as a duplicate of an identical GET in
+ * flight (that would come back empty). For lookups that must get the list.
+ */
+export const getUsersUncancelled = () => fetchUsers({ skipCancellation: true })
+
+/** Groups of the tenant. */
+export const getGroups = () => fetchGroups()
+
+/** Groups of the tenant, never cancelled as a duplicate (see getUsersUncancelled). */
+export const getGroupsUncancelled = () =>
+  fetchGroups({ skipCancellation: true })
+
+const usersApiV6 = {
   createGroup,
   createMenu,
   createRole,
@@ -948,3 +966,32 @@ export const usersApiV6 = {
 }
 
 export default usersApiV6
+
+/** Members of one group (any signed-in tenant user may read this). */
+export const getGroupMembers = async (
+  groupId: string,
+): Promise<{ data: V6GroupUser[]; error: string }> => {
+  const response: { data: V6GroupUser[]; error: string } = {
+    data: [],
+    error: '',
+  }
+  try {
+    const store = authUserStore.getState()
+    const tenantId = store.session?.tenantId || ''
+    const { data } = await axiosV6({
+      headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
+      method: 'GET',
+      url: `/Users/groups/${encodeURIComponent(groupId)}/members`,
+    })
+    const users = Array.isArray(data?.users) ? data.users : []
+    response.data = users.map((u: V6GroupUser) => ({
+      displayName: u.displayName,
+      email: u.email,
+      id: u.id ? String(u.id) : undefined,
+    }))
+  } catch (error: unknown) {
+    console.error(error)
+    response.error = 'error fetching group members'
+  }
+  return response
+}

@@ -1065,6 +1065,12 @@ EXISTS (
 )
 """;
 
+    /// <summary>
+    /// A request waiting on a Workflow Connector step has an open row on it, but nobody acts there:
+    /// it is not in anyone's Inbox and stays in Sent for the people who moved it there.
+    /// </summary>
+    private static readonly string ConnectorStageType = WorkflowConnectorJson.BlockType.ToUpperInvariant();
+
     /// <summary>Inbox = open transaction (action_status 0) for this instance and user.</summary>
     private static IEnumerable<string> BuildInboxOpenTransactionFilter(string transactionTable)
     {
@@ -1076,7 +1082,7 @@ EXISTS (
     FROM {transactionTable} tx
     WHERE tx.is_deleted = false
       AND tx.action_status = 0
-      AND UPPER(TRIM(COALESCE(tx.stage_type, ''))) <> 'END'
+      AND UPPER(TRIM(COALESCE(tx.stage_type, ''))) NOT IN ('END', '{ConnectorStageType}')
       AND {instanceJoin}
       AND {assigneeMatch}
 )
@@ -1104,7 +1110,7 @@ NOT EXISTS (
     FROM {transactionTable} tx_open
     WHERE tx_open.is_deleted = false
       AND tx_open.action_status = 0
-      AND UPPER(TRIM(COALESCE(tx_open.stage_type, ''))) <> 'END'
+      AND UPPER(TRIM(COALESCE(tx_open.stage_type, ''))) NOT IN ('END', '{ConnectorStageType}')
       AND {instanceJoin}
       AND {assigneeMatch}
 )
@@ -1206,7 +1212,8 @@ LEFT JOIN LATERAL (
     SELECT
         NULL::text AS current_stage_type,
         NULL::text AS current_stage_name,
-        NULL::text AS current_activity_user_email
+        NULL::text AS current_activity_user_email,
+        NULL::text AS current_activity_id
 ) cs ON true
 """;
         }
@@ -1216,7 +1223,8 @@ LEFT JOIN LATERAL (
     SELECT
         tx.stage_type AS current_stage_type,
         tx.stage_name AS current_stage_name,
-        au.""Email"" AS current_activity_user_email
+        au.""Email"" AS current_activity_user_email,
+        tx.activity_id::text AS current_activity_id
     FROM {transactionTable} tx
     LEFT JOIN users.""Users"" au ON au.""Id"" = tx.activity_user_id AND au.""IsDeleted"" = false
     WHERE tx.is_deleted = false
@@ -1248,6 +1256,10 @@ LEFT JOIN LATERAL (
         var stageSql = useRowStage
             ? "m.stage AS stage"
             : "COALESCE(cs.current_stage_name, m.stage) AS stage";
+        // The block the stage above is on (read by name in MapRow). activity_id stays the row's own step.
+        var currentActivitySql = useRowStage
+            ? "m.activity_id AS current_activity_id"
+            : "COALESCE(cs.current_activity_id, m.activity_id) AS current_activity_id";
         // Inbox rows for every user on the step must look like that user's own task,
         // otherwise the client hides approve/verify because activityUserEmail is the first user only.
         var activityUserEmailSql = showViewerActions
@@ -1288,7 +1300,8 @@ LEFT JOIN users."Users" viewer ON viewer."Id" = @CurrentUserGuid AND viewer."IsD
     av.classification_agent_response,
     av.ocr_agent_response,
     av.ftp_agent_response,
-    COALESCE(m."action", 1) AS action
+    COALESCE(m."action", 1) AS action,
+    {currentActivitySql}
 """;
 
         if (!latestOnlyPerInstance)
@@ -1481,7 +1494,22 @@ ORDER BY m.transaction_created_at DESC, m.id DESC;";
             ClassificationAgentResponse: reader.FieldCount > 43 && !reader.IsDBNull(43) ? reader.GetString(43) : null,
             OcrAgentResponse: reader.FieldCount > 44 && !reader.IsDBNull(44) ? reader.GetString(44) : null,
             FtpAgentResponse: reader.FieldCount > 45 && !reader.IsDBNull(45) ? reader.GetString(45) : null,
-            Action: reader.FieldCount > 46 && !reader.IsDBNull(46) ? reader.GetInt32(46) : 1);
+            Action: reader.FieldCount > 46 && !reader.IsDBNull(46) ? reader.GetInt32(46) : 1,
+            CurrentActivityId: ReadOptionalText(reader, CurrentActivityIdColumn));
+
+    private const string CurrentActivityIdColumn = "current_activity_id";
+
+    /// <summary>A text column read by name: null when this query does not select it or it is null.</summary>
+    private static string? ReadOptionalText(NpgsqlDataReader reader, string column)
+    {
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            if (string.Equals(reader.GetName(i), column, StringComparison.OrdinalIgnoreCase))
+                return reader.IsDBNull(i) ? null : Convert.ToString(reader.GetValue(i));
+        }
+
+        return null;
+    }
 
     private static async Task<string> BuildAgentValidationApplyAsync(
         NpgsqlConnection connection,

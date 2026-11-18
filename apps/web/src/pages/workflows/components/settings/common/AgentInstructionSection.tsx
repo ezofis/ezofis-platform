@@ -18,6 +18,8 @@ interface Props {
   note: string
   /** Why editing is off (loading, no agent chosen, or API not ready). */
   disabledReason?: string
+  /** `disabledReason` is a failed load: shown as an error and the editor is hidden. */
+  failed?: boolean
   /** Model rewrite; undefined means the service does not offer it yet. */
   improve?: (text: string) => Promise<string>
   onInstructions: (value: string) => void
@@ -26,6 +28,7 @@ interface Props {
 
 export default function AgentInstructionSection({
   disabledReason,
+  failed,
   improve,
   instructions,
   note,
@@ -35,7 +38,7 @@ export default function AgentInstructionSection({
   const { t } = useLingui()
   const [isOpen, setIsOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [improveFailed, setImproveFailed] = useState(false)
   const [proposal, setProposal] = useState<string | null>(null)
   const tokens = estimateTokens(instructions)
   const chars = instructions.length
@@ -45,11 +48,11 @@ export default function AgentInstructionSection({
   const runImprove = async () => {
     if (!improve) return
     setBusy(true)
-    setFailed(false)
+    setImproveFailed(false)
     try {
       setProposal(await improve(instructions))
     } catch {
-      setFailed(true)
+      setImproveFailed(true)
     } finally {
       setBusy(false)
     }
@@ -64,83 +67,96 @@ export default function AgentInstructionSection({
     >
       <div className='space-y-3' data-testid='agent-instruction'>
         {disabledReason ? (
-          <p className='text-11 text-gray-9'>{disabledReason}</p>
-        ) : null}
-        <div className='rounded-lg bg-blue-2 px-3 py-2 text-11 text-blue-11'>
-          {t`This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one.`}
-        </div>
-
-        <InputTextarea
-          description={t`Tell the agent what to do, in plain words.`}
-          disabled={Boolean(disabledReason)}
-          label={t`Instruction`}
-          maxRows={24}
-          minRows={8}
-          resize='vertical'
-          value={instructions}
-          autosize
-          onChange={onInstructions}
-        />
-
-        <div className='flex flex-wrap items-center justify-between gap-2'>
-          <span
-            data-testid='agent-instruction-size'
-            className={
-              tooLong ? 'text-11 text-orange-11' : 'text-11 text-gray-9'
-            }
-          >
-            {t`About ${tokens} tokens, ${chars} characters`}
-            {tooLong
-              ? ` — ${t`long, consider moving detail into a skill`}`
-              : ''}
-          </span>
-          <Tooltip
-            content={t`Rewriting with the model is not available yet.`}
-            disabled={Boolean(improve)}
-          >
-            <span>
-              <Button
-                color='gray'
-                disabled={!canImprove || busy}
-                label={busy ? t`Improving...` : t`Improve instructions`}
-                size='sm'
-                variant='outline'
-                onClick={runImprove}
-              />
-            </span>
-          </Tooltip>
-        </div>
-        {failed ? (
-          <p className='text-11 text-red-10' role='alert'>
-            {t`Could not improve the instructions. Try again later.`}
-          </p>
-        ) : null}
-
-        {proposal !== null ? (
-          <div className='space-y-2' data-testid='agent-improve-diff'>
-            <div className='text-12 font-medium text-gray-12'>
-              {t`Suggested changes`}
+          failed ? (
+            <p
+              className='rounded-lg bg-red-2 px-3 py-2 text-12 text-red-11'
+              data-testid='agent-section-error'
+              role='alert'
+            >
+              {disabledReason}
+            </p>
+          ) : (
+            <p className='text-11 text-gray-9'>{disabledReason}</p>
+          )
+        ) : (
+          <>
+            <div className='rounded-lg bg-blue-2 px-3 py-2 text-11 text-blue-11'>
+              {t`This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one.`}
             </div>
-            <AgentTextDiff after={proposal} before={instructions} />
-            <div className='flex gap-2'>
-              <Button
-                label={t`Accept`}
-                size='sm'
-                onClick={() => {
-                  onInstructions(proposal)
-                  setProposal(null)
-                }}
-              />
-              <Button
-                color='gray'
-                label={t`Reject`}
-                size='sm'
-                variant='outline'
-                onClick={() => setProposal(null)}
-              />
+
+            <InputTextarea
+              description={t`Tell the agent what to do, in plain words.`}
+              disabled={Boolean(disabledReason)}
+              label={t`Instruction`}
+              maxRows={24}
+              minRows={8}
+              resize='vertical'
+              value={instructions}
+              autosize
+              onChange={onInstructions}
+            />
+
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span
+                data-testid='agent-instruction-size'
+                className={
+                  tooLong ? 'text-11 text-orange-11' : 'text-11 text-gray-9'
+                }
+              >
+                {t`About ${tokens} tokens, ${chars} characters`}
+                {tooLong
+                  ? ` — ${t`long, consider moving detail into a skill`}`
+                  : ''}
+              </span>
+              <Tooltip
+                content={t`Rewriting with the model is not available yet.`}
+                disabled={Boolean(improve)}
+              >
+                <span>
+                  <Button
+                    color='gray'
+                    disabled={!canImprove || busy}
+                    label={busy ? t`Improving...` : t`Improve instructions`}
+                    size='sm'
+                    variant='outline'
+                    onClick={runImprove}
+                  />
+                </span>
+              </Tooltip>
             </div>
-          </div>
-        ) : null}
+            {improveFailed ? (
+              <p className='text-11 text-red-10' role='alert'>
+                {t`Could not improve the instructions. Try again later.`}
+              </p>
+            ) : null}
+
+            {proposal !== null ? (
+              <div className='space-y-2' data-testid='agent-improve-diff'>
+                <div className='text-12 font-medium text-gray-12'>
+                  {t`Suggested changes`}
+                </div>
+                <AgentTextDiff after={proposal} before={instructions} />
+                <div className='flex gap-2'>
+                  <Button
+                    label={t`Accept`}
+                    size='sm'
+                    onClick={() => {
+                      onInstructions(proposal)
+                      setProposal(null)
+                    }}
+                  />
+                  <Button
+                    color='gray'
+                    label={t`Reject`}
+                    size='sm'
+                    variant='outline'
+                    onClick={() => setProposal(null)}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </>
+        )}
 
         <div className='space-y-1 border-t border-gray-3 pt-3'>
           <InputTextarea

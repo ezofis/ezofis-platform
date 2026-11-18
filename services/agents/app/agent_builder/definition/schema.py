@@ -140,6 +140,12 @@ class Validator(_Strict):
     message: str = ""
     applies_to: Optional[str] = None
     rule_id: Optional[str] = None  # rule-book id this check enforces; defaults to ``id``
+    # Written by the Checks editor (P4-4); the engine ignores all three. ``builder`` is the plain-language form the CEL was compiled from
+    # (kept so the editor can reopen it; ``when`` / ``expect`` stay authoritative at run time), ``explanation`` a plain-language reading
+    # of an advanced (CEL-only) check, ``name`` the display name (``id`` stays the stable key).
+    name: Optional[str] = None
+    builder: Optional[dict[str, Any]] = None
+    explanation: Optional[str] = None
 
 
 class OnFailure(_Strict):

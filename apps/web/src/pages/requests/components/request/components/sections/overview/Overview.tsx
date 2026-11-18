@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiPlaygroundContext } from '@/components/playground/ApiPlayground'
-import fileApi from '@/api/file/file'
+import fileApi, { type RequestFileContext } from '@/api/file/file'
 import Icon from '@/components/base/icon/Icon'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -45,6 +45,8 @@ import {
   loadAppliedValues,
   saveAppliedValues,
 } from '@/pages/requests/utils/appliedSuggestions'
+import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
+import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
 import { getMockDB, startSupplierVerification } from '@/services/mockBackend'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -109,8 +111,18 @@ const getPctColorClass = (pct: number): string => {
   return 'border-[var(--gray-4)] bg-[var(--gray-1)]/30 text-[var(--gray-11)]'
 }
 
-const fetchV6Binary = async (repoId: string, itemId: string) => {
-  const response = await fileApi.viewBinaryV6(repoId, itemId)
+const fetchV6Binary = async (
+  repoId: string,
+  itemId: string,
+  request?: RequestFileContext,
+) => {
+  const response = await fileApi.viewBinaryV6(
+    repoId,
+    itemId,
+    'inline',
+    undefined,
+    request,
+  )
   if (response?.data instanceof Blob) {
     const mimeType = response.data.type || 'application/pdf'
     const url = URL.createObjectURL(response.data)
@@ -870,26 +882,8 @@ const extractDueDate = (row: any, agentData: any, formModel?: any): string => {
   return String(val)
 }
 
-const calculateDaysDifference = (
-  invoiceDateStr: any,
-  dueDateStr: any,
-): number | null => {
-  if (!invoiceDateStr || !dueDateStr || dueDateStr === '-') return null
-  try {
-    const invDate = new Date(invoiceDateStr)
-    const dueDate = new Date(dueDateStr)
-    if (Number.isNaN(invDate.getTime()) || Number.isNaN(dueDate.getTime()))
-      return null
-    const diffTime = dueDate.getTime() - invDate.getTime()
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-    return diffDays
-  } catch {
-    return null
-  }
-}
-
 const computeDueDateInfo = (
-  _row: any,
+  row: any,
   terms: string,
   dueDate: string,
   _formModel?: any,
@@ -899,8 +893,12 @@ const computeDueDateInfo = (
   statusType: 'success' | 'warning' | 'danger' | 'info' | 'default'
   termsDisplay: string
 } => {
-  const todayStr = new Date().toISOString().split('T')[0]
-  const daysDiff = calculateDaysDifference(todayStr, dueDate)
+  // Same rule as the inbox list: the due date, else invoice date + terms
+  // (the shared inbox helper derives that when no due date was extracted).
+  const daysDiff = resolveDaysUntilDue(
+    dueDate && dueDate !== '-' ? dueDate : extractInboxDueDate(row),
+    terms,
+  )
 
   let termsDisplay = terms === '-' ? 'Immediate' : terms
   if (termsDisplay.toLowerCase() === 'immediate') {
@@ -922,7 +920,8 @@ const computeDueDateInfo = (
     if (numMatch) {
       const days = Number.parseInt(numMatch[0], 10)
       daysText = `${days} days`
-      calculationText = 'In due'
+      // Terms only (no due or invoice date): not a countdown.
+      calculationText = 'Terms'
       statusType = days <= 15 ? 'warning' : 'info'
     } else {
       daysText = '0 days'
@@ -4282,7 +4281,10 @@ const Overview = (props: any) => {
     selectedFileId: any,
   ) => {
     if (isUuid(repoId) && isUuid(itemId)) {
-      return fetchV6Binary(repoId, itemId)
+      return fetchV6Binary(repoId, itemId, {
+        instanceId: resolvedInstanceId,
+        workflowId: workflowId || selectedWorkflow?.id,
+      })
     }
     return fetchLegacyBinary(repoId, itemId, tenantId, userId, selectedFileId)
   }

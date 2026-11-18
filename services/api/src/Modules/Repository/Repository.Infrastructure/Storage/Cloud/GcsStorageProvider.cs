@@ -22,19 +22,32 @@ internal sealed class GcsStorageProvider : CloudStorageProviderBase
     /// <summary>Service-account access tokens by key (client_email + key hash); about an hour each.</summary>
     private static readonly ConcurrentDictionary<string, (string Token, DateTimeOffset ExpiresAt)> ServiceAccountTokens = new();
 
-    public GcsStorageProvider(StorageBindingResolver bindings, IStorageConnectorAccess connectors, IHttpClientFactory httpClientFactory)
+    private readonly GcpPlatformAccount? _platformAccount;
+
+    public GcsStorageProvider(
+        StorageBindingResolver bindings,
+        IStorageConnectorAccess connectors,
+        IHttpClientFactory httpClientFactory,
+        GcpPlatformAccount? platformAccount = null)
         : base(bindings, connectors, httpClientFactory)
     {
+        _platformAccount = platformAccount;
     }
 
     public override string Code => StorageProviderNames.Gcp;
 
     protected override bool UsesOAuthToken(StorageConnectorInfo connector) =>
-        string.IsNullOrWhiteSpace(CloudPaths.ReadSetting(connector.ConfigJson, "serviceAccountKey"));
+        !GcpPlatformAccount.IsUsedBy(connector.ConfigJson)
+        && string.IsNullOrWhiteSpace(CloudPaths.ReadSetting(connector.ConfigJson, "serviceAccountKey"));
 
     protected override async Task<string> GetAccessTokenAsync(CloudContext context, bool forceRefresh, CancellationToken cancellationToken)
     {
-        var keyJson = CloudPaths.ReadSetting(context.Connector.ConfigJson, "serviceAccountKey");
+        // The customer granted EZOFIS's own service account on the bucket: sign in with the server's key.
+        var keyJson = GcpPlatformAccount.IsUsedBy(context.Connector.ConfigJson)
+            ? _platformAccount?.KeyJson
+                ?? throw new InvalidOperationException(
+                    "EZOFIS's Google service account is not set up on this server (RepositoryStorage:GcpServiceAccountKey).")
+            : CloudPaths.ReadSetting(context.Connector.ConfigJson, "serviceAccountKey");
         if (string.IsNullOrWhiteSpace(keyJson))
             return await base.GetAccessTokenAsync(context, forceRefresh, cancellationToken);
 

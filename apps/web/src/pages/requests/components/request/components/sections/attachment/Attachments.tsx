@@ -13,6 +13,7 @@ import {
   type AttachmentItem,
   useAttachments,
 } from '@/pages/requests/hooks/useAttachments'
+import { getAttachmentVersions } from '@/pages/requests/utils/attachmentVersions'
 import {
   planRepositoryFolderMetadata,
   uploadInstanceAttachment,
@@ -300,6 +301,9 @@ export default function Attachments({
     folderFields: RepositoryFieldSchema[]
   } | null>(null)
 
+  // Edited files are saved as new versions (own rows); highlight the latest.
+  const versions = useMemo(() => getAttachmentVersions(files), [files])
+
   const attachedIds = useMemo(() => {
     const set = new Set<string>()
     files.forEach((f: any) => {
@@ -582,7 +586,13 @@ export default function Attachments({
 
     if (isUuid(repoId) && isUuid(itemId)) {
       try {
-        const response = await fileApi.viewBinaryV6(repoId, itemId)
+        const response = await fileApi.viewBinaryV6(
+          repoId,
+          itemId,
+          'inline',
+          undefined,
+          { instanceId: targetInstanceId, workflowId },
+        )
         if (response?.data instanceof Blob) {
           const url = window.URL.createObjectURL(response.data)
           window.open(url, '_blank')
@@ -639,7 +649,13 @@ export default function Attachments({
 
     if (isUuid(repoId) && isUuid(itemId)) {
       try {
-        const response = await fileApi.viewBinaryV6(repoId, itemId, 'download')
+        const response = await fileApi.viewBinaryV6(
+          repoId,
+          itemId,
+          'download',
+          undefined,
+          { instanceId: targetInstanceId, workflowId },
+        )
         if (response?.data instanceof Blob) {
           const url = window.URL.createObjectURL(response.data)
           const a = document.createElement('a')
@@ -800,11 +816,19 @@ export default function Attachments({
                 displayName.toLowerCase().endsWith('.' + ext.toLowerCase())
               const displayTitle =
                 ext && !hasExt ? `${displayName}.${ext}` : displayName
+              // The file name already shows the version (_v2); just mark
+              // the newest version of an edited file as the selected one.
+              const versionInfo = versions.get(String(file.id ?? ''))
 
               return (
                 <div
-                  className='group flex cursor-pointer items-start gap-3 rounded-xl border border-gray-1 bg-surface p-3 transition-all hover:border-blue-4 hover:shadow-sm'
                   key={file.id}
+                  className={cn(
+                    'group flex cursor-pointer items-start gap-3 rounded-xl border bg-surface p-3 transition-all hover:border-blue-4 hover:shadow-sm active:scale-[0.99]',
+                    versionInfo?.isLatest
+                      ? 'border-primary-6 bg-primary-1'
+                      : 'border-gray-1',
+                  )}
                   onClick={(e) => handleOpenFile(e, file)}
                 >
                   <div

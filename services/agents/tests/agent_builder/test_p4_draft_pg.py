@@ -101,7 +101,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     v = await view(c)
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False}
-    assert v["writable_sections"] == ["instructions", "skills", "rules"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"
@@ -110,7 +110,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     assert s["output"]["routing"]["field"] == "decision" and s["checks"] == [] and s["tables"] == [] and s["knowledge"]["rulebooks"] == []
     one = (await c.get(base() + "/sections/skills", headers=hdr())).json()
     assert one["section"] == "skills" and one["writable"] is True and one["etag"] == v["etag"] and len(one["value"]) == 2
-    assert (await c.get(base() + "/sections/checks", headers=hdr())).json()["writable"] is False
+    assert (await c.get(base() + "/sections/checks", headers=hdr())).json()["writable"] is True
     assert (await c.get(base() + "/sections/nope", headers=hdr())).status_code == 404
     assert (await c.get(base(B) + "/sections/skills", headers=hdr(B))).status_code == 404  # another tenant has no such agent
 
@@ -178,7 +178,7 @@ async def test_on_demand_skill_without_the_load_tool_is_refused_in_plain_words(c
 async def test_read_only_sections_cannot_be_saved(c, pool):
     await make_live(pool)
     etag = (await view(c))["etag"]
-    for section in ("knowledge", "tables", "checks", "tools", "output"):
+    for section in ("knowledge", "tables", "tools", "output"):
         r = await put(c, section, [], etag)
         assert r.status_code == 422 and r.json()["detail"]["error"] == "section_read_only", section
     assert (await put(c, "nope", [], etag)).status_code == 404
@@ -463,7 +463,7 @@ async def test_write_contract_fixtures_when_asked(c, pool):
     out("error.stale_etag.json", stale.json())
     cur = r.json()["etag"]
     out("error.invalid.json", (await put(c, "skills", [{"name": "bad\nname", "mode": "always", "body": "x"}, {"name": "ok", "mode": "sometimes", "body": "y"}], cur)).json())
-    out("error.section_read_only.json", (await put(c, "checks", [], cur)).json())
+    out("error.section_read_only.json", (await put(c, "tools", [], cur)).json())
     out("error.etag_required.json", (await c.put(base() + "/sections/instructions", json={"value": "x"}, headers=hdr())).json())
     out("history.get.json", (await c.get(base() + "/history", headers=hdr())).json())
     out("diff.get.json", (await c.get(base() + "/diff", headers=hdr())).json())

@@ -18,13 +18,13 @@ public sealed class WorkflowConnectorRunnerTests
     private const string ChildForm = """[{"id":"c-vendor","label":"Vendor","type":"SHORT_TEXT"}]""";
 
     [Fact]
-    public async Task Starts_links_and_moves_the_parent_on()
+    public async Task Starts_links_and_keeps_the_parent_waiting()
     {
         var setup = new Setup();
 
         var result = await setup.Runner().TryRunAsync(setup.Instance.Id, depth: 1);
 
-        Assert.NotNull(result);
+        Assert.Null(result);
         var start = Assert.Single(setup.Started);
         Assert.Equal(setup.Child.Id, start.WorkflowId);
         Assert.Equal("Acme", start.FormDataFields!["c-vendor"]);
@@ -35,12 +35,12 @@ public sealed class WorkflowConnectorRunnerTests
         Assert.Equal(setup.Child.Id, link.SubWorkflowId);
         Assert.Equal(setup.ChildInstanceId, link.SubProcessId);
 
-        var move = Assert.Single(setup.Moves);
-        Assert.Equal("conn-1", move.ActivityId);
-        Assert.Equal("Submit", move.Review);
-        Assert.Equal(2, move.ConditionDepth);
-        Assert.Equal("Workflow Connector 'Start purchase': started REQ-9 in 'Purchase'.", move.Comments);
-        Assert.Empty(setup.Comments);
+        // The parent waits on the connector until the sub-process is finished.
+        Assert.Empty(setup.Moves);
+        var comment = Assert.Single(setup.Comments);
+        Assert.Equal(
+            "Workflow Connector 'Start purchase': started REQ-9 in 'Purchase'. This request moves on when the sub-process is finished.",
+            comment);
     }
 
     [Fact]
@@ -50,13 +50,11 @@ public sealed class WorkflowConnectorRunnerTests
 
         var result = await setup.Runner().TryRunAsync(setup.Instance.Id);
 
-        Assert.NotNull(result);
+        Assert.Null(result);
         Assert.Equal(3, setup.Started.Count);
         Assert.Equal(3, setup.Links.Count);
-        var move = Assert.Single(setup.Moves);
-        Assert.Equal("conn-1", move.ActivityId);
-        Assert.Contains("Also", move.Comments);
-        Assert.Empty(setup.Comments);
+        Assert.Empty(setup.Moves);
+        Assert.Contains("Also", Assert.Single(setup.Comments));
     }
 
     [Fact]
@@ -273,6 +271,10 @@ public sealed class WorkflowConnectorRunnerTests
                 return Task.FromResult(Guid.NewGuid());
             }),
             Stub.Of<ICurrentUserProvider>((_, _) => (Guid?)Guid.NewGuid()),
+            Stub.Of<ITenantContext>((_, _) => null),
+            new StagedFileEzfbBinder(
+                Stub.Of<IWorkflowApAgentMoveNextService>((_, _) => null),
+                NullLogger<StagedFileEzfbBinder>.Instance),
             Stub.Of<IMediator>((m, a) =>
             {
                 if (m.Name != nameof(IMediator.Send))
