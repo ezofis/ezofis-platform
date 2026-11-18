@@ -226,8 +226,8 @@ export default function StorageConnectGuide({
               )}
               <p className='text-sm text-gray-11'>
                 {provider === 'GCP'
-                  ? t`EZOFIS keeps this folder's files in your bucket, under the folder prefix if you enter one, in the same structure.`
-                  : t`EZOFIS creates a folder named EZOFIS and keeps this folder's files there, in the same structure.`}
+                  ? t`EZOFIS keeps this folder's files in your bucket, in a folder named EZOFIS with your company's name, in the same structure.`
+                  : t`EZOFIS creates a folder named EZOFIS with your company's name inside, and keeps this folder's files there, in the same structure.`}
               </p>
             </div>
           )}
