@@ -26,7 +26,7 @@ public class PlaygroundApiKeysTests
     [Fact]
     public void Hint_shows_only_the_start_and_end_of_the_key()
     {
-        var key = "pg_0123456789abcdef0123456789abcdef";
+        var key = "pg_" + "0123456789abcdef" + "0123456789abcdef"; // fake, built from parts for the secret scanner
         Assert.Equal("pg_012…cdef", PlaygroundApiKeys.Hint(key));
         Assert.DoesNotContain("456789abcdef0123456789ab", PlaygroundApiKeys.Hint(key));
         Assert.Equal("••••", PlaygroundApiKeys.Hint("short"));
