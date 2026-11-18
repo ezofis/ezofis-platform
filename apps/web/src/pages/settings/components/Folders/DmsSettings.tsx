@@ -2387,7 +2387,7 @@ export default function DmsFolderConfiguration({
           showToast({
             message:
               pendingSwitch.mode === 'move'
-                ? t`Moving ${pendingSwitch.files} files in the background. Follow the progress in the folder's Storage settings.`
+                ? t`Moving ${pendingSwitch.files} files in the background. New uploads go to the new storage right away.`
                 : t`The folder now uses the new storage. Deleting ${pendingSwitch.files} old files in the background.`,
             variant: 'info',
           })

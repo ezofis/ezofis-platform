@@ -13,9 +13,11 @@ namespace SaaSApp.Repository.Infrastructure.Services;
 /// Switches the storage of a folder that already has files (EZOFIS, GCP, OneDrive, Google Drive), in the background.
 ///
 /// Two modes, chosen by the user after a preview (file count, size, estimated time):
-///   move    : every file of the folder (all versions, and drafts) is copied to the new storage at the same path and
-///             re-pointed there one by one; then the folder switches. A second pass picks up files uploaded to the
-///             old storage meanwhile. Old copies stay where they were. Files that fail stay on the old storage
+///   move    : the folder switches at once, so files uploaded while the move runs go straight to the new storage.
+///             Every existing file (all versions, and drafts) is then copied to the new storage at the same path and
+///             re-pointed there one by one. Each file opens from the storage on its own row, so files not moved yet
+///             keep opening from the old storage. A second pass picks up anything still uploading to the old storage
+///             when the folder switched. Old copies stay where they were. Files that fail stay on the old storage
 ///             (still readable) and are listed; starting the move again retries them.
 ///   replace : the folder switches at once; the job then deletes the old files from the old storage and removes them
 ///             from the folder (soft delete), drafts included. New files go to the new storage.
@@ -134,9 +136,10 @@ public sealed class RepositoryStorageSwitchService : IRepositoryStorageSwitchSer
             switchId, tenantId, repositoryId, mode, "Queued", repo.StorageProviderId, targetId,
             files + drafts.Count, bytes + drafts.Bytes, userId), cancellationToken);
 
-        // Replace: the folder uses the new storage from now on; the job only cleans up the old files.
-        if (mode == StorageSwitchModes.Replace)
-            await SetFolderStorageAsync(connection, tenantId, repositoryId, targetId, userId, cancellationToken);
+        // Both modes: the folder uses the new storage from now on, so new uploads go there. Move copies the existing
+        // files in the background (each keeps opening from its old storage until it is copied); replace only cleans
+        // up the old files.
+        await SetFolderStorageAsync(connection, tenantId, repositoryId, targetId, userId, cancellationToken);
 
         try
         {
@@ -155,6 +158,9 @@ public sealed class RepositoryStorageSwitchService : IRepositoryStorageSwitchSer
         catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
         {
             await FinishAsync(connection, switchId, "Failed", "Background jobs are not available right now: " + ex.Message, cancellationToken);
+            // Nothing was copied: a move leaves the folder on its old storage, as if it had not been started.
+            if (mode == StorageSwitchModes.Move)
+                await SetFolderStorageAsync(connection, tenantId, repositoryId, repo.StorageProviderId, userId, cancellationToken);
             throw new InvalidOperationException("Background jobs are not available right now. Try again in a few minutes.", ex);
         }
 
@@ -188,10 +194,11 @@ public sealed class RepositoryStorageSwitchService : IRepositoryStorageSwitchSer
         {
             if (row.Mode == StorageSwitchModes.Move)
             {
-                await MovePassAsync(repo, tenantId, target, codes, switchId, progress, userId, cancellationToken);
-                // Every file that could move is on the new storage: switch the folder, then move what was uploaded
-                // to the old storage while the first pass ran.
+                // The folder already switched when the move started (StartAsync); setting it again is a no-op, and
+                // covers a switch queued before that change was deployed.
                 await SetFolderStorageAsync(connection, tenantId, row.RepositoryId, row.ToStorageProviderId, userId, cancellationToken);
+                await MovePassAsync(repo, tenantId, target, codes, switchId, progress, userId, cancellationToken);
+                // Second pass: uploads that were already on their way to the old storage when the folder switched.
                 await MovePassAsync(repo, tenantId, target, codes, switchId, progress, userId, cancellationToken);
             }
             else
