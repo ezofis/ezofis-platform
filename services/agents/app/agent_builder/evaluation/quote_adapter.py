@@ -156,7 +156,7 @@ def canon_output(output: Any, book: PriceBook) -> dict[str, Any]:
                                   "subtotal": to_cents(q.get("subtotal")), "hst": to_cents(q.get("hst")), "total": to_cents(q.get("total")),
                                   "discount": to_cents(q.get("discount")), "raw": q}
         root = norm(o.get("quote_result") if isinstance(o.get("quote_result"), dict) else o)
-        for k in ("hold_items", "holds", "hold"):
+        for k in ("hold_items", "holds", "hold", "held_items"):
             for h in root.get(k) or []:
                 text = h.get("item") or h.get("product_code") or h.get("code") or h.get("description") if isinstance(h, dict) else h
                 if text:

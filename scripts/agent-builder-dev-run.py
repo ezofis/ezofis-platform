@@ -436,7 +436,7 @@ class LegacyDriver(Driver):
         resp = lp.loads_lenient(raw) if isinstance(raw, str) else raw
         tokens = lp.find_key(resp, "total_tokens")
         return {"instance_id": inst, "stages_sent": sent, "status": "succeeded", "outcome": get(qr, "outcome"), "output": qr, "estimate_number": lp.find_key(resp, "estimate_number"),
-                "source": source, "source_note": note, "tokens_in": int(tokens) if isinstance(tokens, (int, float)) else 0, "tokens_out": 0, "other_tokens": 0, "latency_ms": None,
+                "source": source, "source_note": note, "no_priced_lines": not lp.has_lines(qr), "tokens_in": int(tokens) if isinstance(tokens, (int, float)) else 0, "tokens_out": 0, "other_tokens": 0, "latency_ms": None,
                 "path": "hard-coded-workflow", "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
