@@ -33,15 +33,25 @@ export const formatBytes = (bytes: number) => {
 }
 
 export const formatDuration = (seconds: number) => {
-  if (seconds < 60) return 'under 1 minute'
+  if (seconds < 60) return '< 1 min'
   const minutes = Math.round(seconds / 60)
-  if (minutes < 90) return `about ${minutes} min`
-  return `about ${Math.round((seconds / 3600) * 2) / 2} hours`
+  if (minutes < 90) return `~${minutes} min`
+  return `~${Math.round((seconds / 3600) * 2) / 2} hrs`
+}
+
+type Option = {
+  badge?: string
+  danger?: boolean
+  icon: string
+  points: { danger?: boolean; icon: string; text: string }[]
+  title: string
+  value: StorageSwitchChoice
 }
 
 /**
  * Asked when someone changes the storage of a folder that already has files: move the files to the new storage in
- * the background, or switch now and delete the old files. Shows the file count, size and estimated move time.
+ * the background, or switch now and delete the old files. Shows from -> to, the file count, size and move time, and
+ * the two choices as short, scannable cards.
  */
 export default function StorageSwitchDialog({
   busy,
@@ -65,26 +75,61 @@ export default function StorageSwitchDialog({
 
   if (!preview) return null
 
-  const files = preview.fileCount + preview.draftCount
+  const { draftCount, fileCount } = preview
+  const files = fileCount + draftCount
   const size = formatBytes(preview.totalBytes)
   const duration = formatDuration(preview.estimatedSeconds)
-  const draftNote =
-    preview.draftCount > 0
-      ? t`${preview.fileCount} files and ${preview.draftCount} drafts`
-      : t`${preview.fileCount} files`
   const canConfirm = choice === 'move' || confirmed
 
+  const options: Option[] = [
+    {
+      badge: t`Recommended`,
+      icon: 'lucide:arrow-right-left',
+      points: [
+        { icon: 'lucide:copy-check', text: t`All files and versions copied` },
+        { icon: 'lucide:users', text: t`Keep working while it moves` },
+        { icon: 'lucide:shield-check', text: t`Old copies kept as a backup` },
+      ],
+      title: t`Move files`,
+      value: 'move',
+    },
+    {
+      danger: true,
+      icon: 'lucide:trash-2',
+      points: [
+        { icon: 'lucide:zap', text: t`Switches right away` },
+        {
+          danger: true,
+          icon: 'lucide:file-x',
+          text: t`${files} existing files deleted`,
+        },
+        {
+          danger: true,
+          icon: 'lucide:triangle-alert',
+          text: t`Can't be undone`,
+        },
+      ],
+      title: t`Switch and delete`,
+      value: 'replace',
+    },
+  ]
+
   return (
-    <Modal opened={opened} width={640} onClose={() => !busy && onCancel()}>
-      <div className='flex flex-col gap-5 p-6'>
-        <div className='flex items-start justify-between gap-4'>
-          <div>
-            <h2 className='text-lg font-semibold text-gray-12'>
-              {t`This folder already has ${files} files`}
-            </h2>
-            <p className='mt-1 text-sm text-gray-11'>
-              {t`You're changing its storage from ${currentLabel} to ${targetLabel}. What should happen to the files already in it?`}
-            </p>
+    <Modal opened={opened} width={500} onClose={() => !busy && onCancel()}>
+      <div className='flex flex-col gap-4 p-5'>
+        <div className='flex items-start justify-between gap-3'>
+          <div className='flex items-center gap-3'>
+            <span className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-3 text-primary-11'>
+              <Icon className='size-5' name='lucide:folder-sync' />
+            </span>
+            <div>
+              <h2 className='text-base font-semibold text-gray-12'>
+                {t`Change folder storage`}
+              </h2>
+              <p className='text-12 text-gray-11'>
+                {t`This folder has files. Choose what happens to them.`}
+              </p>
+            </div>
           </div>
           <button
             aria-label={t`Close`}
@@ -97,96 +142,132 @@ export default function StorageSwitchDialog({
           </button>
         </div>
 
-        <div className='grid gap-3'>
-          <label
-            className={cn(
-              'flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors',
-              choice === 'move'
-                ? 'border-primary-8 bg-primary-1'
-                : 'border-gray-3 hover:border-gray-5',
-            )}
-          >
-            <input
-              checked={choice === 'move'}
-              className='mt-1 accent-[var(--primary-9)]'
-              name='storage-switch-choice'
-              type='radio'
-              onChange={() => setChoice('move')}
+        <div className='rounded-xl border border-gray-3 bg-gray-1 p-3'>
+          <div className='flex items-center gap-2'>
+            <StorageChip label={currentLabel} sub={t`From`} />
+            <Icon
+              className='size-4 shrink-0 text-primary-10'
+              name='lucide:arrow-right'
             />
-            <div className='flex min-w-0 flex-col gap-1.5'>
-              <span className='flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-12'>
-                {t`Move the files to ${targetLabel}`}
-                <span className='rounded-full bg-green-3 px-2 py-0.5 text-11 font-semibold text-green-11'>
-                  {t`Recommended`}
-                </span>
-              </span>
-              <span className='text-13 text-gray-11'>
-                {t`Every file, including older versions, is copied to the new storage in the background with the same folders and names. The folder switches when they are all there. People can keep working meanwhile.`}
-              </span>
-              <span className='flex flex-wrap gap-x-4 gap-y-1 text-13 text-gray-12'>
-                <span className='flex items-center gap-1.5'>
-                  <Icon className='size-4 text-gray-10' name='lucide:files' />
-                  {draftNote}
-                </span>
-                <span className='flex items-center gap-1.5'>
-                  <Icon
-                    className='size-4 text-gray-10'
-                    name='lucide:hard-drive'
-                  />
-                  {size}
-                </span>
-                <span className='flex items-center gap-1.5'>
-                  <Icon className='size-4 text-gray-10' name='lucide:timer' />
-                  {t`Takes ${duration}`}
-                </span>
-              </span>
-              <span className='text-12 text-gray-10'>
-                {t`The old copies stay in ${currentLabel}. Files that can't be moved are listed so you can retry them.`}
-              </span>
-            </div>
-          </label>
-
-          <label
-            className={cn(
-              'flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors',
-              choice === 'replace'
-                ? 'border-red-8 bg-red-1'
-                : 'border-gray-3 hover:border-gray-5',
-            )}
-          >
-            <input
-              checked={choice === 'replace'}
-              className='mt-1 accent-[var(--red-9)]'
-              name='storage-switch-choice'
-              type='radio'
-              onChange={() => setChoice('replace')}
+            <StorageChip label={targetLabel} sub={t`To`} highlight />
+          </div>
+          <div className='mt-3 grid grid-cols-3 divide-x divide-gray-3 border-t border-gray-3 pt-2.5 text-center'>
+            <Stat
+              value={String(files)}
+              label={
+                draftCount > 0
+                  ? t`${fileCount} files, ${draftCount} drafts`
+                  : t`Files`
+              }
             />
-            <div className='flex min-w-0 flex-col gap-1.5'>
-              <span className='text-sm font-semibold text-gray-12'>
-                {t`Change now and delete the old files`}
-              </span>
-              <span className='text-13 text-gray-11'>
-                {t`The folder uses ${targetLabel} right away and new files are saved there. The ${files} existing files are deleted from ${currentLabel} and removed from this folder.`}
-              </span>
-            </div>
-          </label>
-
-          {choice === 'replace' ? (
-            <label className='flex items-start gap-2 rounded-lg bg-red-2 p-3 text-13 text-red-11'>
-              <input
-                checked={confirmed}
-                className='mt-0.5 accent-[var(--red-9)]'
-                type='checkbox'
-                onChange={(e) => setConfirmed(e.target.checked)}
-              />
-              <span>
-                {t`I understand that ${files} files will be deleted from ${currentLabel} and removed from this folder. This can't be undone.`}
-              </span>
-            </label>
-          ) : null}
+            <Stat label={t`Total size`} value={size} />
+            <Stat label={t`Move time`} value={duration} />
+          </div>
         </div>
 
-        <div className='flex items-center justify-end gap-2'>
+        <div
+          aria-label={t`What should happen to the files?`}
+          className='grid gap-2.5 sm:grid-cols-2'
+          role='radiogroup'
+        >
+          {options.map((option) => {
+            const selected = choice === option.value
+            return (
+              <label
+                key={option.value}
+                className={cn(
+                  'flex cursor-pointer flex-col gap-2.5 rounded-xl border-2 p-3 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-6',
+                  selected
+                    ? option.danger
+                      ? 'border-red-8 bg-red-1 shadow-sm'
+                      : 'border-primary-8 bg-primary-1 shadow-sm'
+                    : 'border-gray-3 bg-white hover:border-gray-6',
+                )}
+              >
+                <input
+                  checked={selected}
+                  className='sr-only'
+                  name='storage-switch-choice'
+                  type='radio'
+                  value={option.value}
+                  onChange={() => setChoice(option.value)}
+                />
+                <div className='flex items-center gap-2'>
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-lg',
+                      option.danger
+                        ? 'bg-red-3 text-red-11'
+                        : 'bg-primary-3 text-primary-11',
+                    )}
+                  >
+                    <Icon className='size-4' name={option.icon} />
+                  </span>
+                  <span className='flex min-w-0 flex-1 flex-wrap items-center gap-1.5'>
+                    <span className='text-13 font-semibold text-gray-12'>
+                      {option.title}
+                    </span>
+                    {option.badge ? (
+                      <span className='rounded-full bg-green-3 px-1.5 py-px text-11 font-semibold text-green-11'>
+                        {option.badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span
+                    className={cn(
+                      'flex size-5 items-center justify-center rounded-full border-2 text-white',
+                      selected
+                        ? option.danger
+                          ? 'border-red-9 bg-red-9'
+                          : 'border-primary-9 bg-primary-9'
+                        : 'border-gray-6',
+                    )}
+                  >
+                    {selected ? (
+                      <Icon className='size-3' name='lucide:check' />
+                    ) : null}
+                  </span>
+                </div>
+                <ul className='flex flex-col gap-1.5'>
+                  {option.points.map((point) => (
+                    <li
+                      key={point.text}
+                      className={cn(
+                        'flex items-center gap-1.5 text-12',
+                        point.danger ? 'text-red-11' : 'text-gray-11',
+                      )}
+                    >
+                      <Icon
+                        name={point.icon}
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          point.danger ? 'text-red-9' : 'text-gray-9',
+                        )}
+                      />
+                      {point.text}
+                    </li>
+                  ))}
+                </ul>
+              </label>
+            )
+          })}
+        </div>
+
+        {choice === 'replace' ? (
+          <label className='flex cursor-pointer items-start gap-2 rounded-lg border border-red-5 bg-red-2 px-3 py-2 text-12 text-red-11'>
+            <input
+              checked={confirmed}
+              className='mt-0.5 accent-[var(--red-9)]'
+              type='checkbox'
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>
+              {t`I understand ${files} files will be permanently deleted from ${currentLabel}.`}
+            </span>
+          </label>
+        ) : null}
+
+        <div className='flex items-center justify-end gap-2 border-t border-gray-3 pt-3'>
           <Button
             color='gray'
             disabled={busy}
@@ -205,7 +286,7 @@ export default function StorageSwitchDialog({
             }
             label={
               choice === 'replace'
-                ? t`Delete ${files} files and change`
+                ? t`Delete and switch`
                 : t`Move ${files} files`
             }
             onClick={() => onChoose(choice)}
@@ -213,5 +294,54 @@ export default function StorageSwitchDialog({
         </div>
       </div>
     </Modal>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className='min-w-0 px-2'>
+      <div className='text-sm font-semibold text-gray-12'>{value}</div>
+      <div className='truncate text-11 text-gray-10' title={label}>
+        {label}
+      </div>
+    </div>
+  )
+}
+
+function StorageChip({
+  highlight,
+  label,
+  sub,
+}: {
+  highlight?: boolean
+  label: string
+  sub: string
+}) {
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-white px-2.5 py-1.5',
+        highlight ? 'border-primary-6' : 'border-gray-4',
+      )}
+    >
+      <Icon
+        name='lucide:hard-drive'
+        className={cn(
+          'size-4 shrink-0',
+          highlight ? 'text-primary-10' : 'text-gray-10',
+        )}
+      />
+      <div className='min-w-0'>
+        <div className='text-11 font-medium tracking-wide text-gray-10 uppercase'>
+          {sub}
+        </div>
+        <div
+          className='truncate text-13 font-semibold text-gray-12'
+          title={label}
+        >
+          {label}
+        </div>
+      </div>
+    </div>
   )
 }

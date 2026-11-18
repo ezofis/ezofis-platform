@@ -13,6 +13,7 @@ import {
   peekConnectorOAuthReturn,
   saveConnectorOAuthResult,
 } from '@/lib/connectorOAuthReturn'
+import { describeStorageCheckError } from '@/lib/storageCheckReason'
 
 const Sparkles = () => {
   const sparkles = [
@@ -93,12 +94,20 @@ function AuthPage() {
     Route.useSearch()
 
   const hasCompleted = useRef(false)
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>(() => {
+  // warning: GCP sign-in worked, but EZOFIS could not use the bucket (one message, not success then error).
+  const [status, setStatus] = useState<
+    'loading' | 'success' | 'warning' | 'error'
+  >(() => {
     if (connectorOAuth === 'success' && connectorId) return 'loading'
     if (grant === 'success') return 'success'
     return 'error'
   })
   const [connectedEmail, setConnectedEmail] = useState('')
+  const [bucketIssue, setBucketIssue] = useState<{
+    bucket?: string
+    issue: 'access' | 'not-found' | 'other'
+    raw: string
+  } | null>(null)
   // True while this tab goes back to the folder wizard it came from.
   const [returning, setReturning] = useState(false)
   const [errorMessage, setErrorMessage] = useState(
@@ -119,21 +128,24 @@ function AuthPage() {
       connectorName?: string
       error?: string
       externalAccountEmail?: string
+      storageCheckError?: string
       succeeded: boolean
     }) => {
       if (!returnInfo) return false
       hasCompleted.current = true
       saveConnectorOAuthResult({
         ...result,
+        bucket: returnInfo.bucket,
         connectorType: returnInfo.connectorType,
       })
       clearConnectorOAuthReturn()
-      setStatus(result.succeeded ? 'success' : 'error')
+      const warning = result.succeeded && result.storageCheckError !== undefined
+      setStatus(warning ? 'warning' : result.succeeded ? 'success' : 'error')
       if (result.error) setErrorMessage(result.error)
       setReturning(true)
       const timer = setTimeout(
         () => window.location.replace(returnInfo.returnTo),
-        result.succeeded ? 900 : 1800,
+        warning ? 3500 : result.succeeded ? 900 : 1800,
       )
       return () => clearTimeout(timer)
     }
@@ -223,11 +235,31 @@ function AuthPage() {
           }
         }
 
+        // GCP from the folder wizard: signing in is only half of it. Check EZOFIS can write to the bucket before
+        // saying "connected", so the page shows one honest result.
+        let storageCheckError: string | undefined
+        if (returnInfo && normalizedProvider === 'GCP') {
+          const check = await connectorApi.testStorageConnection(
+            'GCP',
+            details.id,
+          )
+          if (cancelled) return
+          if (check.error || !check.payload?.succeeded) {
+            storageCheckError =
+              check.payload?.error || check.error || 'Unknown error'
+            setBucketIssue({
+              bucket: returnInfo.bucket,
+              ...describeStorageCheckError(storageCheckError),
+            })
+          }
+        }
+
         if (
           returnToWizard({
             connectorId: details.id,
             connectorName: details.name || connectorId,
             externalAccountEmail: email,
+            storageCheckError,
             succeeded: true,
           })
         )
@@ -283,6 +315,66 @@ function AuthPage() {
           <AnimateFadeIn delay={0.3}>
             <p className='text-gray-11'>Fetching your connected account.</p>
           </AnimateFadeIn>
+        </>
+      ) : status === 'warning' ? (
+        <>
+          <AnimateScale delay={0.1}>
+            <div className='flex h-16 w-16 items-center justify-center rounded-full bg-orange-3 text-orange-11'>
+              <svg
+                fill='none'
+                height='30'
+                stroke='currentColor'
+                strokeLinecap='round'
+                strokeLinejoin='round'
+                strokeWidth='2'
+                viewBox='0 0 24 24'
+                width='30'
+                xmlns='http://www.w3.org/2000/svg'
+              >
+                <path d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z' />
+                <line x1='12' x2='12' y1='9' y2='13' />
+                <line x1='12' x2='12.01' y1='17' y2='17' />
+              </svg>
+            </div>
+          </AnimateScale>
+          <AnimateSlideUp delay={0.2}>
+            <h1 className='text-xl font-semibold text-gray-12'>
+              {bucketIssue?.issue === 'not-found'
+                ? 'Signed in, but the bucket was not found'
+                : bucketIssue?.issue === 'access'
+                  ? 'Signed in, but no access to the bucket'
+                  : "Signed in, but the bucket can't be used"}
+            </h1>
+          </AnimateSlideUp>
+          <AnimateFadeIn delay={0.3}>
+            <div className='w-full max-w-md space-y-2 rounded-xl border border-gray-3 bg-white p-4 text-13'>
+              <p className='flex items-center gap-2 text-gray-12'>
+                <span className='text-green-9'>✓</span>
+                {connectedEmail
+                  ? `Signed in as ${connectedEmail}`
+                  : 'Google sign-in worked'}
+              </p>
+              <p className='flex items-start gap-2 text-gray-12'>
+                <span className='text-red-9'>✕</span>
+                <span>
+                  {bucketIssue?.issue === 'not-found'
+                    ? `Bucket ${bucketIssue.bucket ? `"${bucketIssue.bucket}" ` : ''}doesn't exist. Check the name in Google Cloud Console.`
+                    : bucketIssue?.issue === 'access'
+                      ? `This account can't add files to ${bucketIssue.bucket ? `"${bucketIssue.bucket}"` : 'the bucket'}. Give it the Storage Object Admin role.`
+                      : `EZOFIS couldn't save a test file to ${bucketIssue?.bucket ? `"${bucketIssue.bucket}"` : 'the bucket'}.`}
+                </span>
+              </p>
+              {bucketIssue?.raw ? (
+                <p
+                  className='truncate text-12 text-gray-9'
+                  title={bucketIssue.raw}
+                >
+                  {bucketIssue.raw}
+                </p>
+              ) : null}
+            </div>
+          </AnimateFadeIn>
+          <p className='text-13 text-gray-10'>Taking you back...</p>
         </>
       ) : status === 'success' ? (
         <>

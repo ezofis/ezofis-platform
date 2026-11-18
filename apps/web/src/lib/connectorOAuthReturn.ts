@@ -16,16 +16,25 @@ const MAX_AGE_MS = 30 * 60 * 1000
 
 export type ConnectorOAuthResult = {
   at: number
+  /** GCP: the bucket name from the sign-in start (see ConnectorOAuthReturn.bucket). */
+  bucket?: string
   connectorId?: string
   connectorName?: string
   connectorType: string
   error?: string
   externalAccountEmail?: string
+  /**
+   * GCP only: the sign-in worked, but EZOFIS could not write to the bucket (the reason). The connection is
+   * not usable until the bucket is fixed, so the wizard shows this instead of "connected".
+   */
+  storageCheckError?: string
   succeeded: boolean
 }
 
 export type ConnectorOAuthReturn = {
   at: number
+  /** GCP: the bucket the connection was made for, so /auth and the wizard can name it. */
+  bucket?: string
   connectorType: string
   returnTo: string
 }
@@ -65,10 +74,14 @@ export const sameConnectorType = (a?: string, b?: string) =>
     .replace(/[\s_-]+/g, '')
 
 /** Called by the wizard right before it sends the tab to the provider's sign-in. */
-export const rememberConnectorOAuthReturn = (connectorType: string) => {
+export const rememberConnectorOAuthReturn = (
+  connectorType: string,
+  bucket?: string,
+) => {
   remove(RESULT_KEY)
   write(RETURN_KEY, {
     at: Date.now(),
+    bucket,
     connectorType,
     returnTo: `${window.location.pathname}${window.location.search}`,
   } satisfies ConnectorOAuthReturn)

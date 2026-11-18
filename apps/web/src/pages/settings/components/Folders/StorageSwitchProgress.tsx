@@ -149,7 +149,9 @@ export default function StorageSwitchProgress({
           <span className='text-sm font-semibold text-gray-12'>{title}</span>
           <span className='text-13 text-gray-11'>
             {active
-              ? t`This runs in the background. You can close this page; the folder keeps working.`
+              ? isMove
+                ? t`Runs in the background. New uploads already go to ${target}.`
+                : t`This runs in the background. You can close this page; the folder keeps working.`
               : isMove && status.status === 'Completed'
                 ? t`The old copies are still in ${from}.`
                 : status.lastError || ''}
