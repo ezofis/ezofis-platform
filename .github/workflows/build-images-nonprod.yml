@@ -35,10 +35,7 @@ env:
   REGISTRY: ghcr.io
   # Lowercase organisation and repository names (GHCR requires it).
   IMAGE_BASE: ghcr.io/${{ github.repository }}
-  # The web app's legacy API base. "/" means "the site the page was opened on" (apps/web/src/utils/origin.ts), so one image
-  # works on both nonprod names, https://dev.ezofis.com and https://ezofis-nonprod-app.azurewebsites.net, with no
-  # cross-site calls. See docs/devops/custom-domains.md.
-  NONPROD_BASE_URL: /
+  NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
   NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443
 
 jobs:
@@ -89,7 +86,7 @@ jobs:
           cache-to: type=registry,ref=${{ env.IMAGE_BASE }}/app:buildcache,mode=max
           build-args: |
             GIT_SHA=${{ github.sha }}
-            VITE_BASE_URL=${{ env.NONPROD_BASE_URL }}
+            VITE_BASE_URL=${{ env.NONPROD_HOST }}
             VITE_V6_BASE_URL=/api
             VITE_POSTHOG_HOST=https://us.i.posthog.com
             VITE_POSTHOG_KEY=${{ vars.POSTHOG_PROJECT_KEY || 'phc_disabled_placeholder' }}

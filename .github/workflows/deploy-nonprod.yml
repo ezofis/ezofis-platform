@@ -46,9 +46,6 @@ env:
   AZURE_SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
   NONPROD_APP: ezofis-nonprod-app
   NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
-  # The custom domain (docs/devops/custom-domains.md). Empty until the platform owner sets the NONPROD_PUBLIC_HOST repository
-  # variable (https://dev.ezofis.com) once DNS and the certificate are live; then the smoke test checks that name too.
-  NONPROD_PUBLIC_HOST: ${{ vars.NONPROD_PUBLIC_HOST }}
   NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443
 
 jobs:
@@ -171,15 +168,6 @@ jobs:
           # the tag is "nonprod-<7 characters of the commit>"; the web app's /version.txt starts with those 7 characters
           export EXPECT_VERSION="${EXPECT_VERSION#nonprod-}"
           bash infra/azure/nonprod/smoke.sh "$NONPROD_HOST" "$NONPROD_VIEWER"
-      - name: Smoke test (custom domain)
-        if: env.NONPROD_PUBLIC_HOST != ''
-        env:
-          EXPECT_VERSION: ${{ steps.tag.outputs.value }}
-          SMOKE_SKIP_VERSION: ${{ inputs.skip_version_check && '1' || '' }}
-        run: |
-          # Same app, other name: proves DNS, the certificate and the same-site API calls work on the custom domain.
-          export EXPECT_VERSION="${EXPECT_VERSION#nonprod-}"
-          bash infra/azure/nonprod/smoke.sh "$NONPROD_PUBLIC_HOST"
       - name: Summary
         if: always()
         env:

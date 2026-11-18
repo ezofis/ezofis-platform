@@ -15,15 +15,18 @@ Nonprod is the web app `ezofis-nonprod-app` (resource group `ezofis-nonprod-rg`,
 
 ### What the repo already does (no action)
 
-- **Web app:** the nonprod image is built with `VITE_BASE_URL=/` (`.github/workflows/build-images-nonprod.yml`). The browser
-  resolves it against the address the page was opened on (`apps/web/src/utils/origin.ts`), so the same image calls its API on
-  `dev.ezofis.com` or on `ezofis-nonprod-app.azurewebsites.net`, never across sites. `VITE_V6_BASE_URL` was already `/api`.
+- **Web app:** `VITE_BASE_URL` may be a path such as `/`, which the browser resolves against the address the page was opened on
+  (`apps/web/src/utils/origin.ts`). Built that way, one image calls its API on `dev.ezofis.com` or on
+  `ezofis-nonprod-app.azurewebsites.net`, never across sites. `VITE_V6_BASE_URL` is already `/api`.
+  **Still to do (needs someone with GitHub `workflow` permission):** in `.github/workflows/build-images-nonprod.yml`, change
+  `VITE_BASE_URL=${{ env.NONPROD_HOST }}` to `VITE_BASE_URL=/`. Until then the nonprod image keeps the azurewebsites address
+  built in, and pages on dev.ezofis.com call that name across sites (it works only because the API allows any origin).
 - **API:** CORS allows any origin and there is no `AllowedHosts` limit, so no API change is needed for a new host name.
 - **Public links** (emails, webhooks, connector return page): `infra/azure/nonprod/apply.sh` already sets them from
   `PUBLIC_HOST=https://dev.ezofis.com`. They point at dev.ezofis.com as soon as DNS works.
 - **Microsoft sign-in** uses the page origin (`apps/web/src/main.tsx`) as redirect URI, so each name must be registered (below).
-- **Smoke test:** `deploy-nonprod.yml` always checks the azurewebsites name. When the repository variable `NONPROD_PUBLIC_HOST`
-  is set, it also checks that name.
+- **Smoke test:** `deploy-nonprod.yml` checks the azurewebsites name only. Optional later change (also a workflow file): run
+  `infra/azure/nonprod/smoke.sh https://dev.ezofis.com` as a second step so deploys check the custom domain too.
 
 ### Steps for the platform owner
 
@@ -54,9 +57,8 @@ Nonprod is the web app `ezofis-nonprod-app` (resource group `ezofis-nonprod-rg`,
 8. **Office viewer (VM):** the viewer only allows embedding from the origins in `FRAME_ANCESTORS`. Re-run
    `infra/vm/deploy.sh` with `https://dev.ezofis.com` in the origins list (the example in `infra/vm/README.md` already has it), if
    the running VM was set up without it.
-9. **After it works:** set the GitHub repository variable `NONPROD_PUBLIC_HOST=https://dev.ezofis.com` so every nonprod deploy
-   also smoke-tests the custom domain, and change `contracts/errors/targets.yaml` (`envs.nonprod.web`) to it in a PR so the error
-   watcher (and its certificate-expiry check) watches the name people use.
+9. **After it works:** change `contracts/errors/targets.yaml` (`envs.nonprod.web`) to `https://dev.ezofis.com` in a PR so the
+   error watcher (and its certificate-expiry check) watches the name people use.
 
 ### Check
 
