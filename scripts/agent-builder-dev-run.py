@@ -50,6 +50,7 @@ sys.path.insert(0, str(ROOT / "services" / "agents"))
 _spec = importlib.util.spec_from_file_location("part2", HERE / "agent-builder-nonprod-part2.py")
 part2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(part2)  # Session (typed login), write_gate, host guard
+from app.agent_builder.evaluation import legacy_quote_parse as lp  # noqa: E402
 from app.agent_builder.evaluation import quote_adapter as qa  # noqa: E402
 
 CONFIG = ROOT / "services" / "agents" / "app" / "agent_builder" / "evaluation" / "benchmarks" / "ftl-quote" / "quote-scoring.json"
@@ -414,7 +415,7 @@ class LegacyDriver(Driver):
                 self.ctx["ref"] = str(get(row, "referenceNumber"))
             resp = get(row, "quoteAgentResponse") if row else None
             if resp:
-                return self.collect_legacy(inst, str(resp), sent)
+                return self.collect_legacy(inst, row, sent)
             stage = str(get(row, "stage", default="") or "").strip() if row else ""
             if row and stage and stage not in sent[-1:]:
                 pressed = "Submit" if stage.lower() == "enquiry" else self.send.get(stage)
@@ -427,32 +428,16 @@ class LegacyDriver(Driver):
                 raise Failure(f"the hard-coded Quote result did not appear in time (actions pressed: {sent}; last stage: {stage or '?'})", inst, self.ctx.get("ref"), self.ctx["step"])
             self.sleep(self.poll)
 
-    def collect_legacy(self, inst: str, resp: str, sent: list[str]) -> dict:
-        try:
-            doc = json.loads(resp)
-        except ValueError:
-            raise Failure("the stored quote response is not JSON: " + resp[:120], inst, self.ctx.get("ref"), "reading the quote result") from None
-        qr = find_key(doc, "quote_result")
-        if not isinstance(qr, dict):
-            qr = doc if isinstance(doc, dict) else {}
-        tokens = find_key(doc, "total_tokens")
-        return {"instance_id": inst, "stages_sent": sent, "status": "succeeded", "outcome": get(qr, "outcome"), "output": qr, "estimate_number": find_key(doc, "estimate_number"),
-                "tokens_in": int(tokens) if isinstance(tokens, (int, float)) else 0, "tokens_out": 0, "other_tokens": 0, "latency_ms": None, "path": "hard-coded-workflow",
-                "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-
-
-def find_key(d, key: str):
-    """First value stored under `key` anywhere in a nested JSON value (breadth-first), None if absent."""
-    queue = [d]
-    while queue:
-        x = queue.pop(0)
-        if isinstance(x, dict):
-            if key in x and x[key] is not None:
-                return x[key]
-            queue.extend(x.values())
-        elif isinstance(x, list):
-            queue.extend(x)
-    return None
+    def collect_legacy(self, inst: str, row: dict, sent: list[str]) -> dict:
+        qr, source, note = lp.extract_quote(row)
+        if qr is None:
+            raise Failure(f"the ticket finished its Quote step but no quote could be read: {note} (run `dump` on this ticket to see what the row holds)", inst, self.ctx.get("ref"), "reading the quote result")
+        raw = get(row, "quoteAgentResponse")
+        resp = lp.loads_lenient(raw) if isinstance(raw, str) else raw
+        tokens = lp.find_key(resp, "total_tokens")
+        return {"instance_id": inst, "stages_sent": sent, "status": "succeeded", "outcome": get(qr, "outcome"), "output": qr, "estimate_number": lp.find_key(resp, "estimate_number"),
+                "source": source, "source_note": note, "tokens_in": int(tokens) if isinstance(tokens, (int, float)) else 0, "tokens_out": 0, "other_tokens": 0, "latency_ms": None,
+                "path": "hard-coded-workflow", "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
 def legacy_workflow_id(s) -> str:
@@ -538,9 +523,35 @@ def cmd_compare() -> int:
     return 0
 
 
+def cmd_dump() -> int:
+    """Read-only: save one ticket's row (as the UI reads it) outside the repo and print its SHAPE only (keys, types, lengths, no customer content). INSTANCE = the ticket's instance id."""
+    inst = cfg("INSTANCE") or sys.exit("set INSTANCE to the ticket's instance id")
+    s = part2.Session()
+    wid = legacy_workflow_id(s)
+    row = LegacyDriver(s, wid).locate(inst)
+    if not row:
+        sys.exit("ticket not found (or not readable with this login)")
+    d = out_dir() / "baseline" / "dump"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{inst}.json").write_text(json.dumps(row, indent=1))
+
+    def shape(x, depth=0):
+        if isinstance(x, dict):
+            return {k: shape(v, depth + 1) for k, v in x.items()} if depth < 3 else f"dict({len(x)})"
+        if isinstance(x, list):
+            return [f"list({len(x)})"] + ([shape(x[0], depth + 1)] if x and depth < 3 else [])
+        return f"{type(x).__name__}({len(x)})" if isinstance(x, str) else type(x).__name__
+
+    print(json.dumps(shape(row), indent=1))
+    qr, source, note = lp.extract_quote(row)
+    print(f"parser: source={source}; {note}; lines in quote_1: {len((qr or {}).get('quote_1', qr or {}).get('line_items', [])) if qr else 0}")
+    print(f"saved {d / (inst + '.json')} (customer content: keep outside git)")
+    return 0
+
+
 def main() -> int:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    fn = {"plan": cmd_plan, "run": cmd_run, "baseline": cmd_baseline, "compare": cmd_compare}.get(cmd)
+    fn = {"plan": cmd_plan, "run": cmd_run, "baseline": cmd_baseline, "compare": cmd_compare, "dump": cmd_dump}.get(cmd)
     if cmd == "score":
         return cmd_score(sys.argv[2] if len(sys.argv) > 2 else "")
     if not fn:

@@ -261,7 +261,7 @@ def test_legacy_driver_presses_the_same_actions_and_maps_the_stored_quote(tmp_pa
     d = dr.LegacyDriver(s, "wf-legacy", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0])
     res = d.drive(_eml(tmp_path))
     assert [c[2]["review"] for c in s.calls if "move-next" in c[1]] == ["Submit", "Send to Quote"]
-    assert res["output"] == {"quote_1": {"line_items": [{"product_code": "A", "quantity": 1}]}} and res["tokens_in"] == 777 and res["status"] == "succeeded" and res["path"] == "hard-coded-workflow"
+    assert res["source"] == "quote_result" and res["output"] == {"quote_1": {"line_items": [{"product_code": "A", "quantity": 1}]}} and res["tokens_in"] == 777 and res["status"] == "succeeded" and res["path"] == "hard-coded-workflow"
     assert not any("agent-runs" in c[1] for c in s.calls)  # reads the ticket row only
 
 
@@ -302,3 +302,31 @@ def test_baseline_defaults_to_the_workflow_path(monkeypatch, tmp_path):
     monkeypatch.setattr(dr, "baseline_once", lambda *a: (_ for _ in ()).throw(AssertionError("direct call used")))
     assert dr.cmd_baseline() == 0
     assert (tmp_path / "out" / "baseline" / "runs" / "c1" / "run-1.json").is_file()
+
+
+def test_legacy_driver_reads_a_python_repr_response_and_records_the_source(tmp_path):
+    s = LegacySession()
+    global LEGACY_RESP
+    old = LEGACY_RESP
+    LEGACY_RESP = repr({"session_id": "168", "reply": "### x", "total_tokens": 5, "quote_result": {"quote_1": {"line_items": [{"product_code": "A", "quantity": 1}]}}})
+    try:
+        t = [0.0]
+        res = dr.LegacyDriver(s, "w", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0]).drive(_eml(tmp_path))
+    finally:
+        LEGACY_RESP = old
+    assert res["source"] == "quote_result" and res["tokens_in"] == 5 and res["output"]["quote_1"]["line_items"][0]["product_code"] == "A"
+
+
+def test_unreadable_quote_fails_readably_and_stays_resumable(tmp_path):
+    s = LegacySession()
+    global LEGACY_RESP
+    old = LEGACY_RESP
+    LEGACY_RESP = "{'reply': 'nothing useful'}"
+    saved = []
+    try:
+        t = [0.0]
+        with pytest.raises(dr.Failure, match="no quote could be read"):
+            dr.LegacyDriver(s, "w", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0]).drive(_eml(tmp_path), on_progress=lambda i, snt: saved.append(i))
+    finally:
+        LEGACY_RESP = old
+    assert set(saved) == {"inst-1"}
