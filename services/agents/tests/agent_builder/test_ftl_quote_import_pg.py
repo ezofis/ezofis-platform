@@ -28,7 +28,7 @@ async def test_recipe_imports_without_embeddings_and_publishes(pool):
     out = await I.import_ftl_quote(pool, TENANT, definition_text=_definition())
     assert out["issues"] == [] and out["published"] is True
     got = {k: (v["ok"], v["rows_kept"]) for k, v in out["resources"].items()}
-    assert got == {"ftl-overrides": (True, 5), "ftl-rulebook": (True, 238), "ftl-price-book": (True, 104), "ftl-freight": (True, 75),
+    assert got == {"ftl-overrides": (True, 8), "ftl-rulebook": (True, 238), "ftl-price-book": (True, 104), "ftl-freight": (True, 75),
                    "ftl-recommendations": (True, 3), "ftl-inflow": (True, 146)}
     assert out["resources"]["ftl-price-book"]["alias_rows"] == 87 and out["resources"]["ftl-inflow"]["alias_rows"] == 142
 
@@ -56,7 +56,7 @@ async def test_rules_are_citable_open_conflicts_stay_open_and_overrides_win(pool
     over = await repo.get_active_rulebook(aid, "ftl-overrides")
     for key in ("I-001", "I-008", "COMM-004", "RT-014", "T-001", "T-016", "QUOTE-003", "Project / Customer legal name"):
         assert await repo.get_rule(book["id"], key) is not None, key
-    for key in ("DOOR-005", "DOOR-006", "RT-004"):
+    for key in ("DOOR-005", "DOOR-006", "RT-004", "HIST-001"):
         assert await repo.get_rule(over["id"], key) is not None, key
     i008 = await repo.get_rule(book["id"], "I-008")
     assert i008["status"] == "open" and i008["extra"]["status_raw"] == "OPEN"

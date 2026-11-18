@@ -95,7 +95,7 @@ def test_row_counts_match_sources(tables, rulebooks):
                               "Pricing Control": len(_json("pricing_control.json"))}
     assert len(book.rows) == book.rows_read == 238 and book.warnings == []
     ov = _json("ftl_overrides.json")
-    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) == 5
+    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) + 3 == 8  # +3: the agent-builder-only owner override HIST-001 (EXTRA_OVERRIDES)
 
 
 def test_tables_import_without_warnings(tables):
@@ -247,7 +247,9 @@ def test_overrides_take_precedence_in_order(specs, rulebooks):
     order = list(specs)
     assert order.index("ftl-overrides") < order.index("ftl-rulebook")
     over = {r["rule_key"] for r in rulebooks["ftl-overrides"].rows}
-    assert {"DOOR-005", "DOOR-006", "RT-004"} <= over
+    assert {"DOOR-005", "DOOR-006", "RT-004", "HIST-001"} <= over
+    hist = next(r for r in rulebooks["ftl-overrides"].rows if r["rule_key"] == "HIST-001")
+    assert "owner decision" in str(hist).lower() and "confirmation pending" in str(hist).lower()  # source recorded honestly
     book = {r["rule_key"]: r for r in rulebooks["ftl-rulebook"].rows}
     assert {"DOOR-005", "DOOR-006", "RT-004"} <= set(book)  # the same ids exist in the book; the override wins by resource order
 

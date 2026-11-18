@@ -311,11 +311,32 @@ def rulebook_sheets() -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+# Agent-builder-only overrides (NOT in the legacy JSON, so the legacy estimator is unchanged). Each carries its honest source.
+_OWNER_SOURCE = "EZOFIS owner decision 2026-11-18 (Seth); FTL confirmation pending"
+EXTRA_OVERRIDES: dict[str, list[dict[str, Any]]] = {
+    "Overrides": [{"id": "OVR-2026-11-18-HIST-SCOPE", "source": _OWNER_SOURCE,
+                   "summary": "A DisQualify / empty-match RFQ whose only scope is a forwarded prior estimate: price those lines as an unconfirmed, flagged scope list (HIST-001). Overrides QUAL-001 and CORE-005 for this case."}],
+    "Decision Rules": [{
+        "rule_id": "HIST-001", "category": "Scope source",
+        "trigger_spec_says": "The Qualify step ended DisQualify or matched no item, AND the only scope source in the documents is a forwarded prior estimate (a historical FTL sales estimate), with no current specification, survey or schedule",
+        "agent_action": "Treat the prior estimate's lines as an UNCONFIRMED scope list (its quantities are scope only). Price each line whose code exists in the price book at the CURRENT price-book price, never the old estimate's price; set needs_engineering_review true on every such line with a note 'scope taken from a prior estimate, unconfirmed'; add a REVIEW hold item 'confirm scope with the specification' citing HIST-001; release REVIEW. A line whose code is not in the price book, or has no approved price, is held on its own, never invented. No historical discount, freight, free item or payment term is carried over. A governor still gets its own separate tension line (GOV-003). Items the customer's own email says are retained, optional or not required stay off the quote and are named in assumptions.",
+        "rule_status": "Owner decision (REVIEW)",
+        "required_inputs": "The current specification or survey, to confirm every line and quantity",
+        "human_review_if": "Always: scope is unconfirmed until the specification is seen",
+        "authority": _OWNER_SOURCE + ". Amends QUAL-001 and CORE-005 for this case only"}],
+    "Source Register": [{"source_id": "S-OWNER-2026-11-18", "file_source": _OWNER_SOURCE, "role": "Owner override (FTL confirmation pending)",
+                         "primary_use": "Prior-estimate lines as flagged unconfirmed scope when the RFQ is disqualified (HIST-001)",
+                         "control_note": "Amends QUAL-001 and CORE-005 for this case until FTL confirms or withdraws it."}],
+}
+
+
 def override_sheets() -> dict[str, list[dict[str, Any]]]:
     ov = _load("rulebook/ftl_overrides.json")
     out = {"Overrides": [{"id": o.get("id"), "source": o.get("source"), "summary": o.get("summary")} for o in ov["overrides"]]}
     for title, name in OVERRIDE_SHEETS:
         out[title] = [dict(r) for r in ov.get(name, [])]
+    for title, rows in EXTRA_OVERRIDES.items():
+        out[title] = out.get(title, []) + [dict(r) for r in rows]
     return out
 
 
