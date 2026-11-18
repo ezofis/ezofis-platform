@@ -21,6 +21,7 @@ export function ChangeHoverCard({
   change,
   changedAt,
   changedBy,
+  differentPercent,
 }: {
   /** "After · V7" (newer version). */
   afterLabel: string
@@ -29,11 +30,14 @@ export function ChangeHoverCard({
   change: DocumentChange
   changedAt?: string
   changedBy?: string
+  /** Set when the versions are completely different documents: how much matches (0-100). */
+  differentPercent?: number
 }) {
   const { t } = useLingui()
   const isFormat = change.category === 'format'
   const visual = Boolean(change.oldImage || change.newImage)
   const number = change.number
+  const different = differentPercent !== undefined
 
   return (
     <div className='w-72 overflow-hidden rounded-xl border border-gray-3 bg-surface-primary text-left shadow-2xl'>
@@ -44,10 +48,18 @@ export function ChangeHoverCard({
         <span
           className={cn(
             'rounded px-1.5 py-0.5 text-[10px] font-semibold',
-            isFormat ? 'bg-yellow-3 text-yellow-11' : TYPE_BADGE[change.type],
+            different
+              ? 'bg-red-3 text-red-11'
+              : isFormat
+                ? 'bg-yellow-3 text-yellow-11'
+                : TYPE_BADGE[change.type],
           )}
         >
-          {isFormat ? t`Formatting` : changeTypeLabel(change.type)}
+          {different
+            ? t`Completely different`
+            : isFormat
+              ? t`Formatting`
+              : changeTypeLabel(change.type)}
         </span>
         <span className='min-w-0 truncate text-[12px] font-semibold text-gray-12'>
           {change.field || categoryLabel(change)}
@@ -55,7 +67,11 @@ export function ChangeHoverCard({
       </div>
 
       <div className='space-y-1.5 px-3 py-2.5 text-[12px] leading-snug'>
-        {isFormat ? (
+        {different ? (
+          <p className='text-red-11'>
+            {t`Completely different documents: only ${differentPercent}% of the content matches.`}
+          </p>
+        ) : isFormat ? (
           <>
             {change.newText ? (
               <p className='line-clamp-2 text-gray-12'>{change.newText}</p>

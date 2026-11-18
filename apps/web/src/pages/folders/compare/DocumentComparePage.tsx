@@ -26,6 +26,7 @@ import { loadCompareFolderPath } from '../utils/compareBreadcrumbs'
 import { createAligner } from '../utils/documentCompare/alignment'
 import {
   ComparisonError,
+  isCompletelyDifferent,
   runComparison,
 } from '../utils/documentCompare/runComparison'
 import { ChangeAnalysisPanel } from './ChangeAnalysisPanel'
@@ -285,6 +286,11 @@ export default function DocumentComparePage({
     () => new Map((result?.changes ?? []).map((change) => [change.id, change])),
     [result],
   )
+  /** Set when the versions are completely different documents (hover card says so). */
+  const differentPercent =
+    result && isCompletelyDifferent(result)
+      ? Math.round(result.similarity * 100)
+      : undefined
   /** When / who for every change: upload time and uploader of the newer version. */
   const changedAt = newerVersion
     ? formatUtcToLocalDateTime(newerVersion.createdAtUtc, '')
@@ -435,6 +441,7 @@ export default function DocumentComparePage({
                 change={change}
                 changedAt={changedAt}
                 changedBy={changedBy}
+                differentPercent={differentPercent}
               />
             ) : null
           }}

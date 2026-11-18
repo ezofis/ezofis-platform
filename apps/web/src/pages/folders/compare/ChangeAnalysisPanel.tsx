@@ -320,6 +320,42 @@ export function ChangeAnalysisPanel({
   const positionLabel =
     selectedIndex >= 0 ? t`Change ${position} of ${visibleCount}` : changesLabel
 
+  // Different documents: listing "changes" would just be the whole of both files.
+  if (different) {
+    return (
+      <div className='flex h-full min-h-0 flex-col bg-surface-primary'>
+        <div className='flex h-12 shrink-0 items-center gap-2 border-b border-gray-3 px-3.5'>
+          <h2 className='min-w-0 flex-1 text-sm font-semibold text-gray-13'>
+            {t`Change Analysis`}
+          </h2>
+          <Tooltip content={t`Hide change analysis`} position='bottom'>
+            <button
+              aria-label={t`Hide change analysis`}
+              className='inline-flex size-8 items-center justify-center rounded-lg text-gray-11 transition-all hover:bg-gray-2 hover:text-gray-12 active:scale-95'
+              type='button'
+              onClick={() => onCollapsedChange(true)}
+            >
+              <Icon className='size-4' name='lucide:panel-right-close' />
+            </button>
+          </Tooltip>
+        </div>
+        <div className='p-3'>
+          <div className='flex items-center gap-2.5 rounded-lg border border-red-6 bg-red-2 px-3 py-2.5'>
+            <Icon className='size-5 shrink-0 text-red-11' name='lucide:files' />
+            <div className='min-w-0'>
+              <p className='text-[13px] font-semibold text-red-11'>
+                {t`Completely different documents`}
+              </p>
+              <p className='truncate text-[12px] text-red-11'>
+                {t`Only ${similarityPercent}% of the content matches.`}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden bg-surface-primary'>
       {/* Header */}
@@ -407,27 +443,6 @@ export function ChangeAnalysisPanel({
             >
               <Icon className='size-3.5' name='lucide:x' />
             </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {different ? (
-        <div className='border-b border-gray-3 px-3.5 py-3'>
-          {different ? (
-            <div className='flex gap-2 rounded-lg border border-red-6 bg-red-2 px-2.5 py-2'>
-              <Icon
-                className='mt-0.5 size-4 shrink-0 text-red-11'
-                name='lucide:files'
-              />
-              <div className='min-w-0'>
-                <p className='text-[12px] font-semibold text-red-11'>
-                  {t`Completely different documents`}
-                </p>
-                <p className='mt-0.5 text-[11px] leading-snug text-red-11'>
-                  {t`Only ${similarityPercent}% of the content matches. These are not versions of the same document; check that the right file was uploaded as the new version.`}
-                </p>
-              </div>
-            </div>
           ) : null}
         </div>
       ) : null}
