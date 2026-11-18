@@ -41,6 +41,7 @@ public sealed class RepositoriesController : ControllerBase
     private readonly ITenantConnectionStringResolver _connectionResolver;
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositoryAiSummaryService _aiSummary;
+    private readonly IRepositoryTrashService _trash;
     private readonly IMediator _mediator;
     private readonly ILogger<RepositoriesController> _logger;
     private readonly TenantPilotUserOptions _pilotUserOptions;
@@ -62,6 +63,7 @@ public sealed class RepositoriesController : ControllerBase
         ITenantConnectionStringResolver connectionResolver,
         ITenantConnectionProvider connectionProvider,
         IRepositoryAiSummaryService aiSummary,
+        IRepositoryTrashService trash,
         IMediator mediator,
         ILogger<RepositoriesController> logger,
         IOptions<TenantPilotUserOptions> pilotUserOptions,
@@ -82,6 +84,7 @@ public sealed class RepositoriesController : ControllerBase
         _connectionResolver = connectionResolver;
         _connectionProvider = connectionProvider;
         _aiSummary = aiSummary;
+        _trash = trash;
         _mediator = mediator;
         _logger = logger;
         _pilotUserOptions = pilotUserOptions.Value;
@@ -214,7 +217,7 @@ public sealed class RepositoriesController : ControllerBase
     {
         var tenantId = RequireTenantId();
         var userId = GetUserId();
-        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, userId);
+        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, userId, deleted: false);
 
         // TenantAdmin-created repositories are hidden from non-TenantAdmins by the list above, unless
         // this user was explicitly given access (folder/document security or a share).
@@ -222,7 +225,7 @@ public sealed class RepositoriesController : ControllerBase
         if (userId is Guid requesterId)
         {
             var visibleIds = list.Select(r => r.Id).ToHashSet();
-            var all = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken);
+            var all = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, deleted: false);
             foreach (var repo in all.Where(r => !visibleIds.Contains(r.Id)))
             {
                 if (await _security.HasExplicitAccessAsync(repo.Id, tenantId, requesterId, cancellationToken))
@@ -376,6 +379,65 @@ public sealed class RepositoriesController : ControllerBase
         catch (ArgumentException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Delete a folder: moves it to Trash (<c>IsDeleted = true</c>). Restore or delete it for good from Trash.</summary>
+    [HttpDelete("/api/repositories/{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> MoveToTrash(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var moved = await _trash.MoveToTrashAsync(id, tenantId, GetUserId(), cancellationToken);
+        return moved ? Ok(new { id, isDeleted = true }) : NotFound(new { error = "Folder not found." });
+    }
+
+    /// <summary>Folders in Trash (same shape as the folder list).</summary>
+    [HttpGet("/api/repositories/trash")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> ListTrash(CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, GetUserId(), deleted: true);
+        return Ok(list);
+    }
+
+    /// <summary>Bring a folder back from Trash.</summary>
+    [HttpPost("/api/repositories/{id:guid}/restore")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> RestoreFromTrash(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var restored = await _trash.RestoreAsync(id, tenantId, GetUserId(), cancellationToken);
+        return restored ? Ok(new { id, isDeleted = false }) : NotFound(new { error = "Folder is not in Trash." });
+    }
+
+    /// <summary>
+    /// Delete a folder in Trash for good: its stored files, rows, items/stage/history tables and the folder itself.
+    /// 409 with the failed files when some stored files could not be deleted (the folder then stays in Trash).
+    /// </summary>
+    [HttpDelete("/api/repositories/{id:guid}/permanent")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> DeletePermanently(Guid id, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        try
+        {
+            var result = await _trash.PurgeAsync(id, tenantId, cancellationToken);
+            if (!result.Found)
+                return NotFound(new { error = "Folder is not in Trash." });
+            if (!result.Purged)
+                return Conflict(new
+                {
+                    error = $"{result.FailedFiles.Count} stored file(s) could not be deleted. The folder is still in Trash; try again.",
+                    filesDeleted = result.FilesDeleted,
+                    failedFiles = result.FailedFiles,
+                });
+            return Ok(new { id, deleted = true, filesDeleted = result.FilesDeleted });
         }
         catch (InvalidOperationException ex)
         {

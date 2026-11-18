@@ -280,7 +280,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
     public async Task<IReadOnlyList<RepositorySummaryDto>> ListRepositoriesAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default,
-        Guid? requestingUserId = null)
+        Guid? requestingUserId = null,
+        bool? deleted = null)
     {
         var connectionString = RequireConnectionString();
         await using var connection = new NpgsqlConnection(connectionString);
@@ -328,6 +329,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             LEFT JOIN users."Users" mb ON mb."Id" = r."ModifiedBy" AND mb."IsDeleted" = false
             WHERE r."TenantId" = @TenantId
               AND (@ExcludeTenantAdminCreated = false OR cb."Role" IS DISTINCT FROM 'TenantAdmin')
+              AND (@Deleted::boolean IS NULL OR r."IsDeleted" = @Deleted::boolean)
             ORDER BY r."IsDeleted", r."Name";
             """;
 
@@ -355,6 +357,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
         {
             cmd.Parameters.AddWithValue("@TenantId", tenantId);
             cmd.Parameters.AddWithValue("@ExcludeTenantAdminCreated", excludeTenantAdminCreated);
+            cmd.Parameters.Add(new NpgsqlParameter("@Deleted", NpgsqlTypes.NpgsqlDbType.Boolean) { Value = (object?)deleted ?? DBNull.Value });
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {

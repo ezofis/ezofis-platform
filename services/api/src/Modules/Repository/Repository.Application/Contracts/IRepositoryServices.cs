@@ -35,11 +35,13 @@ public interface IStaticRepositoryProvisioner
     /// that user is not a TenantAdmin, repositories created by a TenantAdmin are excluded --
     /// TenantAdmin-created repositories are visible only to other TenantAdmins. Omit (or pass a
     /// user that can't be resolved) for internal/system callers that need the unfiltered list.
+    /// <paramref name="deleted"/>: null = all, false = only folders not in Trash, true = only folders in Trash.
     /// </summary>
     Task<IReadOnlyList<RepositorySummaryDto>> ListRepositoriesAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default,
-        Guid? requestingUserId = null);
+        Guid? requestingUserId = null,
+        bool? deleted = null);
     Task<RepositoryDetailDto?> UpdateRepositoryAsync(Guid repositoryId, Guid tenantId, UpdateRepositoryRequest request, Guid? userId, CancellationToken cancellationToken = default);
     /// <summary>Creates missing per-repo tables (e.g. stage table for repos created before stage DDL existed).</summary>
     Task EnsureRepositoryTablesAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
