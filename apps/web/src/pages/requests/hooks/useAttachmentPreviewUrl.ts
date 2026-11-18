@@ -1,6 +1,6 @@
 // @/pages/requests/hooks/useAttachmentPreviewUrl.ts
 import { useEffect, useRef, useState } from 'react'
-import fileApi from '@/api/file/file'
+import fileApi, { type RequestFileContext } from '@/api/file/file'
 import authUserStore from '@/stores/authUserStore'
 import type { AttachmentItem } from './useAttachments'
 
@@ -62,8 +62,18 @@ const formatBase64Url = (base64: string, mimeType: string): string => {
     : `data:${mimeType};base64,${base64}`
 }
 
-const fetchV6Binary = async (repoId: string, itemId: string) => {
-  const response = await fileApi.viewBinaryV6(repoId, itemId)
+const fetchV6Binary = async (
+  repoId: string,
+  itemId: string,
+  request?: RequestFileContext,
+) => {
+  const response = await fileApi.viewBinaryV6(
+    repoId,
+    itemId,
+    'inline',
+    undefined,
+    request,
+  )
   if (response?.data instanceof Blob) {
     const mimeType = response.data.type || 'application/pdf'
     const url = URL.createObjectURL(response.data)
@@ -118,6 +128,11 @@ export function useAttachmentPreviewUrl(
      * for example when the user opens a different attachment.
      */
     keepLocalPreview?: boolean
+    /**
+     * The request the file belongs to, when the file object does not say.
+     * Lets the people on the request open it without folder security.
+     */
+    request?: RequestFileContext
     /** Identifies the open request; the kept file is dropped when it changes. */
     requestKey?: string
   },
@@ -131,6 +146,12 @@ export function useAttachmentPreviewUrl(
   const rawItemId = String(file?.itemId || file?.id || '').trim()
   const rawContentType = file?.type || file?.contentType || ''
   const rawLegacyFileId = file?.id
+  // Read when the file is fetched; it belongs to the same file, so it is not
+  // part of the fetch key.
+  const requestContext: RequestFileContext = {
+    instanceId: file?.workflowInstanceId ?? options?.request?.instanceId,
+    workflowId: file?.workflowId ?? options?.request?.workflowId,
+  }
 
   // Remember the uploaded (local) file while it is the one on screen. When the
   // server copy of the same request replaces it, reuse the remembered values so
@@ -227,7 +248,7 @@ export function useAttachmentPreviewUrl(
       try {
         const res =
           isUuid(repoId) && isUuid(itemId)
-            ? await fetchV6Binary(repoId, itemId)
+            ? await fetchV6Binary(repoId, itemId, requestContext)
             : await fetchLegacyBinary(
                 repoId,
                 itemId,

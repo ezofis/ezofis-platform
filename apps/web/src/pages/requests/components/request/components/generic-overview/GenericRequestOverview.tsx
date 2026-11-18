@@ -240,6 +240,13 @@ const DocumentApprovalSplitLayout = ({
     previewUrl,
   } = useAttachmentPreviewUrl(previewAttachment as any, targetRepoId, {
     keepLocalPreview: true,
+    request: {
+      instanceId:
+        selectedItem?.workflowInstanceId ||
+        selectedItem?.instanceId ||
+        selectedItem?.processId,
+      workflowId: selectedItem?.workflowId,
+    },
     requestKey: approvalRequestKey,
   })
 
@@ -887,6 +894,10 @@ const DocumentFormSplitLayout = ({
     previewUrl,
   } = useAttachmentPreviewUrl(previewAttachment as any, targetRepoId, {
     keepLocalPreview: !viewerFileChangedRef.current.changed,
+    request: {
+      instanceId: viewerInstanceId,
+      workflowId: selectedItem?.workflowId || rawWorkflowData?.id,
+    },
     requestKey: stableRequestKey,
   })
 

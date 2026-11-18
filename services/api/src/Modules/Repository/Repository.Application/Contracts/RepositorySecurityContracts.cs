@@ -185,6 +185,19 @@ public interface IRepositorySecurityService
         bool isAdmin,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// True when a document security Hide rule matches this item for the user. Admins and other
+    /// privileged users are never hidden from. Used where access comes from somewhere other than
+    /// repository security (a workflow request's attachment), so Hide rules still win.
+    /// </summary>
+    Task<bool> IsItemHiddenAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid userId,
+        bool isAdmin,
+        IReadOnlyDictionary<string, string?> itemFields,
+        CancellationToken cancellationToken = default);
+
     Task<bool> CanAccessItemAsync(
         Guid repositoryId,
         Guid tenantId,

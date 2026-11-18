@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiPlaygroundContext } from '@/components/playground/ApiPlayground'
-import fileApi from '@/api/file/file'
+import fileApi, { type RequestFileContext } from '@/api/file/file'
 import Icon from '@/components/base/icon/Icon'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -111,8 +111,18 @@ const getPctColorClass = (pct: number): string => {
   return 'border-[var(--gray-4)] bg-[var(--gray-1)]/30 text-[var(--gray-11)]'
 }
 
-const fetchV6Binary = async (repoId: string, itemId: string) => {
-  const response = await fileApi.viewBinaryV6(repoId, itemId)
+const fetchV6Binary = async (
+  repoId: string,
+  itemId: string,
+  request?: RequestFileContext,
+) => {
+  const response = await fileApi.viewBinaryV6(
+    repoId,
+    itemId,
+    'inline',
+    undefined,
+    request,
+  )
   if (response?.data instanceof Blob) {
     const mimeType = response.data.type || 'application/pdf'
     const url = URL.createObjectURL(response.data)
@@ -4271,7 +4281,10 @@ const Overview = (props: any) => {
     selectedFileId: any,
   ) => {
     if (isUuid(repoId) && isUuid(itemId)) {
-      return fetchV6Binary(repoId, itemId)
+      return fetchV6Binary(repoId, itemId, {
+        instanceId: resolvedInstanceId,
+        workflowId: workflowId || selectedWorkflow?.id,
+      })
     }
     return fetchLegacyBinary(repoId, itemId, tenantId, userId, selectedFileId)
   }

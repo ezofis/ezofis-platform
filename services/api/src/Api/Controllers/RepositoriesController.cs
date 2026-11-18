@@ -17,6 +17,7 @@ using SaaSApp.Repository.Infrastructure;
 using SaaSApp.Repository.Infrastructure.Options;
 using SaaSApp.Repository.Infrastructure.Services;
 using SaaSApp.Security;
+using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -1363,6 +1364,8 @@ public sealed class RepositoriesController : ControllerBase
         [FromQuery] string? shareToken = null,
         [FromQuery] string? sharedtoken = null,
         [FromQuery] bool retained = false,
+        [FromQuery] Guid? workflowId = null,
+        [FromQuery] Guid? instanceId = null,
         CancellationToken cancellationToken = default)
     {
         if (await EnsureShareContextAsync(cancellationToken) is { } shareError)
@@ -1371,6 +1374,7 @@ public sealed class RepositoriesController : ControllerBase
         var (repoId, resolvedItemId, tenantId) = ResolveItemAccess(id, itemId);
         var includeRetained = await AllowRetainedAsync(retained);
         var inline = string.Equals(disposition, "inline", StringComparison.OrdinalIgnoreCase);
+        // The cache key is per user, so a file opened through a request stays cached for that user only.
         var cache = HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
         var cacheKey = ItemFileCacheKey(repoId, resolvedItemId, tenantId);
 
@@ -1410,12 +1414,15 @@ public sealed class RepositoriesController : ControllerBase
             var item = await _items.GetItemAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
             if (item == null)
                 return NotFound();
+            var itemFields = RepositorySecurityFieldMap.FromDetail(item);
             if (await EnsureItemAccessAsync(
                     repoId,
                     tenantId,
-                    RepositorySecurityFieldMap.FromDetail(item),
+                    itemFields,
                     RepositorySecurityPermissions.Download,
-                    cancellationToken) is { } denied)
+                    cancellationToken) is { } denied
+                && !await CanOpenAsRequestAttachmentAsync(
+                    repoId, tenantId, resolvedItemId, itemFields, workflowId, instanceId, cancellationToken))
                 return denied;
 
             var content = await _items.OpenItemFileAsync(repoId, tenantId, resolvedItemId, cancellationToken, includeRetained);
@@ -1449,6 +1456,53 @@ public sealed class RepositoriesController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Repository security said no; the file may still open when it was asked for from a workflow
+    /// request the user can open and is attached to that request (see <see cref="WorkflowAttachmentFileAccess"/>).
+    /// Not for share links, and a document security Hide rule still wins. PII redaction is applied
+    /// afterwards as for any other reader.
+    /// </summary>
+    private async Task<bool> CanOpenAsRequestAttachmentAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid itemId,
+        IReadOnlyDictionary<string, string?> itemFields,
+        Guid? workflowId,
+        Guid? instanceId,
+        CancellationToken cancellationToken)
+    {
+        if (workflowId is not { } wfId || instanceId is not { } instId)
+            return false;
+        if (RepositoryShareContext.TryGet(HttpContext, out var share) && share != null)
+            return false;
+        if (GetUserId() is not { } userId)
+            return false;
+
+        try
+        {
+            if (await _security.IsItemHiddenAsync(repositoryId, tenantId, userId, isAdmin: false, itemFields, cancellationToken))
+                return false;
+
+            var services = HttpContext.RequestServices;
+            var tables = services.GetRequiredService<IDynamicTableRepository>();
+            return await WorkflowAttachmentFileAccess.CanOpenAsync(
+                services.GetRequiredService<IWorkflowSecurityService>(),
+                ct => tables.GetAttachmentsAsync(wfId, instId, ct),
+                userId,
+                wfId,
+                instId,
+                repositoryId,
+                itemId,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unknown workflow or a missing attachments table is a "no", never a 500.
+            _logger.LogWarning(ex, "Request attachment access check failed for item {ItemId} on instance {InstanceId}.", itemId, instId);
+            return false;
         }
     }
 

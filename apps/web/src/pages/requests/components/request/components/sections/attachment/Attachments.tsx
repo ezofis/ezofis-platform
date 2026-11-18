@@ -586,7 +586,13 @@ export default function Attachments({
 
     if (isUuid(repoId) && isUuid(itemId)) {
       try {
-        const response = await fileApi.viewBinaryV6(repoId, itemId)
+        const response = await fileApi.viewBinaryV6(
+          repoId,
+          itemId,
+          'inline',
+          undefined,
+          { instanceId: targetInstanceId, workflowId },
+        )
         if (response?.data instanceof Blob) {
           const url = window.URL.createObjectURL(response.data)
           window.open(url, '_blank')
@@ -643,7 +649,13 @@ export default function Attachments({
 
     if (isUuid(repoId) && isUuid(itemId)) {
       try {
-        const response = await fileApi.viewBinaryV6(repoId, itemId, 'download')
+        const response = await fileApi.viewBinaryV6(
+          repoId,
+          itemId,
+          'download',
+          undefined,
+          { instanceId: targetInstanceId, workflowId },
+        )
         if (response?.data instanceof Blob) {
           const url = window.URL.createObjectURL(response.data)
           const a = document.createElement('a')

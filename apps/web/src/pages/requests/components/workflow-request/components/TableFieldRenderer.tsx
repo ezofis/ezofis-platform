@@ -1073,7 +1073,22 @@ const TableCellFileInput = ({
 
     if (isUuid(targetRepoId) && isUuid(fileId)) {
       try {
-        const response = await fileApi.viewBinaryV6(targetRepoId, fileId)
+        const response = await fileApi.viewBinaryV6(
+          targetRepoId,
+          fileId,
+          'inline',
+          undefined,
+          {
+            instanceId:
+              storeSelectedItem?.workflowInstanceId ||
+              storeSelectedItem?.instanceId ||
+              storeSelectedItem?.processId,
+            workflowId:
+              storeSelectedItem?.workflowId ||
+              storeRawWorkflow?.id ||
+              storeSelectedWorkflow?.id,
+          },
+        )
         if (response?.data instanceof Blob) {
           const url = window.URL.createObjectURL(response.data)
           window.open(url, '_blank')

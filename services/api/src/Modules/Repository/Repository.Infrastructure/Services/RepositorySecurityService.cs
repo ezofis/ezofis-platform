@@ -749,6 +749,32 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
         return allowed;
     }
 
+    public async Task<bool> IsItemHiddenAsync(
+        Guid repositoryId,
+        Guid tenantId,
+        Guid userId,
+        bool isAdmin,
+        IReadOnlyDictionary<string, string?> itemFields,
+        CancellationToken cancellationToken = default)
+    {
+        if (await IsPrivilegedUserAsync(tenantId, userId, isAdmin, cancellationToken))
+            return false;
+
+        await EnsureSchemaAsync(cancellationToken);
+        var principalIds = await ResolvePrincipalIdsAsync(tenantId, userId, cancellationToken);
+        var docs = await GetDocumentSecurityAsync(repositoryId, tenantId, cancellationToken);
+        return HasMatchingHideRule(docs, principalIds, itemFields);
+    }
+
+    private static bool HasMatchingHideRule(
+        RepositoryDocumentSecurityDto docs,
+        PrincipalSet principalIds,
+        IReadOnlyDictionary<string, string?> itemFields) =>
+        docs.Rules.Any(r =>
+            string.Equals(r.Action, RepositorySecurityActions.Hide, StringComparison.OrdinalIgnoreCase)
+            && PrincipalsMatch(r.UserIds, r.GroupIds, principalIds)
+            && RuleMatchesItem(r, itemFields));
+
     public async Task<bool> CanAccessItemAsync(
         Guid repositoryId,
         Guid tenantId,
@@ -765,11 +791,7 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
         var principalIds = await ResolvePrincipalIdsAsync(tenantId, userId, cancellationToken);
         var docs = await GetDocumentSecurityAsync(repositoryId, tenantId, cancellationToken);
 
-        var hide = docs.Rules.Where(r =>
-            string.Equals(r.Action, RepositorySecurityActions.Hide, StringComparison.OrdinalIgnoreCase)
-            && PrincipalsMatch(r.UserIds, r.GroupIds, principalIds)
-            && RuleMatchesItem(r, itemFields)).ToList();
-        if (hide.Count > 0)
+        if (HasMatchingHideRule(docs, principalIds, itemFields))
             return false;
 
         // File-invite guests: only shared file + their uploaded files (grant rules), never open-all —
