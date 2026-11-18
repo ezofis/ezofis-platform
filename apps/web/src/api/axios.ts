@@ -9,6 +9,7 @@ import usePortalSessionStore, {
   getPortalIdFromPathname,
 } from '../pages/portal/stores/usePortalSessionStore'
 import authUserStore from '../stores/authUserStore'
+import { getBaseUrl } from '../utils/origin'
 import { rememberReturnTo } from '../utils/returnTo'
 
 // Dynamic Base URL Resolution based on environment and hostname
@@ -20,7 +21,7 @@ export const getApiBaseUrl = (): string => {
     return 'https://cloud.ezofis.com/api'
   }
   return (
-    import.meta.env?.VITE_BASE_URL ||
+    getBaseUrl() ||
     process.env.REACT_APP_API_URL ||
     'https://cloud.ezofis.com/api'
   )
