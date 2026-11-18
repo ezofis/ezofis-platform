@@ -92,6 +92,7 @@ import { Route as StoriesToastRouteImport } from './routes/stories/toast'
 import { Route as StoriesTooltipRouteImport } from './routes/stories/tooltip'
 import { Route as StoriesTypographyRouteImport } from './routes/stories/typography'
 import { Route as WorkflowBuilderWorkflowIdRouteImport } from './routes/workflow-builder/$workflowId'
+import { Route as AppFoldersCompareRouteImport } from './routes/_app/folders_.compare'
 import { Route as AppMyAccountChar123SlugChar125RouteImport } from './routes/_app/my-account.{-$slug}'
 import { Route as AppReportsReportIdRouteImport } from './routes/_app/reports_.$reportId'
 import { Route as AuthForgotPasswordIndexRouteImport } from './routes/_auth/forgot-password/index'
@@ -522,6 +523,11 @@ const WorkflowBuilderWorkflowIdRoute =
     path: '/workflow-builder/$workflowId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppFoldersCompareRoute = AppFoldersCompareRouteImport.update({
+  id: '/folders_/compare',
+  path: '/folders/compare',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppMyAccountChar123SlugChar125Route =
   AppMyAccountChar123SlugChar125RouteImport.update({
     id: '/my-account/{-$slug}',
@@ -666,6 +672,7 @@ export interface FileRoutesByFullPath {
   '/form-builder/': typeof FormBuilderIndexRoute
   '/on-boarding/': typeof OnBoardingIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
@@ -760,6 +767,7 @@ export interface FileRoutesByTo {
   '/form-builder': typeof FormBuilderIndexRoute
   '/on-boarding': typeof OnBoardingIndexRoute
   '/stories': typeof StoriesIndexRoute
+  '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
@@ -858,6 +866,7 @@ export interface FileRoutesById {
   '/form-builder/': typeof FormBuilderIndexRoute
   '/on-boarding/': typeof OnBoardingIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/_app/folders_/compare': typeof AppFoldersCompareRoute
   '/_app/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/_app/reports_/$reportId': typeof AppReportsReportIdRoute
   '/portals_/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
@@ -955,6 +964,7 @@ export interface FileRouteTypes {
     | '/form-builder/'
     | '/on-boarding/'
     | '/stories/'
+    | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/portals/$tenantId/$portalId'
@@ -1049,6 +1059,7 @@ export interface FileRouteTypes {
     | '/form-builder'
     | '/on-boarding'
     | '/stories'
+    | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/portals/$tenantId/$portalId'
@@ -1146,6 +1157,7 @@ export interface FileRouteTypes {
     | '/form-builder/'
     | '/on-boarding/'
     | '/stories/'
+    | '/_app/folders_/compare'
     | '/_app/my-account/{-$slug}'
     | '/_app/reports_/$reportId'
     | '/portals_/$tenantId/$portalId'
@@ -1763,6 +1775,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkflowBuilderWorkflowIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/folders_/compare': {
+      id: '/_app/folders_/compare'
+      path: '/folders/compare'
+      fullPath: '/folders/compare'
+      preLoaderRoute: typeof AppFoldersCompareRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/my-account/{-$slug}': {
       id: '/_app/my-account/{-$slug}'
       path: '/my-account/{-$slug}'
@@ -1866,6 +1885,7 @@ interface AppRouteRouteChildren {
   AppWorkflowChatRoute: typeof AppWorkflowChatRoute
   AppWorkflowsRoute: typeof AppWorkflowsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppFoldersCompareRoute: typeof AppFoldersCompareRoute
   AppMyAccountChar123SlugChar125Route: typeof AppMyAccountChar123SlugChar125Route
   AppReportsReportIdRoute: typeof AppReportsReportIdRoute
   AppFormsFormIdEntriesRoute: typeof AppFormsFormIdEntriesRoute
@@ -1887,6 +1907,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppWorkflowChatRoute: AppWorkflowChatRoute,
   AppWorkflowsRoute: AppWorkflowsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppFoldersCompareRoute: AppFoldersCompareRoute,
   AppMyAccountChar123SlugChar125Route: AppMyAccountChar123SlugChar125Route,
   AppReportsReportIdRoute: AppReportsReportIdRoute,
   AppFormsFormIdEntriesRoute: AppFormsFormIdEntriesRoute,

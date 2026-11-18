@@ -1,0 +1,90 @@
+/*
+ * Converted Word / Excel / text versions in the comparison workspace. The same rules are used
+ * when measuring word positions and when showing the document, so highlights line up.
+ */
+.ez-compare-doc {
+  box-sizing: border-box;
+  padding: 40px 48px;
+  background: #fff;
+  color: #1f2328;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ez-compare-doc * {
+  box-sizing: border-box;
+}
+.ez-compare-doc h1 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.ez-compare-doc h2 {
+  margin: 20px 0 10px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.ez-compare-doc h3,
+.ez-compare-doc h4,
+.ez-compare-doc h5,
+.ez-compare-doc h6 {
+  margin: 16px 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ez-compare-doc p {
+  margin: 0 0 10px;
+}
+.ez-compare-doc ul,
+.ez-compare-doc ol {
+  margin: 0 0 10px;
+  padding-left: 24px;
+}
+.ez-compare-doc img {
+  max-width: 100%;
+  height: auto;
+}
+.ez-compare-doc table {
+  margin: 0 0 16px;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ez-compare-doc th,
+.ez-compare-doc td {
+  min-width: 48px;
+  max-width: 260px;
+  padding: 3px 6px;
+  border: 1px solid #d0d7de;
+  text-align: left;
+  vertical-align: top;
+}
+.ez-compare-doc th {
+  background: #f3f4f6;
+  color: #57606a;
+  font-weight: 600;
+}
+.ez-compare-doc pre {
+  margin: 0;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+/*
+ * Change highlights on the document pages: a highlighter-pen yellow (the theme's yellow scale
+ * is amber). Pages are always white paper, so these do not change with the app theme;
+ * multiply keeps the text under them crisp.
+ */
+.ez-compare-highlight {
+  background-color: rgb(255 235 59 / 0.55);
+  mix-blend-mode: multiply;
+}
+.ez-compare-highlight-selected {
+  background-color: rgb(255 230 0 / 0.95);
+  mix-blend-mode: multiply;
+}
+.ez-compare-highlight-marker {
+  background-color: rgb(255 214 0);
+}

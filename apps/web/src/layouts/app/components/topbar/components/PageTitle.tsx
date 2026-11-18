@@ -50,7 +50,9 @@ const PageTitle = () => {
   const isSettingsRoute =
     routeId === '/_app/settings' || routeId === '/embed/settings'
   const isFoldersRoute =
-    routeId === '/_app/folders' || routeId === '/embed/folders'
+    routeId === '/_app/folders' ||
+    routeId === '/_app/folders_/compare' ||
+    routeId === '/embed/folders'
   const isRequestsRoute =
     routeId === '/_app/requests' || routeId === '/embed/requests'
   const isWorkflowsRoute =

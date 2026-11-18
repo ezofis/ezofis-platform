@@ -14,6 +14,7 @@ import { useHasDocumentApprovalWorkflow } from '../hooks/useDocumentApprovalWork
 import { useFolderExplorer } from '../hooks/useFolderExplorer'
 import useFolderSecurityPermissions from '../hooks/useFolderSecurityPermissions'
 import useFoldersTopbar from '../hooks/useFoldersTopbar'
+import { saveCompareFolderPath } from '../utils/compareBreadcrumbs'
 import {
   markFolderExplorerAskAiQuery,
   RESET_FOLDER_VIEW_EVENT,
@@ -754,12 +755,38 @@ export function FolderExplorer() {
         metadataRow={getSelectedFileRow(detailsId)}
         permissions={folderPermissions}
         repositoryId={detailsRepositoryId}
+        versionSiblings={files.map((file) => ({
+          createdAtUtc: file.createdAtUtc ?? file.createdAt ?? null,
+          createdBy: file.createdByName ?? file.createdBy ?? null,
+          fileName: file.name,
+          fileSize: typeof file.fileSize === 'number' ? file.fileSize : null,
+          fileType: file.type,
+          id: file.id,
+          repositoryId: file.repositoryId ?? detailsRepositoryId,
+        }))}
         onAiSummary={() => setAppView('aiSummary')}
         onBack={() => {
           setPendingOpenShare(false)
           setPendingOpenMetadataEdit(false)
           setDetailsDocument(null)
           setAppView('explorer')
+        }}
+        onCompareVersions={({ leftId, rightId }) => {
+          // The compare page shows the same folder path in the top bar.
+          saveCompareFolderPath(
+            detailsId,
+            breadcrumbs.map((item) => ({ key: item.id, label: item.label })),
+          )
+          void navigate({
+            search: {
+              folderId: activeFolder || undefined,
+              itemId: detailsId,
+              left: leftId,
+              repositoryId: detailsRepositoryId,
+              right: rightId,
+            },
+            to: '/folders/compare',
+          })
         }}
         onEdit={
           folderPermissions.editMetadata
