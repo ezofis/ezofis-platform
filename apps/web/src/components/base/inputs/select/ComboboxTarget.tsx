@@ -20,6 +20,8 @@ interface Props extends InputProps {
   loading?: boolean
   maxDisplayCount?: number
   rightSectionIcon?: string
+  /** Extra control drawn inside the field, before the chevron. */
+  trailingAction?: ReactNode
   variant?: SelectVariant
   onChange: (value: Option[]) => void
   onClick: () => void
@@ -41,6 +43,7 @@ const ComboboxTarget = forwardRef<HTMLButtonElement, Props>(
       rightSectionIcon,
       tooltip,
       tooltipWidth,
+      trailingAction,
       value,
       variant = 'single',
       onChange,
@@ -127,6 +130,21 @@ const ComboboxTarget = forwardRef<HTMLButtonElement, Props>(
             />
           ) : null}
           <ClearButton onClick={() => onChange([])} />
+        </span>
+      )
+    }
+
+    // A trailing action needs pointer events, so the chevron opens the menu itself.
+    if (trailingAction) {
+      _rightSection = (
+        <span className='flex items-center gap-1.5'>
+          {trailingAction}
+          <span
+            className={cn('flex items-center', !locked && 'cursor-pointer')}
+            onClick={locked ? undefined : onClick}
+          >
+            {_rightSection}
+          </span>
         </span>
       )
     }
@@ -287,14 +305,18 @@ const ComboboxTarget = forwardRef<HTMLButtonElement, Props>(
           pointer={!locked}
           ref={ref}
           rightSection={_rightSection}
-          rightSectionPointerEvents={clearable && !locked ? 'auto' : 'none'}
           type={variant === 'multiple' ? undefined : 'button'}
+          rightSectionPointerEvents={
+            trailingAction || (clearable && !locked) ? 'auto' : 'none'
+          }
           rightSectionWidth={
-            trailingTypeIcon && !loading
-              ? clearable && list.length && !locked
-                ? 68
-                : 52
-              : undefined
+            trailingAction
+              ? 60
+              : trailingTypeIcon && !loading
+                ? clearable && list.length && !locked
+                  ? 68
+                  : 52
+                : undefined
           }
           styles={{
             input: {

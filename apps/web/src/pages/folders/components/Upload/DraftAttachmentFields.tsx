@@ -1,14 +1,14 @@
-import { useLingui } from '@lingui/react/macro'
 import type { ReactNode } from 'react'
+import { useLingui } from '@lingui/react/macro'
 import BaseButton from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InfoCard from '@/components/base/InfoCard'
-import Tooltip from '@/components/base/Tooltip'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import Tooltip from '@/components/base/Tooltip'
 import { getFileIcon } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import cn from '@/utils/cn'
 import type { DynamicRepositoryColumn } from '../../api/folderApi'
@@ -134,11 +134,18 @@ type DraftAttachmentFieldsProps = {
   fieldValues: Record<string, string>
   fileName?: string
   isAnalyzing?: boolean
+  /** Values last filled from the folder's master form, by field key. */
+  masterSyncedValues?: Record<string, string>
   ocrExtractedValues?: Record<string, string>
   rawOcrJson?: unknown
+  /** Field keys set up as master form sync fields for this folder. */
+  syncFieldKeys?: string[]
+  /** Field name or column of the sync field being looked up right now. */
+  syncingField?: string | null
   onExport: () => void
   onFieldChange: (fieldKey: string, value: string) => void
   onRegenerate?: () => void
+  onSync?: (fieldKey: string, value: string) => void
 }
 
 export default function DraftAttachmentFields({
@@ -150,11 +157,15 @@ export default function DraftAttachmentFields({
   fieldValues,
   fileName,
   isAnalyzing = false,
+  masterSyncedValues = {},
   ocrExtractedValues = {},
   rawOcrJson,
+  syncFieldKeys = [],
+  syncingField = null,
   onExport,
   onFieldChange,
   onRegenerate,
+  onSync,
 }: DraftAttachmentFieldsProps) {
   const { t } = useLingui()
 
@@ -208,7 +219,8 @@ export default function DraftAttachmentFields({
     if (isAnalyzing) return false
     return !String(fieldValues[getFieldKey(field)] ?? '').trim()
   })
-  const filledRequiredCount = requiredFields.length - missingRequiredFields.length
+  const filledRequiredCount =
+    requiredFields.length - missingRequiredFields.length
   const requiredComplete =
     !isAnalyzing &&
     (requiredFields.length === 0 || missingRequiredFields.length === 0)
@@ -240,21 +252,298 @@ export default function DraftAttachmentFields({
       if (names.length === 2) return `${names[0]} and ${names[1]}`
       return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
     }
-    return (['danger', 'warning', 'info', 'success'] as const).flatMap((variant) => {
-      const items = grouped.get(variant)
-      if (!items?.length) return []
-      const sameStatus = items.every((item) => item.status === items[0].status)
-      return [
-        {
-          description: sameStatus
-            ? joinNames(items.map((item) => item.name))
-            : items.map((item) => `${item.name}: ${item.status}`).join('. '),
-          title: sameStatus ? items[0].status : t`Review these fields`,
-          variant,
-        },
-      ]
-    })
+    return (['danger', 'warning', 'info', 'success'] as const).flatMap(
+      (variant) => {
+        const items = grouped.get(variant)
+        if (!items?.length) return []
+        const sameStatus = items.every(
+          (item) => item.status === items[0].status,
+        )
+        return [
+          {
+            description: sameStatus
+              ? joinNames(items.map((item) => item.name))
+              : items.map((item) => `${item.name}: ${item.status}`).join('. '),
+            title: sameStatus ? items[0].status : t`Review these fields`,
+            variant,
+          },
+        ]
+      },
+    )
   })()
+
+  // Master sync fields come first, pinned above the list in their own box,
+  // like the upload view.
+  const syncFields = onSync
+    ? fields.filter((field) => syncFieldKeys.includes(getFieldKey(field)))
+    : []
+  const otherFields = fields.filter((field) => !syncFields.includes(field))
+
+  const renderField = (field: DraftRepositoryField) => {
+    const fieldKey = getFieldKey(field)
+    const fieldType = normalizeType(field.dataType)
+    const value = isAnalyzing ? '' : (fieldValues[fieldKey] ?? '')
+    const fieldDisabled = disabled || Boolean(field.isReadOnly) || isAnalyzing
+    const label = field.name
+    const required = Boolean(field.isMandatory)
+    const column = toDynamicColumn(field)
+    const options = getSelectOptions(column)
+    const placeholder = isAnalyzing ? t`Extracting...` : t`Enter ${label}`
+    const fromOcr =
+      !isAnalyzing &&
+      Boolean(String(value).trim()) &&
+      normalizeComparable(value) ===
+        normalizeComparable(ocrExtractedValues[fieldKey] ?? '')
+    const missingRequired = required && !isAnalyzing && !String(value).trim()
+    const hasValue = Boolean(String(value).trim())
+    const isSyncField = Boolean(onSync) && syncFieldKeys.includes(fieldKey)
+    const syncValue = String(masterSyncedValues[fieldKey] ?? '')
+    const fromMaster =
+      !isAnalyzing &&
+      !fromOcr &&
+      hasValue &&
+      Boolean(syncValue.trim()) &&
+      normalizeComparable(value) === normalizeComparable(syncValue)
+    const showSyncSuggestion =
+      !isAnalyzing &&
+      Boolean(syncValue.trim()) &&
+      normalizeComparable(syncValue) !== normalizeComparable(value)
+    const isThisFieldSyncing =
+      Boolean(syncingField) &&
+      (normalizeComparable(syncingField) === normalizeComparable(field.name) ||
+        normalizeComparable(syncingField) ===
+          normalizeComparable(field.sqlColumnName))
+    // Sync button drawn inside the field, right-aligned.
+    const syncAction = isSyncField ? (
+      <Tooltip content={t`Sync Master Data`} position='top'>
+        <button
+          aria-label={t`Sync Master Data`}
+          disabled={fieldDisabled || !hasValue || Boolean(syncingField)}
+          type='button'
+          className={cn(
+            'flex size-6 shrink-0 items-center justify-center rounded-md transition-colors',
+            isThisFieldSyncing
+              ? 'cursor-wait bg-primary-3 text-primary-11'
+              : hasValue && !syncingField && !fieldDisabled
+                ? 'text-primary-9 hover:bg-primary-3 active:bg-primary-4'
+                : 'cursor-not-allowed text-gray-8',
+          )}
+          onClick={(event) => {
+            event.stopPropagation()
+            onSync?.(fieldKey, toTextValue(value))
+          }}
+        >
+          <Icon
+            className={cn('size-3.5', isThisFieldSyncing && 'animate-spin')}
+            name={isThisFieldSyncing ? 'tabler:loader' : 'lucide:refresh-cw'}
+          />
+        </button>
+      </Tooltip>
+    ) : undefined
+    const fieldStatus = isAnalyzing
+      ? ''
+      : visibleFieldStatus(
+          field,
+          fieldValues,
+          resolvedStatuses,
+          ocrExtractedValues,
+        )
+    const tone = fieldStatus ? statusTone(fieldStatus) : null
+    const usesTextarea =
+      fieldType === 'long_text' ||
+      fieldType === 'textarea' ||
+      label.toLowerCase().includes('address')
+    const frame = (control: ReactNode, ownLabel = true) => (
+      <div
+        key={fieldKey}
+        className={cn(
+          'flex flex-col gap-1',
+          isSyncField &&
+            !tone &&
+            'rounded-[5px] border border-gray-4 bg-gray-2 p-[5px] [&_input]:bg-gray-1 [&_textarea]:bg-gray-1',
+          tone === 'danger' &&
+            'rounded-lg border border-red-4 bg-red-1 p-2 [&_button]:!bg-red-1 [&_input]:!bg-red-1 [&_textarea]:!bg-red-1',
+          tone === 'info' &&
+            'rounded-lg border border-orange-4 bg-orange-1 p-2 [&_button]:!bg-orange-1 [&_input]:!bg-orange-1 [&_textarea]:!bg-orange-1',
+          tone === 'success' &&
+            'rounded-lg border border-green-4 bg-green-1 p-2 [&_button]:!bg-green-1 [&_input]:!bg-green-1 [&_textarea]:!bg-green-1',
+          !tone &&
+            missingRequired &&
+            '[&_button]:!border-orange-7 [&_input]:!border-orange-7 [&_textarea]:!border-orange-7',
+        )}
+      >
+        {ownLabel ? (
+          <div className='flex items-center justify-between gap-2'>
+            <div className='flex min-w-0 items-center gap-1.5'>
+              <span className='truncate text-13 font-medium text-gray-12'>
+                {label}
+                {required ? <span className='ml-0.5 text-red-9'>*</span> : null}
+              </span>
+            </div>
+            {fromOcr ? (
+              <Tooltip content={t`Extracted by OCR`} position='top'>
+                <span className='ml-auto inline-flex shrink-0'>
+                  <Icon
+                    className='size-3.5 text-primary-11'
+                    name='tabler:scan'
+                  />
+                </span>
+              </Tooltip>
+            ) : null}
+            {fromMaster ? (
+              <Tooltip content={t`Master Sync Data`} position='top'>
+                <span className='ml-auto inline-flex shrink-0'>
+                  <Icon
+                    className='size-3.5 text-indigo-11'
+                    name='lucide:database'
+                  />
+                </span>
+              </Tooltip>
+            ) : null}
+            {/* Text areas don't draw a right section: sync icon sits here. */}
+            {usesTextarea ? syncAction : null}
+            {fieldStatus ? (
+              <span
+                className={cn(
+                  'shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                  tone === 'danger' && 'border-red-4 bg-red-2 text-red-11',
+                  tone === 'info' &&
+                    'border-orange-4 bg-orange-2 text-orange-11',
+                  tone === 'success' &&
+                    'border-green-4 bg-green-2 text-green-11',
+                )}
+              >
+                {fieldStatus}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {control}
+        {showSyncSuggestion ? (
+          <button
+            className='flex w-fit max-w-full items-center gap-1 rounded-full border border-indigo-4 bg-indigo-1 px-2 py-0.5 text-[10px] font-medium text-indigo-11 transition-colors hover:bg-indigo-2 active:bg-indigo-3'
+            disabled={fieldDisabled}
+            type='button'
+            onClick={() => onFieldChange(fieldKey, syncValue)}
+          >
+            <Icon className='size-3 shrink-0' name='lucide:database' />
+            <span className='truncate text-xs'>{syncValue}</span>
+          </button>
+        ) : null}
+      </div>
+    )
+
+    if (
+      fieldType === 'table' ||
+      fieldType === 'dynamic_table' ||
+      fieldType.includes('table')
+    ) {
+      return frame(
+        <TableFieldInput
+          disabled={fieldDisabled}
+          field={field}
+          label={label}
+          required={required}
+          value={value}
+          onChange={(jsonVal) => onFieldChange(fieldKey, jsonVal)}
+        />,
+        false,
+      )
+    }
+
+    if (fieldType === 'date' || fieldType === 'datetime') {
+      return frame(
+        <InputDate
+          disabled={fieldDisabled}
+          trailingAction={syncAction}
+          value={value || ''}
+          onChange={(nextValue: string | null) =>
+            onFieldChange(fieldKey, nextValue || '')
+          }
+        />,
+      )
+    }
+
+    if (
+      fieldType === 'select' ||
+      fieldType === 'dropdown' ||
+      fieldType === 'single_select' ||
+      fieldType === 'multi_select' ||
+      fieldType === 'single_choice' ||
+      fieldType === 'multiple_choice' ||
+      options.length > 0
+    ) {
+      const textVal = toTextValue(value)
+      const selectedOption = findSelectedOption(options, textVal)
+      const effectiveOptions =
+        selectedOption &&
+        !options.some(
+          (option) =>
+            String(option.value ?? '').toLowerCase() ===
+              String(selectedOption.value ?? '').toLowerCase() ||
+            String(option.name).toLowerCase() ===
+              selectedOption.name.toLowerCase() ||
+            String(option.id).toLowerCase() ===
+              String(selectedOption.id).toLowerCase(),
+        )
+          ? [...options, selectedOption]
+          : options
+
+      return frame(
+        <InputSelect
+          disabled={fieldDisabled}
+          options={effectiveOptions}
+          trailingAction={syncAction}
+          value={selectedOption}
+          creatable
+          searchable
+          onChange={(selected) =>
+            onFieldChange(
+              fieldKey,
+              String(selected?.value ?? selected?.name ?? selected?.id ?? ''),
+            )
+          }
+        />,
+      )
+    }
+
+    if (
+      fieldType === 'long_text' ||
+      fieldType === 'textarea' ||
+      label.toLowerCase().includes('address')
+    ) {
+      return frame(
+        <InputTextarea
+          disabled={fieldDisabled}
+          placeholder={placeholder}
+          rows={3}
+          value={toTextValue(value)}
+          onChange={(nextValue: string) => onFieldChange(fieldKey, nextValue)}
+        />,
+      )
+    }
+
+    return frame(
+      <InputText
+        disabled={fieldDisabled}
+        placeholder={placeholder}
+        rightSection={syncAction}
+        rightSectionPointerEvents='auto'
+        rightSectionWidth={syncAction ? 40 : undefined}
+        value={toTextValue(value)}
+        type={
+          fieldType === 'decimal' ||
+          fieldType === 'number' ||
+          fieldType === 'int' ||
+          fieldType === 'integer' ||
+          fieldType === 'currency'
+            ? 'number'
+            : 'text'
+        }
+        onChange={(nextValue: string) => onFieldChange(fieldKey, nextValue)}
+      />,
+    )
+  }
 
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
@@ -330,27 +619,33 @@ export default function DraftAttachmentFields({
         <div className='flex shrink-0 flex-col gap-2 px-4 pt-3 pb-1'>
           {requiredFields.length > 0 ? (
             <InfoCard
-              size='sm'
+              className='shrink-0 rounded-xl'
               description=''
+              size='sm'
+              variant={requiredComplete ? 'success' : 'warning'}
               title={
                 requiredComplete
                   ? t`All Mandatory fields are filled.`
                   : t`${missingRequiredFields.length} Mandatory fields need to be filled.`
               }
-              variant={requiredComplete ? 'success' : 'warning'}
-              className='shrink-0 rounded-xl'
             />
           ) : null}
           {statusCards.map((card) => (
             <InfoCard
-              size='sm'
+              className='shrink-0'
               description={card.description}
               key={card.variant}
+              size='sm'
               title={card.title}
               variant={card.variant}
-              className='shrink-0'
             />
           ))}
+        </div>
+      ) : null}
+
+      {syncFields.length > 0 ? (
+        <div className='flex shrink-0 flex-col gap-3 px-4 pt-3'>
+          {syncFields.map((field) => renderField(field))}
         </div>
       ) : null}
 
@@ -360,204 +655,7 @@ export default function DraftAttachmentFields({
             {t`No repository fields configured.`}
           </p>
         ) : (
-          fields.map((field) => {
-            const fieldKey = getFieldKey(field)
-            const fieldType = normalizeType(field.dataType)
-            const value = isAnalyzing ? '' : (fieldValues[fieldKey] ?? '')
-            const fieldDisabled =
-              disabled || Boolean(field.isReadOnly) || isAnalyzing
-            const label = field.name
-            const required = Boolean(field.isMandatory)
-            const column = toDynamicColumn(field)
-            const options = getSelectOptions(column)
-            const placeholder = isAnalyzing
-              ? t`Extracting...`
-              : t`Enter ${label}`
-            const fromOcr =
-              !isAnalyzing &&
-              Boolean(String(value).trim()) &&
-              normalizeComparable(value) ===
-                normalizeComparable(ocrExtractedValues[fieldKey] ?? '')
-            const missingRequired =
-              required && !isAnalyzing && !String(value).trim()
-            const fieldStatus = isAnalyzing
-              ? ''
-              : visibleFieldStatus(
-                  field,
-                  fieldValues,
-                  resolvedStatuses,
-                  ocrExtractedValues,
-                )
-            const tone = fieldStatus ? statusTone(fieldStatus) : null
-            const frame = (control: ReactNode, ownLabel = true) => (
-              <div
-                className={cn(
-                  'flex flex-col gap-1',
-                  tone === 'danger' &&
-                    'rounded-lg border border-red-4 bg-red-1 p-2 [&_button]:!bg-red-1 [&_input]:!bg-red-1 [&_textarea]:!bg-red-1',
-                  tone === 'info' &&
-                    'rounded-lg border border-orange-4 bg-orange-1 p-2 [&_button]:!bg-orange-1 [&_input]:!bg-orange-1 [&_textarea]:!bg-orange-1',
-                  tone === 'success' &&
-                    'rounded-lg border border-green-4 bg-green-1 p-2 [&_button]:!bg-green-1 [&_input]:!bg-green-1 [&_textarea]:!bg-green-1',
-                  !tone &&
-                    missingRequired &&
-                    '[&_button]:!border-orange-7 [&_input]:!border-orange-7 [&_textarea]:!border-orange-7',
-                )}
-                key={fieldKey}
-              >
-                {ownLabel ? (
-                  <div className='flex items-center justify-between gap-2'>
-                    <div className='flex min-w-0 items-center gap-1.5'>
-                      <span className='truncate text-13 font-medium text-gray-12'>
-                        {label}
-                        {required ? (
-                          <span className='ml-0.5 text-red-9'>*</span>
-                        ) : null}
-                      </span>
-                    </div>
-                    {fromOcr ? (
-                      <Tooltip content={t`Extracted by OCR`} position='top'>
-                        <span className='ml-auto inline-flex shrink-0'>
-                          <Icon
-                            className='size-3.5 text-primary-11'
-                            name='tabler:scan'
-                          />
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    {fieldStatus ? (
-                      <span
-                        className={cn(
-                          'shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                          tone === 'danger' &&
-                            'border-red-4 bg-red-2 text-red-11',
-                          tone === 'info' &&
-                            'border-orange-4 bg-orange-2 text-orange-11',
-                          tone === 'success' &&
-                            'border-green-4 bg-green-2 text-green-11',
-                        )}
-                      >
-                        {fieldStatus}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-                {control}
-              </div>
-            )
-
-            if (
-              fieldType === 'table' ||
-              fieldType === 'dynamic_table' ||
-              fieldType.includes('table')
-            ) {
-              return frame(
-                <TableFieldInput
-                  disabled={fieldDisabled}
-                  field={field}
-                  label={label}
-                  required={required}
-                  value={value}
-                  onChange={(jsonVal) => onFieldChange(fieldKey, jsonVal)}
-                />,
-                false,
-              )
-            }
-
-            if (fieldType === 'date' || fieldType === 'datetime') {
-              return frame(
-                <InputDate
-                  disabled={fieldDisabled}
-                  value={value || ''}
-                  onChange={(nextValue: string | null) =>
-                    onFieldChange(fieldKey, nextValue || '')
-                  }
-                />,
-              )
-            }
-
-            if (
-              fieldType === 'select' ||
-              fieldType === 'dropdown' ||
-              fieldType === 'single_select' ||
-              fieldType === 'multi_select' ||
-              fieldType === 'single_choice' ||
-              fieldType === 'multiple_choice' ||
-              options.length > 0
-            ) {
-              const textVal = toTextValue(value)
-              const selectedOption = findSelectedOption(options, textVal)
-              const effectiveOptions =
-                selectedOption &&
-                !options.some(
-                  (option) =>
-                    String(option.value ?? '').toLowerCase() ===
-                      String(selectedOption.value ?? '').toLowerCase() ||
-                    String(option.name).toLowerCase() ===
-                      selectedOption.name.toLowerCase() ||
-                    String(option.id).toLowerCase() ===
-                      String(selectedOption.id).toLowerCase(),
-                )
-                  ? [...options, selectedOption]
-                  : options
-
-              return frame(
-                <InputSelect
-                  creatable
-                  disabled={fieldDisabled}
-                  options={effectiveOptions}
-                  searchable
-                  value={selectedOption}
-                  onChange={(selected) =>
-                    onFieldChange(
-                      fieldKey,
-                      String(
-                        selected?.value ?? selected?.name ?? selected?.id ?? '',
-                      ),
-                    )
-                  }
-                />,
-              )
-            }
-
-            if (
-              fieldType === 'long_text' ||
-              fieldType === 'textarea' ||
-              label.toLowerCase().includes('address')
-            ) {
-              return frame(
-                <InputTextarea
-                  disabled={fieldDisabled}
-                  placeholder={placeholder}
-                  rows={3}
-                  value={toTextValue(value)}
-                  onChange={(nextValue: string) =>
-                    onFieldChange(fieldKey, nextValue)
-                  }
-                />,
-              )
-            }
-
-            return frame(
-              <InputText
-                disabled={fieldDisabled}
-                placeholder={placeholder}
-                type={
-                  fieldType === 'decimal' ||
-                  fieldType === 'number' ||
-                  fieldType === 'int' ||
-                  fieldType === 'integer' ||
-                  fieldType === 'currency'
-                    ? 'number'
-                    : 'text'
-                }
-                value={toTextValue(value)}
-                onChange={(nextValue: string) =>
-                  onFieldChange(fieldKey, nextValue)
-                }
-              />,
-            )
-          })
+          otherFields.map((field) => renderField(field))
         )}
       </div>
     </div>
@@ -592,15 +690,15 @@ export function RequiredProgressPie({
 
   return (
     <Tooltip
+      position='top'
       content={
         ratio >= 1
           ? t`All ${total} Mandatory Fields Filled.`
           : t`${filled} of ${total} Mandatory Fields Filled.`
       }
-      position='top'
     >
       <span className={cn('inline-flex size-4 shrink-0', className)}>
-        <svg aria-hidden className='size-full' viewBox='0 0 16 16'>
+        <svg className='size-full' viewBox='0 0 16 16' aria-hidden>
           <circle className='fill-primary-3' cx={cx} cy={cy} r={radius} />
           {ratio >= 1 ? (
             <>

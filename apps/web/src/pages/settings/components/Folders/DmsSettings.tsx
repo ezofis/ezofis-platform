@@ -73,9 +73,6 @@ import Pagination from '@/components/base/pagination/Pagination'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
-import usePiiAiFieldsStore, {
-  flushPiiAiFields,
-} from '@/pages/settings/stores/usePiiAiFieldsStore'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { AnimateFadeIn } from '@/components/common/animations'
@@ -88,11 +85,14 @@ import { OrDivider } from '@/pages/dashboard/workflows/accounts-payable/componen
 import { DynamicIcon } from '@/pages/folders/components/icons'
 import {
   emptyFolderPiiSettings,
-  folderPiiSettingsToApiPayload,
   type FolderPiiSettings,
+  folderPiiSettingsToApiPayload,
   resolveFolderPiiSettings,
   writeCachedFolderPiiSettings,
 } from '@/pages/folders/utils/folderPiiSettings'
+import usePiiAiFieldsStore, {
+  flushPiiAiFields,
+} from '@/pages/settings/stores/usePiiAiFieldsStore'
 import authUserStore from '@/stores/authUserStore'
 import { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
@@ -122,13 +122,13 @@ import SettingsWizardLayout from '../SettingsWizardLayout'
 import useSettingsTableToolbar from '../useSettingsTableToolbar'
 import AiFolderBuilder from './AiFolderBuilder'
 import DmsColumnMapping from './DmsColumnMapping'
-import PiiRedactionWizardStep from './PiiRedactionWizardStep'
 import FolderFieldSettingsPanel from './FolderFieldSettingsPanel'
 import FolderSecurity from './FolderSecurity'
 import FolderStorageConnectorPanel, {
   type CloudStorageOption,
 } from './FolderStorageConnectorPanel'
 import MasterFieldSelectDropdown from './MasterFieldSelectDropdown'
+import PiiRedactionWizardStep from './PiiRedactionWizardStep'
 import StorageSwitchDialog, {
   type StorageSwitchChoice,
 } from './StorageSwitchDialog'
@@ -1059,6 +1059,11 @@ export default function DmsFolderConfiguration({
           fields,
           folderName,
           originalFieldIds: Array.from(originalFieldIds),
+          piiRedactionEnabled: piiSettings.enabled,
+          piiRedactionFieldIds: piiSettings.fieldIds,
+          piiRedactionLevel: piiSettings.level,
+          piiRedactionUserIds: piiSettings.users.map((entry) => entry.userId),
+          piiRedactionUsers: piiSettings.users,
           securityRepository,
           showAiBuilder,
           showWizard,
@@ -1068,11 +1073,6 @@ export default function DmsFolderConfiguration({
           storageConnectorLabel,
           storageDrive,
           versioning,
-          piiRedactionEnabled: piiSettings.enabled,
-          piiRedactionFieldIds: piiSettings.fieldIds,
-          piiRedactionLevel: piiSettings.level,
-          piiRedactionUserIds: piiSettings.users.map((entry) => entry.userId),
-          piiRedactionUsers: piiSettings.users,
         }),
       )
     } catch {
@@ -2185,7 +2185,7 @@ export default function DmsFolderConfiguration({
                 description: formDesc,
                 layout: 'CLASSIC',
                 name: formTitle,
-                type: 'WORKFLOW',
+                type: 'MASTER',
               },
               publish: {
                 publishOption: 'PUBLISHED',
@@ -2197,7 +2197,7 @@ export default function DmsFolderConfiguration({
           layout: 'CLASSIC',
           name: formTitle,
           publishOption: 'PUBLISHED',
-          type: 'WORKFLOW',
+          type: 'MASTER',
         }
         console.log('create api called ')
         // 2. Call formApi.createForm
@@ -2257,39 +2257,74 @@ export default function DmsFolderConfiguration({
           console.error('Failed to fetch fresh form details', e)
         }
 
-        // Upload Excel rows as entries using the background job API
-        console.log('masterFormFile', masterFormFile)
-        if (masterFormFile) {
+        // Save the Excel rows (already parsed in the browser) as master form
+        // entries, one entry per row, the same way the master form's own
+        // Import does. This doesn't depend on the background import service.
+        const excelRows = Array.isArray(masterFormAllRows)
+          ? (masterFormAllRows as Record<string, unknown>[])
+          : []
+        if (excelRows.length > 0) {
+          const normalizeHeader = (header: string) =>
+            String(header ?? '')
+              .trim()
+              .replace(/\s+/g, ' ')
+              .toLowerCase()
+          // folder field → [form field id, Excel header]
+          const columnPlan = Object.entries(syncMapping || {})
+            .filter(([, excelHeader]) => Boolean(excelHeader))
+            .map(([repoName, excelHeader]) => ({
+              fieldId: actualFieldMapping[repoName] || repoName,
+              header: normalizeHeader(String(excelHeader)),
+            }))
+
+          const toEntryFields = (row: Record<string, unknown>) => {
+            const byHeader = new Map<string, unknown>()
+            Object.entries(row).forEach(([key, cell]) =>
+              byHeader.set(normalizeHeader(key), cell),
+            )
+            const entryFields: Record<string, string> = {}
+            columnPlan.forEach(({ fieldId, header }) => {
+              const cell = byHeader.get(header)
+              if (cell === undefined || cell === null) return
+              const text = String(cell).trim()
+              if (text) entryFields[fieldId] = text
+            })
+            return entryFields
+          }
+
+          const recordCount = excelRows.length
           showToast({
-            message: t`Uploading master file to process entries in the background...`,
+            message: t`Adding ${recordCount} records to the master form...`,
             variant: 'default',
           })
-          console.log('upload master file api called')
-          try {
-            const formData = new FormData()
-            formData.append('formId', formId)
-            formData.append('file', masterFormFile)
-
-            const uploadRes = await formApi.uploadMasterFile(formData)
-            if (uploadRes.error) {
-              console.error('Failed to upload master file', uploadRes.error)
-              showToast({
-                message: t`Failed to enqueue background import: ${uploadRes.error}`,
-                variant: 'warning',
-              })
-            } else {
-              showToast({
-                message: t`Master file queued for background import successfully.`,
-                variant: 'success',
-              })
-            }
-          } catch (entryError) {
-            console.error('Failed to upload master file', entryError)
-            showToast({
-              message: t`Failed to upload master file to the server`,
-              variant: 'warning',
+          let savedCount = 0
+          let failedCount = 0
+          const batchSize = 5
+          for (let start = 0; start < excelRows.length; start += batchSize) {
+            const batch = excelRows
+              .slice(start, start + batchSize)
+              .map(toEntryFields)
+              .filter((entryFields) => Object.keys(entryFields).length > 0)
+            const results = await Promise.all(
+              batch.map((entryFields) =>
+                formApi.saveFormEntry(
+                  formId,
+                  '00000000-0000-0000-0000-000000000000',
+                  entryFields,
+                ),
+              ),
+            )
+            results.forEach((res) => {
+              if (res.error) failedCount++
+              else savedCount++
             })
           }
+          showToast({
+            message: failedCount
+              ? t`Added ${savedCount} records to the master form. ${failedCount} could not be saved.`
+              : t`Added ${savedCount} records to the master form.`,
+            variant: failedCount ? 'warning' : 'success',
+          })
         }
 
         // 3. Construct the storageDrive value
@@ -2370,10 +2405,7 @@ export default function DmsFolderConfiguration({
       }
 
       const responseData = response.data as
-        | string
-        | { id?: string }
-        | null
-        | undefined
+        string | { id?: string } | null | undefined
       const savedId =
         String(
           (typeof responseData === 'string'
@@ -5110,29 +5142,31 @@ function WizardContent({
     if (step === 6 && selectedIntegration === 'MasterForm') {
       if ((formsList ?? []).length > 0 || hasFetchedFormsRef.current) return
       hasFetchedFormsRef.current = true
-      void formApi.listAllForms().then((res) => {
-        if (!res.data) {
+      void formApi.listAllForms(1, 500, '').then((res) => {
+        const raw =
+          typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+        if (!raw) {
+          hasFetchedFormsRef.current = false
           setFormsList([])
           return
         }
 
+        // /form/all returns { data: [{ key, value: [form, ...] }], meta }.
+        // Flatten the groups wherever they appear.
+        const flattenGroups = (list: any[]): any[] =>
+          list.length > 0 && Array.isArray(list[0]?.value)
+            ? list.flatMap((group: any) => group?.value || [])
+            : list
+
         let forms: any[] = []
-        if (Array.isArray(res.data)) {
-          if (
-            res.data.length > 0 &&
-            res.data[0]?.value &&
-            Array.isArray(res.data[0].value)
-          ) {
-            forms = res.data.flatMap((group: any) => group.value || [])
-          } else {
-            forms = res.data
-          }
-        } else if (Array.isArray(res.data?.data)) {
-          forms = res.data.data
-        } else if (Array.isArray(res.data?.content)) {
-          forms = res.data.content
-        } else if (Array.isArray(res.data?.value)) {
-          forms = res.data.value
+        if (Array.isArray(raw)) {
+          forms = flattenGroups(raw)
+        } else if (Array.isArray(raw?.data)) {
+          forms = flattenGroups(raw.data)
+        } else if (Array.isArray(raw?.content)) {
+          forms = flattenGroups(raw.content)
+        } else if (Array.isArray(raw?.value)) {
+          forms = flattenGroups(raw.value)
         }
 
         setFormsList(

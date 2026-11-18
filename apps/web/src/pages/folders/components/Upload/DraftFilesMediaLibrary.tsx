@@ -37,6 +37,8 @@ type DraftFilesMediaLibraryProps = {
   repositoryFields?: DraftRepositoryField[]
   selectedIds: string[]
   someSelected: boolean
+  /** Field keys set up as master form sync fields for this folder. */
+  syncFieldKeys?: string[]
   title?: string
   onBack?: () => void
   onBulkDelete: () => void
@@ -49,6 +51,7 @@ type DraftFilesMediaLibraryProps = {
   onRemove: (id: string) => void
   onSelectAll: (checked: boolean) => void
   onShowOtherDrafts?: () => void
+  onSync?: (id: string, fieldKey: string, value: string) => void
   onToggleSelect: (id: string, checked: boolean) => void
 }
 
@@ -237,6 +240,7 @@ export default function DraftFilesMediaLibrary({
   repositoryFields = [],
   selectedIds,
   someSelected,
+  syncFieldKeys,
   title,
   onBack,
   onBulkDelete,
@@ -249,6 +253,7 @@ export default function DraftFilesMediaLibrary({
   onRemove,
   onSelectAll,
   onShowOtherDrafts,
+  onSync,
   onToggleSelect,
 }: DraftFilesMediaLibraryProps) {
   const { t } = useLingui()
@@ -1101,8 +1106,11 @@ export default function DraftFilesMediaLibrary({
                 fieldValues={focused.fieldValues}
                 fileName={focused.fileName}
                 key={focused.id}
+                masterSyncedValues={focused.masterSyncedValues}
                 ocrExtractedValues={focused.ocrExtractedValues}
                 rawOcrJson={focused.rawOcrJson}
+                syncFieldKeys={syncFieldKeys}
+                syncingField={focused.syncingField}
                 exportDisabled={
                   focused.status !== 'ready' ||
                   Boolean(missingMandatoryById[focused.id])
@@ -1120,6 +1128,11 @@ export default function DraftFilesMediaLibrary({
                 }
                 onRegenerate={
                   onRegenerate ? () => onRegenerate(focused.id) : undefined
+                }
+                onSync={
+                  onSync
+                    ? (fieldKey, value) => onSync(focused.id, fieldKey, value)
+                    : undefined
                 }
               />
             )}

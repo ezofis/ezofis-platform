@@ -60,6 +60,8 @@ export interface SelectProps extends InputProps {
   position?: ComboboxProps['position']
   rightSectionIcon?: string
   searchable?: boolean
+  /** Extra control drawn inside the field, before the chevron (e.g. a Sync button). */
+  trailingAction?: ReactNode
   searchPlaceholder?: string
   /** Keep the full option label visible when the menu is open. */
   wrapOptions?: boolean
