@@ -26,6 +26,9 @@ export type AttachmentItem = {
   repositoryId?: number | string
   stageName?: string
   uploadedBy?: string
+  /** The request the file is attached to (from the attachments API). */
+  workflowId?: number | string
+  workflowInstanceId?: number | string
 }
 
 const normalizeList = (list: any[]) =>

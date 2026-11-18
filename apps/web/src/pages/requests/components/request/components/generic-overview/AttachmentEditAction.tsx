@@ -125,6 +125,7 @@ const AttachmentEditAction = ({
         itemId,
         'inline',
         Date.now(),
+        { instanceId: instId, workflowId: wfId },
       )
       if (!(response?.data instanceof Blob)) throw new Error('No file data')
       setEditing({ blob: response.data, fileName, itemId })

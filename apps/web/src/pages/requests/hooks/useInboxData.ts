@@ -181,9 +181,14 @@ export const transformProcess = (
     isDecisionMatched && !hasAgentResponse ? '' : process.decision
   const review = isReviewMatched && !hasAgentResponse ? '' : process.review
 
+  // The designer label for the row's stage (picks up renamed stages). The
+  // stage is the request's current step (currentActivityId); activityId is
+  // the step this row was written on, e.g. a Sent row's Condition while the
+  // request now waits on a Workflow Connector.
   const matchedStageName = getStageNameFromWorkflow(
-    process.activityId,
+    process.currentActivityId || process.activityId,
     selectedWorkflow,
+    process.stageType,
   )
 
   const processCopy = {

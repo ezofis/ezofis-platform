@@ -14,6 +14,7 @@ import {
 } from '@/features/sub-workflow'
 import cn from '@/utils/cn'
 import { formatUtcToLocalDateTime, parseUtcDate } from '@/utils/utcDate'
+import useOpenLinkedRequest from '../../../hooks/useOpenLinkedRequest'
 
 /**
  * Done-step circle color from the connection's button color. Red is left out
@@ -98,6 +99,8 @@ export default function StageTrail({
   subProcesses?: SubProcessRow[]
 }) {
   const { t } = useLingui()
+  // Opens a sub-process in place of this request, like the list's rows.
+  const { open: openLinked, openingId } = useOpenLinkedRequest()
   const [routesOpen, setRoutesOpen] = useState(false)
   const [subOpen, setSubOpen] = useState(false)
   const currentId = items.find(({ step }) => step.status === 'current')?.step.id
@@ -367,36 +370,54 @@ export default function StageTrail({
                           {subProcesses.map((row) => {
                             const meta =
                               SUB_PROCESS_STATUS_META[getSubProcessStatus(row)]
+                            const isOpening =
+                              openingId === String(row.processId)
+                            const requestNo = row.requestNo
                             return (
-                              <li
-                                className='flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] transition-colors hover:bg-[var(--gray-2)]'
-                                key={String(row.processId)}
-                              >
-                                <Icon
-                                  name={meta.icon}
-                                  className={cn(
-                                    'size-4 shrink-0',
-                                    SUB_STATUS_TEXT[meta.color],
-                                  )}
-                                />
-                                <span className='flex min-w-0 flex-1 flex-col'>
-                                  <span
-                                    className='truncate font-semibold text-[var(--gray-13)]'
-                                    title={row.requestNo}
-                                  >
-                                    {row.requestNo}
-                                  </span>
-                                  {row.subWorkflowName ? (
-                                    <span className='truncate text-[11px] text-[var(--gray-10)]'>
-                                      {row.subWorkflowName}
+                              <li key={String(row.processId)}>
+                                <button
+                                  className='flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--gray-2)] active:scale-[0.99] disabled:cursor-wait disabled:opacity-60'
+                                  disabled={Boolean(openingId)}
+                                  title={t`Open ${requestNo}`}
+                                  type='button'
+                                  onClick={() => {
+                                    setSubOpen(false)
+                                    openLinked({
+                                      instanceId: row.processId,
+                                      workflowId: row.subWorkflowId,
+                                    })
+                                  }}
+                                >
+                                  <Icon
+                                    className={cn(
+                                      'size-4 shrink-0',
+                                      isOpening
+                                        ? 'animate-spin text-primary-9'
+                                        : SUB_STATUS_TEXT[meta.color],
+                                    )}
+                                    name={
+                                      isOpening ? 'tabler:loader-2' : meta.icon
+                                    }
+                                  />
+                                  <span className='flex min-w-0 flex-1 flex-col'>
+                                    <span
+                                      className='truncate font-semibold text-[var(--gray-13)]'
+                                      title={row.requestNo}
+                                    >
+                                      {row.requestNo}
                                     </span>
-                                  ) : null}
-                                </span>
-                                <Icon
-                                  className='size-3.5 shrink-0 text-gray-8'
-                                  name='lucide:arrow-right'
-                                  aria-hidden
-                                />
+                                    {row.subWorkflowName ? (
+                                      <span className='truncate text-[11px] text-[var(--gray-10)]'>
+                                        {row.subWorkflowName}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <Icon
+                                    className='size-3.5 shrink-0 text-gray-8'
+                                    name='lucide:arrow-right'
+                                    aria-hidden
+                                  />
+                                </button>
                               </li>
                             )
                           })}
