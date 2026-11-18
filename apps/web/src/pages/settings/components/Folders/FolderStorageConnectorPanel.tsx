@@ -21,6 +21,8 @@ export type CloudStorageOption = {
   connectorType: string
   description: string
   id: string
+  /** Brand icon name (Iconify) when there is no logo image, e.g. GCP. */
+  icon?: string
   logo?: string
   oauthProvider: string
   storageProviderCode: string
@@ -693,6 +695,7 @@ export default function FolderStorageConnectorPanel({
       </div>
       <StorageConnectGuide
         connectStep={connectForm}
+        icon={option.icon}
         logo={option.logo}
         opened={isCreatingConnection}
         provider={toOAuthProviderCode(option)}

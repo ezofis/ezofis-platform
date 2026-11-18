@@ -24,6 +24,8 @@ type MockRow = { badge?: string; highlight?: boolean; label: string }
 type Props = {
   /** The connect form (connection name, GCP fields, Connect button): the guide's last step. */
   connectStep: ReactNode
+  /** Brand icon name (Iconify) for providers that have no logo image, e.g. GCP's `logos:google-cloud`. */
+  icon?: string
   logo?: string
   opened: boolean
   provider: StorageGuideProvider
@@ -37,6 +39,7 @@ type Props = {
  */
 export default function StorageConnectGuide({
   connectStep,
+  icon,
   logo,
   opened,
   provider,
@@ -165,6 +168,8 @@ export default function StorageConnectGuide({
           <div className='flex items-start gap-3'>
             {logo ? (
               <img alt='' className='mt-1 size-9 shrink-0' src={logo} />
+            ) : icon ? (
+              <Icon className='mt-1 size-9 shrink-0' name={icon} />
             ) : null}
             <div>
               <h2 className='text-xl font-semibold text-gray-12'>
@@ -214,6 +219,8 @@ export default function StorageConnectGuide({
             <div className='flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-2 p-6 text-center'>
               {logo ? (
                 <img alt='' className='size-14' src={logo} />
+              ) : icon ? (
+                <Icon className='size-14' name={icon} />
               ) : (
                 <Icon className='size-12 text-primary-9' name='lucide:plug' />
               )}
