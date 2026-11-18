@@ -11,6 +11,10 @@ import {
   rememberConnectorOAuthReturn,
   takeConnectorOAuthResult,
 } from '@/lib/connectorOAuthReturn'
+import {
+  describeStorageCheckError,
+  type StorageCheckIssue,
+} from '@/lib/storageCheckReason'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import StorageConnectGuide, {
@@ -120,6 +124,14 @@ export default function FolderStorageConnectorPanel({
   const [gcpKeyText, setGcpKeyText] = useState('')
   const [gcpKeyFileName, setGcpKeyFileName] = useState('')
   const [gcpError, setGcpError] = useState('')
+  // Back from Google sign-in for GCP: signed in, but the bucket can't be used. Shown under the field (one message)
+  // instead of a "connected" toast followed by an error.
+  const [gcpSignInIssue, setGcpSignInIssue] = useState<{
+    bucket?: string
+    email?: string
+    issue: StorageCheckIssue
+    raw: string
+  } | null>(null)
   const [gcpMode, setGcpMode] = useState<'ezofis' | 'key' | 'signin'>('signin')
   const [gcpShowAdvanced, setGcpShowAdvanced] = useState(false)
 
@@ -222,19 +234,26 @@ export default function FolderStorageConnectorPanel({
         return
       }
       // GCP via Google sign-in: the account is connected; prove it can write to the bucket before using it.
+      // /auth normally ran that check already (storageCheckError set when it failed); test here only if it didn't.
       void (async () => {
-        const check = await connectorApi.testStorageConnection(
-          'GCP',
-          connectorIdBack,
-        )
-        if (check.error || !check.payload?.succeeded) {
-          const why = check.payload?.error || check.error
-          showToast({
-            message: t`Signed in, but EZOFIS could not write to the bucket. Check that this Google account can add files to it. (${why})`,
-            variant: 'error',
+        let why = result.storageCheckError
+        if (why === undefined) {
+          const check = await connectorApi.testStorageConnection(
+            'GCP',
+            connectorIdBack,
+          )
+          if (check.error || !check.payload?.succeeded)
+            why = check.payload?.error || check.error || 'Unknown error'
+        }
+        if (why !== undefined) {
+          setGcpSignInIssue({
+            bucket: result.bucket,
+            email: result.externalAccountEmail,
+            ...describeStorageCheckError(why),
           })
           return
         }
+        setGcpSignInIssue(null)
         onConnectorChange(connectorIdBack, nameBack)
         showToast({
           message: t`${optionTitle} connected successfully.`,
@@ -345,7 +364,15 @@ export default function FolderStorageConnectorPanel({
     // Sign in in this same tab. A popup loses its link to this page after Microsoft/Google sign-in, so it
     // could not report back. /auth returns here; the wizard keeps its step and fields in sessionStorage,
     // and the effect above selects the new connection.
-    rememberConnectorOAuthReturn(option.connectorType)
+    let bucket: string | undefined
+    try {
+      bucket = configJson
+        ? (JSON.parse(configJson) as { bucket?: string }).bucket
+        : undefined
+    } catch {
+      bucket = undefined
+    }
+    rememberConnectorOAuthReturn(option.connectorType, bucket)
     window.location.assign(resp.payload)
   }
 
@@ -637,6 +664,7 @@ export default function FolderStorageConnectorPanel({
                       title={item.label}
                       type='button'
                       onClick={() => {
+                        setGcpSignInIssue(null)
                         onConnectorChange(item.value, item.label)
                         closeDropdown()
                       }}
@@ -701,6 +729,64 @@ export default function FolderStorageConnectorPanel({
           if (!isConnecting) resetForm()
         }}
       />
+      {gcpSignInIssue ? (
+        <div className='mt-2 space-y-1.5 rounded-lg border border-orange-6 bg-orange-2 p-3 text-13'>
+          <p className='flex items-center gap-1.5 font-semibold text-gray-12'>
+            <Icon
+              className='size-4 shrink-0 text-orange-9'
+              name='lucide:triangle-alert'
+            />
+            {gcpSignInIssue.issue === 'not-found'
+              ? t`Signed in, but the bucket was not found`
+              : gcpSignInIssue.issue === 'access'
+                ? t`Signed in, but no access to the bucket`
+                : t`Signed in, but the bucket can't be used`}
+          </p>
+          <p className='flex items-center gap-1.5 text-gray-11'>
+            <Icon
+              className='size-3.5 shrink-0 text-green-9'
+              name='lucide:check'
+            />
+            {gcpSignInIssue.email
+              ? t`Signed in as ${gcpSignInIssue.email}`
+              : t`Google sign-in worked`}
+          </p>
+          <p className='flex items-start gap-1.5 text-gray-11'>
+            <Icon
+              className='mt-0.5 size-3.5 shrink-0 text-red-9'
+              name='lucide:x'
+            />
+            <span>
+              {gcpSignInIssue.issue === 'not-found'
+                ? t`Bucket ${gcpSignInIssue.bucket ?? ''} doesn't exist. Check the name, then add the connection again.`
+                : gcpSignInIssue.issue === 'access'
+                  ? t`This account can't add files to bucket ${gcpSignInIssue.bucket ?? ''}. Give it the Storage Object Admin role, then add the connection again.`
+                  : t`EZOFIS couldn't save a test file to bucket ${gcpSignInIssue.bucket ?? ''}: ${gcpSignInIssue.raw}`}
+            </span>
+          </p>
+          <div className='flex justify-end gap-3 pt-0.5'>
+            <button
+              className='text-12 font-medium text-gray-10 hover:underline'
+              type='button'
+              onClick={() => setGcpSignInIssue(null)}
+            >
+              {t`Dismiss`}
+            </button>
+            <button
+              className='text-12 font-medium text-primary-9 hover:underline'
+              type='button'
+              onClick={() => {
+                setGcpSignInIssue(null)
+                resetForm()
+                setNewConnectionName(buildConnectionName(option.oauthProvider))
+                setIsCreatingConnection(true)
+              }}
+            >
+              {t`Try again`}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {selected?.needsReconnect ? (
         <p className='mt-2 text-13 text-red-11'>
           {t`The ${optionTitle} sign-in for this connector has expired. Reconnect it to keep using this folder.`}
