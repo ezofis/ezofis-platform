@@ -2439,7 +2439,6 @@ export default function DmsFolderConfiguration({
   )
   const deletingName = deletingRepository?.name ?? ''
   const purgingName = purgingRepository?.name ?? ''
-  const purgingFileCount = purgingRepository?.documents ?? 0
   const folderCount = repositories.length
   const trashCount = trashRepositories.length
   const isLoadingFolderView =
@@ -2592,7 +2591,7 @@ export default function DmsFolderConfiguration({
       />
       <ConfirmDialog
         confirmLabel={t`Delete permanently`}
-        description={t`Delete "${purgingName}" for good? Its ${purgingFileCount} file(s), their versions and all folder data are removed from storage and cannot be restored.`}
+        description={t`Delete "${purgingName}" for good? All its files, their versions and the folder data are removed from storage and cannot be restored.`}
         opened={purgingRepositoryId != null}
         title={t`Delete Folder Permanently`}
         variant='danger'
