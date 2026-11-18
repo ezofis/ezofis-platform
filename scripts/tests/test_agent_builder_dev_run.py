@@ -202,6 +202,7 @@ def test_baseline_dry_run_never_logs_in_and_apply_resumes(monkeypatch, tmp_path,
     eml = _eml(tmp_path)
     monkeypatch.delenv("APPLY", raising=False)
     monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    monkeypatch.setenv("AGENTS_BASE", "http://localhost:8010")
     monkeypatch.setenv("OUT_DIR", str(tmp_path / "out"))
     monkeypatch.setattr(dr, "runnable_cases", lambda only=None: [{"case_id": "c1", "eml": str(eml)}, {"case_id": "c2", "eml": str(eml)}])
     monkeypatch.setattr(dr.part2, "Session", lambda: (_ for _ in ()).throw(AssertionError("login attempted")))
@@ -224,6 +225,7 @@ def test_baseline_token_cap_stops_before_the_run(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
     monkeypatch.setenv("OUT_DIR", str(tmp_path / "out"))
     monkeypatch.setenv("MAX_TOKENS", "50000")
+    monkeypatch.setenv("AGENTS_BASE", "http://localhost:8010")
     monkeypatch.setattr(dr.part2, "APPLY", True)
     monkeypatch.setattr(dr.part2, "Session", FakeSess)
     monkeypatch.setattr(dr, "runnable_cases", lambda only=None: [{"case_id": "c1", "eml": str(eml)}])
@@ -231,3 +233,72 @@ def test_baseline_token_cap_stops_before_the_run(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(dr, "cmd_score", lambda which="": 0)
     dr.cmd_baseline()
     assert "STOP" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- baseline through the original workflow
+LEGACY_RESP = json.dumps({"status": "success", "estimate_number": "E9", "quote_result": {"quote_1": {"line_items": [{"product_code": "A", "quantity": 1}]}}, "total_tokens": 777})
+
+
+class LegacySession(FakeSession):
+    """Original workflow: Submit on Enquiry -> Qualify agent (auto) -> human Qualify -> Quote agent writes quoteAgentResponse."""
+
+    def call(self, method, path, body=None, *, data=None, ctype="", timeout=0):
+        if "move-next" in path:
+            self.calls.append((method, path, body))
+            self.stage = {"Submit": "Qualify", "Send to Quote": "Quote Agent"}[body["review"]]
+            return 200, {}
+        if path.endswith("/locate"):
+            code, row = super().call(method, path, body, data=data, ctype=ctype, timeout=timeout)
+            if self.stage == "Quote Agent":
+                row["quoteAgentResponse"] = LEGACY_RESP
+            return code, row
+        return super().call(method, path, body, data=data, ctype=ctype, timeout=timeout)
+
+
+def test_legacy_driver_presses_the_same_actions_and_maps_the_stored_quote(tmp_path):
+    s = LegacySession()
+    t = [0.0]
+    d = dr.LegacyDriver(s, "wf-legacy", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0])
+    res = d.drive(_eml(tmp_path))
+    assert [c[2]["review"] for c in s.calls if "move-next" in c[1]] == ["Submit", "Send to Quote"]
+    assert res["output"] == {"quote_1": {"line_items": [{"product_code": "A", "quantity": 1}]}} and res["tokens_in"] == 777 and res["status"] == "succeeded" and res["path"] == "hard-coded-workflow"
+    assert not any("agent-runs" in c[1] for c in s.calls)  # reads the ticket row only
+
+
+def test_legacy_driver_times_out_readably(tmp_path):
+    s = FakeSession()
+    s.call = lambda method, path, body=None, **kw: (201, {"instanceId": "i"}) if path.endswith("/start") else (200, {"stage": "Somewhere"}) if path.endswith("/locate") else (404, None)
+    t = [0.0]
+    d = dr.LegacyDriver(s, "w", sleep=lambda x: t.__setitem__(0, t[0] + x), clock=lambda: t[0])
+    with pytest.raises(dr.Failure, match="did not appear in time"):
+        d.drive(_eml(tmp_path))
+
+
+def test_legacy_workflow_lookup_is_exact_and_refuses_ambiguity(monkeypatch):
+    monkeypatch.delenv("BASELINE_WORKFLOW", raising=False)
+    monkeypatch.setattr(dr.part2, "find_workflow", lambda s, name: [{"id": "w1", "name": name}])
+    assert dr.legacy_workflow_id(None) == "w1"
+    monkeypatch.setattr(dr.part2, "find_workflow", lambda s, name: [{"id": "w1"}, {"id": "w2"}])
+    with pytest.raises(SystemExit):
+        dr.legacy_workflow_id(None)
+    monkeypatch.setattr(dr.part2, "find_workflow", lambda s, name: [])
+    with pytest.raises(SystemExit):
+        dr.legacy_workflow_id(None)
+    monkeypatch.setenv("BASELINE_WORKFLOW", "11111111-1111-1111-1111-111111111111")
+    assert dr.legacy_workflow_id(None) == "11111111-1111-1111-1111-111111111111"
+
+
+def test_baseline_defaults_to_the_workflow_path(monkeypatch, tmp_path):
+    for k in ("AGENTS_BASE", "BASELINE_URL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    monkeypatch.setenv("OUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(dr.part2, "APPLY", True)
+    monkeypatch.setattr(dr.part2, "Session", FakeSess)
+    monkeypatch.setattr(dr, "legacy_workflow_id", lambda s: "wf-legacy")
+    monkeypatch.setattr(dr, "runnable_cases", lambda only=None: [{"case_id": "c1", "eml": str(_eml(tmp_path))}])
+    monkeypatch.setattr(dr, "cmd_score", lambda which="": 0)
+    monkeypatch.setattr(dr.LegacyDriver, "drive", lambda self, eml, resume=None, on_progress=None: {"instance_id": "i", "output": {}, "tokens_in": 3, "tokens_out": 0, "other_tokens": 0})
+    monkeypatch.setattr(dr, "baseline_once", lambda *a: (_ for _ in ()).throw(AssertionError("direct call used")))
+    assert dr.cmd_baseline() == 0
+    assert (tmp_path / "out" / "baseline" / "runs" / "c1" / "run-1.json").is_file()
