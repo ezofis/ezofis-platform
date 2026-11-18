@@ -186,6 +186,11 @@ def test_text_is_generic_and_the_prompt_is_bounded():
     shape = next(s.body for s in d.skills if s.name == "output-fields")
     assert all(f"`{k}`" in shape for k in required), [k for k in required if f"`{k}`" not in shape]  # the shape checklist lists every key the model must send
     assert "load_skill" in d.tools and "search_memory" not in text
+    # The prior-estimate override (owner decision, FTL confirmation pending) is stated once, cited by id, and the survey skill no longer holds a whole package.
+    flag = next(s.body for s in d.skills if s.name == "flag-dont-hold")
+    assert "HIST-001" in flag and "GOV-003" in flag and "unconfirmed" in flag and "CURRENT price-book price" in flag and "HIST-001" in d.instructions
+    survey = next(s.body for s in d.skills if s.name == "survey-form")
+    assert "price no door package at all" not in survey and "flagged question" in survey
 
 
 def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
