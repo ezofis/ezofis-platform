@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import React, { useEffect, useMemo, useState } from 'react'
 import { refreshUserSession } from '@/api/v6/auth'
+import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
 import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
 import authUserStore from '@/stores/authUserStore'
@@ -158,7 +159,7 @@ export default function SettingsMain() {
 
   useEffect(() => {
     if (activePage !== 'playground') return
-    window.open('https://v6playground.onrender.com/', '_blank')
+    window.open(PLAYGROUND_URL, '_blank')
     setActivePage('settings')
   }, [activePage])
 

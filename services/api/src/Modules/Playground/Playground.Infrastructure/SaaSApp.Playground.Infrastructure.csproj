@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SaaSApp.Playground.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Schema scripts travel inside the assembly, so key storage never depends on the scripts/ folder being copied. -->
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreatePlaygroundApiKeySchema.sql" Link="CreatePlaygroundApiKeySchema.sql" LogicalName="CreatePlaygroundApiKeySchema.sql" />
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreatePlaygroundApiKeyCatalog.sql" Link="CreatePlaygroundApiKeyCatalog.sql" LogicalName="CreatePlaygroundApiKeyCatalog.sql" />
+  </ItemGroup>
+
+</Project>

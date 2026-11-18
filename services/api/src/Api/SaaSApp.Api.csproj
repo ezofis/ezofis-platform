@@ -58,6 +58,7 @@
     <ProjectReference Include="..\Modules\Repository\Repository.Infrastructure\SaaSApp.Repository.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\ActivityLog\ActivityLog.Application\SaaSApp.ActivityLog.Application.csproj" />
     <ProjectReference Include="..\Modules\ActivityLog\ActivityLog.Infrastructure\SaaSApp.ActivityLog.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Playground\Playground.Infrastructure\SaaSApp.Playground.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -68,20 +69,13 @@
 
   <ItemGroup>
     <!-- PHASE 4: source and Link both point at scripts\postgres\ now, matching the
-         AppContext.BaseDirectory-relative lookups in PlaygroundApiKeyService.cs /
-         TenantSignupService.cs. SQL Server originals stay on disk untouched at scripts\.
+         AppContext.BaseDirectory-relative lookups in TenantSignupService.cs and friends.
+         (The playground key scripts are embedded in SaaSApp.Playground.Infrastructure instead.)
+         SQL Server originals stay on disk untouched at scripts\.
          Using Include, not Update: these files live outside the project directory, so they
          are never picked up by the SDK's default globs, and Update on a path the default
          globs never included turned out to be a silent no-op in this SDK version (confirmed
          empirically: the build output's scripts folder was empty until this was Include). -->
-    <None Include="..\..\scripts\postgres\CreatePlaygroundApiKeySchema.sql">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>scripts\postgres\CreatePlaygroundApiKeySchema.sql</Link>
-    </None>
-    <None Include="..\..\scripts\postgres\CreatePlaygroundApiKeyCatalog.sql">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>scripts\postgres\CreatePlaygroundApiKeyCatalog.sql</Link>
-    </None>
     <None Include="..\..\scripts\postgres\CreateWorkflowSchemaComplete.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>scripts\postgres\CreateWorkflowSchemaComplete.sql</Link>

@@ -4,34 +4,52 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
-using SaaSApp.Api.Controllers;
+using Microsoft.OpenApi.Models;
 using SaaSApp.Api.Controllers.Auth;
-using SaaSApp.Api.Services;
+using SaaSApp.Api.Controllers.Playground;
+using SaaSApp.Api.Services.Playground;
+using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Security;
 
 namespace SaaSApp.Api.Tests;
 
 /// <summary>
-/// /api/playground used to be anonymous and returned each user's stored (base64) password;
-/// /api/auth/emails listed every user's email without sign-in. These tests keep both closed.
+/// The playground key endpoints: keys are only ever managed by their owner, passwords are never stored or returned,
+/// the full key is never listed, and the endpoint list hides sign-in, admin and playground groups.
 /// </summary>
 public class PlaygroundApiKeysSecurityTests
 {
     private const string Me = "me@example.com";
-    private const string Other = "other@example.com";
     private static readonly Guid Tenant = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
-    [Fact]
-    public void Playground_endpoints_require_a_signed_in_tenant_user()
+    [Theory]
+    [InlineData(nameof(PlaygroundController.ListKeys))]
+    [InlineData(nameof(PlaygroundController.RevokeKey))]
+    [InlineData(nameof(PlaygroundController.GetUsage))]
+    [InlineData(nameof(PlaygroundController.GetEndpoints))]
+    public void Key_management_needs_a_signed_in_tenant_user(string action)
     {
-        var type = typeof(PlaygroundApiKeysController);
-        var policies = type.GetCustomAttributes<AuthorizeAttribute>(true).Select(a => a.Policy).ToList();
-        Assert.Contains(AuthorizationPolicies.TenantUser, policies);
-        Assert.Empty(type.GetCustomAttributes<AllowAnonymousAttribute>(true));
-        foreach (var method in type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
-            Assert.Empty(method.GetCustomAttributes<AllowAnonymousAttribute>(true));
+        var method = typeof(PlaygroundController).GetMethod(action)!;
+        Assert.Contains(AuthorizationPolicies.TenantUser, method.GetCustomAttributes<AuthorizeAttribute>().Select(a => a.Policy));
+        Assert.Empty(method.GetCustomAttributes<AllowAnonymousAttribute>());
+    }
+
+    [Fact]
+    public void Only_info_and_key_creation_are_anonymous()
+    {
+        var anonymous = typeof(PlaygroundController)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes<AllowAnonymousAttribute>().Any())
+            .Select(m => m.Name)
+            .OrderBy(n => n)
+            .ToList();
+        Assert.Equal(new[] { nameof(PlaygroundController.CreateKey), nameof(PlaygroundController.GetInfo) }, anonymous);
     }
 
     [Fact]
@@ -48,89 +66,120 @@ public class PlaygroundApiKeysSecurityTests
     [Theory]
     [InlineData(typeof(PlaygroundApiKeyDto))]
     [InlineData(typeof(CreatePlaygroundApiKeyRequest))]
-    public void Playground_contracts_carry_no_password(Type contract)
+    [InlineData(typeof(PlaygroundApiUsageLogDto))]
+    public void Stored_and_listed_contracts_carry_no_password_and_no_full_key(Type contract)
     {
-        Assert.DoesNotContain(contract.GetProperties(), p => p.Name.Contains("Password", StringComparison.OrdinalIgnoreCase));
+        var names = contract.GetProperties().Select(p => p.Name).ToList();
+        Assert.DoesNotContain(names, n => n.Contains("Password", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("ApiKey", names);
     }
 
     [Fact]
-    public async Task Listing_someone_elses_keys_is_refused_before_the_database()
+    public void The_old_proxy_and_password_era_controllers_are_gone()
     {
-        var service = new FakeService();
-        var result = await Controller(service, Me).ListApiKeys(Other, CancellationToken.None);
+        var controllers = typeof(PlaygroundController).Assembly.GetTypes()
+            .Where(t => t.Namespace == typeof(PlaygroundController).Namespace && typeof(ControllerBase).IsAssignableFrom(t))
+            .Select(t => t.Name)
+            .ToList();
+        Assert.Equal(new[] { nameof(PlaygroundController) }, controllers);
+    }
 
+    [Fact]
+    public async Task Creating_a_key_without_a_user_name_is_refused_before_any_lookup()
+    {
+        var keys = new FakeKeys();
+        var result = await Controller(keys, Me).CreateKey(
+            new PlaygroundCreateKeyRequest(null, "secret", null, null, null, 7, null, null), CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(0, keys.Calls);
+    }
+
+    [Fact]
+    public async Task Creating_a_key_without_a_password_or_provider_is_refused()
+    {
+        var result = await Controller(new FakeKeys(), Me).CreateKey(
+            new PlaygroundCreateKeyRequest(Me, null, null, null, null, 7, null, null), CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task A_sign_in_without_an_email_is_refused()
+    {
+        var keys = new FakeKeys();
+        var result = await Controller(keys, null).ListKeys(CancellationToken.None);
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result).StatusCode);
-        Assert.Equal(0, service.Calls);
+        Assert.Equal(0, keys.Calls);
     }
 
     [Fact]
-    public async Task A_token_without_an_email_is_refused()
+    public async Task Listing_uses_the_callers_own_email()
     {
-        var service = new FakeService();
-        var result = await Controller(service, email: null).ListApiKeys(null, CancellationToken.None);
-
-        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result).StatusCode);
-        Assert.Equal(0, service.Calls);
-    }
-
-    [Fact]
-    public async Task Listing_without_an_email_lists_the_callers_own_keys()
-    {
-        var service = new FakeService();
-        var result = await Controller(service, Me).ListApiKeys(null, CancellationToken.None);
-
+        var keys = new FakeKeys();
+        var result = await Controller(keys, "ME@example.com").ListKeys(CancellationToken.None);
         Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(Me, service.LastEmail);
+        Assert.Equal("ME@example.com", keys.LastEmail);
     }
 
     [Fact]
-    public async Task Creating_a_key_always_uses_the_callers_email()
+    public async Task Revoking_a_key_that_is_not_yours_is_not_found()
     {
-        var service = new FakeService();
-        var request = new CreatePlaygroundApiKeyRequest(null, "pg_test", "label", null);
-        var result = await Controller(service, Me).CreateApiKey(request, CancellationToken.None);
+        var keys = new FakeKeys { RevokeResult = false };
+        var result = await Controller(keys, Me).RevokeKey(Guid.NewGuid(), CancellationToken.None);
+        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Equal(Me, keys.LastEmail);
+    }
 
-        Assert.IsType<OkObjectResult>(result);
-        Assert.Equal(Me, service.LastEmail);
+    [Theory]
+    [InlineData("/api/auth/tenants", true)]
+    [InlineData("/api/auth", true)]
+    [InlineData("/api/admin/staff", true)]
+    [InlineData("/api/playground/keys", true)]
+    [InlineData("/api/Signup", true)]
+    [InlineData("/api/workflows", false)]
+    [InlineData("/api/authority-matrix", false)]
+    public void Endpoint_list_hides_sign_in_admin_and_playground_groups(string path, bool hidden)
+    {
+        Assert.Equal(hidden, PlaygroundController.IsHiddenPath(path));
     }
 
     [Fact]
-    public async Task Creating_a_key_for_someone_else_is_refused()
+    public void Filtered_endpoint_list_keeps_normal_endpoints_only()
     {
-        var service = new FakeService();
-        var request = new CreatePlaygroundApiKeyRequest(Other, "pg_test", "label", null);
-        var result = await Controller(service, Me).CreateApiKey(request, CancellationToken.None);
+        var doc = new OpenApiDocument
+        {
+            Info = new OpenApiInfo { Title = "t", Version = "v1" },
+            Paths = new OpenApiPaths
+            {
+                ["/api/workflows"] = new OpenApiPathItem(),
+                ["/api/auth/ezofis/login"] = new OpenApiPathItem(),
+                ["/api/admin/staff"] = new OpenApiPathItem(),
+                ["/api/playground/keys"] = new OpenApiPathItem()
+            }
+        };
 
-        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result).StatusCode);
-        Assert.Equal(0, service.Calls);
+        var json = PlaygroundController.FilteredOpenApiJson(doc);
+
+        Assert.Contains("/api/workflows", json);
+        Assert.DoesNotContain("/api/auth", json);
+        Assert.DoesNotContain("/api/admin", json);
+        Assert.DoesNotContain("/api/playground", json);
     }
 
-    [Fact]
-    public async Task Looking_up_someone_elses_key_returns_not_found()
-    {
-        var service = new FakeService { KeyOwner = Other };
-        var lookup = await Controller(service, Me).LookupApiKey("pg_theirs", CancellationToken.None);
-        var byKey = await Controller(service, Me).GetApiKeyByValue("pg_theirs", CancellationToken.None);
-
-        Assert.IsType<NotFoundObjectResult>(lookup);
-        Assert.IsType<NotFoundObjectResult>(byKey);
-    }
-
-    [Fact]
-    public async Task Looking_up_your_own_key_works()
-    {
-        var service = new FakeService { KeyOwner = "ME@example.com" };
-        var result = await Controller(service, Me).GetApiKeyByValue("pg_mine", CancellationToken.None);
-
-        var record = Assert.IsType<PlaygroundApiKeyDto>(Assert.IsType<OkObjectResult>(result).Value);
-        Assert.Equal("ME@example.com", record.Email);
-    }
-
-    private static PlaygroundApiKeysController Controller(FakeService service, string? email)
+    private static PlaygroundController Controller(FakeKeys keys, string? email)
     {
         var tenancy = new FakeTenancy();
         var claims = email is null ? Array.Empty<Claim>() : new[] { new Claim("email", email) };
-        return new PlaygroundApiKeysController(service, tenancy, tenancy, tenancy, NullLogger<PlaygroundApiKeysController>.Instance)
+        var configuration = new ConfigurationBuilder().Build();
+        return new PlaygroundController(
+            keys,
+            new ThrowingGate(),
+            new ThrowingCatalog(),
+            tenancy,
+            tenancy,
+            tenancy,
+            configuration,
+            new MemoryCache(new MemoryCacheOptions()),
+            NullLogger<PlaygroundController>.Instance)
         {
             ControllerContext = new ControllerContext
             {
@@ -148,50 +197,97 @@ public class PlaygroundApiKeysSecurityTests
             Task.FromResult<string?>("Host=example.invalid");
     }
 
-    private sealed class FakeService : IPlaygroundApiKeyService
+    /// <summary>These tests must stop before sign-in; any use of the gate or catalog is a test failure.</summary>
+    private sealed class ThrowingGate : IPlaygroundKeyGate
     {
-        public int Calls { get; private set; }
-        public string? LastEmail { get; private set; }
-        public string KeyOwner { get; init; } = Me;
+        public Task<PlaygroundKeyCheck> CheckAsync(string apiKey, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Gate must not be used here.");
+        public Task<T> InTenantAsync<T>(Guid tenantId, Func<IServiceProvider, string, Task<T>> work, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Gate must not be used here.");
+        public Task RecordUsageAsync(PlaygroundKeyPass pass, string method, string endpoint, int statusCode, long durationMs, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Gate must not be used here.");
+    }
 
-        public Task<PlaygroundApiKeyDto> CreateAsync(Guid tenantId, string cs, CreatePlaygroundApiKeyRequest request, CancellationToken ct = default)
-        {
-            Calls++;
-            LastEmail = request.Email;
-            return Task.FromResult(new PlaygroundApiKeyDto { Email = request.Email ?? "", ApiKey = request.ApiKey });
-        }
+    private sealed class ThrowingCatalog : IDbContextFactory<CatalogDbContext>
+    {
+        public CatalogDbContext CreateDbContext() => throw new InvalidOperationException("Catalog must not be used here.");
+    }
+}
 
-        public Task<IReadOnlyList<PlaygroundApiKeyDto>> ListAsync(Guid tenantId, string cs, string email, CancellationToken ct = default)
-        {
-            Calls++;
-            LastEmail = email;
-            return Task.FromResult<IReadOnlyList<PlaygroundApiKeyDto>>(Array.Empty<PlaygroundApiKeyDto>());
-        }
+/// <summary>In-memory key store for playground tests. Records which email each call was made for.</summary>
+internal sealed class FakeKeys : IPlaygroundApiKeyService
+{
+    public int Calls { get; private set; }
+    public string? LastEmail { get; private set; }
+    public bool RevokeResult { get; init; } = true;
+    public Dictionary<string, PlaygroundApiKeyDto> ByKey { get; } = new();
+    public Dictionary<string, PlaygroundApiKeyRoute> Routes { get; } = new();
+    public List<RecordPlaygroundApiUsageRequest> Usage { get; } = new();
 
-        public Task<PlaygroundApiKeyLookupDto?> LookupByApiKeyAsync(string apiKey, CancellationToken ct = default)
-        {
-            Calls++;
-            return Task.FromResult<PlaygroundApiKeyLookupDto?>(new PlaygroundApiKeyLookupDto { TenantId = Tenant, Email = KeyOwner, ApiKey = apiKey, IsActive = true });
-        }
+    public Task<PlaygroundApiKeyCreated> CreateAsync(Guid tenantId, string cs, CreatePlaygroundApiKeyRequest request, CancellationToken ct = default)
+    {
+        Calls++;
+        LastEmail = request.Email;
+        var key = PlaygroundApiKeys.Generate();
+        var dto = new PlaygroundApiKeyDto { Id = Guid.NewGuid(), TenantId = tenantId, Email = request.Email, KeyHint = PlaygroundApiKeys.Hint(key), IsActive = true };
+        return Task.FromResult(new PlaygroundApiKeyCreated(dto, key));
+    }
 
-        public Task<PlaygroundApiKeyDto?> GetByApiKeyAsync(Guid tenantId, string cs, string apiKey, CancellationToken ct = default)
-        {
-            Calls++;
-            return Task.FromResult<PlaygroundApiKeyDto?>(new PlaygroundApiKeyDto { TenantId = tenantId, Email = KeyOwner, ApiKey = apiKey, IsActive = true });
-        }
+    public Task<IReadOnlyList<PlaygroundApiKeyDto>> ListAsync(Guid tenantId, string cs, string email, CancellationToken ct = default)
+    {
+        Calls++;
+        LastEmail = email;
+        return Task.FromResult<IReadOnlyList<PlaygroundApiKeyDto>>(Array.Empty<PlaygroundApiKeyDto>());
+    }
 
-        public Task RecordUsageAsync(Guid tenantId, string cs, RecordPlaygroundApiUsageRequest request, CancellationToken ct = default)
-        {
-            Calls++;
-            LastEmail = request.Email;
-            return Task.CompletedTask;
-        }
+    public Task<bool> RevokeAsync(Guid tenantId, string cs, string email, Guid keyId, CancellationToken ct = default)
+    {
+        Calls++;
+        LastEmail = email;
+        return Task.FromResult(RevokeResult);
+    }
 
-        public Task<PlaygroundApiUsageSummaryDto> GetUsageAsync(Guid tenantId, string cs, string email, CancellationToken ct = default)
+    public Task<PlaygroundApiKeyRoute?> FindRouteAsync(string apiKey, CancellationToken ct = default)
+    {
+        Calls++;
+        return Task.FromResult(Routes.TryGetValue(apiKey, out var route) ? route : null);
+    }
+
+    public Task<PlaygroundApiKeyDto?> GetByApiKeyAsync(Guid tenantId, string cs, string apiKey, CancellationToken ct = default)
+    {
+        Calls++;
+        return Task.FromResult(ByKey.TryGetValue(apiKey, out var dto) ? dto : null);
+    }
+
+    public Task RecordUsageAsync(Guid tenantId, string cs, RecordPlaygroundApiUsageRequest request, CancellationToken ct = default)
+    {
+        Usage.Add(request);
+        return Task.CompletedTask;
+    }
+
+    public Task<PlaygroundApiUsageSummaryDto> GetUsageAsync(Guid tenantId, string cs, string email, CancellationToken ct = default)
+    {
+        Calls++;
+        LastEmail = email;
+        return Task.FromResult(new PlaygroundApiUsageSummaryDto());
+    }
+
+    /// <summary>Adds a key that <see cref="FindRouteAsync"/> and <see cref="GetByApiKeyAsync"/> will find.</summary>
+    public PlaygroundApiKeyDto Add(string apiKey, Guid tenantId, string email, string scope = PlaygroundKeyScope.Read, DateTime? expiresAtUtc = null)
+    {
+        var dto = new PlaygroundApiKeyDto
         {
-            Calls++;
-            LastEmail = email;
-            return Task.FromResult(new PlaygroundApiUsageSummaryDto());
-        }
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Email = email,
+            KeyHint = PlaygroundApiKeys.Hint(apiKey),
+            Scope = scope,
+            ExpiresAtUtc = expiresAtUtc,
+            IsActive = true,
+            IsExpired = expiresAtUtc < DateTime.UtcNow
+        };
+        ByKey[apiKey] = dto;
+        Routes[apiKey] = new PlaygroundApiKeyRoute(tenantId, dto.Id, email);
+        return dto;
     }
 }

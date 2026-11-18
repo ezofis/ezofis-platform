@@ -33,3 +33,21 @@ CREATE INDEX IF NOT EXISTS "IX_playgroundApiUsageLog_Email_RequestedAtUtc" ON db
 -- Passwords are no longer stored (they were kept base64-encoded and returned by /api/playground).
 -- Clear any left from before. Safe to run again; does nothing once the column is empty.
 UPDATE dbo."playgroundApiKeys" SET "ProtectedPassword" = NULL WHERE "ProtectedPassword" IS NOT NULL;
+
+-- Keys are stored as a SHA-256 hash only (the full key is shown once, when it is created).
+-- "ApiKey" stays for keys made before this change and is emptied in a later release.
+-- "Scope": 'read' (GET/HEAD/OPTIONS only) or 'read-write'. Older keys become read-only.
+ALTER TABLE dbo."playgroundApiKeys" ADD COLUMN IF NOT EXISTS "KeyHash" varchar(64) NULL;
+ALTER TABLE dbo."playgroundApiKeys" ADD COLUMN IF NOT EXISTS "KeyHint" varchar(32) NULL;
+ALTER TABLE dbo."playgroundApiKeys" ADD COLUMN IF NOT EXISTS "Scope" varchar(16) NOT NULL DEFAULT 'read';
+ALTER TABLE dbo."playgroundApiKeys" ALTER COLUMN "ApiKey" DROP NOT NULL;
+UPDATE dbo."playgroundApiKeys"
+   SET "KeyHash" = encode(sha256(convert_to(btrim("ApiKey"), 'UTF8')), 'hex'),
+       "KeyHint" = left(btrim("ApiKey"), 6) || '…' || right(btrim("ApiKey"), 4)
+ WHERE "KeyHash" IS NULL AND "ApiKey" IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "UX_playgroundApiKeys_KeyHash" ON dbo."playgroundApiKeys" ("KeyHash");
+
+-- The usage log keeps only the hint, never the key.
+UPDATE dbo."playgroundApiUsageLog"
+   SET "ApiKey" = left("ApiKey", 6) || '…' || right("ApiKey", 4)
+ WHERE length("ApiKey") > 16;

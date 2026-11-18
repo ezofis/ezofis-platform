@@ -14,3 +14,11 @@ CREATE TABLE IF NOT EXISTS catalog."PlaygroundApiKeyRoutes" (
 
 CREATE INDEX IF NOT EXISTS "IX_PlaygroundApiKeyRoutes_TenantId" ON catalog."PlaygroundApiKeyRoutes" ("TenantId");
 CREATE INDEX IF NOT EXISTS "IX_PlaygroundApiKeyRoutes_Email" ON catalog."PlaygroundApiKeyRoutes" ("Email");
+
+-- Keys are looked up by SHA-256 hash. New rows store the hash in "ApiKey" too (it is the primary key);
+-- older rows keep the plain key there until a later release empties it.
+ALTER TABLE catalog."PlaygroundApiKeyRoutes" ADD COLUMN IF NOT EXISTS "KeyHash" varchar(64) NULL;
+UPDATE catalog."PlaygroundApiKeyRoutes"
+   SET "KeyHash" = encode(sha256(convert_to(btrim("ApiKey"), 'UTF8')), 'hex')
+ WHERE "KeyHash" IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "UX_PlaygroundApiKeyRoutes_KeyHash" ON catalog."PlaygroundApiKeyRoutes" ("KeyHash");
