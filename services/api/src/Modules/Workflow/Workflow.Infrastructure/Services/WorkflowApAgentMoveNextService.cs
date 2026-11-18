@@ -2196,6 +2196,20 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
                 payload.RepositoryItemId.Value,
                 cancellationToken);
 
+            // The archive at AP start fills the naming field (e.g. Invoice No) with the ticket's
+            // reference number so the file has a name before OCR. That is a placeholder, not data:
+            // let the extracted value replace it, so the file is named and versioned by it.
+            var referenceNumber = await LoadInstanceReferenceNumberAsync(
+                connection, workflowId, workflowInstanceId, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(referenceNumber))
+            {
+                foreach (var key in currentValues.Keys.ToList())
+                {
+                    if (string.Equals(currentValues[key]?.Trim(), referenceNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+                        currentValues[key] = null;
+                }
+            }
+
             // Fill-only: same rule as ezfb — do not overwrite repository columns that already have data.
             var fillOnly = FilterToEmptyRepositoryFields(fields, currentValues);
             if (fillOnly.Count == 0)
@@ -2915,6 +2929,27 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     /// <summary>
     /// Keeps only agent fields whose matching repository column is blank (fill-only).
     /// </summary>
+    private static async Task<string?> LoadInstanceReferenceNumberAsync(
+        NpgsqlConnection connection,
+        Guid workflowId,
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var suffix = workflowId.ToString("N")[..8];
+            await using var cmd = new NpgsqlCommand(
+                $"SELECT reference_number FROM workflow.workflow_instances_{suffix} WHERE id = @InstanceId LIMIT 1;",
+                connection);
+            cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
+            return await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        }
+        catch (PostgresException)
+        {
+            return null;
+        }
+    }
+
     private static Dictionary<string, string> FilterToEmptyRepositoryFields(
         IReadOnlyDictionary<string, string> fields,
         IReadOnlyDictionary<string, string?> currentValues)
