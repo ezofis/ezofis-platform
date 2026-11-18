@@ -151,3 +151,83 @@ def test_errors_are_readable_and_name_the_ticket_and_step(tmp_path):
     msg = str(e.value)
     assert "KeyError" in msg and "number RFQ-42" in msg
     assert "instance id inst-1" in msg and "resume" in msg and "Traceback" not in msg and "pressing" in msg
+
+
+# ---------------------------------------------------------------- baseline: the hard-coded agent
+class FakeSess:
+    token, tenant = "tok", "t-1"
+
+
+def _eml(tmp_path):
+    f = tmp_path / "a.eml"
+    f.write_bytes(b"From: x\r\n\r\nbody")
+    return f
+
+
+def test_baseline_run_record_has_the_generic_shape(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_raw(method, url, headers, payload, timeout=0):
+        seen.update(method=method, url=url, headers=headers, payload=payload)
+        return 200, {"status": "success", "estimate_number": "E1", "quote_result": {"quote_1": {"line_items": []}}, "total_tokens": 4321}
+
+    monkeypatch.setattr(dr.part2, "raw", fake_raw)
+    res = dr.baseline_once(FakeSess(), "https://dev.ezofis.com/api/ftl/quote", _eml(tmp_path))
+    assert seen["method"] == "POST" and b'name="file"' in seen["payload"] and b"message/rfc822" in seen["payload"] and seen["headers"]["Authorization"] == "Bearer tok"
+    assert res["output"] == {"quote_1": {"line_items": []}} and res["tokens_in"] == 4321 and res["status"] == "succeeded" and res["path"] == "hard-coded"
+
+
+def test_baseline_failures_are_readable(tmp_path, monkeypatch):
+    monkeypatch.setattr(dr.part2, "raw", lambda *a, **k: (404, "nope"))
+    with pytest.raises(dr.Failure, match="AGENTS_BASE"):
+        dr.baseline_once(FakeSess(), "https://dev.ezofis.com/api/ftl/quote", _eml(tmp_path))
+    monkeypatch.setattr(dr.part2, "raw", lambda *a, **k: (500, {"detail": "boom"}))
+    with pytest.raises(dr.Failure, match="500"):
+        dr.baseline_once(FakeSess(), "https://dev.ezofis.com/api/ftl/quote", _eml(tmp_path))
+
+
+def test_baseline_url_derivation_and_host_guard(monkeypatch):
+    for k in ("BASELINE_URL", "AGENTS_BASE", "BASELINE_PATH"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    assert dr.baseline_url() == "https://dev.ezofis.com/api/ftl/quote"
+    monkeypatch.setenv("AGENTS_BASE", "http://localhost:8010")
+    assert dr.baseline_url() == "http://localhost:8010/api/ftl/quote"
+    monkeypatch.setenv("AGENTS_BASE", "https://cloud.ezofis.com")
+    with pytest.raises(SystemExit):
+        dr.baseline_url()
+
+
+def test_baseline_dry_run_never_logs_in_and_apply_resumes(monkeypatch, tmp_path, capsys):
+    eml = _eml(tmp_path)
+    monkeypatch.delenv("APPLY", raising=False)
+    monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    monkeypatch.setenv("OUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(dr, "runnable_cases", lambda only=None: [{"case_id": "c1", "eml": str(eml)}, {"case_id": "c2", "eml": str(eml)}])
+    monkeypatch.setattr(dr.part2, "Session", lambda: (_ for _ in ()).throw(AssertionError("login attempted")))
+    assert dr.cmd_baseline() == 0 and "dry run" in capsys.readouterr().out
+    # APPLY: one case is already saved -> only the other is called; a failure stops the pass
+    monkeypatch.setattr(dr.part2, "APPLY", True)
+    monkeypatch.setattr(dr.part2, "Session", FakeSess)
+    saved = tmp_path / "out" / "baseline" / "runs" / "c1"
+    saved.mkdir(parents=True)
+    (saved / "run-1.json").write_text(json.dumps({"tokens_in": 10}))
+    calls = []
+    monkeypatch.setattr(dr, "baseline_once", lambda s, url, p: calls.append(url) or {"output": {}, "tokens_in": 5, "tokens_out": 0, "other_tokens": 0, "latency_ms": 1})
+    monkeypatch.setattr(dr, "cmd_score", lambda which="": 0)
+    assert dr.cmd_baseline() == 0 and len(calls) == 1
+    assert (tmp_path / "out" / "baseline" / "runs" / "c2" / "run-1.json").is_file()
+
+
+def test_baseline_token_cap_stops_before_the_run(monkeypatch, tmp_path, capsys):
+    eml = _eml(tmp_path)
+    monkeypatch.setenv("API_BASE", "https://dev.ezofis.com/api")
+    monkeypatch.setenv("OUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setenv("MAX_TOKENS", "50000")
+    monkeypatch.setattr(dr.part2, "APPLY", True)
+    monkeypatch.setattr(dr.part2, "Session", FakeSess)
+    monkeypatch.setattr(dr, "runnable_cases", lambda only=None: [{"case_id": "c1", "eml": str(eml)}])
+    monkeypatch.setattr(dr, "baseline_once", lambda *a: (_ for _ in ()).throw(AssertionError("called past the cap")))
+    monkeypatch.setattr(dr, "cmd_score", lambda which="": 0)
+    dr.cmd_baseline()
+    assert "STOP" in capsys.readouterr().out

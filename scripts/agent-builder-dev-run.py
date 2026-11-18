@@ -8,6 +8,9 @@ Only dev.ezofis.com / nonprod hosts are accepted (the host guard of agent-builde
   CASES_DIR=... python3 scripts/agent-builder-dev-run.py plan          # no login: cases, what is done, token estimate and cap
   APPLY=1 CASES_DIR=... API_BASE=https://dev.ezofis.com/api R=1 python3 scripts/agent-builder-dev-run.py run
   CASES_DIR=... python3 scripts/agent-builder-dev-run.py score         # offline: score what is saved (adapter evaluation/quote_adapter.py)
+  ... score baseline                  # the same, for the hard-coded agent's runs (OUT_DIR/baseline/runs)
+  APPLY=1 CASES_DIR=... API_BASE=... R=1 python3 scripts/agent-builder-dev-run.py baseline   # the 12 dev cases through the HARD-CODED agent (POST .../ftl/quote)
+  CASES_DIR=... python3 scripts/agent-builder-dev-run.py compare       # offline: hard-coded vs generic, markdown (OUT_DIR/compare/hard-coded-vs-generic.md)
 
 Per (case, repeat): POST /Workflows/{id}/start with the case's .eml; press Submit on Enquiry; wait for Document Preparation and Qualify (agent steps); when the
 ticket reaches the human Qualify / Needs Review / DisQualify step, press its Send-to-Quote action through POST /Workflows/instances/{id}/move-next the way the UI does;
@@ -23,6 +26,11 @@ Settings (environment):
   WAIT_AGENT_S          wait per agent step (default 1500)         WAIT_STEP_S  wait for the ticket to reach the next human step (default 1800)   POLL_S default 10
   SEND_LABELS           JSON {stage name: action label}, default {"Qualify": "Send to Quote", "Needs Review": "Send to Quote", "DisQualify": "QUALIFY"}
   QUOTE_NODE            name of the Quote agent node (default "FTL Quote")
+Baseline (hard-coded agent) only:
+  AGENTS_BASE           root the quote endpoint is under (default: API_BASE without a trailing /api)    BASELINE_PATH  default /api/ftl/quote    BASELINE_URL  a full URL instead of both
+  BASELINE_EST_PER_CASE tokens per run for the cap (default 71000: mean of 104 recorded runs)   BASELINE_TIMEOUT_S default 600   (MAX_TOKENS, ONLY, R, STOP_ON_FIRST_FAILURE as above)
+  The same login prompt as `run` (typed, in memory only; sent as the Bearer token and X-Tenant-Id). One POST per run: the case's .eml as multipart `file`, nothing else, no ticket.
+  Written to OUT_DIR/baseline/{runs,failures,score}; `run-<n>.json` has the agent's quote_result as `output`, so `score baseline` and `compare` read it like a generic run.
 """
 from __future__ import annotations
 
@@ -32,6 +40,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -276,11 +285,11 @@ def cmd_plan() -> int:
     return 0
 
 
-def cmd_score() -> int:
-    d = out_dir()
+def cmd_score(which: str = "") -> int:
+    d = out_dir() / ("baseline" if which == "baseline" else "")
     cases_dir = cfg("CASES_DIR") or sys.exit("set CASES_DIR")
-    parity = cfg("PARITY_DIR", str(Path(cases_dir) / "parity"))
-    rep = qa.evaluate(cases_dir, str(d / "runs"), config=qa.ScoringConfig.load(str(CONFIG)), parity_dir=parity if Path(parity).is_dir() else None, only=set(filter(None, cfg("ONLY").split(","))) or None)
+    parity = "" if which == "baseline" else cfg("PARITY_DIR", str(Path(cases_dir) / "parity"))
+    rep = qa.evaluate(cases_dir, str(d / "runs"), config=qa.ScoringConfig.load(str(CONFIG)), parity_dir=parity if parity and Path(parity).is_dir() else None, only=set(filter(None, cfg("ONLY").split(","))) or None)
     (d / "score").mkdir(parents=True, exist_ok=True)
     (d / "score" / "quote-score.json").write_text(json.dumps(rep, indent=1))
     md = qa.render_markdown(rep)
@@ -348,9 +357,114 @@ def cmd_run() -> int:
     return 1 if failures else 0
 
 
+# ------------------------------------------------------------------ baseline: the hard-coded agent
+def baseline_url() -> str:
+    """Where the hard-coded quote endpoint is. Only nonprod / local hosts (the guard of part2.api_base)."""
+    full = cfg("BASELINE_URL")
+    if not full:
+        root = cfg("AGENTS_BASE") or cfg("API_BASE")
+        if not root:
+            sys.exit("set API_BASE (or AGENTS_BASE / BASELINE_URL)")
+        root = root.rstrip("/")
+        if not cfg("AGENTS_BASE") and root.endswith("/api"):
+            root = root[:-4]
+        full = root + cfg("BASELINE_PATH", "/api/ftl/quote")
+    host = urlparse(full).hostname or ""
+    if not (host in part2.OK_HOSTS or "nonprod" in host or host in ("localhost", "127.0.0.1")):
+        sys.exit(f"refusing {full!r}: not a nonprod address. Production is never touched by this script.")
+    return full
+
+
+def quote_body(eml: Path) -> tuple[bytes, str]:
+    b = "----devrun" + os.urandom(8).hex()
+    body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{eml.name}"\r\nContent-Type: message/rfc822\r\n\r\n').encode() + eml.read_bytes() + f"\r\n--{b}--\r\n".encode()
+    return body, f"multipart/form-data; boundary={b}"
+
+
+def baseline_once(session, url: str, eml: Path, *, clock=time.monotonic) -> dict:
+    """One POST to the hard-coded agent. Returns the run record in the shape of a generic run (`output` = its quote_result). Raises Failure (no traceback)."""
+    body, ctype = quote_body(eml)
+    t0 = clock()
+    h = {"Authorization": f"Bearer {session.token}", "X-Tenant-Id": session.tenant, "Content-Type": ctype}
+    try:
+        code, out = part2.raw("POST", url, h, body, int(cfg("BASELINE_TIMEOUT_S", "600")))
+    except Exception as exc:  # noqa: BLE001
+        raise Failure(f"{type(exc).__name__}: {exc}", step=f"POST {url}") from None
+    ms = int((clock() - t0) * 1000)
+    if code == 404 or code == 405:
+        raise Failure(f"{url} answered {code}: on the public nonprod host /api/ goes to the .NET API, not the agents service. Set AGENTS_BASE (or BASELINE_URL) to where the agents service is reachable.", step=f"POST {url}")
+    if code != 200 or not isinstance(out, dict) or not isinstance(out.get("quote_result"), dict):
+        raise Failure(f"the quote endpoint answered {code}: {str(out)[:200]}", step=f"POST {url}")
+    return {"status": "succeeded", "outcome": get(out["quote_result"], "outcome"), "output": out["quote_result"], "estimate_number": out.get("estimate_number"),
+            "tokens_in": int(out.get("total_tokens") or 0), "tokens_out": 0, "other_tokens": 0, "latency_ms": ms, "path": "hard-coded", "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def cmd_baseline() -> int:
+    only = set(filter(None, cfg("ONLY").split(","))) or None
+    repeats = int(cfg("R", "1"))
+    d = out_dir() / "baseline"
+    runs_dir = d / "runs"
+    cases = runnable_cases(only)
+    todo = pending(cases, repeats, runs_dir)
+    est, cap = int(cfg("BASELINE_EST_PER_CASE", "71000")), int(cfg("MAX_TOKENS", "3000000"))
+    print(f"hard-coded baseline: {len(cases)} dev cases, R={repeats}, runs still to do {len(todo)}; about {est:,} tokens per run, {len(todo) * est:,} for what is left; cap MAX_TOKENS {cap:,}, used {tokens_used(runs_dir):,}")
+    print("endpoint: " + (baseline_url() if (cfg("BASELINE_URL") or cfg("API_BASE") or cfg("AGENTS_BASE")) else "(set API_BASE)"))
+    print("cases: " + ", ".join(c["case_id"] for c in cases))
+    if not part2.APPLY:
+        print("[dry run] nothing called. Set APPLY=1 to call the hard-coded agent (real model calls).")
+        return 0
+    if not todo:
+        print("nothing left to run; scoring what is saved")
+        return cmd_score("baseline")
+    url = baseline_url()
+    s = part2.Session()
+    stop_first = cfg("STOP_ON_FIRST_FAILURE", "1") != "0"
+    failures = 0
+    for case, n in todo:
+        used = tokens_used(runs_dir)
+        if used + est > cap:
+            print(f"STOP: {used:,} used + {est:,} estimated would pass MAX_TOKENS {cap:,}")
+            break
+        part2.write_gate(f"call the hard-coded quote agent for {case['case_id']} repeat {n} (real model calls)")
+        try:
+            res = baseline_once(s, url, Path(case["eml"]))
+        except Failure as exc:
+            failures += 1
+            (d / "failures").mkdir(parents=True, exist_ok=True)
+            (d / "failures" / f"{case['case_id']}-{n}.txt").write_text(str(exc))
+            print(f"FAILED {case['case_id']} #{n}: {exc}")
+            if stop_first:
+                break
+            continue
+        res.update({"case_id": case["case_id"], "repeat": n})
+        p = runs_dir / case["case_id"] / f"run-{n}.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(res, indent=1))
+        print(f"saved {p.name} for {case['case_id']}: tokens {res['tokens_in']:,} latency {res['latency_ms']} ms")
+    print(f"failures: {failures}")
+    cmd_score("baseline")
+    return 1 if failures else 0
+
+
+def cmd_compare() -> int:
+    from app.agent_builder.evaluation import run_compare as rc
+
+    d = out_dir()
+    cases_dir = cfg("CASES_DIR") or sys.exit("set CASES_DIR")
+    rep = rc.compare(cases_dir, str(d / "baseline" / "runs"), str(d / "runs"), config=qa.ScoringConfig.load(str(CONFIG)), only=set(filter(None, cfg("ONLY").split(","))) or None)
+    (d / "compare").mkdir(parents=True, exist_ok=True)
+    (d / "compare" / "hard-coded-vs-generic.json").write_text(json.dumps(rep, indent=1))
+    md = rc.render_markdown(rep)
+    (d / "compare" / "hard-coded-vs-generic.md").write_text(md)
+    print(md)
+    return 0
+
+
 def main() -> int:
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    fn = {"plan": cmd_plan, "run": cmd_run, "score": cmd_score}.get(cmd)
+    fn = {"plan": cmd_plan, "run": cmd_run, "baseline": cmd_baseline, "compare": cmd_compare}.get(cmd)
+    if cmd == "score":
+        return cmd_score(sys.argv[2] if len(sys.argv) > 2 else "")
     if not fn:
         sys.exit(__doc__)
     return fn()
