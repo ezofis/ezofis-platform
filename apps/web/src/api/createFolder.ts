@@ -70,11 +70,70 @@ export const deleteRepository = async (id: string) => {
     response.data = data
   } catch (e: any) {
     console.error(e)
-    response.error =
-      e?.response?.data?.message ||
-      e?.response?.data ||
-      'Failed to delete folder'
+    response.error = apiErrorMessage(e, 'Failed to delete folder')
   }
 
+  return response
+}
+
+const tenantHeaders = () => {
+  const tenantId = authUserStore.getState().session?.tenantId || ''
+  return tenantId ? { 'X-Tenant-Id': tenantId } : undefined
+}
+
+const apiErrorMessage = (e: unknown, fallback: string): string => {
+  const body = (e as { response?: { data?: unknown } })?.response?.data
+  if (typeof body === 'string' && body.trim()) return body
+  const { error, message } = (body ?? {}) as {
+    error?: unknown
+    message?: unknown
+  }
+  if (typeof error === 'string' && error) return error
+  if (typeof message === 'string' && message) return message
+  return fallback
+}
+
+/** Folders in Trash (deleted, not yet deleted for good). Same shape as the folder list. */
+export const listTrashedRepositories = async () => {
+  const response: { data: unknown[]; error: string } = { data: [], error: '' }
+  try {
+    const { data } = await axiosV6.get('/repositories/trash', {
+      headers: tenantHeaders(),
+    })
+    response.data = Array.isArray(data) ? data : []
+  } catch (e) {
+    console.error(e)
+    response.error = apiErrorMessage(e, 'Failed to load Trash')
+  }
+  return response
+}
+
+/** Brings a folder back from Trash. */
+export const restoreRepository = async (id: string) => {
+  const response: { data: unknown; error: string } = { data: null, error: '' }
+  try {
+    const { data } = await axiosV6.post(`/repositories/${id}/restore`, null, {
+      headers: tenantHeaders(),
+    })
+    response.data = data
+  } catch (e) {
+    console.error(e)
+    response.error = apiErrorMessage(e, 'Failed to restore folder')
+  }
+  return response
+}
+
+/** Deletes a folder in Trash for good: its files, data and the folder itself. */
+export const deleteRepositoryPermanently = async (id: string) => {
+  const response: { data: unknown; error: string } = { data: null, error: '' }
+  try {
+    const { data } = await axiosV6.delete(`/repositories/${id}/permanent`, {
+      headers: tenantHeaders(),
+    })
+    response.data = data
+  } catch (e) {
+    console.error(e)
+    response.error = apiErrorMessage(e, 'Failed to delete folder')
+  }
   return response
 }

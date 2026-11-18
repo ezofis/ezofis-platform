@@ -217,7 +217,7 @@ public sealed class DocumentIntelligentAgentClient : IDocumentIntelligentAgentCl
         Guid tenantId,
         CancellationToken cancellationToken)
     {
-        var summaries = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken);
+        var summaries = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, deleted: false);
         var catalog = new List<object>(summaries.Count);
 
         foreach (var summary in summaries)
