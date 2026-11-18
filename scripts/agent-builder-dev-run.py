@@ -26,8 +26,10 @@ Settings (environment):
   WAIT_AGENT_S          wait per agent step (default 1500)         WAIT_STEP_S  wait for the ticket to reach the next human step (default 1800)   POLL_S default 10
   SEND_LABELS           JSON {stage name: action label}, default {"Qualify": "Send to Quote", "Needs Review": "Send to Quote", "DisQualify": "QUALIFY"}
   QUOTE_NODE            name of the Quote agent node (default "FTL Quote")
-Baseline (hard-coded agent) only:
-  AGENTS_BASE           root the quote endpoint is under (default: API_BASE without a trailing /api)    BASELINE_PATH  default /api/ftl/quote    BASELINE_URL  a full URL instead of both
+Baseline (hard-coded agent) only. Default = the ORIGINAL hard-coded workflow, driven like `run` (login, ticket start, Submit, human Qualify, wait) but read-only otherwise:
+  BASELINE_WORKFLOW     name (default "RFQ Process") or id of the legacy workflow; refused unless exactly one workflow has that name. No workflow is ever modified.
+  The result is read from the ticket's own row (GET .../locate -> quoteAgentResponse) and mapped to run-1.json. Tokens: the response's total_tokens when present, else 0 (see the saved run).
+  Optional direct call instead (only when the agents service is reachable): set AGENTS_BASE (root; default path /api/ftl/quote) or BASELINE_PATH / BASELINE_URL (a full URL).
   BASELINE_EST_PER_CASE tokens per run for the cap (default 71000: mean of 104 recorded runs)   BASELINE_TIMEOUT_S default 600   (MAX_TOKENS, ONLY, R, STOP_ON_FIRST_FAILURE as above)
   The same login prompt as `run` (typed, in memory only; sent as the Bearer token and X-Tenant-Id). One POST per run: the case's .eml as multipart `file`, nothing else, no ticket.
   Written to OUT_DIR/baseline/{runs,failures,score}; `run-<n>.json` has the agent's quote_result as `output`, so `score baseline` and `compare` read it like a generic run.
@@ -399,6 +401,74 @@ def baseline_once(session, url: str, eml: Path, *, clock=time.monotonic) -> dict
             "tokens_in": int(out.get("total_tokens") or 0), "tokens_out": 0, "other_tokens": 0, "latency_ms": ms, "path": "hard-coded", "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
+class LegacyDriver(Driver):
+    """Drives a ticket on the ORIGINAL hard-coded workflow. Same mechanics as Driver (start, Submit on Enquiry, press the human Send action, wait); the finished signal is the
+    ticket row's `quoteAgentResponse` (written by the legacy Quote step), not an agent run."""
+
+    def _loop(self, inst: str, sent: list[str], on_progress) -> dict:
+        t0 = self.clock()
+        while True:
+            self.ctx["step"] = "waiting for the hard-coded Quote step"
+            row = self.locate(inst)
+            if row and get(row, "referenceNumber"):
+                self.ctx["ref"] = str(get(row, "referenceNumber"))
+            resp = get(row, "quoteAgentResponse") if row else None
+            if resp:
+                return self.collect_legacy(inst, str(resp), sent)
+            stage = str(get(row, "stage", default="") or "").strip() if row else ""
+            if row and stage and stage not in sent[-1:]:
+                pressed = "Submit" if stage.lower() == "enquiry" else self.send.get(stage)
+                if pressed:
+                    self.move_next(inst, row, pressed)
+                    sent.append(stage)
+                    if on_progress:
+                        on_progress(inst, sent)
+            if self.clock() - t0 > self.wait_step + self.wait_agent:
+                raise Failure(f"the hard-coded Quote result did not appear in time (actions pressed: {sent}; last stage: {stage or '?'})", inst, self.ctx.get("ref"), self.ctx["step"])
+            self.sleep(self.poll)
+
+    def collect_legacy(self, inst: str, resp: str, sent: list[str]) -> dict:
+        try:
+            doc = json.loads(resp)
+        except ValueError:
+            raise Failure("the stored quote response is not JSON: " + resp[:120], inst, self.ctx.get("ref"), "reading the quote result") from None
+        qr = find_key(doc, "quote_result")
+        if not isinstance(qr, dict):
+            qr = doc if isinstance(doc, dict) else {}
+        tokens = find_key(doc, "total_tokens")
+        return {"instance_id": inst, "stages_sent": sent, "status": "succeeded", "outcome": get(qr, "outcome"), "output": qr, "estimate_number": find_key(doc, "estimate_number"),
+                "tokens_in": int(tokens) if isinstance(tokens, (int, float)) else 0, "tokens_out": 0, "other_tokens": 0, "latency_ms": None, "path": "hard-coded-workflow",
+                "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def find_key(d, key: str):
+    """First value stored under `key` anywhere in a nested JSON value (breadth-first), None if absent."""
+    queue = [d]
+    while queue:
+        x = queue.pop(0)
+        if isinstance(x, dict):
+            if key in x and x[key] is not None:
+                return x[key]
+            queue.extend(x.values())
+        elif isinstance(x, list):
+            queue.extend(x)
+    return None
+
+
+def legacy_workflow_id(s) -> str:
+    want = cfg("BASELINE_WORKFLOW", "RFQ Process").strip()
+    if len(want) == 36 and want.count("-") == 4:
+        return want
+    found = [w for w in (part2.find_workflow(s, want) or []) if isinstance(w, dict)]
+    if len(found) != 1:
+        sys.exit(f"expected exactly one workflow named '{want}', found {len(found)}: set BASELINE_WORKFLOW to its id")
+    return str(get(found[0], "id", "workflowId"))
+
+
+def direct_mode() -> bool:
+    return bool(cfg("BASELINE_URL") or cfg("AGENTS_BASE"))
+
+
 def cmd_baseline() -> int:
     only = set(filter(None, cfg("ONLY").split(","))) or None
     repeats = int(cfg("R", "1"))
@@ -408,7 +478,7 @@ def cmd_baseline() -> int:
     todo = pending(cases, repeats, runs_dir)
     est, cap = int(cfg("BASELINE_EST_PER_CASE", "71000")), int(cfg("MAX_TOKENS", "3000000"))
     print(f"hard-coded baseline: {len(cases)} dev cases, R={repeats}, runs still to do {len(todo)}; about {est:,} tokens per run, {len(todo) * est:,} for what is left; cap MAX_TOKENS {cap:,}, used {tokens_used(runs_dir):,}")
-    print("endpoint: " + (baseline_url() if (cfg("BASELINE_URL") or cfg("API_BASE") or cfg("AGENTS_BASE")) else "(set API_BASE)"))
+    print("path: " + (f"direct call to {baseline_url()}" if direct_mode() else f"the original workflow '{cfg('BASELINE_WORKFLOW', 'RFQ Process')}' (tickets, like `run`; nothing is modified)"))
     print("cases: " + ", ".join(c["case_id"] for c in cases))
     if not part2.APPLY:
         print("[dry run] nothing called. Set APPLY=1 to call the hard-coded agent (real model calls).")
@@ -416,8 +486,9 @@ def cmd_baseline() -> int:
     if not todo:
         print("nothing left to run; scoring what is saved")
         return cmd_score("baseline")
-    url = baseline_url()
+    url = baseline_url() if direct_mode() else ""
     s = part2.Session()
+    driver = None if direct_mode() else LegacyDriver(s, legacy_workflow_id(s))
     stop_first = cfg("STOP_ON_FIRST_FAILURE", "1") != "0"
     failures = 0
     for case, n in todo:
@@ -425,9 +496,16 @@ def cmd_baseline() -> int:
         if used + est > cap:
             print(f"STOP: {used:,} used + {est:,} estimated would pass MAX_TOKENS {cap:,}")
             break
-        part2.write_gate(f"call the hard-coded quote agent for {case['case_id']} repeat {n} (real model calls)")
+        saved = load_state(d, case["case_id"], n) if driver else None
+        if saved:
+            print(f"RESUME: {case['case_id']} #{n} on the saved ticket {saved['instance_id']} (no new ticket)")
+        else:
+            part2.write_gate(f"{'start a ticket on the hard-coded workflow' if driver else 'call the hard-coded quote agent'} for {case['case_id']} repeat {n} (real model calls)")
         try:
-            res = baseline_once(s, url, Path(case["eml"]))
+            if driver:
+                res = driver.drive(Path(case["eml"]), resume=saved, on_progress=lambda inst, sent, c=case, k=n: save_state(d, c["case_id"], k, inst, sent, driver.wid))
+            else:
+                res = baseline_once(s, url, Path(case["eml"]))
         except Failure as exc:
             failures += 1
             (d / "failures").mkdir(parents=True, exist_ok=True)
@@ -440,7 +518,7 @@ def cmd_baseline() -> int:
         p = runs_dir / case["case_id"] / f"run-{n}.json"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(res, indent=1))
-        print(f"saved {p.name} for {case['case_id']}: tokens {res['tokens_in']:,} latency {res['latency_ms']} ms")
+        print(f"saved {p.name} for {case['case_id']}: tokens {res['tokens_in']:,}")
     print(f"failures: {failures}")
     cmd_score("baseline")
     return 1 if failures else 0

@@ -39,21 +39,23 @@ python3 scripts/agent-builder-dev-run.py score                              # re
 Interrupted or failed? Run the same command again: a ticket that was started but not finished is **resumed on its saved instance id** (kept in `$OUT_DIR/started/`; no second ticket, the tokens already spent are not wasted; `FRESH=1` starts a new ticket instead). A failure prints the ticket number and instance id to open and the step it was at. Also: a saved `runs/<case>/run-<n>.json` is never re-run. Saved: `$OUT_DIR/runs/`, `failures/`, `score/quote-score.{json,md}`.
 
 ## 5. The hard-coded baseline and the side-by-side comparison
-The same 12 dev cases through the **hard-coded** agent: one `POST /api/ftl/quote` per case (the case's `.eml` as multipart `file`, no ticket, no Document Preparation or Qualify step), single run, resumable,
-same typed-login prompt (password never stored or printed). Results go to `$OUT_DIR/baseline/runs/<case>/run-<n>.json` in the generic shape (`output` = the agent's `quote_result`).
+The same 12 dev cases through the **original hard-coded workflow** "RFQ Process" (not the generic clone), single run, resumable, same typed-login prompt (password never stored or printed).
+It drives a ticket exactly like section 3/4 (start with the case's `.eml`, Submit on Enquiry, the human Qualify / Needs Review / DisQualify step pressed as in `SEND_LABELS`, wait) and then reads the
+legacy Quote step's stored result from the ticket row (`GET .../locate` -> `quoteAgentResponse`), mapped to `$OUT_DIR/baseline/runs/<case>/run-1.json` (`output` = the agent's `quote_result`).
+Read and start tickets only: no workflow is modified. `BASELINE_WORKFLOW` (name, default `RFQ Process`, or an id) must match exactly one workflow or the script stops.
 ```bash
-python3 scripts/agent-builder-dev-run.py baseline                                    # dry run: cases, endpoint, token estimate, no login
-APPLY=1 ONLY=ftl-quote-001 python3 scripts/agent-builder-dev-run.py baseline        # smoke: one case (about 70k tokens)
-APPLY=1 MAX_TOKENS=1500000 python3 scripts/agent-builder-dev-run.py baseline        # the 12 cases, R=1, about 0.85M tokens (12 x 71k mean; cap stops before a run that would pass it)
+python3 scripts/agent-builder-dev-run.py baseline                                    # dry run: cases, path, token estimate, no login
+APPLY=1 ONLY=ftl-quote-001 python3 scripts/agent-builder-dev-run.py baseline        # smoke: one case
+APPLY=1 MAX_TOKENS=3000000 python3 scripts/agent-builder-dev-run.py baseline        # the 12 cases, R=1 (cap stops before a run that would pass it)
 python3 scripts/agent-builder-dev-run.py score baseline                              # score the hard-coded runs alone (offline)
 python3 scripts/agent-builder-dev-run.py compare                                     # offline: hard-coded vs generic -> $OUT_DIR/compare/hard-coded-vs-generic.md
 ```
-**Endpoint:** by default `https://dev.ezofis.com/api/ftl/quote` (API_BASE without `/api`, plus `BASELINE_PATH`). On the public nonprod host nginx sends `/api/*` to the .NET API, not the agents
-service, so this may answer 404; the script then says so. Point `AGENTS_BASE` (for example `http://localhost:8010`, or any nonprod address where the agents service is reachable) or `BASELINE_URL` at the agents
-service. Only nonprod and local hosts are accepted. Note: the hard-coded endpoint stores a record in its quotes store and may advance the estimate counter (harmless on nonprod).
+Interrupted? Run the same command again: a started ticket is resumed on its saved instance id (`$OUT_DIR/baseline/started/`). The ticket also runs the legacy Document/Qualify agents, so it costs more than
+a quote-only call (expect about 0.1M to 0.2M tokens per case; the saved response's `total_tokens` is recorded when present, otherwise 0).
+**Optional direct call** (only where the agents service is reachable, e.g. a local one): `AGENTS_BASE=http://localhost:8010` (path `/api/ftl/quote`, or `BASELINE_PATH` / `BASELINE_URL`) posts the `.eml` straight to the
+agents service, with no ticket. The public nonprod host does not route it (`/api/*` goes to the .NET API, 404).
 `compare` needs the generic runs in `$OUT_DIR/runs` (section 4) and prints per case: line set vs the issued estimate, Quote 1 total and its difference to the issued total, Quote 2/3, hold counts, which side
-matches the issued estimate (line set), and a "differences" column flagging where the two disagree. Cases run on one side only show as waiting. Parity against several hard-coded runs
-(`PARITY_DIR`, `BASELINE_PLAN.md`: 12 x 5 runs) is still available to `score` and is separate: run `baseline` with `R=5` for that (about 4.3M tokens).
+matches the issued estimate (line set), and a "differences" column. Cases run on one side only show as waiting.
 
 ## 6. Reading the report (`score/quote-score.md`)
 * **Critical pass** per case = runs where line set + quantities are exact against the issued estimate, every unit price equals the v1.1 price book, freight equals the controlled-freight
