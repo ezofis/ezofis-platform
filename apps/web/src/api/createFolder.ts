@@ -1,3 +1,4 @@
+import axios from 'axios'
 import authUserStore from '../stores/authUserStore'
 import { axiosV6 } from './axios'
 
@@ -95,13 +96,22 @@ const apiErrorMessage = (e: unknown, fallback: string): string => {
 
 /** Folders in Trash (deleted, not yet deleted for good). Same shape as the folder list. */
 export const listTrashedRepositories = async () => {
-  const response: { data: unknown[]; error: string } = { data: [], error: '' }
+  const response: { canceled: boolean; data: unknown[]; error: string } = {
+    canceled: false,
+    data: [],
+    error: '',
+  }
   try {
     const { data } = await axiosV6.get('/repositories/trash', {
       headers: tenantHeaders(),
     })
     response.data = Array.isArray(data) ? data : []
   } catch (e) {
+    // A newer identical request cancels this one (see axios.ts): not an error, the newer one loads the list.
+    if (axios.isCancel(e)) {
+      response.canceled = true
+      return response
+    }
     console.error(e)
     response.error = apiErrorMessage(e, 'Failed to load Trash')
   }
