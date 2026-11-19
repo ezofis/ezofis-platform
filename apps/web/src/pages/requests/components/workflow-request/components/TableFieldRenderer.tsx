@@ -334,15 +334,26 @@ const isDescriptionColumn = (col: { id?: string; name?: string }) => {
 
 export const mapExternalRowsToTableColumns = (
   externalRows: Record<string, any>[],
-  tableColumns: Array<{ id: string; name?: string }>,
+  tableColumns: Array<{
+    id: string
+    label?: string
+    name?: string
+    settings?: { general?: { displayLabel?: string } }
+  }>,
 ): Record<string, any>[] => {
   const columnByHeader = new Map<string, string>()
   tableColumns.forEach((col) => {
-    headerLookupKeys(col.name || '').forEach((key) => {
-      if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
-    })
-    headerLookupKeys(col.id || '').forEach((key) => {
-      if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
+    const candidateNames = [
+      col.name,
+      col.label,
+      col.settings?.general?.displayLabel,
+      col.id,
+    ].filter(Boolean) as string[]
+
+    candidateNames.forEach((candidate) => {
+      headerLookupKeys(candidate).forEach((key) => {
+        if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
+      })
     })
   })
   return externalRows.map((row) => {
@@ -3176,7 +3187,7 @@ const TableFieldRenderer = ({
     const exportRows = rows.map((row) => {
       const out: Record<string, any> = {}
       effectiveColumns.forEach((col) => {
-        out[col.name || col.id] = row[col.id] ?? ''
+        out[col.name || col.label || col.id] = row[col.id] ?? ''
       })
       return out
     })
