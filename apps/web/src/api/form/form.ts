@@ -259,6 +259,8 @@ const getFormEntriesByColumn = async (
   columnName: string,
   filters: FormEntryColumnFilter[] = [],
   tenantIdOverride?: string,
+  // Set to get the matching entry rows instead of the column's distinct values.
+  columnValue?: string,
 ) => {
   const response: any = { data: null, error: '' }
   try {
@@ -266,8 +268,10 @@ const getFormEntriesByColumn = async (
     const tenantId = tenantIdOverride || getCurrentFormUser().tenantId
     const payload: {
       columnName: string
+      columnValue?: string
       filters?: FormEntryColumnFilter[]
     } = { columnName }
+    if (columnValue) payload.columnValue = columnValue
     if (filters.length > 0) payload.filters = filters
     const { data, status } = await axiosV6.post(
       `/form/${formId}/entry/by-column`,

@@ -1510,7 +1510,43 @@ export const fetchMasterTableRows = async (
         }
         return rows
       }
+      // Several mapped columns need whole rows. When the table follows a
+      // parent field (e.g. PO), load only that parent value's rows (by-column
+      // with a columnValue) instead of every entry; portal visitors can't read
+      // every entry anyway.
       byColumnFailed = true
+      if (hasParentFilter) {
+        const parentColumnName = columnLabelOf(parentMasterColumnKey || '')
+        const rows: any[] = []
+        let failed = false
+        for (const parentVal of Array.from(targetParentSet)) {
+          const original =
+            extractScalarStrings(parentValue).find(
+              (s) => s.trim().toLowerCase() === parentVal,
+            ) || parentVal
+          const res = await cachedMasterCall(
+            `rows:${parentColumnName}:${original}`,
+            masterFormId,
+            () =>
+              formApi.getFormEntriesByColumn(
+                masterFormId,
+                parentColumnName,
+                [],
+                undefined,
+                original.trim(),
+              ),
+          )
+          if (res.error) {
+            failed = true
+            break
+          }
+          rows.push(...parseEntriesData(res.data))
+        }
+        if (!failed) {
+          rawEntries = rows
+          byColumnFailed = false
+        }
+      }
     }
 
     // Fall back to loading every entry if the by-column call is unavailable
