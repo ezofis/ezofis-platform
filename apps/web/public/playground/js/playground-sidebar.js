@@ -14,6 +14,7 @@
         download: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>',
         filter: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>',
         doc: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h8M8 12h8M8 17h8"></path>',
+        logout: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>',
         chart: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M7 14l3-3 4 4 5-7"></path>'
     };
 
@@ -73,7 +74,25 @@
         html += '<a href="' + href('playground-documentation.html') + '" class="' + linkClass(active === 'playground-documentation.html') + '">' + svg('doc') + '<span>Developer Docs</span></a>';
         html += '<a href="' + href('usage-report.html') + '" class="' + linkClass(active === 'usage-report.html') + '">' + svg('chart') + '<span>API Usage</span></a>';
         html += '</div></div>';
+        if (hasSession()) {
+            html += '<div class="p-2 border-t"><button type="button" id="pgSignOutBtn" class="' + linkClass(false) + '">' + svg('logout') + '<span>Sign out</span></button></div>';
+        }
         return html;
+    }
+
+    function hasSession() {
+        try {
+            return !!(window.PlaygroundCommon ? PlaygroundCommon.getSession().apiKey : localStorage.getItem('v6PgApiKey'));
+        } catch (e) {
+            console.warn('Playground: saved sign-in could not be read', e);
+            return false;
+        }
+    }
+
+    function signOutAndLeave() {
+        if (window.PlaygroundCommon) PlaygroundCommon.clearSession();
+        else ['v6PgApiKey', 'v6PgTenantId', 'v6PgLastEmail', 'v6PgTenantName'].forEach(function (k) { localStorage.removeItem(k); });
+        window.location.href = href('index.html');
     }
 
     function mount(activeHref) {
@@ -81,6 +100,8 @@
         if (!root) return;
         root.className = 'w-64 bg-white border-r border-gray-200 flex flex-col flex-shrink-0 sticky top-0 h-[calc(100vh-3rem)]';
         root.innerHTML = render(activeHref);
+        const signOut = document.getElementById('pgSignOutBtn');
+        if (signOut) signOut.addEventListener('click', signOutAndLeave);
     }
 
     window.PlaygroundSidebar = { mount, render, normalizePath };

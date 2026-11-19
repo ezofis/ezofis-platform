@@ -111,6 +111,12 @@
         };
     }
 
+    /** Sign out: forget the saved key, organization and email in this browser. The key itself stays valid until it is revoked or expires. */
+    function clearSession() {
+        Object.keys(STORAGE).forEach(function (k) { localStorage.removeItem(STORAGE[k]); });
+        localStorage.removeItem('v6PgTenantName');
+    }
+
     window.PlaygroundCommon = {
         STORAGE: STORAGE,
         showToast: showToast,
@@ -118,6 +124,7 @@
         saveSession: saveSession,
         restoreFields: restoreFields,
         getSession: getSession,
+        clearSession: clearSession,
         apiFetch: apiFetch,
         asList: asList,
         findIdByName: findIdByName
