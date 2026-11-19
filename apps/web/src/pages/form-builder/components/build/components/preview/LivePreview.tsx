@@ -59,6 +59,7 @@ import {
   getEffectiveFieldDescription,
   getEffectiveFieldLabel,
   getEffectiveFieldPlaceholder,
+  getEffectiveFieldTooltip,
   getMasterFormInfo,
   getFieldOptions as getSharedFieldOptions,
   isFieldLabelHidden,
@@ -578,8 +579,12 @@ const LivePreview = () => {
                           )
                           const effectiveDesc =
                             getEffectiveFieldDescription(field)
-                          const isDivider =
-                            resolveRuntimeFieldType(field) === 'DIVIDER'
+                          const effectiveTooltip =
+                            getEffectiveFieldTooltip(field)
+                          // Layout-only blocks: no label above them.
+                          const isDivider = ['DIVIDER', 'PARAGRAPH'].includes(
+                            resolveRuntimeFieldType(field),
+                          )
 
                           return (
                             <div
@@ -599,12 +604,26 @@ const LivePreview = () => {
                             >
                               {!isDivider && !isFieldLabelHidden(field) && (
                                 <div className='mb-1.5 flex items-center justify-between'>
-                                  <label className='block text-xs font-semibold text-gray-12'>
+                                  <label className='flex items-center text-xs font-semibold text-gray-12'>
                                     {effectiveLabel}
                                     {isRequired && (
                                       <span className='ml-1 font-bold text-red-11'>
                                         *
                                       </span>
+                                    )}
+                                    {/* Same help icon the published form shows (InputLabel). */}
+                                    {effectiveTooltip && (
+                                      <Tooltip
+                                        label={effectiveTooltip}
+                                        multiline
+                                        position='top-start'
+                                        withArrow
+                                      >
+                                        <Icon
+                                          className='ml-1 cursor-pointer text-gray-9 transition-colors hover:text-gray-11'
+                                          name='lucide:circle-help'
+                                        />
+                                      </Tooltip>
                                     )}
                                   </label>
                                   {isDisabled && (
