@@ -16,8 +16,12 @@ import TanstackQueryProvider from '@/lib/tanstack-query/Provider.tsx'
 import TanstackRouterProvider from '@/lib/tanstack-router/Provider.tsx'
 import { ThemeSync } from '@/lib/theme'
 import cssVariablesResolver from '@/lib/theme/cssVariablesResolver'
+import { installChunkReloadHandler } from './lib/chunk-reload'
 import ForceLtrDirection from './lib/lingui/ForceLtrDirection'
 import LingUiProvider from './lib/lingui/LingUiProvider'
+
+// A tab opened before a deploy can no longer download page files: reload once to get the new build.
+installChunkReloadHandler()
 
 const googleClientId = import.meta.env?.VITE_GOOGLE_CLIENT_ID as string
 const microsoftClientId = import.meta.env?.VITE_MSAL_CLIENT_ID_DEFAULT as string
