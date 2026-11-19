@@ -48,6 +48,7 @@ import {
   facetsToFieldOptions,
   fetchMasterFormColumnOptions,
   type FieldOption,
+  getMasterTableParent,
   findFieldOption,
   getConfiguredFieldOptions,
   getDateTimeLimits,
@@ -2089,19 +2090,10 @@ const FieldRendererBase = ({
         }
       }
 
-      const masterParentFieldId =
-        field.settings?.specific?.masterFormParentColumn
-      const masterParentField = masterParentFieldId
-        ? allFields.find((f: any) => f.id === masterParentFieldId)
-        : undefined
-      const masterSyncParentValue = masterParentFieldId
-        ? formModel?.[masterParentFieldId]
-        : undefined
-      const masterSyncParentColumnKey =
-        masterParentField?.settings?.specific?.masterFormColumn ||
-        masterParentField?.label ||
-        masterParentField?.id ||
-        masterParentFieldId
+      const {
+        columnKey: masterSyncParentColumnKey,
+        value: masterSyncParentValue,
+      } = getMasterTableParent(field, allFields, formModel)
 
       return (
         <div className='w-full'>

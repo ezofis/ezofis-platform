@@ -1305,6 +1305,29 @@ export const fetchMasterFormColumnOptions = async (
 // there's no server-side filter param), keeps only the rows whose
 // parentMasterColumnKey matches the current form's parent-field value, and
 // maps each matching row into this TABLE's column-id-keyed row shape.
+// The field a master-filled table follows (settings.specific.masterFormParentColumn,
+// e.g. Purchase Order) and the master column + current value to filter by.
+// While that field is empty the table must stay empty, not show every master row.
+export const getMasterTableParent = (
+  field: any,
+  allFields: any[] | undefined,
+  formModel: Record<string, any> | undefined,
+): { columnKey?: string; value?: any } => {
+  const parentFieldId = field?.settings?.specific?.masterFormParentColumn
+  if (!parentFieldId) return {}
+  const parentField = (allFields || []).find(
+    (f: any) => f?.id === parentFieldId,
+  )
+  return {
+    columnKey:
+      parentField?.settings?.specific?.masterFormColumn ||
+      parentField?.label ||
+      parentField?.id ||
+      parentFieldId,
+    value: formModel?.[parentFieldId],
+  }
+}
+
 export const fetchMasterTableRows = async (
   masterFormId: string,
   parentMasterColumnKey: string | undefined,

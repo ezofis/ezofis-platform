@@ -109,6 +109,7 @@ import {
   extractPhoneInputString,
   fetchMasterFormColumnOptions,
   fetchMasterTableRows,
+  getMasterTableParent,
   formatRuntimeFieldDisplayValue,
   getDateTimeLimits,
   getEffectiveColumnLabel,
@@ -1884,6 +1885,16 @@ const TableFieldRenderer = ({
     ? String(specific.masterFormId)
     : ''
   const masterFormTableColumns = specific.masterFormTableColumns || []
+  // Callers that don't pass the parent (form preview, form entries) still
+  // follow the parent field, so an unset parent never loads every master row.
+  const ownParent =
+    masterSyncParentColumnKey === undefined
+      ? getMasterTableParent(field, allFields, formModel)
+      : undefined
+  const parentColumnKey = ownParent
+    ? ownParent.columnKey
+    : masterSyncParentColumnKey
+  const parentValue = ownParent ? ownParent.value : masterSyncParentValue
 
   useEffect(() => {
     if (readOnly || !isMasterSynced || !masterFormId) return
@@ -1893,8 +1904,8 @@ const TableFieldRenderer = ({
     setIsMasterSyncing(true)
     fetchMasterTableRows(
       masterFormId,
-      masterSyncParentColumnKey,
-      masterSyncParentValue,
+      parentColumnKey,
+      parentValue,
       masterFormTableColumns,
     )
       .then((syncedRows) => {
@@ -1911,7 +1922,7 @@ const TableFieldRenderer = ({
     // Re-sync only when the parent value (or the master binding itself)
     // changes — not on every row edit, or user edits would be clobbered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMasterSynced, masterFormId, masterSyncParentValue])
+  }, [isMasterSynced, masterFormId, parentValue])
 
   const rows: Array<Record<string, any>> = (() => {
     const raw = Array.isArray(value) ? value : []

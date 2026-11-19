@@ -661,6 +661,7 @@ const LivePreview = () => {
                                     ),
                                   ),
                                 isDisabled || Boolean(pendingUpload),
+                                panels.flatMap((p) => p.fields),
                               )}
                               {pendingUpload && (
                                 <p className='animate-in fade-in mt-1 flex items-center gap-1 text-[11px] font-medium text-gray-10 duration-200'>
@@ -1471,6 +1472,7 @@ const renderPreviewInput = (
   fallbackRepositoryId?: string,
   onUpdateModel?: (patch: Record<string, any>) => void,
   disabled?: boolean,
+  allFields?: Question[],
 ) => {
   const fieldValue = model[field.id] ?? ''
   const resolvedType = resolveRuntimeFieldType(field)
@@ -1686,7 +1688,9 @@ const renderPreviewInput = (
             }
       return (
         <TableFieldRenderer
+          allFields={allFields}
           field={previewField}
+          formModel={model}
           readOnly={disabled}
           repositoryId={fallbackRepositoryId}
           value={Array.isArray(fieldValue) ? fieldValue : []}
