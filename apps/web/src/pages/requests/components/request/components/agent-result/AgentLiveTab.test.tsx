@@ -57,7 +57,7 @@ describe('a running generic Agent step on the ticket', () => {
     api.getAgentRunLive.mockResolvedValue(live)
     renderWithProviders(<AgentNodeTab {...base} nodeIsCurrent />)
     expect(
-      await screen.findByText("Searching catalog for 'door operator'…"),
+      await screen.findByText("Searching catalog for 'door operator'"),
     ).toBeTruthy()
     expect(screen.getByText('Thinking')).toBeTruthy()
     expect(screen.getByText('FTL Qualify')).toBeTruthy()

@@ -227,7 +227,7 @@ describe('AgentNodeTab', () => {
     workflowId: 'wf-1',
   }
 
-  it('shows the run card, the result and loads the schema for the run version', async () => {
+  it('shows the result and loads the schema for the run version', async () => {
     renderWithProviders(<AgentNodeTab {...base} run={run} />)
     await waitFor(() =>
       expect(
@@ -241,10 +241,6 @@ describe('AgentNodeTab', () => {
       run.versionId,
     )
     expect(run.versionId).toBeTruthy()
-    const card = screen.getByRole('region', { name: 'Agent run' })
-    expect(within(card).getByText('Qualify')).toBeTruthy()
-    expect(within(card).getByText('92%')).toBeTruthy()
-    expect(within(card).getByText('ftl-qualify v1')).toBeTruthy()
   })
 
   it('empty: no run and not the current step', () => {
@@ -289,19 +285,14 @@ describe('AgentNodeTab', () => {
       tenantAllowed: true,
     })
     renderWithProviders(<AgentNodeTab {...base} run={run} />)
-    await screen.findByRole('button', { name: 'Run details' })
+    await waitFor(() => expect(api.getAgentBuilderStatus).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: 'Re-run' })).toBeNull()
   })
 
-  it('run details (trace) only with the view action', async () => {
-    api.getAgentBuilderStatus.mockResolvedValue({
-      enabled: true,
-      permissions: [],
-      tenantAllowed: true,
-    })
+  it('shows no run card or Run details button', async () => {
     renderWithProviders(<AgentNodeTab {...base} run={run} />)
-    await screen.findByRole('region', { name: 'Agent run' })
     await waitFor(() => expect(api.getAgentBuilderStatus).toHaveBeenCalled())
+    expect(screen.queryByRole('region', { name: 'Agent run' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Run details' })).toBeNull()
   })
 })
