@@ -1369,10 +1369,11 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
-    /// Upload with archive folder layout (multipart): ezts{tenantId}/archive/{repositoryName}/{folder fields}/{uploadedFileName}.ext
-    /// Folder levels from fields with IncludeInFolderStructure; file name from highest-level metadata above folders (e.g. PoNumber).
-    /// Requires repository fields with IncludeInFolderStructure; metadata JSON required for mandatory levels.
+    /// Upload a file into the repository's folder structure (multipart). The folders come from the repository fields
+    /// marked as folder levels, filled from the metadata JSON you send (required for the mandatory levels).
     /// </summary>
+    // Storage layout (not in the public description): ezts{tenantId}/archive/{repositoryName}/{folder fields}/{file}.ext;
+    // folder levels are fields with IncludeInFolderStructure, the file name comes from the highest metadata level above them.
     [PublicApi]
     [HttpPost("/api/repositories/{id:guid}/items/upload-archive")]
     [DisableRequestSizeLimit]

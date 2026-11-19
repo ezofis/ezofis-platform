@@ -1463,7 +1463,7 @@ public sealed class WorkflowsController : ControllerBase
     /// <summary>
     /// Start a workflow instance with optional file upload (multipart/form-data).
     /// Upload field name: <c>file</c>. Optional formData / fileIds for normal workflows.
-    /// Enqueues AP Agent Python job only when the workflow has a dedicated AP Agent step and a file is attached.
+    /// Starts the AP agent only when the workflow has a dedicated AP Agent step and a file is attached.
     /// </summary>
     [PublicApi]
     [HttpPost("{id:guid}/start")]
@@ -1515,7 +1515,7 @@ public sealed class WorkflowsController : ControllerBase
 
     /// <summary>
     /// Start a workflow instance (JSON). Optional formData, staged fileIds, and base64 attachment.
-    /// Does not enqueue AP Agent Python job unless workflow has a dedicated AP Agent step and a file is attached.
+    /// Does not start the AP agent unless workflow has a dedicated AP Agent step and a file is attached.
     /// </summary>
     [PublicApi]
     [HttpPost("{id:guid}/start/json")]

@@ -62,6 +62,7 @@
         html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">MORE</h3>';
         html += '<a href="' + href('playground-documentation.html') + '" class="' + linkClass(active === 'playground-documentation.html') + '">' + svg('doc') + '<span>Developer Docs</span></a>';
         html += '<a href="' + href('usage-report.html') + '" class="' + linkClass(active === 'usage-report.html') + '">' + svg('chart') + '<span>API Usage</span></a>';
+        html += '<a href="' + href('ai.html') + '" class="' + linkClass(active === 'ai.html') + '">' + svg('token') + '<span>Use with AI</span></a>';
         html += '</div></div>';
         return html;
     }

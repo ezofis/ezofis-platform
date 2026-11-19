@@ -24,6 +24,7 @@ namespace SaaSApp.Api.Controllers.Playground;
 public sealed class PlaygroundController : ControllerBase
 {
     private const string EndpointsCacheKey = "playground-endpoints";
+    private const string PublicDocumentCacheKey = "playground-public-openapi";
 
     /// <summary>Longest key name accepted (the database column is wider).</summary>
     public const int MaxKeyNameLength = 100;
@@ -182,6 +183,44 @@ public sealed class PlaygroundController : ControllerBase
             return FilteredOpenApiJson(swagger.GetSwagger("v1"));
         });
         return Content(json!, "application/json");
+    }
+
+    /// <summary>
+    /// The public API description (OpenAPI 3) for anyone: AI coding tools, Postman, code generators. Only public
+    /// endpoints, with no sign-in, tenant or internal details (see <see cref="PublicApiDocument"/>). No sign-in needed.
+    /// </summary>
+    [HttpGet("openapi.json")]
+    [AllowAnonymous]
+    public IActionResult GetPublicOpenApi([FromServices] ISwaggerProvider swagger)
+    {
+        Response.Headers.CacheControl = "public, max-age=300";
+        return Content(PublicApiDocument.WithServer(PublicJson(swagger), SiteUrl()), "application/json");
+    }
+
+    /// <summary>A short plain-text guide to the public API for AI assistants (llms.txt). No sign-in needed.</summary>
+    [HttpGet("llms.txt")]
+    [AllowAnonymous]
+    public IActionResult GetLlmsTxt([FromServices] ISwaggerProvider swagger)
+    {
+        Response.Headers.CacheControl = "public, max-age=300";
+        var perMinute = int.TryParse(_configuration["Playground:RateLimitPerMinute"], out var n) ? n : PlaygroundRateLimiter.DefaultPerMinute;
+        return Content(PublicApiDocument.BuildLlmsTxt(PublicJson(swagger), SiteUrl(), perMinute), "text/plain; charset=utf-8");
+    }
+
+    /// <summary>The stripped public document, cached without a site address (that is added per request, never cached).</summary>
+    private string PublicJson(ISwaggerProvider swagger) =>
+        _cache.GetOrCreate(PublicDocumentCacheKey, entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
+            return PublicApiDocument.Strip(FilteredOpenApiJson(swagger.GetSwagger("v1")));
+        })!;
+
+    /// <summary>The site the caller used, e.g. https://dev.ezofis.com (nginx and Azure pass the scheme in X-Forwarded-Proto).</summary>
+    private string SiteUrl()
+    {
+        var forwarded = Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim();
+        var scheme = forwarded is "http" or "https" ? forwarded : Request.Scheme;
+        return scheme + "://" + Request.Host.Value;
     }
 
     /// <summary>Keeps only the public (<c>[PublicApi]</c>) operations of <paramref name="document"/> and returns it as OpenAPI 3 JSON.</summary>
