@@ -1,6 +1,6 @@
 import { t } from '@lingui/macro'
 import type { ActionButton } from '../types'
-import { getStageReadOnlyFieldIds, isV5FieldList } from './stageFormAccess'
+import { getStageReadOnlyFieldIds } from './stageFormAccess'
 
 // Helper to determine tenant specific logic (replacing isTenantArmgroup, etc.)
 export const checkTenantFeature = (feature: string) => {
@@ -226,10 +226,6 @@ export function getStartStageHiddenFieldIds(
   currentUserId: string,
 ): Set<string> {
   const settings = getStartBlockSettings(workflow)
-  // V5: the secure list is hidden at this stage (see stageFormAccess).
-  if (isV5FieldList(settings.formSecureControls)) {
-    return new Set(settings.formSecureControls)
-  }
   const access = String(settings.formVisibilityAccess || 'ALL').toUpperCase()
   const allFieldIds = panels.flatMap((p: any) =>
     (p.fields || []).map((f: any) => String(f.id)),
@@ -256,7 +252,7 @@ export function getStartStageHiddenFieldIds(
 }
 
 // Field ids the start block lets the initiator see but not edit (its "form
-// edit" access: Custom / V5 Partial lists the editable fields). They are shown
+// edit" access: Custom lists the editable fields). They are shown
 // locked and never block the submit.
 export function getStartStageReadOnlyFieldIds(
   workflow: any,

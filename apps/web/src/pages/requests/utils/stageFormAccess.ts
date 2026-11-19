@@ -14,24 +14,12 @@ type AccessRule = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StageSettings = Record<string, any>
 
-/**
- * V5 workflows store a stage's field lists as plain field ids:
- * formEditControls = the fields this stage may edit (formEditAccess PARTIAL),
- * formSecureControls = the fields hidden at this stage. They apply to everyone
- * at the stage. V6 stores per-user rule objects instead.
- */
-export const isV5FieldList = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length > 0 &&
-  value.every((id) => typeof id === 'string')
-
 export const formAccessMode = (value: unknown): FormAccessMode => {
   const raw =
     typeof value === 'string' || typeof value === 'number' ? value : 'ALL'
   const access = String(raw).toUpperCase()
   if (access === 'NONE') return 'NONE'
-  // PARTIAL is V5's name for Custom: only the listed fields are editable.
-  if (access === 'CUSTOM' || access === 'PARTIAL') return 'CUSTOM'
+  if (access === 'CUSTOM') return 'CUSTOM'
   // ALL, FULL (legacy dummy/imported workflows), and unknown values.
   return 'ALL'
 }
@@ -59,7 +47,6 @@ export const findStageAccessRule = (
   settings: StageSettings,
   userId: string,
 ): AccessRule | null => {
-  if (isV5FieldList(rules)) return { formFields: rules }
   const list = (Array.isArray(rules) ? rules : []) as AccessRule[]
   const own = list.find((rule) => String(rule?.userId ?? '') === userId)
   if (own) return own
@@ -78,11 +65,6 @@ export const getStageHiddenFieldIds = (
   allFieldIds: string[],
   userId: string,
 ): Set<string> | undefined => {
-  // V5: the secure list is hidden at this stage, whatever formVisibilityAccess
-  // (a V5 boolean) says.
-  if (isV5FieldList(settings.formSecureControls)) {
-    return new Set(settings.formSecureControls)
-  }
   const access = formAccessMode(settings.formVisibilityAccess)
   if (access === 'ALL') return undefined
   if (access === 'NONE') return new Set(allFieldIds)

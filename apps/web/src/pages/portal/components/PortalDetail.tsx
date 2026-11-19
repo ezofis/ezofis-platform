@@ -231,7 +231,7 @@ export default function PortalDetail({
 
   const readOnlyFieldIds = useMemo(() => {
     if (!isInbox) return new Set(allFieldIds)
-    // Same stage rules as the request screen, incl. V5 PARTIAL field lists.
+    // Same stage rules as the request screen.
     return getStageReadOnlyFieldIds(
       currentBlockSettings,
       allFieldIds,
