@@ -37,6 +37,8 @@ export type SettingsWizardLayoutProps = {
   children: React.ReactNode
   className?: string
   contentClassName?: string
+  /** Name of the item being created/edited (e.g. the folder name), shown as the last breadcrumb. */
+  entityName?: string
   headerAction?: React.ReactNode
   headerDescription?: Translatable
   headerTitle: Translatable
@@ -65,6 +67,7 @@ export default function SettingsWizardLayout({
   children,
   className,
   contentClassName,
+  entityName,
   headerAction,
   headerDescription,
   headerTitle,
@@ -94,6 +97,7 @@ export default function SettingsWizardLayout({
   const resolvedHeaderDescription = resolveText(headerDescription, i18n)
   const resolvedModuleTitle = resolveText(moduleTitle, i18n)
   const resolvedSetupTitle = resolveText(setupTitle, i18n)
+  const trimmedEntityName = entityName?.trim() || undefined
   const isLastStep = activeStep === steps.length - 1
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
@@ -108,6 +112,9 @@ export default function SettingsWizardLayout({
     ]
     if (resolvedSetupTitle) {
       items.push({ label: resolvedSetupTitle })
+    }
+    if (trimmedEntityName) {
+      items.push({ label: trimmedEntityName })
     }
 
     return {
@@ -124,7 +131,14 @@ export default function SettingsWizardLayout({
         }
       },
     }
-  }, [resolvedModuleTitle, resolvedSetupTitle, onCancel, onBackToSettings, t])
+  }, [
+    resolvedModuleTitle,
+    resolvedSetupTitle,
+    trimmedEntityName,
+    onCancel,
+    onBackToSettings,
+    t,
+  ])
 
   useSettingsTopbar(breadcrumbConfig)
 

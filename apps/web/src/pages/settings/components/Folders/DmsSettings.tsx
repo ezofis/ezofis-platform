@@ -2560,6 +2560,7 @@ export default function DmsFolderConfiguration({
     return (
       <SettingsWizardLayout
         activeStep={step - 1}
+        entityName={folderName}
         headerDescription={wizardSteps[step - 1]?.description}
         headerTitle={wizardSteps[step - 1]?.title}
         isSaving={isSavingRepository}
