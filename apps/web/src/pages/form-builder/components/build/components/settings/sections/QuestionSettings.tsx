@@ -3742,12 +3742,16 @@ const QuestionSettings = ({
                             help='Let people upload rows from a file or download the table.'
                             title='Allow import and export'
                             checked={
-                              activeQuestion.settings.specific
-                                .importExportEnabled || false
+                              Boolean(
+                                activeQuestion.settings.specific
+                                  .importExportEnabled ||
+                                  activeQuestion.settings.specific.importOption,
+                              )
                             }
                             onChange={(v) =>
                               updateNested('specific', {
                                 importExportEnabled: v,
+                                importOption: v,
                               })
                             }
                           />
