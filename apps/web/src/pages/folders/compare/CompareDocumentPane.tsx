@@ -62,17 +62,16 @@ type Props = {
 type ZoomMode = 'custom' | 'fitPage' | 'fitWidth'
 
 /**
- * Highlighter-pen style: a yellow fill behind the text, the same for every kind of change
- * (the card's coloured edge says added / removed / modified). multiply keeps the text crisp.
+ * Highlighter-pen fill behind the text, coloured by change: green added, orange modified
+ * (formatting too), red removed. Classes in compareDocument.css (multiply keeps text crisp).
  */
-const HIGHLIGHT = 'ez-compare-highlight'
 const highlightClass: Record<HighlightRect['kind'], string> = {
-  added: HIGHLIGHT,
-  format: HIGHLIGHT,
-  // Where text was added/removed in the other version: a thin yellow caret.
-  marker: 'ez-compare-highlight-marker',
-  modified: HIGHLIGHT,
-  removed: HIGHLIGHT,
+  added: 'ez-compare-added',
+  format: 'ez-compare-modified',
+  // Where text was added/removed in the other version: a thin caret.
+  marker: 'ez-compare-marker',
+  modified: 'ez-compare-modified',
+  removed: 'ez-compare-removed',
 }
 
 /** One page: placeholder sized to the page, canvas only while near the viewport. */
@@ -551,12 +550,11 @@ export const CompareDocumentPane = forwardRef<ComparePaneHandle, Props>(
                               key={`${rect.changeId}-${rectIndex}`}
                               type='button'
                               className={cn(
-                                'absolute cursor-pointer rounded-[2px] transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-yellow-10',
+                                'absolute cursor-pointer rounded-[2px] transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-gray-9',
                                 area
-                                  ? 'border-2 border-dashed border-yellow-10 bg-yellow-4/40'
+                                  ? 'border-2 border-dashed border-gray-9 bg-gray-9/10'
                                   : highlightClass[rect.kind],
-                                selected &&
-                                  'ez-compare-highlight-selected z-10',
+                                selected && 'ez-compare-selected z-10',
                               )}
                               style={{
                                 height: rect.h * scale,

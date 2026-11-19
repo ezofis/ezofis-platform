@@ -76,7 +76,6 @@ export default function DocumentComparePage({
   const [pairResult, setPairResult] = useState<null | PairResult>(null)
   const [selectedId, setSelectedId] = useState<null | string>(null)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
-  const [syncScroll, setSyncScroll] = useState(true)
   const [compareAttempt, setCompareAttempt] = useState(0)
   const paneA = useRef<ComparePaneHandle | null>(null)
   const paneB = useRef<ComparePaneHandle | null>(null)
@@ -242,7 +241,8 @@ export default function DocumentComparePage({
 
   const syncFrom = useCallback(
     (from: 'a' | 'b') => {
-      if (!syncScroll || !aligner) return
+      // Scrolling is always kept in sync (matched by text).
+      if (!aligner) return
       if (performance.now() < programmaticUntil.current) return
       const source = from === 'a' ? paneA.current : paneB.current
       const target = from === 'a' ? paneB.current : paneA.current
@@ -255,7 +255,7 @@ export default function DocumentComparePage({
         silent: true,
       })
     },
-    [aligner, swapped, syncScroll],
+    [aligner, swapped],
   )
 
   const selectChange = useCallback(
@@ -505,10 +505,8 @@ export default function DocumentComparePage({
           collapsed={panelCollapsed}
           result={result}
           selectedId={selectedId}
-          syncScroll={syncScroll}
           onCollapsedChange={setPanelCollapsed}
           onSelect={selectChange}
-          onSyncScrollChange={setSyncScroll}
         />
       )
     }

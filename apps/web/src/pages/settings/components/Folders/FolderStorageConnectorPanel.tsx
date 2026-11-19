@@ -122,7 +122,6 @@ export default function FolderStorageConnectorPanel({
   // GCP Storage: a bucket, reached by default through the user's own Google sign-in (EZOFIS acts as them, so only
   // buckets their account can open). Advanced: EZOFIS's service account, or the customer's own key file.
   const [gcpBucket, setGcpBucket] = useState('')
-  const [gcpPrefix, setGcpPrefix] = useState('')
   const [gcpKeyText, setGcpKeyText] = useState('')
   const [gcpKeyFileName, setGcpKeyFileName] = useState('')
   const [gcpError, setGcpError] = useState('')
@@ -203,7 +202,6 @@ export default function FolderStorageConnectorPanel({
     setPendingConnectionName(null)
     setPendingConnectorId(null)
     setGcpBucket('')
-    setGcpPrefix('')
     setGcpKeyText('')
     setGcpKeyFileName('')
     setGcpError('')
@@ -424,12 +422,11 @@ export default function FolderStorageConnectorPanel({
     }
 
     setGcpError('')
-    const prefix = gcpPrefix.trim() || undefined
 
     // Default: sign in with Google; the bucket is saved on the connection with the sign-in, and the bucket test
     // runs when the browser comes back (see the effect above).
     if (!gcpOwnKey && !gcpUsesEzofis) {
-      await startSignIn(name, undefined, JSON.stringify({ bucket, prefix }))
+      await startSignIn(name, undefined, JSON.stringify({ bucket }))
       return
     }
 
@@ -437,8 +434,8 @@ export default function FolderStorageConnectorPanel({
     const created = await connectorApi.addConnector({
       configJson: JSON.stringify(
         gcpOwnKey
-          ? { bucket, prefix, serviceAccountKey: gcpKeyText }
-          : { auth: 'ezofis', bucket, prefix },
+          ? { bucket, serviceAccountKey: gcpKeyText }
+          : { auth: 'ezofis', bucket },
       ),
       name,
       providerCode: 'GCP',
@@ -498,12 +495,6 @@ export default function FolderStorageConnectorPanel({
             placeholder='my-company-documents'
             value={gcpBucket}
             onChange={setGcpBucket}
-          />
-          <InputText
-            label={t`Folder prefix (optional)`}
-            placeholder='ezofis'
-            value={gcpPrefix}
-            onChange={setGcpPrefix}
           />
           <button
             className='flex items-center gap-1 text-13 font-medium text-primary-9 hover:underline'

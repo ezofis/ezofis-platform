@@ -9,6 +9,7 @@ import {
   NOTE_LIMIT,
 } from '../../../utils/agentDraftModel'
 import AgentTextDiff from './AgentTextDiff'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 interface Props {
@@ -63,9 +64,13 @@ export default function AgentInstructionSection({
       icon='lucide:book-open-text'
       isOpen={isOpen}
       title={t`Instruction`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-3' data-testid='agent-instruction'>
+      <div
+        className='flex flex-col gap-2.5 py-1'
+        data-testid='agent-instruction'
+      >
         {disabledReason ? (
           failed ? (
             <p
@@ -79,15 +84,18 @@ export default function AgentInstructionSection({
             <p className='text-11 text-gray-9'>{disabledReason}</p>
           )
         ) : (
-          <>
+          <SettingCard
+            description={t`Tell the agent what to do, in plain words.`}
+            icon='lucide:book-open-text'
+            title={t`Instruction`}
+          >
             <div className='rounded-lg bg-blue-2 px-3 py-2 text-11 text-blue-11'>
               {t`This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one.`}
             </div>
 
             <InputTextarea
-              description={t`Tell the agent what to do, in plain words.`}
+              aria-label={t`Instruction`}
               disabled={Boolean(disabledReason)}
-              label={t`Instruction`}
               maxRows={24}
               minRows={8}
               resize='vertical'
@@ -155,19 +163,23 @@ export default function AgentInstructionSection({
                 </div>
               </div>
             ) : null}
-          </>
+          </SettingCard>
         )}
 
-        <div className='space-y-1 border-t border-gray-3 pt-3'>
+        <SettingCard
+          description={t`Applies to this step only, in this workflow. It is added after the agent's instruction. The instruction above applies to every workflow that uses this agent.`}
+          icon='lucide:sticky-note'
+          iconClassName='text-orange-10'
+          title={t`Note for this node`}
+        >
           <InputTextarea
-            description={t`Applies to this step only, in this workflow. It is added after the agent's instruction. The instruction above applies to every workflow that uses this agent.`}
-            label={t`Note for this node`}
+            aria-label={t`Note for this node`}
             maxLength={NOTE_LIMIT}
             rows={3}
             value={note}
             onChange={onNote}
           />
-        </div>
+        </SettingCard>
       </div>
     </SettingsSection>
   )

@@ -178,7 +178,7 @@ export default {
   "Password": "كلمة المرور",
   "Hide password": "إخفاء كلمة المرور",
   "Show password": "إظهار كلمة المرور",
-  "Forgot your password? Reset it from cloud.ezofis.com or ask your administrator.": "نسيت كلمة المرور؟ أعد تعيينها من cloud.ezofis.com أو اسأل المسؤول.",
+  "Forgot your password? Reset it from {host} or ask your administrator.": "نسيت كلمة المرور؟ أعد تعيينها من {host} أو اسأل المسؤول.",
   "Open your authenticator app and enter the 6-digit code for EZOFIS.": "افتح تطبيق المصادقة وأدخل الرمز المكوّن من 6 أرقام لـ EZOFIS.",
   "A code was sent to your email.": "تم إرسال رمز إلى بريدك الإلكتروني.",
   "Enter it below.": "أدخله أدناه.",

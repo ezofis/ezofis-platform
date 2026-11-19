@@ -21,7 +21,7 @@ import {
   isApAgentJobCompleted,
   resolveApAgentJobMessage,
 } from '@/pages/requests/utils/resolveApAgentJobMessage'
-import cn from '@/utils/cn'
+import AgentActivityList from '../agent-result/AgentActivityList'
 import {
   type AgentBlock,
   documentGenerateIsComplete,
@@ -394,12 +394,10 @@ const AgentDetailPlaceholder: React.FC<AgentDetailPlaceholderProps> = ({
   }, [historyScope, isProcessing, jobMessage])
 
   useEffect(() => {
-    if (!isRegenerating && (!isProcessing || messageHistory.length === 0)) {
-      return
-    }
+    if (!isRegenerating) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [isProcessing, isRegenerating, messageHistory.length])
+  }, [isRegenerating])
 
   const isPdf = Boolean(mimeType?.includes('pdf'))
   const isImage = Boolean(mimeType?.startsWith('image/'))
@@ -564,88 +562,30 @@ const AgentDetailPlaceholder: React.FC<AgentDetailPlaceholderProps> = ({
             ) : null}
           </div>
         ) : isProcessing ? (
-          <div
-            aria-live='polite'
-            className='animate-in fade-in flex flex-col gap-3 text-left duration-300'
-          >
-            {/* Header: which agent is working and for how long. */}
-            <div className='flex min-w-0 items-center gap-2'>
-              <span className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-2)] text-[var(--primary-11)]'>
-                <Icon className='size-4' icon={iconName} />
-              </span>
-              <span className='min-w-0 truncate text-sm font-semibold text-gray-12'>
-                {label}
-              </span>
-              <span className='shrink-0 text-sm text-gray-9'>
-                {t`is working`}
-              </span>
-              {messageHistory.length > 0 ? (
-                <span className='shrink-0 text-xs text-gray-9 tabular-nums'>
-                  · {formatElapsed(now - messageHistory[0].startedAt)}
-                </span>
-              ) : null}
-            </div>
-
-            {/* Activity log: one line per step, newest last. */}
-            <ol className='ml-3.5 flex flex-col border-l border-gray-4 py-0.5 pl-4'>
-              {messageHistory.length > 0 ? (
-                messageHistory.map((step, index) => {
-                  const isCurrent = index === messageHistory.length - 1
-                  const endedAt = isCurrent
-                    ? now
-                    : messageHistory[index + 1].startedAt
-                  return (
-                    <li
-                      className='animate-in fade-in slide-in-from-bottom-1 relative flex min-w-0 items-start gap-2 py-1.5 duration-300'
-                      key={`${index}-${step.text}`}
-                    >
-                      <span
-                        className={cn(
-                          'absolute top-1.5 -left-[25px] flex size-[18px] items-center justify-center rounded-full ring-4 ring-[var(--surface-primary)]',
-                          isCurrent
-                            ? 'bg-[var(--primary-3)] text-[var(--primary-11)]'
-                            : 'bg-[var(--green-3)] text-[var(--green-11)]',
-                        )}
-                      >
-                        <Icon
-                          className={cn('size-3', isCurrent && 'animate-spin')}
-                          icon={isCurrent ? 'tabler:loader-2' : 'tabler:check'}
-                        />
-                      </span>
-                      <p className='min-w-0 text-[13px] leading-5'>
-                        <span
-                          className={cn(
-                            'break-words',
-                            isCurrent
-                              ? 'text-shade-loading font-medium'
-                              : 'text-gray-10',
-                          )}
-                        >
-                          {step.text}
-                          {isCurrent ? '…' : ''}
-                        </span>
-                        <span className='ml-2 text-xs text-gray-8 tabular-nums'>
-                          {formatElapsed(endedAt - step.startedAt)}
-                        </span>
-                      </p>
-                    </li>
+          <AgentActivityList
+            icon={iconName}
+            name={label}
+            startedAt={
+              messageHistory.length > 0
+                ? new Date(messageHistory[0].startedAt).toISOString()
+                : null
+            }
+            steps={
+              messageHistory.length > 0
+                ? messageHistory.map((step, index) =>
+                    index === messageHistory.length - 1
+                      ? { kind: 'current', label: step.text }
+                      : {
+                          kind: 'done',
+                          label: step.text,
+                          ms:
+                            messageHistory[index + 1].startedAt -
+                            step.startedAt,
+                        },
                   )
-                })
-              ) : (
-                <li className='relative flex min-w-0 items-start py-1.5'>
-                  <span className='absolute top-1.5 -left-[25px] flex size-[18px] items-center justify-center rounded-full bg-[var(--primary-3)] text-[var(--primary-11)] ring-4 ring-[var(--surface-primary)]'>
-                    <Icon
-                      className='size-3 animate-spin'
-                      icon='tabler:loader-2'
-                    />
-                  </span>
-                  <span className='text-shade-loading text-[13px] leading-5 font-medium'>
-                    {processingTitle}
-                  </span>
-                </li>
-              )}
-            </ol>
-          </div>
+                : [{ kind: 'current', label: processingTitle }]
+            }
+          />
         ) : isQualify && requestData?.qualifyAgentResponse?.qualifier_result ? (
           <QualifyAgentResultView
             agentBlock={agentBlock}

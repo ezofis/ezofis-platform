@@ -13,6 +13,7 @@ import showToast from '@/components/base/toast/showToast'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import { useAgentBuilderStatus } from '../../../hooks/useAgentBuilder'
 import useAgentNode from '../../agent/useAgentNode'
+import SettingCard from './SettingCard'
 
 const TERMINAL = new Set(['succeeded', 'failed', 'review', 'cancelled'])
 
@@ -74,11 +75,12 @@ export default function AgentTestRun({ node }: { node: Node }) {
   if (!agent.agentSlug || !canRun) return null
 
   return (
-    <div className='space-y-2.5 rounded-xl border border-gray-4 bg-surface p-3.5'>
-      <div className='text-13 font-medium text-gray-12'>{t`Test run`}</div>
-      <p className='text-11 text-gray-9'>
-        {t`Runs the agent on sample files. Nothing is written to any request.`}
-      </p>
+    <SettingCard
+      description={t`Runs the agent on sample files. Nothing is written to any request.`}
+      icon='lucide:flask-conical'
+      iconClassName='text-green-10'
+      title={t`Test run`}
+    >
       <input
         accept='.pdf,.eml,.msg,.txt,.docx,.xlsx,.csv,image/*'
         aria-label={t`Sample files`}
@@ -104,7 +106,7 @@ export default function AgentTestRun({ node }: { node: Node }) {
           versionId={versionId}
         />
       ) : null}
-    </div>
+    </SettingCard>
   )
 }
 

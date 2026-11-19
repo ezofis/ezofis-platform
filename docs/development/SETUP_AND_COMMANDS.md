@@ -50,7 +50,7 @@ python -m app.evals.run                           # eval harness: calls REAL LLM
 ## Mobile — `apps/mobile/`
 See `apps/mobile/CLAUDE.md`: `npm install`, `npm run dev`, `npm run build`, `tests/e2e/run_all.sh`.
 
-The app calls `https://cloud.ezofis.com/api` unless `VITE_API_BASE` says otherwise. For local work, copy `apps/mobile/.env.example` to `apps/mobile/.env.development.local` (`VITE_API_BASE=/api`, `VITE_API_PROXY_TARGET=http://localhost:5000`). The Vite dev server (http://localhost:5173) then forwards `/api` to the local API, so sign-in works in the browser with no CORS problem. Vite reads that file only for `npm run dev`, so release builds and test APKs keep the production address.
+The app calls `https://dev.ezofis.com/api` (every build, store releases included, since 6.2.1) unless `VITE_API_BASE` says otherwise. For local work, copy `apps/mobile/.env.example` to `apps/mobile/.env.development.local` (`VITE_API_BASE=/api`, `VITE_API_PROXY_TARGET=http://localhost:5000`). The Vite dev server (http://localhost:5173) then forwards `/api` to the local API, so sign-in works in the browser with no CORS problem. Vite reads that file only for `npm run dev`, so release builds and test APKs keep the default address.
 
 ## Run everything locally (auto-reload)
 Use the dev servers, not IIS, Caddy or production Docker images. They reload by themselves when files change, so `git pull` updates the running stack.
@@ -81,7 +81,7 @@ Local settings (all git-ignored). `dev-start.ps1` refuses to start if any of the
 | same file | `EzofisBlobStorage:ConnectionString` | empty (file storage off) or a **test** storage account. Never a placeholder: that makes every request fail |
 | `services/agents/.env` | `EZOFIS_LOGIN_EMAIL`, `EZOFIS_LOGIN_PASSWORD` | the EZOFIS UAT test-tenant login |
 | `services/agents/.env` | `EZOFIS_ENV` | `trial` (never `live`) |
-| `apps/mobile/.env.development.local` | `VITE_API_BASE` | `/api` (unset means production) |
+| `apps/mobile/.env.development.local` | `VITE_API_BASE` | `/api` (unset means dev.ezofis.com) |
 | same file | `VITE_API_PROXY_TARGET` | `http://localhost:5000` |
 
 `dev-start.ps1` also refuses while required values (database login, UAT login, `CATALOG_DATABASE_URL`) still contain `REPLACE_ME` / `YOUR_…` placeholders, and shows a note for optional ones (LLM keys, file storage).

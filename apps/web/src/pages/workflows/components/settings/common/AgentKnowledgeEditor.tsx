@@ -7,8 +7,9 @@ import {
   type DocumentItem,
 } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
-import AgentRulesEditor from './AgentRulesEditor'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
+import AgentRulesEditor from './AgentRulesEditor'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 interface Props {
@@ -78,9 +79,10 @@ export default function AgentKnowledgeEditor({
       icon='lucide:library'
       isOpen={isOpen}
       title={t`Knowledge`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-3' data-testid='agent-knowledge'>
+      <div className='flex flex-col gap-2.5 py-1' data-testid='agent-knowledge'>
         {status !== 'ready' ? (
           <StatusNote noun={t`documents`} status={status} onRetry={onRetry} />
         ) : (
@@ -105,11 +107,11 @@ export default function AgentKnowledgeEditor({
               />
             ) : (
               <>
-                <div className='space-y-1.5'>
-                  <div>
-                    <div className='text-13 font-medium text-gray-12'>{t`Rule sets`}</div>
-                    <p className='text-11 text-gray-9'>{t`Rules the agent can look up by id. You write them here as rows.`}</p>
-                  </div>
+                <SettingCard
+                  description={t`Rules the agent can look up by id. You write them here as rows.`}
+                  icon='lucide:scroll-text'
+                  title={t`Rule sets`}
+                >
                   {overview && overview.rule_sets.length === 0 ? (
                     <p className='text-11 text-gray-9'>{t`No rule sets yet.`}</p>
                   ) : null}
@@ -178,13 +180,14 @@ export default function AgentKnowledgeEditor({
                       </div>
                     </div>
                   )}
-                </div>
+                </SettingCard>
 
-                <div className='space-y-1.5 border-t border-gray-3 pt-3'>
-                  <div>
-                    <div className='text-13 font-medium text-gray-12'>{t`Uploaded documents`}</div>
-                    <p className='text-11 text-gray-9'>{t`Rule books, price books and other documents. A new upload becomes a new revision and the agent uses it once it is read successfully.`}</p>
-                  </div>
+                <SettingCard
+                  description={t`Rule books, price books and other documents. A new upload becomes a new revision and the agent uses it once it is read successfully.`}
+                  icon='lucide:file-text'
+                  iconClassName='text-blue-10'
+                  title={t`Uploaded documents`}
+                >
                   {overview && overview.documents.length === 0 ? (
                     <p className='text-11 text-gray-9'>{t`This agent has no uploaded documents yet.`}</p>
                   ) : null}
@@ -211,7 +214,7 @@ export default function AgentKnowledgeEditor({
                       </div>
                     </div>
                   ))}
-                </div>
+                </SettingCard>
               </>
             )}
           </>

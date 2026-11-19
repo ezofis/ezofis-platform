@@ -70,6 +70,41 @@ const uniqueSorted = (values: number[]) =>
   [...new Set(values)].sort((a, b) => a - b)
 
 /** "Due Date: December 11" → field "Due Date" for a change starting at "December". */
+/** A gap this wide (in font sizes) between words on one line separates two cells. */
+const CELL_GAP = 1.5
+
+/**
+ * Table rows / forms without a colon ("Employee Code │ 7711923"): the label is the cell to the
+ * left of the changed value on the same line.
+ */
+const findCellLabel = (doc: ExtractedDocument, tokenIndex: number) => {
+  const token = doc.tokens[tokenIndex]
+  const line = doc.lines[token.line]
+  const isGap = (i: number) =>
+    doc.tokens[i + 1].x - (doc.tokens[i].x + doc.tokens[i].w) >
+    doc.tokens[i + 1].fontSize * CELL_GAP
+  // Cell boundary just left of the value…
+  let end = -1
+  for (let i = tokenIndex - 1; i >= line.tokenStart; i--) {
+    if (isGap(i)) {
+      end = i
+      break
+    }
+  }
+  if (end < 0) return null
+  // …and the start of the label cell (previous boundary or line start).
+  let start = end
+  while (start - 1 >= line.tokenStart && !isGap(start - 1)) start--
+  const words = doc.tokens.slice(start, end + 1)
+  if (!words.length || words.length > 6) return null
+  if (words.every((word) => isNumberToken(word.norm))) return null
+  const label = words
+    .map((word) => word.text)
+    .join(' ')
+    .trim()
+  return label && label.length <= 60 ? label : null
+}
+
 const findField = (doc: ExtractedDocument, tokenIndex: number) => {
   const token = doc.tokens[tokenIndex]
   if (token?.ref) return token.ref
@@ -82,7 +117,7 @@ const findField = (doc: ExtractedDocument, tokenIndex: number) => {
       break
     }
   }
-  if (colon < 0) return null
+  if (colon < 0) return findCellLabel(doc, tokenIndex)
   // The label runs back to the previous "label: value" pair or the line start (max 5 words).
   let start = colon
   while (

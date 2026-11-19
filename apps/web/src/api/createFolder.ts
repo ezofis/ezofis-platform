@@ -42,10 +42,14 @@ export const updateRepository = async (id: string, payload: any) => {
     response.data = data
   } catch (e: any) {
     console.error(e)
+    // The API answers { error: "..." } (or ProblemDetails with a title); never show the raw object.
+    const body = e?.response?.data
+    const text =
+      typeof body === 'string'
+        ? body
+        : body?.error || body?.message || body?.title || e?.message
     response.error =
-      e?.response?.data?.message ||
-      e?.response?.data ||
-      'Failed to update folder'
+      typeof text === 'string' && text.trim() ? text : 'Failed to update folder'
   }
 
   return response

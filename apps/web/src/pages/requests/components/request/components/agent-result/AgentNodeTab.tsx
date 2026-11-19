@@ -1,14 +1,11 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   type AgentVersionSummary,
-  getAgentRunRecord,
   type InstanceAgentRun,
 } from '@/api/v6/agentRuns'
 import Button from '@/components/base/button/Button'
-import Modal from '@/components/base/Modal'
 import useAgentBuilderStatus from '@/pages/requests/hooks/useAgentBuilderStatus'
 import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
@@ -17,14 +14,8 @@ import type { AgentFormView } from './formView'
 import AgentActivityList from './AgentActivityList'
 import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
-import {
-  buildSections,
-  countAttention,
-  isRunActive,
-  type StatusMap,
-} from './agentResultModel'
+import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
-import AgentRunCard from './AgentRunCard'
 
 type Props = {
   activityId: string
@@ -44,53 +35,6 @@ type Props = {
   workflowId: number | string
   /** Switches the ticket to its form tab (editable tables are edited there). */
   onOpenForm?: () => void
-}
-
-const RunDetailsModal = ({
-  opened,
-  runId,
-  onClose,
-}: {
-  opened: boolean
-  runId: string
-  onClose: () => void
-}) => {
-  const { t } = useLingui()
-  const q = useQuery({
-    enabled: opened,
-    queryKey: ['agent-run-record', runId],
-    retry: false,
-    queryFn: () => getAgentRunRecord(runId),
-  })
-  return (
-    <Modal opened={opened} width={720} onClose={onClose}>
-      <div className='p-5'>
-        <div className='flex items-center justify-between gap-2'>
-          <h3 className='text-15 font-semibold text-gray-13'>{t`Run details`}</h3>
-          <Button
-            color='gray'
-            label={t`Close`}
-            size='sm'
-            variant='outline'
-            onClick={onClose}
-          />
-        </div>
-        <div className='mt-3 max-h-[60vh] overflow-auto rounded-lg border border-gray-4 bg-gray-2 p-3'>
-          {q.isLoading ? (
-            <p className='text-13 text-gray-10' role='status'>{t`Loading…`}</p>
-          ) : q.isError ? (
-            <p className='text-13 text-red-11' role='alert'>
-              {t`The run record could not be loaded.`}
-            </p>
-          ) : (
-            <pre className='font-mono text-12 break-words whitespace-pre-wrap text-gray-12'>
-              {JSON.stringify(q.data, null, 2)}
-            </pre>
-          )}
-        </div>
-      </div>
-    </Modal>
-  )
 }
 
 /** Body of one generic Agent node's tab on the ticket. */
@@ -121,10 +65,6 @@ const AgentNodeTab = ({
   const schema = summary?.output_schema as Parameters<typeof buildSections>[0]
   const statusMap = (summary?.display as { status_map?: StatusMap } | undefined)
     ?.status_map
-  const sections = useMemo(
-    () => buildSections(schema, env?.output),
-    [schema, env?.output],
-  )
   const renderer = (
     agentBlock?.settings?.agentNode as
       undefined | { display?: { renderer?: string } }
@@ -133,7 +73,6 @@ const AgentNodeTab = ({
     renderer === 'quote-form' && Boolean(formView) && Boolean(env?.output)
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
   const canEdit = can('edit') && !viewOnly
   // The re-run is one synchronous request (10 to 300 s) run in the background of the page: the dialog closes at once, this tab and the node's
@@ -297,14 +236,7 @@ const AgentNodeTab = ({
       <div
         className={rerun.running ? 'pointer-events-none opacity-60' : undefined}
       >
-        <AgentRunCard
-          attempt={run?.attempt}
-          attention={countAttention(env, sections)}
-          run={env}
-          statusMap={statusMap}
-          onOpenTrace={can('view') ? () => setDetailsOpen(true) : undefined}
-        />
-        <div className='mt-3'>
+        <div>
           {quoteScreen && agentBlock && formView ? (
             <AgentQuoteForm
               agentBlock={agentBlock}
@@ -331,11 +263,6 @@ const AgentNodeTab = ({
         opened={confirmOpen}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={onConfirm}
-      />
-      <RunDetailsModal
-        opened={detailsOpen}
-        runId={env.run_id}
-        onClose={() => setDetailsOpen(false)}
       />
     </div>
   )
