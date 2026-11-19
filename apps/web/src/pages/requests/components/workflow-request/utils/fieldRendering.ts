@@ -291,6 +291,8 @@ export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
           model[field.id] = specific.customDefaultValue
         } else if (
           specific.defaultValueInSelectField &&
+          // 'NONE' is the builder's "None" choice (no default), not a value.
+          specific.defaultValueInSelectField !== 'NONE' &&
           specific.defaultValueInSelectField !== 'USER_EMAIL' &&
           specific.defaultValueInSelectField !== 'USER_NAME' &&
           specific.defaultValueInSelectField !== 'LOGIN_NAME'
