@@ -1,5 +1,6 @@
 import { t } from '@lingui/macro'
 import type { ActionButton } from '../types'
+import { getStageReadOnlyFieldIds, isV5FieldList } from './stageFormAccess'
 
 // Helper to determine tenant specific logic (replacing isTenantArmgroup, etc.)
 export const checkTenantFeature = (feature: string) => {
@@ -202,13 +203,9 @@ export function getStageNameFromWorkflow(
 // Field ids the workflow's start block hides from the initiator on a new
 // request (its "form visibility" access and secure-control rules). Shared by
 // the in-app new request and the portal so both hide the same fields.
-export function getStartStageHiddenFieldIds(
-  workflow: any,
-  panels: any[],
-  currentUserId: string,
-): Set<string> {
+// The start block's settings: the first trigger / start / manual user block.
+function getStartBlockSettings(workflow: any): Record<string, any> {
   const blocks = extractBlocks(workflow)
-  // Find the first trigger / start / manual user block for New Request
   const startBlock =
     blocks.find((b: any) => {
       const type = String(b.type || b.toolType || '').toUpperCase()
@@ -220,8 +217,19 @@ export function getStartStageHiddenFieldIds(
         type === 'FORM_SUBMISSION'
       )
     }) || blocks[0]
+  return startBlock?.settings || {}
+}
 
-  const settings = startBlock?.settings || {}
+export function getStartStageHiddenFieldIds(
+  workflow: any,
+  panels: any[],
+  currentUserId: string,
+): Set<string> {
+  const settings = getStartBlockSettings(workflow)
+  // V5: the secure list is hidden at this stage (see stageFormAccess).
+  if (isV5FieldList(settings.formSecureControls)) {
+    return new Set(settings.formSecureControls)
+  }
   const access = String(settings.formVisibilityAccess || 'ALL').toUpperCase()
   const allFieldIds = panels.flatMap((p: any) =>
     (p.fields || []).map((f: any) => String(f.id)),
@@ -245,6 +253,26 @@ export function getStartStageHiddenFieldIds(
   }
   // HIDE mode (default)
   return specifiedFields
+}
+
+// Field ids the start block lets the initiator see but not edit (its "form
+// edit" access: Custom / V5 Partial lists the editable fields). They are shown
+// locked and never block the submit.
+export function getStartStageReadOnlyFieldIds(
+  workflow: any,
+  panels: any[],
+  currentUserId: string,
+): Set<string> {
+  const allFieldIds = panels.flatMap((p: any) =>
+    (p.fields || []).map((f: any) => String(f.id)),
+  )
+  return (
+    getStageReadOnlyFieldIds(
+      getStartBlockSettings(workflow),
+      allFieldIds,
+      currentUserId,
+    ) || new Set<string>()
+  )
 }
 
 // How the workflow is initiated ("initiate using"), read from settings /

@@ -11,6 +11,7 @@ import { useAttachments } from '@/pages/requests/hooks/useAttachments'
 import { useComments } from '@/pages/requests/hooks/useComments'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
 import { useHeaderBudget } from '@/pages/requests/hooks/useMasterFormValue'
+import { getStageReadOnlyFieldIds } from '@/pages/requests/utils/stageFormAccess'
 import {
   computeWorkflowStages,
   extractWorkflowGraph,
@@ -230,20 +231,12 @@ export default function PortalDetail({
 
   const readOnlyFieldIds = useMemo(() => {
     if (!isInbox) return new Set(allFieldIds)
-    const access = String(currentBlockSettings.formEditAccess || 'ALL')
-    if (access === 'ALL') return undefined
-    if (access === 'NONE') return new Set(allFieldIds)
-    const rules = Array.isArray(currentBlockSettings.formEditControls)
-      ? (currentBlockSettings.formEditControls as {
-          formFields?: unknown[]
-          userId?: string
-        }[])
-      : []
-    const rule = rules.find(
-      (item) => String(item.userId) === String(userId || ''),
+    // Same stage rules as the request screen, incl. V5 PARTIAL field lists.
+    return getStageReadOnlyFieldIds(
+      currentBlockSettings,
+      allFieldIds,
+      String(userId || ''),
     )
-    const editable = new Set((rule?.formFields || []).map(String))
-    return new Set(allFieldIds.filter((id) => !editable.has(id)))
   }, [allFieldIds, currentBlockSettings, isInbox, userId])
 
   const handleMoveNext = async (action: string) => {

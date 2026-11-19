@@ -27,6 +27,7 @@ import {
   extractBlocks,
   getStageTrail,
   getStartStageHiddenFieldIds,
+  getStartStageReadOnlyFieldIds,
   listWorkflowStages,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
@@ -554,6 +555,16 @@ const WorkflowRequest = ({
   const stageHiddenFieldIds = useMemo(
     () =>
       getStartStageHiddenFieldIds(
+        workflow,
+        panels,
+        String(authUserStore.getState().session?.id || ''),
+      ),
+    [workflow, panels],
+  )
+
+  const stageReadOnlyFieldIds = useMemo(
+    () =>
+      getStartStageReadOnlyFieldIds(
         workflow,
         panels,
         String(authUserStore.getState().session?.id || ''),
@@ -1189,6 +1200,7 @@ const WorkflowRequest = ({
                                 hidePanels={agentBlocks.length > 0}
                                 panels={panels}
                                 presentation='extracted'
+                                readOnlyFieldIds={stageReadOnlyFieldIds}
                                 repoFieldHints={repoFieldHints}
                                 repositoryId={workflowRepositoryId}
                                 submitAttempt={submitAttempt}
@@ -1210,6 +1222,7 @@ const WorkflowRequest = ({
                                 hiddenFieldIds={lineItemsHiddenFieldIds.ids}
                                 hidePanels={agentBlocks.length > 0}
                                 panels={panels}
+                                readOnlyFieldIds={stageReadOnlyFieldIds}
                                 repoFieldHints={repoFieldHints}
                                 repositoryId={workflowRepositoryId}
                                 submitAttempt={submitAttempt}
@@ -1262,6 +1275,7 @@ const WorkflowRequest = ({
                         layout={formLayout}
                         missingMandatoryFieldIds={missingMandatoryFieldIds}
                         panels={panels}
+                        readOnlyFieldIds={stageReadOnlyFieldIds}
                         repoFieldHints={repoFieldHints}
                         repositoryId={workflowRepositoryId}
                         submitAttempt={submitAttempt}

@@ -5,6 +5,7 @@ import {
   readConnectorSettings,
   readInitiatorSettings,
 } from '@/features/sub-workflow/utils/blockSettings'
+import { isV5FieldList } from '@/pages/requests/utils/stageFormAccess'
 import { generateId } from './generateId'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { poSourceToNodeData } from './poSourceConfig'
@@ -586,22 +587,49 @@ export const importWorkflow = (
         dynamicUserField: block.settings?.dynamicUserField ?? null,
         footerText: block.settings?.footerText ?? '',
         // Manual User - Security & Form Access
-        formEditAccess: block.settings?.formEditAccess ?? 'ALL',
-        formEditControls: Array.isArray(block.settings?.formEditControls)
-          ? block.settings.formEditControls.map((r: any) => ({
-              formFields: Array.isArray(r.formFields) ? r.formFields : [],
-              id: r.id || generateId(),
-              userId: String(r.userId ?? ''),
-            }))
-          : [],
-        formSecureControls: Array.isArray(block.settings?.formSecureControls)
-          ? block.settings.formSecureControls.map((r: any) => ({
-              formFields: Array.isArray(r.formFields) ? r.formFields : [],
-              id: r.id || generateId(),
-              userId: String(r.userId ?? ''),
-            }))
-          : [],
-        formVisibilityAccess: block.settings?.formVisibilityAccess ?? 'ALL',
+        // V5 keeps plain field-id lists (edit: PARTIAL, secure: hidden) that
+        // apply to everyone at the stage: turn each into one shared V6 rule.
+        formEditAccess:
+          String(block.settings?.formEditAccess ?? '').toUpperCase() ===
+          'PARTIAL'
+            ? 'CUSTOM'
+            : (block.settings?.formEditAccess ?? 'ALL'),
+        formEditControls: isV5FieldList(block.settings?.formEditControls)
+          ? [
+              {
+                formFields: block.settings.formEditControls,
+                id: generateId(),
+                userId: '',
+              },
+            ]
+          : Array.isArray(block.settings?.formEditControls)
+            ? block.settings.formEditControls.map((r: any) => ({
+                formFields: Array.isArray(r.formFields) ? r.formFields : [],
+                id: r.id || generateId(),
+                userId: String(r.userId ?? ''),
+              }))
+            : [],
+        formSecureControls: isV5FieldList(block.settings?.formSecureControls)
+          ? [
+              {
+                formFields: block.settings.formSecureControls,
+                id: generateId(),
+                userId: '',
+                visibilityMode: 'HIDE',
+              },
+            ]
+          : Array.isArray(block.settings?.formSecureControls)
+            ? block.settings.formSecureControls.map((r: any) => ({
+                formFields: Array.isArray(r.formFields) ? r.formFields : [],
+                id: r.id || generateId(),
+                userId: String(r.userId ?? ''),
+              }))
+            : [],
+        formVisibilityAccess: isV5FieldList(block.settings?.formSecureControls)
+          ? 'CUSTOM'
+          : typeof block.settings?.formVisibilityAccess === 'boolean'
+            ? 'ALL'
+            : (block.settings?.formVisibilityAccess ?? 'ALL'),
         forwardedUserAction: block.settings?.forwardedUserAction ?? '',
         fullApprovalAction: block.settings?.fullApprovalAction ?? '',
         generateCSV: block.settings?.generateCSV ?? false,
