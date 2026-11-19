@@ -492,6 +492,8 @@ app.UseMiddleware<RepositoryShareMiddleware>();
 app.UseMiddleware<UsersPermissionSchemaEnsuringMiddleware>();
 // Ensure workflow schema exists in tenant DB before workflow operations
 app.UseMiddleware<WorkflowSchemaEnsuringMiddleware>();
+// Master-form access lists (wForm."viewUser") before /api/form calls
+app.UseMiddleware<FormSchemaEnsuringMiddleware>();
 app.UseMiddleware<DmsSchemaEnsuringMiddleware>();
 app.UseMiddleware<RepositorySchemaEnsuringMiddleware>();
 

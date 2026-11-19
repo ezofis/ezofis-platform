@@ -9,6 +9,7 @@ import Input from '@/components/base/inputs/InputText'
 import { mapV5LayoutToV6 } from '@/pages/form-builder/helpers/v5SchemaAdapter'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
 import cn from '@/utils/cn'
+import MasterAccessSettings from './MasterAccessSettings'
 
 const FORM_TYPES: {
   desc: string
@@ -138,6 +139,9 @@ const GeneralSettings = () => {
         </div>
       </div>
 
+      {/* Master forms: who can edit the form, add entries or only view entries */}
+      {formType === 'MASTER' && <MasterAccessSettings />}
+
       {/* 4. Form Layout Cards */}
       <div className='space-y-2.5'>
         <div className='flex items-center gap-2 text-13 font-medium text-gray-11'>
@@ -200,7 +204,7 @@ const GeneralSettings = () => {
         <label className='text-13 font-medium text-gray-11'>
           Publish Option
         </label>
-        <div className='bg-surface-muted flex rounded-lg border border-gray-3 p-1'>
+        <div className='flex rounded-lg border border-gray-3 bg-surface-muted p-1'>
           {[
             { id: 'DRAFT', label: 'Draft' },
             { id: 'PUBLISHED', label: 'Published' },

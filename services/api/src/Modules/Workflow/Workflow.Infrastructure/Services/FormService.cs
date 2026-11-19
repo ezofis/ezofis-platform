@@ -95,7 +95,7 @@ public sealed partial class FormService : IFormService
             : JsonSerializer.Serialize(formJson, WorkflowJsonSerializerOptions.Storage);
         await _formJsonStorage.SaveFormJsonAsync(formId, jsonToStore, cancellationToken);
 
-        var securityUserIds = CollectSecurityUserIds(createdBy, general.SuperUser, general.EntryUser);
+        var securityUserIds = CollectSecurityUserIds(createdBy, general.SuperUser, general.EntryUser, general.ViewUser);
         await InsertFormSecurityAsync(connection, formId, securityUserIds, createdBy, now, cancellationToken);
 
         if (isPublished)
@@ -118,21 +118,24 @@ public sealed partial class FormService : IFormService
         return new FormCreateResult(FormCreateStatus.Created, formId, formId);
     }
 
-    private static List<string> CollectSecurityUserIds(string createdBy, string[]? superUser, string[]? entryUser)
+    private static List<string> CollectSecurityUserIds(string createdBy, params string[]?[] userLists)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { createdBy };
-        if (superUser != null)
+        foreach (var list in userLists)
         {
-            foreach (var u in superUser.Where(x => !string.IsNullOrWhiteSpace(x)))
-                set.Add(u.Trim());
-        }
-        if (entryUser != null)
-        {
-            foreach (var u in entryUser.Where(x => !string.IsNullOrWhiteSpace(x)))
+            if (list == null)
+                continue;
+            foreach (var u in list.Where(x => !string.IsNullOrWhiteSpace(x)))
                 set.Add(u.Trim());
         }
         return set.ToList();
     }
+
+    /// <summary>Comma-joined user ids for the wForm superUser/entryUser/viewUser columns.</summary>
+    private static string JoinUserIds(string[]? users) =>
+        users is { Length: > 0 }
+            ? string.Join(",", users.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+            : "";
 
     private static List<FormFieldDto> CollectEntryFields(List<FormPanelDto> panels)
     {
@@ -183,7 +186,8 @@ public sealed partial class FormService : IFormService
                 "repositoryId" integer NULL,
                 "uniqueColumns" text NULL,
                 "superUser" varchar(1000) NULL,
-                "entryUser" varchar(1000) NULL,
+                "entryUser" text NULL,
+                "viewUser" text NULL,
                 "activityBy" varchar(50) NULL,
                 "activityOn" varchar(50) NULL,
                 "activityId" integer NULL
@@ -192,6 +196,10 @@ public sealed partial class FormService : IFormService
             """;
         await using (var cmd = new NpgsqlCommand(wFormSql, connection) { CommandTimeout = 120 })
             await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+        // Tenant DBs created before Master-form access lists: add viewUser and widen the lists.
+        await using (var accessCmd = new NpgsqlCommand(FormAccessColumnsSql, connection) { CommandTimeout = 120 })
+            await accessCmd.ExecuteNonQueryAsync(cancellationToken);
 
         const string controlSql = """
             CREATE TABLE IF NOT EXISTS dbo."wFormControl"(
@@ -285,16 +293,17 @@ public sealed partial class FormService : IFormService
 
         var qrFields = general.QrFields is { Length: > 0 } ? string.Join(",", general.QrFields) : "";
         var uniqueColumns = general.UniqueColumns is { Length: > 0 } ? string.Join(",", general.UniqueColumns) : "";
-        var superUser = general.SuperUser is { Length: > 0 } ? string.Join(",", general.SuperUser) : "";
-        var entryUser = general.EntryUser is { Length: > 0 } ? string.Join(",", general.EntryUser) : "";
+        var superUser = JoinUserIds(general.SuperUser);
+        var entryUser = JoinUserIds(general.EntryUser);
+        var viewUser = JoinUserIds(general.ViewUser);
 
         const string sql = """
             INSERT INTO dbo."wForm"
                 (id, uid, "tenantId", name, description, type, layout, "publishOption", error,
-                 "createdAt", "createdBy", "modifiedBy", "superUser", "entryUser", "qrFields", "uniqueColumns", "isDeleted", "isEdit")
+                 "createdAt", "createdBy", "modifiedBy", "superUser", "entryUser", "viewUser", "qrFields", "uniqueColumns", "isDeleted", "isEdit")
             VALUES
                 (@Id, @Uid, @TenantId, @Name, @Description, @Type, @Layout, @PublishOption, @Error,
-                 @CreatedAt, @CreatedBy, @CreatedBy, @SuperUser, @EntryUser, @QrFields, @UniqueColumns, false, 0)
+                 @CreatedAt, @CreatedBy, @CreatedBy, @SuperUser, @EntryUser, @ViewUser, @QrFields, @UniqueColumns, false, 0)
             RETURNING id;
             """;
 
@@ -312,6 +321,7 @@ public sealed partial class FormService : IFormService
         cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
         cmd.Parameters.AddWithValue("@SuperUser", superUser);
         cmd.Parameters.AddWithValue("@EntryUser", entryUser);
+        cmd.Parameters.AddWithValue("@ViewUser", viewUser);
         cmd.Parameters.AddWithValue("@QrFields", qrFields);
         cmd.Parameters.AddWithValue("@UniqueColumns", uniqueColumns);
 

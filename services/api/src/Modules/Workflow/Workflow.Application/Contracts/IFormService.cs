@@ -26,6 +26,12 @@ public interface IFormService
 
     Task<FormByIdResult?> GetByIdAsync(string formId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The user's Master-form access (creator / coordinator / editable / view only).
+    /// Null when the form does not exist; <see cref="FormAccessResult.Role"/> is null for non-Master forms.
+    /// </summary>
+    Task<FormAccessResult?> GetAccessAsync(string formId, Guid? currentUserId, CancellationToken cancellationToken = default);
+
     Task<FormUpdateResult> UpdateFormAsync(string formId, FormJsonDto formJson, string rawJson, CancellationToken cancellationToken = default);
 
     Task<FormDeleteResult> DeleteFormAsync(string formId, CancellationToken cancellationToken = default);

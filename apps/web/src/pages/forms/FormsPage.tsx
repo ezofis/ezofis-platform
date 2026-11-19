@@ -28,6 +28,7 @@ import FormTypeBadge from '@/components/common/FormTypeBadge'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import authUserStore from '@/stores/authUserStore'
+import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import {
   matchesCategoryFilterValue,
@@ -37,6 +38,7 @@ import {
 import AiFormBuilder from './components/AiFormBuilder'
 import SlaUsageDialog from './components/SlaUsageDialog'
 import Table from './components/Table'
+import { getFormRowAccess } from './utils/formAccess'
 import { isSlaForm } from './utils/slaForm'
 
 const isWorkflowForm = (item: any) =>
@@ -208,6 +210,13 @@ const FormsPage = () => {
           const formName = String(
             row._json?.settings?.general?.name || row.name || t`Untitled Form`,
           )
+          // Master forms: Editable Users and View Only users open the entries, not the builder.
+          const { canEditForm } = getFormRowAccess(row)
+          const opensEntries = isSlaForm(row) || !canEditForm
+          if (opensEntries && !canEditForm && isFormDraft(row)) {
+            // A draft has no entries yet, and these users can't edit the form.
+            return <span className='font-medium'>{formName}</span>
+          }
 
           return (
             <span
@@ -215,7 +224,7 @@ const FormsPage = () => {
               onClick={() =>
                 navigate({
                   params: { formId: row.uid || row.id },
-                  to: isSlaForm(row)
+                  to: opensEntries
                     ? '/forms/$formId/entries'
                     : '/form-builder/$formId',
                 })
@@ -333,6 +342,8 @@ const FormsPage = () => {
         size: 149,
         renderCell: (row: any) => {
           const hasEntries = !isFormDraft(row) && !isWorkflowForm(row)
+          // Master forms: only the creator and Coordinators can edit or delete the form.
+          const { canEditForm } = getFormRowAccess(row)
 
           return (
             <div className='flex items-center justify-end'>
@@ -345,8 +356,11 @@ const FormsPage = () => {
               >
                 {hasEntries && (
                   <button
-                    className='inline-flex h-full items-center gap-1.5 border-r border-gray-6 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95'
                     type='button'
+                    className={cn(
+                      'inline-flex h-full items-center gap-1.5 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95',
+                      canEditForm && 'border-r border-gray-6',
+                    )}
                     onClick={() =>
                       navigate({
                         params: { formId: row.uid || row.id },
@@ -358,38 +372,40 @@ const FormsPage = () => {
                     {t`Entries`}
                   </button>
                 )}
-                <Menu
-                  position='bottom-end'
-                  width={160}
-                  target={
-                    <IconButton
-                      className='shrink-0 rounded-none'
-                      color='gray'
-                      icon='lucide:more-vertical'
-                      size='sm'
-                      variant='ghost'
-                    />
-                  }
-                >
-                  {!isSlaForm(row) && (
+                {canEditForm && (
+                  <Menu
+                    position='bottom-end'
+                    width={160}
+                    target={
+                      <IconButton
+                        className='shrink-0 rounded-none'
+                        color='gray'
+                        icon='lucide:more-vertical'
+                        size='sm'
+                        variant='ghost'
+                      />
+                    }
+                  >
+                    {!isSlaForm(row) && (
+                      <MenuItem
+                        icon='lucide:edit'
+                        label={t`Edit`}
+                        onClick={() =>
+                          navigate({
+                            params: { formId: row.uid || row.id },
+                            to: '/form-builder/$formId',
+                          })
+                        }
+                      />
+                    )}
                     <MenuItem
-                      icon='lucide:edit'
-                      label={t`Edit`}
-                      onClick={() =>
-                        navigate({
-                          params: { formId: row.uid || row.id },
-                          to: '/form-builder/$formId',
-                        })
-                      }
+                      icon='lucide:trash-2'
+                      iconClass='text-red-11'
+                      label={t`Delete`}
+                      onClick={() => setDeletingForm(row)}
                     />
-                  )}
-                  <MenuItem
-                    icon='lucide:trash-2'
-                    iconClass='text-red-11'
-                    label={t`Delete`}
-                    onClick={() => setDeletingForm(row)}
-                  />
-                </Menu>
+                  </Menu>
+                )}
               </div>
             </div>
           )
