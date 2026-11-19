@@ -900,6 +900,14 @@ WHERE id = @WorkflowInstanceId;";
         if (approvers.Count > 0)
             return (approvers[0], currentUserId);
 
+        // Group-only stage: its current members (the inbox sync then gives every member a copy).
+        foreach (var groupId in nextStep.GetApproverGroupIds())
+        {
+            var members = await WorkflowSlaGroupEscalation.ListMembersAsync(connection, groupId, cancellationToken);
+            if (members.Count > 0)
+                return (members[0], currentUserId);
+        }
+
         // Document Approval / Manual User often has no AssignedToUserId — take First Approver from form.
         try
         {

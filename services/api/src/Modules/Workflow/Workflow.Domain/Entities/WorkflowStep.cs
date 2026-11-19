@@ -91,6 +91,30 @@ public sealed class WorkflowStep : Entity<Guid>
             ActionsJson = actionsJson.Trim();
     }
 
+    /// <summary>Prefix of a stage group in <see cref="ApproversJson"/> ("group:{groupId}").</summary>
+    public const string GroupApproverPrefix = "group:";
+
+    /// <summary>Group IDs assigned to this step ("group:{id}" entries in ApproversJson). Members are looked up live.</summary>
+    public IReadOnlyList<Guid> GetApproverGroupIds()
+    {
+        if (string.IsNullOrWhiteSpace(ApproversJson))
+            return [];
+        try
+        {
+            var strings = System.Text.Json.JsonSerializer.Deserialize<string[]>(ApproversJson) ?? [];
+            return strings
+                .Where(s => s != null && s.StartsWith(GroupApproverPrefix, StringComparison.OrdinalIgnoreCase))
+                .Select(s => Guid.TryParse(s[GroupApproverPrefix.Length..], out var g) ? g : Guid.Empty)
+                .Where(g => g != Guid.Empty)
+                .Distinct()
+                .ToList();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>Get approver user IDs from ApproversJson. Returns empty if null/empty. Falls back to AssignedToUserId if single approver.</summary>
     public IReadOnlyList<Guid> GetApproverIds()
     {
