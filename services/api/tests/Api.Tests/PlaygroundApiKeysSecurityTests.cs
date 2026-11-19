@@ -195,6 +195,16 @@ public class PlaygroundApiKeysSecurityTests
     }
 
     [Fact]
+    public async Task Usage_is_for_the_caller_and_the_chosen_period()
+    {
+        var keys = new FakeKeys();
+        var result = await Controller(keys, Me).GetUsage(30, CancellationToken.None);
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(Me, keys.LastEmail);
+        Assert.Equal(30, keys.LastDays);
+    }
+
+    [Fact]
     public async Task Revoking_a_key_that_is_not_yours_is_not_found()
     {
         var keys = new FakeKeys { RevokeResult = false };
@@ -355,10 +365,13 @@ internal sealed class FakeKeys : IPlaygroundApiKeyService
         return Task.CompletedTask;
     }
 
-    public Task<PlaygroundApiUsageSummaryDto> GetUsageAsync(Guid tenantId, string cs, string email, CancellationToken ct = default)
+    public int? LastDays { get; private set; }
+
+    public Task<PlaygroundApiUsageSummaryDto> GetUsageAsync(Guid tenantId, string cs, string email, int days = PlaygroundApiUsage.DefaultDays, CancellationToken ct = default)
     {
         Calls++;
         LastEmail = email;
+        LastDays = days;
         return Task.FromResult(new PlaygroundApiUsageSummaryDto());
     }
 

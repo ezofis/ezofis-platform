@@ -237,10 +237,13 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         Guid tenantId,
         string tenantConnectionString,
         string email,
+        int days = PlaygroundApiUsage.DefaultDays,
         CancellationToken cancellationToken = default)
     {
+        days = PlaygroundApiUsage.NormalizeDays(days);
+        var since = DateTime.UtcNow.AddDays(-days);
         var keys = await ListAsync(tenantId, tenantConnectionString, email, cancellationToken);
-        var summary = new PlaygroundApiUsageSummaryDto { TenantId = tenantId, TotalKeys = keys.Count };
+        var summary = new PlaygroundApiUsageSummaryDto { TenantId = tenantId, TotalKeys = keys.Count, Days = days };
         summary.ActiveKeys = keys.Count(k => !k.IsExpired);
         summary.ExpiredKeys = keys.Count - summary.ActiveKeys;
 
@@ -254,10 +257,11 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
                                 SUM(CASE WHEN "StatusCode" >= 400 THEN 1 ELSE 0 END),
                                 MAX("RequestedAtUtc")
                            FROM dbo."playgroundApiUsageLog"
-                          WHERE lower("Email") = lower(@email)
+                          WHERE lower("Email") = lower(@email) AND "RequestedAtUtc" >= @since
                          """, conn))
         {
             countCmd.Parameters.AddWithValue("@email", email.Trim());
+            countCmd.Parameters.AddWithValue("@since", since);
             await using var r = await countCmd.ExecuteReaderAsync(cancellationToken);
             if (await r.ReadAsync(cancellationToken))
             {
@@ -272,12 +276,13 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
                          """
                          SELECT "Id", "ApiKeyId", "ApiKey", "Email", "Endpoint", "HttpMethod", "StatusCode", "DurationMs", "RequestedAtUtc"
                            FROM dbo."playgroundApiUsageLog"
-                          WHERE lower("Email") = lower(@email)
+                          WHERE lower("Email") = lower(@email) AND "RequestedAtUtc" >= @since
                           ORDER BY "RequestedAtUtc" DESC
                           LIMIT 500
                          """, conn))
         {
             cmd.Parameters.AddWithValue("@email", email.Trim());
+            cmd.Parameters.AddWithValue("@since", since);
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -296,7 +301,34 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             }
         }
 
+        var daily = new List<PlaygroundApiUsageDayDto>();
+        await using (var dayCmd = new NpgsqlCommand(
+                         """
+                         SELECT date_trunc('day', "RequestedAtUtc" AT TIME ZONE 'UTC') AS "Day",
+                                COUNT(1),
+                                SUM(CASE WHEN "StatusCode" >= 400 THEN 1 ELSE 0 END)
+                           FROM dbo."playgroundApiUsageLog"
+                          WHERE lower("Email") = lower(@email) AND "RequestedAtUtc" >= @since
+                          GROUP BY 1
+                          ORDER BY 1
+                         """, conn))
+        {
+            dayCmd.Parameters.AddWithValue("@email", email.Trim());
+            dayCmd.Parameters.AddWithValue("@since", since);
+            await using var r = await dayCmd.ExecuteReaderAsync(cancellationToken);
+            while (await r.ReadAsync(cancellationToken))
+            {
+                daily.Add(new PlaygroundApiUsageDayDto
+                {
+                    DateUtc = DateTime.SpecifyKind(r.GetDateTime(0), DateTimeKind.Utc),
+                    Requests = Convert.ToInt32(r.GetInt64(1)),
+                    FailedRequests = r.IsDBNull(2) ? 0 : Convert.ToInt32(r.GetInt64(2))
+                });
+            }
+        }
+
         summary.RecentRequests = logs;
+        summary.Daily = daily;
         return summary;
     }
 

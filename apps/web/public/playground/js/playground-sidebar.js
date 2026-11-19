@@ -17,16 +17,11 @@
         chart: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M7 14l3-3 4 4 5-7"></path>'
     };
 
-    const WORKFLOW_ITEMS = [
-        { href: 'workflow-start.html', label: 'Initiate Request', icon: 'play' },
-        { href: 'workflow-get.html', label: 'Workflow List', icon: 'workflow' },
-        { href: 'move-next.html', label: 'Move Transaction', icon: 'arrow' }
-    ];
-
-    const REPOSITORY_ITEMS = [
-        { href: 'upload-file.html', label: 'Upload File To Repository', icon: 'upload' },
-        { href: 'download-file.html', label: 'Download File From Repository', icon: 'download' },
-        { href: 'repository-filter.html', label: 'Repository Filter', icon: 'filter' }
+    /** Guides: tasks that need more than one call. Single calls are in the API Reference. */
+    const GUIDE_ITEMS = [
+        { href: 'workflow-start.html', label: 'Start a request', icon: 'play' },
+        { href: 'move-next.html', label: 'Move a request on', icon: 'arrow' },
+        { href: 'upload-file.html', label: 'Upload a file', icon: 'upload' }
     ];
 
     function href(path) {
@@ -55,20 +50,16 @@
 
     function render(activeHref) {
         const active = normalizePath(activeHref || window.location.pathname);
-        let html = '<div class="p-4 border-b pg-sidebar-header"><h2 class="pg-sidebar-title text-base font-semibold">API Functions</h2><p class="text-[11px] text-gray-500 mt-0.5">EZOFIS API</p></div><div class="flex-1 overflow-y-auto p-2">';
+        let html = '<div class="p-4 border-b pg-sidebar-header"><h2 class="pg-sidebar-title text-base font-semibold">API Playground</h2><p class="text-[11px] text-gray-500 mt-0.5">EZOFIS API</p></div><div class="flex-1 overflow-y-auto p-2">';
         html += '<div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">API KEY</h3>';
         html += '<a href="' + href('index.html') + '" class="' + linkClass(active === 'index.html') + '">' + svg('key') + '<span>API Keys</span></a>';
-        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">WORKFLOW</h3>';
-        WORKFLOW_ITEMS.forEach(function (item) {
+        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">REFERENCE</h3>';
+        html += '<a href="' + href('api-reference.html') + '" class="' + linkClass(active === 'api-reference.html') + '">' + svg('doc') + '<span>API Reference</span></a>';
+        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">GUIDES</h3>';
+        GUIDE_ITEMS.forEach(function (item) {
             html += '<a href="' + href(item.href) + '" class="' + linkClass(active === item.href) + '">' + svg(item.icon) + '<span>' + item.label + '</span></a>';
         });
-        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">REPOSITORY</h3>';
-        REPOSITORY_ITEMS.forEach(function (item) {
-            html += '<a href="' + href(item.href) + '" class="' + linkClass(active === item.href) + '">' + svg(item.icon) + '<span>' + item.label + '</span></a>';
-        });
-        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">TOOLS</h3>';
-        html += '<a href="' + href('try-api.html') + '" class="' + linkClass(active === 'try-api.html') + '">' + svg('play') + '<span>Try Any Endpoint</span></a>';
-        html += '<a href="' + href('examples.html') + '" class="' + linkClass(active === 'examples.html') + '">' + svg('token') + '<span>Code Examples</span></a>';
+        html += '</div><div class="pg-sidebar-section"><h3 class="pg-sidebar-heading">MORE</h3>';
         html += '<a href="' + href('playground-documentation.html') + '" class="' + linkClass(active === 'playground-documentation.html') + '">' + svg('doc') + '<span>Developer Docs</span></a>';
         html += '<a href="' + href('usage-report.html') + '" class="' + linkClass(active === 'usage-report.html') + '">' + svg('chart') + '<span>API Usage</span></a>';
         html += '</div></div>';

@@ -77,15 +77,25 @@ Use `[Lookup(...)]` on an action for anything else. Public operations also carry
 | `POST /api/playground/keys/{id}/rotate` | sign-in token only | New key with the same name, access and expiry date (shown once); the old key is revoked |
 | `GET /api/playground/keys` | key or token | Your keys (hint only), with when each was last used |
 | `DELETE /api/playground/keys/{id}` | key or token | Revoke one of your keys |
-| `GET /api/playground/usage` | key or token | Your usage summary and last 500 calls |
+| `GET /api/playground/usage?days=7` | key or token | Your usage over the last 1–90 days (default 7): totals, calls and errors per day (`daily`), and the latest 500 calls |
 | `GET /api/playground/endpoints` | key or token | The public part of the OpenAPI v1 document, with dropdown hints (works while Swagger is off) |
 
 ## Pages
 
-`index.html` (API Keys: list, create, rotate, revoke), `usage-report.html`, `try-api.html` (the public endpoints
-from `/api/playground/endpoints`), guided pages that call the real endpoints (`workflow-*.html`, `inbox.html`,
-`move-next.html`, `upload-file.html`, `download-file.html`, `repository-filter.html`), `examples.html`,
-`playground-documentation.html`. Shared helpers: `js/playground-session.js` (your EZOFIS sign-in, for key management) and `js/playground-common.js` (`apiFetch` sends only `X-API-Key`; the other pages still read the last created key from this browser until the API reference asks for a key per tab).
+| Page | What |
+|---|---|
+| `index.html` | **API Keys**: list, create, rotate, revoke (your EZOFIS sign-in) |
+| `api-reference.html` | **API Reference**: the public endpoints from `/api/playground/endpoints`, grouped by area, with search. Each endpoint shows its inputs, a write-call warning (and a confirm) for POST/PUT/PATCH/DELETE, "Try it" with your key, and code in curl, JavaScript, Python and C# (`js/playground-codegen.js`). The code reads the key from `EZOFIS_API_KEY`, so it never contains the key. `?op=GET%20/api/workflows` opens one endpoint. |
+| `workflow-start.html`, `move-next.html`, `upload-file.html` | **Guides**: tasks that need more than one call (start a request by workflow name, move a request on, upload a file with OCR). Single calls are only in the API Reference. |
+| `usage-report.html` | **API Usage** (your EZOFIS sign-in): 24 hours / 7 days / 30 days, calls and errors per day, recent calls with one search box |
+| `playground-documentation.html` | Developer docs |
+
+**Name dropdowns.** An input with `x-ezofis-lookup` gets a searchable list: it calls the list endpoint with your key when you click the box, shows names and sends the id. Typing an id by hand always works. A list that needs another input (the files of a repository) waits until that input is filled.
+
+**Your key in the pages.** "Try it", the dropdowns and the guides use the key you paste (or the one you just created on the API Keys page). It is kept for this tab only (`sessionStorage`) and is gone when the tab closes. Older versions kept it in `localStorage`; `js/playground-common.js` removes that copy.
+
+**Shared helpers.** `js/playground-session.js` (your EZOFIS sign-in, for keys and usage), `js/playground-common.js` (`apiFetch` sends only `X-API-Key`), `js/playground-codegen.js` (code samples). CSS and JS links carry `?v=<date>`: change it when you change those files, so browsers load the new copy.
+
 The folder is excluded from the web ESLint/Prettier runs.
 
 ## Sign-in

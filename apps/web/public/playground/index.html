@@ -8,14 +8,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="theme.css">
-    <script src="theme.js"></script>
-    <link rel="stylesheet" href="css/playground-sidebar.css">
-    <link rel="stylesheet" href="css/playground-animations.css">
-    <link rel="stylesheet" href="css/playground-v6.css">
-    <link rel="stylesheet" href="css/playground-dark.css">
-    <script src="js/playground-base.js"></script>
-    <script src="js/playground-shell.js" defer></script>
+    <link rel="stylesheet" href="theme.css?v=20261119">
+    <script src="theme.js?v=20261119"></script>
+    <link rel="stylesheet" href="css/playground-sidebar.css?v=20261119">
+    <link rel="stylesheet" href="css/playground-animations.css?v=20261119">
+    <link rel="stylesheet" href="css/playground-v6.css?v=20261119">
+    <link rel="stylesheet" href="css/playground-dark.css?v=20261119">
+    <script src="js/playground-base.js?v=20261119"></script>
+    <script src="js/playground-shell.js?v=20261119" defer></script>
     <style>
         * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -71,6 +71,7 @@
             <h1 class="pg-brand-title">API Playground</h1>
         </a>
         <div class="flex items-center space-x-4 flex-1 justify-end">
+            <a href="api-reference.html" class="px-3 py-1 rounded text-sm font-medium text-gray-700 hover:bg-gray-100">API Reference</a>
             <a href="playground-documentation.html#api-key" class="px-3 py-1 rounded text-sm font-medium text-gray-700 hover:bg-gray-100">Developer Docs</a>
             <a href="usage-report.html" class="px-3 py-1 rounded text-sm font-medium text-gray-700 hover:bg-gray-100">API Usage</a>
             <span id="signedInAs" class="hidden text-xs text-gray-500"></span>
@@ -85,7 +86,7 @@
 
     <div class="flex flex-1 overflow-hidden" style="min-height: 0;">
         <aside id="sidebar" class="sticky top-0 h-[calc(100vh-3rem)]"></aside>
-        <script src="js/playground-sidebar.js"></script>
+        <script src="js/playground-sidebar.js?v=20261119"></script>
         <script>PlaygroundSidebar.mount((window.PlaygroundBase && PlaygroundBase.withBase('index.html')) || 'index.html');</script>
         <main class="flex-1 overflow-y-auto p-6 pb-10">
             <div class="max-w-5xl w-full mx-auto">
@@ -111,7 +112,7 @@
                     <div id="newKeyPanel" class="hidden bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
                         <div class="flex items-center justify-between mb-2">
                             <h3 class="text-sm font-semibold text-green-900" id="newKeyTitle">Your new API key</h3>
-                            <button type="button" id="hideNewKeyBtn" class="text-xs text-green-900 underline">Done</button>
+                            <button type="button" id="hideNewKeyBtn" class="pg-plain-btn text-xs text-green-900 underline">Done</button>
                         </div>
                         <p class="text-xs text-green-900 mb-2"><strong>Copy it now.</strong> You won't see it again. If you lose it, rotate or revoke it and create a new one.</p>
                         <div class="flex items-center gap-2">
@@ -151,7 +152,7 @@
                         </div>
                         <p id="createError" class="hidden text-xs text-red-600 mt-3"></p>
                         <div class="flex justify-end gap-2 mt-4">
-                            <button type="button" id="cancelCreateBtn" class="text-sm font-medium py-2 px-4 rounded-md border border-gray-300 bg-white hover:bg-gray-50">Cancel</button>
+                            <button type="button" id="cancelCreateBtn" class="pg-plain-btn text-sm font-medium py-2 px-4 rounded-md border border-gray-300 bg-white hover:bg-gray-50">Cancel</button>
                             <button type="submit" id="createBtn" class="text-sm font-semibold py-2 px-4 rounded-md bg-gray-900 hover:bg-gray-800 text-white">Create key</button>
                         </div>
                     </form>
@@ -172,8 +173,8 @@
         </main>
     </div>
 
-    <script src="js/playground-common.js"></script>
-    <script src="js/playground-session.js"></script>
+    <script src="js/playground-common.js?v=20261119"></script>
+    <script src="js/playground-session.js?v=20261119"></script>
     <script>
     (function () {
         const PS = window.PlaygroundSession;
@@ -223,8 +224,8 @@
                     + '<td>' + (k.lastUsedAtUtc ? esc(day(k.lastUsedAtUtc)) : '<span class="text-gray-400">Never</span>') + '</td>'
                     + '<td>' + expires + '</td>'
                     + '<td class="text-right whitespace-nowrap">'
-                    + (k.isExpired ? '' : '<button type="button" class="row-btn mr-1" data-rotate="' + esc(k.id) + '">Rotate</button>')
-                    + '<button type="button" class="row-btn row-btn-danger" data-revoke="' + esc(k.id) + '">Revoke</button>'
+                    + (k.isExpired ? '' : '<button type="button" class="pg-plain-btn row-btn mr-1" data-rotate="' + esc(k.id) + '">Rotate</button>')
+                    + '<button type="button" class="pg-plain-btn row-btn row-btn-danger" data-revoke="' + esc(k.id) + '">Revoke</button>'
                     + '</td></tr>';
             }).join('');
         }
@@ -244,8 +245,8 @@
             $('newKeyTitle').textContent = title;
             $('newKeyValue').value = apiKey;
             $('newKeyPanel').classList.remove('hidden');
-            // Until the API reference (next release) asks for a key per tab, the other playground pages read it from here.
-            if (PC) PC.saveSession({ apiKey: apiKey });
+            // Ready to use on the other playground pages in this tab (gone when the tab closes).
+            if (PC) PC.rememberKey(apiKey);
         }
 
         $('showCreateBtn').addEventListener('click', () => {

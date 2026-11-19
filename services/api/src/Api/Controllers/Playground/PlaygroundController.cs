@@ -156,16 +156,16 @@ public sealed class PlaygroundController : ControllerBase
             : NotFound(new { error = "Key not found." });
     }
 
-    /// <summary>Your key usage in this organization: totals and the latest 500 calls.</summary>
+    /// <summary>Your key usage in this organization over the last <paramref name="days"/> days (1-90, default 7): totals, calls per day and the latest 500 calls.</summary>
     [HttpGet("usage")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]
-    public async Task<IActionResult> GetUsage(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetUsage([FromQuery] int days = PlaygroundApiUsage.DefaultDays, CancellationToken cancellationToken = default)
     {
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
 
-        return Ok(await _keys.GetUsageAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken));
+        return Ok(await _keys.GetUsageAsync(caller!.TenantId, caller.ConnectionString, caller.Email, days, cancellationToken));
     }
 
     /// <summary>
