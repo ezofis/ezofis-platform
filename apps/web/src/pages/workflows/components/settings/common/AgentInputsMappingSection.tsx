@@ -13,6 +13,7 @@ import { getNodeToolType, NODE_TOOL_TYPE } from '../../../utils/nodeToolTypes'
 import useDefaultSectionOpen from '../../../utils/useDefaultSectionOpen'
 import useAgentNode from '../../agent/useAgentNode'
 import AgentFormMappingEditor from './AgentFormMappingEditor'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 const TICKET_SOURCES = [
@@ -81,26 +82,29 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
       icon='lucide:arrow-left-right'
       isOpen={isOpen}
       title={t`Agent inputs & form mapping`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-4'>
+      <div className='flex flex-col gap-2.5 py-1'>
         {/* Attachments */}
-        <div className='space-y-1.5'>
-          <div className='text-12 font-medium text-gray-12'>{t`Attachments`}</div>
-          <p className='text-11 text-gray-9'>
-            {t`All attachments on the request are sent to the agent.`}
-          </p>
+        <SettingCard
+          description={t`All attachments on the request are sent to the agent.`}
+          icon='lucide:paperclip'
+          title={t`Attachments`}
+        >
           <p
             className='rounded-lg bg-orange-2 px-3 py-2 text-11 text-orange-11'
             data-testid='agent-scan-hint'
           >
             {t`Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review.`}
           </p>
-        </div>
+        </SettingCard>
 
         {/* Fields */}
         <KeyValueRows
           addLabel={t`+ Add field`}
+          icon='lucide:text-cursor-input'
+          iconClassName='text-blue-10'
           keyPlaceholder={t`Input name`}
           options={fieldSources}
           rows={entries(agent.inputs?.fields)}
@@ -118,6 +122,8 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
         <KeyValueRows
           addLabel={t`+ Add earlier step`}
           emptyHint={t`Use another Agent step's result, for example Document Preparation.`}
+          icon='lucide:workflow'
+          iconClassName='text-orange-10'
           keyPlaceholder={t`Input name`}
           options={agentSteps}
           rows={entries(agent.inputs?.steps)}
@@ -140,6 +146,8 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
 function KeyValueRows({
   addLabel,
   emptyHint,
+  icon,
+  iconClassName,
   keyPlaceholder,
   options,
   rows,
@@ -149,6 +157,8 @@ function KeyValueRows({
 }: {
   addLabel: string
   emptyHint?: string
+  icon: string
+  iconClassName: string
   keyPlaceholder: string
   options: Array<{ id: string; name: string }>
   rows: Array<[string, string]>
@@ -158,8 +168,7 @@ function KeyValueRows({
 }) {
   const toRec = (list: Array<[string, string]>) => Object.fromEntries(list)
   return (
-    <div className='space-y-1.5'>
-      <div className='text-12 font-medium text-gray-12'>{title}</div>
+    <SettingCard icon={icon} iconClassName={iconClassName} title={title}>
       {rows.length === 0 && emptyHint ? (
         <p className='text-11 text-gray-9'>{emptyHint}</p>
       ) : null}
@@ -220,6 +229,6 @@ function KeyValueRows({
       >
         {addLabel}
       </button>
-    </div>
+    </SettingCard>
   )
 }

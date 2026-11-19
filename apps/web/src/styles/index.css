@@ -1096,11 +1096,85 @@
     animation: text-shade 1.6s linear infinite;
   }
 
+  /* Agent progress shown as a chat (AgentActivityList). */
+  @keyframes agent-chat-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes agent-chat-reveal {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes agent-typing-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+
+    30% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
+
+  @keyframes agent-chat-live {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--green-9) 55%, transparent);
+    }
+
+    50% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--green-9) 0%, transparent);
+    }
+  }
+
+  .agent-chat-in {
+    animation: agent-chat-in 0.32s ease-out both;
+    transform-origin: top left;
+  }
+
+  .agent-chat-reveal {
+    animation:
+      agent-chat-reveal 0.7s steps(28, end) both,
+      text-shade 1.6s linear infinite;
+  }
+
+  .agent-typing-dot {
+    animation: agent-typing-dot 1.2s ease-in-out infinite;
+  }
+
+  .agent-chat-live {
+    animation: agent-chat-live 1.8s ease-in-out infinite;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .text-shade-loading {
       animation: none;
       background: none;
       color: var(--gray-12);
+    }
+
+    .agent-chat-in,
+    .agent-chat-reveal,
+    .agent-typing-dot,
+    .agent-chat-live {
+      animation: none;
     }
   }
 }

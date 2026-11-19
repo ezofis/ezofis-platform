@@ -9,8 +9,9 @@ import {
 } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
 import { parsePasted } from '../../../utils/agentDataModel'
-import AgentTableEditor from './AgentTableEditor'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
+import AgentTableEditor from './AgentTableEditor'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 type NewKind = 'empty' | 'sheet' | 'template'
@@ -56,9 +57,10 @@ export default function AgentTablesEditor({
       icon='lucide:table-2'
       isOpen={isOpen}
       title={t`Tables`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-2' data-testid='agent-tables'>
+      <div className='flex flex-col gap-2.5 py-1' data-testid='agent-tables'>
         {status !== 'ready' ? (
           <StatusNote noun={t`tables`} status={status} onRetry={onRetry} />
         ) : (
@@ -96,7 +98,12 @@ export default function AgentTablesEditor({
                 }}
               />
             ) : (
-              <>
+              <SettingCard
+                description={t`Lists the agent looks things up in, such as a price book.`}
+                icon='lucide:table-2'
+                iconClassName='text-blue-10'
+                title={t`Tables`}
+              >
                 {overview && tables.length === 0 ? (
                   <p className='text-11 text-gray-9'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</p>
                 ) : null}
@@ -128,7 +135,7 @@ export default function AgentTablesEditor({
                   variant='outline'
                   onClick={() => setCreating(true)}
                 />
-              </>
+              </SettingCard>
             )}
           </>
         )}

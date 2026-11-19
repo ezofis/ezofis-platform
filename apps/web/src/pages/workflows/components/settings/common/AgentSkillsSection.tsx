@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { AgentTextItem } from '@/api/v6/agentDraft'
 import AgentTextList from './AgentTextList'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 interface Props {
@@ -35,9 +36,10 @@ export default function AgentSkillsSection({
       icon='lucide:wand-sparkles'
       isOpen={isOpen}
       title={t`Skill`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-4' data-testid='agent-skills'>
+      <div className='flex flex-col gap-2.5 py-1' data-testid='agent-skills'>
         {disabledReason ? (
           failed ? (
             <p
@@ -52,24 +54,21 @@ export default function AgentSkillsSection({
           )
         ) : (
           <>
-            <div className='space-y-2'>
-              <div>
-                <div className='text-13 font-medium text-gray-12'>{t`Skills`}</div>
-                <p className='text-11 text-gray-9'>
-                  {t`How-tos the agent can follow. Changes apply to every workflow that uses this agent.`}
-                </p>
-              </div>
+            <SettingCard
+              description={t`How-tos the agent can follow. Changes apply to every workflow that uses this agent.`}
+              icon='lucide:wand-sparkles'
+              title={t`Skills`}
+            >
               <AgentTextList items={skills} kind='skill' onChange={onSkills} />
-            </div>
-            <div className='space-y-2 border-t border-gray-3 pt-3'>
-              <div>
-                <div className='text-13 font-medium text-gray-12'>{t`Rules`}</div>
-                <p className='text-11 text-gray-9'>
-                  {t`Short must-do and must-not-do statements.`}
-                </p>
-              </div>
+            </SettingCard>
+            <SettingCard
+              description={t`Short must-do and must-not-do statements.`}
+              icon='lucide:list-checks'
+              iconClassName='text-orange-10'
+              title={t`Rules`}
+            >
               <AgentTextList items={rules} kind='rule' onChange={onRules} />
-            </div>
+            </SettingCard>
           </>
         )}
       </div>

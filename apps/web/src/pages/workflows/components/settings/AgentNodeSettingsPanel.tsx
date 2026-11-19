@@ -26,6 +26,7 @@ import AgentTablesEditor from './common/AgentTablesEditor'
 import AgentTestRun from './common/AgentTestRun'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import SettingCard from './common/SettingCard'
 import SettingsSection from './common/SettingsSection'
 
 export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
@@ -145,11 +146,16 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           icon='lucide:bot'
           isOpen={open.basic}
           title={t`Basic Setup`}
+          variant='premium'
           onToggle={() => setOpen((o) => ({ ...o, basic: !o.basic }))}
         >
-          <div className='space-y-3'>
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>{t`Agent`}</div>
+          <div className='flex flex-col gap-2.5 py-1'>
+            <SettingCard
+              description={t`The published agent this step runs`}
+              icon='lucide:bot'
+              iconClassName='text-purple-10'
+              title={t`Agent`}
+            >
               <InputSelect
                 options={agentOptions}
                 rightSectionIcon='lucide:chevrons-up-down'
@@ -174,10 +180,14 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                   {t`Could not load the published agents.`}
                 </p>
               ) : null}
-            </div>
+            </SettingCard>
 
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>{t`Version`}</div>
+            <SettingCard
+              description={t`Which published version of the agent runs`}
+              icon='lucide:git-branch'
+              iconClassName='text-blue-10'
+              title={t`Version`}
+            >
               <InputSegmentedControl
                 options={[
                   { id: 'latest', name: t`Latest published` },
@@ -236,13 +246,17 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                   </button>
                 </div>
               ) : null}
-            </div>
+            </SettingCard>
 
-            <div className='grid grid-cols-2 items-end gap-3'>
+            <SettingCard
+              description={t`Whole run, 10 to 3600 seconds.`}
+              icon='lucide:timer'
+              iconClassName='text-orange-10'
+              title={t`Timeout (seconds)`}
+            >
               <InputNumber
                 allowDecimal={false}
-                description={t`Whole run, 10 to 3600 seconds.`}
-                label={t`Timeout (seconds)`}
+                aria-label={t`Timeout (seconds)`}
                 max={3600}
                 min={10}
                 value={agent.timeoutSec ?? 300}
@@ -253,8 +267,14 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                   }))
                 }
               />
-              <div className='flex items-center justify-between gap-2 pb-1'>
-                <span className='text-12 text-gray-11'>{t`Start automatically`}</span>
+            </SettingCard>
+
+            <SettingCard
+              description={t`Runs as soon as the request reaches this step`}
+              icon='lucide:play'
+              iconClassName='text-green-10'
+              title={t`Start automatically`}
+              action={
                 <InputSwitch
                   checked={agent.runMode !== 'on_request'}
                   onChange={(checked) =>
@@ -264,12 +284,14 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                     }))
                   }
                 />
-              </div>
-            </div>
+              }
+            />
 
-            <Button color='gray' size='sm' variant='outline' disabled>
-              {t`Open agent in builder`}
-            </Button>
+            <div className='flex justify-end'>
+              <Button color='gray' size='sm' variant='outline' disabled>
+                {t`Open agent in builder`}
+              </Button>
+            </div>
           </div>
         </SettingsSection>
 
@@ -333,13 +355,16 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           icon='lucide:gauge'
           isOpen={open.scoring}
           title={t`Scoring & Thresholds`}
+          variant='premium'
           onToggle={() => setOpen((o) => ({ ...o, scoring: !o.scoring }))}
         >
-          <div className='space-y-3'>
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                {t`Confidence field`}
-              </div>
+          <div className='flex flex-col gap-2.5 py-1'>
+            <SettingCard
+              description={t`The number output that holds the agent's confidence`}
+              icon='lucide:target'
+              iconClassName='text-purple-10'
+              title={t`Confidence field`}
+            >
               <InputSelect
                 placeholder={t`Select a number output...`}
                 rightSectionIcon='lucide:chevrons-up-down'
@@ -369,47 +394,55 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                   }))
                 }
               />
-            </div>
-            <div className='grid grid-cols-2 gap-3'>
-              <InputNumber
-                decimalScale={2}
-                description={t`0 to 1`}
-                label={t`Auto-proceed at or above`}
-                max={1}
-                min={0}
-                step={0.05}
-                value={agent.scoring?.autoProceedAt ?? ''}
-                allowDecimal
-                onChange={(v) =>
-                  update((prev) => ({
-                    ...prev,
-                    scoring: {
-                      ...prev.scoring,
-                      autoProceedAt: v === '' ? undefined : Number(v),
-                    },
-                  }))
-                }
-              />
-              <InputNumber
-                decimalScale={2}
-                description={t`0 to 1`}
-                label={t`Send to review below`}
-                max={1}
-                min={0}
-                step={0.05}
-                value={agent.scoring?.reviewBelow ?? ''}
-                allowDecimal
-                onChange={(v) =>
-                  update((prev) => ({
-                    ...prev,
-                    scoring: {
-                      ...prev.scoring,
-                      reviewBelow: v === '' ? undefined : Number(v),
-                    },
-                  }))
-                }
-              />
-            </div>
+            </SettingCard>
+
+            <SettingCard
+              description={t`Values from 0 to 1`}
+              icon='lucide:sliders-horizontal'
+              iconClassName='text-blue-10'
+              title={t`Thresholds`}
+            >
+              <div className='grid grid-cols-2 gap-3'>
+                <InputNumber
+                  decimalScale={2}
+                  description={t`0 to 1`}
+                  label={t`Auto-proceed at or above`}
+                  max={1}
+                  min={0}
+                  step={0.05}
+                  value={agent.scoring?.autoProceedAt ?? ''}
+                  allowDecimal
+                  onChange={(v) =>
+                    update((prev) => ({
+                      ...prev,
+                      scoring: {
+                        ...prev.scoring,
+                        autoProceedAt: v === '' ? undefined : Number(v),
+                      },
+                    }))
+                  }
+                />
+                <InputNumber
+                  decimalScale={2}
+                  description={t`0 to 1`}
+                  label={t`Send to review below`}
+                  max={1}
+                  min={0}
+                  step={0.05}
+                  value={agent.scoring?.reviewBelow ?? ''}
+                  allowDecimal
+                  onChange={(v) =>
+                    update((prev) => ({
+                      ...prev,
+                      scoring: {
+                        ...prev.scoring,
+                        reviewBelow: v === '' ? undefined : Number(v),
+                      },
+                    }))
+                  }
+                />
+              </div>
+            </SettingCard>
           </div>
         </SettingsSection>
 

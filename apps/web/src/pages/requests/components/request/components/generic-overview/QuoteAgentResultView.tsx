@@ -1121,6 +1121,32 @@ const QuoteAgentResultView = ({
   }, [isCompareTab, paneMode, previewQuoteType])
 
   const previewDisabled = isCompareTab || isEmptyActiveVariant
+  // The quote cards show only with more than one quote; then the preview button sits in their header, next to the quote it previews.
+  const showVariantCards = quoteVariants.length > 1
+  const previewButton = (
+    <Button
+      aria-disabled={previewDisabled}
+      aria-label={t`Quote Preview`}
+      className={cn(
+        'shadow-sm transition-transform active:scale-[0.98]',
+        previewDisabled && 'pointer-events-none cursor-not-allowed opacity-50',
+      )}
+      color='primary'
+      disabled={previewDisabled}
+      icon='lucide:eye'
+      label={t`Quote Preview`}
+      size='sm'
+      title={
+        previewDisabled
+          ? isEmptyActiveVariant
+            ? t`No data to preview`
+            : t`Select Quote 1, 2, or 3 to preview`
+          : undefined
+      }
+      type='button'
+      onClick={() => selectPaneMode('preview')}
+    />
+  )
 
   // --- Regenerate PDF (RFQ) ---------------------------------------------
   // Once Document Generate has run, edits make the archived quote PDF stale:
@@ -2713,6 +2739,7 @@ const QuoteAgentResultView = ({
                   activeId={activeQuoteTabId}
                   changedIds={hasQuoteChanges ? changedVariantIds : undefined}
                   emptyMetaByVariant={quoteEmptyMetaByVariant}
+                  headerAction={hasQuoteChanges ? null : previewButton}
                   variants={quoteVariants}
                   onSelect={(id) => {
                     setActiveQuoteTabId(id)
@@ -2844,32 +2871,7 @@ const QuoteAgentResultView = ({
                     <span />
                   )}
                   <div className='ml-auto flex shrink-0 items-center justify-end gap-3 text-right'>
-                    {hasQuoteChanges ? null : (
-                    <Button
-                      aria-disabled={previewDisabled}
-                      aria-label={t`Quote Preview`}
-                      className={cn(
-                        '!border-secondary-5 !bg-secondary-2 !text-secondary-11 hover:!bg-secondary-3',
-                        previewDisabled &&
-                          'pointer-events-none cursor-not-allowed opacity-50',
-                      )}
-                      color='secondary'
-                      disabled={previewDisabled}
-                      icon='lucide:eye'
-                      label={t`Quote Preview`}
-                      size='sm'
-                      title={
-                        previewDisabled
-                          ? isEmptyActiveVariant
-                            ? t`No data to preview`
-                            : t`Select Quote 1, 2, or 3 to preview`
-                          : undefined
-                      }
-                      type='button'
-                      variant='outline'
-                      onClick={() => selectPaneMode('preview')}
-                    />
-                    )}
+                    {hasQuoteChanges || showVariantCards ? null : previewButton}
                     {!isCompareTab ? (
                       <div className='text-sm leading-5 font-normal text-gray-12'>
                         <span className='font-bold'>{t`Total`}:</span>{' '}

@@ -5,6 +5,7 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import type { AgentNodeSettings } from '../../../utils/agentNode'
 import AgentChecksEditor from './AgentChecksEditor'
+import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
 
 const FAILURE_OPTIONS = [
@@ -34,13 +35,16 @@ export default function AgentChecksSection({
       icon='lucide:shield-check'
       isOpen={isOpen}
       title={t`Checks`}
+      variant='premium'
       onToggle={() => setIsOpen(!isOpen)}
     >
-      <div className='space-y-3'>
-        <div className='space-y-1.5'>
-          <div className='text-12 font-medium text-gray-12'>
-            {t`When the agent fails`}
-          </div>
+      <div className='flex flex-col gap-2.5 py-1'>
+        <SettingCard
+          description={t`Choose the failure route under Connections & Routing.`}
+          icon='lucide:circle-alert'
+          iconClassName='text-red-10'
+          title={t`When the agent fails`}
+        >
           <InputSelect
             options={FAILURE_OPTIONS}
             rightSectionIcon='lucide:chevrons-up-down'
@@ -81,20 +85,20 @@ export default function AgentChecksSection({
               }
             />
           ) : null}
-          <p className='text-11 text-gray-9'>
-            {t`Choose the failure route under Connections & Routing.`}
-          </p>
-        </div>
+        </SettingCard>
 
-        <div className='space-y-1.5'>
-          <div className='text-12 font-medium text-gray-12'>{t`Checks`}</div>
+        <SettingCard
+          icon='lucide:shield-check'
+          iconClassName='text-green-10'
+          title={t`Checks`}
+        >
           <AgentChecksEditor
             agent={agent}
             fallback={summary?.validators}
             slug={slug}
             update={update}
           />
-        </div>
+        </SettingCard>
       </div>
     </SettingsSection>
   )
