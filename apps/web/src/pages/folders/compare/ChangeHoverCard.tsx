@@ -3,7 +3,7 @@ import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import type { DocumentChange } from '../utils/documentCompare/types'
 import {
-  categoryLabel,
+  changeTitle,
   changeTypeLabel,
   formatChangeLabel,
 } from './compareLabels'
@@ -42,7 +42,7 @@ export function ChangeHoverCard({
   return (
     <div className='w-72 overflow-hidden rounded-xl border border-gray-3 bg-surface-primary text-left shadow-2xl'>
       <div className='flex items-center gap-2 border-b border-gray-3 px-3 py-2'>
-        <span className='flex size-5 shrink-0 items-center justify-center rounded-full bg-yellow-9 text-[10px] font-bold text-gray-13'>
+        <span className='flex size-5 shrink-0 items-center justify-center rounded-full bg-gray-12 text-[10px] font-bold text-gray-1'>
           {number}
         </span>
         <span
@@ -51,7 +51,7 @@ export function ChangeHoverCard({
             different
               ? 'bg-red-3 text-red-11'
               : isFormat
-                ? 'bg-yellow-3 text-yellow-11'
+                ? 'bg-orange-3 text-orange-11'
                 : TYPE_BADGE[change.type],
           )}
         >
@@ -62,7 +62,7 @@ export function ChangeHoverCard({
               : changeTypeLabel(change.type)}
         </span>
         <span className='min-w-0 truncate text-[12px] font-semibold text-gray-12'>
-          {change.field || categoryLabel(change)}
+          {changeTitle(change)}
         </span>
       </div>
 
@@ -81,7 +81,7 @@ export function ChangeHoverCard({
                 const label = formatChangeLabel(item)
                 return (
                   <span
-                    className='rounded-full bg-yellow-3 px-2 py-0.5 text-[11px] font-medium text-yellow-11'
+                    className='rounded-full bg-orange-3 px-2 py-0.5 text-[11px] font-medium text-orange-11'
                     key={label}
                   >
                     {label}

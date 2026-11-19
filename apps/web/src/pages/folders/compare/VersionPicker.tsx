@@ -20,7 +20,7 @@ type Props = {
 }
 
 /**
- * Viewer title: file icon + name. The pencil turns it into a version dropdown; picking one
+ * Viewer title: file icon + name with a chevron; clicking opens the version dropdown; picking one
  * loads only this viewer's file.
  */
 export function VersionPicker({ otherId, value, versions, onChange }: Props) {
@@ -54,7 +54,7 @@ export function VersionPicker({ otherId, value, versions, onChange }: Props) {
   }
 
   return (
-    <div className='group/picker flex min-w-0 flex-1 items-center gap-2'>
+    <div className='flex min-w-0 flex-1 items-center gap-2'>
       <span
         className={cn(
           'flex size-7 shrink-0 items-center justify-center rounded-md',
@@ -63,21 +63,22 @@ export function VersionPicker({ otherId, value, versions, onChange }: Props) {
       >
         <Icon className='size-4' name={getFileIcon(fileName)} />
       </span>
-      <span
-        className='min-w-0 truncate text-[14px] font-semibold text-gray-12'
-        title={fileName}
-      >
-        {fileName || '…'}
-      </span>
       <Tooltip content={t`Change version`} position='bottom'>
         <button
           aria-label={t`Change version`}
-          className='inline-flex size-7 shrink-0 items-center justify-center rounded-md text-gray-10 transition-all hover:bg-gray-2 hover:text-primary-11 active:scale-95'
+          className='group/picker -mx-1.5 inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-gray-12 transition-all hover:bg-gray-2 hover:text-primary-11 active:scale-[0.98] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-gray-12'
           disabled={versions.length < 2}
+          title={fileName}
           type='button'
           onClick={() => setEditing(true)}
         >
-          <Icon className='size-3.5' name='lucide:pencil' />
+          <span className='min-w-0 truncate text-[14px] font-semibold'>
+            {fileName || '…'}
+          </span>
+          <Icon
+            className='size-4 shrink-0 text-gray-10 transition-transform group-hover/picker:translate-y-0.5 group-hover/picker:text-primary-11'
+            name='lucide:chevron-down'
+          />
         </button>
       </Tooltip>
     </div>
