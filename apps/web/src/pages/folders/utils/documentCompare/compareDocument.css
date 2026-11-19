@@ -73,18 +73,33 @@
 }
 
 /*
- * Change highlights on the document pages: a highlighter-pen yellow (the theme's yellow scale
- * is amber). Pages are always white paper, so these do not change with the app theme;
- * multiply keeps the text under them crisp.
+ * Change highlights on the document pages: a highlighter-pen fill coloured by change
+ * (green added, orange modified, red removed). Pages are always white paper, so these do not
+ * change with the app theme; multiply keeps the text under them crisp. Selected = deeper fill.
  */
-.ez-compare-highlight {
-  background-color: rgb(255 235 59 / 0.55);
+.ez-compare-added,
+.ez-compare-modified,
+.ez-compare-removed {
   mix-blend-mode: multiply;
 }
-.ez-compare-highlight-selected {
-  background-color: rgb(255 230 0 / 0.95);
-  mix-blend-mode: multiply;
+.ez-compare-added {
+  background-color: rgb(48 164 108 / 0.3);
 }
-.ez-compare-highlight-marker {
-  background-color: rgb(255 214 0);
+.ez-compare-modified {
+  background-color: rgb(247 107 21 / 0.3);
+}
+.ez-compare-removed {
+  background-color: rgb(229 72 77 / 0.3);
+}
+.ez-compare-added.ez-compare-selected {
+  background-color: rgb(48 164 108 / 0.6);
+}
+.ez-compare-modified.ez-compare-selected {
+  background-color: rgb(247 107 21 / 0.6);
+}
+.ez-compare-removed.ez-compare-selected {
+  background-color: rgb(229 72 77 / 0.6);
+}
+.ez-compare-marker {
+  background-color: rgb(96 100 108);
 }

@@ -10,7 +10,7 @@ import type {
 } from '../utils/documentCompare/types'
 import { isCompletelyDifferent } from '../utils/documentCompare/runComparison'
 import {
-  categoryLabel,
+  changeTitle,
   changeTypeLabel,
   formatChangeLabel,
 } from './compareLabels'
@@ -27,10 +27,8 @@ type Props = {
   collapsed: boolean
   result: ComparisonResult
   selectedId: null | string
-  syncScroll: boolean
   onCollapsedChange: (collapsed: boolean) => void
   onSelect: (change: DocumentChange) => void
-  onSyncScrollChange: (value: boolean) => void
 }
 
 /** Colour per change type (card edge). */
@@ -55,6 +53,37 @@ const TYPE_STYLE: Record<
     dot: 'bg-red-9',
     edge: 'before:bg-red-9',
     icon: 'lucide:minus',
+  },
+}
+
+const SECTION_ORDER: Array<DocumentChange['type']> = [
+  'added',
+  'modified',
+  'removed',
+]
+
+/** Section colours: green added, orange modified, red removed. */
+const SECTION_STYLE: Record<
+  DocumentChange['type'],
+  { count: string; dot: string; openBorder: string; openHeader: string }
+> = {
+  added: {
+    count: 'bg-green-3 text-green-11',
+    dot: 'bg-green-9',
+    openBorder: 'border-green-6',
+    openHeader: 'bg-green-2',
+  },
+  modified: {
+    count: 'bg-orange-3 text-orange-11',
+    dot: 'bg-orange-9',
+    openBorder: 'border-orange-6',
+    openHeader: 'bg-orange-2',
+  },
+  removed: {
+    count: 'bg-red-3 text-red-11',
+    dot: 'bg-red-9',
+    openBorder: 'border-red-6',
+    openHeader: 'bg-red-2',
   },
 }
 
@@ -143,7 +172,7 @@ const ChangeCard = memo(function ChangeCard({
         'group relative w-full overflow-hidden rounded-lg border bg-surface-primary py-2.5 pr-2.5 pl-3.5 text-left transition-all duration-200 ease-out outline-none focus-visible:ring-2 focus-visible:ring-primary-6',
         // Coloured edge = change type (green added, red removed, amber modified).
         'before:absolute before:inset-y-0 before:left-0 before:w-1',
-        change.category === 'format' ? 'before:bg-yellow-9' : style.edge,
+        style.edge,
         selected
           ? 'border-primary-8 shadow-lg ring-1 shadow-primary-9/15 ring-primary-6'
           : 'border-gray-3 hover:-translate-y-0.5 hover:border-primary-5 hover:shadow-md active:translate-y-0 active:scale-[0.99]',
@@ -163,7 +192,7 @@ const ChangeCard = memo(function ChangeCard({
         </span>
         <span className='sr-only'>{changeTypeLabel(change.type)}</span>
         <span className='truncate text-[12px] font-semibold text-gray-12'>
-          {field || categoryLabel(change)}
+          {changeTitle(change)}
         </span>
       </div>
 
@@ -187,7 +216,7 @@ const ChangeCard = memo(function ChangeCard({
               const label = formatChangeLabel(item)
               return (
                 <span
-                  className='inline-flex items-center gap-1 rounded-full bg-yellow-3 px-2 py-0.5 text-[11px] font-medium text-yellow-11'
+                  className='inline-flex items-center gap-1 rounded-full bg-orange-3 px-2 py-0.5 text-[11px] font-medium text-orange-11'
                   key={label}
                 >
                   <Icon className='size-3' name='lucide:type' />
@@ -252,10 +281,8 @@ export function ChangeAnalysisPanel({
   collapsed,
   result,
   selectedId,
-  syncScroll,
   onCollapsedChange,
   onSelect,
-  onSyncScrollChange,
 }: Props) {
   const { t } = useLingui()
   const [search, setSearch] = useState('')
@@ -280,13 +307,38 @@ export function ChangeAnalysisPanel({
   const visibleCount = visible.length
   const position = selectedIndex + 1
 
-  // Keep the selected card in view (selection may come from clicking a highlight).
+  const [closed, setClosed] = useState<Set<DocumentChange['type']>>(
+    () => new Set(),
+  )
+  const toggleSection = (type: DocumentChange['type']) =>
+    setClosed((current) => {
+      const next = new Set(current)
+      if (next.has(type)) next.delete(type)
+      else next.add(type)
+      return next
+    })
+
+  // Keep the selected card in view (selection may come from clicking a highlight):
+  // open its section, then scroll to it once the section has expanded.
   useEffect(() => {
     if (!selectedId) return
-    listRef.current
-      ?.querySelector(`[data-change-id="${selectedId}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [selectedId])
+    const type = result.changes.find((change) => change.id === selectedId)?.type
+    if (type)
+      setClosed((current) => {
+        if (!current.has(type)) return current
+        const next = new Set(current)
+        next.delete(type)
+        return next
+      })
+    const timer = setTimeout(
+      () =>
+        listRef.current
+          ?.querySelector(`[data-change-id="${selectedId}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
+      320,
+    )
+    return () => clearTimeout(timer)
+  }, [result.changes, selectedId])
 
   const totalChanges = result.counts.total
 
@@ -325,9 +377,7 @@ export function ChangeAnalysisPanel({
     return (
       <div className='flex h-full min-h-0 flex-col bg-surface-primary'>
         <div className='flex h-12 shrink-0 items-center gap-2 border-b border-gray-3 px-3.5'>
-          <h2 className='min-w-0 flex-1 text-sm font-semibold text-gray-13'>
-            {t`Change Analysis`}
-          </h2>
+          <span className='min-w-0 flex-1' />
           <Tooltip content={t`Hide change analysis`} position='bottom'>
             <button
               aria-label={t`Hide change analysis`}
@@ -360,14 +410,9 @@ export function ChangeAnalysisPanel({
     <div className='flex h-full min-h-0 flex-col overflow-hidden bg-surface-primary'>
       {/* Header */}
       <div className='flex h-12 shrink-0 items-center gap-2 border-b border-gray-3 px-3.5'>
-        <div className='min-w-0 flex-1'>
-          <h2 className='text-sm leading-tight font-semibold text-gray-13'>
-            {t`Change Analysis`}
-          </h2>
-          <p className='truncate text-[11px] text-gray-10 tabular-nums'>
-            {positionLabel}
-          </p>
-        </div>
+        <h2 className='min-w-0 flex-1 truncate text-sm font-semibold text-gray-13 tabular-nums'>
+          {positionLabel}
+        </h2>
         <div className='flex shrink-0 items-center gap-0.5'>
           <Tooltip content={t`Search changes`} position='bottom'>
             <button
@@ -383,28 +428,6 @@ export function ChangeAnalysisPanel({
               onClick={() => setSearchOpen((open) => !open)}
             >
               <Icon className='size-4' name='lucide:search' />
-            </button>
-          </Tooltip>
-          <span className='mx-1 h-5 w-px bg-gray-4' aria-hidden />
-          <Tooltip
-            position='bottom'
-            content={
-              syncScroll ? t`Sync scrolling: on` : t`Sync scrolling: off`
-            }
-          >
-            <button
-              aria-label={t`Sync scrolling`}
-              aria-pressed={syncScroll}
-              type='button'
-              className={cn(
-                'inline-flex size-8 items-center justify-center rounded-lg transition-all active:scale-95',
-                syncScroll
-                  ? 'bg-primary-3 text-primary-11 hover:bg-primary-4'
-                  : 'text-gray-11 hover:bg-gray-2 hover:text-gray-12',
-              )}
-              onClick={() => onSyncScrollChange(!syncScroll)}
-            >
-              <Icon className='size-4' name='lucide:arrow-down-up' />
             </button>
           </Tooltip>
           <Tooltip content={t`Hide change analysis`} position='bottom'>
@@ -469,18 +492,81 @@ export function ChangeAnalysisPanel({
             </p>
           </div>
         ) : (
-          visible.map((change) => (
-            <ChangeCard
-              afterLabel={afterLabel}
-              beforeLabel={beforeLabel}
-              change={change}
-              changedAt={changedAt}
-              changedBy={changedBy}
-              key={change.id}
-              selected={change.id === selectedId}
-              onSelect={onSelect}
-            />
-          ))
+          SECTION_ORDER.map((type) => {
+            const items = visible.filter((change) => change.type === type)
+            if (!items.length) return null
+            const open = !closed.has(type)
+            const style = SECTION_STYLE[type]
+            return (
+              <section
+                key={type}
+                className={cn(
+                  'overflow-hidden rounded-xl border bg-surface-primary transition-colors duration-200',
+                  open ? style.openBorder : 'border-gray-3',
+                )}
+              >
+                <button
+                  aria-expanded={open}
+                  type='button'
+                  className={cn(
+                    'group flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-6 focus-visible:ring-inset',
+                    open ? style.openHeader : 'hover:bg-gray-1',
+                  )}
+                  onClick={() => toggleSection(type)}
+                >
+                  <span
+                    className={cn('size-2.5 shrink-0 rounded-full', style.dot)}
+                  />
+                  <span className='min-w-0 flex-1 truncate text-[13px] font-semibold text-gray-13'>
+                    {changeTypeLabel(type)}
+                  </span>
+                  <span
+                    className={cn(
+                      'rounded-md px-1.5 py-px text-[11px] font-semibold tabular-nums',
+                      style.count,
+                    )}
+                  >
+                    {items.length}
+                  </span>
+                  <Icon
+                    name='lucide:chevron-down'
+                    className={cn(
+                      'size-4 shrink-0 text-gray-10 transition-transform duration-300 ease-out',
+                      open && 'rotate-180',
+                    )}
+                  />
+                </button>
+                {/* Grid rows 0fr -> 1fr animates the section open and closed. */}
+                <div
+                  aria-hidden={!open}
+                  inert={!open}
+                  className={cn(
+                    'grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                    open
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0',
+                  )}
+                >
+                  <div className='min-h-0 overflow-hidden'>
+                    <div className='space-y-2 border-t border-gray-3 bg-gray-1 p-2'>
+                      {items.map((change) => (
+                        <ChangeCard
+                          afterLabel={afterLabel}
+                          beforeLabel={beforeLabel}
+                          change={change}
+                          changedAt={changedAt}
+                          changedBy={changedBy}
+                          key={change.id}
+                          selected={change.id === selectedId}
+                          onSelect={onSelect}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )
+          })
         )}
       </div>
     </div>
