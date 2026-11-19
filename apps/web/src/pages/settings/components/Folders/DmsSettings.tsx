@@ -771,9 +771,10 @@ const normalizeStorageCode = (code?: string | null) =>
     .replace(/[\s_-]+/g, '')
 
 const mapStorageCodeToOptionId = (storageProviderCode?: string | null) => {
-  const code = String(storageProviderCode || 'EZOFIS').toUpperCase()
+  // The API sends ONEDRIVE while the option is ONE_DRIVE, so compare normalized codes.
+  const code = normalizeStorageCode(storageProviderCode)
   const matched = storageOptions.find(
-    (option) => option.storageProviderCode.toUpperCase() === code,
+    (option) => normalizeStorageCode(option.storageProviderCode) === code,
   )
   return matched?.id || storageOptions[0].id
 }
@@ -867,6 +868,23 @@ export default function DmsFolderConfiguration({
     label: string
     providerId: string | null
   } | null>(null)
+  const toOriginalStorage = (details: Record<string, unknown>) => {
+    const code = String(details.storageProviderCode || 'EZOFIS').toUpperCase()
+    const option =
+      storageOptions.find(
+        (item) => item.id === mapStorageCodeToOptionId(code),
+      ) || storageOptions[0]
+    const isEzofis = option.storageProviderCode === 'EZOFIS'
+    return {
+      code,
+      // The binding's name is the provider's display name, so the option title alone says it.
+      label: isEzofis ? t`EZOFIS storage` : option.title,
+      providerId:
+        isEzofis || !details.storageProviderId
+          ? null
+          : String(details.storageProviderId),
+    }
+  }
   const [switchPrompt, setSwitchPrompt] = useState<{
     currentLabel: string
     preview: StorageSwitchPreview
@@ -1302,16 +1320,7 @@ export default function DmsFolderConfiguration({
         setStorage(storageOption.id)
         setShowConnectorError(false)
 
-        originalStorageRef.current = {
-          code: storageProviderCode,
-          // The binding's name is the provider's display name, so the option title alone says it.
-          label:
-            storageOption.storageProviderCode === 'EZOFIS'
-              ? t`EZOFIS storage`
-              : storageOption.title,
-          providerId:
-            storageOption.storageProviderCode === 'EZOFIS' ? null : providerId,
-        }
+        originalStorageRef.current = toOriginalStorage(details)
         if (storageOption.storageProviderCode === 'EZOFIS' || !providerId) {
           setStorageConnectorId(null)
           setStorageConnectorLabel(null)
@@ -1980,7 +1989,21 @@ export default function DmsFolderConfiguration({
       mode: StorageSwitchChoice
       target: StorageSwitchTarget
     } | null = null
-    const original = originalStorageRef.current
+    let original = originalStorageRef.current
+    // Connecting a new account leaves the page (OAuth) and the wizard comes back from sessionStorage without the
+    // folder's original storage; read it again so a change of storage still asks move or delete.
+    if (isEditing && editingRepositoryId && !original) {
+      const current = await getRepositoryById(editingRepositoryId)
+      if (current.error || !current.data) {
+        showToast({
+          message: t`Failed to load folder details.`,
+          variant: 'error',
+        })
+        return
+      }
+      original = toOriginalStorage(current.data as Record<string, unknown>)
+      originalStorageRef.current = original
+    }
     if (
       isEditing &&
       editingRepositoryId &&
