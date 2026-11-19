@@ -1,4 +1,5 @@
 import type { CaptureResult } from 'posthog-js'
+import { isChunkLoadError, isChunkReloadPending } from './chunk-reload'
 
 /**
  * Runs on every PostHog event before it leaves the browser (`before_send`).
@@ -73,7 +74,13 @@ export function isBrowserNoise(props: Record<string, unknown>): boolean {
     messages.push(props.$exception_message)
   return (
     messages.length > 0 &&
-    messages.every((m) => typeof m === 'string' && BROWSER_NOISE.test(m.trim()))
+    messages.every(
+      (m) =>
+        typeof m === 'string' &&
+        (BROWSER_NOISE.test(m.trim()) ||
+          // A missing page file while this page is already reloading itself (see chunk-reload.ts): nothing to fix.
+          (isChunkReloadPending() && isChunkLoadError(m))),
+    )
   )
 }
 
