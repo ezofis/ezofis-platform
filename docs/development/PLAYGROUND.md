@@ -137,9 +137,15 @@ does not turn keys off (revoke or expiry does).
 
 ## Local run
 
-Run the API (`cd services/api/src/Api && dotnet run`) and serve `apps/web/public` with `/api` proxied to the API
-(the Vite dev server does this; or any static server with a proxy). Open `http://localhost:<port>/playground/`.
-Use a UAT test account, never a production login.
+1. API: `cd services/api/src/Api && dotnet run --urls http://localhost:5000` (or `./scripts/dev-start.ps1`).
+2. Web app: `cd apps/web && npm run dev` (http://localhost:3000).
+3. Open **http://localhost:3000/playground/**, click **Sign in to EZOFIS**, and sign in with a UAT test account (never a
+   production login). You come back to the API Keys page.
+
+The Vite dev server does what nginx does in production: it forwards `/api` to the local API (`vite.config.ts`; set
+`VITE_API_PROXY_TARGET` for another local address, never production) and opens `playground/index.html` for
+`/playground/`. The playground must run on the same address as the app (`localhost:3000`), because it reuses the
+app's sign-in from the browser.
 
 ## Clean-up later
 
