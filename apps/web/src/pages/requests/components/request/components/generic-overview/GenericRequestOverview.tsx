@@ -1634,6 +1634,18 @@ const GenericRequestOverview = ({
               variant: 'error',
             })
           } else {
+            const uploadedId =
+              res.data?.itemId || res.data?.id || res.data?.fileId
+            if (uploadedId) {
+              setFieldForAttachment(instanceId, uploadedId, fieldId)
+              onFieldChange(fieldId, {
+                fileId: uploadedId,
+                fileName: file.name,
+                itemId: uploadedId,
+                ocrChecked: true,
+                repositoryId: res.data?.repositoryId || repositoryId,
+              })
+            }
             onAttachmentsChanged?.()
           }
           return
@@ -1715,6 +1727,13 @@ const GenericRequestOverview = ({
       const uploadedId = res.data?.itemId || res.data?.id || res.data?.fileId
       if (uploadedId) {
         setFieldForAttachment(instanceId, uploadedId, pendingUpload.fieldId)
+        onFieldChange(pendingUpload.fieldId, {
+          fileId: uploadedId,
+          fileName: pendingUpload.file.name,
+          itemId: uploadedId,
+          ocrChecked: true,
+          repositoryId: res.data?.repositoryId || repositoryId,
+        })
       }
       setPendingUpload(null)
       onAttachmentsChanged?.()
