@@ -684,7 +684,6 @@ public sealed class WorkflowsController : ControllerBase
 
 
     /// <summary>List all workflows in the current tenant (excluding soft-deleted).</summary>
-
     [PublicApi]
     [HttpGet]
     [ProducesResponseType(typeof(ListWorkflowsQueryResult), StatusCodes.Status200OK)]
