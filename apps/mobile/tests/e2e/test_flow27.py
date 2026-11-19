@@ -19,7 +19,7 @@ async def auth_handler(route):
     return await handler(route)
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**', auth_handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**', auth_handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate("localStorage.clear()"); await pg.reload(); await pg.wait_for_timeout(900)
         t=await pg.inner_text('.wl')

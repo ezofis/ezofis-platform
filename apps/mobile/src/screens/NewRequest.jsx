@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
 import { Icon, TopBar, FileThumb, Sparkle } from '../ui.jsx';
-import { apiErrorMessage } from '../api.js';
+import { apiErrorMessage, WEB_HOST } from '../api.js';
 import { wfApi, getWorkflows, getMeta, getForm, canStart, isTechnicalLabel, MAX_FILE_MB, tooBig } from '../wf.js';
 import { buildSchema, initialValues, newRow, recompute, loadMaster, validate, fileProblem, ocrExtract, ocrTargets, uploadWithOcr, toPayload, empty, shownBy, lockedBy, repoSources, rowLabel, columnTotals, resolvePreselectColumns, NO_INPUT, FILE_TYPES } from '../formEngine.js';
 import { repoApi } from '../repo.js';
@@ -327,7 +327,7 @@ function StartForm({ workflowId }) {
         ) : null}
       </header>
       <div className="content nr-form" style={{ gap: 16 }}>
-        {unsupported.length ? <div className="notice warn" role="alert"><Icon name="warn" size={18} /><span className="grow">This form has required fields the app can't fill yet ({unsupported.map((f) => f.label).join(', ')}). Start this request on cloud.ezofis.com.</span></div> : null}
+        {unsupported.length ? <div className="notice warn" role="alert"><Icon name="warn" size={18} /><span className="grow">This form has required fields the app can't fill yet ({unsupported.map((f) => f.label).join(', ')}). Start this request on {WEB_HOST}.</span></div> : null}
         {masterErr ? <div className="notice warn"><Icon name="warn" size={18} /><span className="grow">{masterErr}</span></div> : null}
         {loadingLists ? <div className="notice info"><span className="spinner" /><span className="grow">Loading your details and lists…</span></div> : null}
         {sections.map((sec) => {

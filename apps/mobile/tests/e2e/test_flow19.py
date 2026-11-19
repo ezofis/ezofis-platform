@@ -28,7 +28,7 @@ M.STATE['inbox'][0]['formData'].update({'p-trip': 'Domestic', 'p-notes': 'Hotel 
 async def errs_text(pg): return await pg.inner_text('.main')
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         await pg.goto(URL+'#/app/new/'+M.EXP); await pg.wait_for_timeout(1300)

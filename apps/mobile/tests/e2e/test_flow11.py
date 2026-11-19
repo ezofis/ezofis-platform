@@ -8,7 +8,7 @@ async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(); errs=[]
         for w,h in ((390,844),(320,640),(1024,768)):
-            ctx=await b.new_context(viewport={'width':w,'height':h}); await ctx.route('https://cloud.ezofis.com/**',handler)
+            ctx=await b.new_context(viewport={'width':w,'height':h}); await ctx.route('https://dev.ezofis.com/**',handler)
             pg=await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
             await pg.goto(URL+'#/app/dashboard'); await pg.wait_for_timeout(1500)

@@ -178,7 +178,7 @@ export default {
   "Password": "पासवर्ड",
   "Hide password": "पासवर्ड छिपाएँ",
   "Show password": "पासवर्ड दिखाएँ",
-  "Forgot your password? Reset it from cloud.ezofis.com or ask your administrator.": "पासवर्ड भूल गए? इसे cloud.ezofis.com से रीसेट करें या अपने एडमिनिस्ट्रेटर से पूछें।",
+  "Forgot your password? Reset it from {host} or ask your administrator.": "पासवर्ड भूल गए? इसे {host} से रीसेट करें या अपने एडमिनिस्ट्रेटर से पूछें।",
   "Open your authenticator app and enter the 6-digit code for EZOFIS.": "अपना ऑथेंटिकेटर ऐप खोलें और EZOFIS के लिए 6 अंकों का कोड दर्ज करें।",
   "A code was sent to your email.": "आपके ईमेल पर एक कोड भेजा गया है।",
   "Enter it below.": "इसे नीचे दर्ज करें।",

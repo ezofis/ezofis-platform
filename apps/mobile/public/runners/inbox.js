@@ -3,8 +3,9 @@
 // The app sends the session ("session" event) and the requests it has already shown ("seen" event); this runner
 // notifies only requests that are new since then, so nothing is announced twice. Every run records its outcome under
 // "status" so Settings → Background check can show what happened ("status" event), and "testNotify" posts a test.
-// Default server; the app sends its own base with the session (apiBase), so non-production builds check their own server.
-var API = 'https://cloud.ezofis.com/api';
+// Default server (same as DEFAULT_API_BASE in src/api.js); the app sends its own base with the session (apiBase), so a
+// build made for another server checks that server.
+var API = 'https://dev.ezofis.com/api';
 
 function kvJson(key) {
   try { var r = CapacitorKV.get(key); return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; }

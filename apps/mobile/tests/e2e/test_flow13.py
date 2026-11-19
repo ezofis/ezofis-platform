@@ -11,7 +11,7 @@ async def ask(pg, q, wait=900):
 async def no_hscroll(pg): return await pg.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.main').scrollWidth <= document.querySelector('.main').clientWidth + 1")
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         # explore mode: sign-in prompt
         await pg.goto(URL+'#/app/ask'); await pg.wait_for_timeout(500)
@@ -50,7 +50,7 @@ async def main():
         await pg.go_back(); await pg.wait_for_timeout(600); print('THREAD kept:', await pg.locator('.ask-me').count()==n)
         # errors, action needing the web, empty answer
         await ask(pg, 'please fail'); t=await pg.inner_text('.main'); print('502:', 'Ask AI is unavailable right now' in t, await pg.locator('.ask-err button:has-text("Try again")').count())
-        await ask(pg, 'start the expense workflow'); print('ACTION note:', 'Finish it on cloud.ezofis.com' in await pg.inner_text('.main'))
+        await ask(pg, 'start the expense workflow'); print('ACTION note:', 'Finish it on dev.ezofis.com' in await pg.inner_text('.main'))
         await ask(pg, 'nothing matches this'); print('EMPTY answer:', "couldn't find anything" in await pg.inner_text('.main'))
         # Stop while the assistant is slow
         async def slow(route):

@@ -166,7 +166,7 @@ function Test-Mobile {
     }
     $apiBase = $values['VITE_API_BASE']
     if (-not $apiBase) {
-        $Problems.Add("apps/mobile/.env.development.local: VITE_API_BASE is not set, so the mobile app defaults to production. Set it to /api.")
+        $Problems.Add("apps/mobile/.env.development.local: VITE_API_BASE is not set, so the mobile app would call dev.ezofis.com. Set it to /api for the local API.")
     }
     elseif ($apiBase -like "*$ProductionHost*") {
         $Problems.Add("apps/mobile/.env.development.local: VITE_API_BASE points at production ($apiBase). Set it to /api.")

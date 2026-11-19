@@ -8,7 +8,7 @@ from playwright.async_api import async_playwright
 # after a restart, the main screens translated, Arabic mirrored, no sideways scroll. Mock only.
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         hs="document.documentElement.scrollWidth <= innerWidth"
         await pg.goto(URL+'#/welcome'); await pg.evaluate("localStorage.clear()"); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
