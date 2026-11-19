@@ -1,3 +1,4 @@
+using SaaSApp.Api.Swagger;
 using System.Security.Claims;
 using System.Text.Json;
 using MediatR;
@@ -212,6 +213,7 @@ public sealed class RepositoriesController : ControllerBase
         }
     }
 
+    [PublicApi]
     [HttpGet("/api/repositories")]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
@@ -249,6 +251,7 @@ public sealed class RepositoriesController : ControllerBase
         return Ok(MergeRepositoryLists(list.Where(r => allowed.Contains(r.Id)), grantedHidden));
     }
 
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}")]
     public async Task<IActionResult> GetById(
         Guid id,
@@ -499,6 +502,7 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>Allowed filter keys for GET .../items (per repository fields + standard columns).</summary>
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}/items/filter-fields")]
     public async Task<IActionResult> GetItemFilterFields(Guid id, CancellationToken cancellationToken)
     {
@@ -520,6 +524,7 @@ public sealed class RepositoriesController : ControllerBase
     /// Bottom file list (paged). Prefer <c>POST .../items/query</c> for multi-value filters
     /// (JSON arrays in GET query strings are often corrupted by spaces/encoding).
     /// </summary>
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}/items")]
     public async Task<IActionResult> ListItems(Guid id, [FromQuery] RepositoryItemListQuery query, CancellationToken cancellationToken)
     {
@@ -557,6 +562,7 @@ public sealed class RepositoriesController : ControllerBase
     /// }
     /// </code>
     /// </summary>
+    [PublicApi]
     [HttpPost("/api/repositories/{id:guid}/items/query")]
     public async Task<IActionResult> QueryItems(
         Guid id,
@@ -586,6 +592,7 @@ public sealed class RepositoriesController : ControllerBase
         }
     }
 
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}/items/facets/{fieldName}")]
     public async Task<IActionResult> Facets(
         Guid id,
@@ -612,6 +619,7 @@ public sealed class RepositoriesController : ControllerBase
         }
     }
 
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}")]
     public async Task<IActionResult> GetItem(
         Guid id,
@@ -1365,6 +1373,7 @@ public sealed class RepositoriesController : ControllerBase
     /// Folder levels from fields with IncludeInFolderStructure; file name from highest-level metadata above folders (e.g. PoNumber).
     /// Requires repository fields with IncludeInFolderStructure; metadata JSON required for mandatory levels.
     /// </summary>
+    [PublicApi]
     [HttpPost("/api/repositories/{id:guid}/items/upload-archive")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -1421,6 +1430,7 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>Upload a file into the repository (multipart, flat path). Optionally link to workflow via workflowId + processId and/or instanceId.</summary>
+    [PublicApi]
     [HttpPost("/api/repositories/{id:guid}/items/upload")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -1477,6 +1487,7 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>Download or inline-view the item file from storage (EZOFIS blob or local fallback).</summary>
+    [PublicApi]
     [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/file")]
     public async Task<IActionResult> GetItemFile(
         Guid id,

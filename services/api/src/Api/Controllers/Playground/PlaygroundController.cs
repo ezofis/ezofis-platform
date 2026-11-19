@@ -7,6 +7,7 @@ using Microsoft.OpenApi.Extensions;
 using Microsoft.OpenApi.Models;
 using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Playground;
+using SaaSApp.Api.Swagger;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
@@ -148,8 +149,8 @@ public sealed class PlaygroundController : ControllerBase
     }
 
     /// <summary>
-    /// The API's own OpenAPI (v1) description, without the sign-in, admin and playground groups. New endpoints show
-    /// up here automatically. Works while the Swagger page itself is turned off.
+    /// The public part of the API's OpenAPI (v1) description: only endpoints marked <c>[PublicApi]</c>, with dropdown hints
+    /// (<c>x-ezofis-lookup</c>). A new endpoint shows up here once it is marked public. Works while the Swagger page is off.
     /// </summary>
     [HttpGet("endpoints")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]
@@ -163,12 +164,19 @@ public sealed class PlaygroundController : ControllerBase
         return Content(json!, "application/json");
     }
 
-    /// <summary>Drops hidden groups from <paramref name="document"/> and returns it as OpenAPI 3 JSON.</summary>
+    /// <summary>Keeps only the public (<c>[PublicApi]</c>) operations of <paramref name="document"/> and returns it as OpenAPI 3 JSON.</summary>
     public static string FilteredOpenApiJson(OpenApiDocument document)
     {
-        foreach (var path in document.Paths.Keys.ToList())
+        foreach (var (path, item) in document.Paths.ToList())
         {
-            if (IsHiddenPath(path))
+            // Only endpoints marked [PublicApi]; the hidden groups never, even if marked by mistake.
+            foreach (var type in item.Operations.Keys.ToList())
+            {
+                if (IsHiddenPath(path) || !item.Operations[type].Extensions.ContainsKey(PublicApiOperationFilter.Extension))
+                    item.Operations.Remove(type);
+            }
+
+            if (item.Operations.Count == 0)
                 document.Paths.Remove(path);
         }
 

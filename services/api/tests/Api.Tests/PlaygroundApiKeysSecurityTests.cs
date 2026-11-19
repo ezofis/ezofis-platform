@@ -8,10 +8,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using SaaSApp.Api.Controllers.Auth;
 using SaaSApp.Api.Controllers.Playground;
 using SaaSApp.Api.Services.Playground;
+using SaaSApp.Api.Swagger;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
@@ -143,26 +145,45 @@ public class PlaygroundApiKeysSecurityTests
     }
 
     [Fact]
-    public void Filtered_endpoint_list_keeps_normal_endpoints_only()
+    public void Filtered_endpoint_list_keeps_only_public_operations()
     {
         var doc = new OpenApiDocument
         {
             Info = new OpenApiInfo { Title = "t", Version = "v1" },
             Paths = new OpenApiPaths
             {
-                ["/api/workflows"] = new OpenApiPathItem(),
-                ["/api/auth/ezofis/login"] = new OpenApiPathItem(),
-                ["/api/admin/staff"] = new OpenApiPathItem(),
-                ["/api/playground/keys"] = new OpenApiPathItem()
+                // Same path: the public GET stays, the unmarked POST goes.
+                ["/api/workflows"] = Item((OperationType.Get, true), (OperationType.Post, false)),
+                ["/api/workflow-sla"] = Item((OperationType.Get, false)),
+                // Hidden groups go even when marked by mistake.
+                ["/api/auth/ezofis/login"] = Item((OperationType.Post, true)),
+                ["/api/admin/staff"] = Item((OperationType.Get, true)),
+                ["/api/playground/keys"] = Item((OperationType.Get, true))
             }
         };
 
         var json = PlaygroundController.FilteredOpenApiJson(doc);
 
-        Assert.Contains("/api/workflows", json);
+        Assert.Single(doc.Paths);
+        Assert.True(doc.Paths["/api/workflows"].Operations.ContainsKey(OperationType.Get));
+        Assert.False(doc.Paths["/api/workflows"].Operations.ContainsKey(OperationType.Post));
+        Assert.DoesNotContain("/api/workflow-sla", json);
         Assert.DoesNotContain("/api/auth", json);
         Assert.DoesNotContain("/api/admin", json);
         Assert.DoesNotContain("/api/playground", json);
+    }
+
+    private static OpenApiPathItem Item(params (OperationType Type, bool Public)[] operations)
+    {
+        var item = new OpenApiPathItem();
+        foreach (var (type, isPublic) in operations)
+        {
+            var operation = new OpenApiOperation();
+            if (isPublic)
+                operation.Extensions[PublicApiOperationFilter.Extension] = new OpenApiBoolean(true);
+            item.Operations[type] = operation;
+        }
+        return item;
     }
 
     private static PlaygroundController Controller(FakeKeys keys, string? email)

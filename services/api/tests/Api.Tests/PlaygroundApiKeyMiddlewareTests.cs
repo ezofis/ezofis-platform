@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Playground;
+using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 
@@ -216,6 +217,44 @@ public class PlaygroundApiKeyMiddlewareTests
         var row = Assert.Single(keys.Usage);
         Assert.Equal(PlaygroundApiKeys.Hint(Key), row.KeyHint);
         Assert.DoesNotContain(Key, JsonSerializer.Serialize(row));
+    }
+
+    [Fact]
+    public async Task Keys_cannot_call_endpoints_that_are_not_public()
+    {
+        var (gate, next, context) = Setup("GET", "/api/workflow-sla", scope: PlaygroundKeyScope.ReadWrite);
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(), "not public"));
+
+        await Run(gate, next, context);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        Assert.Contains("public API", await ErrorOf(context));
+        Assert.False(next.Called);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.Single(gate.Usage).Status);
+    }
+
+    [Fact]
+    public async Task Keys_can_call_public_endpoints()
+    {
+        var (gate, next, context) = Setup("GET", "/api/workflows");
+        context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new PublicApiAttribute()), "public"));
+
+        await Run(gate, next, context);
+
+        Assert.True(next.Called);
+        Assert.Equal("Bearer owner-token", next.Authorization);
+    }
+
+    [Theory]
+    [InlineData("/api/playground/keys", true)]   // the playground's own key endpoints
+    [InlineData("/api/playground/usage", true)]
+    [InlineData("/api/workflow-sla", false)]
+    public void Only_public_and_playground_endpoints_are_open_to_keys(string path, bool open)
+    {
+        var endpoint = new Endpoint(null, new EndpointMetadataCollection(), "x");
+        Assert.Equal(open, PlaygroundApiKeyMiddleware.IsPublicEndpoint(endpoint, path));
+        // No matched endpoint: let it through so the caller gets the normal 404.
+        Assert.True(PlaygroundApiKeyMiddleware.IsPublicEndpoint(null, path));
     }
 
     [Fact]

@@ -1,16 +1,19 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using SaaSApp.Api.Services.Playground;
+using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 
 namespace SaaSApp.Api.Middleware;
 
 /// <summary>
-/// Lets every API endpoint accept a playground key. A request with <c>X-API-Key</c> is checked here, before sign-in:
-/// the key must be valid, within its rate limit, allowed for the HTTP method (read-only keys: GET/HEAD/OPTIONS) and
-/// not aimed at a blocked path. The key is then swapped for a normal short-lived EZOFIS token of its owner, so the rest
-/// of the pipeline (sign-in, tenant, permissions, token forwarding) treats it like any signed-in request. Each call is
-/// written to the playground usage log. Requests without the header are not touched.
+/// Lets the public API endpoints accept a playground key. A request with <c>X-API-Key</c> is checked here, before sign-in:
+/// the key must be valid, within its rate limit, aimed at a public endpoint (<c>[PublicApi]</c>), allowed for the HTTP
+/// method (read-only keys: GET/HEAD/OPTIONS) and not aimed at a blocked path. The key is then swapped for a normal
+/// short-lived EZOFIS token of its owner, so the rest of the pipeline (sign-in, tenant, permissions, token forwarding)
+/// treats it like any signed-in request. Each call is written to the playground usage log. Requests without the header
+/// are not touched.
 /// </summary>
 public sealed class PlaygroundApiKeyMiddleware
 {
@@ -81,6 +84,14 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
+        if (!IsPublicEndpoint(context.GetEndpoint(), path))
+        {
+            await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
+                "This endpoint is not part of the public API, so API keys can't call it.");
+            await gate.RecordUsageAsync(pass, method, path, StatusCodes.Status403Forbidden, watch.ElapsedMilliseconds);
+            return;
+        }
+
         if (!PlaygroundKeyScope.Allows(pass.Key.Scope, method))
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
@@ -116,6 +127,23 @@ public sealed class PlaygroundApiKeyMiddleware
 
         return HttpMethods.IsPost(method)
                && path.StartsWithSegments("/api/playground/keys", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// True when a key may call this endpoint: it is marked <see cref="PublicApiAttribute"/>, or it is one of the
+    /// playground's own key endpoints. No matched endpoint (unknown path) is let through, so the caller gets the
+    /// normal 404 instead of a misleading 403.
+    /// </summary>
+    public static bool IsPublicEndpoint(Endpoint? endpoint, PathString path)
+    {
+        if (endpoint is null)
+            return true;
+        if (path.StartsWithSegments("/api/playground", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var action = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>();
+        return endpoint.Metadata.GetMetadata<PublicApiAttribute>() is not null
+               || PublicApiOperationFilter.IsPublic(action?.MethodInfo);
     }
 
     private static Task WriteErrorAsync(HttpContext context, int status, string error)

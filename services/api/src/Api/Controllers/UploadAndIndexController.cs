@@ -1,3 +1,4 @@
+using SaaSApp.Api.Swagger;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -82,6 +83,7 @@ public sealed class UploadAndIndexController : ControllerBase
     /// <summary>
     /// Send file to Python OCR API (base64 + parameters from fields) and return OCR output. No staging.
     /// </summary>
+    [PublicApi]
     [HttpPost("/api/uploadAndIndex/uploadForOcr")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
