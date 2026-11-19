@@ -113,9 +113,12 @@ public sealed class PlaygroundKeyGate : IPlaygroundKeyGate
             throw new UnauthorizedAccessException("Organization not found or inactive.");
 
         // A fresh scope, so the tenant database is chosen before anything (UsersDbContext) is created in it.
+        // Like the background jobs, set both the database and the organization: the request itself has no
+        // X-Tenant-Id or token yet, and the tenant query filters need an organization id.
         await using var scope = _scopes.CreateAsyncScope();
         var pooled = TenantConnectionPool.Apply(connection);
         scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(pooled);
+        scope.ServiceProvider.GetRequiredService<JobExecutionContext>().Set(tenantId, Guid.Empty);
         return await work(scope.ServiceProvider, pooled);
     }
 

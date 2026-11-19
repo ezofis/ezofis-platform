@@ -218,6 +218,20 @@ public class PlaygroundApiKeyMiddlewareTests
         Assert.DoesNotContain(Key, JsonSerializer.Serialize(row));
     }
 
+    [Fact]
+    public async Task Gate_sets_the_organization_and_database_inside_the_tenant_scope()
+    {
+        // Sign-in has no X-Tenant-Id header or token yet; the tenant query filters still need the organization (bug: API-002 on POST /api/playground/keys).
+        var gate = Gate(new FakeKeys(), new FakeAuth());
+
+        var (tenant, connection) = await gate.InTenantAsync(Tenant, (sp, _) => Task.FromResult((
+            sp.GetRequiredService<ITenantProvider>().GetTenantId(),
+            sp.GetRequiredService<ITenantConnectionProvider>().ConnectionString)));
+
+        Assert.Equal(Tenant, tenant);
+        Assert.Contains("example.invalid", connection);
+    }
+
     // ---- helpers ----
 
     private static (FakeGate Gate, Next Next, HttpContext Context) Setup(string method, string path, string? key = Key, string scope = PlaygroundKeyScope.Read)
@@ -259,7 +273,7 @@ public class PlaygroundApiKeyMiddlewareTests
     private static PlaygroundKeyGate Gate(FakeKeys keys, FakeAuth auth)
     {
         var services = new ServiceCollection();
-        services.AddScoped<ITenantConnectionProvider, TenantConnectionProvider>();
+        services.AddMultiTenancy(); // the real tenant wiring, so tests see what the API sees
         services.AddSingleton<IEzofisAuthService>(auth);
         var provider = services.BuildServiceProvider();
         return new PlaygroundKeyGate(
