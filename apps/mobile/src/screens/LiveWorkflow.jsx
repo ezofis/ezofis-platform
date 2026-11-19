@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore, actionKind } from '../store.jsx';
 import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, RefreshBtn, Sheet, TopBar, useSplit, Sparkle, AssistantBtn } from '../ui.jsx';
-import { apiErrorMessage } from '../api.js';
+import { apiErrorMessage, WEB_HOST } from '../api.js';
 import FileViewer from './FileViewer.jsx';
 import {
   lineItems, fmtNum, MAX_FILE_MB, tooBig, tabsFor, wfApi, getWorkflows, getMeta, getForm, toCard, formView, actionsFor, pathFromHistory, agentInsight, repoFields,
@@ -502,7 +502,7 @@ function LiveDetail({ id, embedded }) {
       {viewing ? <FileViewer file={viewing} onClose={() => setViewing(null)} /> : null}
       <Sheet open={!!pending} onClose={() => !busy && setPending(null)} title={pending ? `${pending} ${ref}?` : ''}>
         {act && act.to ? <div className="muted" style={{ fontSize: 13 }}>Moves to <b style={{ color: 'var(--ink)' }}>{act.to}</b>.</div> : null}
-        {act && act.unsupported ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">This action needs {act.unsupported}. Use cloud.ezofis.com for it.</span></div> : (
+        {act && act.unsupported ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">This action needs {act.unsupported}. Use {WEB_HOST} for it.</span></div> : (
           <div className="field">
             <label htmlFor="cm">Comment {act && (act.needsComment || actionKind(act.label) === 'danger') ? <span className="req">*</span> : <span className="muted" style={{ fontWeight: 400 }}>(optional)</span>}</label>
             <textarea id="cm" className={'input' + (err ? ' error' : '')} rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a note for the requester" disabled={busy} />

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
-import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW } from '../api.js';
+import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW, WEB_HOST } from '../api.js';
 import { prettyName } from '../wf.js';
 import { t } from '../i18n.js';
 import { bgSession, bgAllowNotifications } from '../background.js';
@@ -322,7 +322,7 @@ export function Login() {
                 <button type="button" className="icon-btn" aria-label={show ? t('Hide password') : t('Show password')} onClick={() => setShow(!show)} style={{ position: 'absolute', right: 4, top: 4 }}><Icon name="eye" size={20} color="#5E5873" /></button>
               </div>
               {err ? <span className="err" role="alert">{t(err)}</span> : null}
-              <span className="muted" style={{ fontSize: 12 }}>{t('Forgot your password? Reset it from cloud.ezofis.com or ask your administrator.')}</span>
+              <span className="muted" style={{ fontSize: 12 }}>{t('Forgot your password? Reset it from {host} or ask your administrator.', { host: WEB_HOST })}</span>
             </div>
             <button type="submit" className="btn primary" disabled={busy}>{busy ? spinner : t('Sign in')}</button>
           </form>

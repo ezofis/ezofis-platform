@@ -33,7 +33,7 @@ async def open_file(pg, repo, name):
 async def kind(pg, sel): return await pg.evaluate(f"(()=>{{const e=document.querySelector('{sel}'); return e ? e.tagName.toLowerCase()+':'+(e.getAttribute('type')||e.getAttribute('role')||'') : null}})()")
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         # ---- New request ----

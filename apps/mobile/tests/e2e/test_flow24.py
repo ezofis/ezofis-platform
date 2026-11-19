@@ -11,7 +11,7 @@ def calls(method, prefix): return [c for c in M.STATE['calls'] if c[0] == method
 
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://cloud.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)}); localStorage.setItem('ezofis.pollMs','2000')")
         await pg.goto(URL+'#/app/dashboard'); await pg.reload(); await pg.wait_for_timeout(1500)  # pollMs is read when the app loads
