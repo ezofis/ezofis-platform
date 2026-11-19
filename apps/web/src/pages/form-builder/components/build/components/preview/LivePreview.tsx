@@ -17,6 +17,7 @@ import {
 } from '@/api/v6/folder/folder'
 import { getUsers } from '@/api/v6/user'
 import InputRichText from '@/components/base/inputs/InputRichText'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import Icon from '@/components/base/icon/Icon'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -1472,6 +1473,13 @@ const renderPreviewInput = (
       )
     case 'DIVIDER':
       return <Divider className='my-2' />
+    case 'PARAGRAPH':
+      return (
+        <RichTextView
+          className='w-full'
+          html={(field.settings?.specific as any)?.textContent || ''}
+        />
+      )
     case 'TEXT_BUILDER':
       return (
         <InputRichText

@@ -11,6 +11,7 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputRichText from '@/components/base/inputs/InputRichText'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
@@ -1274,6 +1275,13 @@ const FieldRendererBase = ({
       )
     case 'DIVIDER':
       return <div className='h-px w-full bg-gray-3' />
+    case 'PARAGRAPH':
+      return (
+        <RichTextView
+          className='w-full'
+          html={field.settings?.specific?.textContent || ''}
+        />
+      )
 
     case 'EMAIL':
       return (

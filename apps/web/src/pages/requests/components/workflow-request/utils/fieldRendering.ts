@@ -1943,8 +1943,14 @@ export const selectOptionStoredValue = (
 }
 
 // Every field the panels/fields loop should skip rendering an input for
-// (purely presentational blocks).
-export const PRESENTATIONAL_TYPES = new Set(['HEADING', 'LABEL', 'DIVIDER'])
+// (purely presentational blocks). PARAGRAPH is V5's static text block: it has
+// no value, only HTML in settings.specific.textContent.
+export const PRESENTATIONAL_TYPES = new Set([
+  'HEADING',
+  'LABEL',
+  'DIVIDER',
+  'PARAGRAPH',
+])
 
 // True when a section's visible fields include anything other than dividers.
 // A section left with only dividers (everything else hidden) has nothing to
@@ -1986,6 +1992,7 @@ export const SUPPORTED_TYPES = new Set([
   'HEADING',
   'LABEL',
   'DIVIDER',
+  'PARAGRAPH',
 ])
 
 export const getFileExtension = (fileName: string): string => {
