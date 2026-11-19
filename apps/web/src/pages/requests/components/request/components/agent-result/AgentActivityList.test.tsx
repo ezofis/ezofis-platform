@@ -50,9 +50,9 @@ describe('AgentActivityList', () => {
     ])
     expect(items[0].querySelector('[data-icon="tabler:check"]')).toBeTruthy()
     expect(items[0].textContent).toContain('4s')
-    expect(items[2].querySelector('[data-icon="tabler:loader-2"]')).toBeTruthy()
+    expect(items[2].querySelector('[data-testid="agent-typing"]')).toBeTruthy()
     expect(items[2].textContent).toContain(
-      "Searching catalog for 'door operator'…",
+      "Searching catalog for 'door operator'",
     )
   })
 
@@ -76,7 +76,7 @@ describe('AgentActivityList', () => {
     renderWithProviders(
       <AgentActivityList name='Document Preparation' steps={[]} />,
     )
-    expect(screen.getByText(/^Starting…/)).toBeTruthy()
+    expect(screen.getByText('Starting')).toBeTruthy()
     expect(screen.queryByText(/·/)).toBeNull()
   })
 
@@ -103,7 +103,7 @@ describe('AgentActivityList', () => {
       expect.stringContaining('Step 7'),
       expect.stringContaining('Step 8'),
       expect.stringContaining('Step 9'),
-      expect.stringContaining('Thinking…'),
+      expect.stringContaining('Thinking'),
     ])
     expect(screen.queryByText(/Step 6/)).toBeNull()
     // the header clock still counts the whole run

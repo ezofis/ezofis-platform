@@ -8,6 +8,7 @@ import {
   type FormSchema,
 } from '@/api/v6/agentMappingEditor'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
@@ -146,13 +147,19 @@ export default function AgentFormMappingEditor({ node }: { node: Node }) {
 
   return (
     <div
-      className='space-y-2.5 border-t border-gray-3 pt-3'
+      className='animate-in fade-in space-y-3 rounded-xl bg-surface p-4 shadow-sm transition-shadow duration-200 hover:shadow-md'
       data-testid='agent-form-mapping'
     >
       <div className='flex items-center justify-between gap-3'>
-        <div className='flex flex-col'>
-          <span className='text-13 font-medium text-gray-12'>{t`Write results to a form`}</span>
-          <span className='text-11 text-gray-9'>{t`Fills form fields from what the agent finds.`}</span>
+        <div className='flex min-w-0 items-center gap-2.5'>
+          <Icon
+            className='h-4 w-4 shrink-0 stroke-[2] text-green-10'
+            name='lucide:file-input'
+          />
+          <div className='flex min-w-0 flex-col space-y-1'>
+            <span className='text-13 font-medium text-gray-12'>{t`Write results to a form`}</span>
+            <span className='text-11 leading-tight text-gray-9'>{t`Fills form fields from what the agent finds.`}</span>
+          </div>
         </div>
         <InputSwitch
           checked={Boolean(form)}

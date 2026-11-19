@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import cn from '@/utils/cn'
 import AgentFlatTable, {
   type AgentFlatTableColumn,
@@ -74,6 +74,8 @@ type Props = {
   /** QuoteVariantDescription: highlighted "Copied from …" badge. */
   copiedFromLabel?: string | null
   emptyMetaByVariant?: Partial<Record<'alt' | 'opt', QuoteVariantEmptyMeta>>
+  /** Shown at the right of the "Quotes (n)" heading, e.g. the Quote Preview button. */
+  headerAction?: ReactNode
   variants: QuoteVariant[]
   onSelect: (id: QuoteTabId) => void
 }
@@ -82,6 +84,7 @@ export default function QuoteVariantCards({
   activeId,
   changedIds,
   emptyMetaByVariant,
+  headerAction,
   variants,
   onSelect,
 }: Props) {
@@ -97,6 +100,7 @@ export default function QuoteVariantCards({
         <h4 className='text-sm font-semibold text-gray-12'>
           {t`Quotes`} ({variants.length})
         </h4>
+        {headerAction}
       </div>
 
       <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'>
