@@ -85,6 +85,8 @@ public sealed class PlaygroundApiKeyDto
     public DateTime? ExpiresAtUtc { get; set; }
     public bool IsActive { get; set; }
     public bool IsExpired { get; set; }
+    /// <summary>Time of the key's latest call; null when it was never used. Filled by the key list.</summary>
+    public DateTime? LastUsedAtUtc { get; set; }
 }
 
 public sealed class PlaygroundApiUsageLogDto

@@ -103,10 +103,11 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await conn.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(
             $"""
-            SELECT {KeyColumns}
-              FROM dbo."playgroundApiKeys"
-             WHERE "IsActive" = true AND lower("Email") = lower(@email)
-             ORDER BY "CreatedAtUtc" DESC
+            SELECT {KeyColumns},
+                   (SELECT max(u."RequestedAtUtc") FROM dbo."playgroundApiUsageLog" u WHERE u."ApiKeyId" = k."Id") AS "LastUsedAtUtc"
+              FROM dbo."playgroundApiKeys" k
+             WHERE k."IsActive" = true AND lower(k."Email") = lower(@email)
+             ORDER BY k."CreatedAtUtc" DESC
             """, conn);
         cmd.Parameters.AddWithValue("@email", email.Trim());
 
@@ -316,7 +317,9 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             CreatedAtUtc = reader.GetDateTime(5),
             ExpiresAtUtc = expiresAt,
             IsActive = reader.GetBoolean(7),
-            IsExpired = expiresAt.HasValue && expiresAt.Value < DateTime.UtcNow
+            IsExpired = expiresAt.HasValue && expiresAt.Value < DateTime.UtcNow,
+            // Only the list query selects it (column 8).
+            LastUsedAtUtc = reader.FieldCount > 8 && !reader.IsDBNull(8) ? reader.GetDateTime(8) : null
         };
     }
 

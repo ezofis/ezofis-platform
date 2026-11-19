@@ -32,3 +32,11 @@ export const takeReturnTo = (): string | null => {
     return null
   }
 }
+
+/**
+ * Same-site pages that are not part of the app (served as static files by nginx, e.g. the API Playground at
+ * /playground/). Returning to them needs a full page load, not an in-app navigation.
+ */
+export const isStaticPagePath = (value?: string | null): value is string =>
+  isReturnablePath(value) &&
+  /^\/playground(\/|$|[?#])/i.test(String(value).trim())

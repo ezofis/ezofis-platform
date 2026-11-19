@@ -3,6 +3,7 @@ import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import AuthLayout from '@/layouts/auth/AuthLayout'
 import authUserStore from '@/stores/authUserStore'
 import { resetLandingApplied } from '@/utils/landingPage'
+import { isStaticPagePath } from '@/utils/returnTo'
 
 export const Route = createFileRoute('/_auth')({
   component: RouteComponent,
@@ -36,6 +37,11 @@ export const Route = createFileRoute('/_auth')({
       const { isAuthenticated } = authUserStore.getState()
 
       if (isAuthenticated) {
+        // Already signed in and sent here from a static page (API Playground): go straight back to it.
+        const back = searchObj?.redirect ?? urlParams?.get('redirect')
+        if (typeof back === 'string' && isStaticPagePath(back)) {
+          throw redirect({ href: back, reloadDocument: true, replace: true })
+        }
         // user is already logged in -> don’t let them see sign-in
         throw redirect({
           replace: true,

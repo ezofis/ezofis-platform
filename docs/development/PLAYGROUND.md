@@ -17,8 +17,10 @@ No extra container, host or nginx route is needed.
 
 ## How a key works
 
-1. **Create:** `POST /api/playground/keys` with `userName` + `password` (JSON body), optional `tenantId`,
-   `daysValid` (max 365) and `scope` (`read` default, or `read-write`). The response holds the full key **once**.
+1. **Create:** sign in to EZOFIS as usual and open `/playground/` (the API Keys page). It reuses the app's sign-in
+   (see "Sign-in" below) and calls `POST /api/playground/keys` with `name` (required), `daysValid` (0 = never,
+   max 365) and `scope` (`read` default, or `read-write`). No password is ever sent to the playground. The key is
+   made for the signed-in user in the signed-in organization. The response holds the full key **once**.
    Only its SHA-256 hash is stored (`dbo."playgroundApiKeys"` in the tenant DB, `catalog."PlaygroundApiKeyRoutes"`
    pointing the hash at its tenant).
 2. **Use:** send `X-API-Key: pg_…` to a **public** API endpoint (see below). `PlaygroundApiKeyMiddleware` runs before
@@ -70,25 +72,35 @@ Use `[Lookup(...)]` on an action for anything else. Public operations also carry
 
 | Endpoint | Auth | What |
 |---|---|---|
-| `GET /api/playground/info` | none | Social sign-in client ids, rate limit, scopes |
-| `POST /api/playground/keys` | password in body | Sign in and create a key (shown once) |
-| `GET /api/playground/keys` | key or token | Your keys (hint only) |
+| `GET /api/playground/info` | none | Key header, scopes, rate limit |
+| `POST /api/playground/keys` | sign-in token only | Create a key (shown once) |
+| `POST /api/playground/keys/{id}/rotate` | sign-in token only | New key with the same name, access and expiry date (shown once); the old key is revoked |
+| `GET /api/playground/keys` | key or token | Your keys (hint only), with when each was last used |
 | `DELETE /api/playground/keys/{id}` | key or token | Revoke one of your keys |
 | `GET /api/playground/usage` | key or token | Your usage summary and last 500 calls |
 | `GET /api/playground/endpoints` | key or token | The public part of the OpenAPI v1 document, with dropdown hints (works while Swagger is off) |
 
 ## Pages
 
-`index.html` (create a key), `my-api-keys.html` (list, revoke), `usage-report.html`, `try-api.html` (the public endpoints
+`index.html` (API Keys: list, create, rotate, revoke), `usage-report.html`, `try-api.html` (the public endpoints
 from `/api/playground/endpoints`), guided pages that call the real endpoints (`workflow-*.html`, `inbox.html`,
 `move-next.html`, `upload-file.html`, `download-file.html`, `repository-filter.html`), `examples.html`,
-`playground-documentation.html`. Shared helpers: `js/playground-common.js` (`apiFetch` sends only `X-API-Key`).
+`playground-documentation.html`. Shared helpers: `js/playground-session.js` (your EZOFIS sign-in, for key management) and `js/playground-common.js` (`apiFetch` sends only `X-API-Key`; the other pages still read the last created key from this browser until the API reference asks for a key per tab).
 The folder is excluded from the web ESLint/Prettier runs.
+
+## Sign-in
+
+The playground runs on the same site as the app, so `js/playground-session.js` reads the app's sign-in from the
+browser (`localStorage` `identity` and `session`, base64 JSON; see `apps/web/src/stores/authUserStore.ts`) and sends
+`Authorization: Bearer …` and `X-Tenant-Id` for key management. Every sign-in method of the app therefore works
+(password, two-factor, Google, Microsoft). An old Classic (V5) sign-in is ignored. When there is no sign-in, or it has
+expired, the page shows **Sign in to EZOFIS**, which opens `/sign-in?redirect=/playground/…`; after sign-in the app
+returns there with a full page load (`isStaticPagePath` in `apps/web/src/utils/returnTo.ts`). If the app changes how
+it stores the sign-in, change `playground-session.js` only. Signing out of EZOFIS signs you out of the playground; it
+does not turn keys off (revoke or expiry does).
 
 ## Not supported yet
 
-- Google/Microsoft sign-in on the create page (the pages don't send an id token yet).
-- Accounts with two-factor sign-in.
 - Agents paths that nginx sends straight to the agents container (`/api/pdf/*`, `/api/report-agent/*`,
   `/api/ezDataImport`): they never reach the API, so keys don't work there.
 - The rate limit is counted per API container; a scaled-out API would need a shared (Redis) counter.

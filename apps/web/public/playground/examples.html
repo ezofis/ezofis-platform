@@ -24,7 +24,7 @@
     <div class="flex space-x-4 text-sm">
       <a href="examples.html" class="px-3 py-1 rounded text-white bg-gradient-to-r from-neutral-800 to-neutral-900">Code Examples</a>
       <a href="playground-documentation.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">Developer Docs</a>
-      <a href="my-api-keys.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">My API Keys</a>
+      <a href="index.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Keys</a>
       <a href="usage-report.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Usage</a>
     </div>
   </nav>
@@ -144,17 +144,29 @@
       document.getElementById('instanceIdWrap').classList.toggle('hidden', fn !== 'moveNext');
       document.getElementById('itemIdWrap').classList.toggle('hidden', fn !== 'downloadFile');
       const curlMap = {
-        apikey: `curl -X POST "${base}/api/playground/keys" \\\n  -H "Content-Type: application/json" \\\n  -d '{"userName": "user@example.com", "password": "YourPassword", "daysValid": 30, "scope": "read"}'\n\n# The response has "apiKey" once; it is never shown again. Then call any endpoint with it:\ncurl "${base}/api/workflows" -H "X-API-Key: pg_..."`,
+        apikey: `# Create a key on the API Keys page of the playground (signed in to EZOFIS). It is shown once; store it safely.
+# Then call a public endpoint with it:
+curl "${base}/api/workflows" -H "X-API-Key: pg_..."`,
         workflows: `curl -X GET "${base}/api/workflows" \\\n  -H "X-API-Key: ${apiKey}"`,
         start: `# 1. Find the id of "${workflowName}" in the list\ncurl "${base}/api/workflows" -H "X-API-Key: ${apiKey}"\n\n# 2. Start it (needs a read-write key)\ncurl -X POST "${base}/api/workflows/WORKFLOW_ID/start" \\\n  -H "X-API-Key: ${apiKey}" \\\n  -F "file=@Archive_Sample.pdf;type=application/pdf" \\\n  -F "context=string" \\\n  -F "envType=string"`,
         moveNext: `# workflowId: the id of "${workflowName}" from GET /api/workflows (needs a read-write key)\ncurl -X POST "${base}/api/workflows/instances/${instanceId}/move-next" \\\n  -H "X-API-Key: ${apiKey}" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n  "workflowId": "WORKFLOW_ID",\n  "activityid": "YOUR_ACTIVITY_ID",\n  "review": "approve",\n  "comments": "Approved via playground"\n}'`,
         uploadFile: `# Repository "${repositoryName}": find its id with GET /api/repositories (needs a read-write key)\n# 1. OCR (fields: from GET /api/repositories/REPO_ID, e.g. ["Supplier, SHORT_TEXT"])\ncurl -X POST "${base}/api/uploadAndIndex/uploadForOcr" \\\n  -H "X-API-Key: ${apiKey}" \\\n  -F "repositoryId=REPO_ID" \\\n  -F "file=@invoice.pdf;type=application/pdf" \\\n  -F "ocrType=ADVANCED" \\\n  -F "pageNo=1" \\\n  -F 'fields=["Supplier, SHORT_TEXT"]'\n\n# 2. Archive with the OCR values (ocrFieldList name/value) as metadata\ncurl -X POST "${base}/api/repositories/REPO_ID/items/upload-archive" \\\n  -H "X-API-Key: ${apiKey}" \\\n  -F "file=@invoice.pdf;type=application/pdf" \\\n  -F 'metadata={"Supplier":"ACME"}'`,
         downloadFile: `curl -X GET "${base}/api/repositories/${repositoryId}/items/${itemId}/file?disposition=attachment" \\\n  -H "X-API-Key: ${apiKey}" \\\n  -o invoice.pdf`,
         repoFilter: `curl -X GET "${base}/api/repositories/${repositoryId}/items/filter-fields" -H "X-API-Key: ${apiKey}"\n\ncurl -X GET "${base}/api/repositories/${repositoryId}/items/facets/Supplier?limit=100" -H "X-API-Key: ${apiKey}"\n\ncurl -X POST "${base}/api/repositories/${repositoryId}/items/query" \\\n  -H "X-API-Key: ${apiKey}" -H "Content-Type: application/json" \\\n  -d '{"filters":{"Supplier":["ACME"]},"page":1,"pageSize":50}'`
-      };
+        apikey: `import os
+import requests
+
+# Create the key on the API Keys page of the playground, then keep it outside your code, e.g. in an env variable.
+api_key = os.environ["EZOFIS_API_KEY"]
+
+print(requests.get("${base}/api/workflows", headers={"X-API-Key": api_key}).json())`,
       const pyMap = {
         apikey: `import requests\n\nresp = requests.post(\n    "${base}/api/playground/keys",\n    json={"userName": "user@example.com", "password": "YourPassword", "daysValid": 30, "scope": "read"}\n)\napi_key = resp.json()["apiKey"]  # shown once; store it safely\n\nprint(requests.get("${base}/api/workflows", headers={"X-API-Key": api_key}).json())`,
-        workflows: `import requests\n\nresp = requests.get(\n    "${base}/api/workflows",\n    headers={"X-API-Key": "${apiKey}"}\n)\nprint(resp.json())`,
+        apikey: `// Create the key on the API Keys page of the playground, then keep it outside your code (server side only).
+const apiKey = process.env.EZOFIS_API_KEY;
+
+const workflows = await fetch("${base}/api/workflows", { headers: { "X-API-Key": apiKey } });
+console.log(await workflows.json());`,
         start: `import requests\n\nheaders = {"X-API-Key": "${apiKey}"}  # needs a read-write key\nworkflows = requests.get("${base}/api/workflows", headers=headers).json()\nworkflow_id = next(w["id"] for w in workflows if w["name"].lower() == "${workflowName}".lower())\n\nfiles = {"file": open("Archive_Sample.pdf", "rb")}\ndata = {"context": "string", "envType": "string"}\nresp = requests.post(f"${base}/api/workflows/{workflow_id}/start", headers=headers, files=files, data=data)\nprint(resp.json())`,
         moveNext: `import requests\n\nheaders = {"X-API-Key": "${apiKey}"}  # needs a read-write key\nworkflows = requests.get("${base}/api/workflows", headers=headers).json()\nworkflow_id = next(w["id"] for w in workflows if w["name"].lower() == "${workflowName}".lower())\n\npayload = {"workflowId": workflow_id, "activityid": "YOUR_ACTIVITY_ID", "review": "approve", "comments": "Approved via playground"}\nresp = requests.post("${base}/api/workflows/instances/${instanceId}/move-next", headers=headers, json=payload)\nprint(resp.json())`,
         uploadFile: `import json, requests\n\nheaders = {"X-API-Key": "${apiKey}"}  # needs a read-write key\nrepos = requests.get("${base}/api/repositories", headers=headers).json()\nrepo = next(r for r in repos if r["name"].lower() == "${repositoryName}".lower())\nfields = requests.get(f"${base}/api/repositories/{repo['id']}", headers=headers).json().get("fields", [])\nocr_fields = json.dumps([f"{f['name']}, {f.get('dataType', 'SHORT_TEXT')}" for f in fields])\n\n# 1. OCR\nwith open("invoice.pdf", "rb") as fh:\n    ocr = requests.post("${base}/api/uploadAndIndex/uploadForOcr", headers=headers,\n        files={"file": fh}, data={"repositoryId": repo["id"], "ocrType": "ADVANCED", "pageNo": "1", "fields": ocr_fields}).json()\nmetadata = {i["name"]: i.get("value") or "" for i in ocr.get("ocrFieldList", [])}\n\n# 2. Archive with the OCR values as metadata\nwith open("invoice.pdf", "rb") as fh:\n    resp = requests.post(f"${base}/api/repositories/{repo['id']}/items/upload-archive", headers=headers,\n        files={"file": fh}, data={"metadata": json.dumps(metadata)})\nprint(resp.json())`,

@@ -1,14 +1,11 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.OpenApi.Extensions;
 using Microsoft.OpenApi.Models;
-using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Playground;
 using SaaSApp.Api.Swagger;
-using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Security;
@@ -17,23 +14,24 @@ using Swashbuckle.AspNetCore.Swagger;
 namespace SaaSApp.Api.Controllers.Playground;
 
 /// <summary>
-/// API Playground: create, list and revoke your API keys, see your usage, and list the endpoints a key can call.
-/// A key works on every API endpoint through the <c>X-API-Key</c> header (see <c>PlaygroundApiKeyMiddleware</c>);
-/// these endpoints only manage keys. Pages: <c>/playground/</c> (apps/web/public/playground).
+/// API Playground: manage your API keys (create, list, rotate, revoke), see your usage, and list the public endpoints
+/// a key can call. Keys are managed with your normal EZOFIS sign-in (the playground pages reuse the app's session);
+/// a key itself is used with the <c>X-API-Key</c> header on public endpoints (see <c>PlaygroundApiKeyMiddleware</c>).
+/// Pages: <c>/playground/</c> (apps/web/public/playground).
 /// </summary>
 [ApiController]
 [Route("api/playground")]
 public sealed class PlaygroundController : ControllerBase
 {
-    private const string LoggedFrom = "PLAYGROUND";
     private const string EndpointsCacheKey = "playground-endpoints";
+
+    /// <summary>Longest key name accepted (the database column is wider).</summary>
+    public const int MaxKeyNameLength = 100;
 
     /// <summary>Endpoint groups never shown in the playground (keys can't call them anyway).</summary>
     private static readonly string[] HiddenPathPrefixes = ["/api/auth", "/api/admin", "/api/Signup", "/api/playground", "/hangfire", "/swagger"];
 
     private readonly IPlaygroundApiKeyService _keys;
-    private readonly IPlaygroundKeyGate _gate;
-    private readonly IDbContextFactory<CatalogDbContext> _catalog;
     private readonly ITenantProvider _tenantProvider;
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly ITenantConnectionStringResolver _connectionResolver;
@@ -43,8 +41,6 @@ public sealed class PlaygroundController : ControllerBase
 
     public PlaygroundController(
         IPlaygroundApiKeyService keys,
-        IPlaygroundKeyGate gate,
-        IDbContextFactory<CatalogDbContext> catalog,
         ITenantProvider tenantProvider,
         ITenantConnectionProvider connectionProvider,
         ITenantConnectionStringResolver connectionResolver,
@@ -53,8 +49,6 @@ public sealed class PlaygroundController : ControllerBase
         ILogger<PlaygroundController> logger)
     {
         _keys = keys;
-        _gate = gate;
-        _catalog = catalog;
         _tenantProvider = tenantProvider;
         _connectionProvider = connectionProvider;
         _connectionResolver = connectionResolver;
@@ -63,7 +57,7 @@ public sealed class PlaygroundController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>Playground settings for the sign-in page (social sign-in client ids, limits).</summary>
+    /// <summary>Playground settings for the pages (key header, scopes, rate limit).</summary>
     [HttpGet("info")]
     [AllowAnonymous]
     public IActionResult GetInfo() => Ok(new
@@ -71,44 +65,37 @@ public sealed class PlaygroundController : ControllerBase
         playgroundName = "API Playground",
         keyHeader = PlaygroundApiKeys.HeaderName,
         scopes = new[] { PlaygroundKeyScope.Read, PlaygroundKeyScope.ReadWrite },
+        maxDaysValid = 365,
         rateLimitPerMinute = int.TryParse(_configuration["Playground:RateLimitPerMinute"], out var perMinute)
             ? perMinute
-            : PlaygroundRateLimiter.DefaultPerMinute,
-        socialAuth = new
-        {
-            googleClientId = _configuration["Playground:GoogleClientId"] ?? "",
-            msalClientId = _configuration["Playground:MsalClientId"] ?? ""
-        }
+            : PlaygroundRateLimiter.DefaultPerMinute
     });
 
     /// <summary>
-    /// Sign in (password, or Google/Microsoft with an id token) and create a new API key. The full key is in this
-    /// response only; it is stored as a hash. Keys are read-only unless <c>scope</c> is <c>read-write</c>.
+    /// Create a new API key for yourself in the organization you are signed in to. Needs your normal EZOFIS sign-in
+    /// (an API key can't create keys). The full key is in this response only; it is stored as a hash. Keys are
+    /// read-only unless <c>scope</c> is <c>read-write</c>.
     /// </summary>
     [HttpPost("keys")]
-    [AllowAnonymous]
-    public async Task<IActionResult> CreateKey([FromBody] PlaygroundCreateKeyRequest request, CancellationToken cancellationToken)
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    public async Task<IActionResult> CreateKey([FromBody] PlaygroundCreateKeyRequest? request, CancellationToken cancellationToken)
     {
-        var (signIn, denied) = await SignInAsync(request, cancellationToken);
+        var invalid = Validate(request);
+        if (invalid is not null)
+            return invalid;
+
+        var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
 
-        var expires = request.DaysValid > 0 ? DateTime.UtcNow.AddDays(Math.Min(request.DaysValid, 365)) : (DateTime?)null;
-        var created = await _gate.InTenantAsync(signIn!.TenantId, (_, connection) =>
-            _keys.CreateAsync(signIn.TenantId, connection,
-                new CreatePlaygroundApiKeyRequest(signIn.Email, request.KeyLabel, expires, request.Scope), cancellationToken),
-            cancellationToken);
+        var expires = request!.DaysValid > 0 ? DateTime.UtcNow.AddDays(request.DaysValid) : (DateTime?)null;
+        var created = await _keys.CreateAsync(caller!.TenantId, caller.ConnectionString,
+            new CreatePlaygroundApiKeyRequest(caller.Email, request.Name!.Trim(), expires, request.Scope), cancellationToken);
 
-        return Ok(new
-        {
-            apiKey = created.ApiKey,
-            key = created.Key,
-            tenantName = signIn.TenantName,
-            message = "Copy this key now. It is not shown again."
-        });
+        return Ok(new { apiKey = created.ApiKey, key = created.Key, message = "Copy this key now. It is not shown again." });
     }
 
-    /// <summary>Your active keys in this organization (only a hint of each key is shown).</summary>
+    /// <summary>Your active keys in this organization (only a hint of each key is shown), with when each was last used.</summary>
     [HttpGet("keys")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]
     public async Task<IActionResult> ListKeys(CancellationToken cancellationToken)
@@ -119,6 +106,39 @@ public sealed class PlaygroundController : ControllerBase
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
         return Ok(new { totalKeys = keys.Count, keys });
+    }
+
+    /// <summary>
+    /// Replace one of your keys: a new key with the same name, access and expiry date is created (shown once), and the
+    /// old key is revoked. Needs your normal EZOFIS sign-in.
+    /// </summary>
+    [HttpPost("keys/{id:guid}/rotate")]
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    public async Task<IActionResult> RotateKey(Guid id, CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await CallerAsync(cancellationToken);
+        if (denied is not null)
+            return denied;
+
+        var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
+        var old = keys.FirstOrDefault(k => k.Id == id);
+        if (old is null)
+            return NotFound(new { error = "Key not found." });
+        if (old.IsExpired)
+            return BadRequest(new { error = "This key has expired. Create a new key instead." });
+
+        // New key first, so a failure never leaves the caller with no working key.
+        var created = await _keys.CreateAsync(caller.TenantId, caller.ConnectionString,
+            new CreatePlaygroundApiKeyRequest(caller.Email, old.KeyLabel, old.ExpiresAtUtc, old.Scope), cancellationToken);
+        await _keys.RevokeAsync(caller.TenantId, caller.ConnectionString, caller.Email, old.Id, cancellationToken);
+
+        return Ok(new
+        {
+            apiKey = created.ApiKey,
+            key = created.Key,
+            revokedKeyId = old.Id,
+            message = "Copy the new key now. It is not shown again. The old key stops working within a minute."
+        });
     }
 
     /// <summary>Turn off one of your keys. It stops working within a minute.</summary>
@@ -189,6 +209,19 @@ public sealed class PlaygroundController : ControllerBase
             path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
             || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A name is required (so keys can be told apart); expiry is at most 365 days.</summary>
+    private BadRequestObjectResult? Validate(PlaygroundCreateKeyRequest? request)
+    {
+        var name = request?.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+            return BadRequest(new { error = "name is required." });
+        if (name.Length > MaxKeyNameLength || name.Contains('\0'))
+            return BadRequest(new { error = $"name must be at most {MaxKeyNameLength} characters." });
+        if (request!.DaysValid is < 0 or > 365)
+            return BadRequest(new { error = "daysValid must be between 0 (no expiry) and 365." });
+        return null;
+    }
+
     private sealed record Caller(Guid TenantId, string ConnectionString, string Email);
 
     /// <summary>The signed-in user (or key owner): email from the token, organization from the token/header.</summary>
@@ -213,108 +246,10 @@ public sealed class PlaygroundController : ControllerBase
 
         return (new Caller(tenantId.Value, connection, email), null);
     }
-
-    private sealed record SignedIn(Guid TenantId, string? TenantName, string Email);
-
-    private async Task<(SignedIn? SignedIn, IActionResult? Denied)> SignInAsync(PlaygroundCreateKeyRequest? request, CancellationToken cancellationToken)
-    {
-        var email = request?.UserName?.Trim();
-        if (string.IsNullOrWhiteSpace(email) || email.Contains('\0'))
-            return (null, BadRequest(new { error = "userName is required." }));
-
-        var provider = NormalizeSocialProvider(request!.Provider);
-        if (provider is null && string.IsNullOrWhiteSpace(request.Password))
-            return (null, BadRequest(new { error = "password is required, or pass provider=google|microsoft with idToken." }));
-
-        var (tenantId, tenantName, tenantError) = await ResolveTenantAsync(email, request.TenantId, cancellationToken);
-        if (tenantError is not null)
-            return (null, tenantError);
-
-        LoginResult result;
-        try
-        {
-            result = await _gate.InTenantAsync(tenantId, (sp, _) =>
-            {
-                var auth = sp.GetRequiredService<IEzofisAuthService>();
-                return provider is null
-                    ? auth.LoginAsync(email, request.Password!, tenantId, LoggedFrom,
-                        HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), cancellationToken)
-                    : auth.SocialLoginAsync(email, provider, tenantId, new SocialProof(request.IdToken, null), cancellationToken, LoggedFrom);
-            }, cancellationToken);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return (null, Unauthorized(new { error = ex.Message }));
-        }
-        catch (ArgumentException ex)
-        {
-            return (null, BadRequest(new { error = ex.Message }));
-        }
-
-        return result switch
-        {
-            LoginSuccess => (new SignedIn(tenantId, tenantName, email), null),
-            LoginRequiresTwoFactor => (null, BadRequest(new { error = "This account uses two-factor sign-in, which the playground does not support yet." })),
-            LoginRequiresPasswordSetup => (null, BadRequest(new { error = "Set your password in EZOFIS first, then try again." })),
-            _ => (null, StatusCode(StatusCodes.Status500InternalServerError, new { error = "Unexpected sign-in result." }))
-        };
-    }
-
-    /// <summary>Same lookup as the sign-in page (<c>GET /api/auth/tenants</c>): active organizations of this email.</summary>
-    private async Task<(Guid TenantId, string? TenantName, IActionResult? Error)> ResolveTenantAsync(
-        string email, Guid? requested, CancellationToken cancellationToken)
-    {
-        var normalized = email.ToLowerInvariant();
-        await using var context = await _catalog.CreateDbContextAsync(cancellationToken);
-        var tenants = await (
-                from ut in context.UserTenants.AsNoTracking()
-                join t in context.Tenants.AsNoTracking() on ut.TenantId equals t.Id
-                where t.IsActive && ut.Email.ToLower() == normalized
-                orderby t.Name
-                select new { TenantId = t.Id, t.Name, ut.Role })
-            .ToListAsync(cancellationToken);
-
-        if (requested is { } id && id != Guid.Empty)
-        {
-            var match = tenants.FirstOrDefault(t => t.TenantId == id);
-            return match is null
-                ? (Guid.Empty, null, NotFound(new { error = "This email has no account in that organization." }))
-                : (match.TenantId, match.Name, null);
-        }
-
-        return tenants.Count switch
-        {
-            0 => (Guid.Empty, null, NotFound(new { error = "No organization found for this email." })),
-            1 => (tenants[0].TenantId, tenants[0].Name, null),
-            _ => (Guid.Empty, null, Conflict(new
-            {
-                message = "Multiple organizations found for this email. Select one and try again.",
-                requiresTenantSelection = true,
-                tenants = tenants.Select(t => new { tenantId = t.TenantId, name = t.Name, role = t.Role })
-            }))
-        };
-    }
-
-    private static string? NormalizeSocialProvider(string? provider)
-    {
-        var value = provider?.Trim();
-        if (string.IsNullOrEmpty(value)) return null;
-        if (value.Equals("google", StringComparison.OrdinalIgnoreCase)) return "google";
-        if (value.Equals("microsoft", StringComparison.OrdinalIgnoreCase) || value.Equals("office365", StringComparison.OrdinalIgnoreCase))
-            return "microsoft";
-        return null;
-    }
 }
 
-/// <summary>Sign in and create a key. Sent as a JSON body so the password never appears in a URL or a log line.</summary>
+/// <summary>Create a key for the signed-in user.</summary>
+/// <param name="Name">Required, at most 100 characters, e.g. "Invoice import script".</param>
 /// <param name="DaysValid">0 = no expiry; at most 365.</param>
 /// <param name="Scope"><c>read</c> (default) or <c>read-write</c>.</param>
-public sealed record PlaygroundCreateKeyRequest(
-    string? UserName,
-    string? Password,
-    string? Provider,
-    string? IdToken,
-    Guid? TenantId,
-    int DaysValid,
-    string? KeyLabel,
-    string? Scope);
+public sealed record PlaygroundCreateKeyRequest(string? Name, int DaysValid, string? Scope);

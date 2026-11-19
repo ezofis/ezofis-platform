@@ -3,7 +3,7 @@ import apiRouter from '@/api/apiRouter'
 import { markUserSessionFetchedForRedirect } from '@/api/v6/auth'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
-import { takeReturnTo } from '@/utils/returnTo'
+import { isStaticPagePath, takeReturnTo } from '@/utils/returnTo'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 
 type RedirectAfterLoginOptions = {
@@ -120,6 +120,12 @@ export const redirectAfterLogin = async ({
 
   // Session already loaded — skip duplicate /userSession in AppLayout
   markUserSessionFetchedForRedirect()
+
+  // Static pages outside the app (API Playground) need a full page load.
+  if (isStaticPagePath(String(destination))) {
+    window.location.replace(String(destination))
+    return
+  }
 
   if (typeof destination === 'string' && destination.includes('?')) {
     const [pathname, query = ''] = destination.split('?')

@@ -23,7 +23,7 @@
         <div class="flex space-x-4 text-sm">
             <a href="examples.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">Code Examples</a>
             <a href="playground-documentation.html" class="px-3 py-1 rounded text-white bg-gradient-to-r from-neutral-800 to-neutral-900">Developer Docs</a>
-            <a href="my-api-keys.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">My API Keys</a>
+            <a href="index.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Keys</a>
             <a href="usage-report.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Usage</a>
         </div>
     </nav>
@@ -55,14 +55,14 @@
                         <article class="doc-card">
                             <header class="doc-card-header">
                                 <h2>API key</h2>
-                                <p class="doc-lead">One key works on every EZOFIS API endpoint: send it as <code>X-API-Key</code>. It acts as your own account (same organization and permissions), read-only unless you chose read and write, and is limited to 60 calls a minute. Keys can't call sign-in or admin endpoints. New endpoints work with your key automatically; see Try Any Endpoint.</p>
+                                <p class="doc-lead">A key works on the public EZOFIS API endpoints (the ones listed in Try Any Endpoint): send it as <code>X-API-Key</code>. It acts as your own account (same organization and permissions), read-only unless you chose read and write, and is limited to 60 calls a minute. Keys can't call other endpoints. Create, rotate and revoke your keys on the API Keys page, signed in with your normal EZOFIS account.</p>
                             </header>
                             <div class="doc-card-body">
                                 <ul class="doc-meta">
-                                    <li class="doc-meta-row"><span class="doc-meta-k">Endpoints</span><span class="doc-meta-v"><code>POST /api/playground/keys</code> (sign in, new key shown once), <code>GET /api/playground/keys</code> (your keys), <code>DELETE /api/playground/keys/{id}</code> (revoke)</span></li>
-                                    <li class="doc-meta-row"><span class="doc-meta-k">JSON body</span><span class="doc-meta-v"><code>userName</code>, <code>password</code>, optional <code>tenantId</code>, <code>daysValid</code> (max 365), <code>scope</code> (<code>read</code> or <code>read-write</code>). The password is never stored or put in the URL.</span></li>
-                                    <li class="doc-meta-row"><span class="doc-meta-k">Response</span><span class="doc-meta-v"><code>apiKey</code> (shown once; only a hash is stored), <code>key</code> (id, hint, scope, expiry), <code>tenantName</code></span></li>
-                                    <li class="doc-meta-row"><span class="doc-meta-k">Errors</span><span class="doc-meta-v"><code>401</code> bad or expired key, <code>403</code> read-only key on a write call or blocked endpoint, <code>429</code> over the rate limit (see <code>Retry-After</code>)</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Endpoints</span><span class="doc-meta-v"><code>POST /api/playground/keys</code> (new key, shown once), <code>GET /api/playground/keys</code> (your keys), <code>POST /api/playground/keys/{id}/rotate</code> (new key, old one revoked), <code>DELETE /api/playground/keys/{id}</code> (revoke). Creating and rotating need your EZOFIS sign-in, not a key.</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Create body</span><span class="doc-meta-v"><code>name</code> (required), <code>daysValid</code> (0 = never, max 365), <code>scope</code> (<code>read</code> or <code>read-write</code>). No password is ever sent.</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Response</span><span class="doc-meta-v"><code>apiKey</code> (shown once; only a hash is stored), <code>key</code> (id, hint, scope, expiry)</span></li>
+                                    <li class="doc-meta-row"><span class="doc-meta-k">Errors</span><span class="doc-meta-v"><code>401</code> bad or expired key, <code>403</code> read-only key on a write call, or an endpoint that is not public, <code>429</code> over the rate limit (see <code>Retry-After</code>)</span></li>
                                 </ul>
                             </div>
                         </article>

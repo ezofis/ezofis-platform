@@ -56,6 +56,7 @@ public class PlaygroundApiKeyMiddlewareTests
     [InlineData("GET", "/swagger/v1/swagger.json")]
     [InlineData("POST", "/api/Signup")]
     [InlineData("POST", "/api/playground/keys")]
+    [InlineData("POST", "/api/playground/keys/3f2a0000-0000-0000-0000-000000000001/rotate")]
     public async Task Keys_cannot_reach_sign_in_admin_or_key_creation(string method, string path)
     {
         var (gate, next, context) = Setup(method, path, scope: PlaygroundKeyScope.ReadWrite);
