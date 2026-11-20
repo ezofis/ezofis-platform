@@ -1099,12 +1099,23 @@ function CreateRolePage({
   return (
     <SettingsWizardLayout
       activeStep={activeStep}
+      entityName={roleName}
       headerDescription={ROLE_STEP_MSGS[activeStep]?.description}
       headerTitle={ROLE_STEP_MSGS[activeStep]?.title}
+      isNewItem={editingRoleId === null}
       isSaving={isSaving}
       moduleTitle={msg`Roles & Permissions`}
       saveLabel={submitLabel}
       steps={wizardSteps}
+      unsavedValue={{
+        description,
+        // Only what is switched on: rebuilding the rows when the menus load is not an edit.
+        permissions: permissionRows
+          .filter((row) => row.enabled || (row.actions ?? []).length > 0)
+          .map((row) => [row.categoryKey, row.enabled, row.actions ?? []]),
+        roleName,
+        users: selectedUsers.map((user) => user.value),
+      }}
       setupTitle={editingRoleId ? msg`Edit Role` : msg`Create Role`}
       onBack={handleBack}
       onBackToSettings={onBackToSettings}

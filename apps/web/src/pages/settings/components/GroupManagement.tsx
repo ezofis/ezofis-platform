@@ -824,12 +824,18 @@ function GroupSetup({
   return (
     <SettingsWizardLayout
       activeStep={activeStep}
+      entityName={draftGroup.name}
       headerDescription={GROUP_STEP_MSGS[activeStep]?.description}
       headerTitle={GROUP_STEP_MSGS[activeStep]?.title}
+      isNewItem={editingGroupId === null}
       isSaving={isSaving}
       moduleTitle={msg`Group Management`}
       saveLabel={editingGroupId ? t`Update Group` : t`Save Group`}
       steps={wizardSteps}
+      unsavedValue={{
+        group: draftGroup,
+        members: (selectedMembers ?? []).map((member) => member.value),
+      }}
       setupTitle={editingGroupId ? msg`Edit Group` : msg`Create Group`}
       onBack={handleBack}
       onBackToSettings={onBackToSettings}

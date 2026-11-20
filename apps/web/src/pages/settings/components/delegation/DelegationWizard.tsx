@@ -372,11 +372,17 @@ export default function DelegationWizard({
     <SettingsWizardLayout
       activeStep={activeStep}
       headerDescription={msg`Hand over workflow requests to backup users for specific dates and workflows.`}
+      isNewItem={!isEdit}
       isNextHidden={readOnly && activeStep === STEP_MSGS.length - 1}
       isSaving={isSaving}
       moduleTitle={msg`Delegations`}
       saveLabel={isEdit ? t`Save changes` : t`Create delegation`}
       steps={steps}
+      entityName={
+        effectiveAssigneeId && users.length
+          ? t`Delegation for ${userName(effectiveAssigneeId)}`
+          : undefined
+      }
       headerAction={
         !readOnly && !isEdit && activeStep === STEP_MSGS.length - 1 ? (
           <Button
@@ -394,6 +400,19 @@ export default function DelegationWizard({
           : isEdit
             ? msg`Edit Delegation`
             : msg`New Delegation`
+      }
+      unsavedValue={
+        readOnly
+          ? undefined
+          : {
+              actions,
+              assigneeId,
+              fromDate,
+              rows,
+              sameDelegate,
+              toDate,
+              onPeriodEnd,
+            }
       }
       setupTitle={
         readOnly

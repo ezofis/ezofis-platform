@@ -1112,12 +1112,15 @@ function PortalSetup({
   return (
     <SettingsWizardLayout
       activeStep={activeStep}
+      entityName={draftPortal.name}
       headerDescription={PORTAL_STEP_MSGS[activeStep]?.description}
       headerTitle={PORTAL_STEP_MSGS[activeStep]?.title}
+      isNewItem={editingPortalId === null}
       isSaving={isSaving}
       moduleTitle={msg`Portal Configuration`}
       saveLabel={editingPortalId ? t`Update Portal` : t`Save Portal`}
       steps={wizardSteps}
+      unsavedValue={draftPortal}
       setupTitle={editingPortalId ? msg`Edit Portal` : msg`Create Portal`}
       onBack={() => {
         setShowErrors(false)
