@@ -87,7 +87,8 @@ describe('Re-run in the background', () => {
     const tab = screen.getByTestId('agent-node-tab')
     expect(tab.getAttribute('aria-busy')).toBe('true')
     // the earlier result is still on the page
-    expect(screen.getByRole('region', { name: 'Matched items' })).toBeTruthy()
+    // A qualify agent's run is drawn with the legacy Qualify screen.
+    expect(screen.getAllByText(/Matched Items/).length).toBeGreaterThan(0)
     // the button says Running and cannot be used again
     const running = screen.getByRole('button', { name: 'Running' })
     expect((running as HTMLButtonElement).disabled).toBe(true)
@@ -126,7 +127,8 @@ describe('Re-run in the background', () => {
     expect(alert.textContent).toContain('The re-run failed.')
     expect(alert.textContent).toContain('model_error: model call failed')
     expect(alert.textContent).toContain('The earlier result is shown below.')
-    expect(screen.getByRole('region', { name: 'Matched items' })).toBeTruthy()
+    // A qualify agent's run is drawn with the legacy Qualify screen.
+    expect(screen.getAllByText(/Matched Items/).length).toBeGreaterThan(0)
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ variant: 'error' }),
     )

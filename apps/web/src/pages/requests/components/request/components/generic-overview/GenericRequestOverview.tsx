@@ -88,6 +88,10 @@ import AttachmentSplitView from './AttachmentSplitView'
 import LeftViewerAttachmentStrip, {
   attachmentKeyOf,
 } from './LeftViewerAttachmentStrip'
+import SplitResizeHandle, {
+  RIGHT_PANE_MAX,
+  useRightPaneWidth,
+} from './SplitResizeHandle'
 import TaskRequirements from './TaskRequirements'
 
 interface ChecklistItem {
@@ -912,9 +916,23 @@ const DocumentFormSplitLayout = ({
   // same-height bar so they line up with the strip's cards.
   const tabsCenteredOnStrip =
     summaryAgentBlocks.length === 0 && viewerStripAttachments.length > 1
+  // Slider between the document and the agent view: the right side takes 30-100 % of the width.
+  const { rightPct, setRightPct } = useRightPaneWidth()
+  const splitRowRef = useRef<HTMLDivElement>(null)
+  const leftHidden = rightPct >= RIGHT_PANE_MAX
   return (
-    <div className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-gray-1'>
-      <div className='relative flex h-full w-[42%] max-w-[800px] min-w-[280px] shrink-0 flex-col overflow-hidden border-r border-gray-3 bg-gray-1'>
+    <div
+      className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-gray-1'
+      ref={splitRowRef}
+    >
+      <div
+        aria-hidden={leftHidden}
+        style={{ width: `${100 - rightPct}%` }}
+        className={cn(
+          'relative flex h-full shrink-0 flex-col overflow-hidden bg-gray-1',
+          leftHidden && 'invisible',
+        )}
+      >
         <LeftViewerAttachmentStrip
           attachments={viewerStripAttachments}
           newAttachmentKeys={newAttachmentKeys}
@@ -967,6 +985,12 @@ const DocumentFormSplitLayout = ({
           </div>
         </div>
       </div>
+
+      <SplitResizeHandle
+        containerRef={splitRowRef}
+        rightPct={rightPct}
+        onChange={setRightPct}
+      />
 
       <div className='flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]'>
         {summaryAgentBlocks.length > 0 && (

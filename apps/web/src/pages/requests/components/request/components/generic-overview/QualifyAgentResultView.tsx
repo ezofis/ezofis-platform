@@ -14,7 +14,6 @@ import {
   getFieldOptions,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import cn from '@/utils/cn'
-import { editableValueClass, onEditableValueKeyDown } from './editableValue'
 import type { AgentBlock } from './AgentSummaryBoxes'
 import {
   collectFormFields,
@@ -25,6 +24,7 @@ import {
   canEditAgentFormField,
   canViewAgentFormField,
 } from './agentFormFieldAccess'
+import { editableValueClass, onEditableValueKeyDown } from './editableValue'
 import {
   buildQualifierViewModel,
   confidenceToneClass,
@@ -227,6 +227,73 @@ const resolveAiInsightSummary = (
   return ''
 }
 
+const compactKey = (value: string) =>
+  value.toLowerCase().replace(/[\s._-]+/g, '')
+
+/** "Cited Reasons" / "cited_reasons" / "Reasons": the reasons the agent cites for its decision. */
+const isCitedReasonsLabel = (label: string) => {
+  const key = compactKey(label)
+  return key === 'citedreasons' || key === 'citedreason' || key === 'reasons'
+}
+
+/** "Rules Applied" / "rule_ids": the rule ids the decision used. */
+const isRulesAppliedEntry = (entry: { label: string; resultKey: string }) =>
+  [entry.label, entry.resultKey].some((value) =>
+    ['rulesapplied', 'ruleids', 'rules'].includes(compactKey(value)),
+  )
+
+const splitRules = (value: unknown) =>
+  (Array.isArray(value) ? value.map(String) : String(value ?? '').split(','))
+    .map((rule) => rule.trim())
+    .filter(Boolean)
+
+type CitedReason = { quote: string; rule: string; source: string; text: string }
+
+/** A cited-reason row (the run adapter's Reason / Rule / Evidence / Source, or the agent's own text / rule_id / ref keys). */
+const toCitedReason = (row: Record<string, unknown>): CitedReason => {
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const value = row?.[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+    return ''
+  }
+  const ref = (
+    row?.ref && typeof row.ref === 'object' ? row.ref : null
+  ) as null | { doc_id?: unknown; page?: unknown; quote?: unknown }
+  const refSource = ref
+    ? [
+        String(ref.doc_id ?? '').trim(),
+        typeof ref.page === 'number' ? `page ${ref.page}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  return {
+    quote: pick('Evidence', 'Quote', 'quote') || String(ref?.quote ?? ''),
+    rule: pick('Rule', 'rule_id', 'Rule Id'),
+    source: pick('Source', 'source') || refSource,
+    text: pick('Reason', 'Text', 'text', 'reason'),
+  }
+}
+
+const RuleChip = ({
+  className,
+  value,
+}: {
+  className?: string
+  value: string
+}) => (
+  <span
+    className={cn(
+      'inline-flex rounded bg-gray-3 px-1.5 font-mono text-12 text-gray-12',
+      className,
+    )}
+  >
+    {value}
+  </span>
+)
+
 const stringifyScalar = (value: unknown) => {
   if (value === null || value === undefined) return ''
   if (Array.isArray(value)) return value.map(String).join(', ')
@@ -329,13 +396,13 @@ const HoverEditShell = ({
   const editableValue = (
     <span
       aria-label='Edit'
+      role='button'
+      tabIndex={0}
       className={cn(
         'min-w-0 overflow-hidden',
         inline ? 'inline-block max-w-full align-baseline' : 'block w-full',
         editableValueClass,
       )}
-      role='button'
-      tabIndex={0}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -349,7 +416,7 @@ const HoverEditShell = ({
 
   if (heading) {
     return wrapLabel(
-      <span ref={rootRef} className='flex w-full min-w-0 flex-col gap-1'>
+      <span className='flex w-full min-w-0 flex-col gap-1' ref={rootRef}>
         <span className='flex min-w-0 items-center justify-between gap-2'>
           {heading}
         </span>
@@ -363,7 +430,9 @@ const HoverEditShell = ({
       ref={rootRef}
       className={cn(
         'min-w-0',
-        inline ? 'inline-flex max-w-full items-baseline align-baseline' : 'block w-full',
+        inline
+          ? 'inline-flex max-w-full items-baseline align-baseline'
+          : 'block w-full',
       )}
     >
       {isActive ? editor : editableValue}
@@ -678,8 +747,27 @@ const QualifyAgentResultView = ({
     (entry): entry is QualifierScalarEntry =>
       !!entry &&
       !isAiInsightEntry(entry) &&
+      !isRulesAppliedEntry(entry) &&
       (!entry.field || canViewField(entry.field)),
   )
+
+  // Reasoning block: the long texts, then the cited reasons as a list and the rules as chips (not a table / header field).
+  const reasoningEntries = viewModel.longTextEntries.filter(
+    (entry) =>
+      !isAiInsightEntry(entry) && (!entry.field || canViewField(entry.field)),
+  )
+  const citedTable = viewModel.tables.find((table) =>
+    isCitedReasonsLabel(table.label),
+  )
+  const citedReasons =
+    citedTable && (!citedTable.field || canViewField(citedTable.field))
+      ? citedTable.rows.map(toCitedReason).filter((r) => r.text)
+      : []
+  const rulesEntry = [viewModel.titleEntry, ...viewModel.metaEntries].find(
+    (entry): entry is QualifierScalarEntry =>
+      !!entry && isRulesAppliedEntry(entry),
+  )
+  const appliedRules = rulesEntry ? splitRules(rulesEntry.value) : []
 
   const renderHeaderField = (entry: QualifierScalarEntry) => {
     const resolved = resolveScalarEntry(entry)
@@ -689,7 +777,7 @@ const QualifyAgentResultView = ({
         className='flex min-w-0 flex-nowrap items-baseline gap-1.5 text-left text-sm leading-5 font-normal text-gray-12'
         key={entry.resultKey}
       >
-        <span className='shrink-0 whitespace-nowrap font-bold'>{label}:</span>
+        <span className='shrink-0 font-bold whitespace-nowrap'>{label}:</span>
         <HoverEditShell
           activeEditId={activeEditId}
           canEdit={resolved.canEdit}
@@ -766,27 +854,20 @@ const QualifyAgentResultView = ({
         </div>
       </div>
 
-      {viewModel.longTextEntries
-        .filter(
-          (entry) =>
-            !isAiInsightEntry(entry) &&
-            (!entry.field || canViewField(entry.field)),
-        )
-        .map((entry) => {
-          const { canEdit, display, raw } = resolveScalarEntry(entry)
-          const fieldId = entry.field
-            ? getFieldId(entry.field)
-            : entry.resultKey
-          return (
-            <div
-              className='flex items-start gap-3 rounded-lg border border-primary-3 bg-primary-1 p-3 text-primary-11'
-              key={entry.resultKey}
-            >
-              <Icon
-                className='mt-0.5 h-5 w-5 shrink-0 text-primary-9'
-                icon='tabler:sparkles'
-              />
-              <div className='min-w-0 flex-1 text-sm'>
+      {reasoningEntries.length > 0 ||
+      citedReasons.length > 0 ||
+      appliedRules.length > 0 ? (
+        <section
+          aria-label={t`Reasoning`}
+          className='animate-in fade-in flex flex-col gap-3 duration-300'
+        >
+          {reasoningEntries.map((entry) => {
+            const { canEdit, display, raw } = resolveScalarEntry(entry)
+            const fieldId = entry.field
+              ? getFieldId(entry.field)
+              : entry.resultKey
+            return (
+              <div className='min-w-0' key={entry.resultKey}>
                 <HoverEditShell
                   activeEditId={activeEditId}
                   canEdit={canEdit}
@@ -794,20 +875,68 @@ const QualifyAgentResultView = ({
                   fieldId={fieldId}
                   label={controlLabel(entry.field, entry.label)}
                   heading={
-                    <span className='font-bold text-primary-12'>
+                    <h4 className='mb-1.5 text-sm font-semibold text-gray-13'>
                       {entry.label}
-                    </span>
+                    </h4>
                   }
                   onActivate={setActiveEditId}
                 >
-                  <span className='block w-full text-justify leading-relaxed'>
+                  <p className='block w-full text-13 leading-relaxed whitespace-pre-wrap text-gray-12'>
                     {display || raw}
-                  </span>
+                  </p>
                 </HoverEditShell>
               </div>
+            )
+          })}
+
+          {citedReasons.length > 0 ? (
+            <div className='min-w-0'>
+              <h5 className='mb-1 text-13 font-semibold text-gray-12'>
+                {t`Cited reasons`}
+              </h5>
+              <ul className='flex list-disc flex-col gap-2 pl-5 text-13 leading-relaxed text-gray-12'>
+                {citedReasons.map((reason, index) => (
+                  <li key={`${reason.text}-${index}`}>
+                    {reason.text}
+                    {reason.rule ? (
+                      <RuleChip className='ml-2' value={reason.rule} />
+                    ) : null}
+                    {reason.quote ? (
+                      <figure className='mt-1 border-l-2 border-gray-5 pl-3 text-12 text-gray-11'>
+                        <blockquote className='italic'>
+                          {reason.quote}
+                        </blockquote>
+                        {reason.source ? (
+                          <figcaption className='mt-0.5 text-gray-9'>
+                            {reason.source}
+                          </figcaption>
+                        ) : null}
+                      </figure>
+                    ) : reason.source ? (
+                      <span className='mt-0.5 block text-12 text-gray-9'>
+                        {reason.source}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </div>
-          )
-        })}
+          ) : null}
+
+          {appliedRules.length > 0 ? (
+            <div className='min-w-0'>
+              <h5 className='mb-1 text-13 font-semibold text-gray-12'>
+                {t`Rules applied`}
+              </h5>
+              <div className='flex flex-wrap gap-1.5'>
+                {appliedRules.map((rule) => (
+                  <RuleChip key={rule} value={rule} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {viewModel.flagEntries.map((entry) => {
         if (entry.field && !canViewField(entry.field)) return null
@@ -851,6 +980,8 @@ const QualifyAgentResultView = ({
       })}
 
       {viewModel.tables.map((table) => {
+        // Drawn as a list in the reasoning block.
+        if (table === citedTable) return null
         const field = ensureOnDemandTable(table.field)
         const rows = resolveTableRows(table)
         const editable =

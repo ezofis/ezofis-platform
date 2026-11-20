@@ -229,11 +229,11 @@ describe('AgentNodeTab', () => {
 
   it('shows the result and loads the schema for the run version', async () => {
     renderWithProviders(<AgentNodeTab {...base} run={run} />)
+    // A qualify agent's run (run.agent) is drawn with the legacy Qualify screen.
     await waitFor(() =>
-      expect(
-        screen.getByRole('region', { name: 'Matched items' }),
-      ).toBeTruthy(),
+      expect(screen.getAllByText(/Matched Items/).length).toBeGreaterThan(0),
     )
+    expect(screen.getByText('QUALIFY')).toBeTruthy()
     // The run item carries the version id, so the lookup can skip the versions list.
     expect(api.getAgentVersionSummary).toHaveBeenCalledWith(
       'ftl-qualify',

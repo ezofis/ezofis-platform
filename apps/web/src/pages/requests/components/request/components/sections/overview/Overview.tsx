@@ -87,6 +87,10 @@ import {
   hasMeaningfulScalarValue,
   resolveFieldMeta,
 } from '../../../Request'
+import SplitResizeHandle, {
+  RIGHT_PANE_MAX,
+  useRightPaneWidth,
+} from '../../generic-overview/SplitResizeHandle'
 import Attachments from '../attachment/Attachments'
 import Comments from '../comment/Comments'
 import History from '../history/History'
@@ -3642,6 +3646,10 @@ const Overview = (props: any) => {
   const [searchFilter, setSearchFilter] = useState<string>('')
 
   const viewerContainerRef = useRef<HTMLDivElement>(null)
+  // Slider between the document viewer and the right side (30-100 %), same as the generic request page.
+  const { rightPct, setRightPct } = useRightPaneWidth()
+  const splitRowRef = useRef<HTMLDivElement>(null)
+  const viewerHidden = rightPct >= RIGHT_PANE_MAX
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const eligibleFields = useMemo(() => {
@@ -4527,11 +4535,16 @@ const Overview = (props: any) => {
 
   return (
     <div className='relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden font-sans'>
-      <div className='flex min-h-0 flex-1 overflow-hidden'>
-        {/* Left Side - Document Viewer (40% Width) */}
+      <div className='flex min-h-0 flex-1 overflow-hidden' ref={splitRowRef}>
+        {/* Left Side - Document Viewer (width set by the slider) */}
         <div
-          className='relative flex w-[40%] flex-col overflow-hidden border-r border-[var(--gray-3)]'
+          aria-hidden={viewerHidden}
           ref={viewerContainerRef}
+          style={{ width: `${100 - rightPct}%` }}
+          className={cn(
+            'relative flex shrink-0 flex-col overflow-hidden',
+            viewerHidden && 'invisible',
+          )}
         >
           {previewContent}
 
@@ -4598,7 +4611,13 @@ const Overview = (props: any) => {
           )}
         </div>
 
-        {/* Right Side - Analysis & Data (60% Width) */}
+        <SplitResizeHandle
+          containerRef={splitRowRef}
+          rightPct={rightPct}
+          onChange={setRightPct}
+        />
+
+        {/* Right Side - Analysis & Data (rest of the width) */}
         <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]'>
           <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
             {!selectedItem || Object.keys(selectedItem).length === 0 ? (

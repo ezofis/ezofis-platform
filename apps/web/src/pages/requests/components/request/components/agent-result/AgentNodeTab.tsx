@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   type AgentVersionSummary,
   type InstanceAgentRun,
@@ -11,11 +11,18 @@ import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
 import type { AgentFormView } from './formView'
+import QualifyAgentResultView from '../generic-overview/QualifyAgentResultView'
 import AgentActivityList from './AgentActivityList'
 import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
+import AgentResultLoading from './AgentResultLoading'
 import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
+import {
+  documentPrepRunToLegacyResult,
+  qualifyRunToLegacyResult,
+  resolveAgentScreen,
+} from './legacyRunAdapters'
 
 type Props = {
   activityId: string
@@ -65,12 +72,21 @@ const AgentNodeTab = ({
   const schema = summary?.output_schema as Parameters<typeof buildSections>[0]
   const statusMap = (summary?.display as { status_map?: StatusMap } | undefined)
     ?.status_map
-  const renderer = (
-    agentBlock?.settings?.agentNode as
-      undefined | { display?: { renderer?: string } }
-  )?.display?.renderer
+  const agentNode = agentBlock?.settings?.agentNode as
+    undefined | { agentSlug?: string; display?: { renderer?: string } }
+  // Every generic node is type AGENT: the agent that ran (run.agent) says which legacy screen fits.
+  const screen = resolveAgentScreen(
+    agentNode?.display?.renderer,
+    env?.agent || agentNode?.agentSlug,
+  )
   const quoteScreen =
-    renderer === 'quote-form' && Boolean(formView) && Boolean(env?.output)
+    screen === 'quote' && Boolean(formView) && Boolean(env?.output)
+  const legacyResult = useMemo(() => {
+    if (!env?.output) return null
+    if (screen === 'qualify') return qualifyRunToLegacyResult(env.output)
+    if (screen === 'documents') return documentPrepRunToLegacyResult(env.output)
+    return null
+  }, [env?.output, screen])
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
@@ -92,11 +108,7 @@ const AgentNodeTab = ({
   }
 
   if (isLoading && !env) {
-    return (
-      <p className='p-4 text-13 text-gray-10' role='status'>
-        {t`Loading the agent result…`}
-      </p>
-    )
+    return <AgentResultLoading nodeName={nodeName} />
   }
 
   if (!env && nodeIsCurrent && live) {
@@ -247,6 +259,35 @@ const AgentNodeTab = ({
               workflow={rawWorkflowData}
               onQuoteTotalChange={setQuoteTotal}
             />
+          ) : legacyResult && Object.keys(legacyResult).length > 0 ? (
+            // Same card as the legacy agent tab (AgentDetailPlaceholder).
+            <div className='rounded-xl border border-gray-3 bg-surface-primary p-4 shadow-sm'>
+              <QualifyAgentResultView
+                agentBlock={agentBlock as never}
+                result={legacyResult}
+                // Documents are not form data: no form fields are matched to them.
+                workflow={screen === 'qualify' ? rawWorkflowData : undefined}
+                formModel={
+                  screen === 'qualify'
+                    ? ((formView?.formModel ?? {}) as Record<string, never>)
+                    : {}
+                }
+                hiddenFieldIds={
+                  screen === 'qualify' ? formView?.hiddenFieldIds : undefined
+                }
+                readOnly={
+                  screen !== 'qualify' || !canEdit || !formView?.onFieldChange
+                }
+                readOnlyFieldIds={
+                  screen === 'qualify' ? formView?.readOnlyFieldIds : undefined
+                }
+                onFieldChange={
+                  screen === 'qualify' && canEdit
+                    ? formView?.onFieldChange
+                    : undefined
+                }
+              />
+            </div>
           ) : (
             <AgentResultView
               run={env}
