@@ -72,7 +72,7 @@ def test_generator_is_independent_of_the_legacy_engine():
 def test_manifest_counts():
     man = json.loads((G.ASSETS / "manifest.json").read_text(encoding="utf-8"))
     rows = {p: e["rows"] for p, e in man["files"].items()}
-    assert rows["ftl-quote-price-book.csv"] == 104 and rows["ftl-inflow.csv"] == 146
+    assert rows["ftl-quote-price-book.csv"] == 104 + len(G.EXTRA_PRICE_ROWS) and rows["ftl-inflow.csv"] == 146
     assert man["rulebook"].endswith("v1.1 (2026-10-16)") and "REV. 09.2026" in man["price_book"]
 
 
@@ -80,7 +80,8 @@ def test_manifest_counts():
 def test_row_counts_match_sources(tables, rulebooks):
     # 102 product-master rows + 2 rows that only the September price book has = the 104 rows the legacy engine prices
     assert len(_json("product_master.json")) == 102 and len(R.PRODUCT_MASTER) == 104
-    assert tables[I.PRICE_BOOK_TABLE].report()["rows_kept"] == len(R.PRODUCT_MASTER) == 104
+    extra = len(G.EXTRA_PRICE_ROWS)  # agent-builder-only rows (AMD hanger clutches, human FTL quote), not in the legacy engine
+    assert extra == 2 and tables[I.PRICE_BOOK_TABLE].report()["rows_kept"] == len(R.PRODUCT_MASTER) + extra == 104 + extra
     assert len(R.PRICE_BOOK["rows"]) == 74
     book_codes = {r["key"][0] for r in tables[I.PRICE_BOOK_TABLE].rows if "_alias_of" not in r["data"]}
     assert {r["code"] for r in R.PRICE_BOOK["rows"]} <= book_codes  # every one of the 74 overlay codes is a price-book code
@@ -95,7 +96,7 @@ def test_row_counts_match_sources(tables, rulebooks):
                               "Pricing Control": len(_json("pricing_control.json"))}
     assert len(book.rows) == book.rows_read == 238 and book.warnings == []
     ov = _json("ftl_overrides.json")
-    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) + 3 == 8  # +3: the agent-builder-only owner override HIST-001 (EXTRA_OVERRIDES)
+    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) + 3 + 9 == 17  # +3: HIST-001, +9: the owner overrides of 2026-11-20 (EXTRA_OVERRIDES)
 
 
 def test_tables_import_without_warnings(tables):
@@ -109,8 +110,13 @@ def test_price_of_every_code_and_alias_equals_the_legacy_engine(tables):
     inflow_by_name = {i["product_name"]: i for i in R.INFLOW_SNAPSHOT["items"]}
     inflow_link = {p["inflow_product_name"]: p["ftl_product_code"] for p in R.PRODUCT_MASTER if p.get("inflow_product_name")}
     checked = extra = 0
+    own = {e["code"] for e in G.EXTRA_PRICE_ROWS}
     for r in rows:
         key, data = r["key"][0], r["data"]
+        if key in own:  # agent-builder-only: the price is the quote's own, there is no legacy row to compare with
+            assert data["price_cad_cents"] == 397600 and data["automation_status"] == "REVIEW", key
+            checked += 1
+            continue
         legacy = R.resolve_master_row(key)
         if legacy is None:
             # the one addition over the legacy engine: an inFlow product name that differs from the code is an alias too (same price)
@@ -125,7 +131,7 @@ def test_price_of_every_code_and_alias_equals_the_legacy_engine(tables):
         canonical = data.get("_alias_of") or key
         assert legacy["ftl_product_code"] == canonical, (key, legacy["ftl_product_code"], canonical)
         checked += 1
-    assert checked + extra == 104 + tables[I.PRICE_BOOK_TABLE].alias_rows
+    assert checked + extra == 104 + len(own) + tables[I.PRICE_BOOK_TABLE].alias_rows
     assert extra <= 12  # a short list of inFlow-only spellings; printed by the generator report
 
 
@@ -166,7 +172,7 @@ def test_price_source_and_category_are_filled():
     assert {r["category"] for r in rows} <= {"door_operator", "clutch", "panel_adaptor", "car_door_panel", "roller_guide", "governor",
                                               "car_safety", "door_protective_device", "door_tools", "other"}
     assert [r["code"] for r in rows if not r["price_cad"]] == ["WRG_MOTION_GEAR150HD"]  # no approved price: a hold, never a guess
-    assert {r["price_basis"] for r in rows} == {"inflow", "price_book", "master"}
+    assert {r["price_basis"] for r in rows} == {"inflow", "price_book", "master", "human_quote"}
     by = {r["code"]: r for r in rows}
     assert by["SGV2_DOOR_TOOLS"]["price_cad"] == "698.50" and by["SGV2_CAR_DOOR_RESTRICTOR"]["price_cad"] in ("0.00", "0")
 

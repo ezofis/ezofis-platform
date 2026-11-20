@@ -13,6 +13,7 @@ validators:
   expect: >-
     !quotes.exists(q, sum_by(q.lines.filter(l, l.category == 'door_operator'), 'qty') == 1.0 &&
     !q.lines.exists(l, l.category in ['governor', 'governor_tension', 'roller_guide'])) ||
-    has_row('ftl-freight', ship_to_place) || hold_items.exists(h, h.item.matches("(?i)freight"))
-  message: "One SGV2 package ships at a controlled freight rate only for a place in the ftl-freight table. When the ship-to is unknown or not in the table, add a REVIEW hold item whose item says freight (needed - ship-to address / zone) and leave ship_to_place empty."
+    has_row('ftl-freight', ship_to_place) || hold_items.exists(h, h.item.matches("(?i)freight")) ||
+    quotes[0].remarks.matches("(?i)freight to .+ - not included")
+  message: "One SGV2 package ships at a controlled freight rate only for a place in the ftl-freight table. When the ship-to is unknown or not in the table, add a REVIEW hold item whose item says freight (needed - ship-to address / zone) and leave ship_to_place empty. Exception FRT-002: when the customer ships separately, no hold item; write 'Freight to <ship-to> - not included' in Quote 1 remarks instead."
   applies_to: hold_items

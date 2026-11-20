@@ -7,3 +7,10 @@ validators:
     header.phone.matches("(?i)^\\s*tbd\\s*$") || header.billing_address.matches("(?i)^\\s*tbd\\s*$") || header.shipping_address.matches("(?i)^\\s*tbd\\s*$"))
   message: "Customer information stated in the RFQ is never replaced by TBD; leave a field empty only when the RFQ does not state it."
   applies_to: header
+- id: Q4-REMARKS-STANDARD
+  severity: warn
+  expect: >-
+    quotes[0].status != 'generated' ||
+    (quotes[0].remarks.matches("(?i)survey to be completed") && quotes[0].remarks.matches("(?i)door handing confirmation"))
+  message: "Quote 1 remarks should carry the standard block (REM-001): the project line, system type and car ids, door info, 'SPEC says replace/retain car door', 'FTL/Wittur Survey to be completed once order is confirmed', 'Door handing confirmation per car is required', and 'Freight to <ship-to> - not included' when freight is not priced."
+  applies_to: quotes

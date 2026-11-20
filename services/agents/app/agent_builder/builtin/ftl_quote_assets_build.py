@@ -46,7 +46,7 @@ RECOMMENDATION_COLUMNS = ["key", "quote", "title", "rule_ids", "applies_when", "
                           # machine-readable part: read by the generic `derive_variant` tool (format: app/agent_builder/tools/variants.py)
                           "variant", "order", "action", "requires_categories", "forbids_categories", "requires_facts", "forbids_facts", "source_category",
                           "source_code_regex", "target_codes", "target_category", "remove_category", "skip_target_regex", "skip_reason", "qty_multiplier",
-                          "place", "line_note", "no_option_reason"]
+                          "place", "line_note", "no_option_reason", "qty_multiplier_by"]
 
 # the price book's `family` -> the master's family, for rows that are new in the price book (as the legacy engine does)
 _FAMILY_TO_MASTER = {"door_operator": "Door System", "door_tools": "Door System", "panel_adaptor": "Door System", "clutch": "Door System",
@@ -193,6 +193,22 @@ def alias_map(products: list[dict[str, Any]]) -> dict[str, str]:
     return {a: c for a, c in out.items() if a not in codes and a != c and not any(ch in a for ch in _ALIAS_BAD_CHARS)}
 
 
+# Agent-builder-only price book rows (NOT in the legacy JSON, so the legacy estimator is unchanged). Each carries its honest source.
+_HUMAN_QUOTE_SOURCE = "human FTL quote 2026-11-18, FTL confirmation pending"
+_AMD_GATE = ("AMD-type (hanger-mounted) existing car door: clutch code and price come from an issued FTL quote, not from the price book; "
+             "needs FTL confirmation (CLUTCH-AMD-001)")
+EXTRA_PRICE_ROWS: list[dict[str, Any]] = [
+    {"code": code, "description": f"AMD hanger-mounted car door clutch - {door} - LH (REVIEW: price seen on an issued FTL quote)", "category": "clutch",
+     "price_cad": "3976.00", "uom": "each", "source": _HUMAN_QUOTE_SOURCE, "sku": "", "aliases": "", "family": "Door System",
+     "type": "Clutch + Car Door Interlock", "oem": "AMD", "hand": "LH", "width_in": 42, "automation_status": "REVIEW", "price_basis": "human_quote",
+     "quantity_basis": "1 per car door side", "companion_selection_rule": "Instead of the GMD clutch when the retained OEM is an AMD-type / hanger-mounted door",
+     "release_gate": _AMD_GATE, "notes": "Added by EZOFIS owner decision 2026-11-20 (Seth). " + _HUMAN_QUOTE_SOURCE + "."}
+    for code, door in (("AMD_HANGER_CLUTCH - 2C_42-LH", "2C 42"), ("SPL_AMD_HANGER_CLUTCH - 1S_42 - LH", "1S 42"))
+]
+# I-004 (universal 2C/2T door unit of measure) is closed by owner decision 2026-11-20: the price is per PHYSICAL panel.
+_I004_NOTE = "I-004 closed by EZOFIS owner decision 2026-11-20 (Seth); FTL confirmation pending: the price is per physical panel, 2 panels per car door side."
+
+
 def price_book_rows() -> list[dict[str, Any]]:
     products, _overlay, _inflow = merged_products()
     aliases = alias_map(products)
@@ -213,6 +229,12 @@ def price_book_rows() -> list[dict[str, Any]]:
             "price_before_inflow_cad": _money(p.get("price_before_inflow_cad")),
             "price_book_previous_price_cad": _money(p.get("price_book_previous_price_cad")),
         })
+    for r in rows:
+        if r["category"] == "car_door_panel" and r["code"].startswith(("2C_", "2T_")):
+            r["uom"] = "panel"  # was "VERIFY UOM" while I-004 was open
+            r["notes"] = (r["notes"] + " " if r["notes"] else "") + _I004_NOTE
+    for extra in EXTRA_PRICE_ROWS:
+        rows.append({c: extra.get(c, "") for c in PRICE_BOOK_COLUMNS})
     return rows
 
 
@@ -248,14 +270,13 @@ def recommendation_rows() -> list[dict[str, Any]]:
         {"key": "universal_car_doors", "quote": 2, "title": "New Wittur universal car doors", "rule_ids": "DOOR-004 DOOR-005 QUOTE-002",
          "applies_when": "Quote 1 has a door operator and carries panel adaptors for the existing car doors (retained, stated, or the DOOR-006 default), or the landing locks are converted to GAL",
          "never_when": "no door operator; a car door panel is already in Quote 1; the spec requires replacing the doors (DOOR-004: they are in Quote 1 itself); the RFQ prices them only as an alternate (Quote 3); the car-door statement is contradictory",
-         "adds": "car_door_panel (matched to each operator's type and width, 84 in; 1 panel for 1S, 2 for 2C/2T)", "removes": "panel_adaptor",
+         "adds": "car_door_panel (matched to each operator's type and width, 84 in; 1 panel for 1S, 2 physical panels for 2C/2T, I-004 closed)", "removes": "panel_adaptor",
          "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "Labelled 'FTL recommended'; height 84 in and finish #4 brushed are assumed and flagged for confirmation.",
          "variant": 2, "order": 1, "action": "replace", "requires_categories": "door_operator panel_adaptor", "forbids_categories": "car_door_panel",
          "forbids_facts": "rfq_replaces_doors rfq_prices_doors_as_alternate car_door_statement_contradictory",
          "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
          "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
-         "remove_category": "panel_adaptor", "skip_target_regex": r"^(2C|2T)_", "skip_reason": "2C/2T universal panels are held while conflict I-004 (unit of measure) is open",
-         "qty_multiplier": 1, "place": "after_source",
+         "remove_category": "panel_adaptor", "qty_multiplier": 1, "qty_multiplier_by": "type:1S=1 2C=2 2T=2", "place": "after_source",
          "line_note": "FTL recommended (DOOR-005): new universal car door instead of the panel adaptor. Height 84 in and finish #4 brushed are assumed; confirm.",
          "no_option_reason": "No approved FTL recommendation rule applies to this scope (QUOTE-002): the base quote already contains the FTL solution, or the trigger conditions are not met. An upgrade is never invented to raise the quote value."},
         {"key": "formula_3d_detector", "quote": 2, "title": "Formula VisionPlus 3D detector (24 V plug-and-play)", "rule_ids": "DET-001 DET-002 QUOTE-002",
@@ -277,8 +298,7 @@ def recommendation_rows() -> list[dict[str, Any]]:
          "requires_facts": "rfq_prices_doors_as_alternate", "forbids_facts": "car_door_statement_contradictory",
          "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
          "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
-         "remove_category": "panel_adaptor", "skip_target_regex": r"^(2C|2T)_", "skip_reason": "2C/2T universal panels are held while conflict I-004 (unit of measure) is open",
-         "qty_multiplier": 1, "place": "after_source",
+         "remove_category": "panel_adaptor", "qty_multiplier": 1, "qty_multiplier_by": "type:1S=1 2C=2 2T=2", "place": "after_source",
          "line_note": "Alternate defined by the RFQ (QUOTE-003): new universal car door instead of the panel adaptor. Height 84 in and finish #4 brushed are assumed; confirm.",
          "no_option_reason": "No consultant / customer alternate and no approved broader FTL configuration applies (QUOTE-003). A third quote is never filled for the sake of having three."},
     ]
@@ -300,10 +320,35 @@ def _cols(rows: list[dict[str, Any]]) -> list[str]:
     return cols
 
 
+# Wording clarified by owner decision 2026-11-20 (Seth): "opening" in rule book v1.1 means a CAR DOOR SIDE, never a landing / stop / hoistway entrance
+# (the agent read "operator quantity equals confirmed openings" as landings). Only these cells change; nothing else of the v1.1 book is touched.
+_QTY_NOTE = "Wording clarified by EZOFIS owner decision 2026-11-20 (Seth); FTL confirmation pending."
+_QTY002_ACTION = ("Number of cars is not number of operators. Operator, clutch, restriction-line and detector quantities equal the number of CAR DOOR SIDES "
+                  "added over all cars (a front-only car = 1, a car with a rear door = 2); 'opening' in this book means a car door side. Stops, landings and "
+                  "'front openings' in the RFQ are hoistway entrances: they never multiply car-door equipment, and hoistway-entrance hardware is not FTL scope. "
+                  "The programming tool is 1 per quote.")
+RULEBOOK_PATCHES: dict[str, list[tuple[dict[str, str], dict[str, str]]]] = {
+    "decision_rules": [({"rule_id": "QTY-002"}, {"agent_action": _QTY002_ACTION, "required_inputs": "Front/rear car door sides per car",
+                                                   "human_review_if": "Any inferred car door side", "authority": "Telegram test; " + _QTY_NOTE})],
+    "required_inputs": [({"family": "Opening Schedule", "field": "Entrance ID (Front/Rear)"},
+                         {"validation_allowed_values": "One row per car door side (front / rear of each car); landings are not rows",
+                          "agent_behaviour": "Operator quantity is the count of car door sides over all cars (QTY-002), never the landing or stop count"})],
+}
+
+
+def _patched(name: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    for match, changes in RULEBOOK_PATCHES.get(name, []):
+        hit = [r for r in rows if all(r.get(k) == v for k, v in match.items())]
+        if len(hit) != 1:
+            raise ValueError(f"rule book patch {match} matched {len(hit)} rows")
+        hit[0].update(changes)
+    return rows
+
+
 def rulebook_sheets() -> dict[str, list[dict[str, Any]]]:
     out: dict[str, list[dict[str, Any]]] = {}
     for title, name in RULEBOOK_SHEETS:
-        rows = [dict(r) for r in _load(f"rulebook/{name}.json")]
+        rows = _patched(name, [dict(r) for r in _load(f"rulebook/{name}.json")])
         if name == "training_examples":
             for r in rows:
                 r["category"] = "example"  # a worked example (T-001..T-016), not a rule: the agent cites it as evidence only
@@ -328,6 +373,73 @@ EXTRA_OVERRIDES: dict[str, list[dict[str, Any]]] = {
                          "primary_use": "Prior-estimate lines as flagged unconfirmed scope when the RFQ is disqualified (HIST-001)",
                          "control_note": "Amends QUAL-001 and CORE-005 for this case until FTL confirms or withdraws it."}],
 }
+
+
+_OWNER_SOURCE_2 = "EZOFIS owner decision 2026-11-20 (Seth); FTL confirmation pending"
+_OWNER_AMENDS = ". Amends QUAL-001 and CORE-005 for this case only"
+
+
+def _dr(rule_id: str, category: str, trigger: str, action: str, status: str, required: str, review: str, authority: str) -> dict[str, Any]:
+    return {"rule_id": rule_id, "category": category, "trigger_spec_says": trigger, "agent_action": action, "rule_status": status,
+            "required_inputs": required, "human_review_if": review, "authority": authority}
+
+
+EXTRA_OVERRIDES["Overrides"].append({
+    "id": "OVR-2026-11-20-MANUAL-QUOTES", "source": _OWNER_SOURCE_2,
+    "summary": "Closer to the expert's manual quotes: operator substitution (SUBST-001, overrides QUAL-001 / DOOR-003 / BUNDLE-001 for operators), I-004 closed "
+               "(per physical panel), AMD hanger clutch (CLUTCH-AMD-001), freight as a remark when the customer ships separately (FRT-002), standard remarks (REM-001), "
+               "customer master header (HDR-001). Quantity basis wording of QTY-002 clarified (car door sides)."})
+EXTRA_OVERRIDES["Decision Rules"] += [
+    _dr("SUBST-001", "Operator substitution",
+        "A modernization specification names a door operator (and often a clutch) of a manufacturer other than Wittur for the car doors FTL supplies",
+        "Do NOT hold the package. Quote the Wittur SGV2 MOD kit that fits the stated door type, width and hand: the operator, its clutch (own code; the family follows the retained OEM, "
+        "see CLUTCH-AMD-001), the $0 restriction line, the programming tool (1 per quote) and the detector when the RFQ asks for one, each at the price-book price with "
+        "needs_engineering_review true and a note naming the operator the specification asks for. Add ONE REVIEW hold item 'substitution approval' citing SUBST-001 (needed: "
+        "FTL / customer approval of the Wittur kit instead of the named operator). The named non-Wittur part is never a line (not in the price book). A single line is held only when "
+        "a rule says that line cannot be priced. Quantities follow QTY-002. Release REVIEW.",
+        "Owner decision (REVIEW)", "Door type, clear width and hand from the specification or survey",
+        "Always: the substitution is not approved until FTL / the customer confirm it",
+        _OWNER_SOURCE_2 + ". Overrides QUAL-001, DOOR-003 and BUNDLE-001 for operators (the package is no longer held for a named competitor operator)"),
+    _dr("I-004", "Conflict closed",
+        "Universal 2C / 2T car door panel: unit of measure and price (conflict I-004, was OPEN)",
+        "CLOSED. Price per PHYSICAL panel at the current price-book price of the code; quantity = 2 panels per car door side (PANEL-002). Never halve or double the price. No hold for "
+        "the unit of measure. Select the panel code by door type, width x height from the price book (1S, 2C and 2T alike); hold only a size the price book does not list.",
+        "Owner decision (REVIEW)", "Door type, width, height 84 in, car door sides", "A size or finish the price book does not list",
+        _OWNER_SOURCE_2 + ". Closes I-004 (rule book v1.1 listed it OPEN)"),
+    _dr("CLUTCH-AMD-001", "Clutch selection",
+        "A retained existing car door is an AMD-type / KONE hanger-mounted door",
+        "Use the AMD hanger-mounted clutch of the door type (price-book codes with AMD_HANGER in the name: `AMD_HANGER_CLUTCH - 2C_42-LH` for 2C, `SPL_AMD_HANGER_CLUTCH - 1S_42 - LH` for 1S; "
+        "confirm each with lookup) instead of the SGV2 GMD clutch; any other retained OEM keeps the clutch family of its own rule (Otis, Westinghouse, GAL/MAC/Dover -> GMD). "
+        "The line is flagged needs_engineering_review with a note 'AMD hanger clutch: code and price from an issued FTL quote, confirm'. A door type or hand with no AMD code in the price book keeps "
+        "the GMD clutch flagged and a REVIEW hold item. With a retained AMD-type door no adaptor and no universal panel is quoted for that car.",
+        "Owner decision (REVIEW)", "Retained car-door OEM, door type, hand", "Always: the codes come from an issued quote and wait for FTL confirmation",
+        "human FTL quote 2026-11-18, FTL confirmation pending; added to the agent by " + _OWNER_SOURCE_2),
+    _dr("FRT-002", "Freight",
+        "The ship-to is not a place of the controlled freight table AND the customer ships separately (the customer's own address / its own carrier is the ship-to, not the job site)",
+        "Freight stays 0 and ship_to_place stays empty. Do NOT add a REVIEW hold item 'freight'; write the quote remark 'Freight to <ship-to place> - not included'. Any other freight "
+        "uncertainty (addresses that disagree, several packages, ship-to unknown) keeps the RT-015 hold.",
+        "Owner decision (REVIEW)", "Customer's ship-to (customer master or RFQ)", "The ship-to is the job site or unknown",
+        _OWNER_SOURCE_2 + ". Narrows RT-015 for this case only"),
+    _dr("REM-001", "Output",
+        "Every generated quote",
+        "Quote 1 `remarks` carries the standard block, one item per line: the project line; the system type (HYDRO or Traction) and the car ids; the door info per car "
+        "(door type and clear opening, e.g. 'SSSO (42X84)'); 'SPEC says replace car door' or 'SPEC says retain car door'; 'FTL/Wittur Survey to be completed once order is confirmed'; "
+        "'Door handing confirmation per car is required'; and 'Freight to <ship-to> - not included' when freight is not priced (FRT-002). Facts the documents do not state are left out, never invented.",
+        "Owner decision (REVIEW)", "Project name, car ids, door type and size, car-door statement", "A remark item that the documents contradict", _OWNER_SOURCE_2),
+    _dr("HDR-001", "Output",
+        "Customer header of the Sales Estimate",
+        "header: customer legal name, billing address, shipping address, contact, phone and payment terms come from the customer / RFQ-master tables when the agent has such a table "
+        "(search_table), otherwise from the RFQ. Billing and shipping addresses are different fields; when the customer ships separately the shipping address is the customer's own "
+        "ship-to address, NOT the job site. payment_terms only from a customer record or the RFQ, never invented. A field no source states stays empty.",
+        "Owner decision (REVIEW)", "Customer master record", "Master record and RFQ disagree", _OWNER_SOURCE_2),
+]
+EXTRA_OVERRIDES["Source Register"] += [
+    {"source_id": "S-OWNER-2026-11-20", "file_source": _OWNER_SOURCE_2, "role": "Owner override (FTL confirmation pending)",
+     "primary_use": "Operator substitution, I-004 closed, quantity basis, freight remark, remarks and header",
+     "control_note": "SUBST-001 amends QUAL-001, DOOR-003 and BUNDLE-001 for operators; I-004 closed; until FTL confirms or withdraws it."},
+    {"source_id": "S-HUMAN-QUOTE-2026-11-18", "file_source": _HUMAN_QUOTE_SOURCE, "role": "Issued FTL quote (evidence, FTL confirmation pending)",
+     "primary_use": "AMD hanger clutch codes and price (CLUTCH-AMD-001)", "control_note": "Codes and price seen on an issued quote; not in the price book of record."},
+]
 
 
 def override_sheets() -> dict[str, list[dict[str, Any]]]:
