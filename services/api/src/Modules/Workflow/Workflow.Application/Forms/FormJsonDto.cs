@@ -26,6 +26,9 @@ public sealed class FormGeneralDto
     public string[]? UniqueColumns { get; set; }
     public string[]? SuperUser { get; set; }
     public string[]? EntryUser { get; set; }
+
+    /// <summary>Master forms: users who may only view entries.</summary>
+    public string[]? ViewUser { get; set; }
 }
 
 public sealed class FormPublishDto

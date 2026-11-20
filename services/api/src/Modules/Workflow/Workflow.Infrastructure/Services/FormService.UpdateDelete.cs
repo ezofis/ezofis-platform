@@ -50,8 +50,9 @@ public sealed partial class FormService
 
         var qrFields = general.QrFields is { Length: > 0 } ? string.Join(",", general.QrFields) : "";
         var uniqueColumns = general.UniqueColumns is { Length: > 0 } ? string.Join(",", general.UniqueColumns) : "";
-        var superUser = general.SuperUser is { Length: > 0 } ? string.Join(",", general.SuperUser) : "";
-        var entryUser = general.EntryUser is { Length: > 0 } ? string.Join(",", general.EntryUser) : "";
+        var superUser = JoinUserIds(general.SuperUser);
+        var entryUser = JoinUserIds(general.EntryUser);
+        var viewUser = JoinUserIds(general.ViewUser);
 
         await UpdateWFormRowAsync(
             connection,
@@ -62,6 +63,7 @@ public sealed partial class FormService
             uniqueColumns,
             superUser,
             entryUser,
+            viewUser,
             modifiedBy,
             now,
             cancellationToken);
@@ -71,7 +73,7 @@ public sealed partial class FormService
             : JsonSerializer.Serialize(formJson, WorkflowJsonSerializerOptions.Storage);
         await _formJsonStorage.SaveFormJsonAsync(storedId, jsonToStore, cancellationToken);
 
-        var securityUserIds = CollectSecurityUserIds(modifiedBy, general.SuperUser, general.EntryUser);
+        var securityUserIds = CollectSecurityUserIds(modifiedBy, general.SuperUser, general.EntryUser, general.ViewUser);
         await RefreshFormSecurityAsync(connection, storedId, securityUserIds, modifiedBy, now, cancellationToken);
 
         if (isPublished)
@@ -194,6 +196,7 @@ public sealed partial class FormService
         string uniqueColumns,
         string superUser,
         string entryUser,
+        string viewUser,
         string modifiedBy,
         string now,
         CancellationToken cancellationToken)
@@ -209,6 +212,7 @@ public sealed partial class FormService
                 "uniqueColumns" = @UniqueColumns,
                 "superUser" = @SuperUser,
                 "entryUser" = @EntryUser,
+                "viewUser" = @ViewUser,
                 "modifiedAt" = @ModifiedAt,
                 "modifiedBy" = @ModifiedBy,
                 "isEdit" = 1
@@ -225,6 +229,7 @@ public sealed partial class FormService
         cmd.Parameters.AddWithValue("@UniqueColumns", uniqueColumns);
         cmd.Parameters.AddWithValue("@SuperUser", superUser);
         cmd.Parameters.AddWithValue("@EntryUser", entryUser);
+        cmd.Parameters.AddWithValue("@ViewUser", viewUser);
         cmd.Parameters.AddWithValue("@ModifiedAt", now);
         cmd.Parameters.AddWithValue("@ModifiedBy", modifiedBy);
         await cmd.ExecuteNonQueryAsync(cancellationToken);

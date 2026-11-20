@@ -78,6 +78,8 @@ export interface FormStore {
   superUser: string[]
   uid: string
   uniqueColumns: string[]
+  /** Master forms: users who can only view entries (superUser = Coordinators, entryUser = Editable Users). */
+  viewUser: string[]
   closedMessage?: string
   // Phase 4: Management
   responseLimit?: number
@@ -137,15 +139,11 @@ export interface FormStore {
   setSidebarView: (view: 'explorer' | 'fields') => void
   setSuperUser: (users: string[]) => void
   setUniqueColumns: (columns: string[]) => void
+  setViewUser: (users: string[]) => void
 }
 
 export type FormType =
-  | 'WORKFLOW'
-  | 'FEEDBACK'
-  | 'MASTER'
-  | 'TASK'
-  | 'SLA'
-  | 'Feedback Form'
+  'WORKFLOW' | 'FEEDBACK' | 'MASTER' | 'TASK' | 'SLA' | 'Feedback Form'
 
 export interface LogicRule {
   action: 'SHOW' | 'HIDE' | 'ENABLE' | 'DISABLE' | 'REQUIRE'
@@ -409,11 +407,7 @@ export interface Question {
              * MASTER = master-table column; USER_LIST = system user emails;
              * PREDEFINED = a predefined list (see specific.predefinedType) */
             optionsSource?:
-              | 'API'
-              | 'LOOKUP'
-              | 'MASTER'
-              | 'PREDEFINED'
-              | 'USER_LIST'
+              'API' | 'LOOKUP' | 'MASTER' | 'PREDEFINED' | 'USER_LIST'
             repositoryField?: string
             repositoryId?: string
           }
@@ -677,6 +671,7 @@ const initialState = {
   superUser: [] as string[],
   uid: '',
   uniqueColumns: [] as string[],
+  viewUser: [] as string[],
 }
 
 export const useFormStore = create<FormStore>()(
@@ -1128,6 +1123,9 @@ export const useFormStore = create<FormStore>()(
           uniqueColumns: Array.isArray(genSettings.uniqueColumns)
             ? genSettings.uniqueColumns
             : [],
+          viewUser: Array.isArray(genSettings.viewUser)
+            ? genSettings.viewUser
+            : [],
         })
       },
 
@@ -1393,6 +1391,7 @@ export const useFormStore = create<FormStore>()(
         })),
 
       setUniqueColumns: (uniqueColumns) => set({ uniqueColumns }),
+      setViewUser: (viewUser) => set({ viewUser }),
     }),
     {
       name: 'form-builder-storage-v3',

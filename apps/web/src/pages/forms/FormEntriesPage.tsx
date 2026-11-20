@@ -13,6 +13,7 @@ import type { Option } from '@/types/option'
 import formApi from '@/api/form/form'
 import userApi from '@/api/user'
 import { getRepositoryItemFacets } from '@/api/v6/folder/folder'
+import { formAccessQueryOptions } from '@/api/v6/formAccess'
 import { getUsers } from '@/api/v6/user'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
@@ -1496,9 +1497,17 @@ const FormEntriesPage = () => {
   >(null)
   const [restoringEntries, setRestoringEntries] = useState<any[] | null>(null)
   const [isDeletingEntry, setIsDeletingEntry] = useState(false)
-  const canPermanentlyDelete = isAdminRole(
-    authUserStore((state) => state.session?.role),
-  )
+  // Master-form access lists: View Only users can't add/change entries and only the
+  // creator and Coordinators can edit the form. Hidden while loading; open if the check fails.
+  const formAccessQuery = useQuery(formAccessQueryOptions(String(formId || '')))
+  const canAddEntries = formAccessQuery.isSuccess
+    ? formAccessQuery.data.canAddEntries
+    : formAccessQuery.isError
+  const canEditForm = formAccessQuery.isSuccess
+    ? formAccessQuery.data.canEditForm
+    : formAccessQuery.isError
+  const canPermanentlyDelete =
+    isAdminRole(authUserStore((state) => state.session?.role)) && canAddEntries
 
   // Pagination states
   const [page, setPage] = useState(1)
@@ -1897,6 +1906,7 @@ const FormEntriesPage = () => {
   }, [isTrashError, tabValue, t])
 
   const handleFieldChange = (fieldId: string, val: any) => {
+    if (!canAddEntries) return
     setEditValues((prev) => {
       const next = { ...prev, [fieldId]: val }
       const dependentChildIds = getDependentChildFieldIds(fieldId, panels)
@@ -1994,6 +2004,7 @@ const FormEntriesPage = () => {
 
   // Actions
   const handleSaveEntry = async () => {
+    if (!canAddEntries) return
     // Phase 4: Validate form fields before submitting
     // Tables are stored as JSON strings in an entry; parse them so the column
     // rules (required, ranges, content rules, file limits...) are checked
@@ -2200,6 +2211,7 @@ const FormEntriesPage = () => {
     [activeList, selectState],
   )
   const bulkActions = useMemo(() => {
+    if (!canAddEntries) return []
     if (tabValue === 'Browse') {
       return [
         {
@@ -2230,7 +2242,7 @@ const FormEntriesPage = () => {
           ]
         : []),
     ]
-  }, [canPermanentlyDelete, selectedEntries, t, tabValue])
+  }, [canAddEntries, canPermanentlyDelete, selectedEntries, t, tabValue])
 
   // Reset page when tab, search value or sort changes
   useEffect(() => {
@@ -2545,62 +2557,67 @@ const FormEntriesPage = () => {
         label: t`Actions`,
         showMenu: false,
         size: 40,
-        renderCell: (row: any) => (
-          <div
-            className='flex items-center justify-center'
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Menu
-              position='bottom-end'
-              width={180}
-              target={
-                <IconButton
-                  color='gray'
-                  icon='lucide:more-vertical'
-                  variant='ghost'
-                />
-              }
+        renderCell: (row: any) =>
+          // View Only users get no actions on Trash rows.
+          !canAddEntries && tabValue !== 'Browse' ? null : (
+            <div
+              className='flex items-center justify-center'
+              onClick={(e) => e.stopPropagation()}
             >
-              {tabValue === 'Browse' ? (
-                <>
-                  <MenuItem
-                    icon='lucide:pencil'
-                    label={t`Edit`}
-                    onClick={() => openEditEntry(row)}
+              <Menu
+                position='bottom-end'
+                width={180}
+                target={
+                  <IconButton
+                    color='gray'
+                    icon='lucide:more-vertical'
+                    variant='ghost'
                   />
-                  <MenuItem
-                    icon='lucide:trash-2'
-                    iconClass='text-red-11'
-                    label={t`Move to Trash`}
-                    onClick={() => setDeletingEntries([row])}
-                  />
-                </>
-              ) : (
-                <>
-                  <MenuItem
-                    icon='lucide:rotate-ccw'
-                    iconClass='text-green-11'
-                    label={t`Restore`}
-                    onClick={() => setRestoringEntries([row])}
-                  />
-                  {canPermanentlyDelete && (
+                }
+              >
+                {tabValue === 'Browse' ? (
+                  <>
                     <MenuItem
-                      icon='lucide:trash-2'
-                      iconClass='text-red-11'
-                      label={t`Delete Permanently`}
-                      onClick={() => setPermanentlyDeletingEntries([row])}
+                      icon={canAddEntries ? 'lucide:pencil' : 'lucide:eye'}
+                      label={canAddEntries ? t`Edit` : t`View`}
+                      onClick={() => openEditEntry(row)}
                     />
-                  )}
-                </>
-              )}
-            </Menu>
-          </div>
-        ),
+                    {canAddEntries && (
+                      <MenuItem
+                        icon='lucide:trash-2'
+                        iconClass='text-red-11'
+                        label={t`Move to Trash`}
+                        onClick={() => setDeletingEntries([row])}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <MenuItem
+                      icon='lucide:rotate-ccw'
+                      iconClass='text-green-11'
+                      label={t`Restore`}
+                      onClick={() => setRestoringEntries([row])}
+                    />
+                    {canPermanentlyDelete && (
+                      <MenuItem
+                        icon='lucide:trash-2'
+                        iconClass='text-red-11'
+                        label={t`Delete Permanently`}
+                        onClick={() => setPermanentlyDeletingEntries([row])}
+                      />
+                    )}
+                  </>
+                )}
+              </Menu>
+            </div>
+          ),
       },
     )
 
     return colList
   }, [
+    canAddEntries,
     canPermanentlyDelete,
     fields,
     tabValue,
@@ -2761,17 +2778,19 @@ const FormEntriesPage = () => {
             label={t`Back to Forms`}
             onClick={() => navigate({ to: '/forms' })}
           />
-          <Button
-            color='primary'
-            icon='lucide:edit'
-            label={t`Edit Form`}
-            onClick={() =>
-              navigate({
-                params: { formId },
-                to: '/form-builder/$formId',
-              })
-            }
-          />
+          {canEditForm && (
+            <Button
+              color='primary'
+              icon='lucide:edit'
+              label={t`Edit Form`}
+              onClick={() =>
+                navigate({
+                  params: { formId },
+                  to: '/form-builder/$formId',
+                })
+              }
+            />
+          )}
         </div>
       </div>
     )
@@ -2913,7 +2932,11 @@ const FormEntriesPage = () => {
     const fillPercent = allVisibleFields.length
       ? Math.round((filledCount / allVisibleFields.length) * 100)
       : 0
-    const pageTitle = isAddOpen ? t`New record` : t`Edit record`
+    const pageTitle = isAddOpen
+      ? t`New record`
+      : canAddEntries
+        ? t`Edit record`
+        : t`View record`
 
     return (
       <div className='flex h-full flex-col bg-surface-muted/40'>
@@ -3067,9 +3090,9 @@ const FormEntriesPage = () => {
                             ? state.required
                             : field.settings?.validation?.fieldRule ===
                               'REQUIRED'
-                          const isReadOnly = state
-                            ? state.disabled
-                            : isFieldReadOnly(field)
+                          const isReadOnly =
+                            !canAddEntries ||
+                            (state ? state.disabled : isFieldReadOnly(field))
                           const colSpan = getColumnSpan(
                             field.settings?.general?.size,
                           )
@@ -3544,15 +3567,17 @@ const FormEntriesPage = () => {
                 variant='outline'
                 onClick={closeSidebar}
               />
-              <Button
-                color='primary'
-                disabled={isSaving}
-                icon={isAddOpen ? 'lucide:plus' : 'lucide:check'}
-                label={isAddOpen ? t`Save record` : t`Save changes`}
-                loading={isSaving}
-                variant='solid'
-                onClick={handleSaveEntry}
-              />
+              {canAddEntries && (
+                <Button
+                  color='primary'
+                  disabled={isSaving}
+                  icon={isAddOpen ? 'lucide:plus' : 'lucide:check'}
+                  label={isAddOpen ? t`Save record` : t`Save changes`}
+                  loading={isSaving}
+                  variant='solid'
+                  onClick={handleSaveEntry}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -3598,22 +3623,26 @@ const FormEntriesPage = () => {
           {formType && formType !== 'ITEM' ? (
             <FormTypeBadge type={formType} />
           ) : null}
-          <Button
-            color='gray'
-            icon='tabler:table-import'
-            label={t`Import`}
-            size='sm'
-            variant='outline'
-            onClick={() => setIsImportOpen(true)}
-          />
-          <Button
-            color='primary'
-            icon='lucide:plus'
-            label={t`Add Entry`}
-            size='sm'
-            variant='solid'
-            onClick={openNewEntry}
-          />
+          {canAddEntries && (
+            <>
+              <Button
+                color='gray'
+                icon='tabler:table-import'
+                label={t`Import`}
+                size='sm'
+                variant='outline'
+                onClick={() => setIsImportOpen(true)}
+              />
+              <Button
+                color='primary'
+                icon='lucide:plus'
+                label={t`Add Entry`}
+                size='sm'
+                variant='solid'
+                onClick={openNewEntry}
+              />
+            </>
+          )}
         </div>
       </div>
 

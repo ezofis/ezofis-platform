@@ -62,6 +62,9 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(formId.Trim(), a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
+
             await using var stream = file.OpenReadStream();
             var request = new FormMasterFileUploadRequest(
                 formId.Trim(),
@@ -204,6 +207,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanEditForm, CannotEditFormMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formService.UpdateFormAsync(id, formJson, designerRaw, cancellationToken);
 
             return result.Status switch
@@ -233,6 +238,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanEditForm, CannotEditFormMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formService.DeleteFormAsync(id, cancellationToken);
             return result.Status switch
             {
@@ -270,6 +277,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.UpsertEntryAsync(id, entryId, body, cancellationToken);
             return result.Id switch
             {
@@ -303,6 +312,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.DeleteEntryAsync(id, entryId, cancellationToken);
             return result.Status switch
             {
@@ -333,6 +344,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.PermanentlyDeleteEntryAsync(id, entryId, cancellationToken);
             return result.Status switch
             {
@@ -359,6 +372,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.RestoreEntryAsync(id, entryId, cancellationToken);
             return result.Status switch
             {
@@ -555,6 +570,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.UpdateEntriesByColumnAsync(
                 id,
                 request.ColumnName ?? string.Empty,
@@ -598,6 +615,8 @@ public sealed class FormController : ControllerBase
 
         try
         {
+            if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
+                return denied;
             var result = await _formEntryService.UpsertEntryByColumnsAsync(id, request, cancellationToken);
             return result.Status switch
             {
@@ -643,6 +662,34 @@ public sealed class FormController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// The current user's access to a form. For Master forms <c>role</c> is owner (creator), coordinator,
+    /// editor (Editable Users), viewer (View Only) or none; it is null for other form types.
+    /// </summary>
+    [HttpGet("{id}/access")]
+    [ProducesResponseType(typeof(FormAccessResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAccess(string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var access = await _formService.GetAccessAsync(id, GetCurrentUserId(), cancellationToken);
+            if (access == null)
+                return NotFound();
+            return Ok(new FormAccessResponse(
+                access.FormId,
+                access.Type,
+                access.Role,
+                access.CanEditForm,
+                access.CanAddEntries,
+                access.CanViewEntries));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     /// <summary>Get a form by id with designer JSON (<c>formJson</c>) from blob/file storage.</summary>
     [HttpGet("{id}")]
     [ProducesResponseType(typeof(FormByIdResult), StatusCodes.Status200OK)]
@@ -660,6 +707,26 @@ public sealed class FormController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    private const string CannotEditFormMessage = "You don't have permission to edit this form.";
+    private const string CannotChangeEntriesMessage = "You don't have permission to add or change entries in this form.";
+
+    /// <summary>
+    /// Master-form access check (creator / Coordinators / Editable Users / View Only).
+    /// Returns a 403 result when the user lacks the right, or null to continue.
+    /// Unknown form ids continue so the service returns its usual 404.
+    /// </summary>
+    private async Task<IActionResult?> DenyUnlessAsync(
+        string formId,
+        Func<FormAccessResult, bool> isAllowed,
+        string message,
+        CancellationToken cancellationToken)
+    {
+        var access = await _formService.GetAccessAsync(formId, GetCurrentUserId(), cancellationToken);
+        if (access == null || isAllowed(access))
+            return null;
+        return StatusCode(StatusCodes.Status403Forbidden, new { error = message });
     }
 
     private Guid? GetCurrentUserId()
@@ -695,6 +762,14 @@ public sealed record FormEntryByColumnRequest(
     string? ColumnId = null,
     IReadOnlyList<FormEntryColumnFilter>? Filters = null,
     Dictionary<string, JsonElement>? Fields = null);
+
+public sealed record FormAccessResponse(
+    string FormId,
+    string? Type,
+    string? Role,
+    bool CanEditForm,
+    bool CanAddEntries,
+    bool CanViewEntries);
 
 public sealed record FormMasterFileUploadResponse(
     int MasterFileProcessId,

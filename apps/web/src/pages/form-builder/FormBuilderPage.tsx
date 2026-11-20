@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import formApi from '@/api/form/form'
+import { getFormAccess } from '@/api/v6/formAccess'
 import { isSlaForm } from '@/pages/forms/utils/slaForm'
 import Build from './components/build/Build'
 import LivePreview from './components/build/components/preview/LivePreview'
@@ -29,11 +30,20 @@ const FormBuilderPage = () => {
       setIsLoading(true)
       resetForm()
       try {
-        const { data, error } = await formApi.getFormDataById(formId)
+        const [{ data, error }, canEditForm] = await Promise.all([
+          formApi.getFormDataById(formId),
+          // Master forms: only the creator and Coordinators may edit. If the
+          // check itself fails, leave it to the API to refuse the save.
+          getFormAccess(formId).then(
+            (access) => access.canEditForm,
+            () => true,
+          ),
+        ])
         if (!cancelled && data && !error) {
-          // SLA forms have fixed fields and are not editable: even a direct
-          // link goes to their entries.
-          if (isSlaForm(data)) {
+          // SLA forms have fixed fields and are not editable, and Editable Users /
+          // View Only users of a Master form can't edit it: even a direct link
+          // goes to their entries.
+          if (isSlaForm(data) || !canEditForm) {
             leaving = true
             void navigate({
               params: { formId },
