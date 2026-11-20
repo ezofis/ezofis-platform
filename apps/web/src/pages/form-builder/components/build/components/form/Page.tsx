@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { ActionIcon, Tooltip } from '@mantine/core'
 import { memo, useEffect, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
+import { createFieldQuestions } from '@/pages/form-builder/helpers/field-utils'
 import {
   type Panel as PanelType,
   type Question,
@@ -27,6 +28,7 @@ const Page = ({ panel, panelIndex }: Props) => {
   const {
     activeQuestionId,
     addPanel,
+    addQuestion,
     clearLastAddedPanelId,
     deletePanel,
     deleteQuestion,
@@ -44,6 +46,7 @@ const Page = ({ panel, panelIndex }: Props) => {
   } = useFormStore()
 
   const pageRef = useRef<HTMLDivElement>(null)
+  const [isDragOverSection, setIsDragOverSection] = useState(false)
   const isLocked = panel?.settings?.isLocked || false
   const isCollapsed = panel?.settings?.isCollapsed || false
   const [isLogicOpen, setIsLogicOpen] = useState(false)
@@ -76,12 +79,58 @@ const Page = ({ panel, panelIndex }: Props) => {
     setLeftSidebarCollapsed(false)
   }
 
+  const handleFieldDrop = (e: React.DragEvent<HTMLDivElement>, targetIndex?: number) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragOverSection(false)
+    if (isLocked) return
+
+    const fieldType =
+      e.dataTransfer.getData('application/x-form-field-type') ||
+      e.dataTransfer.getData('text/plain')
+
+    if (!fieldType) return
+
+    const questions = createFieldQuestions(fieldType)
+    if (!questions || questions.length === 0) return
+
+    const insertIndex =
+      typeof targetIndex === 'number' ? targetIndex : panel.fields.length
+
+    questions.forEach((q, i) => {
+      addQuestion(panel.id, q, insertIndex + i)
+    })
+  }
+
   return (
     <div
-      className='group/page relative rounded-xl border border-gray-3 bg-surface font-inter shadow-md transition-all duration-200 focus-within:z-30 hover:shadow-lg'
+      className={cn(
+        'group/page relative rounded-xl border font-inter shadow-md transition-all duration-200 focus-within:z-30 hover:shadow-lg',
+        isDragOverSection
+          ? 'border-primary-9 ring-2 ring-primary-5/40 bg-primary-1/30'
+          : 'border-gray-3 bg-surface',
+      )}
       id={panel.id}
       ref={pageRef}
-      onDragOver={(e) => e.preventDefault()}
+      onDragEnter={(e) => {
+        if (e.dataTransfer.types.includes('application/x-form-field-type')) {
+          e.preventDefault()
+          setIsDragOverSection(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        // If relatedTarget is outside the current container
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragOverSection(false)
+        }
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-form-field-type')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDrop={(e) => handleFieldDrop(e)}
     >
       {/* 0. Floating Canva Actions */}
       <div className='absolute -top-9 right-0 z-20 flex items-center gap-2 transition-all'>
@@ -224,7 +273,17 @@ const Page = ({ panel, panelIndex }: Props) => {
                   )}
                 >
                   {/* Drop Zone Above */}
-                  <div className='group/insert pointer-events-none absolute -top-2 left-0 z-20 flex h-4 w-full items-center justify-center opacity-0 transition-all hover:opacity-100'>
+                  <div
+                    className='group/insert pointer-events-none absolute -top-2 left-0 z-20 flex h-4 w-full items-center justify-center opacity-0 transition-all hover:opacity-100'
+                    onDragOver={(e) => {
+                      if (e.dataTransfer.types.includes('application/x-form-field-type')) {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        e.dataTransfer.dropEffect = 'copy'
+                      }
+                    }}
+                    onDrop={(e) => handleFieldDrop(e, i)}
+                  >
                     <div className='mx-4 h-[1.5px] w-full rounded-full bg-primary-9 shadow-xs' />
                     <ActionIcon
                       className='pointer-events-auto absolute scale-75 shadow-xs transition-all group-hover/insert:scale-100 hover:bg-primary-9'

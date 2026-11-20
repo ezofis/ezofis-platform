@@ -515,8 +515,17 @@ const FieldLibrary = () => {
                           initial={{ opacity: 0, x: -10 }}
                           key={field.type + field.label}
                           transition={{ delay: sectionIdx * 0.04 + idx * 0.02 }}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData(
+                              'application/x-form-field-type',
+                              field.type,
+                            )
+                            e.dataTransfer.setData('text/plain', field.type)
+                            e.dataTransfer.effectAllowed = 'copy'
+                          }}
                           className={cn(
-                            'group relative flex cursor-pointer items-center gap-2.5 rounded-xl border p-2 text-left transition-all duration-200 active:scale-[0.98]',
+                            'group relative flex cursor-grab active:cursor-grabbing items-center gap-2.5 rounded-xl border p-2 text-left transition-all duration-200 active:scale-[0.98]',
                             isSelected
                               ? 'border-primary-4 bg-primary-3/60 shadow-2xs'
                               : 'border-transparent bg-surface hover:border-gray-3 hover:bg-gray-2',
