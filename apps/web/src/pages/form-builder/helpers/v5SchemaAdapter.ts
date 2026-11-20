@@ -313,9 +313,7 @@ export function convertV6TokensToV5Formula(
  * Maps V5 form layout ('CLASSIC' | 'CARD' | 'TAB') to V6 store layout ('CLASSIC' | 'SINGLE').
  * The Accordion layout was dropped: 'TAB' / 'ACCORDION' forms open as CLASSIC.
  */
-export function mapV5LayoutToV6(
-  rawLayout?: string,
-): 'CLASSIC' | 'SINGLE' {
+export function mapV5LayoutToV6(rawLayout?: string): 'CLASSIC' | 'SINGLE' {
   const upper = String(rawLayout || 'CLASSIC').toUpperCase()
   if (
     upper === 'CARD' ||
@@ -1493,8 +1491,12 @@ function remapFieldReferences(field: any, idMap: Map<string, string>): any {
     if (id.includes('.')) {
       const parts = id.split('.')
       if (parts.length === 2) {
-        const remappedTbl = idMap.has(parts[0]) ? idMap.get(parts[0])! : parts[0]
-        const remappedCol = idMap.has(parts[1]) ? idMap.get(parts[1])! : parts[1]
+        const remappedTbl = idMap.has(parts[0])
+          ? idMap.get(parts[0])!
+          : parts[0]
+        const remappedCol = idMap.has(parts[1])
+          ? idMap.get(parts[1])!
+          : parts[1]
         return `${remappedTbl}.${remappedCol}`
       }
     }
@@ -1509,7 +1511,9 @@ function remapFieldReferences(field: any, idMap: Map<string, string>): any {
   if (spec) {
     if (spec.parentFieldId) spec.parentFieldId = remap(spec.parentFieldId)
     if (spec.masterPreselectSourceFieldId) {
-      spec.masterPreselectSourceFieldId = remap(spec.masterPreselectSourceFieldId)
+      spec.masterPreselectSourceFieldId = remap(
+        spec.masterPreselectSourceFieldId,
+      )
     }
     if (spec.parentDateField) spec.parentDateField = remap(spec.parentDateField)
     if (spec.parentDateFieldId) {
@@ -1771,6 +1775,7 @@ export function serializeFormPayload(state: any): Record<string, any> {
         superUser: state.superUser || [],
         type: state.formType || 'WORKFLOW',
         uniqueColumns: state.uniqueColumns || [],
+        viewUser: state.viewUser || [],
       },
       hubLinkIds: state.hubLinkIds ?? state.rawSettings?.hubLinkIds ?? [],
       publish: {

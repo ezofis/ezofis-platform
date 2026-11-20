@@ -51,4 +51,9 @@ public sealed record FormAllItem(
     DateTime? ModifiedAt,
     string? CreatedByName = null,
     string? ModifiedByName = null,
-    string? Type = null);
+    string? Type = null,
+    /// <summary>
+    /// Master forms only: the current user's access (<c>owner</c>, <c>coordinator</c>, <c>editor</c>, <c>viewer</c>).
+    /// Null for other form types, which have no per-form access lists.
+    /// </summary>
+    string? AccessRole = null);

@@ -25,6 +25,20 @@ internal static class TenantSchemaEnsureHelper
             applySchema,
             cancellationToken);
 
+    public static Task EnsureFormAccessColumnsAsync(
+        Guid tenantId,
+        string connectionString,
+        string markerSql,
+        Func<Task> applySchema,
+        CancellationToken cancellationToken) =>
+        EnsureOnceAsync(
+            tenantId,
+            "form-access-users-v1",
+            connectionString,
+            markerSql,
+            applySchema,
+            cancellationToken);
+
     public static Task EnsureDmsSchemaAsync(
         Guid tenantId,
         string connectionString,

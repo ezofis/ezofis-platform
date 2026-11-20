@@ -97,14 +97,23 @@ public sealed partial class FormService
             includeDeleted ? "f.\"isDeleted\" = true" : "f.\"isDeleted\" = false",
             "f.\"tenantId\" = @TenantId"
         };
-        var parameters = new List<NpgsqlParameter> { new("@TenantId", tenantGuid) };
+        var parameters = new List<NpgsqlParameter>
+        {
+            new("@TenantId", tenantGuid),
+            new("@AccessUserId", AccessUserIdText(currentUserId))
+        };
+
+        // Master forms are listed only for their creator and the users in their access lists
+        // (coordinators, editable users, view only). Other form types are filtered as before.
+        whereParts.Add($"COALESCE({AccessRoleSql()}, '') <> '{FormAccessRoles.None}'");
 
         if (request.HasSecurity && currentUserId != null && !isAdmin && hasSecurityTable)
         {
             var userIdText = currentUserId.Value.ToString("D");
             whereParts.Add("""
                 (
-                    EXISTS (SELECT 1 FROM dbo."wFormSecurity" s WHERE s."wFormId" = f.id AND s."isDeleted" = false AND s."userId" = @CurrentUserId)
+                    UPPER(COALESCE(f.type, '')) = 'MASTER'
+                    OR EXISTS (SELECT 1 FROM dbo."wFormSecurity" s WHERE s."wFormId" = f.id AND s."isDeleted" = false AND s."userId" = @CurrentUserId)
                     OR f."createdBy" = @CurrentUserId
                 )
                 """);
@@ -115,7 +124,8 @@ public sealed partial class FormService
             var userIdText = currentUserId.Value.ToString("D");
             whereParts.Add("""
                 (
-                    EXISTS (SELECT 1 FROM dbo."wFormSecurity" s WHERE s."wFormId" = f.id AND s."isDeleted" = false AND s."userId" = @CurrentUserId)
+                    UPPER(COALESCE(f.type, '')) = 'MASTER'
+                    OR EXISTS (SELECT 1 FROM dbo."wFormSecurity" s WHERE s."wFormId" = f.id AND s."isDeleted" = false AND s."userId" = @CurrentUserId)
                     OR f."createdBy" = @CurrentUserId
                 )
                 """);
@@ -146,7 +156,8 @@ public sealed partial class FormService
                 f."modifiedAt",
                 cb."Email" AS "CreatedByName",
                 COALESCE(mb."Email", cb."Email") AS "ModifiedByName",
-                f.type
+                f.type,
+                {AccessRoleSql()} AS "accessRole"
             FROM dbo."wForm" f
             LEFT JOIN users."Users" cb ON cb."Id" = {TryCastUuid("f.\"createdBy\"")} AND cb."IsDeleted" = false
             LEFT JOIN users."Users" mb ON mb."Id" = {TryCastUuid("f.\"modifiedBy\"")} AND mb."IsDeleted" = false
@@ -185,7 +196,8 @@ public sealed partial class FormService
                     ModifiedAt: ParseFormDate(reader.IsDBNull(7) ? null : reader.GetValue(7)),
                     CreatedByName: reader.IsDBNull(8) ? null : reader.GetString(8),
                     ModifiedByName: reader.IsDBNull(9) ? null : reader.GetString(9),
-                    Type: reader.IsDBNull(10) ? null : reader.GetString(10)));
+                    Type: reader.IsDBNull(10) ? null : reader.GetString(10),
+                    AccessRole: reader.IsDBNull(11) ? null : reader.GetString(11)));
             }
         }
 
