@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.AgentBuilder;
+using SaaSApp.Api.Services;
 using SaaSApp.Workflow.Application.Contracts;
 using Xunit;
 using static SaaSApp.Api.Tests.AgentBuilderTestSupport;
