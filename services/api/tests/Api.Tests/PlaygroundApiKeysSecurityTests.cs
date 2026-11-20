@@ -4,15 +4,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using SaaSApp.Api.Controllers.Auth;
 using SaaSApp.Api.Controllers.Playground;
-using SaaSApp.Api.Services.Playground;
-using SaaSApp.Catalog.Persistence;
+using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Security;
@@ -20,7 +19,7 @@ using SaaSApp.Security;
 namespace SaaSApp.Api.Tests;
 
 /// <summary>
-/// The playground key endpoints: keys are only ever managed by their owner, passwords are never stored or returned,
+/// The playground key endpoints: keys are only ever managed by their signed-in owner, no password is ever taken, stored or returned,
 /// the full key is never listed, and the endpoint list hides sign-in, admin and playground groups.
 /// </summary>
 public class PlaygroundApiKeysSecurityTests
@@ -29,6 +28,8 @@ public class PlaygroundApiKeysSecurityTests
     private static readonly Guid Tenant = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
     [Theory]
+    [InlineData(nameof(PlaygroundController.CreateKey))]
+    [InlineData(nameof(PlaygroundController.RotateKey))]
     [InlineData(nameof(PlaygroundController.ListKeys))]
     [InlineData(nameof(PlaygroundController.RevokeKey))]
     [InlineData(nameof(PlaygroundController.GetUsage))]
@@ -41,7 +42,7 @@ public class PlaygroundApiKeysSecurityTests
     }
 
     [Fact]
-    public void Only_info_and_key_creation_are_anonymous()
+    public void Only_info_is_anonymous()
     {
         var anonymous = typeof(PlaygroundController)
             .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
@@ -49,7 +50,7 @@ public class PlaygroundApiKeysSecurityTests
             .Select(m => m.Name)
             .OrderBy(n => n)
             .ToList();
-        Assert.Equal(new[] { nameof(PlaygroundController.CreateKey), nameof(PlaygroundController.GetInfo) }, anonymous);
+        Assert.Equal(new[] { nameof(PlaygroundController.GetInfo) }, anonymous);
     }
 
     [Fact]
@@ -67,6 +68,7 @@ public class PlaygroundApiKeysSecurityTests
     [InlineData(typeof(PlaygroundApiKeyDto))]
     [InlineData(typeof(CreatePlaygroundApiKeyRequest))]
     [InlineData(typeof(PlaygroundApiUsageLogDto))]
+    [InlineData(typeof(PlaygroundCreateKeyRequest))]
     public void Stored_and_listed_contracts_carry_no_password_and_no_full_key(Type contract)
     {
         var names = contract.GetProperties().Select(p => p.Name).ToList();
@@ -84,22 +86,94 @@ public class PlaygroundApiKeysSecurityTests
         Assert.Equal(new[] { nameof(PlaygroundController) }, controllers);
     }
 
-    [Fact]
-    public async Task Creating_a_key_without_a_user_name_is_refused_before_any_lookup()
+    [Theory]
+    [InlineData(null, 7)]
+    [InlineData("   ", 7)]
+    [InlineData("Import script", -1)]
+    [InlineData("Import script", 366)]
+    public async Task Creating_a_key_needs_a_name_and_a_valid_expiry(string? name, int days)
     {
         var keys = new FakeKeys();
-        var result = await Controller(keys, Me).CreateKey(
-            new PlaygroundCreateKeyRequest(null, "secret", null, null, null, 7, null, null), CancellationToken.None);
+        var result = await Controller(keys, Me).CreateKey(new PlaygroundCreateKeyRequest(name, days, null), CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal(0, keys.Calls);
     }
 
     [Fact]
-    public async Task Creating_a_key_without_a_password_or_provider_is_refused()
+    public async Task Creating_a_key_with_a_too_long_name_is_refused()
     {
-        var result = await Controller(new FakeKeys(), Me).CreateKey(
-            new PlaygroundCreateKeyRequest(Me, null, null, null, null, 7, null, null), CancellationToken.None);
+        var name = new string('a', PlaygroundController.MaxKeyNameLength + 1);
+        var result = await Controller(new FakeKeys(), Me).CreateKey(new PlaygroundCreateKeyRequest(name, 7, null), CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task A_key_is_created_for_the_signed_in_user_in_their_organization()
+    {
+        var keys = new FakeKeys();
+        var result = await Controller(keys, Me).CreateKey(
+            new PlaygroundCreateKeyRequest("  Import script  ", 30, "read-write"), CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        var created = Assert.Single(keys.Created);
+        Assert.Equal(Me, created.Email);
+        Assert.Equal("Import script", created.KeyLabel);
+        Assert.Equal("read-write", created.Scope);
+        Assert.InRange(created.ExpiresAtUtc!.Value, DateTime.UtcNow.AddDays(29), DateTime.UtcNow.AddDays(31));
+        Assert.Equal(Tenant, keys.LastTenant);
+    }
+
+    [Fact]
+    public async Task Creating_without_a_sign_in_email_is_refused()
+    {
+        var keys = new FakeKeys();
+        var result = await Controller(keys, null).CreateKey(new PlaygroundCreateKeyRequest("Import script", 7, null), CancellationToken.None);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.Empty(keys.Created);
+    }
+
+    [Fact]
+    public async Task Rotating_keeps_name_access_and_expiry_and_revokes_the_old_key()
+    {
+        var keys = new FakeKeys();
+        var expires = DateTime.UtcNow.AddDays(10);
+        var old = keys.Add("pg_" + "old" + "key0123456789abcdef", Tenant, Me, PlaygroundKeyScope.ReadWrite, expires);
+        old.KeyLabel = "Import script";
+
+        var result = await Controller(keys, Me).RotateKey(old.Id, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        var created = Assert.Single(keys.Created);
+        Assert.Equal("Import script", created.KeyLabel);
+        Assert.Equal(PlaygroundKeyScope.ReadWrite, created.Scope);
+        Assert.Equal(expires, created.ExpiresAtUtc);
+        Assert.Equal(new[] { old.Id }, keys.Revoked);
+        Assert.Equal(new[] { "create", "revoke" }, keys.Steps); // never leaves the owner with no key
+    }
+
+    [Fact]
+    public async Task Rotating_someone_elses_key_is_not_found()
+    {
+        var keys = new FakeKeys();
+        var other = keys.Add("pg_" + "other" + "key0123456789abcd", Tenant, "someone@example.com");
+
+        var result = await Controller(keys, Me).RotateKey(other.Id, CancellationToken.None);
+
+        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Empty(keys.Created);
+        Assert.Empty(keys.Revoked);
+    }
+
+    [Fact]
+    public async Task Rotating_an_expired_key_is_refused()
+    {
+        var keys = new FakeKeys();
+        var old = keys.Add("pg_" + "expired" + "key0123456789ab", Tenant, Me, expiresAtUtc: DateTime.UtcNow.AddDays(-1));
+
+        var result = await Controller(keys, Me).RotateKey(old.Id, CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(keys.Created);
     }
 
     [Fact]
@@ -143,26 +217,45 @@ public class PlaygroundApiKeysSecurityTests
     }
 
     [Fact]
-    public void Filtered_endpoint_list_keeps_normal_endpoints_only()
+    public void Filtered_endpoint_list_keeps_only_public_operations()
     {
         var doc = new OpenApiDocument
         {
             Info = new OpenApiInfo { Title = "t", Version = "v1" },
             Paths = new OpenApiPaths
             {
-                ["/api/workflows"] = new OpenApiPathItem(),
-                ["/api/auth/ezofis/login"] = new OpenApiPathItem(),
-                ["/api/admin/staff"] = new OpenApiPathItem(),
-                ["/api/playground/keys"] = new OpenApiPathItem()
+                // Same path: the public GET stays, the unmarked POST goes.
+                ["/api/workflows"] = Item((OperationType.Get, true), (OperationType.Post, false)),
+                ["/api/workflow-sla"] = Item((OperationType.Get, false)),
+                // Hidden groups go even when marked by mistake.
+                ["/api/auth/ezofis/login"] = Item((OperationType.Post, true)),
+                ["/api/admin/staff"] = Item((OperationType.Get, true)),
+                ["/api/playground/keys"] = Item((OperationType.Get, true))
             }
         };
 
         var json = PlaygroundController.FilteredOpenApiJson(doc);
 
-        Assert.Contains("/api/workflows", json);
+        Assert.Single(doc.Paths);
+        Assert.True(doc.Paths["/api/workflows"].Operations.ContainsKey(OperationType.Get));
+        Assert.False(doc.Paths["/api/workflows"].Operations.ContainsKey(OperationType.Post));
+        Assert.DoesNotContain("/api/workflow-sla", json);
         Assert.DoesNotContain("/api/auth", json);
         Assert.DoesNotContain("/api/admin", json);
         Assert.DoesNotContain("/api/playground", json);
+    }
+
+    private static OpenApiPathItem Item(params (OperationType Type, bool Public)[] operations)
+    {
+        var item = new OpenApiPathItem();
+        foreach (var (type, isPublic) in operations)
+        {
+            var operation = new OpenApiOperation();
+            if (isPublic)
+                operation.Extensions[PublicApiOperationFilter.Extension] = new OpenApiBoolean(true);
+            item.Operations[type] = operation;
+        }
+        return item;
     }
 
     private static PlaygroundController Controller(FakeKeys keys, string? email)
@@ -172,8 +265,6 @@ public class PlaygroundApiKeysSecurityTests
         var configuration = new ConfigurationBuilder().Build();
         return new PlaygroundController(
             keys,
-            new ThrowingGate(),
-            new ThrowingCatalog(),
             tenancy,
             tenancy,
             tenancy,
@@ -196,22 +287,6 @@ public class PlaygroundApiKeysSecurityTests
         public Task<string?> GetConnectionStringAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
             Task.FromResult<string?>("Host=example.invalid");
     }
-
-    /// <summary>These tests must stop before sign-in; any use of the gate or catalog is a test failure.</summary>
-    private sealed class ThrowingGate : IPlaygroundKeyGate
-    {
-        public Task<PlaygroundKeyCheck> CheckAsync(string apiKey, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Gate must not be used here.");
-        public Task<T> InTenantAsync<T>(Guid tenantId, Func<IServiceProvider, string, Task<T>> work, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Gate must not be used here.");
-        public Task RecordUsageAsync(PlaygroundKeyPass pass, string method, string endpoint, int statusCode, long durationMs, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Gate must not be used here.");
-    }
-
-    private sealed class ThrowingCatalog : IDbContextFactory<CatalogDbContext>
-    {
-        public CatalogDbContext CreateDbContext() => throw new InvalidOperationException("Catalog must not be used here.");
-    }
 }
 
 /// <summary>In-memory key store for playground tests. Records which email each call was made for.</summary>
@@ -223,11 +298,19 @@ internal sealed class FakeKeys : IPlaygroundApiKeyService
     public Dictionary<string, PlaygroundApiKeyDto> ByKey { get; } = new();
     public Dictionary<string, PlaygroundApiKeyRoute> Routes { get; } = new();
     public List<RecordPlaygroundApiUsageRequest> Usage { get; } = new();
+    public List<CreatePlaygroundApiKeyRequest> Created { get; } = new();
+    public List<Guid> Revoked { get; } = new();
+    /// <summary>Order of writes ("create", "revoke").</summary>
+    public List<string> Steps { get; } = new();
+    public Guid? LastTenant { get; private set; }
 
     public Task<PlaygroundApiKeyCreated> CreateAsync(Guid tenantId, string cs, CreatePlaygroundApiKeyRequest request, CancellationToken ct = default)
     {
         Calls++;
         LastEmail = request.Email;
+        LastTenant = tenantId;
+        Created.Add(request);
+        Steps.Add("create");
         var key = PlaygroundApiKeys.Generate();
         var dto = new PlaygroundApiKeyDto { Id = Guid.NewGuid(), TenantId = tenantId, Email = request.Email, KeyHint = PlaygroundApiKeys.Hint(key), IsActive = true };
         return Task.FromResult(new PlaygroundApiKeyCreated(dto, key));
@@ -237,13 +320,20 @@ internal sealed class FakeKeys : IPlaygroundApiKeyService
     {
         Calls++;
         LastEmail = email;
-        return Task.FromResult<IReadOnlyList<PlaygroundApiKeyDto>>(Array.Empty<PlaygroundApiKeyDto>());
+        return Task.FromResult<IReadOnlyList<PlaygroundApiKeyDto>>(ByKey.Values
+            .Where(k => k.IsActive && string.Equals(k.Email, email, StringComparison.OrdinalIgnoreCase))
+            .ToList());
     }
 
     public Task<bool> RevokeAsync(Guid tenantId, string cs, string email, Guid keyId, CancellationToken ct = default)
     {
         Calls++;
         LastEmail = email;
+        if (RevokeResult)
+        {
+            Revoked.Add(keyId);
+            Steps.Add("revoke");
+        }
         return Task.FromResult(RevokeResult);
     }
 

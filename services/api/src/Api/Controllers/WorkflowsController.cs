@@ -1,3 +1,4 @@
+using SaaSApp.Api.Swagger;
 using MediatR;
 using Npgsql;
 using Microsoft.AspNetCore.Authorization;
@@ -683,6 +684,7 @@ public sealed class WorkflowsController : ControllerBase
 
 
     /// <summary>List all workflows in the current tenant (excluding soft-deleted).</summary>
+    [PublicApi]
     [HttpGet]
     [ProducesResponseType(typeof(ListWorkflowsQueryResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -1293,6 +1295,7 @@ public sealed class WorkflowsController : ControllerBase
     }
 
     /// <summary>Get a workflow by ID with steps and designer flow JSON (<c>workflowJson</c>) from blob/file storage.</summary>
+    [PublicApi]
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(GetWorkflowByIdQueryResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -1462,6 +1465,7 @@ public sealed class WorkflowsController : ControllerBase
     /// Upload field name: <c>file</c>. Optional formData / fileIds for normal workflows.
     /// Enqueues AP Agent Python job only when the workflow has a dedicated AP Agent step and a file is attached.
     /// </summary>
+    [PublicApi]
     [HttpPost("{id:guid}/start")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(StartWorkflowCommandResult), StatusCodes.Status201Created)]
@@ -1513,6 +1517,7 @@ public sealed class WorkflowsController : ControllerBase
     /// Start a workflow instance (JSON). Optional formData, staged fileIds, and base64 attachment.
     /// Does not enqueue AP Agent Python job unless workflow has a dedicated AP Agent step and a file is attached.
     /// </summary>
+    [PublicApi]
     [HttpPost("{id:guid}/start/json")]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(StartWorkflowCommandResult), StatusCodes.Status201Created)]
@@ -1914,6 +1919,7 @@ public sealed class WorkflowsController : ControllerBase
     }
 
     /// <summary>List open inbox tasks assigned to the current user (hidden after approve/sent or workflow complete). Requires workflowId.</summary>
+    [PublicApi]
     [HttpGet("inbox")]
     [ProducesResponseType(typeof(LegacyMailboxListResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -2553,6 +2559,7 @@ public sealed class WorkflowsController : ControllerBase
     }
 
     /// <summary>Move workflow instance to the next step/stage.</summary>
+    [PublicApi]
     [HttpPost("instances/{instanceId:guid}/move-next")]
     [ProducesResponseType(typeof(MoveToNextStepCommandResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

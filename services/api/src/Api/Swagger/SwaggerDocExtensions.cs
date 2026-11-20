@@ -49,6 +49,8 @@ Each tenant has a dedicated database. Send **X-Tenant-Id** header to select orga
         options.OperationFilter<WorkflowStartExampleFilter>();
         options.OperationFilter<ApAgentStatusExampleFilter>();
         options.OperationFilter<TenantHeaderOperationFilter>();
+        options.OperationFilter<PublicApiOperationFilter>();
+        options.OperationFilter<LookupOperationFilter>();
 
         // Include XML comments for better documentation
         var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
