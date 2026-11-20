@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Connectors;
@@ -41,6 +42,8 @@ public sealed class EmailIngestController : ControllerBase
 
     private IWorkflowEmailSettingsService EmailSettings => _services.GetRequiredService<IWorkflowEmailSettingsService>();
 
+    private IOutlookPushService OutlookPush => _services.GetRequiredService<IOutlookPushService>();
+
     /// <summary>Google Pub/Sub push. When mail arrives, poll the linked mailbox and start the workflow.</summary>
     [AllowAnonymous]
     [HttpPost("gmail/push")]
@@ -49,19 +52,93 @@ public sealed class EmailIngestController : ControllerBase
         using var reader = new StreamReader(Request.Body);
         var body = await reader.ReadToEndAsync(cancellationToken);
         var headerToken = Request.Headers["X-Gmail-Push-Token"].FirstOrDefault();
-        try
+        var pushToken = string.IsNullOrWhiteSpace(token) ? headerToken : token;
+
+        // Pub/Sub waits only a few seconds, then drops the call and cancels the request. Reading the
+        // mailbox can take longer, so answer at once and do the work in its own scope. A failed run is
+        // picked up by the next alert: unread emails stay unread until they are handled.
+        var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
+        var logger = _services.GetRequiredService<ILogger<EmailIngestController>>();
+        _ = Task.Run(async () =>
         {
-            await _gmailPush.HandlePushAsync(body, string.IsNullOrWhiteSpace(token) ? headerToken : token, cancellationToken);
-            return Ok(new { accepted = true });
-        }
-        catch (UnauthorizedAccessException)
+            using var scope = scopeFactory.CreateScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<IGmailPushService>()
+                    .HandlePushAsync(body, pushToken, CancellationToken.None);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                logger.LogWarning("Gmail push rejected: invalid verification token.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Gmail push processing failed.");
+            }
+        });
+        return Ok(new { accepted = true });
+    }
+
+    /// <summary>
+    /// Microsoft Graph change notification for one Outlook mailbox (new email in its inbox). Graph first checks the
+    /// URL with <c>?validationToken=</c>, which must be echoed back as plain text.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("outlook/notify/{tenantId:guid}/{mailboxId:guid}")]
+    public Task<IActionResult> OutlookNotify(
+        Guid tenantId,
+        Guid mailboxId,
+        [FromQuery] string? token,
+        [FromQuery] string? validationToken,
+        CancellationToken cancellationToken) =>
+        HandleOutlookAsync(tenantId, mailboxId, token, validationToken, lifecycle: false, cancellationToken);
+
+    /// <summary>Microsoft Graph lifecycle notification (renew, removed, missed) for one Outlook mailbox.</summary>
+    [AllowAnonymous]
+    [HttpPost("outlook/lifecycle/{tenantId:guid}/{mailboxId:guid}")]
+    public Task<IActionResult> OutlookLifecycle(
+        Guid tenantId,
+        Guid mailboxId,
+        [FromQuery] string? token,
+        [FromQuery] string? validationToken,
+        CancellationToken cancellationToken) =>
+        HandleOutlookAsync(tenantId, mailboxId, token, validationToken, lifecycle: true, cancellationToken);
+
+    private async Task<IActionResult> HandleOutlookAsync(
+        Guid tenantId,
+        Guid mailboxId,
+        string? token,
+        string? validationToken,
+        bool lifecycle,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(validationToken))
+            return Content(validationToken, "text/plain");
+
+        using var reader = new StreamReader(Request.Body);
+        var body = await reader.ReadToEndAsync(cancellationToken);
+
+        // Graph expects an answer within a few seconds: accept at once and check the mailbox in its own scope.
+        var scopeFactory = _services.GetRequiredService<IServiceScopeFactory>();
+        var logger = _services.GetRequiredService<ILogger<EmailIngestController>>();
+        _ = Task.Run(async () =>
         {
-            return Unauthorized();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
+            using var scope = scopeFactory.CreateScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<IOutlookPushService>()
+                    .HandleNotificationAsync(tenantId, mailboxId, body, token, lifecycle, CancellationToken.None);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                logger.LogWarning("Outlook notification rejected: {Reason}", ex.Message);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Outlook notification processing failed for mailbox {MailboxId}.", mailboxId);
+            }
+        });
+        return Accepted();
     }
 
     /// <summary>
@@ -364,6 +441,221 @@ public sealed class EmailIngestController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Mail Connect: after the user signed in with Gmail (or Outlook), link that mailbox to the
+    /// workflow for Email Intake (whole emails as .eml) and, for Gmail, start the new-mail watch.
+    /// Calling it again for the same mailbox and workflow just turns it back on.
+    /// </summary>
+    [HttpPost("intake/mailboxes")]
+    public async Task<IActionResult> ConnectIntakeMailbox(
+        [FromBody] EmailIntakeConnectRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (CurrentTenantId is not { } tenantId || tenantId == Guid.Empty)
+            return BadRequest(new { error = "Tenant is required." });
+        if (request.ConnectorId == Guid.Empty || request.WorkflowId == Guid.Empty)
+            return BadRequest(new { error = "connectorId and workflowId are required." });
+
+        try
+        {
+            var existing = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+                .FirstOrDefault(m => m.ConnectorId == request.ConnectorId && m.WorkflowId == request.WorkflowId);
+            if (existing != null && !EmailIngestMasterSources.IsEmailIntake(existing.MasterSource))
+                return BadRequest(new { error = "This mailbox already feeds this workflow through invoice intake." });
+
+            var upsert = new EmailIngestMailboxUpsertRequest(
+                request.ConnectorId,
+                request.WorkflowId,
+                IsEnabled: true,
+                PollIntervalMinutes: 0,
+                MasterSource: EmailIngestMasterSources.EmailIntake);
+            var mailbox = existing == null
+                ? await EmailIngest.CreateMailboxAsync(upsert, cancellationToken)
+                : await EmailIngest.UpdateMailboxAsync(existing.Id, upsert, cancellationToken) ?? existing;
+
+            // Signing in again with an address this workflow already has: keep only the new connection,
+            // so the list shows each mailbox once and every email is read once for this workflow.
+            await RemoveOlderCopiesAsync(tenantId, mailbox, cancellationToken);
+
+            DateTime? pushExpirationUtc = null;
+            var pushEnabled = false;
+            string? pushError = null;
+            try
+            {
+                if (string.Equals(mailbox.ConnectorProviderCode, "GMAIL", StringComparison.OrdinalIgnoreCase))
+                {
+                    var push = await _gmailPush.EnableAsync(request.ConnectorId, cancellationToken);
+                    pushEnabled = true;
+                    pushExpirationUtc = push.ExpirationUtc;
+                }
+                else if (string.Equals(mailbox.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase))
+                {
+                    var push = await OutlookPush.EnsureAsync(tenantId, mailbox.Id, request.ConnectorId, cancellationToken);
+                    pushEnabled = true;
+                    pushExpirationUtc = push.ExpirationUtc;
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                // The mailbox is saved; the page shows that new-mail alerts are not on yet.
+                pushError = ex.Message;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // For example a database timeout: still saved, and Connect again turns the alerts on later.
+                pushError = "New-mail alerts could not be turned on right now. Please use Connect again in a minute.";
+                _services.GetRequiredService<ILogger<EmailIngestController>>()
+                    .LogWarning(ex, "Email intake: turning on new-mail alerts failed for mailbox {MailboxId}", mailbox.Id);
+            }
+
+            return Ok(new
+            {
+                mailbox,
+                pushEnabled,
+                pushExpirationUtc,
+                pushError,
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Removes this workflow's other Email Intake mailboxes for the same provider and address as
+    /// <paramref name="kept"/>. Other workflows that use the same address are not touched.
+    /// </summary>
+    private async Task RemoveOlderCopiesAsync(
+        Guid tenantId,
+        EmailIngestMailboxDto kept,
+        CancellationToken cancellationToken)
+    {
+        var email = kept.ExternalAccountEmail?.Trim();
+        if (string.IsNullOrEmpty(email))
+            return;
+
+        var copies = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            .Where(m => m.Id != kept.Id
+                && m.WorkflowId == kept.WorkflowId
+                && EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
+                && string.Equals(m.ConnectorProviderCode, kept.ConnectorProviderCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(m.ExternalAccountEmail?.Trim(), email, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var copy in copies)
+        {
+            try
+            {
+                if (string.Equals(copy.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase))
+                    await OutlookPush.DeleteAsync(tenantId, copy.Id, copy.ConnectorId, cancellationToken);
+                await EmailIngest.DeleteMailboxAsync(copy.Id, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                // A copy that can't be removed now stays; the new connection still works.
+            }
+        }
+    }
+
+    private IEmailIntakeActivityService ActivityReport => _services.GetRequiredService<IEmailIntakeActivityService>();
+
+    /// <summary>
+    /// Admin report: what happened to each email that reached this workflow between <paramref name="fromUtc"/> and
+    /// <paramref name="toUtc"/> (at most 31 days), read from the status file next to each email.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [HttpGet("workflows/{workflowId:guid}/activity")]
+    [ProducesResponseType(typeof(IReadOnlyList<EmailIntakeActivityItem>), StatusCodes.Status200OK)]
+    public Task<IActionResult> EmailActivity(
+        Guid workflowId,
+        [FromQuery] DateTime fromUtc,
+        [FromQuery] DateTime toUtc,
+        CancellationToken cancellationToken) =>
+        RunForTenant(tenantId => ActivityReport.ListAsync(
+            tenantId,
+            workflowId,
+            DateTime.SpecifyKind(fromUtc.ToUniversalTime(), DateTimeKind.Utc),
+            DateTime.SpecifyKind(toUtc.ToUniversalTime(), DateTimeKind.Utc),
+            cancellationToken));
+
+    /// <summary>
+    /// Admin report (Settings › Email intake log): every workflow, or one when <paramref name="workflowId"/> is
+    /// given, between <paramref name="fromUtc"/> and <paramref name="toUtc"/> (at most 31 days).
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [HttpGet("activity")]
+    [ProducesResponseType(typeof(IReadOnlyList<EmailIntakeActivityItem>), StatusCodes.Status200OK)]
+    public Task<IActionResult> EmailActivityAll(
+        [FromQuery] DateTime fromUtc,
+        [FromQuery] DateTime toUtc,
+        [FromQuery] Guid? workflowId,
+        CancellationToken cancellationToken) =>
+        RunForTenant(tenantId => ActivityReport.ListAsync(
+            tenantId,
+            workflowId is { } id && id != Guid.Empty ? id : null,
+            DateTime.SpecifyKind(fromUtc.ToUniversalTime(), DateTimeKind.Utc),
+            DateTime.SpecifyKind(toUtc.ToUniversalTime(), DateTimeKind.Utc),
+            cancellationToken));
+
+    /// <summary>Admin report: the full status file of one email.</summary>
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [HttpGet("workflows/{workflowId:guid}/activity/detail")]
+    public async Task<IActionResult> EmailActivityDetail(
+        Guid workflowId,
+        [FromQuery] string folder,
+        CancellationToken cancellationToken)
+    {
+        if (CurrentTenantId is not { } tenantId || tenantId == Guid.Empty)
+            return BadRequest(new { error = "Tenant is required." });
+        try
+        {
+            var json = await ActivityReport.GetDetailJsonAsync(tenantId, workflowId, folder, cancellationToken);
+            return json == null ? NotFound(new { error = "This email's record was not found." }) : Content(json, "application/json");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Admin report: download the original email (.eml).</summary>
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [HttpGet("workflows/{workflowId:guid}/activity/eml")]
+    public async Task<IActionResult> EmailActivityEml(
+        Guid workflowId,
+        [FromQuery] string folder,
+        CancellationToken cancellationToken)
+    {
+        if (CurrentTenantId is not { } tenantId || tenantId == Guid.Empty)
+            return BadRequest(new { error = "Tenant is required." });
+        try
+        {
+            var bytes = await ActivityReport.GetEmlAsync(tenantId, workflowId, folder, cancellationToken);
+            return bytes == null
+                ? NotFound(new { error = "The email file was not found." })
+                : File(bytes, "message/rfc822", "email.eml");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>Email Intake mailboxes (Mail Connect), optionally for one workflow.</summary>
+    [HttpGet("intake/mailboxes")]
+    [ProducesResponseType(typeof(IReadOnlyList<EmailIngestMailboxDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListIntakeMailboxes(
+        [FromQuery] Guid? workflowId,
+        CancellationToken cancellationToken)
+    {
+        var items = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            .Where(m => EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
+                && (workflowId is not { } id || m.WorkflowId == id))
+            .ToList();
+        return Ok(items);
+    }
+
     [HttpGet("mailboxes")]
     [ProducesResponseType(typeof(IReadOnlyList<EmailIngestMailboxDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -417,6 +709,16 @@ public sealed class EmailIngestController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
+        // Outlook: each mailbox has its own Graph subscription, so removing it never affects other workflows.
+        var existing = await EmailIngest.GetMailboxAsync(id, cancellationToken);
+        if (existing != null
+            && CurrentTenantId is { } tenantId
+            && string.Equals(existing.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase)
+            && EmailIngestMasterSources.IsEmailIntake(existing.MasterSource))
+        {
+            await OutlookPush.DeleteAsync(tenantId, existing.Id, existing.ConnectorId, cancellationToken);
+        }
+
         var ok = await EmailIngest.DeleteMailboxAsync(id, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
@@ -457,3 +759,5 @@ public sealed record WatchFoxResumeWatchRequest(bool CatchUp = false);
 public sealed record WatchFoxReconnectRequest(string? RedirectUrl = null);
 
 public sealed record WatchFoxStartWatchRequest(string ConnectionId, Guid TenantId, Guid WorkflowId);
+
+public sealed record EmailIntakeConnectRequest(Guid ConnectorId, Guid WorkflowId);

@@ -11,6 +11,8 @@ internal sealed class ConnectorOAuthStatePayload
     public Guid ConnectorId { get; set; }
     public string ProviderCode { get; set; } = string.Empty;
     public string? SuccessRedirectUrl { get; set; }
+    /// <summary>"EmailIntake" for MailOwl's sign-in (its own provider table).</summary>
+    public string? Purpose { get; set; }
     public long Exp { get; set; }
 }
 

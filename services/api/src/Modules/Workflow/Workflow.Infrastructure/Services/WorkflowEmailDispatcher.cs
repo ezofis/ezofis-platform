@@ -24,7 +24,9 @@ public sealed record IncomingEmail(
     string? MessageId,
     long? ReceivedUnix,
     Guid? ActorUserId,
-    IReadOnlyList<IncomingEmailAttachment> Attachments);
+    IReadOnlyList<IncomingEmailAttachment> Attachments,
+    /// <summary>Email Intake: the email's <c>status.json</c>; each ticket job records its outcome there.</summary>
+    string? StatusPath = null);
 
 /// <summary>
 /// Turns one incoming email into tickets using the workflow's email settings: one ticket with the
@@ -45,9 +47,37 @@ public sealed class WorkflowEmailDispatcher
     /// <returns>How many ticket starts were queued.</returns>
     public async Task<int> DispatchAsync(IncomingEmail email, CancellationToken cancellationToken = default)
     {
+        var (settings, plan) = await PlanAsync(email, cancellationToken);
+        return Queue(email, settings, plan);
+    }
+
+    /// <summary>The workflow's email settings and the tickets they give for this email. Queues nothing.</summary>
+    public async Task<(WorkflowEmailSettings Settings, EmailTicketPlan Plan)> PlanAsync(
+        IncomingEmail email,
+        CancellationToken cancellationToken = default)
+    {
         var settings = await _settings.GetAsync(email.TenantId, email.WorkflowId, cancellationToken);
         var plan = WorkflowEmailTicketRules.Plan(settings, email.Attachments.Select(a => a.Info).ToList());
+        return (settings, plan);
+    }
 
+    /// <summary>The tickets <paramref name="plan"/> starts, as (job key, file name), in queue order.</summary>
+    public static IReadOnlyList<(string Key, string File)> PlannedTickets(IncomingEmail email, EmailTicketPlan plan)
+    {
+        var list = new List<(string, string)>();
+        if (plan.StartEmailTicket)
+            list.Add((email.EventKey, email.EmlFileName));
+        for (var i = 0; i < plan.AttachmentTickets.Count; i++)
+        {
+            var info = plan.AttachmentTickets[i];
+            list.Add((AttachmentEventKey(email.EventKey, info.Id), WorkflowEmailTicketRules.FileNameFor(info, i)));
+        }
+        return list;
+    }
+
+    /// <summary>Queues the ticket jobs of <paramref name="plan"/>. Returns how many were queued.</summary>
+    public int Queue(IncomingEmail email, WorkflowEmailSettings settings, EmailTicketPlan plan)
+    {
         if (plan.StartEmailTicket)
             QueueEmailTicket(email);
 
@@ -152,7 +182,8 @@ public sealed class WorkflowEmailDispatcher
             Subject: email.Subject,
             MessageId: email.MessageId,
             ActorUserId: email.ActorUserId,
-            Source: email.Source);
+            Source: email.Source,
+            StatusPath: email.StatusPath);
         if (args.Content is not { Length: > 0 } && string.IsNullOrWhiteSpace(args.DownloadUrl))
         {
             _logger.LogInformation("Email {EventKey} has no .eml. No ticket started.", email.EventKey);
@@ -178,7 +209,8 @@ public sealed class WorkflowEmailDispatcher
             ActorUserId: email.ActorUserId,
             Source: email.Source,
             ReferenceEml: attachEmail ? email.Eml : null,
-            ReferenceEmlUrl: attachEmail && email.Eml is not { Length: > 0 } ? email.EmlUrl : null);
+            ReferenceEmlUrl: attachEmail && email.Eml is not { Length: > 0 } ? email.EmlUrl : null,
+            StatusPath: email.StatusPath);
         BackgroundJob.Enqueue<RunWatchFoxEnquiryJob>(job => job.Execute(args, null));
     }
 

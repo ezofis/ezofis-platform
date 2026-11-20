@@ -27,4 +27,10 @@ public sealed class EmailIngestOptions
     /// WatchFox posts there, and so can a client's own tool with the workflow's webhook key.
     /// </summary>
     public string WorkflowWebhookUrl { get; set; } = "https://cloud.ezofis.com/api/email-ingest/webhook";
+
+    /// <summary>
+    /// Mail Connect (Email Intake) mailboxes: when false, each new email is only saved as .eml with its
+    /// attachments and no ticket is started. For testing the intake on its own.
+    /// </summary>
+    public bool IntakeStartTickets { get; set; } = true;
 }

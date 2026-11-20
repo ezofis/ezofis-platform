@@ -15,7 +15,9 @@ public sealed record ConnectorOAuthAuthorizeRequest(
     Guid? ConnectorId = null,
     string? Name = null,
     string? ConfigJson = null,
-    string? SuccessRedirectUrl = null);
+    string? SuccessRedirectUrl = null,
+    // "EmailIntake": MailOwl's sign-in, which uses catalog."EmailIntakeProviders" instead of ConnectorProviders.
+    string? Purpose = null);
 
 public sealed record ConnectorOAuthAuthorizeResponse(
     Guid ConnectorId,

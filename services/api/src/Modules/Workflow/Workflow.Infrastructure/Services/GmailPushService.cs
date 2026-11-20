@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Workflow.Application.Connectors;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Infrastructure.Options;
 
@@ -100,9 +101,18 @@ public sealed class GmailPushService : IGmailPushService
         {
             var ingest = services.GetRequiredService<IEmailIngestService>();
             var mailboxes = await ingest.ListMailboxesAsync(cancellationToken);
-            var mailbox = mailboxes.FirstOrDefault(m =>
-                m.IsEnabled && m.ConnectorId == watch.Value.ConnectorId);
-            if (mailbox == null)
+            // One Gmail account can feed more than one workflow, each through its own sign-in (connector).
+            // The alert only names the address, so check every enabled mailbox for that address, not only the
+            // connector the watch was last enabled with. Each workflow then starts its own tickets.
+            var pushEmail = notice.Value.Email;
+            var pushConnectorId = watch.Value.ConnectorId;
+            var linked = mailboxes
+                .Where(m => m.IsEnabled
+                    && (m.ConnectorId == pushConnectorId
+                        || (string.Equals(m.ConnectorProviderCode, "GMAIL", StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(m.ExternalAccountEmail?.Trim(), pushEmail, StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+            if (linked.Count == 0)
             {
                 _logger.LogInformation(
                     "Gmail push for {Email} has no enabled mailbox on connector {ConnectorId}",
@@ -111,28 +121,52 @@ public sealed class GmailPushService : IGmailPushService
                 return;
             }
 
-            var result = await ingest.PollMailboxAsync(mailbox.Id, cancellationToken);
-            _logger.LogInformation(
-                "Gmail push polled mailbox {MailboxId}: scanned={Scanned} started={Started} skipped={Skipped}",
-                mailbox.Id,
-                result.MessagesScanned,
-                result.AttachmentsStarted,
-                result.SkippedAlreadyProcessed);
+            foreach (var mailbox in linked)
+            {
+                var result = await MailboxPollGate.PollOneAtATimeAsync(ingest, mailbox.Id, cancellationToken);
+                if (result == null)
+                {
+                    _logger.LogInformation(
+                        "Gmail push for mailbox {MailboxId} skipped: a check is already running and another is queued.",
+                        mailbox.Id);
+                    continue;
+                }
 
+                _logger.LogInformation(
+                    "Gmail push polled mailbox {MailboxId}: scanned={Scanned} started={Started} skipped={Skipped}",
+                    mailbox.Id,
+                    result.MessagesScanned,
+                    result.AttachmentsStarted,
+                    result.SkippedAlreadyProcessed);
+            }
+
+            // Renew through a sign-in that still feeds a workflow: the one on the watch if it is still linked
+            // (its workflow may have disconnected), otherwise another workflow's.
+            var watchConnectorId = linked.Any(m => m.ConnectorId == pushConnectorId)
+                ? pushConnectorId
+                : linked[0].ConnectorId;
             if (watch.Value.ExpirationUtc is null || watch.Value.ExpirationUtc < DateTime.UtcNow.AddDays(1))
             {
                 var oauth = services.GetRequiredService<IConnectorOAuthService>();
                 var topic = _options.Value.ResolveTopicName();
                 if (!string.IsNullOrWhiteSpace(topic))
                 {
-                    var renewed = await oauth.WatchGmailAsync(watch.Value.ConnectorId, topic, cancellationToken);
-                    await UpsertWatchAsync(
-                        notice.Value.Email,
-                        watch.Value.TenantId,
-                        watch.Value.ConnectorId,
-                        renewed.HistoryId,
-                        renewed.ExpirationUtc,
-                        cancellationToken);
+                    try
+                    {
+                        var renewed = await oauth.WatchGmailAsync(watchConnectorId, topic, cancellationToken);
+                        await UpsertWatchAsync(
+                            notice.Value.Email,
+                            watch.Value.TenantId,
+                            watchConnectorId,
+                            renewed.HistoryId,
+                            renewed.ExpirationUtc,
+                            cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // The emails above were already handled; renewal is tried again on the next alert.
+                        _logger.LogWarning(ex, "Gmail watch renewal failed for {Email}", notice.Value.Email);
+                    }
                 }
             }
             else
@@ -140,7 +174,7 @@ public sealed class GmailPushService : IGmailPushService
                 await UpsertWatchAsync(
                     notice.Value.Email,
                     watch.Value.TenantId,
-                    watch.Value.ConnectorId,
+                    watchConnectorId,
                     notice.Value.HistoryId,
                     watch.Value.ExpirationUtc,
                     cancellationToken);

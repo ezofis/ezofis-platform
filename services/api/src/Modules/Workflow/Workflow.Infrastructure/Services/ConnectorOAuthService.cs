@@ -76,9 +76,16 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         if (string.IsNullOrWhiteSpace(request.ProviderCode))
             throw new InvalidOperationException("providerCode is required.");
 
-        var provider = await RequireProviderAsync(request.ProviderCode, cancellationToken);
+        var emailIntake = IsEmailIntake(request.Purpose);
+        var provider = emailIntake
+            ? await RequireEmailIntakeProviderAsync(request.ProviderCode, cancellationToken)
+            : await RequireProviderAsync(request.ProviderCode, cancellationToken);
         var adapter = RequireAdapter(provider.ProviderCode);
-        ValidateProviderConfigured(provider);
+        ValidateProviderConfigured(provider, emailIntake);
+        // MailOwl connections are marked, so a later token refresh uses the same provider table.
+        var configJson = emailIntake && string.IsNullOrWhiteSpace(request.ConfigJson)
+            ? EmailIntakeMarkerJson
+            : request.ConfigJson;
 
         var tenantId = RequireTenantId();
         var userId = _currentUserProvider.GetUserId()
@@ -91,12 +98,12 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
                 ?? throw new InvalidOperationException("Connector not found.");
             connectorId = current.Id;
             await UpdateOAuthStatusAsync(connectorId, "Pending", cancellationToken);
-            if (!string.IsNullOrWhiteSpace(request.ConfigJson))
+            if (!string.IsNullOrWhiteSpace(configJson))
             {
                 await _connectorService.UpdateAsync(connectorId, new ConnectorUpsertRequest(
                     current.Name,
                     provider.ProviderCode,
-                    request.ConfigJson,
+                    configJson,
                     current.IsDefault), cancellationToken);
             }
         }
@@ -105,7 +112,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             var created = await _connectorService.CreateAsync(new ConnectorUpsertRequest(
                 request.Name ?? provider.DisplayName,
                 provider.ProviderCode,
-                request.ConfigJson,
+                configJson,
                 false), cancellationToken);
             connectorId = created.Id;
             await UpdateOAuthStatusAsync(connectorId, "Pending", cancellationToken);
@@ -118,6 +125,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             ConnectorId = connectorId,
             ProviderCode = provider.ProviderCode,
             SuccessRedirectUrl = request.SuccessRedirectUrl ?? _options.DefaultSuccessRedirectUrl,
+            Purpose = emailIntake ? EmailIntakePurpose : null,
             Exp = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _options.StateTtlMinutes)).ToUnixTimeSeconds()
         }, ResolveSigningKey());
 
@@ -176,9 +184,12 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
 
         try
         {
-            var provider = await RequireProviderAsync(payload.ProviderCode, cancellationToken);
+            var emailIntake = IsEmailIntake(payload.Purpose);
+            var provider = emailIntake
+                ? await RequireEmailIntakeProviderAsync(payload.ProviderCode, cancellationToken)
+                : await RequireProviderAsync(payload.ProviderCode, cancellationToken);
             var adapter = RequireAdapter(provider.ProviderCode);
-            ValidateProviderConfigured(provider);
+            ValidateProviderConfigured(provider, emailIntake);
 
             var token = await adapter.ExchangeCodeAsync(ToConfig(provider), code, cancellationToken);
             if (!string.IsNullOrWhiteSpace(realmId) && string.IsNullOrWhiteSpace(token.ExternalAccountId))
@@ -260,7 +271,9 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
                         ? "Access token expired and no refresh token is available. Re-authorize the connector."
                         : "No refresh token stored for this connector.");
 
-                var provider = await RequireProviderAsync(row.ProviderCode ?? string.Empty, cancellationToken);
+                var provider = IsEmailIntakeConnector(row.ConfigJson)
+                    ? await RequireEmailIntakeProviderAsync(row.ProviderCode ?? string.Empty, cancellationToken)
+                    : await RequireProviderAsync(row.ProviderCode ?? string.Empty, cancellationToken);
                 var adapter = RequireAdapter(provider.ProviderCode);
                 ConnectorOAuthTokenResult token;
                 try
@@ -799,7 +812,46 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         var provider = await _providerCatalog.GetByCodeAsync(code, cancellationToken);
         if (provider == null)
             throw new InvalidOperationException($"Unknown or inactive provider '{code}'.");
-        return provider;
+        return ApplyLocalOverride(provider);
+    }
+
+    /// <summary>
+    /// Local testing only (Development): <c>ConnectorProviderOverrides:{CODE}:ClientId / ClientSecret /
+    /// RedirectUri / Scopes</c> in appsettings.Development.json replace the catalog values, so a laptop can sign in
+    /// with its own test OAuth app that returns to localhost. Works on a copy; the catalog row is never changed.
+    /// </summary>
+    private ConnectorProvider ApplyLocalOverride(ConnectorProvider provider)
+    {
+        var environment = _configuration["ASPNETCORE_ENVIRONMENT"] ?? _configuration["DOTNET_ENVIRONMENT"];
+        if (!string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase))
+            return provider;
+
+        var section = _configuration.GetSection($"ConnectorProviderOverrides:{provider.ProviderCode.Trim().ToUpperInvariant()}");
+        var clientId = section["ClientId"]?.Trim();
+        var clientSecret = section["ClientSecret"]?.Trim();
+        var redirectUri = section["RedirectUri"]?.Trim();
+        var scopes = section["Scopes"]?.Trim();
+        if (string.IsNullOrWhiteSpace(clientId) && string.IsNullOrWhiteSpace(clientSecret)
+            && string.IsNullOrWhiteSpace(redirectUri) && string.IsNullOrWhiteSpace(scopes))
+            return provider;
+
+        _logger.LogInformation("Using the local OAuth app override for provider {ProviderCode}.", provider.ProviderCode);
+        return new ConnectorProvider
+        {
+            Id = provider.Id,
+            ProviderCode = provider.ProviderCode,
+            DisplayName = provider.DisplayName,
+            ClientId = string.IsNullOrWhiteSpace(clientId) ? provider.ClientId : clientId,
+            ClientSecret = string.IsNullOrWhiteSpace(clientSecret) ? provider.ClientSecret : clientSecret,
+            AuthUrl = provider.AuthUrl,
+            TokenUrl = provider.TokenUrl,
+            Scopes = string.IsNullOrWhiteSpace(scopes) ? provider.Scopes : scopes,
+            RedirectUri = string.IsNullOrWhiteSpace(redirectUri) ? provider.RedirectUri : redirectUri,
+            ExtraConfigJson = provider.ExtraConfigJson,
+            IsActive = provider.IsActive,
+            CreatedAtUtc = provider.CreatedAtUtc,
+            ModifiedAtUtc = provider.ModifiedAtUtc,
+        };
     }
 
     private IConnectorProviderAdapter RequireAdapter(string code)
@@ -811,14 +863,88 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         return adapter;
     }
 
-    private static void ValidateProviderConfigured(ConnectorProvider provider)
+    private static void ValidateProviderConfigured(ConnectorProvider provider, bool emailIntake = false)
     {
         if (string.IsNullOrWhiteSpace(provider.ClientId) ||
             string.IsNullOrWhiteSpace(provider.ClientSecret) ||
             string.IsNullOrWhiteSpace(provider.RedirectUri))
         {
+            var table = emailIntake ? "catalog.EmailIntakeProviders" : "catalog.ConnectorProviders";
             throw new InvalidOperationException(
-                $"Provider '{provider.ProviderCode}' is not configured. Set ClientId, ClientSecret, and RedirectUri in catalog.ConnectorProviders.");
+                $"Provider '{provider.ProviderCode}' is not configured. Set ClientId, ClientSecret, and RedirectUri in {table}.");
+        }
+    }
+
+    private const string EmailIntakePurpose = "EmailIntake";
+    private const string EmailIntakeMarkerJson = "{\"oauthSource\":\"EmailIntake\"}";
+
+    private static bool IsEmailIntake(string? purpose) =>
+        string.Equals(purpose?.Trim(), EmailIntakePurpose, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A connector made by MailOwl's sign-in (marked in its ConfigJson).</summary>
+    private static bool IsEmailIntakeConnector(string? configJson)
+    {
+        if (string.IsNullOrWhiteSpace(configJson))
+            return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(configJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("oauthSource", out var source)
+                && source.ValueKind == JsonValueKind.String
+                && IsEmailIntake(source.GetString());
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// MailOwl's own Gmail / Outlook app, from catalog."EmailIntakeProviders" (kept apart from ConnectorProviders so
+    /// other features are not affected). No local override: the table's values are always used.
+    /// </summary>
+    private async Task<ConnectorProvider> RequireEmailIntakeProviderAsync(string code, CancellationToken cancellationToken)
+    {
+        var raw = _configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("Catalog connection string is not configured.");
+        await using var connection = new NpgsqlConnection(raw);
+        await connection.OpenAsync(cancellationToken);
+        const string sql = """
+            SELECT "Id", "ProviderCode", "DisplayName", "ClientId", "ClientSecret", "AuthUrl", "TokenUrl",
+                   "Scopes", "RedirectUri", "IsActive", "CreatedAtUtc", "ModifiedAtUtc"
+            FROM catalog."EmailIntakeProviders"
+            WHERE upper("ProviderCode") = upper(@Code) AND "IsActive" = true
+            LIMIT 1;
+            """;
+        try
+        {
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@Code", code.Trim());
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                throw new InvalidOperationException(
+                    $"Email intake provider '{code}' is not set up. Add it to catalog.EmailIntakeProviders.");
+            return new ConnectorProvider
+            {
+                Id = reader.GetGuid(0),
+                ProviderCode = reader.GetString(1),
+                DisplayName = reader.GetString(2),
+                ClientId = reader.GetString(3),
+                ClientSecret = reader.GetString(4),
+                AuthUrl = reader.GetString(5),
+                TokenUrl = reader.GetString(6),
+                Scopes = reader.GetString(7),
+                RedirectUri = reader.IsDBNull(8) ? string.Empty : reader.GetString(8),
+                IsActive = reader.GetBoolean(9),
+                CreatedAtUtc = reader.GetDateTime(10),
+                ModifiedAtUtc = reader.IsDBNull(11) ? null : reader.GetDateTime(11),
+            };
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            throw new InvalidOperationException(
+                "catalog.EmailIntakeProviders does not exist. Run scripts/postgres/Create-EmailIntakeProviders-Table.sql on the catalog database.");
         }
     }
 

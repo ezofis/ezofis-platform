@@ -126,6 +126,7 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
     sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddScoped<SupportTicketStore>();
+builder.Services.AddScoped<AgentActivityStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
 // Mobile refresh tokens (off unless EzofisAuth:RefreshTokens:Enabled = true).
 builder.Services.Configure<SaaSApp.Api.Options.RefreshTokenOptions>(
