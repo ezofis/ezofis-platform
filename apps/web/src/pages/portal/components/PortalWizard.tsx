@@ -23,6 +23,7 @@ import UploadedFilePreview from '@/pages/requests/components/workflow-request/co
 import { readStartedInstanceId } from '@/pages/requests/components/workflow-request/hooks/useWorkflowForm'
 import { buildStartWorkflowPayload } from '@/pages/requests/components/workflow-request/utils/buildStartWorkflowPayload'
 import {
+  applyDateFieldDefaultsToFormModel,
   applyFilenamePreFillToFormModel,
   buildFormFieldOcrHints,
   buildInitialFormModel,
@@ -322,6 +323,23 @@ const PortalWizard = ({
           },
     )
   }, [hasTableFileColumns, repositoryFields, source?.panels])
+  // A file's folder index values, as the in-app new request builds them: the
+  // form's values, the file name in the folder's file-name field, and today's
+  // Year / Month when the form has none (else the folder files it under Inbox).
+  const repoMetadataFor = (formModel: Record<string, any>, fileName: string) =>
+    buildRepoMetadata(
+      repositoryFields,
+      source?.panels || [],
+      applyDateFieldDefaultsToFormModel(
+        applyFilenamePreFillToFormModel(
+          formModel,
+          repoFieldDescriptors,
+          fileName,
+        ),
+        repoFieldDescriptors,
+      ),
+      fileName,
+    )
   const formPanels = useMemo(
     () => applyRepoMandatoryToFormPanels(panels, repoFieldDescriptors),
     [panels, repoFieldDescriptors],
@@ -803,12 +821,7 @@ const PortalWizard = ({
     const { data, error } = await uploadAndIndexApi.uploadWithOcr({
       fields: ocrFieldHints,
       file: pending.file,
-      metadata: buildRepoMetadata(
-        repositoryFields,
-        source.panels,
-        formModel,
-        pending.fileName,
-      ),
+      metadata: repoMetadataFor(formModel, pending.fileName),
       ocrFieldList: pending.ocrFieldList,
       ocrJson: pending.ocrJson,
       ocrText: extractOcrText(pending.ocrJson),
@@ -848,12 +861,7 @@ const PortalWizard = ({
       const { data, error } = await uploadAndIndexApi.uploadWithOcr({
         fields: ocrFieldHints,
         file: pending.file,
-        metadata: buildRepoMetadata(
-          repositoryFields,
-          source.panels,
-          formModel,
-          pending.fileName,
-        ),
+        metadata: repoMetadataFor(formModel, pending.fileName),
         ocrFieldList: pending.ocrFieldList,
         ocrJson: pending.ocrJson,
         ocrText: extractOcrText(pending.ocrJson),
@@ -1162,12 +1170,7 @@ const PortalWizard = ({
             const { data, error } = await uploadAndIndexApi.uploadWithOcr({
               fields: repoFieldHints,
               file: value.rawFile,
-              metadata: buildRepoMetadata(
-                repositoryFields,
-                source.panels,
-                formModel,
-                value.fileName,
-              ),
+              metadata: repoMetadataFor(formModel, value.fileName),
               ocrFieldList: value.ocrFieldList,
               ocrJson: value.ocrJson,
               ocrText: extractOcrText(value.ocrJson),
@@ -1214,12 +1217,7 @@ const PortalWizard = ({
                   const { data, error } = await uploadAndIndexApi.uploadWithOcr({
                     fields: repoFieldHints,
                     file: fileObj.rawFile,
-                    metadata: buildRepoMetadata(
-                      repositoryFields,
-                      source.panels,
-                      formModel,
-                      fileObj.fileName || fileObj.name,
-                    ),
+                    metadata: repoMetadataFor(formModel, fileObj.fileName || fileObj.name),
                     ocrFieldList: fileObj.ocrFieldList,
                     ocrJson: fileObj.ocrJson,
                     ocrText: extractOcrText(fileObj.ocrJson),
