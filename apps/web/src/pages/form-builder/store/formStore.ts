@@ -300,6 +300,8 @@ export interface Question {
       iconCount?: number
       iconType?: 'STAR' | 'HEART' | 'SMILEY'
       importExportEnabled?: boolean
+      // Table "Allow import and export", as forms saved before importExportEnabled store it.
+      importOption?: boolean
       inputMask?: string
       isAddressField?: boolean
       isCalculationEnabled?: boolean

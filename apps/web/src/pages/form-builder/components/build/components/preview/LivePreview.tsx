@@ -17,6 +17,7 @@ import {
 } from '@/api/v6/folder/folder'
 import { getUsers } from '@/api/v6/user'
 import InputRichText from '@/components/base/inputs/InputRichText'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import Icon from '@/components/base/icon/Icon'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -58,6 +59,7 @@ import {
   getEffectiveFieldDescription,
   getEffectiveFieldLabel,
   getEffectiveFieldPlaceholder,
+  getEffectiveFieldTooltip,
   getMasterFormInfo,
   getFieldOptions as getSharedFieldOptions,
   isFieldLabelHidden,
@@ -577,8 +579,12 @@ const LivePreview = () => {
                           )
                           const effectiveDesc =
                             getEffectiveFieldDescription(field)
-                          const isDivider =
-                            resolveRuntimeFieldType(field) === 'DIVIDER'
+                          const effectiveTooltip =
+                            getEffectiveFieldTooltip(field)
+                          // Layout-only blocks: no label above them.
+                          const isDivider = ['DIVIDER', 'PARAGRAPH'].includes(
+                            resolveRuntimeFieldType(field),
+                          )
 
                           return (
                             <div
@@ -598,12 +604,26 @@ const LivePreview = () => {
                             >
                               {!isDivider && !isFieldLabelHidden(field) && (
                                 <div className='mb-1.5 flex items-center justify-between'>
-                                  <label className='block text-xs font-semibold text-gray-12'>
+                                  <label className='flex items-center text-xs font-semibold text-gray-12'>
                                     {effectiveLabel}
                                     {isRequired && (
                                       <span className='ml-1 font-bold text-red-11'>
                                         *
                                       </span>
+                                    )}
+                                    {/* Same help icon the published form shows (InputLabel). */}
+                                    {effectiveTooltip && (
+                                      <Tooltip
+                                        label={effectiveTooltip}
+                                        multiline
+                                        position='top-start'
+                                        withArrow
+                                      >
+                                        <Icon
+                                          className='ml-1 cursor-pointer text-gray-9 transition-colors hover:text-gray-11'
+                                          name='lucide:circle-help'
+                                        />
+                                      </Tooltip>
                                     )}
                                   </label>
                                   {isDisabled && (
@@ -641,6 +661,7 @@ const LivePreview = () => {
                                     ),
                                   ),
                                 isDisabled || Boolean(pendingUpload),
+                                panels.flatMap((p) => p.fields),
                               )}
                               {pendingUpload && (
                                 <p className='animate-in fade-in mt-1 flex items-center gap-1 text-[11px] font-medium text-gray-10 duration-200'>
@@ -1451,6 +1472,7 @@ const renderPreviewInput = (
   fallbackRepositoryId?: string,
   onUpdateModel?: (patch: Record<string, any>) => void,
   disabled?: boolean,
+  allFields?: Question[],
 ) => {
   const fieldValue = model[field.id] ?? ''
   const resolvedType = resolveRuntimeFieldType(field)
@@ -1472,6 +1494,13 @@ const renderPreviewInput = (
       )
     case 'DIVIDER':
       return <Divider className='my-2' />
+    case 'PARAGRAPH':
+      return (
+        <RichTextView
+          className='w-full'
+          html={(field.settings?.specific as any)?.textContent || ''}
+        />
+      )
     case 'TEXT_BUILDER':
       return (
         <InputRichText
@@ -1659,7 +1688,9 @@ const renderPreviewInput = (
             }
       return (
         <TableFieldRenderer
+          allFields={allFields}
           field={previewField}
+          formModel={model}
           readOnly={disabled}
           repositoryId={fallbackRepositoryId}
           value={Array.isArray(fieldValue) ? fieldValue : []}

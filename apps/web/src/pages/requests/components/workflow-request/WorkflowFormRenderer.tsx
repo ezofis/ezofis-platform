@@ -373,11 +373,33 @@ const WorkflowFormRenderer = ({
     const recorded = getFieldAttachmentMap(instanceId)
     const unmapped: any[] = []
 
+    const normalizeId = (val: unknown) =>
+      String(val || '')
+        .replace(/[-_]/g, '')
+        .toLowerCase()
+        .trim()
+
+    // Build field model lookup to match attachments whose itemId matches formModel field value
+    const fieldIdByNormValue = new Map<string, string>()
+    if (formModel) {
+      for (const [key, val] of Object.entries(formModel)) {
+        if (!val) continue
+        const raw =
+          typeof val === 'object'
+            ? (val as any).itemId || (val as any).fileId || (val as any).id
+            : val
+        const norm = normalizeId(raw)
+        if (norm) {
+          fieldIdByNormValue.set(norm, key)
+        }
+      }
+    }
+
     attachments.forEach((attachment: any) => {
       const key = String(
         attachment.itemId ?? attachment.id ?? attachment.fileId ?? '',
       )
-      const fieldId = recorded[key]
+      const fieldId = recorded[key] || fieldIdByNormValue.get(normalizeId(key))
       if (fieldId) {
         grouped[fieldId] = [...(grouped[fieldId] || []), attachment]
         return
@@ -395,7 +417,7 @@ const WorkflowFormRenderer = ({
     }
 
     return grouped
-  }, [attachments, firstFileFieldId, instanceId])
+  }, [attachments, firstFileFieldId, formModel, instanceId])
 
   // A file field stores the file uploaded at the start; show and open the
   // newest file of that document instead (edited version or converted PDF).

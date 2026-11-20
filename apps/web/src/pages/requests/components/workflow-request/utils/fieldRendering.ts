@@ -291,6 +291,8 @@ export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
           model[field.id] = specific.customDefaultValue
         } else if (
           specific.defaultValueInSelectField &&
+          // 'NONE' is the builder's "None" choice (no default), not a value.
+          specific.defaultValueInSelectField !== 'NONE' &&
           specific.defaultValueInSelectField !== 'USER_EMAIL' &&
           specific.defaultValueInSelectField !== 'USER_NAME' &&
           specific.defaultValueInSelectField !== 'LOGIN_NAME'
@@ -1305,6 +1307,29 @@ export const fetchMasterFormColumnOptions = async (
 // there's no server-side filter param), keeps only the rows whose
 // parentMasterColumnKey matches the current form's parent-field value, and
 // maps each matching row into this TABLE's column-id-keyed row shape.
+// The field a master-filled table follows (settings.specific.masterFormParentColumn,
+// e.g. Purchase Order) and the master column + current value to filter by.
+// While that field is empty the table must stay empty, not show every master row.
+export const getMasterTableParent = (
+  field: any,
+  allFields: any[] | undefined,
+  formModel: Record<string, any> | undefined,
+): { columnKey?: string; value?: any } => {
+  const parentFieldId = field?.settings?.specific?.masterFormParentColumn
+  if (!parentFieldId) return {}
+  const parentField = (allFields || []).find(
+    (f: any) => f?.id === parentFieldId,
+  )
+  return {
+    columnKey:
+      parentField?.settings?.specific?.masterFormColumn ||
+      parentField?.label ||
+      parentField?.id ||
+      parentFieldId,
+    value: formModel?.[parentFieldId],
+  }
+}
+
 export const fetchMasterTableRows = async (
   masterFormId: string,
   parentMasterColumnKey: string | undefined,
@@ -1485,7 +1510,43 @@ export const fetchMasterTableRows = async (
         }
         return rows
       }
+      // Several mapped columns need whole rows. When the table follows a
+      // parent field (e.g. PO), load only that parent value's rows (by-column
+      // with a columnValue) instead of every entry; portal visitors can't read
+      // every entry anyway.
       byColumnFailed = true
+      if (hasParentFilter) {
+        const parentColumnName = columnLabelOf(parentMasterColumnKey || '')
+        const rows: any[] = []
+        let failed = false
+        for (const parentVal of Array.from(targetParentSet)) {
+          const original =
+            extractScalarStrings(parentValue).find(
+              (s) => s.trim().toLowerCase() === parentVal,
+            ) || parentVal
+          const res = await cachedMasterCall(
+            `rows:${parentColumnName}:${original}`,
+            masterFormId,
+            () =>
+              formApi.getFormEntriesByColumn(
+                masterFormId,
+                parentColumnName,
+                [],
+                undefined,
+                original.trim(),
+              ),
+          )
+          if (res.error) {
+            failed = true
+            break
+          }
+          rows.push(...parseEntriesData(res.data))
+        }
+        if (!failed) {
+          rawEntries = rows
+          byColumnFailed = false
+        }
+      }
     }
 
     // Fall back to loading every entry if the by-column call is unavailable
@@ -1943,8 +2004,14 @@ export const selectOptionStoredValue = (
 }
 
 // Every field the panels/fields loop should skip rendering an input for
-// (purely presentational blocks).
-export const PRESENTATIONAL_TYPES = new Set(['HEADING', 'LABEL', 'DIVIDER'])
+// (purely presentational blocks). PARAGRAPH is V5's static text block: it has
+// no value, only HTML in settings.specific.textContent.
+export const PRESENTATIONAL_TYPES = new Set([
+  'HEADING',
+  'LABEL',
+  'DIVIDER',
+  'PARAGRAPH',
+])
 
 // True when a section's visible fields include anything other than dividers.
 // A section left with only dividers (everything else hidden) has nothing to
@@ -1986,6 +2053,7 @@ export const SUPPORTED_TYPES = new Set([
   'HEADING',
   'LABEL',
   'DIVIDER',
+  'PARAGRAPH',
 ])
 
 export const getFileExtension = (fileName: string): string => {

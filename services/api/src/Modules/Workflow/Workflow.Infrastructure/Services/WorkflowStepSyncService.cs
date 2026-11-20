@@ -65,7 +65,7 @@ public sealed class WorkflowStepSyncService : IWorkflowStepSyncService
             if (string.IsNullOrWhiteSpace(label))
                 label = block.Type;
 
-            var (assignedToUserId, approversJson) = ResolveAssignees(block.Settings?.Users);
+            var (assignedToUserId, approversJson) = ResolveAssignees(block.Settings?.Users, block.Settings?.Groups);
             var actionsJson = BuildActionsJsonForBlock(block.Id, workflowJson.Rules);
             var step = WorkflowStep.Create(
                 workflowId,
@@ -306,22 +306,30 @@ WHERE si.id = i.id
             _ => StepType.Manual
         };
 
-    internal static (Guid? AssignedToUserId, string? ApproversJson) ResolveAssignees(string[]? users)
+    internal static (Guid? AssignedToUserId, string? ApproversJson) ResolveAssignees(
+        string[]? users,
+        string[]? groups = null)
     {
-        if (users == null || users.Length == 0)
+        // Stage groups are stored as "group:{id}" and expanded to their members when the stage is
+        // reached and on every inbox sync, so group membership changes apply right away.
+        var groupEntries = (groups ?? [])
+            .Select(g => Guid.TryParse(g, out var id) ? WorkflowStep.GroupApproverPrefix + id.ToString("D") : null)
+            .Where(e => e != null)
+            .Select(e => e!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if ((users == null || users.Length == 0) && groupEntries.Count == 0)
             return (null, null);
 
         var parsed = new List<Guid>();
-        foreach (var user in users)
+        foreach (var user in users ?? [])
         {
             if (Guid.TryParse(user, out var guid))
                 parsed.Add(guid);
         }
 
-        if (parsed.Count == 0)
-            return (null, users.Length > 0 ? JsonSerializer.Serialize(users) : null);
-
-        var approversJson = JsonSerializer.Serialize(users);
-        return (parsed[0], approversJson);
+        var approversJson = JsonSerializer.Serialize((users ?? []).Concat(groupEntries).ToArray());
+        return (parsed.Count == 0 ? null : parsed[0], approversJson);
     }
 }

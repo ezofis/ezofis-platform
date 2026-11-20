@@ -48,6 +48,7 @@ export type CanonicalRuntimeFieldType =
   | 'NESTED_LIST'
   | 'NUMBER'
   | 'OPINION_SCALE'
+  | 'PARAGRAPH'
   | 'PAGE_BREAK'
   | 'PASSWORD'
   | 'PHONE_NUMBER'

@@ -109,6 +109,7 @@ import {
   extractPhoneInputString,
   fetchMasterFormColumnOptions,
   fetchMasterTableRows,
+  getMasterTableParent,
   formatRuntimeFieldDisplayValue,
   getDateTimeLimits,
   getEffectiveColumnLabel,
@@ -333,15 +334,26 @@ const isDescriptionColumn = (col: { id?: string; name?: string }) => {
 
 export const mapExternalRowsToTableColumns = (
   externalRows: Record<string, any>[],
-  tableColumns: Array<{ id: string; name?: string }>,
+  tableColumns: Array<{
+    id: string
+    label?: string
+    name?: string
+    settings?: { general?: { displayLabel?: string } }
+  }>,
 ): Record<string, any>[] => {
   const columnByHeader = new Map<string, string>()
   tableColumns.forEach((col) => {
-    headerLookupKeys(col.name || '').forEach((key) => {
-      if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
-    })
-    headerLookupKeys(col.id || '').forEach((key) => {
-      if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
+    const candidateNames = [
+      col.name,
+      col.label,
+      col.settings?.general?.displayLabel,
+      col.id,
+    ].filter(Boolean) as string[]
+
+    candidateNames.forEach((candidate) => {
+      headerLookupKeys(candidate).forEach((key) => {
+        if (key && !columnByHeader.has(key)) columnByHeader.set(key, col.id)
+      })
     })
   })
   return externalRows.map((row) => {
@@ -1884,6 +1896,16 @@ const TableFieldRenderer = ({
     ? String(specific.masterFormId)
     : ''
   const masterFormTableColumns = specific.masterFormTableColumns || []
+  // Callers that don't pass the parent (form preview, form entries) still
+  // follow the parent field, so an unset parent never loads every master row.
+  const ownParent =
+    masterSyncParentColumnKey === undefined
+      ? getMasterTableParent(field, allFields, formModel)
+      : undefined
+  const parentColumnKey = ownParent
+    ? ownParent.columnKey
+    : masterSyncParentColumnKey
+  const parentValue = ownParent ? ownParent.value : masterSyncParentValue
 
   useEffect(() => {
     if (readOnly || !isMasterSynced || !masterFormId) return
@@ -1893,8 +1915,8 @@ const TableFieldRenderer = ({
     setIsMasterSyncing(true)
     fetchMasterTableRows(
       masterFormId,
-      masterSyncParentColumnKey,
-      masterSyncParentValue,
+      parentColumnKey,
+      parentValue,
       masterFormTableColumns,
     )
       .then((syncedRows) => {
@@ -1911,7 +1933,7 @@ const TableFieldRenderer = ({
     // Re-sync only when the parent value (or the master binding itself)
     // changes — not on every row edit, or user edits would be clobbered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMasterSynced, masterFormId, masterSyncParentValue])
+  }, [isMasterSynced, masterFormId, parentValue])
 
   const rows: Array<Record<string, any>> = (() => {
     const raw = Array.isArray(value) ? value : []
@@ -3052,7 +3074,9 @@ const TableFieldRenderer = ({
     setSelectedRowIds(new Set())
   }
 
-  const importExportEnabled: boolean = Boolean(specific.importExportEnabled)
+  const importExportEnabled: boolean = Boolean(
+    specific.importExportEnabled || specific.importOption,
+  )
   const qrScanEnabled: boolean = Boolean(specific.qrCodeEnabled)
   const [isImporting, setIsImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
@@ -3146,11 +3170,24 @@ const TableFieldRenderer = ({
     }
   }
 
+  const handleDownloadTemplate = () => {
+    // Generate empty/template row with column headers as template
+    const templateHeaders: Record<string, any> = {}
+    effectiveColumns.forEach((col) => {
+      const headerName = col.name || col.label || col.id
+      templateHeaders[headerName] = ''
+    })
+    const worksheet = XLSX.utils.json_to_sheet([templateHeaders])
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Template')
+    XLSX.writeFile(workbook, `${field.label || 'table'}_template.xlsx`)
+  }
+
   const handleExport = () => {
     const exportRows = rows.map((row) => {
       const out: Record<string, any> = {}
       effectiveColumns.forEach((col) => {
-        out[col.name || col.id] = row[col.id] ?? ''
+        out[col.name || col.label || col.id] = row[col.id] ?? ''
       })
       return out
     })
@@ -3286,6 +3323,33 @@ const TableFieldRenderer = ({
               />
               {!readOnly && (
                 <>
+                  <button
+                    className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-orange-5 bg-orange-1 px-3 py-1 text-xs font-semibold text-orange-9 shadow-2xs transition-colors hover:bg-orange-2 active:scale-95'
+                    title={t`Download Table Template`}
+                    type='button'
+                    onClick={handleDownloadTemplate}
+                  >
+                    <Icon className='text-sm' name='tabler:download' />
+                    <span>{t`Download Template`}</span>
+                  </button>
+                  <button
+                    className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-cyan-6 bg-cyan-1 px-3 py-1 text-xs font-semibold text-cyan-9 shadow-2xs transition-colors hover:bg-cyan-2 active:scale-95'
+                    disabled={isImporting}
+                    title={
+                      importMode === 'REPLACE'
+                        ? t`Import CSV/Excel (replaces existing rows)`
+                        : t`Import CSV/Excel (adds to existing rows)`
+                    }
+                    type='button'
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {isImporting ? (
+                      <Icon className='animate-spin text-sm' name='lucide:loader-2' />
+                    ) : (
+                      <Icon className='text-sm' name='tabler:file-import' />
+                    )}
+                    <span>{isImporting ? t`Importing...` : t`Import`}</span>
+                  </button>
                   <SegmentedControl
                     size='xs'
                     value={importMode}
@@ -3294,19 +3358,6 @@ const TableFieldRenderer = ({
                       { label: t`Replace`, value: 'REPLACE' },
                     ]}
                     onChange={(v) => setImportMode(v as 'APPEND' | 'REPLACE')}
-                  />
-                  <IconButton
-                    color='gray'
-                    icon='lucide:upload'
-                    loading={isImporting}
-                    size='xs'
-                    variant='ghost'
-                    tooltip={
-                      importMode === 'REPLACE'
-                        ? t`Import CSV/Excel (replaces existing rows)`
-                        : t`Import CSV/Excel (adds to existing rows)`
-                    }
-                    onClick={() => fileInputRef.current?.click()}
                   />
                 </>
               )}

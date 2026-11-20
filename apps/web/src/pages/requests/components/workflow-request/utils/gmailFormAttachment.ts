@@ -396,6 +396,85 @@ export const attachmentToFormFileValue = (
   return { fileId: itemId, fileName, itemId, repositoryId }
 }
 
+export const seedWorkflowFileFieldsFromAttachments = (
+  formModel: Record<string, any>,
+  workflow: any,
+  attachments: Parameters<typeof attachmentToFormFileValue>[0][],
+  activityId?: unknown,
+  fallbackRepositoryId?: unknown,
+): Record<string, any> => {
+  if (!attachments?.length) return formModel
+  const panels = getFormPanels(workflow)
+  const repoId = getWorkflowRepositoryId(workflow, fallbackRepositoryId)
+
+  const normalizeId = (val: unknown) =>
+    String(val || '')
+      .replace(/[-_]/g, '')
+      .toLowerCase()
+      .trim()
+
+  const attachmentByNormId = new Map<string, any>()
+  for (const att of attachments) {
+    const rawId = asScalar(
+      att?.itemId ??
+        att?.fileId ??
+        att?.id ??
+        (att as { attachmentId?: unknown })?.attachmentId ??
+        (att as { documentId?: unknown })?.documentId,
+    )
+    if (rawId) {
+      attachmentByNormId.set(normalizeId(rawId), att)
+    }
+  }
+
+  let nextModel = { ...formModel }
+
+  for (const panel of panels || []) {
+    for (const field of panel?.fields || []) {
+      if (isFieldHidden(field)) continue
+      if (!isFileUploadField(field)) continue
+
+      const fieldId = field.id || field.jsonId
+      if (!fieldId) continue
+
+      const current = nextModel[fieldId]
+      const currentRaw =
+        current && typeof current === 'object'
+          ? current.itemId || current.fileId || current.id
+          : current
+      const currentNorm = normalizeId(currentRaw)
+
+      let matchedAttachment: any = null
+      if (currentNorm && attachmentByNormId.has(currentNorm)) {
+        matchedAttachment = attachmentByNormId.get(currentNorm)
+      } else if (!hasStoredFileValue(current) && typeof current === 'string' && current.trim()) {
+        matchedAttachment = attachmentByNormId.get(normalizeId(current))
+      }
+
+      if (matchedAttachment) {
+        const stored = attachmentToFormFileValue(matchedAttachment, repoId)
+        if (stored) {
+          nextModel[fieldId] = {
+            ...(typeof current === 'object' ? current : {}),
+            ...stored,
+          }
+          if (field.id && field.jsonId && field.id !== field.jsonId) {
+            nextModel[field.jsonId] = nextModel[fieldId]
+          }
+        }
+      }
+    }
+  }
+
+  return seedGmailFirstFileUpload(
+    nextModel,
+    workflow,
+    attachments,
+    activityId,
+    fallbackRepositoryId,
+  )
+}
+
 export const seedGmailFirstFileUpload = (
   formModel: Record<string, any>,
   workflow: any,

@@ -98,6 +98,7 @@ import {
   hasStoredFileValue,
   isFileUploadField,
   seedGmailFirstFileUpload,
+  seedWorkflowFileFieldsFromAttachments,
   shouldSeedFirstFileUploadFromAttachment,
 } from '../workflow-request/utils/gmailFormAttachment'
 import { genericHeaderFacts } from './components/agent-result/agentResultModel'
@@ -2391,7 +2392,7 @@ const Request = ({
       }
       return storeFormValues(
         getFormPanels(rawWorkflowData),
-        seedGmailFirstFileUpload(
+        seedWorkflowFileFieldsFromAttachments(
           next,
           rawWorkflowData,
           genericAttachments,

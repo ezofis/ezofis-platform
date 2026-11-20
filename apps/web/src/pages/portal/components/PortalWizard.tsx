@@ -23,6 +23,7 @@ import UploadedFilePreview from '@/pages/requests/components/workflow-request/co
 import { readStartedInstanceId } from '@/pages/requests/components/workflow-request/hooks/useWorkflowForm'
 import { buildStartWorkflowPayload } from '@/pages/requests/components/workflow-request/utils/buildStartWorkflowPayload'
 import {
+  applyDateFieldDefaultsToFormModel,
   applyFilenamePreFillToFormModel,
   buildFormFieldOcrHints,
   buildInitialFormModel,
@@ -322,16 +323,40 @@ const PortalWizard = ({
           },
     )
   }, [hasTableFileColumns, repositoryFields, source?.panels])
+  // A file's folder index values, as the in-app new request builds them: the
+  // form's values, the file name in the folder's file-name field, and today's
+  // Year / Month when the form has none (else the folder files it under Inbox).
+  const repoMetadataFor = (formModel: Record<string, any>, fileName: string) =>
+    buildRepoMetadata(
+      repositoryFields,
+      source?.panels || [],
+      applyDateFieldDefaultsToFormModel(
+        applyFilenamePreFillToFormModel(
+          formModel,
+          repoFieldDescriptors,
+          fileName,
+        ),
+        repoFieldDescriptors,
+      ),
+      fileName,
+    )
   const formPanels = useMemo(
     () => applyRepoMandatoryToFormPanels(panels, repoFieldDescriptors),
     [panels, repoFieldDescriptors],
   )
-  const pendingUploadFileName =
-    primaryPending?.fileName ||
-    files[0]?.name ||
-    extraPending.find((item) => item.fileName)?.fileName ||
-    extraFiles[0]?.name ||
-    ''
+  const pendingUploadFileName = useMemo(() => {
+    if (primaryPending?.fileName) return primaryPending.fileName
+    if (files[0]?.name) return files[0].name
+    const extra = extraPending.find((item) => item.fileName)?.fileName
+    if (extra) return extra
+    if (extraFiles[0]?.name) return extraFiles[0].name
+    for (const val of Object.values(answers)) {
+      if (val && typeof val === 'object' && (val as any).fileName) {
+        return (val as any).fileName as string
+      }
+    }
+    return ''
+  }, [answers, extraFiles, extraPending, files, primaryPending?.fileName])
   const portalFormModel = useMemo(
     () =>
       applyFilenamePreFillToFormModel(
@@ -796,12 +821,7 @@ const PortalWizard = ({
     const { data, error } = await uploadAndIndexApi.uploadWithOcr({
       fields: ocrFieldHints,
       file: pending.file,
-      metadata: buildRepoMetadata(
-        repositoryFields,
-        source.panels,
-        formModel,
-        pending.fileName,
-      ),
+      metadata: repoMetadataFor(formModel, pending.fileName),
       ocrFieldList: pending.ocrFieldList,
       ocrJson: pending.ocrJson,
       ocrText: extractOcrText(pending.ocrJson),
@@ -841,12 +861,7 @@ const PortalWizard = ({
       const { data, error } = await uploadAndIndexApi.uploadWithOcr({
         fields: ocrFieldHints,
         file: pending.file,
-        metadata: buildRepoMetadata(
-          repositoryFields,
-          source.panels,
-          formModel,
-          pending.fileName,
-        ),
+        metadata: repoMetadataFor(formModel, pending.fileName),
         ocrFieldList: pending.ocrFieldList,
         ocrJson: pending.ocrJson,
         ocrText: extractOcrText(pending.ocrJson),
@@ -1129,7 +1144,7 @@ const PortalWizard = ({
                 repositoryId: String(source.repositoryId),
               }
             : null)
-        if (pending) stagedPrimary = await stagePrimaryFile(pending)
+        if (pending && needsDocumentSection) stagedPrimary = await stagePrimaryFile(pending)
         extraAttachments = await stageExtraFiles()
         setStaging(false)
       }
@@ -1139,8 +1154,118 @@ const PortalWizard = ({
         repoFieldDescriptors,
         stagedPrimary?.fileName || pendingUploadFileName,
       )
-      if (stagedPrimary?.fileId) {
-        attachStagedFileToModel(formModel, stagedPrimary)
+
+      if (source.repositoryId) {
+        setStaging(true)
+        for (const panel of source.panels) {
+          for (const field of panel.fields || []) {
+            const fieldType = String(field.type || '').toUpperCase()
+            if (fieldType !== 'FILE_UPLOAD' && fieldType !== 'IMAGE_UPLOAD') {
+              continue
+            }
+            const fieldId = String(field.id || '')
+            const value = formModel[fieldId] as any
+            if (!value || value.fileId || !value.rawFile) continue
+
+            const { data, error } = await uploadAndIndexApi.uploadWithOcr({
+              fields: repoFieldHints,
+              file: value.rawFile,
+              metadata: repoMetadataFor(formModel, value.fileName),
+              ocrFieldList: value.ocrFieldList,
+              ocrJson: value.ocrJson,
+              ocrText: extractOcrText(value.ocrJson),
+              repositoryId: value.repositoryId || String(source.repositoryId),
+            })
+            if (error || !data?.fileId) {
+              throw new Error(error || t`Failed to upload ${value.fileName}.`)
+            }
+            formModel[fieldId] = {
+              fileId: data.fileId,
+              fileName: value.fileName,
+              repositoryId: data.repositoryId || value.repositoryId || String(source.repositoryId),
+            }
+          }
+        }
+
+        // Also stage any files attached inside table / dynamic_table rows
+        for (const panel of source.panels) {
+          for (const field of panel.fields || []) {
+            const fieldType = String(field.type || '').toUpperCase()
+            if (fieldType !== 'TABLE' && fieldType !== 'DYNAMIC_TABLE') continue
+            const fieldId = String(field.id || '')
+            const rows = formModel[fieldId]
+            if (!Array.isArray(rows) || rows.length === 0) continue
+
+            let rowsUpdated = false
+            const updatedRows = []
+
+            for (const row of rows) {
+              if (!row || typeof row !== 'object') {
+                updatedRows.push(row)
+                continue
+              }
+              const nextRow = { ...row }
+              let rowUpdated = false
+
+              for (const [colKey, cellVal] of Object.entries(nextRow)) {
+                if (!cellVal || typeof cellVal !== 'object') continue
+
+                const stageCellFile = async (fileObj: any) => {
+                  if (!fileObj || typeof fileObj !== 'object') return fileObj
+                  if (fileObj.fileId || !fileObj.rawFile) return fileObj
+
+                  const { data, error } = await uploadAndIndexApi.uploadWithOcr({
+                    fields: repoFieldHints,
+                    file: fileObj.rawFile,
+                    metadata: repoMetadataFor(formModel, fileObj.fileName || fileObj.name),
+                    ocrFieldList: fileObj.ocrFieldList,
+                    ocrJson: fileObj.ocrJson,
+                    ocrText: extractOcrText(fileObj.ocrJson),
+                    repositoryId: fileObj.repositoryId || String(source.repositoryId),
+                  })
+                  if (error || !data?.fileId) {
+                    throw new Error(
+                      error ||
+                        t`Failed to upload ${fileObj.fileName || fileObj.name || 'file'}.`,
+                    )
+                  }
+                  return {
+                    fileId: data.fileId,
+                    fileName: fileObj.fileName || fileObj.name,
+                    fileSize: fileObj.fileSize ?? fileObj.size,
+                    repositoryId: data.repositoryId || fileObj.repositoryId || String(source.repositoryId),
+                  }
+                }
+
+                if (Array.isArray(cellVal)) {
+                  const hasUnstaged = cellVal.some((item) => item?.rawFile && !item?.fileId)
+                  if (hasUnstaged) {
+                    const stagedList = []
+                    for (const item of cellVal) {
+                      stagedList.push(await stageCellFile(item))
+                    }
+                    nextRow[colKey] = stagedList
+                    rowUpdated = true
+                  }
+                } else if ((cellVal as any).rawFile && !(cellVal as any).fileId) {
+                  nextRow[colKey] = await stageCellFile(cellVal)
+                  rowUpdated = true
+                }
+              }
+
+              if (rowUpdated) rowsUpdated = true
+              updatedRows.push(nextRow)
+            }
+
+            if (rowsUpdated) {
+              formModel[fieldId] = updatedRows
+            }
+          }
+        }
+        setStaging(false)
+      }
+
+      if (needsDocumentSection && stagedPrimary?.fileId) {
         if (!source.fileFields.length) {
           extraAttachments.unshift({
             fileId: stagedPrimary.fileId,
@@ -1450,7 +1575,6 @@ const PortalWizard = ({
                     }
                     onFieldChange={handleFieldChange}
                     onOcrFieldList={applyOcrToAnswers}
-                    onRequestUpload={handleRequestUpload}
                   />
                 </div>
               </WorkflowNameContext.Provider>

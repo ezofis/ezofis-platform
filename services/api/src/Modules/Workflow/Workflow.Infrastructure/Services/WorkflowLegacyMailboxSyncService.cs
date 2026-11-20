@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
+using SaaSApp.Workflow.Domain.Entities;
 using NpgsqlTypes;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Contracts;
@@ -1094,6 +1095,19 @@ UPDATE {transactionTable} SET dynamic_user_ids = @UserIds WHERE id = @Id;";
                     {
                         if (Guid.TryParse(value, out var userId) && userId != Guid.Empty && !users.Contains(userId))
                             users.Add(userId);
+                    }
+                    // Stage groups ("group:{id}"): their members right now, so membership changes apply on the next sync.
+                    foreach (var value in strings)
+                    {
+                        if (value == null
+                            || !value.StartsWith(WorkflowStep.GroupApproverPrefix, StringComparison.OrdinalIgnoreCase)
+                            || !Guid.TryParse(value[WorkflowStep.GroupApproverPrefix.Length..], out var groupId))
+                            continue;
+                        foreach (var member in await WorkflowSlaGroupEscalation.ListMembersAsync(connection, groupId, cancellationToken))
+                        {
+                            if (!users.Contains(member))
+                                users.Add(member);
+                        }
                     }
                 }
             }

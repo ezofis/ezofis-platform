@@ -12,7 +12,10 @@ import {
 } from '@/pages/form-builder/helpers/tableColumnFiles'
 import { getTableFieldErrors } from '@/pages/form-builder/helpers/runtimeValidation'
 import { uploadInstanceAttachment } from '@/pages/requests/utils/instanceAttachmentUpload'
-import { getStartStageHiddenFieldIds } from '@/pages/requests/utils/workflow.utils'
+import {
+  getStartStageHiddenFieldIds,
+  getStartStageReadOnlyFieldIds,
+} from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import type { AttachmentEntry } from '../components/AttachmentsPanel'
 import type { LocalComment } from '../components/CommentsPanel'
@@ -843,6 +846,15 @@ export const useWorkflowForm = (
       panels,
       String(authUserStore.getState().session?.id || ''),
     )
+    // Fields the start stage locks (edit access Custom / V5 Partial) can't be
+    // filled here, so they don't block the submit either.
+    for (const id of getStartStageReadOnlyFieldIds(
+      workflow,
+      panels,
+      String(authUserStore.getState().session?.id || ''),
+    )) {
+      stageHidden.add(id)
+    }
     // A mandatory repository field is reported under its own `__repo__` id as
     // well as the id of the form field it maps to. When the start stage hides
     // that form field (e.g. "Selected Supplier" on a later Sourcing stage),

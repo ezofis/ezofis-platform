@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.Helpers;
+using SaaSApp.Api.Services;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
@@ -19,15 +20,18 @@ public sealed class FormController : ControllerBase
     private readonly IFormService _formService;
     private readonly IFormEntryService _formEntryService;
     private readonly IFormMasterFileUploadService _formMasterFileUpload;
+    private readonly IPortalMasterLookupAccess _portalMasterLookup;
 
     public FormController(
         IFormService formService,
         IFormEntryService formEntryService,
-        IFormMasterFileUploadService formMasterFileUpload)
+        IFormMasterFileUploadService formMasterFileUpload,
+        IPortalMasterLookupAccess portalMasterLookup)
     {
         _formService = formService;
         _formEntryService = formEntryService;
         _formMasterFileUpload = formMasterFileUpload;
+        _portalMasterLookup = portalMasterLookup;
     }
 
     /// <summary>
@@ -498,10 +502,22 @@ public sealed class FormController : ControllerBase
         [FromBody] FormEntryByColumnRequest request,
         CancellationToken cancellationToken)
     {
-        if (IsExternalUser())
-            return Forbid();
         if (string.IsNullOrWhiteSpace(id))
             return NotFound();
+
+        // Portal visitors: only the master columns a portal workflow's form uses (never passwords),
+        // for the target column and every filter; rows come back with only those columns.
+        PortalMasterLookupScope? portalScope = null;
+        if (IsExternalUser())
+        {
+            portalScope = await _portalMasterLookup.GetScopeAsync(id, cancellationToken);
+            var keys = new List<string?> { request.ColumnName, request.ColumnId }
+                .Concat((request.Filters ?? []).SelectMany(f => new[] { f.ColumnName, f.ColumnId }))
+                .Where(k => !string.IsNullOrWhiteSpace(k))
+                .ToList();
+            if (portalScope == null || keys.Count == 0 || !keys.All(portalScope.Allows))
+                return Forbid();
+        }
 
         try
         {
@@ -512,6 +528,15 @@ public sealed class FormController : ControllerBase
                 request.Filters,
                 request.ColumnId,
                 cancellationToken);
+
+            if (portalScope != null && result.Status == FormEntryByColumnStatus.Found)
+            {
+                if (!string.IsNullOrWhiteSpace(result.ResolvedColumn)
+                    && !portalScope.AllowedColumns.Contains(result.ResolvedColumn))
+                    return Forbid();
+                if (result.Entries != null)
+                    result = result with { Entries = portalScope.Trim(result.Entries) };
+            }
 
             return result.Status switch
             {

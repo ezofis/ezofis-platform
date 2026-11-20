@@ -11,6 +11,7 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputRichText from '@/components/base/inputs/InputRichText'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
@@ -47,6 +48,7 @@ import {
   facetsToFieldOptions,
   fetchMasterFormColumnOptions,
   type FieldOption,
+  getMasterTableParent,
   findFieldOption,
   getConfiguredFieldOptions,
   getDateTimeLimits,
@@ -1274,6 +1276,13 @@ const FieldRendererBase = ({
       )
     case 'DIVIDER':
       return <div className='h-px w-full bg-gray-3' />
+    case 'PARAGRAPH':
+      return (
+        <RichTextView
+          className='w-full'
+          html={field.settings?.specific?.textContent || ''}
+        />
+      )
 
     case 'EMAIL':
       return (
@@ -2081,19 +2090,10 @@ const FieldRendererBase = ({
         }
       }
 
-      const masterParentFieldId =
-        field.settings?.specific?.masterFormParentColumn
-      const masterParentField = masterParentFieldId
-        ? allFields.find((f: any) => f.id === masterParentFieldId)
-        : undefined
-      const masterSyncParentValue = masterParentFieldId
-        ? formModel?.[masterParentFieldId]
-        : undefined
-      const masterSyncParentColumnKey =
-        masterParentField?.settings?.specific?.masterFormColumn ||
-        masterParentField?.label ||
-        masterParentField?.id ||
-        masterParentFieldId
+      const {
+        columnKey: masterSyncParentColumnKey,
+        value: masterSyncParentValue,
+      } = getMasterTableParent(field, allFields, formModel)
 
       return (
         <div className='w-full'>
