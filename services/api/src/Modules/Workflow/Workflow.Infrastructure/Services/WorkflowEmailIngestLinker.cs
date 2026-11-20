@@ -54,6 +54,20 @@ public sealed class WorkflowEmailIngestLinker : IWorkflowEmailIngestLinker
                 unchanged?.IsEnabled ?? false);
         }
 
+        // Mailboxes connected from the Email intake card (Gmail/Outlook trigger node) are managed by that
+        // card only. The trigger node does not fill the older "start by email" fields, so saving the
+        // workflow must not switch them off or overwrite them.
+        var current = await _emailIngest.GetMailboxByWorkflowIdAsync(workflowId, cancellationToken);
+        if (current != null
+            && string.Equals(current.MasterSource, EmailIngestMasterSources.EmailIntake, StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogInformation(
+                "Workflow {WorkflowId} saved: Email intake mailbox {MailboxId} left unchanged.",
+                workflowId,
+                current.Id);
+            return new WorkflowEmailIngestLinkResult(current.Id, current.ConnectorId, current.IsEnabled);
+        }
+
         // Non-email workflows (DOCUMENT / DOCUMENT_FORM / FORM): no mailbox required.
         // Still persist Settings.PoMaster when masterSource/masterConnectorId are supplied.
         if (!isEmail)
