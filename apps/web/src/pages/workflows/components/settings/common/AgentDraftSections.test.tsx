@@ -317,9 +317,8 @@ describe('AgentSaveBar', () => {
 
   it('disables Save when nothing changed or something is invalid', () => {
     const { rerender } = renderWithProviders(bar({ dirty: false }))
-    expect(
-      screen.getByText('Save').closest('button')!.hasAttribute('disabled'),
-    ).toBe(true)
+    // Nothing changed and nothing to report: no footer at all.
+    expect(screen.queryByTestId('agent-save-bar')).toBeNull()
     rerender(bar({ problems: ['Skill "x" has no text.'] }))
     expect(
       screen.getByText('Save').closest('button')!.hasAttribute('disabled'),

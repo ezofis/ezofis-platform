@@ -87,6 +87,7 @@ const MergedSection = ({
           run={merged.run}
           viewOnly={viewOnly}
           workflowId={workflowId}
+          embedded
           onOpenForm={onOpenForm}
         />
       </div>
