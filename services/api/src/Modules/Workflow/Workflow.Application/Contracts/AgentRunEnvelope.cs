@@ -57,6 +57,12 @@ public sealed record AgentRunUsage
     [JsonPropertyName("tool_calls")] public int ToolCalls { get; init; }
     /// <summary>Part of <c>tokens_in</c> the provider served from its prompt cache (0 when not reported).</summary>
     [JsonPropertyName("cached_tokens_in")] public int CachedTokensIn { get; init; }
+    /// <summary><c>tokens_in</c> + <c>tokens_out</c>, cached input counted in full.</summary>
+    [JsonPropertyName("tokens_raw")] public int TokensRaw { get; init; }
+    /// <summary>Tokens as counted against the token budget (cached input at the definition's cached_token_weight).</summary>
+    [JsonPropertyName("tokens_weighted")] public int TokensWeighted { get; init; }
+    /// <summary>Identical pure tool calls answered from memory within the run.</summary>
+    [JsonPropertyName("duplicate_tool_calls")] public int DuplicateToolCalls { get; init; }
 }
 
 public sealed record AgentRunReview
