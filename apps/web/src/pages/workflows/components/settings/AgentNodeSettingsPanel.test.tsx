@@ -145,7 +145,7 @@ describe('AgentNodeSettingsPanel layout', () => {
 describe('AgentNodeSettingsPanel OCR setting', () => {
   it('shows OCR on for a node without the setting and turns it off on the node', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
+    await loaded()
     expect(screen.getByText('Read images and scanned PDFs (OCR)')).toBeTruthy()
     const toggle = screen.getByLabelText(
       'Read images and scanned PDFs (OCR)',
