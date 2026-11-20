@@ -95,6 +95,7 @@ import usePiiAiFieldsStore, {
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
 import authUserStore from '@/stores/authUserStore'
 import { useLeaveGuard } from '@/stores/useLeaveGuardStore'
+import useStorageMoveStore from '@/stores/useStorageMoveStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
@@ -2413,6 +2414,12 @@ export default function DmsFolderConfiguration({
           })
         } else {
           setSwitchRefreshKey((value) => value + 1)
+          // The topbar shows the move's progress until it finishes, on any page.
+          useStorageMoveStore.getState().track({
+            folderName: payload.name,
+            mode: pendingSwitch.mode,
+            repositoryId: editingRepositoryId,
+          })
           showToast({
             message:
               pendingSwitch.mode === 'move'
