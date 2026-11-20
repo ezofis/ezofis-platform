@@ -59,12 +59,26 @@ const SubProcessRows = ({ rows }: Props) => {
   const count = rows.length
 
   return (
-    <div className='animate-in fade-in slide-in-from-top-1 mt-1 ml-6 border-l-2 border-primary-3 pl-3 duration-200'>
-      <div className='mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-gray-9 uppercase'>
-        <Icon className='size-3.5' name='tabler:sitemap' />
-        {t`Sub Process`} · {count}
+    <div className='mt-2.5 ml-3 rounded-2xl border border-primary-4/50 bg-primary-1/30 p-3 sm:ml-6 sm:p-3.5'>
+      {/* Clear section header distinguishing sub-tickets */}
+      <div className='mb-2.5 flex items-center justify-between border-b border-primary-3/40 pb-2'>
+        <div className='flex items-center gap-2'>
+          <span className='flex size-5 items-center justify-center rounded-md bg-primary-3 text-primary-11'>
+            <Icon className='size-3.5' name='tabler:sitemap' />
+          </span>
+          <span className='text-12 font-semibold tracking-wide text-gray-12'>
+            {t`Sub-Workflows`}
+          </span>
+          <span className='rounded-full bg-primary-3 px-2 py-0.5 text-11 font-bold text-primary-11'>
+            {count}
+          </span>
+        </div>
+        <span className='text-11 font-medium text-gray-9'>
+          {t`Linked sub-tickets under this request`}
+        </span>
       </div>
-      <ul className='space-y-1.5'>
+
+      <ul className='space-y-2'>
         {rows.map((row) => {
           const status = getSubProcessStatus(row)
           const isOpening = openingId === String(row.processId)
@@ -79,7 +93,7 @@ const SubProcessRows = ({ rows }: Props) => {
           return (
             <li key={`${row.subWorkflowId}:${row.processId}`}>
               <button
-                className='group/sub flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3 text-left transition-all duration-200 hover:border-primary-4 hover:shadow-sm active:scale-[0.995] disabled:cursor-wait disabled:opacity-60'
+                className='group/sub relative flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3 text-left shadow-xs transition-all duration-200 hover:border-primary-5 hover:bg-surface hover:shadow-sm active:scale-[0.995] disabled:cursor-wait disabled:opacity-60'
                 disabled={Boolean(openingId)}
                 title={statusLabel[status]}
                 type='button'
@@ -93,7 +107,7 @@ const SubProcessRows = ({ rows }: Props) => {
               >
                 <span
                   className={cn(
-                    'flex size-8 shrink-0 items-center justify-center rounded-full',
+                    'flex size-8 shrink-0 items-center justify-center rounded-lg shadow-2xs',
                     isOpening ? 'bg-primary-2' : tone.bg,
                   )}
                 >
@@ -111,52 +125,48 @@ const SubProcessRows = ({ rows }: Props) => {
                 </span>
 
                 <span className='min-w-0 flex-1 overflow-hidden'>
-                  <span className='flex min-w-0 flex-nowrap items-center gap-2.5'>
+                  <span className='flex min-w-0 flex-wrap items-center gap-2'>
                     <Tooltip
                       className='min-w-0 shrink'
                       color='white'
                       content={row.requestNo}
                       position='bottom-start'
                     >
-                      <span className='min-w-0 truncate text-[15px] font-medium tracking-tight whitespace-nowrap text-[var(--text-primary)] transition-colors group-hover/sub:text-[var(--primary-9)] group-hover/sub:underline'>
+                      <span className='min-w-0 truncate text-14 font-semibold tracking-tight text-[var(--text-primary)] transition-colors group-hover/sub:text-[var(--primary-9)]'>
                         {row.requestNo}
                       </span>
                     </Tooltip>
+                    {row.subWorkflowName ? (
+                      <span className='inline-flex items-center gap-1 rounded-md border border-gray-4 bg-gray-2 px-1.5 py-0.5 text-11 font-medium text-gray-11'>
+                        <Icon className='size-3 text-gray-8' name='tabler:git-fork' />
+                        <span className='max-w-[140px] truncate'>{row.subWorkflowName}</span>
+                      </span>
+                    ) : null}
                     {pill ? (
                       <span
                         className={cn(
-                          'shrink-0 rounded-full border px-2 py-px text-[11px] font-semibold',
+                          'shrink-0 rounded-full border px-2 py-0.5 text-11 font-semibold',
                           PILL_TONE[status],
                         )}
                       >
                         {pill}
                       </span>
                     ) : null}
-                    {row.subWorkflowName ? (
-                      <Tooltip
-                        className='min-w-0 shrink'
-                        color='white'
-                        content={row.subWorkflowName}
-                        position='bottom-start'
-                      >
-                        <span className='min-w-0 truncate text-11 text-gray-9'>
-                          {row.subWorkflowName}
-                        </span>
-                      </Tooltip>
-                    ) : null}
                   </span>
                   {row.preview?.length ? (
-                    <span className='mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 overflow-hidden'>
+                    <span className='mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden'>
                       {row.preview.map((field, idx) => (
                         <span
-                          className='flex max-w-full min-w-0 items-center gap-1.5'
+                          className='flex max-w-full min-w-0 items-center gap-1 rounded bg-gray-2/70 px-1.5 py-0.5'
                           key={`${field.label}:${idx}`}
                           title={field.label || undefined}
                         >
-                          {idx > 0 && (
-                            <span className='shrink-0 text-gray-6'>·</span>
-                          )}
-                          <span className='min-w-0 truncate text-11 font-medium text-gray-10'>
+                          {field.label ? (
+                            <span className='text-10 font-medium text-gray-8 uppercase'>
+                              {field.label}:
+                            </span>
+                          ) : null}
+                          <span className='min-w-0 truncate text-11 font-medium text-gray-12'>
                             {field.value}
                           </span>
                         </span>
@@ -165,7 +175,7 @@ const SubProcessRows = ({ rows }: Props) => {
                   ) : null}
                 </span>
 
-                <span className='hidden shrink-0 items-center gap-5 text-12 md:flex'>
+                <span className='hidden shrink-0 items-center gap-4 text-12 md:flex'>
                   <span className='flex flex-col items-end gap-0.5 text-right'>
                     {row.raisedBy ? (
                       <Tooltip
@@ -221,7 +231,7 @@ const SubProcessRows = ({ rows }: Props) => {
                 </span>
 
                 <Icon
-                  className='size-4 shrink-0 text-gray-6 transition-colors group-hover/sub:text-gray-9'
+                  className='size-4 shrink-0 text-gray-6 transition-all duration-200 group-hover/sub:translate-x-0.5 group-hover/sub:text-primary-9'
                   name='tabler:chevron-right'
                 />
               </button>
