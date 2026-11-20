@@ -12,7 +12,16 @@ import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import Skeleton from '@/components/base/Skeleton'
 import Tooltip from '@/components/base/Tooltip'
-import { extractWorkflowGeneral } from '@/pages/requests/utils/workflow.utils'
+import {
+  getRowProcessId,
+  SubProcessListContext,
+  subWorkflowApi,
+  subWorkflowKeys,
+} from '@/features/sub-workflow'
+import {
+  extractWorkflowGeneral,
+  isAccountsPayableWorkflow,
+} from '@/pages/requests/utils/workflow.utils'
 import { getDefaultShortName } from '@/pages/workflows/utils/workflowShortName'
 import cn from '@/utils/cn'
 import { parseUtcDate } from '@/utils/utcDate'
@@ -205,6 +214,37 @@ export default function AllWorkflowsInbox({
     openGroupIds.filter((_, index) => detailQueries[index]?.isLoading),
   )
 
+  // Sub-processes for rows in open groups, matching GridView's lookup
+  const subProcessQueries = useQueries({
+    queries: openGroupIds.map((workflowId) => {
+      const group = groups.find((g) => g.workflowId === workflowId)
+      const detail = detailById.get(workflowId)
+      const isAp = isAccountsPayableWorkflow(detail)
+      const processIds = isAp
+        ? []
+        : (group?.items ?? [])
+            .map((row) => getRowProcessId(row))
+            .filter(Boolean)
+      return {
+        enabled: Boolean(workflowId) && processIds.length > 0,
+        queryKey: subWorkflowKeys.byRows(workflowId, processIds),
+        staleTime: 15_000,
+        queryFn: () =>
+          subWorkflowApi.getSubProcessesForRows(workflowId, processIds),
+      }
+    }),
+  })
+
+  const subProcessesByParent = useMemo(() => {
+    const combined: Record<string, any[]> = {}
+    for (const q of subProcessQueries) {
+      if (q.data) {
+        Object.assign(combined, q.data)
+      }
+    }
+    return combined
+  }, [subProcessQueries])
+
   const needle = deferredQuery.trim().toLowerCase()
   const filteredGroups = useMemo(
     () =>
@@ -230,7 +270,8 @@ export default function AllWorkflowsInbox({
   const totalCount = inbox.data?.totalCount ?? 0
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+    <SubProcessListContext.Provider value={subProcessesByParent}>
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
       {/* Tabs + workflow switcher + New */}
       <div className='flex flex-wrap items-center justify-between gap-4 border-b border-gray-3 px-4'>
         <div className='-mb-px flex items-center gap-6'>
@@ -656,6 +697,6 @@ export default function AllWorkflowsInbox({
           </div>
         )}
       </div>
-    </div>
+    </SubProcessListContext.Provider>
   )
 }
