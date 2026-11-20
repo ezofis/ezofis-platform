@@ -697,6 +697,7 @@ export default function AllWorkflowsInbox({
           </div>
         )}
       </div>
-    </SubProcessListContext.Provider>
+    </div>
+  </SubProcessListContext.Provider>
   )
 }
