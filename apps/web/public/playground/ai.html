@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Use with AI - API Playground</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="theme.css?v=20261119">
+  <script src="theme.js?v=20261119"></script>
+  <link rel="stylesheet" href="css/playground-sidebar.css?v=20261119">
+  <link rel="stylesheet" href="css/playground-animations.css?v=20261119">
+  <link rel="stylesheet" href="css/playground-v6.css?v=20261119">
+  <link rel="stylesheet" href="css/playground-dark.css?v=20261119">
+  <script src="js/playground-base.js?v=20261119"></script>
+  <script src="js/playground-shell.js?v=20261119" defer></script>
+  <style>
+    * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+    code, pre, textarea.mono { font-family: 'SF Mono', Monaco, Consolas, 'Courier New', monospace; }
+    .copy-btn { font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff !important; color: #374151 !important; }
+    .copy-btn:hover { background: #f9fafb !important; }
+  </style>
+</head>
+<body class="pg-app bg-gradient-to-br from-gray-50 via-neutral-100 to-neutral-50 flex flex-col" style="height:100vh;margin:0;overflow:hidden;">
+  <nav class="bg-white shadow-md h-12 flex items-center justify-between px-6 sticky top-0 z-40">
+    <a href="index.html" class="pg-brand flex items-center gap-2.5 flex-shrink-0 min-w-0 no-underline">
+      <img src="ezofis-logo.png?v=20260721" alt="EZOFIS" class="pg-brand-logo" width="36" height="36">
+      <h1 class="pg-brand-title">API Playground</h1>
+    </a>
+    <div class="flex space-x-4 text-sm">
+      <a href="index.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Keys</a>
+      <a href="api-reference.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">API Reference</a>
+      <a href="playground-documentation.html" class="px-3 py-1 rounded text-gray-700 hover:bg-gray-100">Developer Docs</a>
+    </div>
+  </nav>
+
+  <div id="toast" class="hidden fixed top-16 right-4 z-[60] toast">
+    <div class="bg-white rounded-lg shadow-xl p-3 border-l-4" id="toastContent">
+      <p id="toastMessage" class="font-medium text-sm"></p>
+    </div>
+  </div>
+
+  <div class="flex flex-1 overflow-hidden">
+    <aside id="sidebar"></aside>
+    <script src="js/playground-sidebar.js?v=20261120"></script>
+    <script>PlaygroundSidebar.mount('ai.html');</script>
+    <main class="flex-1 overflow-y-auto p-6">
+      <div class="max-w-4xl mx-auto space-y-4">
+        <div>
+          <h2 class="text-xl font-semibold text-gray-900">Use with AI</h2>
+          <p class="text-xs text-gray-600 mt-1">Let an AI coding assistant (Claude, Cursor, GitHub Copilot, ChatGPT…) write your EZOFIS integration. Give it the two files below and the prompt, then describe what you want to build.</p>
+        </div>
+
+        <section class="bg-white rounded-lg shadow-md p-4">
+          <h3 class="text-sm font-semibold text-gray-900 mb-3">1. The API, for the assistant</h3>
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex-1 min-w-[16rem]">
+                <p class="text-xs font-semibold text-gray-700">llms.txt <span class="font-normal text-gray-500">(short guide written for AI assistants)</span></p>
+                <code id="llmsUrl" class="text-xs break-all"></code>
+              </div>
+              <a id="llmsOpen" target="_blank" rel="noopener" class="copy-btn pg-plain-btn">Open</a>
+              <button type="button" class="copy-btn pg-plain-btn" data-copy="llmsUrl">Copy link</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex-1 min-w-[16rem]">
+                <p class="text-xs font-semibold text-gray-700">openapi.json <span class="font-normal text-gray-500">(the full description: every public endpoint, input and response)</span></p>
+                <code id="openapiUrl" class="text-xs break-all"></code>
+              </div>
+              <a id="openapiOpen" target="_blank" rel="noopener" class="copy-btn pg-plain-btn">Open</a>
+              <button type="button" class="copy-btn pg-plain-btn" data-copy="openapiUrl">Copy link</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-gray-500 mt-3">Both are public and hold only the public API: no keys, no organization data, no internal endpoints. Tools such as Postman can import openapi.json too.</p>
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-semibold text-gray-900">2. The prompt</h3>
+            <button type="button" class="copy-btn pg-plain-btn" data-copy="prompt">Copy prompt</button>
+          </div>
+          <p class="text-xs text-gray-600 mb-2">Paste it into the assistant, or save it in your project as a rules file (for example <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>.cursor/rules/ezofis.md</code>) so it applies every time. Replace the last line with your task.</p>
+          <textarea id="prompt" rows="17" readonly class="mono w-full border border-gray-300 rounded-md p-3 text-xs bg-gray-50"></textarea>
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-4">
+          <h3 class="text-sm font-semibold text-gray-900 mb-2">3. Keep your key safe</h3>
+          <ul class="text-xs text-gray-700 space-y-1 list-disc pl-5">
+            <li>Never paste your API key into the chat. The assistant doesn't need it: the code reads it from the <code>EZOFIS_API_KEY</code> environment variable.</li>
+            <li>Use a <strong>read-only</strong> key while you build. Create a read-write key only for code that has to start, move or upload.</li>
+            <li>One key per project, with an expiry date, so you can revoke one without breaking the others.</li>
+            <li>Never put the key in a web page or a mobile app. Call the API from a server or a script.</li>
+            <li>If a key leaks, <a href="index.html" class="underline">rotate or revoke it on API Keys</a> right away.</li>
+          </ul>
+        </section>
+
+        <p class="text-[11px] text-gray-500">Coming later: connect AI assistants to EZOFIS directly (MCP), so they can call the API with your key and your permissions.</p>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/playground-common.js?v=20261119"></script>
+  <script>
+  (function () {
+    const site = window.location.origin;
+    const llms = site + '/api/playground/llms.txt';
+    const openapi = site + '/api/playground/openapi.json';
+    document.getElementById('llmsUrl').textContent = llms;
+    document.getElementById('openapiUrl').textContent = openapi;
+    document.getElementById('llmsOpen').href = llms;
+    document.getElementById('openapiOpen').href = openapi;
+
+    document.getElementById('prompt').value = [
+      'You are writing code that calls the EZOFIS API.',
+      '',
+      'Before writing code, read:',
+      '- ' + llms + ' (how the API works)',
+      '- ' + openapi + ' (every public endpoint, input and response)',
+      '',
+      'Rules:',
+      '- Base URL: ' + site + '. Use only endpoints from that OpenAPI description.',
+      '- Send the API key in the X-API-Key header. Read it from the EZOFIS_API_KEY environment variable; never hard-code it, log it or put it in browser code.',
+      '- Get ids (workflows, repositories, files) from the list endpoints; never invent them.',
+      '- Handle errors: show the "error" message from the JSON body; on 429 wait for the Retry-After seconds and try again.',
+      '- Read-only keys can only call GET endpoints. Ask me before adding code that creates or changes data.',
+      '- Keep it small and readable, with a short README on how to run it.',
+      '',
+      'Task: <describe what you want to build>'
+    ].join('\n');
+
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+      button.addEventListener('click', async function () {
+        const el = document.getElementById(button.getAttribute('data-copy'));
+        const text = el.value !== undefined ? el.value : el.textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          window.PlaygroundCommon.showToast('Copied.');
+        } catch (e) {
+          console.warn('Playground: clipboard not available', e);
+          window.PlaygroundCommon.showToast('Select the text and press Ctrl+C.', 'error');
+        }
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

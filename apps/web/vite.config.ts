@@ -9,6 +9,19 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   assetsInclude: ['**/*.zip'],
   plugins: [
+    {
+      name: 'playground-index',
+      // Dev server only: open public/playground/index.html for /playground and /playground/, like nginx in production.
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          const [path, query] = (req.url || '').split('?')
+          if (path === '/playground' || path === '/playground/') {
+            req.url = '/playground/index.html' + (query ? '?' + query : '')
+          }
+          next()
+        })
+      },
+    },
     tanstackRouter({ autoCodeSplitting: true, target: 'react' }),
     viteReact({
       babel: {
@@ -61,6 +74,13 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      // Same-site /api for pages that call it relative (the API Playground in public/playground), like nginx
+      // does in production. The app itself uses VITE_V6_BASE_URL. Never point this at production.
+      '/api': {
+        changeOrigin: false,
+        secure: false,
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:5000',
+      },
       '/css': {
         changeOrigin: true,
         secure: false,

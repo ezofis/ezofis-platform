@@ -42,7 +42,7 @@ public class PlaygroundApiKeysSecurityTests
     }
 
     [Fact]
-    public void Only_info_is_anonymous()
+    public void Only_info_and_the_public_api_description_are_anonymous()
     {
         var anonymous = typeof(PlaygroundController)
             .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
@@ -50,7 +50,7 @@ public class PlaygroundApiKeysSecurityTests
             .Select(m => m.Name)
             .OrderBy(n => n)
             .ToList();
-        Assert.Equal(new[] { nameof(PlaygroundController.GetInfo) }, anonymous);
+        Assert.Equal(new[] { nameof(PlaygroundController.GetInfo), nameof(PlaygroundController.GetLlmsTxt), nameof(PlaygroundController.GetPublicOpenApi) }, anonymous);
     }
 
     [Fact]

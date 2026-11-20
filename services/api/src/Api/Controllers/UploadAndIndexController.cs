@@ -81,8 +81,9 @@ public sealed class UploadAndIndexController : ControllerBase
     }
 
     /// <summary>
-    /// Send file to Python OCR API (base64 + parameters from fields) and return OCR output. No staging.
+    /// Read a file with OCR and return the extracted text and field values. The file is not stored.
     /// </summary>
+    // Calls the OCR service (base64 + parameters from the fields); nothing is staged.
     [PublicApi]
     [HttpPost("/api/uploadAndIndex/uploadForOcr")]
     [DisableRequestSizeLimit]
