@@ -66,14 +66,14 @@ def log_run_started(fields: dict[str, Any], *, model_ref: Optional[str], created
 
 
 def record_run(fields: dict[str, Any], *, status: str, outcome: Optional[str], error: Optional[str], tokens_in: int, tokens_out: int,
-               latency_ms: int, model_ref: Optional[str], stats: dict[str, int]) -> None:
+               latency_ms: int, model_ref: Optional[str], stats: dict[str, int], cached_tokens_in: int = 0) -> None:
     """One finished run: the structured log line and the metrics."""
     try:
         failed_kind = failure_kind(error) if status == "failed" else None
         level = logging.WARNING if status == "failed" else logging.INFO
         logger.log(level, "agent_run_finished", extra={
             **fields, "status": status, "outcome": clip(outcome or "", 40) or None, "failure_kind": failed_kind,
-            "tokens_in": tokens_in, "tokens_out": tokens_out, "latency_ms": latency_ms, "model_ref": clip(model_ref or "", 80),
+            "tokens_in": tokens_in, "tokens_out": tokens_out, "cached_tokens_in": cached_tokens_in, "latency_ms": latency_ms, "model_ref": clip(model_ref or "", 80),
             "model_calls": stats.get("model_calls", 0), "tool_calls": stats.get("tool_calls", 0), "repairs": stats.get("repairs", 0),
             "validator_errors": stats.get("validator_errors", 0), "validator_warnings": stats.get("validator_warnings", 0),
         })

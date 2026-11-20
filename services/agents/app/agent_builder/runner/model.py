@@ -64,12 +64,16 @@ class ModelRequest:
     max_tokens: Optional[int] = None
     timeout_s: Optional[float] = None
     reasoning_effort: Optional[str] = None  # none | low | medium | high; None = the preset's default
+    # Stable per tenant + agent + version: lets the provider route repeated rounds to the same prompt cache. Sent only where the provider
+    # accepts it (a provider that rejects the parameter is retried without it); never carries names or content (a short hash).
+    cache_key: Optional[str] = None
 
 
 @dataclass
 class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int = 0  # part of prompt_tokens the provider served from its prompt cache (0 when not reported)
 
     @property
     def total(self) -> int:
@@ -249,19 +253,88 @@ class TenantDefaultResolver:
         )
 
 
-def request_stats(req: ModelRequest) -> dict[str, Any]:
+def _chars(value: Any) -> int:
+    import json
+
+    try:
+        return len(json.dumps(value, ensure_ascii=False, default=str))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _sent_chars(m: dict[str, Any]) -> int:
+    """Characters of one message as it goes to the provider: an assistant turn with provider items (Responses API) is sent as those items."""
+    if m.get("role") == "assistant" and m.get("_provider_items"):
+        return _chars(m["_provider_items"])
+    return _chars({k: v for k, v in m.items() if not k.startswith("_")})
+
+
+def _sha12(value: Any) -> str:
+    import hashlib
+    import json
+
+    try:
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, default=str, sort_keys=True).encode()).hexdigest()[:12]
+    except (TypeError, ValueError):
+        return ""
+
+
+def prompt_breakdown(req: ModelRequest, sent: int = 0) -> dict[str, Any]:
+    """Where this request's input characters go (numbers and short hashes only, no content), so the fixed prompt (system + tool specs)
+    and the growing history can be told apart: ``system`` / ``tools`` / ``user`` (the first user message: input and documents) /
+    ``assistant`` / ``tool_results`` / ``other_user`` (nudges) in chars, and ``added`` for the messages new since the previous round
+    (``messages[sent:]``). ``system_sha`` and ``tools_sha`` must be identical on every round for a provider prefix cache to hit: a change
+    shows up as a different hash between two rounds of the same run (the forced final rounds send fewer tools, so ``tools_sha`` changes there)."""
+    system = tools = first_user = assistant = tool_results = other_user = 0
+    added = {"assistant": 0, "tool_results": 0, "other_user": 0, "messages": 0}
+    seen_user = False
+    sys_sha = ""
+    for idx, m in enumerate(req.messages):
+        n = _sent_chars(m)
+        role = m.get("role")
+        if role == "system":
+            system += n
+            sys_sha = sys_sha or _sha12(m.get("content"))
+            continue
+        if role == "user" and not seen_user:
+            seen_user, first_user = True, n
+            continue
+        key = {"assistant": "assistant", "tool": "tool_results"}.get(role, "other_user")
+        if key == "assistant":
+            assistant += n
+        elif key == "tool_results":
+            tool_results += n
+        else:
+            other_user += n
+        if idx >= sent:
+            added[key] += n
+            added["messages"] += 1
+    tools = _chars(req.tools)
+    out = {"system_chars": system, "tools_chars": tools, "user_chars": first_user, "assistant_chars": assistant,
+           "tool_result_chars": tool_results, "other_user_chars": other_user, "added_chars": added,
+           "system_sha": sys_sha, "tools_sha": _sha12(req.tools)}
+    out["fixed_chars"] = system + tools
+    out["history_chars"] = first_user + assistant + tool_results + other_user
+    return out
+
+
+def request_stats(req: ModelRequest, sent: Optional[int] = None) -> dict[str, Any]:
     """Numbers only (no content) describing one model request: what size Azure's admission and rate limits see. ``input_tokens_estimate`` is
-    characters / 4 of the messages and tool schemas; ``max_output_tokens`` is None when no cap is sent (the model's own default applies)."""
+    characters / 4 of the messages and tool schemas; ``max_output_tokens`` is None when no cap is sent (the model's own default applies).
+    With ``sent`` (index of the first message new in this round) a ``breakdown`` of the characters by part is included, see ``prompt_breakdown``."""
     import json
 
     try:
         chars = len(json.dumps(req.messages, ensure_ascii=False, default=str)) + len(json.dumps(req.tools, ensure_ascii=False, default=str))
     except (TypeError, ValueError):
         chars = -1
-    return {
+    out = {
         "input_chars": chars, "input_tokens_estimate": chars // 4 if chars >= 0 else None, "n_messages": len(req.messages),
         "tools": len(req.tools), "max_output_tokens": req.max_tokens, "reasoning_effort": req.reasoning_effort,
     }
+    if sent is not None:
+        out["breakdown"] = prompt_breakdown(req, sent)
+    return out
 
 
 def redact(text: str, secrets: list[str]) -> str:
