@@ -44,7 +44,7 @@ from app.agent_builder.runner.model import (
     request_stats,
 )
 from app.agent_builder.runner.openai_client import client_for
-from app.agent_builder.runner.prompt import build_system_prompt, build_user_message
+from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
 from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolRegistry, ToolResult, registry_for
 
 logger = logging.getLogger("orchestrator.agent_builder")
@@ -356,7 +356,7 @@ class AgentRunner:
                             stats["validator_errors" if issue.get("severity") != "warn" else "validator_warnings"] += 1
                     await self.repo.add_run_step(run_id, kind=ev["kind"], request=ev.get("request"), response=ev["response"])
                 ctx.events.clear()
-                messages.append({"role": "tool", "tool_call_id": tc.id, "content": _j(result.content)})
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": compact_json(result.content, default=str)})
 
                 if tc.name == "submit_output":
                     if ctx.accepted_output is not None:
