@@ -26,11 +26,12 @@ class FakeSDK:
             raise r
         return r
 
+FAKE_KEY = "fake-test-key"  # not a credential: the SDK is replaced by a fake in every test here
 INPUTS = {"ticket": {"subject": "Hello", "body": "Please quote 3 doors."}}
 
 
 def resolved(style="chat", model="azure/gpt-4.1-mini"):
-    return ResolvedModel(label="t", primary=ModelConfig(model=model, api_key="sk-secret-123456", api_style=style))
+    return ResolvedModel(label="t", primary=ModelConfig(model=model, api_key=FAKE_KEY, api_style=style))
 
 
 def chat_raw(cached=None):
