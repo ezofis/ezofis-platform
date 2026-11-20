@@ -7,7 +7,9 @@ import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
+import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import useLeaveGuardStore from '@/stores/useLeaveGuardStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
@@ -196,6 +198,7 @@ const BuilderHeader = () => {
           message: `Failed to ${isPublished ? 'publish' : 'save'} workflow: ${errorText}`,
           variant: 'error',
         })
+        return false
       } else {
         useWorkflowStore
           .getState()
@@ -206,7 +209,10 @@ const BuilderHeader = () => {
             : 'Workflow saved successfully',
           variant: 'success',
         })
-        const newId = data?.id || (typeof data === 'string' ? data : null)
+        const newId =
+          data?.workflowId ||
+          data?.id ||
+          (typeof data === 'string' ? data : null)
         const finalWorkflowId = String(newId || workflowId)
 
         // Re-read the saved workflow and confirm every SLA came back as sent.
@@ -263,6 +269,7 @@ const BuilderHeader = () => {
             to: '/workflow-builder/$workflowId',
           })
         }
+        return true
       }
     } catch (error: any) {
       console.error('Save failed:', error)
@@ -270,9 +277,41 @@ const BuilderHeader = () => {
         message: `Failed to save workflow: ${error.message || error}`,
         variant: 'error',
       })
+      return false
     } finally {
       setIsSaving(false)
     }
+  }
+
+  const navigateBack = () => {
+    navigate({
+      to: getSettingsReturnPath('workflow-configuration') ?? '/workflows',
+    })
+  }
+
+  const handleBack = () => {
+    const isDirty = workflowId === 'new' || getNodes().length > 0
+    if (isDirty) {
+      useLeaveGuardStore.setState({
+        changeCount: 1,
+        guard: {
+          discard: () => {
+            useWorkflowStore.getState().resetWorkflow()
+          },
+          getChangeCount: () => 1,
+          save: async () => {
+            const success = await handleSave('draft')
+            return Boolean(success)
+          },
+        },
+      })
+      useLeaveGuardStore.getState().requestLeave(() => {
+        navigateBack()
+      })
+      return
+    }
+
+    navigateBack()
   }
 
   const isPublished = String(workflowStatus).toLowerCase() === 'published'
@@ -284,12 +323,7 @@ const BuilderHeader = () => {
           color='gray'
           icon='lucide:chevron-left'
           variant='ghost'
-          onClick={() =>
-            navigate({
-              to:
-                getSettingsReturnPath('workflow-configuration') ?? '/workflows',
-            })
-          }
+          onClick={handleBack}
         />
         <div className='flex flex-col'>
           <div className='flex items-center gap-2'>
@@ -336,6 +370,7 @@ const BuilderHeader = () => {
           onClick={() => handleSave()}
         />
       </div>
+      <LeaveGuardDialog />
     </header>
   )
 }

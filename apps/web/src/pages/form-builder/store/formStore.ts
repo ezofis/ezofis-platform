@@ -631,6 +631,19 @@ const pushPastHistory = (
     : next
 }
 
+export const getDefaultFormName = () =>
+  `Untitled Form - ${new Date()
+    .toLocaleString('en-US', {
+      day: '2-digit',
+      hour: '2-digit',
+      hour12: true,
+      minute: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    .replace(',', '')
+    .replace(/\//g, '-')}`
+
 const initialState = {
   activePanelId: null,
   activeQuestionId: null,
@@ -653,7 +666,7 @@ const initialState = {
   isSidebarOpen: false,
   lastAddedPanelId: null,
   layout: 'CLASSIC' as FormLayout,
-  name: 'Untitled Form',
+  name: getDefaultFormName(),
   panels: [] as Panel[],
   previewMode: 'typeform' as const,
   publishStatus: 'DRAFT' as PublishStatus,
@@ -1183,7 +1196,12 @@ export const useFormStore = create<FormStore>()(
           }
         }),
 
-      resetForm: () => set({ ...initialState, uid: generateId() }),
+      resetForm: () =>
+        set({
+          ...initialState,
+          name: getDefaultFormName(),
+          uid: generateId(),
+        }),
       saveForm: async (targetStatus, formId) => {
         const state = get()
         const currentStatus = targetStatus || state.publishStatus
@@ -1247,8 +1265,9 @@ export const useFormStore = create<FormStore>()(
         }
 
         try {
-          const response = formId
-            ? await formApi.updateForm(formId, payload)
+          const isExisting = Boolean(formId && formId !== 'new')
+          const response = isExisting
+            ? await formApi.updateForm(formId!, payload)
             : await formApi.createForm(payload)
 
           if (response.error) {
@@ -1266,7 +1285,7 @@ export const useFormStore = create<FormStore>()(
             title: 'Success!',
           })
 
-          const createdFormId = formId
+          const createdFormId = isExisting
             ? undefined
             : (response.data?.id ??
               response.data?.formId ??

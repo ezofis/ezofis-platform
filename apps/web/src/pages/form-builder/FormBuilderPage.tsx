@@ -20,8 +20,8 @@ const FormBuilderPage = () => {
 
     const fetchForm = async () => {
       let leaving = false
-      if (!formId) {
-        // No formId: the caller (e.g. FormsPage's "New Form"/AI builder flow)
+      if (!formId || formId === 'new') {
+        // No formId or new form: the caller (e.g. FormsPage's "New Form"/AI builder flow)
         // is responsible for resetting or pre-loading the store before
         // navigating here, so just render whatever is already in it.
         setIsLoading(false)
