@@ -12,6 +12,8 @@ import cn from '@/utils/cn'
 import { Caption, ChoicePill, SettingRow } from './EmailWatchParts'
 
 interface Props {
+  /** False for WatchFox, which sends its own matched emails, so the file-type choice does not apply. */
+  showAttachmentTypes?: boolean
   workflowId: string
   onError: (error: unknown) => void
 }
@@ -33,7 +35,11 @@ const TYPE_GROUPS = [
  * count, what happens when there are none, and whether each ticket also gets the .eml.
  * Applies to both the mailbox and webhook-only paths. Each change saves at once.
  */
-export default function EmailTicketSettings({ workflowId, onError }: Props) {
+export default function EmailTicketSettings({
+  showAttachmentTypes = true,
+  workflowId,
+  onError,
+}: Props) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const queryKey = ['email-ticket-settings', workflowId]
@@ -85,7 +91,7 @@ export default function EmailTicketSettings({ workflowId, onError }: Props) {
               {t`Saving…`}
             </>
           ) : settings.isDefault ? (
-            t`Default for this workflow`
+            t`Using default settings`
           ) : (
             t`Saved`
           )}
@@ -94,20 +100,20 @@ export default function EmailTicketSettings({ workflowId, onError }: Props) {
 
       <div className='divide-y divide-gray-3/60'>
         <SettingRow
-          hint={t`Applies to the mailbox and webhook alike.`}
-          label={t`Create a ticket for`}
+          hint={t`Every email, or every file inside it, becomes its own ticket.`}
+          label={t`One ticket per`}
         >
           <div className='grid grid-cols-2 gap-2'>
             <ChoicePill
               active={!perAttachment}
               icon='lucide:mail'
-              label={t`Each email`}
+              label={t`Email`}
               onClick={() => save.mutate({ ticketMode: 'email' })}
             />
             <ChoicePill
               active={perAttachment}
               icon='lucide:paperclip'
-              label={t`Each attachment`}
+              label={t`Attachment`}
               onClick={() => save.mutate({ ticketMode: 'attachment' })}
             />
           </div>
@@ -115,9 +121,10 @@ export default function EmailTicketSettings({ workflowId, onError }: Props) {
 
         {perAttachment && (
           <>
+            {showAttachmentTypes && (
             <SettingRow
-              hint={t`Which files become tickets. Logos and signature images are ignored.`}
-              label={t`Attachment types`}
+              hint={t`Only these files become tickets. Emails without one are skipped. Logos and signature images are ignored.`}
+              label={t`Which files`}
             >
               <div className='flex flex-wrap gap-2'>
                 {TYPE_GROUPS.map((group) => {
@@ -144,33 +151,14 @@ export default function EmailTicketSettings({ workflowId, onError }: Props) {
                 })}
               </div>
             </SettingRow>
-
-            <SettingRow
-              hint={t`When an email has none of these files.`}
-              label={t`No attachment`}
-            >
-              <div className='grid grid-cols-2 gap-2'>
-                <ChoicePill
-                  active={settings.noAttachmentAction === 'email'}
-                  icon='lucide:mail'
-                  label={t`One email ticket`}
-                  onClick={() => save.mutate({ noAttachmentAction: 'email' })}
-                />
-                <ChoicePill
-                  active={settings.noAttachmentAction === 'skip'}
-                  icon='lucide:ban'
-                  label={t`Skip`}
-                  onClick={() => save.mutate({ noAttachmentAction: 'skip' })}
-                />
-              </div>
-            </SettingRow>
+            )}
 
             <SettingRow
               hint={t`Add the .eml to each attachment ticket too.`}
-              label={t`Attach the original email`}
+              label={t`Also attach the email (.eml)`}
             >
               <InputSwitch
-                aria-label={t`Attach the original email`}
+                aria-label={t`Also attach the email (.eml)`}
                 checked={settings.attachEmail}
                 onChange={(checked) => save.mutate({ attachEmail: checked })}
               />

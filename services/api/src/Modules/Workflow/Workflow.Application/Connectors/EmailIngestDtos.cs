@@ -6,6 +6,15 @@ public static class EmailIngestMasterSources
     public const string QuickBooks = "QuickBooks";
     /// <summary>PO Master = SAP connector (sample or live). Payload resource becomes SAP.</summary>
     public const string Sap = "SAP";
+
+    /// <summary>
+    /// Mailbox connected from the Mail Connect page: every email goes in whole as .eml and the
+    /// workflow's email settings decide the tickets. No PO master.
+    /// </summary>
+    public const string EmailIntake = "EmailIntake";
+
+    public static bool IsEmailIntake(string? source) =>
+        string.Equals(source?.Trim(), EmailIntake, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record EmailIngestMailboxDto(

@@ -1,0 +1,376 @@
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MimeKit;
+using MimeKit.Utils;
+using SaaSApp.Workflow.Application.Connectors;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Infrastructure.Options;
+
+namespace SaaSApp.Workflow.Infrastructure.Services;
+
+/// <summary>
+/// Email Intake for a signed-in mailbox (Mail Connect page): each new email is downloaded as the
+/// full original .eml, kept in the tenant's blob container under <c>email-intake/</c> with its real
+/// attachments (inline logo/signature images are left out), then handed to
+/// <see cref="WorkflowEmailDispatcher"/>, which starts tickets by the workflow's email settings
+/// (each email or each attachment) and never starts the same email twice.
+/// </summary>
+public sealed class EmailIntakeEmlService
+{
+    /// <summary>Same limit as the per-workflow webhook.</summary>
+    public const int MaxEmlBytes = WorkflowEmailWebhookRules.MaxEmlBytes;
+
+    private readonly IConnectorOAuthService _oauth;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
+    private readonly WorkflowEmailDispatcher _dispatcher;
+    private readonly IOptions<EmailIngestOptions> _options;
+    private readonly EmailIntakeStatusStore _status;
+    private readonly ILogger<EmailIntakeEmlService> _logger;
+
+    public EmailIntakeEmlService(
+        IConnectorOAuthService oauth,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration,
+        WorkflowEmailDispatcher dispatcher,
+        IOptions<EmailIngestOptions> options,
+        EmailIntakeStatusStore status,
+        ILogger<EmailIntakeEmlService> logger)
+    {
+        _status = status;
+        _options = options;
+        _oauth = oauth;
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
+        _dispatcher = dispatcher;
+        _logger = logger;
+    }
+
+    /// <summary>Downloads the email, archives it and queues its tickets. Returns how many ticket starts were queued.</summary>
+    public async Task<int> IngestAsync(
+        Guid tenantId,
+        EmailIngestMailboxDto mailbox,
+        string providerMessageId,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var provider = (mailbox.ConnectorProviderCode ?? string.Empty).Trim().ToUpperInvariant();
+        var eml = await DownloadEmlAsync(provider, mailbox.ConnectorId, providerMessageId, cancellationToken);
+        if (eml.Length > MaxEmlBytes)
+            throw new InvalidOperationException("The email is larger than 25 MB.");
+
+        var headers = WorkflowEmailDispatcher.ReadHeaders(eml);
+        var attachments = WorkflowEmailDispatcher.ReadAttachments(eml);
+        var receivedUtc = ReadDateUtc(eml) ?? DateTime.UtcNow;
+        var messageId = headers.MessageId ?? WorkflowEmailWebhookRules.ReadHeader(eml, "Message-ID");
+
+        var folder = ArchiveFolder(mailbox.WorkflowId, receivedUtc, providerMessageId);
+        var statusPath = EmailIntakeStatusStore.PathFor(folder);
+        var saved = await ArchiveAsync(tenantId, folder, eml, attachments, cancellationToken);
+
+        // status.json next to email.eml: what came in and, as it happens, what became of it.
+        var status = new EmailIntakeStatus
+        {
+            ReceivedAtUtc = receivedUtc,
+            Source = provider == "OUTLOOK" ? "outlook" : "gmail",
+            Mailbox = mailbox.ExternalAccountEmail,
+            MailboxId = mailbox.Id,
+            WorkflowId = mailbox.WorkflowId,
+            Email = new EmailIntakeStatusEmail
+            {
+                From = headers.From,
+                Subject = headers.Subject,
+                MessageId = messageId,
+                ProviderMessageId = providerMessageId,
+                Attachments = attachments.Select(a => new EmailIntakeStatusAttachment
+                {
+                    FileName = a.Info.FileName,
+                    ContentType = a.Info.ContentType,
+                    SizeBytes = a.Info.Size,
+                    Inline = a.Info.Inline,
+                }).ToList(),
+            },
+            Files = saved,
+        };
+        status.Log(saved.Saved
+            ? $"Email received and saved with {saved.Attachments.Count} attachment(s)."
+            : "Email received; saving the files failed (see the API log).");
+
+        if (!_options.Value.IntakeStartTickets)
+        {
+            status.Status = EmailIntakeStatus.SavedOnly;
+            status.Summary = "Tickets are turned off (EmailIngest:IntakeStartTickets=false).";
+            status.Log(status.Summary);
+            await _status.SaveAsync(tenantId, statusPath, status, cancellationToken);
+            _logger.LogInformation(
+                "Email intake: saved message {MessageId}; tickets are off (EmailIngest:IntakeStartTickets=false).",
+                providerMessageId);
+            return 0;
+        }
+
+        // Same event key as the webhook path, so one email reaching the workflow both ways starts once.
+        var email = new IncomingEmail(
+            TenantId: tenantId,
+            WorkflowId: mailbox.WorkflowId,
+            Source: status.Source,
+            EventKey: WorkflowEmailWebhookRules.EventKey(mailbox.WorkflowId, messageId, eml),
+            Eml: eml,
+            EmlUrl: null,
+            EmlFileName: EmlFileName(headers.Subject),
+            From: headers.From,
+            Subject: headers.Subject,
+            MessageId: messageId,
+            ReceivedUnix: new DateTimeOffset(receivedUtc).ToUnixTimeSeconds(),
+            ActorUserId: actorUserId,
+            Attachments: attachments,
+            StatusPath: statusPath);
+
+        try
+        {
+            var (settings, plan) = await _dispatcher.PlanAsync(email, cancellationToken);
+            var attachmentMode = string.Equals(settings.TicketMode, WorkflowEmailTicketRules.ModeAttachment, StringComparison.OrdinalIgnoreCase);
+            status.Rule = new EmailIntakeStatusRule
+            {
+                TicketFor = attachmentMode ? "Each attachment" : "Each email",
+                FileTypes = attachmentMode ? settings.AttachmentTypes.ToList() : [],
+                NoMatchingFile = attachmentMode ? "Skip" : null,
+                AttachEmail = attachmentMode && settings.AttachEmail,
+            };
+            status.Decision = plan.Reason;
+            status.Tickets = WorkflowEmailDispatcher.PlannedTickets(email, plan)
+                .Select(t => new EmailIntakeStatusTicket { Key = t.Key, File = t.File, UpdatedAtUtc = DateTime.UtcNow })
+                .ToList();
+            if (status.Tickets.Count == 0)
+            {
+                status.Status = EmailIntakeStatus.Skipped;
+                status.Summary = $"No ticket: {plan.Reason}.";
+            }
+            else
+            {
+                status.Recompute();
+            }
+            status.Log(status.Tickets.Count == 0
+                ? status.Summary!
+                : $"{status.Tickets.Count} ticket(s) queued ({plan.Reason}).");
+
+            // Written before the jobs are queued, so each job finds the file to record its outcome in.
+            await _status.SaveAsync(tenantId, statusPath, status, cancellationToken);
+            return _dispatcher.Queue(email, settings, plan);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            status.Status = EmailIntakeStatus.Failed;
+            status.Error = ex.Message;
+            status.Summary = "The email could not be turned into tickets.";
+            status.Log($"Failed: {ex.Message}");
+            await _status.SaveAsync(tenantId, statusPath, status, cancellationToken);
+            throw;
+        }
+    }
+
+    /// <summary>The full original email (RFC 822) from Gmail or Outlook.</summary>
+    private async Task<byte[]> DownloadEmlAsync(
+        string provider,
+        Guid connectorId,
+        string providerMessageId,
+        CancellationToken cancellationToken)
+    {
+        var token = await _oauth.GetValidAccessTokenAsync(connectorId, cancellationToken);
+        var client = _httpClientFactory.CreateClient(nameof(EmailIntakeEmlService));
+        var id = Uri.EscapeDataString(providerMessageId);
+
+        if (provider == "GMAIL")
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}?format=raw");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Gmail raw download failed ({(int)response.StatusCode}).");
+            return DecodeGmailRaw(body);
+        }
+
+        if (provider == "OUTLOOK")
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://graph.microsoft.com/v1.0/me/messages/{id}/$value");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Outlook MIME download failed ({(int)response.StatusCode}).");
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        }
+
+        throw new InvalidOperationException("Mailbox connector must be GMAIL or OUTLOOK.");
+    }
+
+    /// <summary>Gmail <c>format=raw</c> answer: <c>{ "raw": "&lt;base64url .eml&gt;" }</c>.</summary>
+    public static byte[] DecodeGmailRaw(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var raw = doc.RootElement.TryGetProperty("raw", out var element) ? element.GetString() : null;
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new InvalidOperationException("Gmail returned no raw email.");
+
+        var padded = raw.Replace('-', '+').Replace('_', '/');
+        switch (padded.Length % 4)
+        {
+            case 2: padded += "=="; break;
+            case 3: padded += "="; break;
+        }
+        return Convert.FromBase64String(padded);
+    }
+
+    /// <summary>
+    /// Keeps the .eml and its real attachments in the tenant container. Storage is optional:
+    /// when it is not set (a laptop without a test account), the tickets still start.
+    /// </summary>
+    private async Task<EmailIntakeStatusFiles> ArchiveAsync(
+        Guid tenantId,
+        string folder,
+        byte[] eml,
+        IReadOnlyList<IncomingEmailAttachment> attachments,
+        CancellationToken cancellationToken)
+    {
+        var files = new List<(string Path, byte[] Content, string? ContentType)>
+        {
+            ($"{folder}/email.eml", eml, "message/rfc822"),
+        };
+        var index = 0;
+        foreach (var attachment in attachments)
+        {
+            if (attachment.Info.Inline || attachment.Content is not { Length: > 0 } content)
+                continue;
+            index++;
+            files.Add((
+                $"{folder}/attachments/{index}-{SafeFileName(attachment.Info.FileName, index)}",
+                content,
+                attachment.Info.ContentType));
+        }
+
+        var result = new EmailIntakeStatusFiles
+        {
+            Eml = files[0].Path,
+            Attachments = files.Skip(1).Select(f => f.Path).ToList(),
+        };
+        try
+        {
+            var container = _status.TenantContainer(tenantId);
+            if (container != null)
+            {
+                await container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+                foreach (var file in files)
+                    await UploadAsync(container, file.Path, file.Content, file.ContentType, cancellationToken);
+                _logger.LogInformation(
+                    "Email intake archived {Folder} with {Count} attachment(s) in blob storage.", folder, index);
+            }
+            else
+            {
+                // No blob storage (a laptop): same local folder the ticket files use when blob is off.
+                var root = _status.LocalTenantRoot(tenantId);
+                foreach (var file in files)
+                {
+                    var fullPath = Path.GetFullPath(Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Invalid archive path.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                    await File.WriteAllBytesAsync(fullPath, file.Content, cancellationToken);
+                }
+                _logger.LogInformation(
+                    "Email intake archived {Folder} with {Count} attachment(s) on local disk under {Root}.",
+                    folder,
+                    index,
+                    root);
+            }
+            result.Saved = true;
+        }
+        catch (Exception ex)
+        {
+            // The archive is a copy; a storage problem must not stop the tickets.
+            _logger.LogWarning(ex, "Email intake: archiving the .eml failed for {Folder}.", folder);
+        }
+
+        return result;
+    }
+
+    private static async Task UploadAsync(
+        BlobContainerClient container,
+        string path,
+        byte[] content,
+        string? contentType,
+        CancellationToken cancellationToken)
+    {
+        using var stream = new MemoryStream(content);
+        await container.GetBlobClient(path).UploadAsync(
+            stream,
+            new BlobUploadOptions
+            {
+                HttpHeaders = new BlobHttpHeaders
+                {
+                    ContentType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
+                },
+            },
+            cancellationToken);
+    }
+
+    /// <summary><c>email-intake/{workflowId}/{yyyy}/{MM}/{dd}/{message}</c>, one folder per email.</summary>
+    public static string ArchiveFolder(Guid workflowId, DateTime receivedUtc, string providerMessageId) =>
+        $"email-intake/{workflowId:N}/{receivedUtc:yyyy}/{receivedUtc:MM}/{receivedUtc:dd}/{SafeKey(providerMessageId)}";
+
+    /// <summary>Gmail ids are short hex and kept; long Outlook ids (with / + =) become a hash.</summary>
+    public static string SafeKey(string providerMessageId)
+    {
+        var id = (providerMessageId ?? string.Empty).Trim();
+        if (id.Length is > 0 and <= 64 && Regex.IsMatch(id, "^[A-Za-z0-9_-]+$"))
+            return id;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32].ToLowerInvariant();
+    }
+
+    public static string SafeFileName(string? fileName, int index)
+    {
+        var name = Path.GetFileName((fileName ?? string.Empty).Trim());
+        name = Regex.Replace(name, @"[^A-Za-z0-9._ -]", "_").Trim(' ', '.');
+        if (name.Length > 120)
+            name = name[^120..];
+        return string.IsNullOrWhiteSpace(name) ? $"attachment-{index}" : name;
+    }
+
+    /// <summary>A readable .eml name from the subject, e.g. <c>Invoice 1045.eml</c>.</summary>
+    public static string EmlFileName(string? subject)
+    {
+        var name = SafeFileName(subject, 0);
+        if (name == "attachment-0")
+            return "email.eml";
+        if (name.Length > 80)
+            name = name[..80].Trim();
+        return $"{name}.eml";
+    }
+
+    private static DateTime? ReadDateUtc(byte[] eml)
+    {
+        try
+        {
+            using var stream = new MemoryStream(eml);
+            var headers = HeaderList.Load(stream);
+            var raw = headers[HeaderId.Date];
+            return !string.IsNullOrWhiteSpace(raw) && DateUtils.TryParse(raw, out DateTimeOffset date)
+                ? date.UtcDateTime
+                : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+}

@@ -52,6 +52,8 @@ export interface SelectionProps {
 export interface SelectProps extends InputProps {
   options: Option[]
   autoOpen?: boolean
+  /** Layer of the open list. Raise it for a select inside a Modal (z 30000), or the list opens behind it. */
+  dropdownZIndex?: number
   creatable?: boolean
   dropdownFooter?: ReactNode
   iconOnly?: boolean

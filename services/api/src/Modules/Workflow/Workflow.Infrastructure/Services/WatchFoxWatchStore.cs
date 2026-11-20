@@ -116,6 +116,23 @@ public sealed class WatchFoxWatchStore
         return await ReadManyAsync(cmd, cancellationToken);
     }
 
+    /// <summary>Saved watches (any workflow) still using this WatchFox mailbox connection, except one.</summary>
+    public async Task<int> CountOtherUsesOfConnectionAsync(
+        string connectionString,
+        string connectionId,
+        Guid exceptId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(connectionString, cancellationToken);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT count(*)::int FROM dbo."WatchFoxWatch"
+            WHERE "ConnectionId" = @ConnectionId AND "Id" <> @ExceptId AND "IsDeleted" = false
+            """, connection);
+        cmd.Parameters.AddWithValue("@ConnectionId", connectionId);
+        cmd.Parameters.AddWithValue("@ExceptId", exceptId);
+        return (int)(await cmd.ExecuteScalarAsync(cancellationToken) ?? 0);
+    }
+
     public async Task<WatchFoxWatchRecord> MarkConnectedAsync(
         string connectionString,
         Guid id,

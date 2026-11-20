@@ -28,6 +28,9 @@ import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 import EmailWatchSection from './EmailWatchSection'
 
+/** Hides the "Trigger Conditions" section on the Gmail/Outlook trigger node. */
+const SHOW_TRIGGER_CONDITIONS = false
+
 const domainNameOptions: Option[] = [
   { id: 1, name: 'example.com' },
   { id: 2, name: 'gmail.com' },
@@ -507,7 +510,8 @@ export default function EmailSettingsPanel({
           </div>
         </SettingsSection>
 
-        {isTrigger && (
+        {/* Trigger Conditions is hidden for now; flip SHOW_TRIGGER_CONDITIONS to bring it back. */}
+        {SHOW_TRIGGER_CONDITIONS && isTrigger && (
           <SettingsSection
             icon='lucide:filter'
             isOpen={openTrigger}

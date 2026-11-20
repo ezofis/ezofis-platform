@@ -143,6 +143,8 @@ export interface AuthorizeOAuthPayload {
   configJson?: string
   /** Existing connector to reconnect (keeps its id, so folders using it keep working). */
   connectorId?: string
+  /** 'EmailIntake' for MailOwl: its Gmail / Outlook app comes from catalog.EmailIntakeProviders. */
+  purpose?: 'EmailIntake'
 }
 
 export type OAuthProviderCode =
