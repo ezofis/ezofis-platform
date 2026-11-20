@@ -13,24 +13,34 @@ export type MergedAgent = {
   title: string
 }
 
-type Block = { id: string; settings?: { agentNode?: unknown; label?: string } }
+type Block = {
+  id: string
+  settings?: { agentNode?: unknown; label?: string }
+  type?: string
+}
 
 /** One merged node's result as a collapsible section of the host tab. Native details/summary: keyboard and screen reader friendly, no script. */
 const MergedSection = ({
   defaultOpen,
+  formView,
   instanceId,
   isLoading,
   merged,
   nodeIsCurrent,
+  rawWorkflowData,
+  requestData,
   viewOnly,
   workflowId,
   onOpenForm,
 }: {
   defaultOpen: boolean
+  formView?: AgentFormView
   instanceId: number | string
   isLoading?: boolean
   merged: MergedAgent
   nodeIsCurrent: boolean
+  rawWorkflowData?: unknown
+  requestData?: unknown
   viewOnly?: boolean
   workflowId: number | string
   onOpenForm?: () => void
@@ -66,10 +76,14 @@ const MergedSection = ({
       <div className='border-t border-gray-3 p-2'>
         <AgentNodeTab
           activityId={merged.block.id}
+          agentBlock={merged.block as never}
+          formView={formView}
           instanceId={instanceId}
           isLoading={isLoading}
           nodeIsCurrent={nodeIsCurrent}
           nodeName={merged.title}
+          rawWorkflowData={rawWorkflowData}
+          requestData={requestData}
           run={merged.run}
           viewOnly={viewOnly}
           workflowId={workflowId}
@@ -135,11 +149,14 @@ const GenericAgentDetail = ({
       {(merged || []).map((m) => (
         <MergedSection
           defaultOpen={!run}
+          formView={formView}
           instanceId={instanceId}
           isLoading={isLoading}
           key={m.block.id}
           merged={m}
           nodeIsCurrent={currentActivity === m.block.id}
+          rawWorkflowData={rawWorkflowData}
+          requestData={requestData}
           viewOnly={viewOnly}
           workflowId={workflowId}
           onOpenForm={onOpenForm}
