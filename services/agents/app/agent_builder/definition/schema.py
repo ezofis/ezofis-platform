@@ -59,6 +59,11 @@ class ModelParams(_Strict):
     # Reasoning models only (none | low | medium | high); None = the model preset's default. Not sent to models without reasoning.
     reasoning_effort: Optional[Literal["none", "low", "medium", "high"]] = None
     token_budget: Optional[int] = Field(None, ge=1)
+    # How much an input token served from the provider's prompt cache counts towards token_budget (0..1). None = the old behaviour
+    # (full weight, 1.0). A cached token costs far less than a fresh one, so an agent with a long fixed prompt may opt in (e.g. 0.25).
+    cached_token_weight: Optional[float] = Field(None, ge=0, le=1)
+    # Hard ceiling on RAW tokens (input + output, cached counted in full), whatever the weight. None = 2 x token_budget.
+    token_ceiling: Optional[int] = Field(None, ge=1)
 
 
 class ModelSpec(_Strict):
