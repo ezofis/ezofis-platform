@@ -9,7 +9,7 @@ store/        tenant-DB schema (versioned SQL in db/tenant/agents/), AgentBuilde
               resources_repo.py (transactional ingestion store)
 runner/       AgentRunner: model client, prompt, tool loop, repair loop, run trace, result envelope
 tools/        submit_output, calculate, lookup, search_rules, get_rule, load_skill, load_rule, read_document, search_memory
-docprep/      Document Preparation (text layer, NO OCR): textlayer.py (eml/pdf/docx/text -> prepared documents, statuses, cache) and its tools
+docprep/      Document Preparation: textlayer.py (eml/pdf/docx/text -> prepared documents, statuses, cache), ocr.py (images and scanned pages) and its tools
 builtin/      built-in agent definitions shipped as data (document-preparation.yaml, ...)
 resources/    ingestion of files into resources: parsers (pdf/docx/xlsx), chunker, embedder, rule-book and price-book import
 validators/   CEL engine (cel-expr-python), static publish checks, computed fields, adapter for the runner
@@ -152,9 +152,16 @@ Details per file: `tests/agent_builder/README.md`. The validator language and li
 `builtin/document-preparation.yaml` is a normal definition (kind `extract`). Its tools (`docprep/tools.py`: `list_attachments`,
 `read_email`, `read_attachment`, `detect_headings`, `read_form_fields`) read the run's `inputs.files`
 (`[{"name", "path" | "content_b64"}]`, given by the platform, never chosen by the model) through `docprep/textlayer.py`:
-PyMuPDF text layer, DOCX, e-mail and attachments, text/HTML. **There is no OCR here.** A scanned PDF or an image is reported
-`needs_ocr` (a PDF with some blank pages lists `pages_needing_ocr`), a broken or unsupported file `unreadable`, each with a reason; the
-platform OCR agent has to run first. The overall status is `prepared` / `partial` / `needs_ocr` / `failed`; validators `DP-*` reject
+PyMuPDF text layer, DOCX, e-mail and attachments, text/HTML.
+
+**OCR (`docprep/ocr.py`).** Each run gets an `OcrReader` (bound in `current_ocr` by the run API) unless the workflow node sets
+`inputs.ocr = "off"` (sent as `overrides.ocr`) or `ocr_extract_url` is empty. With a reader, image files and PDF pages without a usable
+text layer (that hold an image) are sent to the platform OCR service, a page at a time (`AGENT_BUILDER_OCR_MAX_PAGES` per file,
+`AGENT_BUILDER_OCR_WORKERS` at once, `AGENT_BUILDER_OCR_TIMEOUT_S` each). Such a document is `ok` with `ocr_pages` and `text_source`
+(`ocr` or `mixed`) and a warning that OCR text can be misread. What OCR cannot read stays `needs_ocr` (reason `ocr_failed` or
+`ocr_no_text`); an OCR outage is not cached, so the next run tries again. Without a reader (tests, evaluation, OCR off) a scanned PDF or
+an image is reported `needs_ocr` (a PDF with some blank pages lists `pages_needing_ocr`). A broken or unsupported file is `unreadable`,
+each with a reason. The text-layer tools read files in a worker thread, never on the event loop. The overall status is `prepared` / `partial` / `needs_ocr` / `failed`; validators `DP-*` reject
 a result whose statuses, OCR list or specification choice disagree with the documents, so a wrong claim is repaired or ends in review.
 Parsing is cached by content hash (`PrepCache`), so a re-run costs no extra parsing. `textlayer.prepare_files` returns the same
 `{"email", "documents"}` shape the runner and `read_document` expect, so it is also the production replacement for the dev-only

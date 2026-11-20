@@ -50,6 +50,17 @@ public sealed record AgentNodeInputs
     /// <summary>inputs.steps.&lt;key&gt; -> activity id of an earlier agent node.</summary>
     [JsonPropertyName("steps")] public Dictionary<string, string>? Steps { get; init; }
     [JsonPropertyName("nodeNote")] public string? NodeNote { get; init; }
+    /// <summary><c>auto</c> (default, also when absent) reads images and scanned PDF pages with OCR; <c>off</c> reads the text layer only.</summary>
+    [JsonPropertyName("ocr")] public string? Ocr { get; init; }
+}
+
+public static class AgentOcrModes
+{
+    public const string Auto = "auto";
+    public const string Off = "off";
+
+    /// <summary>True only when the node explicitly turned OCR off; anything else (absent, empty, unknown) keeps the default, auto.</summary>
+    public static bool IsOff(string? mode) => string.Equals(mode?.Trim(), Off, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record AgentNodeForm

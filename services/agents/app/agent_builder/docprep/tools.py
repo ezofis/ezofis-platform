@@ -1,4 +1,4 @@
-"""Tools of the Document Preparation agent (WP7). Text layer only, no OCR.
+"""Tools of the Document Preparation agent (WP7). Text layer, plus OCR for images and scanned pages when the run has an OCR reader.
 
 The files come from the run's ``inputs.files`` (``[{"name", "path" | "content_b64"}]``, supplied by the platform, never by the
 model), are prepared once (cached by content hash) and read through these tools:
@@ -9,10 +9,12 @@ model), are prepared once (cached by content hash) and read through these tools:
     detect_headings    heading index of a document (heuristic, from text)
     read_form_fields   typed values in PDF form fields
 
-A document without a usable text layer returns ``status: needs_ocr`` and no text: nothing is guessed.
+A document without a usable text layer that OCR could not read (or OCR is off) returns ``status: needs_ocr`` and no text: nothing
+is guessed. Reading runs in a worker thread (OCR can take seconds per page), never on the event loop; results are cached.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from app.agent_builder.docprep import formfields, textlayer as tl
@@ -21,14 +23,14 @@ from app.agent_builder.tools.base import Tool, ToolContext, ToolError
 MAX_READ_CHARS = 20000
 
 
-def _prepared(ctx: ToolContext) -> dict[str, Any]:
+async def _prepared(ctx: ToolContext) -> dict[str, Any]:
     files = ctx.inputs.get("files")
     if not files:
         if ctx.documents:  # already prepared upstream: use as is
             return {"documents": {k: {"status": ("needs_ocr" if d.get("reason") == "needs_ocr" else "unreadable" if d.get("unreadable") else "ok"),
                                       "kind": d.get("kind", "other"), "doc_id": k, **d} for k, d in ctx.documents.items()}}
         raise ToolError("this run has no input files (inputs.files is empty)")
-    return tl.prepare_files(files)
+    return await asyncio.to_thread(tl.prepare_files, files)  # the thread copies this context: run files and the OCR reader
 
 
 def _doc(prepared: dict[str, Any], doc_id: str) -> dict[str, Any]:
@@ -39,10 +41,10 @@ def _doc(prepared: dict[str, Any], doc_id: str) -> dict[str, Any]:
 
 
 async def list_attachments(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    p = _prepared(ctx)
+    p = await _prepared(ctx)
     em = p.get("email")
     first = em if isinstance(em, dict) else (em[0] if isinstance(em, list) and em else None)
-    out: dict[str, Any] = {"documents": tl.summarize(p), "overall_status": tl.overall_status(p), "prepared_by": tl.PREPARED_BY}
+    out: dict[str, Any] = {"documents": tl.summarize(p), "overall_status": tl.overall_status(p), "prepared_by": p.get("prepared_by", tl.PREPARED_BY)}
     if first:
         out["email"] = {k: first.get(k) for k in ("subject", "from", "to", "cc", "date")}
         out["email"]["attachments"] = first.get("attachments", [])
@@ -51,7 +53,7 @@ async def list_attachments(args: dict[str, Any], ctx: ToolContext) -> dict[str, 
 
 
 async def read_email(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    p = _prepared(ctx)
+    p = await _prepared(ctx)
     docs = [(k, d) for k, d in p["documents"].items() if d.get("kind") == "email_body"]
     if not docs:
         raise ToolError("the input has no email message")
@@ -64,11 +66,11 @@ async def read_email(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 
 async def read_attachment(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    d = _doc(_prepared(ctx), args["doc_id"])
+    d = _doc(await _prepared(ctx), args["doc_id"])
     base = {"doc_id": args["doc_id"], "name": d.get("name"), "status": d["status"]}
     if d["status"] != "ok":
         return {**base, "reason": d.get("reason"), "detail": d.get("detail"), "text": "",
-                "next_step": "no usable text layer: report status needs_ocr and recommend the platform OCR agent" if d["status"] == "needs_ocr" else "unreadable: report it, do not guess its content"}
+                "next_step": "no readable text (OCR could not read it or is off): report status needs_ocr" if d["status"] == "needs_ocr" else "unreadable: report it, do not guess its content"}
     pages = d.get("pages")
     if pages:
         lo = int(args.get("page_start", 1))
@@ -90,7 +92,7 @@ async def read_attachment(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
 
 
 async def detect_headings(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    d = _doc(_prepared(ctx), args["doc_id"])
+    d = _doc(await _prepared(ctx), args["doc_id"])
     if d["status"] != "ok":
         return {"doc_id": args["doc_id"], "status": d["status"], "headings": []}
     return {"doc_id": args["doc_id"], "status": "ok", "headings": (d.get("headings") or [])[:200]}
@@ -100,7 +102,7 @@ async def read_form_fields(args: dict[str, Any], ctx: ToolContext) -> dict[str, 
     """Answers of the PDF form with their printed captions: ``form_fields`` (filled boxes and selected check boxes / radio buttons, each
     ``{page, label, group, section, type, option, value, state}``), ``not_selected`` (captions of unselected boxes) and ``unfilled`` (captions of
     empty boxes with their columns), so an empty field is never mistaken for a missing one."""
-    d = _doc(_prepared(ctx), args["doc_id"])
+    d = _doc(await _prepared(ctx), args["doc_id"])
     fields = d.get("form_fields") or []
     keep = ("page", "label", "group", "section", "type", "option", "value", "state")
     answered = [{k: f.get(k) for k in keep} | {"name": f.get("name")} for f in fields if formfields.is_answered(f)]

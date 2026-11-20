@@ -200,6 +200,7 @@ public sealed class AgentStepService : IAgentStepService
                     ActivityId = activityId,
                     Attempt = attempt,
                     NodeNote = string.IsNullOrWhiteSpace(nodeNoteOverride) ? settings.Inputs?.NodeNote : nodeNoteOverride,
+                    Ocr = AgentOcrModes.IsOff(settings.Inputs?.Ocr) ? AgentOcrModes.Off : AgentOcrModes.Auto,
                     ValidatorSeverity = settings.ValidatorOverrides is { Count: > 0 } v ? v : null,
                     SourceKind = sourceKind,
                 }, cancellationToken);

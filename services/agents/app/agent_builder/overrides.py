@@ -1,6 +1,7 @@
 """Per-node run overrides (contracts/agent-builder/agents-service-additions.md section 4, ``overrides``).
 
-``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}}``. A severity may TIGHTEN a
+``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}, "ocr": "auto|off"}``.
+``ocr`` decides whether images and scanned PDF pages are read through the OCR service (default ``auto``). A severity may TIGHTEN a
 validator (warn -> error); loosening one that is ``error`` in the definition is refused unless the definition sets
 ``on_failure.allow_node_loosen: true``. Overrides never change the stored version: they are applied to an in-memory copy and recorded in
 ``run.input_refs.effective_config`` together with the version number.
@@ -10,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from app.agent_builder.definition import AgentDefinition
+from app.agent_builder.docprep.ocr import OCR_MODES
 
 NOTE_MAX = 1000
 
@@ -20,7 +22,7 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
         return {}
     if not isinstance(overrides, dict):
         raise ValueError("overrides must be an object")
-    unknown = set(overrides) - {"node_note", "validator_severity"}
+    unknown = set(overrides) - {"node_note", "validator_severity", "ocr"}
     if unknown:
         raise ValueError(f"overrides has unknown key(s) {sorted(unknown)}")
     out: dict[str, Any] = {}
@@ -30,6 +32,11 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
             raise ValueError(f"overrides.node_note must be a string of at most {NOTE_MAX} characters")
         if note.strip():
             out["node_note"] = note.strip()
+    ocr = overrides.get("ocr")
+    if ocr is not None:
+        if ocr not in OCR_MODES:
+            raise ValueError("overrides.ocr must be 'auto' or 'off'")
+        out["ocr"] = ocr
     sev = overrides.get("validator_severity")
     if sev is not None:
         if not isinstance(sev, dict):

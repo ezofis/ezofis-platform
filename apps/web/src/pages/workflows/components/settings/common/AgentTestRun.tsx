@@ -53,6 +53,7 @@ export default function AgentTestRun({ node }: { node: Node }) {
         agentSlug: agent.agentSlug,
         overrides: {
           nodeNote: agent.inputs?.nodeNote || undefined,
+          ocr: agent.inputs?.ocr === 'off' ? 'off' : undefined,
           validatorSeverity: agent.validatorOverrides,
         },
         source: {

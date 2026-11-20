@@ -137,7 +137,7 @@ public sealed partial class AgentBuilderController : ControllerBase
     }
 
     public sealed record TestRunSource(string? Kind, List<string>? BlobPaths, string? WorkflowId, string? InstanceId);
-    public sealed record TestRunOverrides(string? NodeNote, Dictionary<string, string>? ValidatorSeverity);
+    public sealed record TestRunOverrides(string? NodeNote, Dictionary<string, string>? ValidatorSeverity, string? Ocr = null);
     public sealed record TestRunRequest(string? AgentSlug, string? VersionId, TestRunSource? Source, TestRunOverrides? Overrides, Dictionary<string, JsonElement>? Fields);
 
     /// <summary>Start a test run (async, source "test"). Never writes to a ticket, the form, the projection or the history.</summary>
@@ -196,6 +196,8 @@ public sealed partial class AgentBuilderController : ControllerBase
         var overrides = new JsonObject();
         if (!string.IsNullOrWhiteSpace(request.Overrides?.NodeNote))
             overrides["node_note"] = request.Overrides!.NodeNote;
+        if (AgentOcrModes.IsOff(request.Overrides?.Ocr))
+            overrides["ocr"] = AgentOcrModes.Off;
         if (request.Overrides?.ValidatorSeverity is { Count: > 0 } severity)
         {
             if (severity.Values.Any(v => v is not ("error" or "warn")))

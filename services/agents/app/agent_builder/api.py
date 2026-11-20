@@ -57,7 +57,7 @@ class RunBody(BaseModel):
     instance_id: Optional[str] = None
     activity_id: Optional[str] = None
     attempt: int = 1
-    overrides: Optional[dict[str, Any]] = None  # node_note / validator_severity (overrides.py)
+    overrides: Optional[dict[str, Any]] = None  # node_note / validator_severity / ocr (overrides.py)
     source: Optional[dict[str, Any]] = None     # audit only: {"kind": "workflow|test|rerun", "node": "<activity id>"}
 
 
@@ -331,6 +331,11 @@ async def _prepare_run_inputs(request: Request, tenant_id: str, body: RunBody, v
         overrides = validate_overrides(definition, body.overrides)
     except ValueError as exc:
         raise http_422(str(exc)) from None
+    # Images and scanned PDF pages are read through the OCR service unless the node turned OCR off. The reader is bound to this
+    # request's context, so prepare_inputs (worker thread), the sync run and the spawned async run all see it.
+    from app.agent_builder.docprep.ocr import current_ocr, reader_for_mode
+
+    current_ocr.set(reader_for_mode(overrides.get("ocr"), st))
     source = body.source
     if source is not None:
         if not isinstance(source, dict) or source.get("kind") not in _SOURCE_KINDS or set(source) - {"kind", "node"} or not _ID_RE.match(str(source.get("node", "x"))):
