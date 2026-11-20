@@ -57,11 +57,13 @@ async def world(inputs=INPUTS):
 
 # ------------------------------------------------------------------ definition
 def test_definition_loads_has_no_ocr_tool_and_passes_the_static_publish_check():
+    """OCR is done by the platform before the agent runs (docprep/ocr.py), never by a tool the model can call."""
     d = definition()
     assert d.agent == "document-preparation" and d.kind == "extract"
     assert set(d.tools) == {"list_attachments", "read_email", "read_attachment", "detect_headings", "read_form_fields", "load_skill", "submit_output"}
     assert not [t for t in d.tools if "ocr" in t.lower()]
-    assert "NO OCR" in DEF_PATH.read_text() or "no OCR" in DEF_PATH.read_text()
+    text = DEF_PATH.read_text()
+    assert "through the OCR service" in text and "OCR can misread characters" in text
     assert check_definition_validators(d) == []
 
 
