@@ -16,15 +16,18 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IRepositorySchemaService _schemaService;
     private readonly IStorageConnectorAccess _connectors;
+    private readonly ITenantDisplayResolver _tenantNames;
 
     public RepositoryStorageSeedService(
         ITenantConnectionProvider connectionProvider,
         IRepositorySchemaService schemaService,
-        IStorageConnectorAccess connectors)
+        IStorageConnectorAccess connectors,
+        ITenantDisplayResolver tenantNames)
     {
         _connectionProvider = connectionProvider;
         _schemaService = schemaService;
         _connectors = connectors;
+        _tenantNames = tenantNames;
     }
 
     public Task EnsureDefaultProvidersAsync(Guid tenantId, Guid? createdBy, CancellationToken cancellationToken = default)
@@ -170,12 +173,17 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
             if (storageConnectorId is not { } connectorId || connectorId == Guid.Empty)
                 throw new InvalidOperationException($"Connect a {StorageProviderNames.Display(code)} account for this folder first.");
 
-            await ValidateConnectorAsync(code, connectorId, cancellationToken);
+            var connectorInfo = await ValidateConnectorAsync(code, connectorId, cancellationToken);
+
+            // New folders store under the tenant's own folder (e.g. OneDrive EZOFIS/Acme Ltd/...), so tenants sharing one
+            // cloud account keep their files apart. Bindings made before this have no RootPath; folders on them keep it.
+            var tenantName = await _tenantNames.ResolveAsync(tenantId, cancellationToken);
+            var rootPath = Storage.Cloud.CloudPaths.TenantRootPath(code, connectorInfo.ConfigJson, tenantName);
 
             const string find = """
                 SELECT "Id" FROM repository."StorageProviders"
                 WHERE "TenantId" = @TenantId AND "Code" = @Code AND "ConnectorId" = @ConnectorId
-                  AND "RootPath" IS NULL AND "IsDeleted" = false
+                  AND "RootPath" = @RootPath AND "IsDeleted" = false
                 LIMIT 1;
                 """;
             await using (var cmd = new NpgsqlCommand(find, connection))
@@ -183,13 +191,14 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
                 cmd.Parameters.AddWithValue("@TenantId", tenantId);
                 cmd.Parameters.AddWithValue("@Code", code);
                 cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                cmd.Parameters.AddWithValue("@RootPath", rootPath);
                 if (await cmd.ExecuteScalarAsync(cancellationToken) is Guid found)
                     return found;
             }
 
             const string insert = """
-                INSERT INTO repository."StorageProviders" ("TenantId", "Code", "Name", "ConnectorId", "CreatedBy")
-                VALUES (@TenantId, @Code, @Name, @ConnectorId, @CreatedBy)
+                INSERT INTO repository."StorageProviders" ("TenantId", "Code", "Name", "ConnectorId", "RootPath", "CreatedBy")
+                VALUES (@TenantId, @Code, @Name, @ConnectorId, @RootPath, @CreatedBy)
                 ON CONFLICT DO NOTHING
                 RETURNING "Id";
                 """;
@@ -199,6 +208,7 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
                 cmd.Parameters.AddWithValue("@Code", code);
                 cmd.Parameters.AddWithValue("@Name", StorageProviderNames.Display(code));
                 cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                cmd.Parameters.AddWithValue("@RootPath", rootPath);
                 cmd.Parameters.AddWithValue("@CreatedBy", (object?)createdBy ?? DBNull.Value);
                 if (await cmd.ExecuteScalarAsync(cancellationToken) is Guid created)
                     return created;
@@ -210,6 +220,7 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
                 cmd.Parameters.AddWithValue("@TenantId", tenantId);
                 cmd.Parameters.AddWithValue("@Code", code);
                 cmd.Parameters.AddWithValue("@ConnectorId", connectorId);
+                cmd.Parameters.AddWithValue("@RootPath", rootPath);
                 return await cmd.ExecuteScalarAsync(cancellationToken) as Guid?
                     ?? throw new InvalidOperationException("Storage binding could not be created.");
             }
@@ -229,7 +240,7 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
     }
 
     /// <summary>The connector must be this provider's and usable now (connected, or a GCP service-account key).</summary>
-    private async Task ValidateConnectorAsync(string code, Guid connectorId, CancellationToken cancellationToken)
+    private async Task<StorageConnectorInfo> ValidateConnectorAsync(string code, Guid connectorId, CancellationToken cancellationToken)
     {
         var info = await _connectors.GetAsync(connectorId, withAccessToken: false, cancellationToken);
         if (!string.Equals(StorageRef.NormalizeCode(info.ProviderCode), code, StringComparison.Ordinal))
@@ -244,6 +255,7 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
 
         if (!hasServiceAccountKey)
             await _connectors.GetAsync(connectorId, withAccessToken: true, cancellationToken); // throws when it needs reconnecting
+        return info;
     }
 
     private static async Task<(Guid Id, string Code, Guid? ConnectorId)?> TryGetBindingAsync(

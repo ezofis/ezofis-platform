@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SaaSApp.Repository.Application.Contracts;
 
 namespace SaaSApp.Repository.Infrastructure.Storage.Cloud;
 
@@ -75,6 +76,37 @@ internal static class CloudPaths
         {
         }
         return null;
+    }
+
+    /// <summary>A tenant name made safe as one folder name on every provider (no slashes, at most 100 characters).</summary>
+    public static string TenantFolderName(string tenantName)
+    {
+        var cleaned = OneDriveSegment(tenantName.Replace('/', ' ').Replace('\\', ' ').Trim());
+        return cleaned.Length > 100 ? cleaned[..100].TrimEnd() : cleaned;
+    }
+
+    /// <summary>
+    /// Root folder of a new storage binding: the connector's usual root plus the tenant's own folder, e.g.
+    /// <c>EZOFIS/Acme Ltd</c> (OneDrive, Google Drive, GCP; a GCP connector set up with a prefix uses that instead of
+    /// EZOFIS), so tenants that use the same
+    /// account keep their files apart. Saved as the binding's RootPath, which the providers already put in front of every
+    /// path. Bindings made before this keep RootPath empty and their old layout, so stored files are still found.
+    /// </summary>
+    public static string TenantRootPath(string providerCode, string? connectorConfigJson, string tenantName)
+    {
+        var tenant = TenantFolderName(tenantName);
+        return providerCode switch
+        {
+            StorageProviderNames.OneDrive => Join(ReadSetting(connectorConfigJson, "rootPath") ?? DefaultRoot, tenant),
+            // A configured Drive folder id is the root itself; the path goes under it.
+            StorageProviderNames.GoogleDrive => string.IsNullOrWhiteSpace(ReadSetting(connectorConfigJson, "rootFolderId"))
+                ? Join(DefaultRoot, tenant)
+                : tenant,
+            // GCP: EZOFIS/<tenant> in the bucket, like the other providers. Older connectors may carry a prefix: kept.
+            _ => Join(ReadSetting(connectorConfigJson, "prefix") is { Length: > 0 } prefix && prefix.Trim('/').Length > 0
+                ? prefix
+                : DefaultRoot, tenant),
+        };
     }
 
     /// <summary>Binding setting first (per folder), then connector setting (per account).</summary>

@@ -95,6 +95,9 @@ import usePiiAiFieldsStore, {
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
 import authUserStore from '@/stores/authUserStore'
 import { useLeaveGuard } from '@/stores/useLeaveGuardStore'
+import useStorageMoveStore, {
+  isMoveFinished,
+} from '@/stores/useStorageMoveStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
@@ -124,6 +127,7 @@ import AiFolderBuilder from './AiFolderBuilder'
 import DmsColumnMapping from './DmsColumnMapping'
 import FolderFieldSettingsPanel from './FolderFieldSettingsPanel'
 import FolderSecurity from './FolderSecurity'
+import FolderStorageCell from './FolderStorageCell'
 import FolderStorageConnectorPanel, {
   type CloudStorageOption,
 } from './FolderStorageConnectorPanel'
@@ -234,8 +238,10 @@ const formatStorageLabel = (code?: string) => {
     case 'EZOFIS':
       return 'Default'
     case 'ONE_DRIVE':
+    case 'ONEDRIVE':
       return 'OneDrive'
     case 'GOOGLE_DRIVE':
+    case 'GOOGLEDRIVE':
       return 'Google Drive'
     case 'AZURE':
       return 'Azure'
@@ -1463,6 +1469,17 @@ export default function DmsFolderConfiguration({
     void loadRepositories()
   }, [loadRepositories])
 
+  // When a background storage move finishes, reload so the Storage column shows the folder's new storage.
+  const finishedMoveCount = useStorageMoveStore(
+    (state) => state.moves.filter(isMoveFinished).length,
+  )
+  const lastFinishedMoveCount = useRef(finishedMoveCount)
+  useEffect(() => {
+    if (finishedMoveCount > lastFinishedMoveCount.current)
+      void loadRepositories()
+    lastFinishedMoveCount.current = finishedMoveCount
+  }, [finishedMoveCount, loadRepositories])
+
   const loadTrash = useCallback(async () => {
     setIsLoadingTrash(true)
     let superseded = false
@@ -2413,6 +2430,12 @@ export default function DmsFolderConfiguration({
           })
         } else {
           setSwitchRefreshKey((value) => value + 1)
+          // The topbar shows the move's progress until it finishes, on any page.
+          useStorageMoveStore.getState().track({
+            folderName: payload.name,
+            mode: pendingSwitch.mode,
+            repositoryId: editingRepositoryId,
+          })
           showToast({
             message:
               pendingSwitch.mode === 'move'
@@ -4533,16 +4556,14 @@ function useRepositoryTable(
           label: t`Storage`,
         },
         minSize: 40,
-        size: 120,
-        cell: ({ getValue }) => {
-          const value = String(getValue() || '')
-          const label = value === 'Default' ? t`Default` : value
-          return (
-            <span className='inline-flex items-center rounded-[10px] border border-[var(--border-default)] bg-surface px-3 py-1 font-medium text-[var(--gray-13)]'>
-              {label}
-            </span>
-          )
-        },
+        size: 160,
+        cell: ({ getValue, row }) => (
+          <FolderStorageCell
+            folderName={String(row.original.name || '')}
+            label={String(getValue() || '')}
+            repositoryId={String(row.original.id || '')}
+          />
+        ),
       }),
       columnHelper.accessor('status', {
         enableSorting: false,

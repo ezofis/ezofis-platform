@@ -5,6 +5,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
+import { providerName } from './StorageSwitchProgress'
 
 export type StorageSwitchChoice = 'move' | 'replace'
 
@@ -80,15 +81,24 @@ export default function StorageSwitchDialog({
   const size = formatBytes(preview.totalBytes)
   const duration = formatDuration(preview.estimatedSeconds)
   const canConfirm = choice === 'move' || confirmed
+  // Short names for the sentences below ("OneDrive", not "OneDrive (finance)").
+  const from = providerName(preview.currentProviderCode) || currentLabel
+  const to = providerName(preview.targetProviderCode) || targetLabel
 
   const options: Option[] = [
     {
       badge: t`Recommended`,
       icon: 'lucide:arrow-right-left',
       points: [
-        { icon: 'lucide:copy-check', text: t`All files and versions copied` },
-        { icon: 'lucide:users', text: t`Keep working while it moves` },
-        { icon: 'lucide:shield-check', text: t`Old copies kept as a backup` },
+        {
+          icon: 'lucide:copy-check',
+          text: t`All ${files} files and their versions are copied to ${to}`,
+        },
+        { icon: 'lucide:users', text: t`You can keep working while it moves` },
+        {
+          icon: 'lucide:shield-check',
+          text: t`The old copies stay in ${from} as a backup`,
+        },
       ],
       title: t`Move files`,
       value: 'move',
@@ -97,11 +107,16 @@ export default function StorageSwitchDialog({
       danger: true,
       icon: 'lucide:trash-2',
       points: [
-        { icon: 'lucide:zap', text: t`Switches right away` },
+        { icon: 'lucide:zap', text: t`The folder uses ${to} right away` },
         {
           danger: true,
           icon: 'lucide:file-x',
-          text: t`${files} existing files deleted`,
+          text: t`The ${files} existing files are not moved to ${to}`,
+        },
+        {
+          danger: true,
+          icon: 'lucide:trash-2',
+          text: t`They are deleted from ${from} and from this folder`,
         },
         {
           danger: true,
@@ -127,7 +142,7 @@ export default function StorageSwitchDialog({
                 {t`Change folder storage`}
               </h2>
               <p className='text-12 text-gray-11'>
-                {t`This folder has files. Choose what happens to them.`}
+                {t`This folder has ${files} files. Choose what happens to them.`}
               </p>
             </div>
           </div>
@@ -233,14 +248,14 @@ export default function StorageSwitchDialog({
                     <li
                       key={point.text}
                       className={cn(
-                        'flex items-center gap-1.5 text-12',
+                        'flex items-start gap-1.5 text-12',
                         point.danger ? 'text-red-11' : 'text-gray-11',
                       )}
                     >
                       <Icon
                         name={point.icon}
                         className={cn(
-                          'size-3.5 shrink-0',
+                          'mt-px size-3.5 shrink-0',
                           point.danger ? 'text-red-9' : 'text-gray-9',
                         )}
                       />
@@ -262,7 +277,7 @@ export default function StorageSwitchDialog({
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             <span>
-              {t`I understand ${files} files will be permanently deleted from ${currentLabel}.`}
+              {t`I understand the ${files} files will not be moved to ${to}. They will be permanently deleted from ${from}.`}
             </span>
           </label>
         ) : null}

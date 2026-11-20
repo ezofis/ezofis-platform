@@ -11,6 +11,7 @@ import ExportActivity from './components/ExportActivity'
 import GlobalSearch from './components/GlobalSearch'
 import Notifications from './components/notifications/Notifications'
 import PageTitle from './components/PageTitle'
+import StorageMoveActivity from './components/StorageMoveActivity'
 import UserMenu from './components/user-menu/UserMenu'
 
 const Topbar = () => {
@@ -51,6 +52,7 @@ const Topbar = () => {
       <div className='flex items-center'>
         {isGuestShare ? null : (
           <>
+            <StorageMoveActivity />
             <ExportActivity />
             {!isSearchPage && <GlobalSearch />}
             <IconButton

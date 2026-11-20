@@ -14,11 +14,16 @@ import { formatBytes } from './StorageSwitchDialog'
 const PROVIDER_NAMES: Record<string, string> = {
   EZOFIS: 'EZOFIS storage',
   GCP: 'GCP Storage',
-  GOOGLE_DRIVE: 'Google Drive',
+  GOOGLEDRIVE: 'Google Drive',
   ONEDRIVE: 'OneDrive',
 }
+/** Short storage name for a provider code; codes compare without case or separators (ONE_DRIVE === ONEDRIVE). */
 export const providerName = (code?: string | null) =>
-  PROVIDER_NAMES[String(code || 'EZOFIS').toUpperCase()] || String(code || '')
+  PROVIDER_NAMES[
+    String(code || 'EZOFIS')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+  ] || String(code || '')
 
 const ACTIVE = new Set(['Queued', 'Running'])
 /** A finished switch is shown for a day; older ones are history. */
