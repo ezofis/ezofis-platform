@@ -44,6 +44,12 @@ public sealed class CatalogDbContext : DbContext
             entity.Property(e => e.Platform).HasMaxLength(64);
             entity.Property(e => e.AppVersion).HasMaxLength(64);
             entity.Property(e => e.LoginType).HasMaxLength(64);
+            entity.Property(e => e.OwnerFirstName).HasMaxLength(128);
+            entity.Property(e => e.OwnerLastName).HasMaxLength(128);
+            entity.Property(e => e.SubscriptionStatus).HasMaxLength(16).IsRequired().HasDefaultValue(TenantSubscriptionStatus.Trial);
+            entity.Property(e => e.TrialEndsAtUtc);
+            entity.Property(e => e.UpgradedAtUtc);
+            entity.HasIndex(e => new { e.SubscriptionStatus, e.TrialEndsAtUtc });
         });
 
         modelBuilder.Entity<UserTenant>(entity =>

@@ -17,4 +17,19 @@ public sealed class Tenant
     public string? Platform { get; set; }
     public string? AppVersion { get; set; }
     public string? LoginType { get; set; }
+    /// <summary>Sign-up owner first name (for Brevo greeting / signups report).</summary>
+    public string? OwnerFirstName { get; set; }
+    public string? OwnerLastName { get; set; }
+    /// <summary>trial | paid | expired. See TenantSubscriptionStatus.</summary>
+    public string SubscriptionStatus { get; set; } = TenantSubscriptionStatus.Trial;
+    public DateTime? TrialEndsAtUtc { get; set; }
+    public DateTime? UpgradedAtUtc { get; set; }
+}
+
+/// <summary>Allowed values for <see cref="Tenant.SubscriptionStatus"/>.</summary>
+public static class TenantSubscriptionStatus
+{
+    public const string Trial = "trial";
+    public const string Paid = "paid";
+    public const string Expired = "expired";
 }

@@ -75,7 +75,7 @@ public sealed class SignupsController : ControllerBase
         var items = await catalog.Tenants.AsNoTracking()
             .Where(t => t.CreatedAtUtc >= startUtc && t.CreatedAtUtc < endUtc)
             .OrderByDescending(t => t.CreatedAtUtc)
-            .Select(t => new SignupItem(t.Id, t.Name, t.Email, t.CreatedAtUtc, t.SignupSource, t.Platform, t.AppVersion, t.LoginType, t.IsActive))
+            .Select(t => new SignupItem(t.Id, t.Name, t.Email, t.OwnerFirstName, t.OwnerLastName, t.CreatedAtUtc, t.SignupSource, t.Platform, t.AppVersion, t.LoginType, t.IsActive, t.SubscriptionStatus, t.TrialEndsAtUtc, t.UpgradedAtUtc))
             .ToListAsync(cancellationToken);
 
         var perDay = items
@@ -88,6 +88,6 @@ public sealed class SignupsController : ControllerBase
     }
 }
 
-public record SignupItem(Guid TenantId, string Name, string? Email, DateTime CreatedAtUtc, string? SignupSource, string? Platform, string? AppVersion, string? LoginType, bool IsActive);
+public record SignupItem(Guid TenantId, string Name, string? Email, string? FirstName, string? LastName, DateTime CreatedAtUtc, string? SignupSource, string? Platform, string? AppVersion, string? LoginType, bool IsActive, string SubscriptionStatus, DateTime? TrialEndsAtUtc, DateTime? UpgradedAtUtc);
 public record SignupDayCount(DateOnly Date, int Count);
 public record SignupsReport(string Range, DateOnly From, DateOnly To, string Timezone, int Total, IReadOnlyList<SignupDayCount> PerDay, IReadOnlyList<SignupItem> Signups);

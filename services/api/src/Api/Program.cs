@@ -73,6 +73,11 @@ builder.Services.AddPlaygroundInfrastructure();
 builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
+builder.Services.Configure<SaaSApp.Api.Services.Brevo.BrevoOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Brevo.BrevoOptions.SectionName));
+builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoSyncJobs>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoQueue>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
@@ -530,6 +535,17 @@ if (hangfireEnabled)
         Log.Warning(
             "Hangfire dashboard is off: set Hangfire:DashboardUser and Hangfire:DashboardPassword (at least {MinLength} characters) to enable /hangfire.",
             HangfireDashboardBasicAuthFilter.MinimumPasswordLength);
+    }
+
+    try
+    {
+        // Daily: trials past TrialEndsAtUtc -> expired (+ Brevo TRIAL_STATUS=expired).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>(
+            "tenant-trial-expiry", s => s.ExpireTrialsAsync(CancellationToken.None), "15 0 * * *");
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "Hangfire storage could not be reached. API will start without the tenant-trial-expiry job.");
     }
 
     var emailIngestHangfire = app.Configuration.GetValue("EmailIngest:HangfireEnabled", false);
