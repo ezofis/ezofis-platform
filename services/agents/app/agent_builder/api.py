@@ -396,6 +396,8 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
                 info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)
+            info["cached_tokens"] = resp.get("cached_tokens", 0)
+            row["cached_tokens"] = info["cached_tokens"]
             model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
         elif kind == "tool_call":
             name = req.get("name") or req.get("event")
@@ -439,6 +441,7 @@ async def get_run(tenant_id: str, run_id: str, request: Request, detail: Literal
             "status": run["status"], "outcome": run.get("outcome"), "started_at": _iso(run.get("started_at")), "finished_at": _iso(run.get("finished_at")),
             "workflow_id": run.get("workflow_id"), "instance_id": run.get("instance_id"), "activity_id": run.get("activity_id"), "attempt": run.get("attempt"),
             "model_ref": run.get("model_ref"), "tokens_in": run.get("tokens_in"), "tokens_out": run.get("tokens_out"), "latency_ms": run.get("latency_ms"),
+            "cached_tokens_in": envelope["usage"].get("cached_tokens_in", 0),
             "correlation_id": run.get("correlation_id"), "resource_revisions": run.get("resource_revisions"), "agent_version_id": str(run["agent_version_id"]),
         },
         "trace": build_trace(steps, detail),

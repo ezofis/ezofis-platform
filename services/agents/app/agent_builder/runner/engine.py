@@ -67,6 +67,11 @@ class _Done(Exception):
         self.status, self.outcome, self.output, self.error = status, outcome, output, error
 
 
+def _cache_key(tenant_id: Any, agent_slug: str, version_number: Any) -> str:
+    """Stable per tenant + agent + version, content-free: the provider's prompt-cache routing hint (a short hash, no names)."""
+    return "ab-" + hashlib.sha256(f"{tenant_id}|{agent_slug}|{version_number}".encode()).hexdigest()[:24]
+
+
 def _j(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -154,13 +159,14 @@ class AgentRunner:
             return await self._envelope(run["id"], version["number"], agent["slug"])
 
         t0 = time.monotonic()
-        usage = {"in": 0, "out": 0}
+        usage = {"in": 0, "out": 0, "cached": 0}
         revisions: dict[str, Any] = {}
         stats = {"model_calls": 0, "tool_calls": 0, "repairs": 0, "validator_errors": 0, "validator_warnings": 0}
         try:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
-            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats)
+            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
+                                cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]))
             raise AssertionError("unreachable")  # pragma: no cover
         except _Done as d:
             status, outcome, output, error = d.status, d.outcome, d.output, d.error
@@ -177,7 +183,7 @@ class AgentRunner:
             latency_ms=latency_ms, resource_revisions=revisions,
         )
         observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
-                                 latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats)
+                                 latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats, cached_tokens_in=usage.get("cached", 0))
         return await self._envelope(run["id"], version["number"], agent["slug"])
 
     # -------------------------------------------------------------- preflight
@@ -248,7 +254,7 @@ class AgentRunner:
 
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
-                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int]) -> None:
+                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int], cache_key: Optional[str] = None) -> None:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
         p = definition.model.params
         client = self._client_factory(resolved)
@@ -264,6 +270,7 @@ class AgentRunner:
         review_outcome = definition.on_failure.outcome.upper()
         tool_rounds = repairs = calls = 0
         sent = 0
+        prev_len = 0  # messages the previous request already carried (what the breakdown counts as new in this round)
         last_errors: list[dict[str, Any]] = []
         gate_rejects = 0  # submit_output refused only because a required tool was not called yet (not counted as repairs)
         max_gate_rejects = 2 + len(definition.required_tools)
@@ -287,7 +294,8 @@ class AgentRunner:
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
             req = ModelRequest(messages=messages, tools=tools, tool_choice=choice, temperature=p.temperature, seed=p.seed,
-                               max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort)
+                               max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort, cache_key=cache_key)
+            added_from, prev_len = prev_len, len(messages)
             t0 = time.monotonic()
             try:
                 resp: ModelResponse = await asyncio.wait_for(client.complete(req), timeout=p.timeout_s)
@@ -297,7 +305,7 @@ class AgentRunner:
                 # A failed call leaves a trace row too: which model failed, how, after how many attempts (the successful ones are recorded below).
                 await self.repo.add_run_step(
                     run_id, kind="model_call", tokens_in=0, tokens_out=0, ms=int((time.monotonic() - t0) * 1000),
-                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req)},
+                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req, added_from)},
                     response={"status": "failed", "kind": exc.kind, "tried": exc.tried, "error": redact(str(exc), secrets)[:300]})
                 if exc.kind == "model_deployment_missing":
                     logger.error("agent_builder_model_deployment_missing_run", extra={
@@ -307,15 +315,16 @@ class AgentRunner:
             stats["model_calls"] += 1
             usage["in"] += resp.usage.prompt_tokens
             usage["out"] += resp.usage.completion_tokens
+            usage["cached"] = usage.get("cached", 0) + resp.usage.cached_tokens
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req),
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req, added_from),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
                           "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint,
-                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s},
+                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s, "cached_tokens": resp.usage.cached_tokens},
             )
             messages.append(resp.assistant_message())
             sent = len(messages)
@@ -422,7 +431,9 @@ class AgentRunner:
             "insight": disp["insight"],
             "warnings": warnings,
             "usage": {"tokens_in": run["tokens_in"], "tokens_out": run["tokens_out"], "latency_ms": run["latency_ms"] or 0,
-                      "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name"))},
+                      "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name")),
+                      # additive: input tokens the provider served from its prompt cache (a part of tokens_in), summed over the model calls
+                      "cached_tokens_in": sum(int((s["response"] or {}).get("cached_tokens") or 0) for s in mc)},
             "correlation_id": run["correlation_id"], "model_ref": run["model_ref"],
             "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped},
             "error": run["error"] if status == "failed" else None,

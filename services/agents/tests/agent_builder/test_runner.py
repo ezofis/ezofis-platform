@@ -30,7 +30,7 @@ async def test_happy_path_golden_trace():
     env = await runner.run_version(vid, INPUTS, correlation_id="corr-1")
     assert env["status"] == "succeeded" and env["outcome"] == "DONE" and env["output"] == GOOD
     assert env["summary"] == "All fine." and env["correlation_id"] == "corr-1" and env["agent_version"] == 1
-    assert env["usage"] == {"tokens_in": 1100, "tokens_out": 100, "latency_ms": env["usage"]["latency_ms"], "tool_calls": 2}
+    assert env["usage"] == {"tokens_in": 1100, "tokens_out": 100, "latency_ms": env["usage"]["latency_ms"], "tool_calls": 2, "cached_tokens_in": 0}
     # golden trace: model call, tool, model call, tool, validator record
     assert kinds(repo, env) == ["model_call", "tool_call", "model_call", "tool_call", "validator"]
     calc = repo.steps[env["run_id"]][1]

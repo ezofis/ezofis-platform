@@ -73,6 +73,8 @@ def build_kwargs(deployment: str, req: ModelRequest, *, effort: Optional[str], r
         dropped.append("seed (not supported by the Responses API)")
     if req.max_tokens is not None:
         kw["max_output_tokens"] = req.max_tokens
+    if req.cache_key:
+        kw["prompt_cache_key"] = req.cache_key
     return kw, dropped
 
 
@@ -93,12 +95,13 @@ def parse(raw: Any, model: str, dropped: list[str], ms: int, attempts: int, *, f
             items.append(d)
     u = getattr(raw, "usage", None)
     details = getattr(u, "output_tokens_details", None)
+    cached = int(getattr(getattr(u, "input_tokens_details", None), "cached_tokens", 0) or 0)
     status = getattr(raw, "status", None)
     incomplete = getattr(getattr(raw, "incomplete_details", None), "reason", None)
     finish = "tool_calls" if calls else ("length" if incomplete == "max_output_tokens" else "stop")
     return ModelResponse(
         content="".join(texts) or None, tool_calls=calls,
-        usage=Usage(int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0)),
+        usage=Usage(int(getattr(u, "input_tokens", 0) or 0), int(getattr(u, "output_tokens", 0) or 0), cached),
         model=model, finish_reason=finish if status in (None, "completed", "incomplete") else str(status), dropped_params=dropped, latency_ms=ms,
         attempts=attempts, fell_back=fell_back, reasoning_tokens=int(getattr(details, "reasoning_tokens", 0) or 0),
         provider_items=items if any(i.get("type") == "reasoning" for i in items) else None, retry_waits_s=list(waits),

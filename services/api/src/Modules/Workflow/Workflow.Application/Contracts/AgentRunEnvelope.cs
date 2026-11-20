@@ -55,6 +55,8 @@ public sealed record AgentRunUsage
     [JsonPropertyName("tokens_out")] public int TokensOut { get; init; }
     [JsonPropertyName("latency_ms")] public int LatencyMs { get; init; }
     [JsonPropertyName("tool_calls")] public int ToolCalls { get; init; }
+    /// <summary>Part of <c>tokens_in</c> the provider served from its prompt cache (0 when not reported).</summary>
+    [JsonPropertyName("cached_tokens_in")] public int CachedTokensIn { get; init; }
 }
 
 public sealed record AgentRunReview
