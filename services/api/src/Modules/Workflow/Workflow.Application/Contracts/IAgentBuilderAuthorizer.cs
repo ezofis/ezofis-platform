@@ -15,9 +15,15 @@ public static class AgentActions
 }
 
 /// <summary>The effective Agent Builder permissions of the current caller. IsStaff = platform staff (the agents service role <c>staff</c>).</summary>
-public sealed record AgentPermissions(bool IsStaff, IReadOnlySet<string> Actions)
+public sealed record AgentPermissions(bool IsStaff, IReadOnlySet<string> Actions, bool IsTenantAdmin = false)
 {
     public bool Has(string action) => IsStaff || Actions.Contains(action);
+
+    /// <summary>
+    /// Decision D11: only a Tenant Admin or EZOFIS staff sees a run's technical side (model, tokens, cost, run id, raw trace). Everyone else gets
+    /// the plain-language record; the API removes the rest from the response itself.
+    /// </summary>
+    public bool CanSeeRunInternals => IsStaff || IsTenantAdmin;
 }
 
 /// <summary>

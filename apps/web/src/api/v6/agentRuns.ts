@@ -64,7 +64,8 @@ export type AgentRunEnvelope = {
     reason?: string
     repairs?: number
   } | null
-  run_id: string
+  /** Only a Tenant Admin or EZOFIS staff receive the run id, model, usage and correlation id: the API removes them for everyone else. */
+  run_id?: string
   status: AgentRunStatus
   summary?: string | null
   usage?: {
@@ -97,10 +98,20 @@ export type AgentVersionSummary = {
   version_id?: string
 }
 
+/** One step of a run as a plain sentence, written by the platform (the same for every user). */
+export type AgentRunNarrativeLine = {
+  kind: string
+  seq?: null | number
+  text: string
+  tone: 'neutral' | 'success' | 'warning'
+}
+
 export type InstanceAgentRun = {
   activityId: string
   attempt: number
   createdAt: string
+  /** The run's steps in plain language; absent when the run record could not be read. */
+  narrative?: AgentRunNarrativeLine[] | null
   nodeName: string
   run: AgentRunEnvelope
   /** Id of the agent version the run used; lets the view skip the version lookup. */

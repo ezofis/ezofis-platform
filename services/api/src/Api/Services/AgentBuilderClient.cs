@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services;
 /// Who is calling, as computed by the API from the verified token and role data. The only source of the actor headers: nothing the
 /// browser sent is ever copied into a request to the agents service.
 /// </summary>
-public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId);
+public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsTenantAdmin = false);
 
 /// <summary>What the agents service answered, already mapped for the browser. <c>ErrorCode</c> is set when the call did not reach a usable answer.</summary>
 public sealed record AgentBuilderReply(int Status, string Body, string? ErrorCode = null)

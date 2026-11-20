@@ -160,7 +160,8 @@
         "attempts": 1,
         "fell_back": false,
         "forced_final": false,
-        "dropped_params": []
+        "dropped_params": [],
+        "sentence": "Thought about the next step"
       },
       {
         "seq": 2,
@@ -174,7 +175,8 @@
         "error": null,
         "arguments": {
           "query": "modernization governor"
-        }
+        },
+        "sentence": "Searched the rules for 'modernization governor'"
       },
       {
         "seq": 3,
@@ -191,7 +193,8 @@
         "attempts": 1,
         "fell_back": false,
         "forced_final": false,
-        "dropped_params": []
+        "dropped_params": [],
+        "sentence": "Thought about the next step"
       },
       {
         "seq": 4,
@@ -205,7 +208,8 @@
         "error": null,
         "arguments": {
           "output": "(redacted/clipped)"
-        }
+        },
+        "sentence": "Submitted the answer"
       },
       {
         "seq": 5,
@@ -222,7 +226,8 @@
             "path": "matched_items[1]",
             "message": "Roller guide size is not stated."
           }
-        ]
+        ],
+        "sentence": "Checks passed, with 1 warning"
       }
     ],
     "model_calls": [
@@ -310,6 +315,26 @@
         ]
       }
     ],
-    "repairs": []
+    "repairs": [],
+    "narrative": [
+      {
+        "seq": 2,
+        "kind": "tool_call",
+        "text": "Searched the rules for 'modernization governor'",
+        "tone": "neutral"
+      },
+      {
+        "seq": 4,
+        "kind": "tool_call",
+        "text": "Submitted the answer",
+        "tone": "neutral"
+      },
+      {
+        "seq": 5,
+        "kind": "validator",
+        "text": "Checks passed, with 1 warning",
+        "tone": "success"
+      }
+    ]
   }
 }

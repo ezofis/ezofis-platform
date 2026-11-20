@@ -239,7 +239,23 @@ public sealed partial class AgentBuilderController : ControllerBase
             return StatusCode(422, new { error = "invalid_detail" });
         // detail=full shows prompts: it needs the stricter action set of its own route key.
         var routeKey = mode == "full" ? AgentBuilderRoutes.RunGetFull : AgentBuilderRoutes.RunGet;
-        return await Proxy(routeKey, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, "runs.get", gid.ToString("D"), null, cancellationToken);
+        var (caller, denied) = await Gate(routeKey, cancellationToken);
+        if (denied != null)
+            return denied;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, cancellationToken);
+        // Decision D11: model, tokens, cost, run id and the raw trace leave the API only for a Tenant Admin or EZOFIS staff. Everyone else
+        // gets the plain-language record. An answer that cannot be filtered is not passed on.
+        if (!reply.Ok || AgentRunVisibility.CanSeeInternals(caller!))
+            return Reply(reply);
+        try
+        {
+            return StatusCode(reply.Status, AgentRunVisibility.RunRecordForViewer(JsonNode.Parse(reply.Body)));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            _logger.LogWarning("Agent Builder: unexpected answer shape on runs.get");
+            return StatusCode(503, new { error = "agents_unavailable" });
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ publish / rollback
@@ -580,7 +596,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         }
 
         var actions = AgentActions.All.Where(perms.Has).ToList();
-        return (new AgentBuilderCaller(tid.Value, userId.Value.ToString("D"), perms.IsStaff, actions, CorrelationId()), null);
+        return (new AgentBuilderCaller(tid.Value, userId.Value.ToString("D"), perms.IsStaff, actions, CorrelationId(), perms.IsTenantAdmin), null);
     }
 
     private async Task<IActionResult> Proxy(

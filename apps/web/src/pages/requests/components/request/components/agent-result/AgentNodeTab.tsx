@@ -18,6 +18,7 @@ import AgentRerunDialog from './AgentRerunDialog'
 import AgentResultLoading from './AgentResultLoading'
 import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
+import AgentRunDetailsDialog from './AgentRunDetailsDialog'
 import DocumentPrepResultView from './DocumentPrepResultView'
 import {
   qualifyRunToLegacyResult,
@@ -92,6 +93,7 @@ const AgentNodeTab = ({
   }, [env?.output, screen])
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
   const canEdit = can('edit') && !viewOnly
   // The re-run is one synchronous request (10 to 300 s) run in the background of the page: the dialog closes at once, this tab and the node's
@@ -172,6 +174,16 @@ const AgentNodeTab = ({
             </span>
           ) : null}
         </div>
+        {run?.narrative && run.narrative.length > 0 ? (
+          <Button
+            color='gray'
+            icon='lucide:list-checks'
+            label={t`Run details`}
+            size='sm'
+            variant='outline'
+            onClick={() => setDetailsOpen(true)}
+          />
+        ) : null}
         {canEdit && !quoteScreen ? (
           <Button
             color='gray'
@@ -307,6 +319,15 @@ const AgentNodeTab = ({
           )}
         </div>
       </div>
+      {run?.narrative && run.narrative.length > 0 ? (
+        <AgentRunDetailsDialog
+          env={env}
+          lines={run.narrative}
+          nodeName={nodeName}
+          opened={detailsOpen}
+          onClose={() => setDetailsOpen(false)}
+        />
+      ) : null}
       <AgentRerunDialog
         nodeIsCurrent={nodeIsCurrent}
         nodeName={nodeName}
