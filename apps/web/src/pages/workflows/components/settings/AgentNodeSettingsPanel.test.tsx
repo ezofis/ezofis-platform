@@ -94,6 +94,14 @@ const instructionBox = () =>
     .querySelector('textarea') as HTMLTextAreaElement
 const mount = () => renderWithProviders(<AgentNodeSettingsPanel node={node} />)
 
+// The agent has loaded once its instruction text is in the Instruction section (opens that section).
+const loaded = async () => {
+  fireEvent.click(screen.getByText('Instruction'))
+  await waitFor(() =>
+    expect(instructionBox().value).toContain('Never guess a price'),
+  )
+}
+
 beforeEach(() => {
   http.get.mockImplementation((url: string) =>
     url.endsWith('/history')
@@ -113,7 +121,7 @@ afterEach(() => {
 describe('AgentNodeSettingsPanel layout', () => {
   it('lists the sections in the legacy order', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
+    await loaded()
     const html = document.body.innerHTML
     const order = [
       'Basic Setup',
@@ -137,7 +145,7 @@ describe('AgentNodeSettingsPanel layout', () => {
 describe('AgentNodeSettingsPanel OCR setting', () => {
   it('shows OCR on for a node without the setting and turns it off on the node', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
+    await loaded()
     expect(screen.getByText('Read images and scanned PDFs (OCR)')).toBeTruthy()
     const toggle = screen.getByLabelText(
       'Read images and scanned PDFs (OCR)',
@@ -156,8 +164,7 @@ describe('AgentNodeSettingsPanel OCR setting', () => {
 describe('AgentNodeSettingsPanel with an installed agent (directory form: skills, rules, documents, tables)', () => {
   it('shows the real instruction text, with the node note kept on the node', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
-    fireEvent.click(screen.getByText('Instruction'))
+    await loaded()
     const boxes = [instructionBox()]
     expect(boxes[0].value).toContain('Never guess a price; look it up.')
     const note = screen.getByLabelText(
@@ -170,7 +177,7 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
 
   it('shows all skills and rules, not "No skills yet"', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
+    await loaded()
     fireEvent.click(screen.getByText('Skill'))
     expect(
       screen
@@ -192,7 +199,7 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
 
   it('shows the documents and tables the agent has (editors, loaded from the data API)', async () => {
     mount()
-    await screen.findByTestId('agent-used-by')
+    await loaded()
     fireEvent.click(screen.getByText('Knowledge'))
     fireEvent.click(screen.getByText('Tables'))
     expect(await screen.findByTestId('agent-doc-Guide.pdf')).toBeTruthy()
@@ -203,6 +210,10 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
 
   it('names the workflows that will change before Save', async () => {
     mount()
+    // Shown with Save once the agent itself is changed (the panel is clean otherwise).
+    expect(screen.queryByTestId('agent-used-by')).toBeNull()
+    await loaded()
+    fireEvent.change(instructionBox(), { target: { value: 'New text' } })
     const banner = await screen.findByTestId('agent-used-by')
     expect(banner.textContent).toContain(
       'Used by 2 workflows (Order intake, Order intake (copy))',
@@ -236,8 +247,9 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
     fireEvent.click(
       within(screen.getByTestId('agent-load-error')).getByText('Try again'),
     )
-    await screen.findByTestId('agent-used-by')
-    expect(screen.queryByTestId('agent-load-error')).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByTestId('agent-load-error')).toBeNull(),
+    )
   })
 
   it('saves an edited instruction with the ETag it read', async () => {
@@ -250,8 +262,7 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
       },
     })
     mount()
-    await screen.findByTestId('agent-used-by')
-    fireEvent.click(screen.getByText('Instruction'))
+    await loaded()
     fireEvent.change(instructionBox(), {
       target: { value: 'New text' },
     })
@@ -272,8 +283,7 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
       response: { data: { error: 'stale_etag' }, status: 409 },
     })
     mount()
-    await screen.findByTestId('agent-used-by')
-    fireEvent.click(screen.getByText('Instruction'))
+    await loaded()
     fireEvent.change(instructionBox(), {
       target: { value: 'New text' },
     })

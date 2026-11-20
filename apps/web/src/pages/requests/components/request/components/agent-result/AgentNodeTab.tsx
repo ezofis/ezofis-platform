@@ -18,8 +18,8 @@ import AgentRerunDialog from './AgentRerunDialog'
 import AgentResultLoading from './AgentResultLoading'
 import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
+import DocumentPrepResultView from './DocumentPrepResultView'
 import {
-  documentPrepRunToLegacyResult,
   qualifyRunToLegacyResult,
   resolveAgentScreen,
 } from './legacyRunAdapters'
@@ -28,6 +28,8 @@ type Props = {
   activityId: string
   /** The Agent node's block (settings.agentNode.display.renderer picks the quote screen). */
   agentBlock?: { id: string; settings?: Record<string, unknown>; type: string }
+  /** Shown as a section inside another node's tab: that section already carries the name. */
+  embedded?: boolean
   /** Form values and setters of the ticket: needed by the form-backed (quote) screen. */
   formView?: AgentFormView
   instanceId: number | string
@@ -48,6 +50,7 @@ type Props = {
 const AgentNodeTab = ({
   activityId,
   agentBlock,
+  embedded,
   formView,
   instanceId,
   isLoading,
@@ -78,13 +81,13 @@ const AgentNodeTab = ({
   const screen = resolveAgentScreen(
     agentNode?.display?.renderer,
     env?.agent || agentNode?.agentSlug,
+    env?.output,
   )
   const quoteScreen =
     screen === 'quote' && Boolean(formView) && Boolean(env?.output)
   const legacyResult = useMemo(() => {
     if (!env?.output) return null
     if (screen === 'qualify') return qualifyRunToLegacyResult(env.output)
-    if (screen === 'documents') return documentPrepRunToLegacyResult(env.output)
     return null
   }, [env?.output, screen])
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
@@ -153,7 +156,9 @@ const AgentNodeTab = ({
     >
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex min-w-0 items-baseline gap-3'>
-          <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
+          {embedded ? null : (
+            <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
+          )}
           {quoteScreen && quoteTotal !== null ? (
             <span
               className='text-13 font-semibold text-gray-12 tabular-nums'
@@ -259,6 +264,10 @@ const AgentNodeTab = ({
               workflow={rawWorkflowData}
               onQuoteTotalChange={setQuoteTotal}
             />
+          ) : screen === 'documents' && env.output ? (
+            <div className='rounded-xl border border-gray-3 bg-surface-primary p-4 shadow-sm'>
+              <DocumentPrepResultView output={env.output} />
+            </div>
           ) : legacyResult && Object.keys(legacyResult).length > 0 ? (
             // Same card as the legacy agent tab (AgentDetailPlaceholder).
             <div className='rounded-xl border border-gray-3 bg-surface-primary p-4 shadow-sm'>
