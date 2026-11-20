@@ -33,11 +33,11 @@ Flag, tenant allow-list and caller action are checked as for the other routes (`
 The agents service serves the same paths under `/internal/agent-builder/tenants/{tenant}/agents/{slug}/draft...` with the usual actor headers (route keys `draft_read`, `draft_write`, `draft_settings_write` in `api_common.DEFAULT_ROUTE_ACTIONS`; override with `AGENT_BUILDER_ROUTE_ACTIONS`).
 
 ## 4. Editor view (`GET .../draft`)
-`agent {slug,name,kind}`, `etag`, `head` and `live` (version views, `live` null when never published), `pending_draft` (head is a draft), `save` (see 6), `writable_sections` (`instructions, skills, rules, checks`), `sections`:
+`agent {slug,name,kind}`, `etag`, `head` and `live` (version views, `live` null when never published), `pending_draft` (head is a draft), `save` (see 6), `writable_sections` (`instructions, skills, rules, checks, formula_tools`), `sections`:
 * `instructions`: `{text, chars, tokens_estimate}`
 * `skills`: `[{name, mode: always|on_demand|example, enabled, description, body, chars, tokens_estimate}]` (list order = prompt order)
 * `rules`: same without `enabled`
-* `knowledge` (read): `{rulebooks:[{name, revision, active_revision}], documents:[{name, kind, revision, active_revision}]}`; `tables` (read): `[{name, kind, revision, active_revision}]`; `checks` (writable since P4-4, see `checks-api.md`): the definition's validators; `tools` (read): `{enabled, required}`; `output` (read): `{json_schema, routing, display, inputs}`.
+* `knowledge` (read): `{rulebooks:[{name, revision, active_revision}], documents:[{name, kind, revision, active_revision}]}`; `tables` (read): `[{name, kind, revision, active_revision}]`; `checks` (writable since P4-4, see `checks-api.md`): the definition's validators; `tools` (read): `{enabled, required}`; `formula_tools` (writable since P4-6a, see `tools-api.md`): the definition's `custom_tools`; `output` (read): `{json_schema, routing, display, inputs}`.
 
 Version view: `id, number, state (draft|published|retired), content_hash, note, saved_by, saved_at, published_at, live, rolled_back_from, section (which section the save edited), source (import|save|rollback)`.
 
