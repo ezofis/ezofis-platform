@@ -516,7 +516,9 @@ const FieldLibrary = () => {
                           key={field.type + field.label}
                           transition={{ delay: sectionIdx * 0.04 + idx * 0.02 }}
                           draggable
-                          onDragStart={(e) => {
+                          // Native HTML drag: on a motion element `onDragStart`
+                          // is Framer's gesture handler (no dataTransfer).
+                          onDragStartCapture={(e) => {
                             e.dataTransfer.setData(
                               'application/x-form-field-type',
                               field.type,
