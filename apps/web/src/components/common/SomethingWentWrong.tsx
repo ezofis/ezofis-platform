@@ -1,8 +1,12 @@
 import Button from '@/components/base/button/Button'
 import Title from '@/components/base/Title'
+import { isChunkReloadExpected } from '@/lib/chunk-reload'
 import IconIllustrated from '../base/icon/IconIllustrated'
 
-const SomethingWentWrong = () => {
+const SomethingWentWrong = ({ error }: { error?: unknown } = {}) => {
+  // A page file missing after a deploy: the page is about to reload by itself, so show nothing instead of an error flash.
+  if (isChunkReloadExpected(error)) return null
+
   const goHome = () => {
     window.location.href = window.location.origin
   }

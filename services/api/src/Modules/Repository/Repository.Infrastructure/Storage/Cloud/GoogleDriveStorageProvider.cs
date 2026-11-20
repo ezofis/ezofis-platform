@@ -228,25 +228,40 @@ internal sealed class GoogleDriveStorageProvider : CloudStorageProviderBase
 
     private async Task<string?> GetRootFolderAsync(CloudContext context, bool create, CancellationToken cancellationToken)
     {
-        var configured = CloudPaths.Setting(context, "rootFolderId");
-        if (!string.IsNullOrWhiteSpace(configured))
-            return configured.Trim();
-
-        var rootName = context.Binding.RootPath?.Trim('/') is { Length: > 0 } custom ? custom : CloudPaths.DefaultRoot;
-        var key = FolderKey(context, "\u0000root:" + rootName);
-        if (FolderIds.TryGetValue(key, out var known))
-            return known;
-
-        var id = await FindChildAsync(context, "root", rootName, folder: true, cancellationToken);
-        if (id == null)
+        // Start at the connector's configured folder, else My Drive. The binding RootPath is a path under it, one
+        // folder per segment (e.g. "EZOFIS/Acme Ltd": the tenant's own folder); without one, "EZOFIS" under My Drive.
+        var configured = CloudPaths.Setting(context, "rootFolderId")?.Trim();
+        var segments = CloudPaths.Segments(context.Binding.RootPath);
+        if (segments.Length == 0)
         {
-            if (!create)
-                return null;
-            id = await CreateFolderAsync(context, "root", rootName, cancellationToken);
+            if (!string.IsNullOrEmpty(configured))
+                return configured;
+            segments = [CloudPaths.DefaultRoot];
         }
 
-        FolderIds[key] = id;
-        return id;
+        var parent = string.IsNullOrEmpty(configured) ? "root" : configured;
+        var walked = new List<string>();
+        foreach (var name in segments)
+        {
+            walked.Add(name);
+            var key = FolderKey(context, "\u0000root:" + parent + ":" + string.Join('/', walked));
+            if (!FolderIds.TryGetValue(key, out var id))
+            {
+                id = await FindChildAsync(context, parent, name, folder: true, cancellationToken);
+                if (id == null)
+                {
+                    if (!create)
+                        return null;
+                    id = await CreateFolderAsync(context, parent, name, cancellationToken);
+                }
+
+                FolderIds[key] = id;
+            }
+
+            parent = id;
+        }
+
+        return parent;
     }
 
     private async Task<string?> FindChildAsync(CloudContext context, string parentId, string name, bool folder, CancellationToken cancellationToken)
