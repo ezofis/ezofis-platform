@@ -15,15 +15,64 @@ export function Caption({ children }: { children: ReactNode }) {
 /** One of a few equal choices, such as Outlook / Gmail or Each email / Each attachment. */
 export function ChoicePill({
   active,
+  badge,
+  description,
   icon,
   label,
   onClick,
 }: {
   active: boolean
+  /** Small tag after the label, e.g. "Built-in". */
+  badge?: string
+  /** One line under the label; makes the pill taller. */
+  description?: string
   icon: string
   label: string
   onClick: () => void
 }) {
+  const check = active && (
+    <Icon
+      className='size-3.5 shrink-0 text-primary-9'
+      name='lucide:check'
+    />
+  )
+
+  if (description) {
+    return (
+      <button
+        aria-pressed={active}
+        type='button'
+        className={cn(
+          'flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-left transition-colors duration-200 active:scale-[0.98]',
+          active
+            ? 'border-primary-9/45 bg-primary-3 text-gray-12'
+            : 'border-gray-3 bg-surface text-gray-10 hover:border-gray-4 hover:text-gray-12',
+        )}
+        onClick={onClick}
+      >
+        <Icon className='mt-0.5 size-4 shrink-0' name={icon} />
+        <span className='min-w-0 flex-1'>
+          <span className='flex flex-wrap items-center gap-1.5'>
+            <span
+              className={cn('text-[12.5px]', active && 'font-medium')}
+            >
+              {label}
+            </span>
+            {badge && (
+              <span className='rounded-full border border-gray-4 bg-surface px-1.5 py-px text-[10px] leading-4 font-medium text-gray-10'>
+                {badge}
+              </span>
+            )}
+          </span>
+          <span className='mt-1 block text-[11.5px] leading-4 text-gray-9'>
+            {description}
+          </span>
+        </span>
+        {check}
+      </button>
+    )
+  }
+
   return (
     <button
       aria-pressed={active}
@@ -38,12 +87,7 @@ export function ChoicePill({
     >
       <Icon className='size-4 shrink-0' name={icon} />
       <span className='flex-1 text-left'>{label}</span>
-      {active && (
-        <Icon
-          className='size-3.5 shrink-0 text-primary-9'
-          name='lucide:check'
-        />
-      )}
+      {check}
     </button>
   )
 }

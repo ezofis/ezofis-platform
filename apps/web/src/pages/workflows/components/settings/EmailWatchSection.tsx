@@ -32,7 +32,7 @@ import cn from '@/utils/cn'
 import DirectMailboxPanel from './DirectMailboxPanel'
 import MailboxConnectGuide from './MailboxConnectGuide'
 import EmailTicketSettings from './EmailTicketSettings'
-import { Caption, ChoicePill, CopyField, SettingRow } from './EmailWatchParts'
+import { Caption, ChoicePill, SettingRow } from './EmailWatchParts'
 import WebhookOnlyPanel from './WebhookOnlyPanel'
 
 type Mode = 'mailbox' | 'webhook'
@@ -287,14 +287,17 @@ export default function EmailWatchSection({
                           <div className='grid grid-cols-2 gap-2'>
                             <ChoicePill
                               active={via === 'watchfox'}
+                              description={t`External service reads the mailbox.`}
                               icon='lucide:radar'
                               label={t`WatchFox`}
                               onClick={() => setVia('watchfox')}
                             />
                             <ChoicePill
                               active={via === 'ezofis'}
-                              icon='lucide:bird'
-                              label={t`MailOwl`}
+                              badge={t`Built-in`}
+                              description={t`Reads the mailbox directly. No outside access.`}
+                              icon='lucide:sparkles'
+                              label={t`EZOFIS Agent`}
                               onClick={() => setVia('ezofis')}
                             />
                           </div>
@@ -306,7 +309,7 @@ export default function EmailWatchSection({
                           <SettingRow
                             hint={
                               watches.length > 0
-                                ? t`Emails WatchFox catches for this workflow. Changes are saved to WatchFox.`
+                                ? t`Emails WatchFox catches for this workflow.`
                                 : t`Emails WatchFox should catch for this workflow.`
                             }
                             label={t`Watch for`}
@@ -315,17 +318,6 @@ export default function EmailWatchSection({
                               selected={selectedTypes}
                               types={types}
                               onToggle={toggleType}
-                            />
-                          </SettingRow>
-
-                          <SettingRow
-                            hint={t`Where matched emails are sent.`}
-                            label={t`Webhook URL`}
-                          >
-                            <CopyField
-                              ariaLabel={t`Webhook URL for this workflow`}
-                              value={watchData?.webhookUrl ?? ''}
-                              onCopyError={onError}
                             />
                           </SettingRow>
                         </div>

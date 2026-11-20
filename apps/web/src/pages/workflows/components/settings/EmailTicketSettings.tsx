@@ -18,6 +18,9 @@ interface Props {
   onError: (error: unknown) => void
 }
 
+/** Hidden for now: attachment tickets carry only their file; the .eml stays in blob storage. */
+const SHOW_ATTACH_EMAIL = false
+
 /** File type choices; each saves the extensions listed. */
 const TYPE_GROUPS = [
   { extensions: ['.pdf'], label: 'PDF' },
@@ -153,16 +156,18 @@ export default function EmailTicketSettings({
             </SettingRow>
             )}
 
-            <SettingRow
-              hint={t`Add the .eml to each attachment ticket too.`}
-              label={t`Also attach the email (.eml)`}
-            >
-              <InputSwitch
-                aria-label={t`Also attach the email (.eml)`}
-                checked={settings.attachEmail}
-                onChange={(checked) => save.mutate({ attachEmail: checked })}
-              />
-            </SettingRow>
+            {SHOW_ATTACH_EMAIL && (
+              <SettingRow
+                hint={t`Add the .eml to each attachment ticket too.`}
+                label={t`Also attach the email (.eml)`}
+              >
+                <InputSwitch
+                  aria-label={t`Also attach the email (.eml)`}
+                  checked={settings.attachEmail}
+                  onChange={(checked) => save.mutate({ attachEmail: checked })}
+                />
+              </SettingRow>
+            )}
           </>
         )}
       </div>
