@@ -93,7 +93,7 @@ public static class WorkflowEmailTicketRules
 
     /// <summary>
     /// Email mode: one ticket with the .eml. Attachment mode: one ticket per matching attachment;
-    /// with none, the no-attachment setting decides between one .eml ticket and nothing.
+    /// an email with no matching attachment is always skipped (the saved no-attachment value is no longer used).
     /// </summary>
     public static EmailTicketPlan Plan(WorkflowEmailSettings settings, IReadOnlyList<EmailAttachmentInfo> attachments)
     {
@@ -104,9 +104,7 @@ public static class WorkflowEmailTicketRules
         if (matching.Count > 0)
             return new EmailTicketPlan(false, matching, $"one ticket per attachment ({matching.Count})");
 
-        return settings.NoAttachmentAction == NoAttachmentEmail
-            ? new EmailTicketPlan(true, [], "no matching attachment: one ticket with the email")
-            : new EmailTicketPlan(false, [], "no matching attachment: skipped");
+        return new EmailTicketPlan(false, [], "no matching attachment: skipped");
     }
 
     /// <summary>The attachment's type is chosen and it is not a signature or logo image.</summary>

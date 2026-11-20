@@ -81,9 +81,11 @@ const request = async <T>(
 
 /** Where the browser lands after the WatchFox sign-in. WatchFox needs https. */
 export const getWatchFoxReturnUrl = (): string => {
+  // https pages, or this computer when the app runs locally (http://localhost:3001).
   if (
     typeof window !== 'undefined' &&
-    window.location.origin.startsWith('https://')
+    (window.location.origin.startsWith('https://') ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.origin))
   ) {
     return `${window.location.origin}${window.location.pathname}`
   }

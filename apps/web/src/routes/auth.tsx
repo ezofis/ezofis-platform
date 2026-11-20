@@ -13,6 +13,11 @@ import {
   peekConnectorOAuthReturn,
   saveConnectorOAuthResult,
 } from '@/lib/connectorOAuthReturn'
+import {
+  EMAIL_INTAKE_RETURN,
+  saveMailIntakeDone,
+  takeMailIntakePending,
+} from '@/lib/mailIntakeReturn'
 import { describeStorageCheckError } from '@/lib/storageCheckReason'
 
 const Sparkles = () => {
@@ -94,6 +99,12 @@ function AuthPage() {
     Route.useSearch()
 
   const hasCompleted = useRef(false)
+  // Email watch sign-in: this page only passes through, so it shows nothing (the workflow page has the popup).
+  const [isEmailWatchReturn] = useState(
+    () =>
+      !window.opener &&
+      peekConnectorOAuthReturn()?.connectorType === EMAIL_INTAKE_RETURN,
+  )
   // warning: GCP sign-in worked, but EZOFIS could not use the bucket (one message, not success then error).
   const [status, setStatus] = useState<
     'loading' | 'success' | 'warning' | 'error'
@@ -139,6 +150,11 @@ function AuthPage() {
         connectorType: returnInfo.connectorType,
       })
       clearConnectorOAuthReturn()
+      // Email watch shows the result in its own popup on the workflow page, so go back at once.
+      if (returnInfo.connectorType === EMAIL_INTAKE_RETURN) {
+        window.location.replace(returnInfo.returnTo)
+        return () => {}
+      }
       const warning = result.succeeded && result.storageCheckError !== undefined
       setStatus(warning ? 'warning' : result.succeeded ? 'success' : 'error')
       if (result.error) setErrorMessage(result.error)
@@ -149,6 +165,9 @@ function AuthPage() {
       )
       return () => clearTimeout(timer)
     }
+
+    // Sign-in started from a workflow's Email watch (MailOwl).
+    const fromEmailWatch = returnInfo?.connectorType === EMAIL_INTAKE_RETURN
 
     const notifyAndClose = (payload: {
       connector?: string
@@ -178,6 +197,28 @@ function AuthPage() {
       }, 1200)
 
       return () => clearTimeout(timer)
+    }
+
+    // Email watch (MailOwl): do nothing here. Hand the new connection to the workflow page, which links
+    // it and shows "Connecting…" then the result in its own popup, and go back at once.
+    if (fromEmailWatch) {
+      const pending = takeMailIntakePending()
+      if (connectorOAuth === 'success' && connectorId) {
+        if (pending)
+          saveMailIntakeDone({
+            ...pending,
+            connectorId,
+            linking: true,
+            succeeded: false,
+          })
+        returnToWizard({ connectorId, succeeded: true })
+      } else {
+        const message = error || 'Authorization was denied or failed.'
+        if (pending)
+          saveMailIntakeDone({ ...pending, error: message, succeeded: false })
+        returnToWizard({ error: message, succeeded: false })
+      }
+      return
     }
 
     // Legacy ezcloudauth callback: ?grant=success&connector=...&provider=...
@@ -297,6 +338,8 @@ function AuthPage() {
       setErrorMessage(error)
     }
   }, [connector, connectorId, connectorOAuth, error, grant, provider])
+
+  if (isEmailWatchReturn) return <div className='h-screen w-full bg-gray-1' />
 
   return (
     <div className='flex h-screen w-full flex-col items-center justify-center gap-4 bg-gray-1'>

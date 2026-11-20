@@ -50,6 +50,7 @@ public sealed class EmailIngestService : IEmailIngestService
     private readonly IEmailIngestNormalWorkflowStarter _normalWorkflowStarter;
     private readonly IMjbUsMailWorkflowStarter _mjbWorkflowStarter;
     private readonly EmailIngestActorResolver _actorResolver;
+    private readonly EmailIntakeEmlService _emailIntake;
     private readonly JobExecutionContext _jobContext;
     private readonly IOptions<EmailIngestOptions> _options;
     private readonly ILogger<EmailIngestService> _logger;
@@ -65,10 +66,12 @@ public sealed class EmailIngestService : IEmailIngestService
         IEmailIngestNormalWorkflowStarter normalWorkflowStarter,
         IMjbUsMailWorkflowStarter mjbWorkflowStarter,
         EmailIngestActorResolver actorResolver,
+        EmailIntakeEmlService emailIntake,
         JobExecutionContext jobContext,
         IOptions<EmailIngestOptions> options,
         ILogger<EmailIngestService> logger)
     {
+        _emailIntake = emailIntake;
         _tenantContext = tenantContext;
         _connectionProvider = connectionProvider;
         _currentUserProvider = currentUserProvider;
@@ -438,12 +441,37 @@ public sealed class EmailIngestService : IEmailIngestService
                 mailboxId,
                 actorUserId);
 
+            // Mail Connect mailboxes take read emails too: one Gmail account can feed several workflows, and the
+            // first workflow marks each email read. "Only new" comes from the after: date in the query, and
+            // EmailIngestProcessed (per mailbox) keeps each workflow from taking an email twice.
+            var isEmailIntake = EmailIngestMasterSources.IsEmailIntake(mailbox.MasterSource);
+            var isOutlook = string.Equals(mailbox.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase);
             var messages = await _oauthService.ListGmailMessagesAsync(
                 mailbox.ConnectorId,
                 maxResults: 25,
-                query: mailbox.QueryFilter,
-                unreadOnly: true,
+                // Outlook has no Gmail "after:" search: list the newest inbox emails and keep the new ones below.
+                query: isEmailIntake ? (isOutlook ? null : EmailIntakeQuery(mailbox)) : mailbox.QueryFilter,
+                unreadOnly: !isEmailIntake,
                 cancellationToken);
+            if (isEmailIntake && isOutlook)
+            {
+                var connectedUtc = DateTime.SpecifyKind(mailbox.CreatedAtUtc, DateTimeKind.Utc);
+                messages = new ConnectorGmailMessageListResponse(messages.Items
+                    .Where(m => m.ReceivedAtUtc is not { } received || received >= connectedUtc)
+                    .ToList());
+            }
+
+            // Mail Connect mailboxes: every email goes in whole as .eml (archived, then tickets by
+            // the workflow's email settings). Other mailboxes keep the attachment flow below.
+            if (EmailIngestMasterSources.IsEmailIntake(mailbox.MasterSource))
+            {
+                var intake = await PollEmailIntakeAsync(mailbox, tenantId, actorUserId, messages, cancellationToken);
+                scanned = intake.Scanned;
+                started = intake.Started;
+                skipped = intake.Skipped;
+                await UpdatePollStatusAsync(mailboxId, intake.Error, cancellationToken);
+                return new EmailIngestPollResultDto(mailboxId, scanned, started, skipped, intake.Error);
+            }
 
             var extensions = ParseExtensions(mailbox.AttachmentExtensions);
             var isMjbWorkflow = MjbUsAgent.IsThisWorkflow(workflow.Id, tenantId);
@@ -596,6 +624,71 @@ public sealed class EmailIngestService : IEmailIngestService
         return new EmailIngestPollResultDto(mailboxId, scanned, started, skipped, error);
     }
 
+    /// <summary>
+    /// One pass over the unread emails of a Mail Connect mailbox. An email is claimed only after
+    /// its .eml was downloaded and its tickets queued, so a failed download is tried again on the
+    /// next alert; the dispatcher's event key stops a second start if the claim itself fails.
+    /// </summary>
+    /// <summary>
+    /// Mail Connect mailboxes take only emails that arrive after the mailbox was connected, so the
+    /// unread mail already in the inbox is left alone. Gmail's <c>after:</c> takes Unix seconds.
+    /// </summary>
+    private static string EmailIntakeQuery(EmailIngestMailboxDto mailbox)
+    {
+        var connectedUtc = DateTime.SpecifyKind(mailbox.CreatedAtUtc, DateTimeKind.Utc);
+        var after = $"after:{new DateTimeOffset(connectedUtc).ToUnixTimeSeconds()}";
+        return string.IsNullOrWhiteSpace(mailbox.QueryFilter) ? after : $"{mailbox.QueryFilter.Trim()} {after}";
+    }
+
+    private async Task<(int Scanned, int Started, int Skipped, string? Error)> PollEmailIntakeAsync(
+        EmailIngestMailboxDto mailbox,
+        Guid tenantId,
+        Guid actorUserId,
+        ConnectorGmailMessageListResponse messages,
+        CancellationToken cancellationToken)
+    {
+        var scanned = 0;
+        var started = 0;
+        var skipped = 0;
+        string? lastError = null;
+
+        foreach (var message in messages.Items)
+        {
+            scanned++;
+            var messageKey = NormalizeProviderMessageId(message.Id);
+            // Already taken by this workflow. The list includes read emails (see PollMailboxAsync), so this
+            // comes up on every check: just skip it, no second mark-read or claim.
+            if (await IsMessageHandledAsync(mailbox.Id, messageKey, cancellationToken))
+            {
+                skipped++;
+                continue;
+            }
+
+            try
+            {
+                var queued = await _emailIntake.IngestAsync(tenantId, mailbox, message.Id, actorUserId, cancellationToken);
+                await EnsureMessageHandledAsync(mailbox.Id, message.Id, messageKey, mailbox.ConnectorId, cancellationToken);
+                started += queued;
+                _logger.LogInformation(
+                    "Email intake mailbox {MailboxId} message {MessageId}: {Queued} ticket start(s) queued.",
+                    mailbox.Id,
+                    message.Id,
+                    queued);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message.Length > 1900 ? ex.Message[..1900] : ex.Message;
+                _logger.LogWarning(
+                    ex,
+                    "Email intake failed for mailbox {MailboxId} message {MessageId}; it is tried again on the next alert.",
+                    mailbox.Id,
+                    message.Id);
+            }
+        }
+
+        return (scanned, started, skipped, lastError);
+    }
+
     private async Task ValidateRequestAsync(EmailIngestMailboxUpsertRequest request, CancellationToken cancellationToken)
     {
         if (request.ConnectorId == Guid.Empty)
@@ -610,7 +703,11 @@ public sealed class EmailIngestService : IEmailIngestService
             throw new InvalidOperationException("Mailbox connector must be GMAIL or OUTLOOK.");
 
         var source = (request.MasterSource ?? EmailIngestMasterSources.InternalForm).Trim();
-        if (string.Equals(source, EmailIngestMasterSources.InternalForm, StringComparison.OrdinalIgnoreCase))
+        if (EmailIngestMasterSources.IsEmailIntake(source))
+        {
+            // Mail Connect mailbox: whole emails as .eml, no PO master needed.
+        }
+        else if (string.Equals(source, EmailIngestMasterSources.InternalForm, StringComparison.OrdinalIgnoreCase))
         {
             // masterFormId is recommended for vendor master resolve, but not required to poll mail.
         }
@@ -634,7 +731,7 @@ public sealed class EmailIngestService : IEmailIngestService
                 throw new InvalidOperationException("masterConnectorId must be an SAP connector (SAP / SAP_XSUAA / SAP_*).");
         }
         else
-            throw new InvalidOperationException("masterSource must be InternalForm, QuickBooks, or SAP.");
+            throw new InvalidOperationException("masterSource must be InternalForm, QuickBooks, SAP, or EmailIntake.");
 
         if (request.PollIntervalMinutes < 0 || request.PollIntervalMinutes > 1440)
             throw new InvalidOperationException("pollIntervalMinutes must be between 0 and 1440 (0 = use EmailIngest:MinimumPollIntervalSeconds).");

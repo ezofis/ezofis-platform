@@ -316,9 +316,81 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
 
         var cs = await RequireTenantConnectionAsync(tenantId);
         var watches = await _store.ListByWorkflowAsync(cs, workflowId, cancellationToken);
+        watches = await SyncTypesFromWatchFoxAsync(cs, watches, cancellationToken);
         return new WatchFoxWorkflowWatches(
             WorkflowEmailWebhookRules.BuildWebhookUrl(_emailIngest.Value.WorkflowWebhookUrl, tenantId, workflowId),
             watches);
+    }
+
+    /// <summary>
+    /// What WatchFox really watches is the truth: read each watch's types ("what") from WatchFox and correct our
+    /// saved copy when they differ (for example after a change in the WatchFox dashboard). If WatchFox cannot be
+    /// reached, the saved list is shown as it is.
+    /// </summary>
+    private async Task<IReadOnlyList<WatchFoxWatchRecord>> SyncTypesFromWatchFoxAsync(
+        string cs,
+        IReadOnlyList<WatchFoxWatchRecord> watches,
+        CancellationToken cancellationToken)
+    {
+        if (watches.Count == 0)
+            return watches;
+        try
+        {
+            using var doc = await SendWatchFoxAsync(HttpMethod.Get, "/v1/watches", null, cancellationToken);
+            var live = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var watch in Items(doc.RootElement))
+            {
+                var id = ReadString(watch, "id");
+                if (!string.IsNullOrWhiteSpace(id))
+                    live[id] = TypesOf(watch);
+            }
+
+            var synced = new List<WatchFoxWatchRecord>(watches.Count);
+            foreach (var record in watches)
+            {
+                if (record.WatchId is { } watchId
+                    && live.TryGetValue(watchId, out var types)
+                    && types.Count > 0
+                    && !types.OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                        .SequenceEqual(record.Types.OrderBy(t => t, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase))
+                {
+                    synced.Add(await _store.UpdateTypesAsync(cs, record.Id, types, null, cancellationToken));
+                    continue;
+                }
+
+                synced.Add(record);
+            }
+
+            return synced;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "WatchFox watch types could not be read; showing the saved types.");
+            return watches;
+        }
+    }
+
+    /// <summary>A watch's types from its "what" field: a string, or a list of strings or objects with an id.</summary>
+    private static List<string> TypesOf(JsonElement watch)
+    {
+        var types = new List<string>();
+        if (!watch.TryGetProperty("what", out var what))
+            return types;
+        if (what.ValueKind == JsonValueKind.String && what.GetString() is { Length: > 0 } single)
+            types.Add(single);
+        else if (what.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in what.EnumerateArray())
+            {
+                var name = item.ValueKind == JsonValueKind.String
+                    ? item.GetString()
+                    : ReadString(item, "id") ?? ReadString(item, "type") ?? ReadString(item, "name");
+                if (!string.IsNullOrWhiteSpace(name))
+                    types.Add(name.Trim());
+            }
+        }
+
+        return types;
     }
 
     public async Task<WatchFoxConnectLinkResult> CreateConnectLinkAsync(
@@ -493,6 +565,27 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
 
         await _store.SoftDeleteAsync(cs, record.Id, userId, cancellationToken);
         _logger.LogInformation("WatchFox watch {WatchId} removed from workflow {WorkflowId}.", record.WatchId, record.WorkflowId);
+
+        // Also disconnect the mailbox in WatchFox (its Source), unless another workflow still watches it.
+        if (!string.IsNullOrWhiteSpace(record.ConnectionId)
+            && await _store.CountOtherUsesOfConnectionAsync(cs, record.ConnectionId, record.Id, cancellationToken) == 0)
+        {
+            try
+            {
+                using var disconnected = await SendWatchFoxAsync(
+                    HttpMethod.Delete,
+                    $"/v1/connections/{record.ConnectionId}",
+                    null,
+                    cancellationToken,
+                    allowNotFound: true);
+                _logger.LogInformation("WatchFox mailbox {ConnectionId} disconnected (no workflow uses it now).", record.ConnectionId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The watch is already gone; the mailbox can still be removed in WatchFox by hand.
+                _logger.LogWarning(ex, "WatchFox mailbox {ConnectionId} could not be disconnected.", record.ConnectionId);
+            }
+        }
     }
 
     private async Task<WatchFoxWatchRecord> StartWatchAsync(
@@ -714,11 +807,17 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
         var redirect = string.IsNullOrWhiteSpace(redirectUrl)
             ? "https://cloud.ezofis.com"
             : redirectUrl.Trim();
-        if (!Uri.TryCreate(redirect, UriKind.Absolute, out var redirectUri)
-            || redirectUri.Scheme != Uri.UriSchemeHttps)
+        if (!Uri.TryCreate(redirect, UriKind.Absolute, out var redirectUri) || !IsAllowedReturn(redirectUri))
             throw new InvalidOperationException("redirectUrl must be an https address.");
         return redirect;
     }
+
+    /// <summary>
+    /// Where the browser lands after the WatchFox sign-in: an https page, or this computer (http://localhost)
+    /// when the app runs locally. WatchFox itself only ever calls our https callback.
+    /// </summary>
+    private static bool IsAllowedReturn(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
 
     /// <summary>Host WatchFox branding, with optional per-link overrides.</summary>
     private void ApplyBranding(Dictionary<string, object?> body, WatchFoxConnectBranding? branding)
@@ -1253,8 +1352,7 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
 
     private static string NormalizeReturnUrl(string? returnUrl)
     {
-        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var redirect)
-            && redirect.Scheme == Uri.UriSchemeHttps)
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var redirect) && IsAllowedReturn(redirect))
             return returnUrl!.Trim();
         return "https://cloud.ezofis.com";
     }

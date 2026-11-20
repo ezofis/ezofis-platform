@@ -201,4 +201,6 @@ public sealed record WatchFoxEnquiryJobArgs(
     string? Source = null,
     /// <summary>The original .eml to add next to the main file (attachment tickets with "attach email" on).</summary>
     byte[]? ReferenceEml = null,
-    string? ReferenceEmlUrl = null);
+    string? ReferenceEmlUrl = null,
+    /// <summary>Email Intake: the email's <c>status.json</c> in the tenant container, updated with this ticket's outcome.</summary>
+    string? StatusPath = null);

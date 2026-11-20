@@ -23,6 +23,7 @@ public sealed class RunWatchFoxEnquiryJob
     private readonly IHttpClientFactory _http;
     private readonly IOptions<WatchFoxOptions> _options;
     private readonly IConfiguration _configuration;
+    private readonly EmailIntakeStatusStore _status;
     private readonly ILogger<RunWatchFoxEnquiryJob> _logger;
 
     public RunWatchFoxEnquiryJob(
@@ -31,8 +32,10 @@ public sealed class RunWatchFoxEnquiryJob
         IHttpClientFactory http,
         IOptions<WatchFoxOptions> options,
         IConfiguration configuration,
+        EmailIntakeStatusStore status,
         ILogger<RunWatchFoxEnquiryJob> logger)
     {
+        _status = status;
         _scopes = scopes;
         _connectionStrings = connectionStrings;
         _http = http;
@@ -106,7 +109,9 @@ public sealed class RunWatchFoxEnquiryJob
                         Context: mailContext,
                         EnvType: envType,
                         Attachment: new StartWorkflowAttachmentPayload(bytes, fileName, contentType),
-                        TriggerApAgentPythonJob: false,
+                        // Like a manual upload: a ticket with a file runs the AP agent. The start handler queues it
+                        // only when the workflow has an AP AGENT step, so other workflows are not affected.
+                        TriggerApAgentPythonJob: bytes is { Length: > 0 },
                         ExtraAttachments: extras));
 
                 _logger.LogInformation(
@@ -116,6 +121,10 @@ public sealed class RunWatchFoxEnquiryJob
                     started.InstanceId,
                     fileName,
                     extras == null ? string.Empty : " and the original .eml");
+
+                if (!string.IsNullOrWhiteSpace(args.StatusPath))
+                    await _status.SetTicketAsync(
+                        args.TenantId, args.StatusPath, args.EventKey, EmailIntakeStatusTicket.CreatedState, started.InstanceId, null);
             }
             finally
             {
@@ -126,6 +135,10 @@ public sealed class RunWatchFoxEnquiryJob
         {
             _logger.LogError(ex, "WatchFox enquiry job failed for {EventKey}.", args.EventKey);
             await ReleaseClaimAsync(args.EventKey);
+            // Hangfire retries the job; a later success replaces this with "Created".
+            if (!string.IsNullOrWhiteSpace(args.StatusPath))
+                await _status.SetTicketAsync(
+                    args.TenantId, args.StatusPath, args.EventKey, EmailIntakeStatusTicket.FailedState, null, ex.Message);
             throw;
         }
     }

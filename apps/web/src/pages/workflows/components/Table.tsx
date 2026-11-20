@@ -36,7 +36,17 @@ import {
   matchesDateRangeValue,
   parseFilterValues,
 } from '@/utils/filterUtils'
+import { listAgentWorkflows } from '@/api/v6/agentActivity'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
+import { isAdminRole } from '@/utils/sessionPermissions'
+import EmailActivityReport from './settings/EmailActivityReport'
 import WorkflowSlaReportModal from './WorkflowSlaReportModal'
+
+/** Agents that get a tab in the Agent Activity report (others are hidden for now). */
+const SHOWN_AGENTS = ['ap']
+
+/** Workflow ids compare without dashes or case. */
+const idKey = (id: unknown) => String(id ?? '').replace(/-/g, '').toLowerCase()
 
 interface TableProps {
   onCreate?: () => void
@@ -55,6 +65,48 @@ const Table = ({ onCreate }: TableProps) => {
     id: string
     name: string
   } | null>(null)
+  // Mail Activity Report (admins): an icon on workflows that have a connected mailbox.
+  const isAdmin = isAdminRole(session?.role)
+  const [mailWorkflow, setMailWorkflow] = useState<{
+    id: string
+    name: string
+  } | null>(null)
+  const { data: intakeMailboxes } = useQuery({
+    enabled: isAdmin,
+    queryFn: () => listEmailIntakeMailboxes(),
+    queryKey: ['email-intake', 'mailboxes', 'all'],
+    staleTime: 60 * 1000,
+  })
+  const { data: agentWorkflows } = useQuery({
+    enabled: isAdmin,
+    queryFn: listAgentWorkflows,
+    queryKey: ['agent-activity', 'workflows'],
+    staleTime: 60 * 1000,
+  })
+  const emailWorkflowIds = useMemo(
+    () => new Set((intakeMailboxes ?? []).map((box) => idKey(box.workflowId))),
+    [intakeMailboxes],
+  )
+  /** Agents with runs, per workflow. For now only the AP agent is shown (with Email). */
+  const agentsByWorkflow = useMemo(
+    () =>
+      new Map(
+        (agentWorkflows ?? [])
+          .map((row) => [
+            idKey(row.workflowId),
+            row.agents
+              .map((agent) => agent.agentName)
+              .filter((name) => SHOWN_AGENTS.includes(name)),
+          ] as const)
+          .filter(([, agents]) => agents.length > 0),
+      ),
+    [agentWorkflows],
+  )
+  const mailWorkflowIds = useMemo(
+    () => new Set([...emailWorkflowIds, ...agentsByWorkflow.keys()]),
+    [agentsByWorkflow, emailWorkflowIds],
+  )
+  const showMailIcons = isAdmin && mailWorkflowIds.size > 0
   const { data: slaOverview } = useQuery(slaOverviewQueryOptions())
   const slaWorkflowIds = useMemo(
     () => new Set((slaOverview ?? []).map((row) => row.workflowId)),
@@ -63,8 +115,8 @@ const Table = ({ onCreate }: TableProps) => {
 
   const columns: Column[] = useMemo(
     () => [
-      // SLA column (no header): only when at least one workflow has an SLA.
-      ...(slaWorkflowIds.size > 0
+      // Icon column (no header): View SLA and, for admins, View Mail Activity, side by side.
+      ...(slaWorkflowIds.size > 0 || showMailIcons
         ? [
             {
               className: 'p-1 first:pl-3',
@@ -74,10 +126,10 @@ const Table = ({ onCreate }: TableProps) => {
               isDisplayColumn: true,
               label: t`SLA`,
               showMenu: false,
-              size: 52,
-              renderCell: (row: Record<string, unknown>) =>
-                slaWorkflowIds.has(String(row.id)) ? (
-                  <div className='flex items-center justify-center'>
+              size: slaWorkflowIds.size > 0 && showMailIcons ? 84 : 52,
+              renderCell: (row: Record<string, unknown>) => (
+                <div className='flex items-center justify-center gap-1'>
+                  {slaWorkflowIds.has(String(row.id)) ? (
                     <IconButton
                       aria-label={t`View SLA`}
                       className='text-accent-primary focus:outline-none'
@@ -94,8 +146,28 @@ const Table = ({ onCreate }: TableProps) => {
                         })
                       }}
                     />
-                  </div>
-                ) : null,
+                  ) : showMailIcons && slaWorkflowIds.size > 0 ? (
+                    <span className='size-7 shrink-0' />
+                  ) : null}
+                  {showMailIcons && mailWorkflowIds.has(idKey(row.id)) ? (
+                    <IconButton
+                      aria-label={t`View Agent Activity`}
+                      className='text-accent-primary focus:outline-none'
+                      color='gray'
+                      icon='fluent:bot-sparkle-24-regular'
+                      size='sm'
+                      tooltip={t`View Agent Activity`}
+                      variant='ghost'
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setMailWorkflow({ id: String(row.id), name: String(row.name) })
+                      }}
+                    />
+                  ) : showMailIcons ? (
+                    <span className='size-7 shrink-0' />
+                  ) : null}
+                </div>
+              ),
             } satisfies Column,
           ]
         : []),
@@ -215,7 +287,15 @@ const Table = ({ onCreate }: TableProps) => {
         ),
       },
     ],
-    [loggedInUser, navigate, setDeletingWorkflow, slaWorkflowIds, t],
+    [
+      loggedInUser,
+      mailWorkflowIds,
+      showMailIcons,
+      navigate,
+      setDeletingWorkflow,
+      slaWorkflowIds,
+      t,
+    ],
   )
 
   const initialVisibilityState = {
@@ -628,6 +708,16 @@ const Table = ({ onCreate }: TableProps) => {
         workflowName={slaWorkflow?.name}
         onClose={() => setSlaWorkflow(null)}
       />
+      {mailWorkflow ? (
+        <EmailActivityReport
+          agents={agentsByWorkflow.get(idKey(mailWorkflow.id)) ?? []}
+          hasEmail={emailWorkflowIds.has(idKey(mailWorkflow.id))}
+          opened
+          workflowId={mailWorkflow.id}
+          workflowName={mailWorkflow.name}
+          onClose={() => setMailWorkflow(null)}
+        />
+      ) : null}
       <ConfirmDialog
         cancelLabel={t`Cancel`}
         confirmLabel={t`Delete`}

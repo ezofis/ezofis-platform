@@ -177,6 +177,9 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.Configure<EmailIngestOptions>(configuration.GetSection(EmailIngestOptions.SectionName));
         services.Configure<GmailPushOptions>(configuration.GetSection(GmailPushOptions.SectionName));
         services.AddScoped<IGmailPushService, GmailPushService>();
+        services.Configure<OutlookPushOptions>(configuration.GetSection(OutlookPushOptions.SectionName));
+        services.AddHttpClient(nameof(OutlookPushService), client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<IOutlookPushService, OutlookPushService>();
         services.Configure<WatchFoxOptions>(configuration.GetSection(WatchFoxOptions.SectionName));
         services.AddHttpClient(nameof(WatchFoxWebhookService), client =>
         {
@@ -187,6 +190,13 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddSingleton<WorkflowEmailWebhookStore>();
         services.AddScoped<IWorkflowEmailSettingsService, WorkflowEmailSettingsService>();
         services.AddScoped<WorkflowEmailDispatcher>();
+        services.AddSingleton<EmailIntakeStatusStore>();
+        services.AddSingleton<IEmailIntakeActivityService, EmailIntakeActivityService>();
+        services.AddHttpClient(nameof(EmailIntakeEmlService), client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(2);
+        });
+        services.AddScoped<EmailIntakeEmlService>();
         services.AddScoped<IWorkflowEmailWebhookService, WorkflowEmailWebhookService>();
         services.AddScoped<RunWatchFoxInvoiceJob>();
         services.AddScoped<RunWatchFoxEnquiryJob>();

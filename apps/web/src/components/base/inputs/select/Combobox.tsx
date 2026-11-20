@@ -29,6 +29,7 @@ const Combobox = forwardRef<HTMLButtonElement, Props>(
       creatable,
       createOptionLabel,
       dropdownFooter,
+      dropdownZIndex,
       isCreatableSearch,
       options,
       position = 'bottom-start',
@@ -137,7 +138,7 @@ const Combobox = forwardRef<HTMLButtonElement, Props>(
         transitionProps={{ transition: 'pop' }}
         width={wrapOptions && width === 'target' ? 340 : width}
         // Above Ask AI drawer (z-[9999]) and similar overlays so the menu is visible
-        zIndex={10050}
+        zIndex={dropdownZIndex ?? 10050}
         withinPortal
       >
         <ComboboxTarget

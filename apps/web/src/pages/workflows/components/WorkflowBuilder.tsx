@@ -15,15 +15,23 @@ import {
   useReactFlow,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWorkflowQueryOptions } from '@/api/workflow/queries'
+import {
+  consumeMailIntakeCallback,
+  consumeWatchFoxReturn,
+  type MailIntakeDone,
+  peekAnyMailIntakeDone,
+} from '@/lib/mailIntakeReturn'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { generateId } from '../utils/generateId'
+import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import AddNodeMenu from './AddNodeMenu'
 import CustomEdge from './edges/CustomEdge'
 import BuilderHeader from './header/BuilderHeader'
 import CustomNode from './nodes/CustomNode'
 import PropertiesPanel from './PropertiesPanel'
+import MailIntakeReturnFlow from './settings/MailIntakeReturnFlow'
 import { WorkflowSettings } from './WorkflowSettings'
 
 const computeEdgeHandles = (
@@ -207,6 +215,35 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
       return () => clearTimeout(timer)
     }
   }, [loadedNodes, loadedEdges, setNodes, setEdges, fitView])
+
+  // Back from a Gmail / Outlook sign-in (Email watch): the popup shows at once (read before anything
+  // loads); when it has finished connecting, open that trigger node's settings behind it.
+  const [mailIntakeReturn] = useState(() => {
+    consumeMailIntakeCallback()
+    return peekAnyMailIntakeDone()
+  })
+  const [mailIntakeFinished, setMailIntakeFinished] =
+    useState<MailIntakeDone | null>(null)
+  // Back from the WatchFox sign-in (its own tab): open the trigger node's settings as well.
+  const [watchFoxReturn] = useState(() => consumeWatchFoxReturn())
+  const reopenedAfterSignIn = useRef(false)
+  useEffect(() => {
+    if (reopenedAfterSignIn.current || !loadedNodes?.length) return
+    const done = mailIntakeFinished
+    if (!done && !watchFoxReturn) return
+    const isMailTrigger = (node: Node) => {
+      const toolType = getNodeToolType(node.data)
+      return (
+        toolType === NODE_TOOL_TYPE.GMAIL || toolType === NODE_TOOL_TYPE.OUTLOOK
+      )
+    }
+    const node =
+      loadedNodes.find((item) => item.id === done?.nodeId) ??
+      loadedNodes.find(isMailTrigger)
+    if (!node) return
+    reopenedAfterSignIn.current = true
+    selectNode(node)
+  }, [loadedNodes, mailIntakeFinished, selectNode, watchFoxReturn])
 
   useEffect(() => {
     setNodes((nds) =>
@@ -430,6 +467,13 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
 
         <WorkflowSettings nodes={nodes} />
       </div>
+
+      {mailIntakeReturn ? (
+        <MailIntakeReturnFlow
+          initial={mailIntakeReturn}
+          onFinished={setMailIntakeFinished}
+        />
+      ) : null}
     </div>
   )
 }
