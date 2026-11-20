@@ -26,6 +26,7 @@ import {
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { generateId } from '../utils/generateId'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
+import { workflowSnapshot } from '../utils/workflowSnapshot'
 import AddNodeMenu from './AddNodeMenu'
 import CustomEdge from './edges/CustomEdge'
 import BuilderHeader from './header/BuilderHeader'
@@ -202,7 +203,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     }
   }, [data, loadLegacyWorkflow, isNew])
 
-  const { fitView } = useReactFlow()
+  const { fitView, getEdges, getNodes } = useReactFlow()
 
   useEffect(() => {
     if (loadedNodes && loadedEdges) {
@@ -215,6 +216,31 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
       return () => clearTimeout(timer)
     }
   }, [loadedNodes, loadedEdges, setNodes, setEdges, fitView])
+
+  // What the workflow was when opened: back asks to save only when it changed since then (or since the last save).
+  const baselineTaken = useRef(false)
+  useEffect(() => {
+    baselineTaken.current = false
+    useWorkflowStore.getState().setSavedSnapshot(null)
+  }, [workflowId])
+  const graphLoaded = isNew || Boolean(loadedNodes && loadedEdges)
+  useEffect(() => {
+    if (baselineTaken.current || !graphLoaded || nodes.length === 0) return
+    // Wait until the canvas settles (edge handles, fit view) so its own adjustments do not count as edits.
+    const timer = window.setTimeout(() => {
+      if (baselineTaken.current) return
+      baselineTaken.current = true
+      // A new workflow that arrived filled in (AI / create flow) is not saved anywhere yet: it counts as changed from the start.
+      useWorkflowStore
+        .getState()
+        .setSavedSnapshot(
+          isNew && hasPreloadedGraph
+            ? ''
+            : workflowSnapshot(getNodes(), getEdges()),
+        )
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [getEdges, getNodes, graphLoaded, hasPreloadedGraph, isNew, nodes])
 
   // Back from a Gmail / Outlook sign-in (Email watch): the popup shows at once (read before anything
   // loads); when it has finished connecting, open that trigger node's settings behind it.
@@ -430,7 +456,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
             <AddNodeMenu />
             {contextMenu && (
               <div
-                className='border-gray-4 fixed z-[1000] min-w-[150px] overflow-hidden rounded-lg border bg-surface p-1 shadow-lg'
+                className='fixed z-[1000] min-w-[150px] overflow-hidden rounded-lg border border-gray-4 bg-surface p-1 shadow-lg'
                 style={{
                   left: contextMenu.left,
                   top: contextMenu.top,
@@ -442,7 +468,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
                     nodes.find((n) => n.id === contextMenu.id)?.data.label !==
                       'Workflow Success')) && (
                   <button
-                    className='text-red-10 hover:bg-red-2 flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm'
+                    className='flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-red-10 hover:bg-red-2'
                     onClick={deleteItem}
                   >
                     {contextMenu.type === 'node'

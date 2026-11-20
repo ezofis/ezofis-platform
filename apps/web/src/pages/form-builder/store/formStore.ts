@@ -1279,6 +1279,8 @@ export const useFormStore = create<FormStore>()(
             return { success: false }
           }
 
+          // Saved: this is what "unsaved changes" is measured against from now on.
+          formBaseline = formSnapshotOf(get())
           notifications.show({
             color: 'teal',
             message: `Your form has been ${currentStatus === 'PUBLISHED' ? 'published' : 'saved'} successfully.`,
@@ -1439,3 +1441,31 @@ export const useFormStore = create<FormStore>()(
 export const cleanField = (field: Question) => serializeFieldForSave(field)
 
 export const cleanFormPayload = (state: any) => serializeFormPayload(state)
+
+/** What gets saved (name, description, form JSON): equal snapshots mean nothing to save. */
+const formSnapshotOf = (state: any) =>
+  JSON.stringify({
+    description: state.description || '',
+    formJson: serializeFormPayload(state),
+    name: state.name || '',
+  })
+
+// The form as it was when opened or last saved. null: not taken yet (still loading), so nothing counts as changed.
+let formBaseline: null | string = null
+
+/**
+ * Takes the "nothing changed" point. `changed`: the form is not saved anywhere yet but already has content (a new form that arrived
+ * filled in), so it counts as changed until its first save.
+ */
+export const setFormBaseline = (options: { changed?: boolean } = {}) => {
+  formBaseline = options.changed ? '' : formSnapshotOf(useFormStore.getState())
+}
+
+export const clearFormBaseline = () => {
+  formBaseline = null
+}
+
+/** True when the form differs from what was opened or last saved. */
+export const hasUnsavedFormChanges = () =>
+  formBaseline !== null &&
+  formSnapshotOf(useFormStore.getState()) !== formBaseline

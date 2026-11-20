@@ -7,9 +7,7 @@ import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
-import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
-import useLeaveGuardStore from '@/stores/useLeaveGuardStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
@@ -24,6 +22,11 @@ import {
   getWorkflowConnectorErrors,
   getWorkflowInitiatorErrors,
 } from '../../utils/workflowConnector'
+import {
+  hasUnsavedWorkflowChanges,
+  workflowSnapshot,
+} from '../../utils/workflowSnapshot'
+import LeaveWorkflowDialog from './LeaveWorkflowDialog'
 
 const BuilderHeader = () => {
   const navigate = useNavigate()
@@ -32,14 +35,32 @@ const BuilderHeader = () => {
   const { workflowDescription, workflowName, workflowStatus } =
     useWorkflowStore((state) => state)
   const [isSaving, setIsSaving] = useState(false)
+  const [leaveOpen, setLeaveOpen] = useState(false)
 
-  const handleSave = async (targetStatus?: 'draft' | 'published') => {
+  // Where the back arrow goes (the settings page the builder was opened from, else the workflow list).
+  const goBack = () =>
+    navigate({
+      to: getSettingsReturnPath('workflow-configuration') ?? '/workflows',
+    })
+
+  // Ask before leaving only when the workflow changed since it was opened or last saved (a new one: since it was created).
+  const isNewWorkflow = workflowId === 'new'
+  const handleBack = () => {
+    if (hasUnsavedWorkflowChanges(getNodes(), getEdges())) setLeaveOpen(true)
+    else goBack()
+  }
+
+  /** Saves the workflow; true when it was saved. `leaveAfterSave`: go back instead of opening the new workflow's page. */
+  const handleSave = async (
+    targetStatus?: 'draft' | 'published',
+    options: { leaveAfterSave?: boolean } = {},
+  ): Promise<boolean> => {
     if (!workflowId) {
       showToast({
         message: "We couldn't save your changes. Please try again.",
         variant: 'error',
       })
-      return
+      return false
     }
 
     const state = useWorkflowStore.getState()
@@ -62,7 +83,7 @@ const BuilderHeader = () => {
         toastTitle: 'Required Fields',
         variant: 'default',
       })
-      return
+      return false
     }
 
     state.setSettingsValidationErrors(null)
@@ -80,7 +101,7 @@ const BuilderHeader = () => {
         toastTitle: 'Data Integration',
         variant: 'default',
       })
-      return
+      return false
     }
 
     // Business hours (workflow settings) must be a valid schedule.
@@ -94,7 +115,7 @@ const BuilderHeader = () => {
         toastTitle: 'SLA',
         variant: 'default',
       })
-      return
+      return false
     }
 
     // Workflow and block SLAs must be complete; open where the problem is.
@@ -111,7 +132,7 @@ const BuilderHeader = () => {
         toastTitle: 'SLA',
         variant: 'default',
       })
-      return
+      return false
     }
 
     const isPublished = String(currentStatus).toLowerCase() === 'published'
@@ -125,7 +146,7 @@ const BuilderHeader = () => {
           toastTitle: 'Agent step',
           variant: 'default',
         })
-        return
+        return false
       }
     }
 
@@ -143,7 +164,7 @@ const BuilderHeader = () => {
             : 'Workflow Initiator',
           variant: 'default',
         })
-        return
+        return false
       }
     }
 
@@ -263,7 +284,14 @@ const BuilderHeader = () => {
           }
         }
 
-        if (workflowId === 'new' && newId) {
+        // What was just saved is the new starting point for "unsaved changes".
+        useWorkflowStore
+          .getState()
+          .setSavedSnapshot(workflowSnapshot(getNodes(), getEdges()))
+
+        if (options.leaveAfterSave) {
+          goBack()
+        } else if (workflowId === 'new' && newId) {
           navigate({
             params: { workflowId: String(newId) },
             to: '/workflow-builder/$workflowId',
@@ -281,37 +309,6 @@ const BuilderHeader = () => {
     } finally {
       setIsSaving(false)
     }
-  }
-
-  const navigateBack = () => {
-    navigate({
-      to: getSettingsReturnPath('workflow-configuration') ?? '/workflows',
-    })
-  }
-
-  const handleBack = () => {
-    const isDirty = workflowId === 'new' || getNodes().length > 0
-    if (isDirty) {
-      useLeaveGuardStore.setState({
-        changeCount: 1,
-        guard: {
-          discard: () => {
-            useWorkflowStore.getState().resetWorkflow()
-          },
-          getChangeCount: () => 1,
-          save: async () => {
-            const success = await handleSave('draft')
-            return Boolean(success)
-          },
-        },
-      })
-      useLeaveGuardStore.getState().requestLeave(() => {
-        navigateBack()
-      })
-      return
-    }
-
-    navigateBack()
   }
 
   const isPublished = String(workflowStatus).toLowerCase() === 'published'
@@ -370,7 +367,22 @@ const BuilderHeader = () => {
           onClick={() => handleSave()}
         />
       </div>
-      <LeaveGuardDialog />
+      <LeaveWorkflowDialog
+        isNew={isNewWorkflow}
+        opened={leaveOpen}
+        saving={isSaving}
+        workflowName={workflowName}
+        onKeepEditing={() => setLeaveOpen(false)}
+        onLeave={() => {
+          setLeaveOpen(false)
+          goBack()
+        }}
+        onSaveAndLeave={async () => {
+          const saved = await handleSave(undefined, { leaveAfterSave: true })
+          // Not saved (a required setting is missing, or the save failed): close the question so the settings / message can be seen.
+          if (!saved) setLeaveOpen(false)
+        }}
+      />
     </header>
   )
 }

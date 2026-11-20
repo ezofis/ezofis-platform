@@ -97,10 +97,12 @@ type Store = {
   previewValues: string[]
   requestTabs: RequestTabConfig[]
   requestTitleField: string | null
+  /** Set when a save is blocked by SLA validation, so SLA editors show errors. */
+  /** The workflow as last opened or saved (workflowSnapshot); null until it has loaded. Back asks to save when it differs. */
+  savedSnapshot: null | string
   selectedEdge: Edge | null
   selectedNode: Node | null
   settingsValidationErrors: WorkflowValidationErrors | null
-  /** Set when a save is blocked by SLA validation, so SLA editors show errors. */
   showSlaErrors: boolean
   /** Workflow-level resolution SLA (`settings.SlaSettings`); null = none. */
   slaSettings: null | SlaSettings
@@ -135,6 +137,7 @@ type Store = {
   setPreviewValues: (values: string[]) => void
   setRequestTabs: (tabs: RequestTabConfig[]) => void
   setRequestTitleField: (field: string | null) => void
+  setSavedSnapshot: (snapshot: null | string) => void
   setSettingsValidationErrors: (errors: WorkflowValidationErrors | null) => void
   setShowSlaErrors: (show: boolean) => void
   setSlaSettings: (settings: null | SlaSettings) => void
@@ -173,6 +176,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   previewValues: [],
   requestTabs: [],
   requestTitleField: null,
+  savedSnapshot: null,
   selectedEdge: null,
   selectedNode: null,
   showSlaErrors: false,
@@ -348,6 +352,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       previewValues: [],
       requestTabs: [],
       requestTitleField: null,
+      savedSnapshot: null,
       selectedEdge: null,
       selectedNode: null,
       slaSettings: null,
@@ -399,6 +404,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   setPreviewValues: (values) => set({ previewValues: values }),
   setRequestTabs: (tabs) => set({ requestTabs: tabs }),
   setRequestTitleField: (field) => set({ requestTitleField: field }),
+  setSavedSnapshot: (snapshot) => set({ savedSnapshot: snapshot }),
   setSettingsValidationErrors: (errors) =>
     set({ settingsValidationErrors: errors }),
   setShowSlaErrors: (showSlaErrors) => set({ showSlaErrors }),

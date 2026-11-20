@@ -516,39 +516,6 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
         </SettingsSection>
 
         <SettingsSection
-          icon='lucide:users'
-          isOpen={openPeople}
-          title='Coordinator & Superuser'
-          variant='premium'
-          onToggle={() => setOpenPeople(!openPeople)}
-        >
-          <InputSelectMultiple
-            description='Users who coordinate requests of this workflow'
-            label='Coordinator'
-            options={userOptions}
-            placeholder='Search users by email...'
-            value={toUserOptions(coordinators)}
-            clearable
-            searchable
-            onChange={(options) =>
-              setCoordinators(options.map((option) => String(option.id)))
-            }
-          />
-          <InputSelectMultiple
-            description='Get every request raised after they are added, in their inbox at every stage, and can act on it'
-            label='Superuser'
-            options={userOptions}
-            placeholder='Search users by email...'
-            value={toUserOptions(superusers)}
-            clearable
-            searchable
-            onChange={(options) =>
-              setSuperusers(options.map((option) => String(option.id)))
-            }
-          />
-        </SettingsSection>
-
-        <SettingsSection
           icon='lucide:sliders-horizontal'
           isOpen={openConfiguration}
           title='Configuration'
@@ -923,6 +890,39 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             value={slaSettings}
             workflowStages={slaStageOptions}
             onChange={setSlaSettings}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          icon='lucide:users'
+          isOpen={openPeople}
+          title='Coordinator & Superuser'
+          variant='premium'
+          onToggle={() => setOpenPeople(!openPeople)}
+        >
+          <InputSelectMultiple
+            description='Users who coordinate requests of this workflow'
+            label='Coordinator'
+            options={userOptions}
+            placeholder='Search users by email...'
+            value={toUserOptions(coordinators)}
+            clearable
+            searchable
+            onChange={(options) =>
+              setCoordinators(options.map((option) => String(option.id)))
+            }
+          />
+          <InputSelectMultiple
+            description='Get every request raised after they are added, in their inbox at every stage, and can act on it'
+            label='Superuser'
+            options={userOptions}
+            placeholder='Search users by email...'
+            value={toUserOptions(superusers)}
+            clearable
+            searchable
+            onChange={(options) =>
+              setSuperusers(options.map((option) => String(option.id)))
+            }
           />
         </SettingsSection>
       </div>
