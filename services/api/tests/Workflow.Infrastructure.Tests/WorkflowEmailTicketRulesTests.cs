@@ -50,14 +50,15 @@ public class WorkflowEmailTicketRulesTests
         Assert.Equal(["0", "2"], plan.AttachmentTickets.Select(a => a.Id));
     }
 
+    // An email with no matching attachment is always skipped; an older saved "email" choice is no longer used.
     [Theory]
-    [InlineData("email", true)]
-    [InlineData("skip", false)]
-    public void No_matching_attachment_follows_the_setting(string action, bool startsEmailTicket)
+    [InlineData("email")]
+    [InlineData("skip")]
+    public void No_matching_attachment_is_always_skipped(string savedAction)
     {
-        var plan = WorkflowEmailTicketRules.Plan(AttachmentMode(action), [File("notes.docx")]);
+        var plan = WorkflowEmailTicketRules.Plan(AttachmentMode(savedAction), [File("notes.docx")]);
 
-        Assert.Equal(startsEmailTicket, plan.StartEmailTicket);
+        Assert.False(plan.StartEmailTicket);
         Assert.Empty(plan.AttachmentTickets);
     }
 
