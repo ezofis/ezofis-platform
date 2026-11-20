@@ -106,6 +106,8 @@ export interface AgentTestRunRequest {
   fields?: Record<string, string>
   overrides?: {
     nodeNote?: string
+    /** Only 'off' is sent: the agents service reads images and scanned PDFs with OCR by default. */
+    ocr?: 'off'
     validatorSeverity?: Record<string, 'error' | 'warn'>
   }
   source:

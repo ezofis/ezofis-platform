@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.SharedKernel.Options;
@@ -131,6 +132,37 @@ public sealed class AgentFakeServerIntegrationTests
         var ex = await Assert.ThrowsAsync<AgentRunClientException>(() => client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }) }));
         Assert.Equal("service_unavailable", ex.Kind);
         Assert.Equal("AgentRunClientException", ex.GetType().Name);
+    }
+
+    /// <summary>Answers the start call with a created run and keeps the request body.</summary>
+    private sealed class CaptureHandler : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.Accepted)
+            {
+                Content = new StringContent("{\"run_id\":\"r1\",\"status\":\"running\",\"created\":true}", System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(AgentOcrModes.Off, true)]
+    [InlineData(AgentOcrModes.Auto, false)]
+    [InlineData(null, false)]
+    public async Task Only_ocr_off_is_sent_to_the_agents_service(string? ocr, bool sent)
+    {
+        var (tenant, stub) = StubProxy<ITenantContext>.Create();
+        stub.Handlers["get_TenantId"] = _ => (Guid?)Tenant;
+        var handler = new CaptureHandler();
+        var client = new AgentRunClient(new HttpClient(handler), MsOptions.Create(new AgentRunClientOptions { BaseUrl = "http://agents", GatewayKey = "test-key" }),
+            MsOptions.Create(new AgentsChatOptions()), MsOptions.Create(new AgentEngineOptions()), tenant, Config(), NullLogger<AgentRunClient>.Instance);
+        await client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }), Ocr = ocr });
+        var body = JsonNode.Parse(handler.Body!)!;
+        Assert.Equal(sent ? "off" : null, body["overrides"]?["ocr"]?.GetValue<string>());
     }
 
     [Theory]

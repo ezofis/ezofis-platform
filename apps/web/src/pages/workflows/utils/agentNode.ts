@@ -60,6 +60,8 @@ export interface AgentNodeSettings {
     attachments?: 'all' | string[]
     fields?: Record<string, string>
     nodeNote?: string
+    /** 'auto' (default, also when absent): images and scanned PDF pages are read with OCR. 'off': text layer only. */
+    ocr?: AgentOcrMode
     steps?: Record<string, string>
   }
   pinnedVersion?: number
@@ -79,7 +81,13 @@ export interface AgentNodeSettings {
   }
 }
 
+export type AgentOcrMode = 'auto' | 'off'
+
 export const DEFAULT_TIMEOUT_SEC = 300
+
+/** OCR is on unless the node explicitly turned it off (older nodes have no setting and read with OCR). */
+export const isOcrOn = (node: Pick<AgentNodeSettings, 'inputs'>): boolean =>
+  node.inputs?.ocr !== 'off'
 
 export const createAgentNode = (
   agentSlug = '',
@@ -88,7 +96,13 @@ export const createAgentNode = (
   agentSlug,
   display,
   form: null,
-  inputs: { attachments: 'all', fields: {}, nodeNote: '', steps: {} },
+  inputs: {
+    attachments: 'all',
+    fields: {},
+    nodeNote: '',
+    ocr: 'auto',
+    steps: {},
+  },
   outcomes: {},
   runMode: 'auto',
   scoring: null,

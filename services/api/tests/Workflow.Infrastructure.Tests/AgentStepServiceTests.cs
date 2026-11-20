@@ -587,6 +587,19 @@ public sealed class AgentStepServiceTests
         Assert.Equal("look at page 7", rig.Runs.Starts[0].NodeNote);
     }
 
+    [Theory]
+    [InlineData(null, AgentOcrModes.Auto)]
+    [InlineData("auto", AgentOcrModes.Auto)]
+    [InlineData("OFF", AgentOcrModes.Off)]
+    [InlineData("something", AgentOcrModes.Auto)]
+    public async Task Node_ocr_setting_is_sent_with_the_run_and_defaults_to_auto(string? setting, string expected)
+    {
+        var node = Node("act_qualify") with { Inputs = new AgentNodeInputs { Attachments = JsonSerializer.SerializeToElement("all"), Ocr = setting } };
+        var rig = Build("act_qualify", node, Envelope("ftl-qualify.qualify"));
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "j");
+        Assert.Equal(expected, rig.Runs.Starts[0].Ocr);
+    }
+
     [Fact]
     public async Task Rerun_of_an_unknown_step_is_not_found()
     {

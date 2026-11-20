@@ -252,6 +252,11 @@ class Settings(BaseSettings):
     agent_builder_max_file_bytes: int = 100_000_000
     # inputs.files[].path (agents container filesystem): refused unless true (local development only).
     agent_builder_allow_local_paths: bool = False
+    # Agent nodes read images and scanned PDF pages through the OCR service (ocr_extract_url) unless the node turns it off
+    # (inputs.ocr = "off"). Caps: OCR'd pages per file, pages read at the same time, seconds per page.
+    agent_builder_ocr_max_pages: int = 40
+    agent_builder_ocr_workers: int = 4
+    agent_builder_ocr_timeout_s: float = 60.0
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

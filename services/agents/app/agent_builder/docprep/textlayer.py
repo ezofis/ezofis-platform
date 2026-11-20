@@ -1,9 +1,11 @@
-"""Text-layer reading for the Document Preparation agent (WP7). NO OCR.
+"""Text-layer reading for Agent Builder runs (WP7), with OCR for images and scanned pages when the run has an OCR reader.
 
 Turns files (``.eml``, ``.pdf``, ``.docx``, text/HTML, images...) into *prepared documents*: page text, heading index, PDF
-form-field values and an explicit status per document. A file with no usable text layer (scanned PDF, image) is reported
-``needs_ocr``; reading it is the job of the platform OCR agent, never of this module. Nothing is guessed: an unreadable file
-is listed with a reason.
+form-field values and an explicit status per document. When the run has an OCR reader (``ocr.current_ocr``, bound by the run
+API unless the node set ``inputs.ocr = "off"``), images and PDF pages without a usable text layer are read through the platform
+OCR service: the document is then ``ok`` with ``ocr_pages`` (the pages read by OCR) and ``text_source`` (``ocr`` or ``mixed``).
+Without a reader, or when OCR finds no text, such a file is reported ``needs_ocr``. Nothing is guessed: an unreadable file is
+listed with a reason.
 
 Prepared document::
 
@@ -32,6 +34,7 @@ from html.parser import HTMLParser
 from typing import Any, Optional
 
 from app.agent_builder.docprep import formfields
+from app.agent_builder.docprep.ocr import OcrFailed, OcrReader, current_ocr
 
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
@@ -50,6 +53,7 @@ def max_file_bytes() -> int:
         return MAX_FILE_BYTES
 MAX_PAGES = 400
 PREPARED_BY = "docprep.textlayer (text layer only, no OCR)"
+PREPARED_BY_OCR = "docprep.textlayer (text layer, OCR for images and scanned pages)"
 
 
 # ------------------------------------------------------------------ cache
@@ -189,9 +193,42 @@ def _open_pdf(data: bytes):
     return fitz.open(stream=data, filetype="pdf")
 
 
-def read_pdf(data: bytes, name: str, source: str) -> dict[str, Any]:
+def _page_has_images(page: Any) -> bool:
+    try:
+        return bool(page.get_images())
+    except Exception:  # noqa: BLE001 - a page we cannot inspect is treated as text-only
+        return False
+
+
+def _single_page_pdf(doc: Any, index: int) -> bytes:
+    single = type(doc)()
+    try:
+        single.insert_pdf(doc, from_page=index, to_page=index)
+        return single.tobytes()
+    finally:
+        single.close()
+
+
+def _ocr_pdf_pages(pages: list[str], scans: dict[int, bytes], ocr: OcrReader, name: str) -> tuple[list[int], int]:
+    """Replaces the text of scanned pages (1-based page -> single-page PDF) by their OCR text. Returns (OCR'd pages, failures)."""
+    stem = os.path.splitext(name)[0] or "document"
+    results = ocr.read_many([(p, b, f"{stem}-page-{p}.pdf", "application/pdf") for p, b in scans.items()])
+    done, failed = [], 0
+    for p in sorted(results):
+        text = results[p]
+        if isinstance(text, OcrFailed):
+            failed += 1
+        elif len(text.strip()) >= MIN_USABLE_PAGE_CHARS:
+            pages[p - 1] = text.strip()
+            done.append(p)
+    return done, failed
+
+
+def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     pages: list[str] = []
     fields: list[dict[str, Any]] = []
+    scans: dict[int, bytes] = {}  # page -> single-page PDF, for the pages OCR reads
+    skipped_by_cap = 0
     err = ""
     try:
         with _open_pdf(data) as doc:
@@ -209,6 +246,11 @@ def read_pdf(data: bytes, name: str, source: str) -> dict[str, Any]:
                     fields.extend(page_fields)
                     text = text.rstrip() + "\n\n" + formfields.render_page_block(page_fields)
                 pages.append(text)
+                if ocr is not None and len(text.strip()) < MIN_USABLE_PAGE_CHARS and _page_has_images(page):
+                    if len(scans) < ocr.max_pages:
+                        scans[i] = _single_page_pdf(doc, i - 1)
+                    else:
+                        skipped_by_cap += 1
     except Exception as exc:  # noqa: BLE001
         err = f"{type(exc).__name__}: {exc}"
         try:
@@ -221,16 +263,37 @@ def read_pdf(data: bytes, name: str, source: str) -> dict[str, Any]:
             err = f"{err}; {type(exc2).__name__}: {exc2}"
     if err and not pages:
         return _fail(name, source, "pdf", "unreadable", "unreadable_pdf", err)
+    ocr_pages, ocr_failed = ([], 0)
+    if ocr is not None and scans and not err:  # after a fallback parse the page list is not PyMuPDF's: no OCR on it
+        ocr_pages, ocr_failed = _ocr_pdf_pages(pages, scans, ocr, name)
     usable = [i for i, t in enumerate(pages, start=1) if len(t.strip()) >= MIN_USABLE_PAGE_CHARS]
     if not usable:
+        if scans and ocr_failed:
+            return _fail(name, source, "pdf", "needs_ocr", "ocr_failed",
+                         f"{len(pages)} page(s) without a usable text layer; the OCR service could not read {ocr_failed} of them")
+        if scans:
+            return _fail(name, source, "pdf", "needs_ocr", "ocr_no_text",
+                         f"{len(pages)} page(s) without a usable text layer; OCR found no readable text")
         return _fail(name, source, "pdf", "needs_ocr", "no_text_layer",
                      f"{len(pages)} page(s) without a usable text layer; run the platform OCR agent on this file")
     plist = [{"page": i, "text": t.strip()} for i, t in enumerate(pages, start=1)]
     doc = _ok(name, source, "pdf", pages=plist, headings=detect_headings([(p["page"], p["text"]) for p in plist]), form_fields=fields)
+    warnings: list[str] = []
+    if ocr_pages:
+        doc["ocr_pages"] = ocr_pages
+        doc["text_source"] = "ocr" if len(ocr_pages) == len(usable) else "mixed"
+        warnings.append(f"{len(ocr_pages)} page(s) were read by OCR (pages {_ranges(ocr_pages)}); check numbers and names on those pages")
     blank = [p["page"] for p in plist if len(p["text"]) < MIN_USABLE_PAGE_CHARS]
     if blank:
-        doc["warnings"] = [f"{len(blank)} of {len(plist)} page(s) have no text layer (pages {_ranges(blank)}); those pages need OCR"]
+        warnings.append(f"{len(blank)} of {len(plist)} page(s) have no text layer (pages {_ranges(blank)}); those pages need OCR")
         doc["pages_needing_ocr"] = blank
+    if ocr_failed:
+        doc["ocr_failed"] = ocr_failed
+        warnings.append(f"the OCR service could not read {ocr_failed} scanned page(s)")
+    if skipped_by_cap:
+        warnings.append(f"{skipped_by_cap} scanned page(s) were not read: the OCR limit is {ocr.max_pages if ocr else 0} pages per file")
+    if warnings:
+        doc["warnings"] = warnings
     return doc
 
 
@@ -290,7 +353,21 @@ def read_docx(data: bytes, name: str, source: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- bytes/files
-def read_bytes(data: bytes, name: str, source: str, content_type: str = "") -> dict[str, Any]:
+def read_image(data: bytes, name: str, source: str, content_type: str = "", ocr: Optional[OcrReader] = None) -> dict[str, Any]:
+    """An image file: read through OCR when the run has a reader, otherwise ``needs_ocr``."""
+    if ocr is None:
+        return _fail(name, source, "image", "needs_ocr", "image_file", "image file; the platform OCR agent is required to read it")
+    try:
+        text = ocr.read(data, name, content_type)
+    except OcrFailed as exc:
+        return _fail(name, source, "image", "needs_ocr", "ocr_failed", f"image file; {exc}")
+    if len(text) < MIN_USABLE_PAGE_CHARS:
+        return _fail(name, source, "image", "needs_ocr", "ocr_no_text", "image file; OCR found no readable text (a photo, logo or signature?)")
+    return _ok(name, source, "image", pages=[{"page": 1, "text": text}], headings=detect_headings([(1, text)]), form_fields=[],
+               ocr_pages=[1], text_source="ocr", warnings=["read by OCR; check numbers and names"])
+
+
+def read_bytes(data: bytes, name: str, source: str, content_type: str = "", ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     """One attachment/file -> prepared document (no doc_id yet). Never raises."""
     suffix = os.path.splitext(name)[1].lower()
     ctype = (content_type or "").lower()
@@ -298,11 +375,11 @@ def read_bytes(data: bytes, name: str, source: str, content_type: str = "") -> d
         return _fail(name, source, "other", "unreadable", "file_too_large", f"{len(data)} bytes")
     try:
         if suffix == ".pdf" or ctype == "application/pdf":
-            return read_pdf(data, name, source)
+            return read_pdf(data, name, source, ocr)
         if suffix == ".docx" or ctype.endswith("wordprocessingml.document"):
             return read_docx(data, name, source)
         if suffix in IMAGE_SUFFIXES or ctype.startswith("image/"):
-            return _fail(name, source, "image", "needs_ocr", "image_file", "image file; the platform OCR agent is required to read it")
+            return read_image(data, name, source, ctype, ocr)
         if suffix in (".html", ".htm") or ctype == "text/html":
             text = html_to_text(data.decode("utf-8", errors="replace"))
             return _ok(name, source, "text", text=text, headings=[], form_fields=[]) if text else _fail(name, source, "text", "unreadable", "empty_document")
@@ -332,7 +409,7 @@ def _body_text(msg: email.message.EmailMessage) -> str:
     return ""
 
 
-def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCache] = None) -> dict[str, Any]:
+def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCache] = None, ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     msg = email.message_from_bytes(data, policy=email.policy.default)
     head = {"subject": str(msg.get("subject") or ""), "from": str(msg.get("from") or ""), "to": str(msg.get("to") or ""),
             "cc": str(msg.get("cc") or ""), "date": str(msg.get("date") or "")}
@@ -349,7 +426,7 @@ def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCach
         ctype = part.get_content_type()
         if ctype == "message/rfc822" and depth < MAX_EML_DEPTH:
             inner = part.get_payload(0)
-            sub = read_eml(inner.as_bytes(policy=email.policy.default), fname, depth=depth + 1, cache=cache)
+            sub = read_eml(inner.as_bytes(policy=email.policy.default), fname, depth=depth + 1, cache=cache, ocr=ocr)
             for k, d in sub["documents"].items():
                 docs[f"{doc_id}-{k}"] = d
             attachments.append({"name": fname, "doc_id": doc_id, "status": "ok", "reason": "forwarded message", "kind": "email"})
@@ -361,29 +438,32 @@ def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCach
             docs[doc_id] = _fail(fname, name, "other", "unreadable", "unreadable_attachment", f"{type(exc).__name__}: {exc}")
             attachments.append({"name": fname, "doc_id": doc_id, "status": "unreadable", "reason": "unreadable_attachment", "kind": "other"})
             continue
-        doc = _cached_read(blob, fname, name, ctype, cache)
+        doc = _cached_read(blob, fname, name, ctype, cache, ocr)
         docs[doc_id] = doc
         attachments.append({"name": fname, "doc_id": doc_id, "status": doc["status"], "reason": doc.get("reason"), "kind": doc["kind"]})
     return {"email": {**head, "attachments": attachments}, "documents": docs}
 
 
-def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optional[PrepCache]) -> dict[str, Any]:
+def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optional[PrepCache], ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     cache = cache if cache is not None else DEFAULT_CACHE
-    key = content_hash(data) + "|" + os.path.splitext(name)[1].lower() + "|" + ctype
+    key = content_hash(data) + "|" + os.path.splitext(name)[1].lower() + "|" + ctype + ("|" + ocr.cache_tag if ocr is not None else "")
     hit = cache.get(key)
     if hit is None:
         cache.parses += 1
-        hit = read_bytes(data, name, source, ctype)
+        hit = read_bytes(data, name, source, ctype, ocr)
         hit["content_hash"] = content_hash(data)
-        cache.put(key, hit)
+        if hit.get("reason") != "ocr_failed" and not hit.get("ocr_failed"):  # an OCR outage is retried by the next read, not remembered
+            cache.put(key, hit)
     return {**hit, "name": name, "source": source}  # same bytes under another name keep the content, not the label
 
 
-def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = None) -> dict[str, Any]:
+def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = None, ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     """``files``: ``[{"name", "blob_path" | "path" | "content_b64", "content_type"?}]`` (blob_path through the run's ``RunFiles``) -> ``{"email", "documents", "files"}``.
 
     One file keeps its ids (``email``, ``email-att1`` ..., or ``file``); several get an ``f<N>-`` prefix. Every document has a
-    ``status`` (ok | needs_ocr | unreadable) and ``unreadable`` (True when not ok). Never raises."""
+    ``status`` (ok | needs_ocr | unreadable) and ``unreadable`` (True when not ok). Never raises. ``ocr`` defaults to the run's
+    reader (``current_ocr``); without one, images and scanned PDFs stay ``needs_ocr``."""
+    ocr = ocr if ocr is not None else current_ocr.get()
     docs: dict[str, Any] = {}
     emails: list[dict[str, Any]] = []
     for n, f in enumerate([x for x in (files or []) if isinstance(x, dict)], start=1):
@@ -411,7 +491,7 @@ def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = N
             continue
         if name.lower().endswith(".eml"):
             try:
-                res = read_eml(data, name, cache=cache)
+                res = read_eml(data, name, cache=cache, ocr=ocr)
             except Exception as exc:  # noqa: BLE001
                 docs[pre + "email"] = _fail(name, name, "email_body", "unreadable", "unreadable_eml", f"{type(exc).__name__}: {exc}")
                 continue
@@ -421,10 +501,10 @@ def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = N
             e["attachments"] = [{**a, "doc_id": pre + a["doc_id"]} for a in e["attachments"]]
             emails.append(e)
         else:
-            docs[pre + "file"] = _cached_read(data, name, name, str(f.get("content_type") or ""), cache)
+            docs[pre + "file"] = _cached_read(data, name, name, str(f.get("content_type") or ""), cache, ocr)
     for doc_id, d in docs.items():
         d["doc_id"] = doc_id
-    out: dict[str, Any] = {"documents": docs, "prepared_by": PREPARED_BY}
+    out: dict[str, Any] = {"documents": docs, "prepared_by": PREPARED_BY_OCR if ocr is not None else PREPARED_BY}
     if emails:
         out["email"] = emails[0] if len(emails) == 1 else emails
     return out
@@ -434,7 +514,8 @@ def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
     """Per-document facts for the agent and for reports (no page text)."""
     return [{"doc_id": k, "name": d.get("name"), "kind": d.get("kind"), "status": d.get("status"), "reason": d.get("reason"),
              "page_count": d.get("page_count"), "text_chars": d.get("text_chars", 0),
-             "form_fields": sum(1 for f in (d.get("form_fields") or []) if formfields.is_answered(f)), "form_fields_total": len(d.get("form_fields") or []), "pages_needing_ocr": d.get("pages_needing_ocr") or []}
+             "form_fields": sum(1 for f in (d.get("form_fields") or []) if formfields.is_answered(f)), "form_fields_total": len(d.get("form_fields") or []), "pages_needing_ocr": d.get("pages_needing_ocr") or [],
+             "ocr_pages": d.get("ocr_pages") or []}
             for k, d in (prepared.get("documents") or {}).items()]
 
 

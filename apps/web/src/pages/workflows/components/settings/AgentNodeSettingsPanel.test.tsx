@@ -134,6 +134,25 @@ describe('AgentNodeSettingsPanel layout', () => {
   })
 })
 
+describe('AgentNodeSettingsPanel OCR setting', () => {
+  it('shows OCR on for a node without the setting and turns it off on the node', async () => {
+    mount()
+    await screen.findByTestId('agent-used-by')
+    expect(screen.getByText('Read images and scanned PDFs (OCR)')).toBeTruthy()
+    const toggle = screen.getByLabelText(
+      'Read images and scanned PDFs (OCR)',
+    ) as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    fireEvent.click(toggle)
+    const change = update.mock.calls.at(-1)?.[0] as (
+      prev: ReturnType<typeof createAgentNode>,
+    ) => ReturnType<typeof createAgentNode>
+    const next = change(createAgentNode('parts-quote'))
+    expect(next.inputs?.ocr).toBe('off')
+    expect(next.inputs?.nodeNote).toBe('')
+  })
+})
+
 describe('AgentNodeSettingsPanel with an installed agent (directory form: skills, rules, documents, tables)', () => {
   it('shows the real instruction text, with the node note kept on the node', async () => {
     mount()

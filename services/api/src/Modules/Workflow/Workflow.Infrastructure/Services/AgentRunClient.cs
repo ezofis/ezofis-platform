@@ -107,6 +107,8 @@ public sealed class AgentRunClient : IAgentRunClient
         var overrides = new JsonObject();
         if (!string.IsNullOrWhiteSpace(request.NodeNote))
             overrides["node_note"] = request.NodeNote;
+        if (AgentOcrModes.IsOff(request.Ocr))
+            overrides["ocr"] = AgentOcrModes.Off;
         if (request.ValidatorSeverity is { Count: > 0 } severity)
         {
             var map = new JsonObject();

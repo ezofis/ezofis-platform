@@ -13,7 +13,11 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useWorkflowStore from '../../stores/useWorkflowStore'
-import { extractFormControls, validateAgentNode } from '../../utils/agentNode'
+import {
+  extractFormControls,
+  isOcrOn,
+  validateAgentNode,
+} from '../../utils/agentNode'
 import useAgentNode from '../agent/useAgentNode'
 import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
@@ -281,6 +285,26 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                     update((prev) => ({
                       ...prev,
                       runMode: checked ? 'auto' : 'on_request',
+                    }))
+                  }
+                />
+              }
+            />
+
+            <SettingCard
+              description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
+              icon='lucide:scan-text'
+              iconClassName='text-teal-10'
+              title={t`Read images and scanned PDFs (OCR)`}
+              action={
+                <InputSwitch
+                  aria-label={t`Read images and scanned PDFs (OCR)`}
+                  checked={isOcrOn(agent)}
+                  data-testid='agent-ocr-switch'
+                  onChange={(checked) =>
+                    update((prev) => ({
+                      ...prev,
+                      inputs: { ...prev.inputs, ocr: checked ? 'auto' : 'off' },
                     }))
                   }
                 />

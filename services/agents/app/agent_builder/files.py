@@ -9,7 +9,8 @@
 The container of a ``blob_path`` always comes from the TENANT of the request, never from the path, and a path cannot name a
 container, a scheme or a parent directory, so one tenant can never read another tenant's files. A blob is read once per run
 (``RunFiles`` memo) and larger than ``AGENT_BUILDER_MAX_FILE_BYTES`` becomes an ``unreadable`` document (``file_too_large``), not a
-failed run. No OCR is attempted anywhere: a scan comes back ``needs_ocr`` from the text layer reader.
+failed run. Images and scanned PDF pages are read through the OCR service when the run has an OCR reader (docprep/ocr.py, on unless
+the node sets ``inputs.ocr = "off"``); otherwise, or when OCR finds no text, they come back ``needs_ocr``.
 
 The blob reader is the same one the data-import path uses (``app.data_import.blob.tenant_container_name`` + the Azure SDK client from
 ``AZURE_STORAGE_CONNECTION_STRING``); tests replace it through ``app.state.agent_builder_blob_reader``.

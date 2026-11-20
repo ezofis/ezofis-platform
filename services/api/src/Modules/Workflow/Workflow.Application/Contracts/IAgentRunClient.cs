@@ -21,6 +21,8 @@ public sealed record AgentRunRequest
     public string? ActivityId { get; init; }
     public int Attempt { get; init; } = 1;
     public string? NodeNote { get; init; }
+    /// <summary>The node's OCR setting (<see cref="AgentOcrModes"/>). Only <c>off</c> is sent; the agents service defaults to auto.</summary>
+    public string? Ocr { get; init; }
     /// <summary>Validator id -> error | warn.</summary>
     public IReadOnlyDictionary<string, string>? ValidatorSeverity { get; init; }
     /// <summary><c>workflow</c>, <c>test</c> or <c>rerun</c> (audit only).</summary>
