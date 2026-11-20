@@ -26,8 +26,8 @@ export const providerName = (code?: string | null) =>
   ] || String(code || '')
 
 const ACTIVE = new Set(['Queued', 'Running'])
-/** A finished switch is shown for a day; older ones are history. */
-const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000
+/** A switch that stopped with errors stays visible for a day (it offers Retry); older ones are history. */
+const SHOW_FAILED_MS = 24 * 60 * 60 * 1000
 
 type Props = {
   /** Bumped by the parent after it starts a switch, to load it at once. */
@@ -47,10 +47,15 @@ export default function StorageSwitchProgress({
   const [status, setStatus] = useState<StorageSwitchStatus | null>(null)
   const [retrying, setRetrying] = useState(false)
   const [showFailures, setShowFailures] = useState(false)
+  const [dismissedId, setDismissedId] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Switches seen running during this visit: only these show their "done" card. */
+  const seenActive = useRef(new Set<string>())
+  const initialRefreshKey = useRef(refreshKey)
 
   const load = useCallback(async () => {
     const { data } = await getStorageSwitch(repositoryId)
+    if (data && ACTIVE.has(data.status)) seenActive.current.add(data.id)
     setStatus(data)
     if (timer.current) clearTimeout(timer.current)
     if (data && ACTIVE.has(data.status)) {
@@ -65,16 +70,18 @@ export default function StorageSwitchProgress({
     }
   }, [load, refreshKey])
 
-  if (!status) return null
+  if (!status || status.id === dismissedId) return null
   const finishedAt = status.completedAtUtc
     ? new Date(status.completedAtUtc).getTime()
     : 0
-  if (
-    !ACTIVE.has(status.status) &&
-    finishedAt &&
-    Date.now() - finishedAt > SHOW_FINISHED_MS
-  )
-    return null
+  // A switch that ran (or was started) during this visit shows its result; an old one does not come back.
+  const fromThisVisit =
+    seenActive.current.has(status.id) ||
+    refreshKey !== initialRefreshKey.current
+  if (!ACTIVE.has(status.status) && !fromThisVisit) {
+    if (status.status === 'Completed') return null
+    if (finishedAt && Date.now() - finishedAt > SHOW_FAILED_MS) return null
+  }
 
   const target = providerName(status.toProviderCode)
   const from = providerName(status.fromProviderCode)
@@ -165,6 +172,16 @@ export default function StorageSwitchProgress({
               : ''}
           </span>
         </div>
+        {active ? null : (
+          <button
+            aria-label={t`Dismiss`}
+            className='-m-1 rounded-md p-1 text-gray-11 hover:bg-gray-4 hover:text-gray-12'
+            type='button'
+            onClick={() => setDismissedId(status.id)}
+          >
+            <Icon className='size-4' name='lucide:x' />
+          </button>
+        )}
       </div>
 
       {active || status.failedFiles > 0 ? (
