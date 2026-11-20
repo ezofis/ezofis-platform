@@ -2,13 +2,38 @@
  * Shared helpers for the API Playground pages.
  * Every call goes to the real API (/api/...) with the X-API-Key header; the API swaps the key
  * for its owner's sign-in itself, so no token is ever kept in the browser.
+ * The key is kept for this tab only (sessionStorage): it is gone when the tab closes, like on other developer portals.
  */
 (function () {
-    const STORAGE = {
-        apiKey: 'v6PgApiKey',
-        tenantId: 'v6PgTenantId',
-        email: 'v6PgLastEmail'
-    };
+    const KEY_STORAGE = 'pgApiKey';
+    // Older versions kept the key (and more) in localStorage for good; remove that copy.
+    const LEGACY_KEYS = ['v6PgApiKey', 'v6PgTenantId', 'v6PgLastEmail', 'v6PgTenantName'];
+    try {
+        LEGACY_KEYS.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {
+        console.warn('Playground: browser storage is blocked', e);
+    }
+
+    /** The key saved for this tab, or ''. */
+    function savedKey() {
+        try {
+            return sessionStorage.getItem(KEY_STORAGE) || '';
+        } catch (e) {
+            console.warn('Playground: browser storage is blocked', e);
+            return '';
+        }
+    }
+
+    /** Keeps a key for this tab only; an empty value forgets it. */
+    function rememberKey(apiKey) {
+        const value = String(apiKey || '').trim();
+        try {
+            if (value) sessionStorage.setItem(KEY_STORAGE, value);
+            else sessionStorage.removeItem(KEY_STORAGE);
+        } catch (e) {
+            console.warn('Playground: browser storage is blocked', e);
+        }
+    }
 
     function showToast(message, type) {
         const toast = document.getElementById('toast');
@@ -35,23 +60,16 @@
         }
     }
 
-    function saveSession(data) {
-        if (data.apiKey) localStorage.setItem(STORAGE.apiKey, data.apiKey);
-        if (data.tenantId) localStorage.setItem(STORAGE.tenantId, data.tenantId);
-        if (data.email) localStorage.setItem(STORAGE.email, data.email);
-        if (data.userName) localStorage.setItem(STORAGE.email, data.userName);
-    }
-
+    /** Fills the page's API key box from this tab and keeps what the user types there. */
     function restoreFields(ids) {
-        ids = ids || {};
-        const apiKeyEl = document.getElementById(ids.apiKey || 'apiKey');
-        const tenantEl = document.getElementById(ids.tenantId || 'tenantId');
-        if (apiKeyEl && !apiKeyEl.value) apiKeyEl.value = localStorage.getItem(STORAGE.apiKey) || '';
-        if (tenantEl && !tenantEl.value) tenantEl.value = localStorage.getItem(STORAGE.tenantId) || '';
+        const el = document.getElementById((ids && ids.apiKey) || 'apiKey');
+        if (!el) return;
+        if (!el.value) el.value = savedKey();
+        el.addEventListener('change', function () { rememberKey(el.value); });
     }
 
     function currentApiKey(options) {
-        return ((options && options.apiKey) || (document.getElementById('apiKey') || {}).value || localStorage.getItem(STORAGE.apiKey) || '').trim();
+        return ((options && options.apiKey) || (document.getElementById('apiKey') || {}).value || savedKey() || '').trim();
     }
 
     /**
@@ -103,21 +121,12 @@
         return { id: match.id || match.Id, name: match.name || match.Name };
     }
 
-    function getSession() {
-        return {
-            apiKey: localStorage.getItem(STORAGE.apiKey) || '',
-            tenantId: localStorage.getItem(STORAGE.tenantId) || '',
-            email: localStorage.getItem(STORAGE.email) || ''
-        };
-    }
-
     window.PlaygroundCommon = {
-        STORAGE: STORAGE,
         showToast: showToast,
         prettyJson: prettyJson,
-        saveSession: saveSession,
+        savedKey: savedKey,
+        rememberKey: rememberKey,
         restoreFields: restoreFields,
-        getSession: getSession,
         apiFetch: apiFetch,
         asList: asList,
         findIdByName: findIdByName

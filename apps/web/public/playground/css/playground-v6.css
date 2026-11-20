@@ -499,7 +499,7 @@ body.pg-app.gradient-animate {
 }
 
 /* All buttons site-wide: EZOFIS charcoal (#222222) — excludes sidebar nav + icon/toggle controls + social */
-.pg-app button:not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):not(.pg-social-btn):not(#googleLoginBtn):not(#microsoftLoginBtn):not(.pg-account-item):not(#accountPickerCancel),
+.pg-app button:not(.pg-plain-btn):not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):not(.pg-social-btn):not(#googleLoginBtn):not(#microsoftLoginBtn):not(.pg-account-item):not(#accountPickerCancel),
 .pg-app .modal-backdrop button:not(.key-icon-btn):not(.key-copy-btn):not(#copyShowKeyBtn):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel),
 .pg-app .key-usage-export-btn {
   background-color: var(--primary) !important;
@@ -509,7 +509,7 @@ body.pg-app.gradient-animate {
   box-shadow: none !important;
 }
 
-.pg-app button:not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):not(.pg-social-btn):not(#googleLoginBtn):not(#microsoftLoginBtn):not(.pg-account-item):not(#accountPickerCancel):hover:not(:disabled),
+.pg-app button:not(.pg-plain-btn):not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):not(.pg-social-btn):not(#googleLoginBtn):not(#microsoftLoginBtn):not(.pg-account-item):not(#accountPickerCancel):hover:not(:disabled),
 .pg-app .modal-backdrop button:not(.key-icon-btn):not(.key-copy-btn):not(#copyShowKeyBtn):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel):hover:not(:disabled),
 .pg-app .key-usage-export-btn:hover:not(:disabled) {
   background-color: var(--primary-hover) !important;
@@ -537,7 +537,7 @@ body.pg-app.gradient-animate {
   color: #1e293b !important;
 }
 
-.pg-app button:not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):disabled,
+.pg-app button:not(.pg-plain-btn):not(.api-nav):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.usage-fn-link):disabled,
 .pg-app .key-usage-export-btn:disabled {
   opacity: 0.5 !important;
   cursor: not-allowed !important;

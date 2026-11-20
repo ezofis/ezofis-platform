@@ -93,7 +93,8 @@
             try {
                 data = JSON.parse(text);
             } catch (e) {
-                data = { error: text };
+                // Not JSON (for example an HTML error page from a proxy): show a plain message, not the page.
+                data = { error: /^\s*</.test(text) ? 'Unexpected response from the server (' + res.status + ').' : text };
             }
         }
         return { ok: res.ok, status: res.status, data: data };

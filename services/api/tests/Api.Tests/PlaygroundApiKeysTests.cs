@@ -83,3 +83,19 @@ public class PlaygroundApiKeysTests
         Assert.Contains("encode(sha256(convert_to(", sql);
     }
 }
+
+public class PlaygroundApiUsageTests
+{
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(7, 7)]
+    [InlineData(90, 90)]
+    [InlineData(0, 7)]
+    [InlineData(-3, 7)]
+    [InlineData(91, 7)]
+    [InlineData(10000, 7)]
+    public void The_usage_period_is_1_to_90_days(int asked, int used)
+    {
+        Assert.Equal(used, PlaygroundApiUsage.NormalizeDays(asked));
+    }
+}

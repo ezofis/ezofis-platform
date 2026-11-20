@@ -44,11 +44,23 @@ public interface IPlaygroundApiKeyService
         RecordPlaygroundApiUsageRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Your usage over the last <paramref name="days"/> days (1-90): totals, calls per day and the latest 500 calls.</summary>
     Task<PlaygroundApiUsageSummaryDto> GetUsageAsync(
         Guid tenantId,
         string tenantConnectionString,
         string email,
+        int days = PlaygroundApiUsage.DefaultDays,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Limits of the usage report.</summary>
+public static class PlaygroundApiUsage
+{
+    public const int DefaultDays = 7;
+    public const int MaxDays = 90;
+
+    /// <summary>1 to <see cref="MaxDays"/>; anything else becomes <see cref="DefaultDays"/>.</summary>
+    public static int NormalizeDays(int days) => days is >= 1 and <= MaxDays ? days : DefaultDays;
 }
 
 /// <param name="Scope"><see cref="PlaygroundKeyScope.Read"/> (default) or <see cref="PlaygroundKeyScope.ReadWrite"/>.</param>
@@ -102,6 +114,13 @@ public sealed class PlaygroundApiUsageLogDto
     public DateTime RequestedAtUtc { get; set; }
 }
 
+public sealed class PlaygroundApiUsageDayDto
+{
+    public DateTime DateUtc { get; set; }
+    public int Requests { get; set; }
+    public int FailedRequests { get; set; }
+}
+
 public sealed class PlaygroundApiUsageSummaryDto
 {
     public Guid TenantId { get; set; }
@@ -111,6 +130,10 @@ public sealed class PlaygroundApiUsageSummaryDto
     public int TotalRequests { get; set; }
     public int SuccessfulRequests { get; set; }
     public int FailedRequests { get; set; }
+    /// <summary>The period of this report, in days.</summary>
+    public int Days { get; set; }
+    /// <summary>Calls and failed calls per day (UTC), oldest first; days without calls are left out.</summary>
+    public IReadOnlyList<PlaygroundApiUsageDayDto> Daily { get; set; } = Array.Empty<PlaygroundApiUsageDayDto>();
     public DateTime? LastUsedAtUtc { get; set; }
     public IReadOnlyList<PlaygroundApiUsageLogDto> RecentRequests { get; set; } = Array.Empty<PlaygroundApiUsageLogDto>();
 }

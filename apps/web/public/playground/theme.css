@@ -232,16 +232,16 @@ nav a.pg-brand:hover {
   color: inherit !important;
 }
 
-button:not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel),
+button:not(.pg-plain-btn):not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel),
 button.bg-gradient-to-r:not(.api-nav):not(.api-function-btn),
 .button-hover.bg-gradient-to-r:not(.api-nav):not(.api-function-btn),
 .btn-primary,
-.button-hover:not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.tab-button):not(.pg-lang-tab):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.pg-social-btn):not(.pg-account-item),
+.button-hover:not(.pg-plain-btn):not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.tab-button):not(.pg-lang-tab):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.pg-social-btn):not(.pg-account-item),
 button[class*="from-cyan"],
 button[class*="from-green"],
 button[class*="from-purple"],
-button.bg-white.border:not(.pg-social-btn),
-button.border-gray-300:not(.pg-social-btn) {
+button.bg-white.border:not(.pg-social-btn):not(.pg-plain-btn),
+button.border-gray-300:not(.pg-social-btn):not(.pg-plain-btn) {
   background: var(--primary) !important;
   background-image: none !important;
   border: 1px solid var(--primary) !important;
@@ -249,14 +249,14 @@ button.border-gray-300:not(.pg-social-btn) {
   box-shadow: none !important;
 }
 
-button:not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel):hover:not(:disabled),
+button:not(.pg-plain-btn):not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.key-icon-btn):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.key-toggle-track):not(.theme-toggle):not(#togglePasswordBtn):not(#copyShowKeyBtn):not(.tab-button):not(.pg-lang-tab):not(.pg-social-btn):not(.pg-account-item):not(#accountPickerCancel):hover:not(:disabled),
 button.bg-gradient-to-r:not(.api-nav):not(.api-function-btn):hover,
 .button-hover.bg-gradient-to-r:not(.api-nav):not(.api-function-btn):hover,
 .btn-primary:hover,
-.button-hover:not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.tab-button):not(.pg-lang-tab):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.pg-social-btn):not(.pg-account-item):hover:not(:disabled),
+.button-hover:not(.pg-plain-btn):not(.api-nav):not(.api-function-btn):not(.pg-nav-item):not(.tab-button):not(.pg-lang-tab):not(.key-header-icon-btn):not(.key-copy-btn):not(.usage-export-btn):not(.usage-fn-link):not(.pg-social-btn):not(.pg-account-item):hover:not(:disabled),
 button[class*="from-cyan"]:hover,
 button[class*="from-green"]:hover,
-button.bg-white.border:not(.pg-social-btn):hover {
+button.bg-white.border:not(.pg-social-btn):not(.pg-plain-btn):hover {
   background: var(--primary-hover) !important;
   border-color: var(--primary-hover) !important;
   color: #ffffff !important;
