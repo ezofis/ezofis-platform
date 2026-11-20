@@ -61,8 +61,8 @@ async def test_apply_installs_publishes_and_a_second_apply_changes_nothing(c, po
     assert out["issues"] == [], out
     assert out["agent"]["action"] == "published" and out["agent"]["published_version"] == 1
     got = {r["name"]: (r["ok"], r["rows_active"]) for r in out["resources"]}
-    assert got["ftl-price-book"] == (True, 104) and got["ftl-rulebook"] == (True, 238) and got["ftl-freight"] == (True, 75)
-    assert out["checklist"]["published_version"] == 1 and out["checklist"]["tables"]["ftl-price-book"] == 104
+    assert got["ftl-price-book"] == (True, 106) and got["ftl-rulebook"] == (True, 238) and got["ftl-freight"] == (True, 75)
+    assert out["checklist"]["published_version"] == 1 and out["checklist"]["tables"]["ftl-price-book"] == 106
     repo = AgentBuilderRepository(pool, T)
     for r in await repo.list_resources((await repo.find_agent_by_slug("ftl-quote"))["id"]):
         assert r["embedding_model"] is None  # no embeddings anywhere

@@ -1,0 +1,10 @@
+# Owner override SUBST-001 (2026-11-20): a non-Wittur operator named in the spec is quoted as the flagged SGV2 kit with a REVIEW hold item.
+validators:
+- id: Q5-SUBSTITUTION-HOLD
+  severity: error
+  expect: >-
+    !quotes[0].lines.exists(l, 'SUBST-001' in l.rule_ids) ||
+    (quotes[0].lines.filter(l, 'SUBST-001' in l.rule_ids).all(l, l.needs_engineering_review && size(l.note) > 0) &&
+    hold_items.exists(h, 'SUBST-001' in h.rule_ids && h.level == 'REVIEW'))
+  message: "A line quoted as the Wittur substitute for an operator the specification names (SUBST-001) must be flagged needs_engineering_review with a note naming the operator the spec asks for, and the quote needs one REVIEW hold item 'substitution approval' citing SUBST-001."
+  applies_to: hold_items

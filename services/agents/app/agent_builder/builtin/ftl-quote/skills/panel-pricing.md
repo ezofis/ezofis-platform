@@ -1,7 +1,10 @@
 ---
 mode: always
-description: "Universal car door panels: 1S priced, 2C/2T held while conflict I-004 is open."
+description: "Universal car door panels: 1S, 2C and 2T all priced per physical panel; code by width x height; conflict I-004 is closed."
 ---
-1S universal panels (`1S_T1_UNIVERSAL_CAR_DOOR_PANEL - <width> X 84`) have ONE panel per car: qty = cars needing new panels, unit_price = the price-book price as is.
-2C and 2T universal panels (`2C_/2T_UNIVERSAL_CAR_DOOR_PANEL ... (2-DOOR/SET)`): physical quantity is 2 panels per opening, but the unit of measure of their price is an OPEN conflict of the rule book (I-004: the inFlow name says 2-DOORS/SET, quote history bills per panel). While it is open they are NOT priced automatically: no line; add a REVIEW hold item citing I-004 with the door type, width, height 84 in, panels per opening (2) and the quantity, needed = FTL to confirm the unit of measure and price. The validators refuse a 2C/2T panel line. When FTL closes I-004 this skill changes.
-Never halve, divide or otherwise adjust a price-book price. The panel's door type must agree with its operator.
+Universal car door panels are priced PER PHYSICAL PANEL at the price-book price, as is (conflict I-004 is CLOSED by an owner decision, FTL confirmation pending; the price-book row says "panel"):
+- 1S (`1S_T1_UNIVERSAL_CAR_DOOR_PANEL - <width> X 84`): 1 panel per car door side.
+- 2C and 2T (`2C_/2T_UNIVERSAL_CAR_DOOR_PANEL - <width> X 84 (2-DOOR/SET)`): 2 panels per car door side (PANEL-002), each at the unit price of the row. Never halve or double a price-book price.
+- Pick the code by door type, width x height (84 in unless stated) from the price book (`search_table`, then `lookup`); hold only a size the price book does not list, naming it ("exact code not confirmed" is no reason).
+- Spec says replace / new car door: panels in Quote 1, no adaptor. Spec says retain: no panel and no adaptor in Quote 1 unless the default adaptor rule applies (OEM genuinely unknown).
+- The panel's door type must agree with its operator; quantity follows car door sides (a landing never adds a panel).

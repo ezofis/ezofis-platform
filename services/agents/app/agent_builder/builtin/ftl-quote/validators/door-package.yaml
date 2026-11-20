@@ -16,8 +16,11 @@ validators:
   expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_tools'), 'qty') == 0.0 || q.lines.exists(l, l.category == 'door_operator'))
   message: "A programming tool without any door operator on the quote is not a line."
   applies_to: quotes
-- id: Q2-NO-OPEN-UOM-PANELS
+- id: Q2-PANEL-PER-PHYSICAL
   severity: error
-  expect: quotes.all(q, !q.lines.exists(l, l.category == 'car_door_panel' && l.code.matches("^(2C|2T)_UNIVERSAL")))
-  message: "2C/2T universal car door panels are not priced automatically while the rule book conflict I-004 (unit of measure, 2 panels per opening) is open. Remove the line and add a REVIEW hold item citing I-004 (needed - FTL to confirm the unit of measure and price). 1S panels are priced normally."
+  expect: >-
+    quotes.all(q, sum_by(q.lines.filter(l, l.category == 'car_door_panel' && l.code.matches("^(2C|2T)_")), 'qty') == 0.0 ||
+    sum_by(q.lines.filter(l, l.category == 'car_door_panel' && l.code.matches("^(2C|2T)_")), 'qty') ==
+    2.0 * sum_by(q.lines.filter(l, l.category == 'door_operator' && l.code.matches("^SGV2_DOOR_OP_(2C|2T)")), 'qty'))
+  message: "2C/2T universal car door panels are priced per PHYSICAL panel (conflict I-004 is closed): 2 panels per car door side (PANEL-002), so the 2C/2T panel quantity must be twice the quantity of 2C/2T operators, each at the price-book unit price. A landing never adds a panel."
   applies_to: quotes

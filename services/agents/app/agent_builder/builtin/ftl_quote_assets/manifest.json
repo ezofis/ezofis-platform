@@ -13,28 +13,28 @@
       "sha256": "33dd7a4f649dad5fa6b41dcfad298f7d40c36c3edec4832b6eba5af90ad9d96b"
     },
     "ftl-overrides/Decision Rules.csv": {
-      "rows": 3,
-      "sha256": "14705845b27db3b601d5e395284aded83aefab2d6f0b4946b51538d64885ac9a"
+      "rows": 9,
+      "sha256": "7f2c687f970d1ef589f5fdaa3632ddb7a1b3d15a4329166cbfc0796ef412cabc"
     },
     "ftl-overrides/Overrides.csv": {
-      "rows": 2,
-      "sha256": "9778c059c1e280610be70515bc1877848c7a6566f3631761387a225b4b07e64b"
+      "rows": 3,
+      "sha256": "1a78f486b9a480b3a34835be7b631314266fe99f586b20419e3c18590fc4a159"
     },
     "ftl-overrides/Review Triggers.csv": {
       "rows": 1,
       "sha256": "5cfb3c2f7c2e9678833088217c9a80fbb8c1731ec7635274bd5181abd2a98e3a"
     },
     "ftl-overrides/Source Register.csv": {
-      "rows": 2,
-      "sha256": "6de3afb3299461c41deaa9aff300e76dec218ce0ed9afe3c258948d94745e03a"
+      "rows": 4,
+      "sha256": "6f94574201652fdde04f3f3d551bd4c3b4c4efde07da9662904746ec76105881"
     },
     "ftl-quote-price-book.csv": {
-      "rows": 104,
-      "sha256": "f2003b8389b5f97da1d32398edc4f1c7e7da5a46285c1f59074bb75a732f51d8"
+      "rows": 106,
+      "sha256": "50f74275156e9c4ec083ff716a6fb504ac9e4d9465ca828eb1991e7ec078af0d"
     },
     "ftl-recommendations.csv": {
       "rows": 3,
-      "sha256": "832497bcebf7b92e9dbbcded2be8633d89b2de334aa26c2f23db16dd4556c87d"
+      "sha256": "670618463c6b413bb5fdc8b9f4173607a090bc5648582ba0e5fafdd873c698b8"
     },
     "ftl-rulebook/Conflicts.csv": {
       "rows": 21,
@@ -42,7 +42,7 @@
     },
     "ftl-rulebook/Decision Rules.csv": {
       "rows": 64,
-      "sha256": "07c8436a6b49cb8ffdbf15c5db343c0bdd49a8a7d08aace0fba043420a2b5408"
+      "sha256": "f3c6bc59a011cecf5a7ed62681d5623886701a065326ff103dfd1294ff64a236"
     },
     "ftl-rulebook/Pricing Control.csv": {
       "rows": 7,
@@ -54,7 +54,7 @@
     },
     "ftl-rulebook/Required Inputs.csv": {
       "rows": 49,
-      "sha256": "3862a985040ee555876ba3af81f281b18377958400ec6b4bbeb0e39aa63bf829"
+      "sha256": "b5a7a9022ad4f7849020d9ee47faff63cd85f989b6f71164cdb0f3c83e3ff6c5"
     },
     "ftl-rulebook/Review Triggers.csv": {
       "rows": 18,
