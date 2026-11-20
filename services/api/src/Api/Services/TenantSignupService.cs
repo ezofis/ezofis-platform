@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.Options;
+using SaaSApp.Api.Services.Brevo;
 using SaaSApp.Catalog;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
@@ -56,6 +57,8 @@ public sealed class TenantSignupService : ITenantSignupService
     private readonly EventLogOptions _eventLogOptions;
     private readonly ITenantPilotUserProvisioningService _pilotUserProvisioning;
     private readonly TenantDefaultCreditOptions _defaultCreditOptions;
+    private readonly BrevoQueue _brevo;
+    private readonly BrevoOptions _brevoOptions;
 
     public TenantSignupService(
         ITenantDatabaseCreator dbCreator,
@@ -68,7 +71,9 @@ public sealed class TenantSignupService : ITenantSignupService
         IOptions<ActivityLogOptions> activityLogOptions,
         IOptions<EventLogOptions> eventLogOptions,
         ITenantPilotUserProvisioningService pilotUserProvisioning,
-        IOptions<TenantDefaultCreditOptions> defaultCreditOptions)
+        IOptions<TenantDefaultCreditOptions> defaultCreditOptions,
+        BrevoQueue brevo,
+        IOptions<BrevoOptions> brevoOptions)
     {
         _dbCreator = dbCreator;
         _catalogFactory = catalogFactory;
@@ -78,6 +83,8 @@ public sealed class TenantSignupService : ITenantSignupService
         _repositoryStorageSeed = repositoryStorageSeed;
         _activityLogSchema = activityLogSchema;
         _activityLogOptions = activityLogOptions.Value;
+        _brevo = brevo;
+        _brevoOptions = brevoOptions.Value;
         _eventLogOptions = eventLogOptions.Value;
         _pilotUserProvisioning = pilotUserProvisioning;
         _defaultCreditOptions = defaultCreditOptions.Value;
@@ -163,7 +170,11 @@ public sealed class TenantSignupService : ITenantSignupService
                 SignupSource = request.SignupSource?.Trim(),
                 Platform = request.Platform?.Trim(),
                 AppVersion = request.AppVersion?.Trim(),
-                LoginType = request.LoginType?.Trim() ?? "EZOFIS"
+                LoginType = request.LoginType?.Trim() ?? "EZOFIS",
+                OwnerFirstName = request.FirstName?.Trim(),
+                OwnerLastName = request.LastName?.Trim(),
+                SubscriptionStatus = TenantSubscriptionStatus.Trial,
+                TrialEndsAtUtc = DateTime.UtcNow.AddDays(_brevoOptions.TrialDays)
             });
             try
             {
@@ -210,6 +221,9 @@ public sealed class TenantSignupService : ITenantSignupService
 
             await EnsureBuiltinRolesAsync(tenantConnectionString, tenantId, cancellationToken);
         }
+
+        // Trial nurture emails: background job, never blocks or fails signup.
+        _brevo.Signup(tenantId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
     }
