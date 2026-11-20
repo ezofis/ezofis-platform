@@ -1,15 +1,21 @@
+import { useLingui } from '@lingui/react/macro'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
-import { useFormStore } from '@/pages/form-builder/store/formStore'
+import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import { useFormStore, getDefaultFormName } from '@/pages/form-builder/store/formStore'
+import useLeaveGuardStore from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 
 const Header = () => {
+  const { t } = useLingui()
   const {
     description,
+    historyPast,
     name,
     publishStatus,
     saveForm,
@@ -24,15 +30,40 @@ const Header = () => {
   const [isSaving, setIsSaving] = useState(false)
   const isGoingBackRef = useRef(false)
 
-  // Rapid repeat clicks would each pop a history entry and land several
-  // routes back; only honour the first one until navigation settles.
-  const handleBack = () => {
+  const navigateBack = () => {
     if (isGoingBackRef.current) return
     isGoingBackRef.current = true
-    globalThis.history.back()
+    navigate({
+      to: getSettingsReturnPath('form-configuration') ?? '/forms',
+    })
     globalThis.setTimeout(() => {
       isGoingBackRef.current = false
     }, 1000)
+  }
+
+  const handleBack = () => {
+    const isDirty = (historyPast && historyPast.length > 0) || !formId || formId === 'new'
+    if (isDirty) {
+      useLeaveGuardStore.setState({
+        changeCount: Math.max(historyPast?.length ?? 0, 1),
+        guard: {
+          discard: () => {
+            useFormStore.getState().resetForm()
+          },
+          getChangeCount: () => Math.max(useFormStore.getState().historyPast?.length ?? 0, 1),
+          save: async () => {
+            const { success } = await saveForm('DRAFT', formId)
+            return success
+          },
+        },
+      })
+      useLeaveGuardStore.getState().requestLeave(() => {
+        navigateBack()
+      })
+      return
+    }
+
+    navigateBack()
   }
 
   const handleQuickSave = async () => {
@@ -76,7 +107,7 @@ const Header = () => {
                 type='text'
                 value={name}
                 onBlur={() => {
-                  if (!name.trim()) setName('Untitled Form')
+                  if (!name.trim()) setName(getDefaultFormName())
                 }}
                 onChange={(e) => setName(e.target.value)}
                 onFocus={(e) => e.target.select()}
@@ -161,6 +192,7 @@ const Header = () => {
           onClick={handleQuickSave}
         />
       </div>
+      <LeaveGuardDialog />
     </header>
   )
 }

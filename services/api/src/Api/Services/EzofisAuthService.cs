@@ -69,6 +69,29 @@ public sealed class EzofisAuthService : IEzofisAuthService
         _loginHistory = loginHistory;
     }
 
+    public async Task<bool?> VerifyOwnPasswordAsync(
+        Guid userId,
+        Guid tenantId,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user == null || user.TenantId != tenantId)
+            return false;
+        if (string.IsNullOrEmpty(user.PasswordHash))
+            return null;
+        if (string.IsNullOrEmpty(password))
+            return false;
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
+        }
+        catch (SaltParseException)
+        {
+            return false;
+        }
+    }
+
     public async Task<LoginResult> LoginAsync(
         string email,
         string password,

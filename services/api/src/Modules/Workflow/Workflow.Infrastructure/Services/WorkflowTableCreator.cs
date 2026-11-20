@@ -837,7 +837,7 @@ CREATE TABLE IF NOT EXISTS workflow.workflow_signatures_{suffix} (
     file_path varchar(1024) NULL,
     signed_by uuid NOT NULL,
     signed_at_utc timestamptz NOT NULL DEFAULT now(),
-    signature_data varchar(4000) NULL,
+    signature_data text NULL,
     created_at_utc timestamptz NOT NULL DEFAULT now(),
     modified_at_utc timestamptz NULL,
     created_by uuid NOT NULL,

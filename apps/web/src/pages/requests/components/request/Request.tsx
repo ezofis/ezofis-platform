@@ -107,6 +107,12 @@ import {
   collectFormTableFields,
 } from './components/generic-overview/AgentEditableTables'
 import { isDocumentGenerateBlock } from './components/generic-overview/documentGenerateTemplate'
+import ActionPrompts, {
+  type ActionPromptNeeds,
+  type ActionPromptResult,
+  getActionPromptNeeds,
+  hasActionPrompts,
+} from './components/ActionPrompts'
 import GenericRequestOverview from './components/generic-overview/GenericRequestOverview'
 import { summarizeQuoteResult } from './components/generic-overview/quoteResultUtils'
 import Header from './components/Header'
@@ -2757,11 +2763,34 @@ const Request = ({
     return true
   }
 
-  const handleMoveNext = async (action: string) => {
+  // Connection prompts (Password / Remarks / Confirm / Signature) for the
+  // action being taken; set while the prompt dialog is open.
+  const [pendingPrompt, setPendingPrompt] = useState<{
+    action: string
+    needs: ActionPromptNeeds
+  } | null>(null)
+
+  const handleMoveNext = async (
+    action: string,
+    prompted?: ActionPromptResult,
+  ) => {
     setActiveAction(action)
+    // Form settings, then stage settings (validateBeforeAction), then the
+    // connection's own prompts.
     if (!validateBeforeAction(action)) {
       setActiveAction(null)
       return
+    }
+    if (!prompted) {
+      const rule = dynamicRules.find(
+        (r: any) => (r.proceedAction || r.action || 'Submit') === action,
+      )
+      const needs = getActionPromptNeeds(rule)
+      if (hasActionPrompts(needs)) {
+        setPendingPrompt({ action, needs })
+        setActiveAction(null)
+        return
+      }
     }
 
     try {
@@ -2864,6 +2893,24 @@ const Request = ({
         selectedItem?.workflowInstanceId || request?.workflowInstanceId
       if (!instanceId) {
         throw new Error('Instance ID is missing')
+      }
+
+      // Save what the connection asked for before the request moves on.
+      if (prompted?.remarks && resolvedWorkflowId) {
+        const { error } = await workflowsApiV6.addInstanceComment(
+          resolvedWorkflowId,
+          instanceId,
+          { comments: `${action}: ${prompted.remarks}`, showTo: 2 },
+        )
+        if (error) throw new Error(String(error))
+      }
+      if (prompted?.signatureDataUrl && resolvedWorkflowId) {
+        const { error } = await workflowsApiV6.addActionSignature(
+          resolvedWorkflowId,
+          instanceId,
+          { action, imageDataUrl: prompted.signatureDataUrl },
+        )
+        if (error) throw new Error(String(error))
       }
 
       const response = await workflowsApiV6.moveNext(instanceId, payload)
@@ -3794,6 +3841,19 @@ const Request = ({
           </AnimateFadeIn>
         </div>
       </div>
+      {pendingPrompt && (
+        <ActionPrompts
+          action={pendingPrompt.action}
+          needs={pendingPrompt.needs}
+          opened={!!pendingPrompt}
+          onCancel={() => setPendingPrompt(null)}
+          onComplete={(result) => {
+            const { action } = pendingPrompt
+            setPendingPrompt(null)
+            void handleMoveNext(action, result)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -7,6 +7,13 @@ public interface IEzofisAuthService
 {
     /// <summary>Login with email and password. Returns JWT or LoginRequiresTwoFactor if 2FA enabled.</summary>
     /// <param name="loggedFrom">Client-supplied login channel, e.g. WEB or MOBILE. Recorded against the login history row.</param>
+    /// <summary>
+    /// Checks the signed-in user's own password (workflow actions whose connection asks for it).
+    /// True/false for password users; null when the user has no password (signs in with SSO).
+    /// </summary>
+    Task<bool?> VerifyOwnPasswordAsync(Guid userId, Guid tenantId, string password, CancellationToken cancellationToken = default) =>
+        Task.FromResult<bool?>(false);
+
     Task<LoginResult> LoginAsync(
         string email,
         string password,

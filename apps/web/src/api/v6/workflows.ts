@@ -823,6 +823,57 @@ const addInstanceComment = async (
   return response
 }
 
+// Re-checks the signed-in user's password before an action whose connection
+// asks for it. { valid } — valid is true for users without a password (SSO).
+const verifyActionPassword = async (password: string) => {
+  const response: { data: { valid: boolean } | null; error: string } = {
+    data: null,
+    error: '',
+  }
+  try {
+    const { data } = await axiosV6({
+      data: JSON.stringify({ password }),
+      headers: getTenantHeaders(),
+      method: 'POST',
+      url: '/auth/verify-password',
+    })
+    response.data = data
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { error?: string } } }
+    response.error =
+      err?.response?.data?.error || 'Could not check the password.'
+  }
+  return response
+}
+
+// Saves the signature drawn for an action (connection "Signature" switch).
+const addActionSignature = async (
+  workflowId: number | string,
+  instanceId: number | string,
+  payload: { action: string; imageDataUrl: string },
+) => {
+  const response: { data: any; error: string } = { data: null, error: '' }
+  try {
+    const { data } = await axiosV6({
+      data: JSON.stringify(payload),
+      headers: getTenantHeaders(),
+      method: 'POST',
+      url: `/workflows/${workflowId}/instances/${instanceId}/action-signatures`,
+    })
+    response.data = data
+  } catch (e: unknown) {
+    const err = e as {
+      message?: string
+      response?: { data?: { error?: string } }
+    }
+    response.error =
+      err?.response?.data?.error ||
+      err?.message ||
+      'Could not save the signature.'
+  }
+  return response
+}
+
 const getInstanceAttachments = async (
   workflowId: number | string,
   instanceId: number | string,
@@ -1183,6 +1234,7 @@ export const getWorkflowsByActivityCounts = async (
 
 export const workflowsApiV6 = {
   addInstanceAttachment,
+  addActionSignature,
   addInstanceComment,
   createWorkflow,
   deleteWorkflow,
@@ -1198,6 +1250,7 @@ export const workflowsApiV6 = {
   startWorkflow,
   startWorkflowJson,
   updateWorkflow,
+  verifyActionPassword,
   getAllWorkflows,
   getApAgentJobStatus,
   getCompletedList,
