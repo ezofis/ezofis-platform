@@ -2056,7 +2056,9 @@ function getMissingRequiredUserLabels(
   }
 
   if (step === 1) {
-    return getMissingRequiredLabels([{ label: staticT`Role`, value: user.role }])
+    return getMissingRequiredLabels([
+      { label: staticT`Role`, value: user.role },
+    ])
   }
 
   const loginFields = [
@@ -2068,7 +2070,8 @@ function getMissingRequiredUserLabels(
 
   if (user.loginType === 'Password' && user.resetPassword !== false) {
     loginFields.push({
-      label: user.resetPassword === true ? staticT`New Password` : staticT`Password`,
+      label:
+        user.resetPassword === true ? staticT`New Password` : staticT`Password`,
       value: user.password,
     })
   }
@@ -2810,13 +2813,17 @@ function UserSetup({
   return (
     <SettingsWizardLayout
       activeStep={activeStep}
+      // The user's email names the user being created / edited.
+      entityName={draftUser.email}
       headerDescription={USER_SETUP_STEP_MSGS[activeStep]?.description}
       headerTitle={USER_SETUP_STEP_MSGS[activeStep]?.title}
+      isNewItem={editingUserId === null}
       isNextDisabled={isNextDisabled}
       isSaving={isSaving}
       moduleTitle={msg`User Management`}
       saveLabel={editingUserId ? t`Update User` : t`Save User`}
       steps={wizardSteps}
+      unsavedValue={draftUser}
       setupTitle={editingUserId ? msg`Edit User` : msg`Create User`}
       onBack={handleBack}
       onBackToSettings={onBackToSettings}

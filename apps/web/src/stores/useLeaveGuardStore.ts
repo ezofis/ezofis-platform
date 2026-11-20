@@ -12,6 +12,10 @@ export type LeaveGuard = {
   discard?: () => void
   /** Number of unsaved changes (0 = nothing to protect). */
   getChangeCount: () => number
+  /** Name of what is being edited (shown in the dialog), e.g. the user's email or the group name. */
+  getItemName?: () => string | undefined
+  /** Never saved yet, rather than an existing item with unsaved changes (changes the dialog's wording). */
+  isNew?: () => boolean
   /** Save as draft; resolve false to stay on the page. */
   save: () => Promise<boolean>
 }
@@ -58,8 +62,10 @@ export const useLeaveGuard = (enabled: boolean, guard: LeaveGuard) => {
     if (!enabled) return
     return useLeaveGuardStore.getState().register({
       discard: () => guardRef.current.discard?.(),
+      isNew: () => guardRef.current.isNew?.() ?? false,
       save: () => guardRef.current.save(),
       getChangeCount: () => guardRef.current.getChangeCount(),
+      getItemName: () => guardRef.current.getItemName?.(),
     })
   }, [enabled])
 }
