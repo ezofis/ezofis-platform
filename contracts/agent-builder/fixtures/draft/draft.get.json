@@ -45,7 +45,8 @@
     "instructions",
     "skills",
     "rules",
-    "checks"
+    "checks",
+    "formula_tools"
   ],
   "sections": {
     "instructions": {
@@ -89,6 +90,7 @@
     },
     "tables": [],
     "checks": [],
+    "formula_tools": [],
     "tools": {
       "enabled": [
         "submit_output",

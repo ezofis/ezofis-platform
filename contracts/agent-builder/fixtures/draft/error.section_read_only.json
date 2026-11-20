@@ -2,6 +2,6 @@
   "detail": {
     "error": "section_read_only",
     "section": "tools",
-    "detail": "Only instructions, skills, rules and checks can be saved here."
+    "detail": "Only instructions, skills, rules, checks and formula tools can be saved here."
   }
 }
