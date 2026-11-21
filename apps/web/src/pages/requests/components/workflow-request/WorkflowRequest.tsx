@@ -313,7 +313,7 @@ const WorkflowRequest = ({
   const hasAgentResponseTabs = agentResponseTabs.length > 0
 
   const initialAgentId =
-    agentResponseTabs[agentResponseTabs.length - 1]?.id ??
+    agentResponseTabs[0]?.id ??
     agentBlocks.find(
       (b: any) =>
         String(b.type || '') !== 'DOCUMENT_GENERATE_AGENT' &&
@@ -335,7 +335,7 @@ const WorkflowRequest = ({
 
   useEffect(() => {
     if (!hasAgentResponseTabs) return
-    const newestId = agentResponseTabs[agentResponseTabs.length - 1]?.id
+    const newestId = agentResponseTabs[0]?.id
     if (!newestId) return
     const prevKey = prevAgentResponseTabKey.current
     const isFirstLoad = prevKey === ''
@@ -353,7 +353,7 @@ const WorkflowRequest = ({
       (block) => block.id === selectedAgentBlockId,
     )
     if (stillVisible) return
-    const fallbackId = agentResponseTabs[agentResponseTabs.length - 1]?.id
+    const fallbackId = agentResponseTabs[0]?.id
     if (!fallbackId) {
       setSelectedAgentBlockId(null)
       setActiveTab('summary')
@@ -1187,7 +1187,7 @@ const WorkflowRequest = ({
                                   setSelectedAgentBlockId(null)
                                   setActiveTab(
                                     hasAgentResponseTabs
-                                      ? `agent:${agentResponseTabs[agentResponseTabs.length - 1]?.id}`
+                                      ? `agent:${agentResponseTabs[0]?.id}`
                                       : 'summary',
                                   )
                                 }}
