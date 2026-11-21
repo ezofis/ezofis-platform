@@ -13,12 +13,14 @@ import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummar
 import type { AgentFormView } from './formView'
 import QualifyAgentResultView from '../generic-overview/QualifyAgentResultView'
 import AgentActivityList from './AgentActivityList'
+import AgentLegacyResult from './AgentLegacyResult'
 import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
 import AgentResultLoading from './AgentResultLoading'
 import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
 import DocumentPrepResultView from './DocumentPrepResultView'
+import { legacyReplyForScreen } from './legacyReply'
 import {
   qualifyRunToLegacyResult,
   resolveAgentScreen,
@@ -90,6 +92,12 @@ const AgentNodeTab = ({
     if (screen === 'qualify') return qualifyRunToLegacyResult(env.output)
     return null
   }, [env?.output, screen])
+  // Tickets that ran the old built-in agents (before this workflow was switched to the generic flow) have
+  // no Agent Builder run; their original result is still on the ticket as qualify/quoteAgentResponse.
+  const legacyReply = useMemo(
+    () => (env ? null : legacyReplyForScreen(requestData, screen)),
+    [env, requestData, screen],
+  )
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
@@ -127,6 +135,10 @@ const AgentNodeTab = ({
   }
 
   if (!env) {
+    // Pre-conversion ticket: show the old built-in agent's original result instead of an empty tab.
+    if (!nodeIsCurrent && legacyReply) {
+      return <AgentLegacyResult nodeName={nodeName} reply={legacyReply} />
+    }
     return (
       <div
         className='flex items-center gap-2 p-4 text-13 text-gray-11'
