@@ -133,10 +133,12 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
-        var archiveBaseFileName = RepositoryArchiveFileNameResolver.ResolveArchiveBaseFileName(
-            repo.Fields,
-            fieldValues,
-            request.FileName);
+        var archiveBaseFileName = request.KeepOriginalFileName
+            ? RepositoryArchiveFileNameResolver.OriginalBaseFileName(request.FileName)
+            : RepositoryArchiveFileNameResolver.ResolveArchiveBaseFileName(
+                repo.Fields,
+                fieldValues,
+                request.FileName);
 
         var baseFileName = RepositoryFilePathHelper.GetBaseFileName(archiveBaseFileName);
         var fileVersion = await RepositoryItemVersionResolver.ResolveNextFileVersionAsync(

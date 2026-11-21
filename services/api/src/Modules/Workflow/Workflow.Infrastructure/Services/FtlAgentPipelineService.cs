@@ -634,7 +634,8 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
                 transactionId: null,
                 args.UserId,
                 cancellationToken,
-                allowIncompleteFolderMetadata: true);
+                allowIncompleteFolderMetadata: true,
+                kind: WorkflowAttachmentKind.Generated);
 
             await _moveNextSupport.SaveAgentValidationAsync(
                 args.WorkflowId,

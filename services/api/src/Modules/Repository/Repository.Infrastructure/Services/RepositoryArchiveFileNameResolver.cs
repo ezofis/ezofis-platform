@@ -71,6 +71,17 @@ internal static class RepositoryArchiveFileNameResolver
             || Compact(field.SqlColumnName).Equals("Filename", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The uploaded file's own name, made safe for storage and with an extension (no naming field involved).</summary>
+    public static string OriginalBaseFileName(string originalFileName)
+    {
+        var baseName = RepositoryFilePathHelper.GetBaseFileName(originalFileName);
+        var ext = Path.GetExtension(baseName);
+        var stem = RepositoryFilePathHelper.SanitizePathSegment(Path.GetFileNameWithoutExtension(baseName));
+        if (string.IsNullOrWhiteSpace(stem))
+            stem = "document";
+        return RepositoryFilePathHelper.EnsureFileNameHasExtension($"{stem}{ext}", filePath: originalFileName);
+    }
+
     public static string ResolveArchiveBaseFileName(
         IReadOnlyList<RepositoryFieldDto> allFields,
         IReadOnlyDictionary<string, string> metadata,

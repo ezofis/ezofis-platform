@@ -153,7 +153,8 @@ public sealed class EmlAttachmentExtractionService : IEmlAttachmentExtractionSer
                 transactionId: null,
                 userId,
                 cancellationToken,
-                allowIncompleteFolderMetadata: true);
+                allowIncompleteFolderMetadata: true,
+                kind: WorkflowAttachmentKind.Extracted);
 
             await RecordExtractionAsync(
                 connection,

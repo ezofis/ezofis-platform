@@ -29,8 +29,8 @@ public record AttachmentItem(
     Guid? RepositoryId,
     Guid? ItemId,
     /// <summary>
-    /// True for the source .eml (email tickets) and for generated quote PDFs
-    /// (<c>*_quote_N.pdf</c>) so the UI can show those first and treat the rest as supporting files.
+    /// True for the source .eml (email tickets) and for documents a workflow step generated (quote PDFs, step PDFs),
+    /// so the UI can show those first and treat the rest as supporting files.
     /// </summary>
     bool IsOriginal = false
 );

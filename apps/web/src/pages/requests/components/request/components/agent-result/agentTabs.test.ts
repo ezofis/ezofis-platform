@@ -56,14 +56,14 @@ describe('generic Agent nodes in the ticket tabs', () => {
     ).toBe(false)
   })
 
-  it('tabs: newest first, node without run only while current, legacy blocks keep working', () => {
+  it('tabs: flow order (newest last), node without run only while current, legacy blocks keep working', () => {
     const tabs = getAgentResponseTabs(
       [prep, qualify, legacyQuote],
       { activityId: 'other' },
       undefined,
       runs,
     )
-    expect(tabs.map((b) => b.id)).toEqual(['act_qualify', 'act_prep'])
+    expect(tabs.map((b) => b.id)).toEqual(['act_prep', 'act_qualify'])
     const waiting = getAgentResponseTabs(
       [prep, qualify],
       { activityId: 'act_qualify' },
@@ -180,6 +180,6 @@ describe('"show together with the next Agent step"', () => {
         undefined,
         both,
       ).map((x) => x.id),
-    ).toEqual(['act_qualify', 'act_prep'])
+    ).toEqual(['act_prep', 'act_qualify'])
   })
 })

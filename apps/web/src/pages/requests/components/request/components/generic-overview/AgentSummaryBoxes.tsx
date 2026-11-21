@@ -154,6 +154,69 @@ const getWorkflowGraph = (workflow?: WorkflowLike) => {
   return { blocks: blocks as any[], rules: rules as any[] }
 }
 
+/**
+ * `items` sorted by where their block sits in the workflow's connections: a block comes after every block that leads to it
+ * (longest path from the start, loops back to an earlier step ignored). Blocks with no connections keep their place at the end.
+ */
+export const orderBlocksByFlow = <T extends { id: string }>(
+  items: T[],
+  workflow?: WorkflowLike,
+): T[] => {
+  const { blocks, rules } = getWorkflowGraph(workflow)
+  if (items.length < 2 || rules.length === 0) return items
+  const ids = blocks.map((b) => String(b?.id || '')).filter(Boolean)
+  const known = new Set(ids)
+  const next = new Map<string, string[]>(ids.map((id) => [id, []]))
+  const hasIncoming = new Set<string>()
+  for (const rule of rules) {
+    const from = String(rule?.fromBlockId || '')
+    const to = String(rule?.toBlockId || '')
+    if (!known.has(from) || !known.has(to) || from === to) continue
+    next.get(from)!.push(to)
+    hasIncoming.add(to)
+  }
+
+  // Depth-first walk from the start block(s); an edge back to a block still being walked is a loop and is dropped.
+  const forward = new Map<string, string[]>(ids.map((id) => [id, []]))
+  const state = new Map<string, 'done' | 'open'>()
+  const walk = (id: string) => {
+    state.set(id, 'open')
+    for (const to of next.get(id) || []) {
+      if (state.get(to) === 'open') continue
+      forward.get(id)!.push(to)
+      if (!state.has(to)) walk(to)
+    }
+    state.set(id, 'done')
+  }
+  for (const id of ids) if (!hasIncoming.has(id) && !state.has(id)) walk(id)
+  for (const id of ids) if (!state.has(id)) walk(id)
+
+  // Longest path from a start block = the step's position in the flow.
+  const pending = new Map<string, number>(ids.map((id) => [id, 0]))
+  for (const targets of forward.values()) {
+    for (const to of targets) pending.set(to, (pending.get(to) || 0) + 1)
+  }
+  const level = new Map<string, number>()
+  const queue = ids.filter((id) => pending.get(id) === 0)
+  for (const id of queue) level.set(id, 0)
+  while (queue.length > 0) {
+    const id = queue.shift() as string
+    for (const to of forward.get(id) || []) {
+      level.set(to, Math.max(level.get(to) || 0, (level.get(id) || 0) + 1))
+      const left = (pending.get(to) || 0) - 1
+      pending.set(to, left)
+      if (left === 0) queue.push(to)
+    }
+  }
+
+  const position = (item: T) =>
+    level.get(String(item.id)) ?? Number.MAX_SAFE_INTEGER
+  return items
+    .map((item, index) => ({ index, item }))
+    .sort((a, b) => position(a.item) - position(b.item) || a.index - b.index)
+    .map(({ item }) => item)
+}
+
 /** Block ids reachable AFTER `fromBlockId` via workflow rules (not including self). */
 const getDescendantBlockIds = (fromBlockId: string, rules: any[]) => {
   const descendants = new Set<string>()
@@ -500,11 +563,46 @@ export const agentIsRunning = (
 
 /**
  * Agents that should appear as tabs: those with a response, plus the agent
- * currently running — newest-first (pipeline order reversed).
+ * currently running — in flow order (pass blocks sorted by {@link orderBlocksByFlow});
+ * the last tab is the newest result.
  *
  * Document Generate is status-only (cards); it is never listed as a tab.
  * PDF for that stage is shown in the agent detail / left recent document.
  */
+/** A block where a person acts (user / group / external actor step). */
+const isPersonStep = (block: any) => /ACTOR|USER|GROUP/.test(String(block?.type || ''))
+
+/**
+ * True when `fromId` reaches `toId` through the workflow's rules without passing a person's step (conditions and other automatic
+ * steps are fine). Without a workflow graph there is nothing to check, so it is true.
+ */
+const leadsWithoutPersonStep = (
+  workflow: WorkflowLike | undefined,
+  fromId: string,
+  toId: string,
+) => {
+  const { blocks, rules } = getWorkflowGraph(workflow)
+  if (rules.length === 0) return true
+  const byId = new Map(blocks.map((b) => [String(b?.id || ''), b]))
+  const queue = [fromId]
+  const seen = new Set<string>([fromId])
+  while (queue.length > 0) {
+    const id = queue.shift() as string
+    for (const rule of rules) {
+      if (String(rule?.fromBlockId || '') !== id) continue
+      const next = String(rule?.toBlockId || '')
+      if (next === toId) return true
+      if (!next || seen.has(next)) continue
+      seen.add(next)
+      const block = byId.get(next)
+      // Stop at a person's step and at other agents: only automatic steps may sit in between.
+      if (!block || isPersonStep(block) || String(block.type || '').includes('AGENT')) continue
+      queue.push(next)
+    }
+  }
+  return false
+}
+
 /** Generic Agent node set to "Show together with the next Agent step" (agentNode.display.showWithNext). */
 export const isShownWithNext = (block: AgentBlock) =>
   block.type === 'AGENT' &&
@@ -514,15 +612,18 @@ export const isShownWithNext = (block: AgentBlock) =>
  * Which visible Agent block hosts each merged block's result. A block that is shown with the next Agent step goes into the tab of the next
  * visible Agent block after it (following the chain when that one is itself merged). A block whose next step has no tab (yet) keeps its own
  * tab, so a result is never hidden: e.g. Document Preparation that ended in needs_ocr and never reached Qualify.
+ * A person's step between the two (e.g. FTL Qualify -> "Qualify" user step -> FTL Quote) also keeps the tab: that person acts on this result.
  * Returns hostId -> merged blocks in flow order.
  */
-const mergeTargets = (visible: AgentBlock[]) => {
+const mergeTargets = (visible: AgentBlock[], workflow?: WorkflowLike) => {
   const host = new Map<string, string>()
   for (let i = 0; i < visible.length; i++) {
     const block = visible[i]
     if (!isShownWithNext(block)) continue
     const next = visible.slice(i + 1).find((b) => b.type === 'AGENT')
-    if (next) host.set(block.id, next.id)
+    if (next && leadsWithoutPersonStep(workflow, block.id, next.id)) {
+      host.set(block.id, next.id)
+    }
   }
   const resolve = (id: string): string => {
     const seen = new Set<string>()
@@ -558,9 +659,9 @@ export const getAgentResponseTabs = (
 ) => {
   const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
   if (visible.length > 0) {
-    const { host } = mergeTargets(visible)
+    const { host } = mergeTargets(visible, workflow)
     // A merged block has no tab of its own: it sits inside its host's tab.
-    return visible.filter((b) => !host.has(b.id)).reverse()
+    return visible.filter((b) => !host.has(b.id))
   }
 
   const fallback = agentBlocks.find((block) => !isDocGenBlock(block))
@@ -577,7 +678,7 @@ export const getMergedAgentBlocks = (
   agentRuns?: AgentRunsByActivity,
 ) => {
   const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
-  const { host, resolve } = mergeTargets(visible)
+  const { host, resolve } = mergeTargets(visible, workflow)
   return visible.filter((b) => host.has(b.id) && resolve(b.id) === hostId)
 }
 

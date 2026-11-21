@@ -175,7 +175,8 @@ public sealed class WorkflowPdfGenerationService : IWorkflowPdfGenerationService
             transactionId,
             userId,
             cancellationToken,
-            allowIncompleteFolderMetadata: true);
+            allowIncompleteFolderMetadata: true,
+            kind: WorkflowAttachmentKind.Generated);
 
         await BindGeneratedPdfToFormAsync(
             settings.GeneratePDFFields,

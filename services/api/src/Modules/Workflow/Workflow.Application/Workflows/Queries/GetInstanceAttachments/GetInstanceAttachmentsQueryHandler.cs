@@ -9,17 +9,20 @@ public sealed class GetInstanceAttachmentsQueryHandler : IRequestHandler<GetInst
     private readonly IDynamicTableRepository _dynamicTableRepository;
     private readonly IWorkflowProcessAddonService _processAddon;
     private readonly IUserEmailLookup _userEmails;
+    private readonly IWorkflowGeneratedAttachmentStore? _generated;
 
     public GetInstanceAttachmentsQueryHandler(
         IWorkflowRepository workflowRepository,
         IDynamicTableRepository dynamicTableRepository,
         IWorkflowProcessAddonService processAddon,
-        IUserEmailLookup userEmails)
+        IUserEmailLookup userEmails,
+        IWorkflowGeneratedAttachmentStore? generated = null)
     {
         _workflowRepository = workflowRepository;
         _dynamicTableRepository = dynamicTableRepository;
         _processAddon = processAddon;
         _userEmails = userEmails;
+        _generated = generated;
     }
 
     public async Task<GetInstanceAttachmentsQueryResult> Handle(GetInstanceAttachmentsQuery request, CancellationToken cancellationToken)
@@ -35,6 +38,10 @@ public sealed class GetInstanceAttachmentsQueryHandler : IRequestHandler<GetInst
                 (await _processAddon.ListByProcessAsync(request.WorkflowId, request.InstanceId, cancellationToken))
                 .Select(a => a.CreatedBy)),
             cancellationToken);
+        var generatedItemIds = _generated == null
+            ? new HashSet<Guid>()
+            : await _generated.ListGeneratedItemIdsAsync(request.WorkflowId, request.InstanceId, cancellationToken);
+        bool IsGenerated(Guid? itemId) => itemId is { } id && generatedItemIds.Contains(id);
 
         var attachmentItems = attachments.Select(a =>
         {
@@ -54,7 +61,7 @@ public sealed class GetInstanceAttachmentsQueryHandler : IRequestHandler<GetInst
                 a.ModifiedAtUtc,
                 RepositoryId: a.RepositoryId ?? workflowRepositoryGuid,
                 ItemId: a.ItemId,
-                IsOriginal: WorkflowAttachmentOriginality.IsOriginal(fileName, a.ContentType));
+                IsOriginal: WorkflowAttachmentOriginality.IsOriginal(fileName, a.ContentType, IsGenerated(a.ItemId)));
         }).ToList();
 
         var knownItemIds = attachmentItems
@@ -84,12 +91,12 @@ public sealed class GetInstanceAttachmentsQueryHandler : IRequestHandler<GetInst
                 ModifiedAtUtc: null,
                 RepositoryId: addon.RepositoryId,
                 ItemId: addon.ItemId,
-                IsOriginal: WorkflowAttachmentOriginality.IsOriginal(fileName, contentType: null)));
+                IsOriginal: WorkflowAttachmentOriginality.IsOriginal(fileName, contentType: null, IsGenerated(addon.ItemId))));
 
             knownItemIds.Add(addon.ItemId);
         }
 
-        // Original .eml first, then other originals (quote PDFs), then supporting files by recency.
+        // Original .eml first, then other originals (generated documents), then supporting files by recency.
         attachmentItems = attachmentItems
             .OrderByDescending(a => WorkflowAttachmentOriginality.LooksLikeEml(a.FileName, a.ContentType))
             .ThenByDescending(a => a.IsOriginal)

@@ -52,6 +52,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
 
         services.Configure<AgentsChatOptions>(configuration.GetSection(AgentsChatOptions.SectionName));
         services.AddScoped<IWorkflowInstanceStore, WorkflowInstanceStore>();
+        services.AddScoped<IWorkflowGeneratedAttachmentStore, WorkflowGeneratedAttachmentStore>();
         services.AddScoped<IWorkflowRepository, WorkflowRepository>();
         services.AddScoped<IUnitOfWork, WorkflowUnitOfWork>();
         services.AddScoped<CurrentUserProvider>();
