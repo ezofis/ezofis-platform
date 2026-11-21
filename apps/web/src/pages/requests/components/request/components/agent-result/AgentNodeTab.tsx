@@ -11,6 +11,7 @@ import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
 import type { AgentFormView } from './formView'
+import type { RerunDoc } from './rerunDocuments'
 import QualifyAgentResultView from '../generic-overview/QualifyAgentResultView'
 import AgentActivityList from './AgentActivityList'
 import AgentQuoteForm from './AgentQuoteForm'
@@ -28,6 +29,8 @@ type Props = {
   activityId: string
   /** The Agent node's block (settings.agentNode.display.renderer picks the quote screen). */
   agentBlock?: { id: string; settings?: Record<string, unknown>; type: string }
+  /** The ticket's current attachments, shown in the re-run dialog so the user sees what the run will use. */
+  attachments?: RerunDoc[]
   /** Shown as a section inside another node's tab: that section already carries the name. */
   embedded?: boolean
   /** Form values and setters of the ticket: needed by the form-backed (quote) screen. */
@@ -42,6 +45,8 @@ type Props = {
   run?: InstanceAgentRun
   viewOnly?: boolean
   workflowId: number | string
+  /** Opens the Attachments tab (so a document can be added before re-running). */
+  onOpenAttachments?: () => void
   /** Switches the ticket to its form tab (editable tables are edited there). */
   onOpenForm?: () => void
 }
@@ -50,6 +55,7 @@ type Props = {
 const AgentNodeTab = ({
   activityId,
   agentBlock,
+  attachments,
   embedded,
   formView,
   instanceId,
@@ -61,6 +67,7 @@ const AgentNodeTab = ({
   run,
   viewOnly,
   workflowId,
+  onOpenAttachments,
   onOpenForm,
 }: Props) => {
   const { t } = useLingui()
@@ -308,11 +315,14 @@ const AgentNodeTab = ({
         </div>
       </div>
       <AgentRerunDialog
+        attachments={attachments}
+        lastRunAt={run?.createdAt}
         nodeIsCurrent={nodeIsCurrent}
         nodeName={nodeName}
         opened={confirmOpen}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={onConfirm}
+        onOpenAttachments={onOpenAttachments}
       />
     </div>
   )

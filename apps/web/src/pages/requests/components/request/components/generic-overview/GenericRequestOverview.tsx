@@ -1065,6 +1065,7 @@ const DocumentFormSplitLayout = ({
               {selectedAgentBlock.type === 'AGENT' ? (
                 <GenericAgentDetail
                   agentBlock={selectedAgentBlock}
+                  attachments={attachments}
                   isLoading={genericRuns.isLoading}
                   merged={mergedAgents}
                   rawWorkflowData={rawWorkflowData}
@@ -1079,6 +1080,7 @@ const DocumentFormSplitLayout = ({
                     onFieldChange,
                     onFieldsChange,
                   }}
+                  onOpenAttachments={() => selectTab('attachments')}
                   onOpenForm={() => selectTab('summary')}
                 />
               ) : (
@@ -1984,6 +1986,7 @@ const GenericRequestOverview = ({
                     {selectedAgentBlock.type === 'AGENT' ? (
                       <GenericAgentDetail
                         agentBlock={selectedAgentBlock}
+                        attachments={attachments}
                         isLoading={genericRuns.isLoading}
                         rawWorkflowData={rawWorkflowData}
                         requestData={selectedItem}
@@ -1996,6 +1999,10 @@ const GenericRequestOverview = ({
                           readOnlyFieldIds,
                           onFieldChange,
                           onFieldsChange,
+                        }}
+                        onOpenAttachments={() => {
+                          setSelectedAgentBlockId(null)
+                          setRightView('attachments')
                         }}
                         onOpenForm={() => setSelectedAgentBlockId(null)}
                       />
