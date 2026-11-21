@@ -367,7 +367,10 @@ public sealed record RepositoryUploadItemRequest(
     /// which keeps multi-GB exports fast and inside request timeouts.</summary>
     string? SourceStoragePath = null,
     /// <summary>Storage provider code of <see cref="SourceStoragePath"/>.</summary>
-    string? SourceStorageProviderCode = null);
+    string? SourceStorageProviderCode = null,
+    /// <summary>The file keeps its own name (e.g. a file taken out of an email, a generated document) instead of the repository's
+    /// naming field. Folder placement and metadata are unchanged; only the stored file name differs.</summary>
+    bool KeepOriginalFileName = false);
 
 public sealed record RepositoryUploadItemResult(
     Guid ItemId,

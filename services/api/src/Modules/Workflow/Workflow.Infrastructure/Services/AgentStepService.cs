@@ -334,6 +334,8 @@ public sealed class AgentStepService : IAgentStepService
                 FormEntryId: ctx.FormEntryId,
                 FormDataFields: map?.FormDataFields,
                 FormLineItemsJson: map?.FormLineItemsJson,
+                // The whole ticket form (earlier steps' values + this node's), so the mailbox snapshot of the move keeps them.
+                SubmittedFormDataJson: map?.MailboxFormDataJson,
                 TargetActivityId: decision.TargetActivityId),
             cancellationToken);
         if (!moved.Success)

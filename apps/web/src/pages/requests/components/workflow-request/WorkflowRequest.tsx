@@ -38,6 +38,7 @@ import AgentSummaryBoxes, {
   formatAgentDisplayLabel,
   getAgentResponseTabs,
   isShownInRequestPage,
+  orderBlocksByFlow,
 } from '../request/components/generic-overview/AgentSummaryBoxes'
 import DocumentFormUpload from '../request/components/newrequest/DocumentFormUpload'
 import Header from '../request/components/newrequest/Header'
@@ -291,7 +292,10 @@ const WorkflowRequest = ({
 
   const agentBlocks = useMemo(() => {
     const blocks = extractBlocks(workflow)
-    return blocks.filter((b: any) => b.type && b.type.includes('AGENT'))
+    return orderBlocksByFlow(
+      blocks.filter((b: any) => b.type && b.type.includes('AGENT')),
+      workflow,
+    )
   }, [workflow])
 
   const agentResponseTabs = useMemo(
@@ -309,7 +313,7 @@ const WorkflowRequest = ({
   const hasAgentResponseTabs = agentResponseTabs.length > 0
 
   const initialAgentId =
-    agentResponseTabs[0]?.id ??
+    agentResponseTabs[agentResponseTabs.length - 1]?.id ??
     agentBlocks.find(
       (b: any) =>
         String(b.type || '') !== 'DOCUMENT_GENERATE_AGENT' &&
@@ -331,7 +335,7 @@ const WorkflowRequest = ({
 
   useEffect(() => {
     if (!hasAgentResponseTabs) return
-    const newestId = agentResponseTabs[0]?.id
+    const newestId = agentResponseTabs[agentResponseTabs.length - 1]?.id
     if (!newestId) return
     const prevKey = prevAgentResponseTabKey.current
     const isFirstLoad = prevKey === ''
@@ -349,7 +353,7 @@ const WorkflowRequest = ({
       (block) => block.id === selectedAgentBlockId,
     )
     if (stillVisible) return
-    const fallbackId = agentResponseTabs[0]?.id
+    const fallbackId = agentResponseTabs[agentResponseTabs.length - 1]?.id
     if (!fallbackId) {
       setSelectedAgentBlockId(null)
       setActiveTab('summary')
@@ -1183,7 +1187,7 @@ const WorkflowRequest = ({
                                   setSelectedAgentBlockId(null)
                                   setActiveTab(
                                     hasAgentResponseTabs
-                                      ? `agent:${agentResponseTabs[0]?.id}`
+                                      ? `agent:${agentResponseTabs[agentResponseTabs.length - 1]?.id}`
                                       : 'summary',
                                   )
                                 }}
