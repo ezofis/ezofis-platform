@@ -665,7 +665,7 @@ const DocumentFormSplitLayout = ({
   const hasAgentResponseTabs = agentResponseTabs.length > 0
 
   const initialAgentId =
-    agentResponseTabs[agentResponseTabs.length - 1]?.id ??
+    agentResponseTabs[0]?.id ??
     agentBlocks.find(
       (b) =>
         String(b.type || '') !== 'DOCUMENT_GENERATE_AGENT' &&
@@ -686,7 +686,7 @@ const DocumentFormSplitLayout = ({
   // Do not re-open agent tabs when the user navigates to Attachments/Comments/History.
   useEffect(() => {
     if (!hasAgentResponseTabs) return
-    const newestId = agentResponseTabs[agentResponseTabs.length - 1]?.id
+    const newestId = agentResponseTabs[0]?.id
     if (!newestId) return
     const prevKey = prevAgentResponseTabKey.current
     const isFirstLoad = prevKey === ''
@@ -705,7 +705,7 @@ const DocumentFormSplitLayout = ({
       (block) => block.id === selectedAgentBlockId,
     )
     if (stillVisible) return
-    const fallbackId = agentResponseTabs[agentResponseTabs.length - 1]?.id
+    const fallbackId = agentResponseTabs[0]?.id
     if (!fallbackId) {
       setSelectedAgentBlockId(null)
       setActiveTab('summary')
@@ -1097,7 +1097,7 @@ const DocumentFormSplitLayout = ({
                     setSelectedAgentBlockId(null)
                     setActiveTab(
                       hasAgentResponseTabs
-                        ? `agent:${agentResponseTabs[agentResponseTabs.length - 1]?.id}`
+                        ? `agent:${agentResponseTabs[0]?.id}`
                         : 'summary',
                     )
                   }}

@@ -563,8 +563,8 @@ export const agentIsRunning = (
 
 /**
  * Agents that should appear as tabs: those with a response, plus the agent
- * currently running — in flow order (pass blocks sorted by {@link orderBlocksByFlow});
- * the last tab is the newest result.
+ * currently running — newest first: the flow order (pass blocks sorted by {@link orderBlocksByFlow})
+ * reversed, so the latest result is the first tab and opens by default.
  *
  * Document Generate is status-only (cards); it is never listed as a tab.
  * PDF for that stage is shown in the agent detail / left recent document.
@@ -660,8 +660,8 @@ export const getAgentResponseTabs = (
   const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
   if (visible.length > 0) {
     const { host } = mergeTargets(visible, workflow)
-    // A merged block has no tab of its own: it sits inside its host's tab.
-    return visible.filter((b) => !host.has(b.id))
+    // A merged block has no tab of its own: it sits inside its host's tab. Newest result first (flow order reversed).
+    return visible.filter((b) => !host.has(b.id)).reverse()
   }
 
   const fallback = agentBlocks.find((block) => !isDocGenBlock(block))
