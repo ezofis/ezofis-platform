@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { InstanceAgentRun } from '@/api/v6/agentRuns'
 import type { AgentFormView } from './formView'
+import type { RerunDoc } from './rerunDocuments'
 import AgentNodeTab from './AgentNodeTab'
 import { chipForRun } from './agentResultModel'
 
@@ -21,6 +22,7 @@ type Block = {
 
 /** One merged node's result as a collapsible section of the host tab. Native details/summary: keyboard and screen reader friendly, no script. */
 const MergedSection = ({
+  attachments,
   defaultOpen,
   formView,
   instanceId,
@@ -31,8 +33,10 @@ const MergedSection = ({
   requestData,
   viewOnly,
   workflowId,
+  onOpenAttachments,
   onOpenForm,
 }: {
+  attachments?: RerunDoc[]
   defaultOpen: boolean
   formView?: AgentFormView
   instanceId: number | string
@@ -43,6 +47,7 @@ const MergedSection = ({
   requestData?: unknown
   viewOnly?: boolean
   workflowId: number | string
+  onOpenAttachments?: () => void
   onOpenForm?: () => void
 }) => {
   const { t } = useLingui()
@@ -77,6 +82,7 @@ const MergedSection = ({
         <AgentNodeTab
           activityId={merged.block.id}
           agentBlock={merged.block as never}
+          attachments={attachments}
           formView={formView}
           instanceId={instanceId}
           isLoading={isLoading}
@@ -88,6 +94,7 @@ const MergedSection = ({
           viewOnly={viewOnly}
           workflowId={workflowId}
           embedded
+          onOpenAttachments={onOpenAttachments}
           onOpenForm={onOpenForm}
         />
       </div>
@@ -103,6 +110,7 @@ const MergedSection = ({
  */
 const GenericAgentDetail = ({
   agentBlock,
+  attachments,
   formView,
   isLoading,
   merged,
@@ -111,9 +119,12 @@ const GenericAgentDetail = ({
   run,
   title,
   viewOnly,
+  onOpenAttachments,
   onOpenForm,
 }: {
   agentBlock: Block
+  /** The ticket's current attachments (the re-run dialog shows them). */
+  attachments?: RerunDoc[]
   /** Form values and setters of the ticket (the quote screen of a node with display.renderer "quote-form" needs them). */
   formView?: AgentFormView
   isLoading?: boolean
@@ -125,6 +136,7 @@ const GenericAgentDetail = ({
   run?: InstanceAgentRun
   title: string
   viewOnly?: boolean
+  onOpenAttachments?: () => void
   onOpenForm?: () => void
 }) => {
   const instanceId = requestData?.workflowInstanceId || requestData?.processId
@@ -135,6 +147,7 @@ const GenericAgentDetail = ({
       <AgentNodeTab
         activityId={agentBlock.id}
         agentBlock={agentBlock as never}
+        attachments={attachments}
         formView={formView}
         instanceId={instanceId}
         isLoading={isLoading}
@@ -145,10 +158,12 @@ const GenericAgentDetail = ({
         run={run}
         viewOnly={viewOnly}
         workflowId={workflowId}
+        onOpenAttachments={onOpenAttachments}
         onOpenForm={onOpenForm}
       />
       {(merged || []).map((m) => (
         <MergedSection
+          attachments={attachments}
           defaultOpen={!run}
           formView={formView}
           instanceId={instanceId}
@@ -160,6 +175,7 @@ const GenericAgentDetail = ({
           requestData={requestData}
           viewOnly={viewOnly}
           workflowId={workflowId}
+          onOpenAttachments={onOpenAttachments}
           onOpenForm={onOpenForm}
         />
       ))}
