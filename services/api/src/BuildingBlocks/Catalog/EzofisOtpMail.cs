@@ -14,7 +14,7 @@ namespace SaaSApp.Catalog;
 public static class EzofisOtpMail
 {
     public const string LogoUrl = "https://app.ezofis.com/logo/main_black.png";
-    public const string Subject = "[Ezofis] Sudo email verification code";
+    public const string Subject = "[Ezofis] Your Login Verification Code";
 
     public static void Apply(
         MailMessage mail,
