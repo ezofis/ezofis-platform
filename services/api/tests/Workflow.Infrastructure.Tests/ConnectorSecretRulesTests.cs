@@ -166,7 +166,8 @@ public sealed class ConnectorSecretRulesTests
     {
         var protector = NewProtector();
         var token = Fake("tok");
-        var stored = ConnectorConfigSecrets.ProtectForStorage($$"""{"live":{"bearerToken":"{{token}}"}}""", null, protector);
+        var stored = ConnectorConfigSecrets.ProtectForStorage(
+            new JsonObject { ["live"] = new JsonObject { ["bearerToken"] = token } }.ToJsonString(), null, protector);
         var shown = ConnectorConfigSecrets.MaskForResponse(stored)!;
 
         var kept = ConnectorConfigSecrets.ProtectForStorage(shown, stored, protector);
