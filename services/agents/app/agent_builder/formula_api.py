@@ -60,8 +60,8 @@ FUNCTIONS: list[dict[str, str]] = [
     {"name": "in", "example": 'category in ["travel", "software"]', "help": "Is the value one of a list."},
 ]
 OTHER_KINDS = [
-    {"kind": "http", "label": "Web service", "status": "coming_soon", "help": "Call an approved web address with a saved secret."},
-    {"kind": "agent", "label": "Another agent", "status": "coming_soon", "help": "Let this agent ask another agent."},
+    {"kind": "http", "label": "Web service", "status": "available", "help": "Call an approved web address with a saved secret."},
+    {"kind": "agent", "label": "Another agent", "status": "available", "help": "Let this agent ask another agent."},
     {"kind": "mcp", "label": "MCP server", "status": "coming_soon", "help": "Use tools offered by an MCP server."},
 ]
 
@@ -117,7 +117,7 @@ def _view(tool: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft/tools")
-async def tools_get(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+async def tools_get(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     from app.agent_builder.definition import definition_from_dict
     from app.agent_builder.draft_api import _version_view
     from app.agent_builder.store.draft_repo import etag_of
@@ -129,12 +129,16 @@ async def tools_get(tenant_id: str, slug: str, actor: Actor = Depends(get_actor)
     by_name = {t.name: t for t in ALL_TOOLS}
     builtin = [{"name": n, "kind": "builtin", "enabled": True, "implemented": n in IMPLEMENTED, "required": n in d.required_tools,
                 "description": by_name[n].description if n in by_name else ""} for n in d.tools if not n.startswith(("agent:", "http:", "mcp:"))]
+    from app.agent_builder.connector_tools_api import registry_extras
+
+    extra = await registry_extras(request, repo, agent, d)
+    editor_extra = extra.pop("editor_connectors")
     return {"etag": etag_of(head), "head": _version_view(head, agent.get("current_version_id")), "builtin": builtin,
-            "formula": [_view(t, d.required_tools) for t in raw.get("custom_tools") or []], "other_kinds": OTHER_KINDS,
+            "formula": [_view(t, d.required_tools) for t in raw.get("custom_tools") or []], "other_kinds": OTHER_KINDS, **extra,
             "editor": {"value_types": list(VALUE_TYPES), "step_kinds": ["calc", "lookup", "rules"], "rule_modes": ["first", "all"], "functions": FUNCTIONS,
                        "tables": await _tables_help(repo, str(agent["id"]), d), "sandbox": SANDBOX_MESSAGE, "refused_words": sorted(FORBIDDEN_WORDS),
                        "limits": {"tools": MAX_TOOLS, "inputs": MAX_INPUTS, "steps": MAX_STEPS, "rules": MAX_RULES, "result_fields": MAX_RESULT_FIELDS,
-                                  "expression_chars": MAX_EXPR_CHARS}}}
+                                  "expression_chars": MAX_EXPR_CHARS}, **editor_extra}}
 
 
 @router.post("/tenants/{tenant_id}/agents/{slug}/draft/tools/formula/test")

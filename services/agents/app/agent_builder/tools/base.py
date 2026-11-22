@@ -37,6 +37,9 @@ class ToolContext:
     accepted_output: Optional[dict[str, Any]] = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)  # extra trace steps (e.g. validator results)
+    # Run services for the tool kinds that leave the process (web service, another agent): transport, DNS, secrets, run lineage, budget.
+    # None for the tester of a formula tool and for offline unit tests of the older tools. See ``tools/services.py``.
+    services: Optional[Any] = None
 
     def validation_context(self) -> ValidationContext:
         async def _lookup(table: str, key: Any) -> Optional[dict[str, Any]]:
@@ -60,6 +63,11 @@ class Tool:
     parameters: dict[str, Any]  # JSON Schema of the arguments
     handler: Handler
     timeout_s: float = 30.0
+    # Which kind of tool this is ("builtin", "formula", "http", "agent"; MCP later) and its plain-language name, recorded with each call so the
+    # run record can say "Called the exchange-rate service" (step_sentences.register_kind_sentence).
+    kind: str = "builtin"
+    label: Optional[str] = None
+    uncapped: bool = False  # True: the run's tool timeout cap does not apply (an agent tool waits for another whole run; it has its own limit)
 
     def spec(self) -> dict[str, Any]:
         return {"type": "function", "function": {"name": self.name, "description": self.description, "parameters": self.parameters}}
@@ -82,6 +90,11 @@ class ToolRegistry:
 
     def get(self, name: str) -> Optional[Tool]:
         return self._tools.get(name)
+
+    def describe(self, name: str) -> dict[str, Any]:
+        """What the run record stores next to a call of this tool: the kind and plain label of the non-built-in kinds (empty for built-ins)."""
+        t = self._tools.get(name)
+        return {"tool_kind": t.kind, **({"tool_label": t.label} if t.label else {})} if t is not None and t.kind != "builtin" else {}
 
     def specs(self, only: Optional[list[str]] = None) -> list[dict[str, Any]]:
         return [t.spec() for n, t in self._tools.items() if only is None or n in only]
@@ -112,7 +125,7 @@ class ToolRegistry:
         )
         if problems:
             return fail("invalid arguments: " + "; ".join(problems[:5]))
-        timeout = min(tool.timeout_s, timeout_cap_s) if timeout_cap_s else tool.timeout_s
+        timeout = tool.timeout_s if tool.uncapped else (min(tool.timeout_s, timeout_cap_s) if timeout_cap_s else tool.timeout_s)
         try:
             content = await asyncio.wait_for(tool.handler(args, ctx), timeout=timeout)
         except asyncio.TimeoutError:

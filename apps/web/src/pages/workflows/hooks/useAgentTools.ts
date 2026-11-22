@@ -1,11 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import {
+  type AgentToolDef,
   agentToolsApi,
+  type ConnectorKind,
+  connectorToolsApi,
   type FormulaTool,
+  type HttpTool,
   type ToolIssue,
   type ToolSaveResult,
   ToolsConflictError,
+  type ToolSettings,
   ToolsValidationError,
 } from '@/api/v6/agentTools'
 import { agentBuilderKeys } from './useAgentBuilder'
@@ -85,13 +90,58 @@ export default function useAgentTools(slug: string, enabled = true) {
     [slug],
   )
 
+  // Web-service and agent tools (P4-6 b, c): same ETag, same outcomes.
+  const saveConnector = useCallback(
+    (
+      kind: ConnectorKind,
+      originalName: string,
+      tool: AgentToolDef | HttpTool,
+      required: boolean,
+    ) =>
+      run((etag) =>
+        connectorToolsApi.save(slug, kind, originalName, etag, tool, required),
+      ),
+    [run, slug],
+  )
+  const removeConnector = useCallback(
+    (kind: ConnectorKind, name: string) =>
+      run((etag) => connectorToolsApi.remove(slug, kind, name, etag)),
+    [run, slug],
+  )
+  const testConnector = useCallback(
+    (
+      kind: ConnectorKind,
+      tool: AgentToolDef | HttpTool,
+      inputs?: Record<string, unknown>,
+      go?: boolean,
+    ) => connectorToolsApi.test(slug, kind, tool, inputs, go),
+    [slug],
+  )
+  /** The tenant switches. False when the person may not change them (needs the manage permission). */
+  const saveSettings = useCallback(
+    async (body: Partial<ToolSettings>) => {
+      try {
+        await connectorToolsApi.updateSettings(slug, body)
+        await refresh()
+        return true
+      } catch {
+        return false
+      }
+    },
+    [refresh, slug],
+  )
+
   return {
     data: query.data,
     isError: query.isError,
     isLoading: query.isLoading,
     refresh,
     remove,
+    removeConnector,
     save,
+    saveConnector,
+    saveSettings,
     test,
+    testConnector,
   }
 }

@@ -45,7 +45,8 @@ from app.agent_builder.runner.model import (
 )
 from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
-from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolError, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.tools.services import Lineage, ToolServices
 
 logger = logging.getLogger("orchestrator.agent_builder")
 
@@ -67,6 +68,53 @@ class _Done(Exception):
         self.status, self.outcome, self.output, self.error = status, outcome, output, error
 
 
+def _with_budget_cap(definition: AgentDefinition, cap: dict[str, int]) -> AgentDefinition:
+    """The definition with the token budget (and raw ceiling) lowered to ``cap`` where the agent's own is higher or missing. In memory only."""
+    p = definition.model.params
+    upd: dict[str, Any] = {}
+    if cap.get("token_budget"):
+        upd["token_budget"] = min(p.token_budget, cap["token_budget"]) if p.token_budget else cap["token_budget"]
+    if cap.get("token_ceiling"):
+        own = p.token_ceiling or ((p.token_budget or 0) * 2 or None)
+        upd["token_ceiling"] = min(own, cap["token_ceiling"]) if own else cap["token_ceiling"]
+    if not upd:
+        return definition
+    return definition.model_copy(update={"model": definition.model.model_copy(update={"params": p.model_copy(update=upd)})})
+
+
+def _default_transport() -> Any:
+    from app.agent_builder.tools.http import HttpxTransport
+
+    return HttpxTransport()
+
+
+def _secret_store_for(repo: Any) -> Any:
+    """The tenant's connector secrets through the run's own tenant-bound pool; None when the repository has no database (unit tests)."""
+    pool = getattr(repo, "_pool", None)
+    if pool is None:
+        return None
+    from app.agent_builder.tools.services import ConnectorSecretStore, parse_keys
+    from app.config import get_settings
+
+    st = get_settings()
+    keys = [*parse_keys(getattr(st, "connector_secrets_key", None)), *parse_keys(getattr(st, "connector_secrets_previous_keys", None))]
+    return ConnectorSecretStore(pool, keys)
+
+
+async def _load_policy(repo: Any) -> Any:
+    """The tenant's switches for web-service tools (settings ``http_allow_insecure``, ``http_live_test``) plus the operator's extra deny-list."""
+    from app.agent_builder.tools.services import HttpPolicy
+    from app.config import get_settings
+
+    deny = getattr(get_settings(), "agent_builder_http_deny", None)
+    if getattr(repo, "_pool", None) is None:
+        return HttpPolicy(deny_extra=deny)
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    d = DraftRepository(repo)
+    return HttpPolicy(allow_insecure_http=bool(await d.get_setting("http_allow_insecure")), live_test_enabled=bool(await d.get_setting("http_live_test")), deny_extra=deny)
+
+
 def _cache_key(tenant_id: Any, agent_slug: str, version_number: Any) -> str:
     """Stable per tenant + agent + version, content-free: the provider's prompt-cache routing hint (a short hash, no names)."""
     return "ab-" + hashlib.sha256(f"{tenant_id}|{agent_slug}|{version_number}".encode()).hexdigest()[:24]
@@ -85,7 +133,14 @@ class AgentRunner:
         client_factory: Callable[[ResolvedModel], ModelClient] = client_for,
         validator_factory: Optional[ValidatorFactory] = None,
         tool_timeout_s: float = DEFAULT_TOOL_TIMEOUT_S,
+        transport: Any = None,
+        dns_resolver: Any = None,
+        secret_store: Any = None,
+        policy_loader: Optional[Callable[[], Any]] = None,
     ):
+        # transport / dns_resolver / secret_store / policy_loader: the pieces web-service tools need (tools/services.py). None = the real ones,
+        # built on first use; tests inject fakes, so no test ever reaches the network.
+        self._transport, self._dns, self._secret_store, self._policy_loader = transport, dns_resolver, secret_store, policy_loader
         self.repo = repo
         self._resolver = resolver
         self._client_factory = client_factory
@@ -114,6 +169,8 @@ class AgentRunner:
         on_run_created: Optional[Callable[[dict[str, Any], bool], None]] = None,
         overrides: Optional[dict[str, Any]] = None,
         extra_refs: Optional[dict[str, Any]] = None,
+        lineage: Optional[Lineage] = None,
+        budget_cap: Optional[dict[str, int]] = None,
     ) -> dict[str, Any]:
         """``on_run_created(run, created)`` is called as soon as the run row exists (or, for an idempotent repeat, was found),
         before any model call: the async API uses it to answer with the run id while the run continues."""
@@ -122,6 +179,8 @@ class AgentRunner:
         definition = definition_from_dict(version["definition"])
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
+        if budget_cap:  # a run asked by another agent starts with at most what is left of the asker's budget (tools/agent.py)
+            definition = _with_budget_cap(definition, budget_cap)
         correlation_id = correlation_id or uuid.uuid4().hex
         if idempotency_key is None and instance_id and activity_id:
             idempotency_key = f"{instance_id}:{activity_id}:{attempt}"
@@ -167,7 +226,8 @@ class AgentRunner:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
             await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
-                                cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]))
+                                cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]), lineage=lineage,
+                                correlation_id=run.get("correlation_id") or correlation_id)
             raise AssertionError("unreachable")  # pragma: no cover
         except _Done as d:
             status, outcome, output, error = d.status, d.outcome, d.output, d.error
@@ -186,6 +246,30 @@ class AgentRunner:
         observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
                                  latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats, cached_tokens_in=usage.get("cached", 0))
         return await self._envelope(run["id"], version["number"], agent["slug"])
+
+    # ------------------------------------------------------------- tool services
+    def _services(self, run_id: str, definition: AgentDefinition, usage: dict[str, int], lineage: Optional[Lineage], correlation_id: Optional[str]) -> ToolServices:
+        """What web-service and agent tools use in THIS run (tools/services.py). The usage dict is the run's own counters: a child run's tokens are
+        added to it, so the token budget below covers the whole tree."""
+        p = definition.model.params
+
+        def child_budget() -> dict[str, int]:
+            if not p.token_budget:
+                return {}
+            over = _budget_exceeded(p, usage)
+            if over:
+                raise ToolError("the token budget of this run is used up, so no other agent can be asked: " + over)
+            raw_left = (p.token_ceiling or p.token_budget * 2) - (usage["in"] + usage["out"])
+            weighted_left = p.token_budget - weighted_tokens(usage["in"], usage["out"], usage.get("cached", 0), p.cached_token_weight)
+            return {"token_budget": max(1, weighted_left), "token_ceiling": max(1, raw_left)}
+
+        root = lineage or Lineage(depth=0, chain=(definition.agent,))
+        if not root.chain:
+            root = Lineage(root.depth, (definition.agent,), root.cap, root.parent_run_id)
+        return ToolServices(
+            transport=self._transport or _default_transport(), resolver=self._dns, secrets=self._secret_store or _secret_store_for(self.repo),
+            policy_loader=self._policy_loader or (lambda: _load_policy(self.repo)), runner=self, run_id=run_id, correlation_id=correlation_id,
+            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root)
 
     # -------------------------------------------------------------- preflight
     async def _preflight(self, aid: str, definition: AgentDefinition, inputs: dict[str, Any], revisions: dict[str, Any]) -> tuple[ToolContext, ToolRegistry, dict[str, list]]:
@@ -251,13 +335,16 @@ class AgentRunner:
         ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
                           tables=tables, output_schema=schema, validator=validator,
                           rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if rule_is_active(r)))
-        return ctx, registry_for(definition.tools, definition.custom_tools), rows
+        return ctx, registry_for(definition.tools, definition.custom_tools, definition.http_tools, definition.agent_tools), rows
 
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
-                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int], cache_key: Optional[str] = None) -> None:
+                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int], cache_key: Optional[str] = None,
+                       lineage: Optional[Lineage] = None, correlation_id: Optional[str] = None) -> None:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
         p = definition.model.params
+        if definition.http_tools or definition.agent_tools:
+            ctx.services = self._services(run_id, definition, usage, lineage, correlation_id)
         client = self._client_factory(resolved)
         secrets = [resolved.primary.api_key, *[f.api_key for f in resolved.fallbacks]]
 
@@ -355,7 +442,7 @@ class AgentRunner:
                             dup_cache[dup_key] = result.content
                 await self.repo.add_run_step(
                     run_id, kind="tool_call", ms=result.ms,
-                    request={"name": tc.name, "arguments": _safe_json(tc.arguments)},
+                    request={"name": tc.name, "arguments": _safe_json(tc.arguments), **registry.describe(tc.name)},
                     response={"ok": result.ok, **result.content, **({"duplicate_of_earlier_call": True} if dup_hit else {})},
                 )
                 stats["tool_calls"] += 1
@@ -437,6 +524,9 @@ class AgentRunner:
             disp["insight"] = out["insight"][:INSIGHT_MAX] if isinstance(out.get("insight"), str) else None
         mp = (run["input_refs"] or {}).get("model_params", {})
         cached_in = sum(int((s["response"] or {}).get("cached_tokens") or 0) for s in mc)
+        # a child run's cached tokens (agent tools) were added to this run's counters, so they count here too: budget and report agree
+        cached_in += sum(int((s["response"] or {}).get("cached_tokens_in") or 0) for s in steps
+                         if s["kind"] == "tool_call" and (s["request"] or {}).get("event") == "agent_tool")
         return {
             "run_id": run["id"], "agent": agent_slug, "agent_version": version_number, "status": status, "outcome": run["outcome"],
             "output": output,
