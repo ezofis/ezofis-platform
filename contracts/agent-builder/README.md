@@ -13,6 +13,7 @@ Frozen agreements between the Phase 2 packages so they can be built in parallel 
 | `draft-api.md` | Phase 4 (P4-0): draft and Save API for instructions, skills and rules (ETag, versions, rollback, audit, evaluation gate); fixtures in `fixtures/draft/` | P4-1/P4-2 (node panel), `AgentBuilderController` |
 | `checks-api.md` | Phase 4 (P4-4): Checks editor - writable `checks` section, plain-language builder compiled to CEL, tester with explanations; fixtures in `fixtures/checks/` | node panel Checks section, `AgentBuilderController` |
 | `tools-api.md` | Phase 4 (P4-6a): tools registry and user-defined formula tools (sandboxed CEL, table lookup, rule tables) stored in the agent version; tester equals run | node panel Tools section, `AgentBuilderController` |
+| `run-panel-api.md` | Phase 4 (P4-10): run panel and trace viewer - test run on a typed message or a real ticket, run history, save a run as a test case | node panel Run tab, `AgentBuilderController` |
 | `summary-table.sql` | 4.5: `workflow.agent_ticket_summary` | P2-E (provider), P2-B/P2-G (consumers) |
 | `fixtures/` | envelopes (document-preparation: prepared, partial, needs_ocr, nothing-readable, failed; ftl-qualify: qualify, needs_review, disqualify, review-after-repairs, failed, running), output schemas with `x-display`, display blocks, node settings (RFQ clone: prep + qualify + workflow excerpt with rule ids), response bodies | everyone |
 | `fake-agents/` | FastAPI server returning the fixtures for 4.2 | P2-B, P2-D (client tests), P2-F, P2-G |
