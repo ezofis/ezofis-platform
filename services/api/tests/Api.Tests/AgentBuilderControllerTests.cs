@@ -48,6 +48,9 @@ public class AgentBuilderControllerTests
         ("checks test", new[] { "edit" }, c => c.ChecksTest("ftl-qualify", JsonDocument.Parse("{\"check\":{}}").RootElement, default)),
         ("tools get", new[] { "edit" }, c => c.ToolsGet("ftl-qualify", default)),
         ("formula tool test", new[] { "edit" }, c => c.FormulaToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
+        ("run history", new[] { "view" }, c => c.RunHistory("ftl-qualify", null, default)),
+        ("test sets", new[] { "edit" }, c => c.TestSets("ftl-qualify", default)),
+        ("save test case", new[] { "edit" }, c => c.SaveTestCase("ftl-qualify", JsonDocument.Parse("{\"name\":\"c\"}").RootElement, default)),
         ("formula tool put", new[] { "edit" }, c => c.FormulaToolPut("ftl-qualify", "budget_check", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
         ("http tool test", new[] { "edit" }, c => c.HttpToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
         ("http tool put", new[] { "edit" }, c => c.HttpToolPut("ftl-qualify", "exchange_rate", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
@@ -262,11 +265,11 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
-    public async Task ATicketReadonlyTestRun_IsNotImplementedHere()
+    public async Task ATicketReadonlyTestRun_NeedsTheEngine_ElseIsUnavailable()
     {
         var result = await Controller(new RecordingClient(), new FakeAuthorizer(true)).StartTestRun(
-            new("ftl-qualify", null, new("ticket_readonly", null, "wf", "inst"), null, null), default);
-        Assert.Equal(501, StatusOf(result));
+            new("ftl-qualify", null, new("ticket_readonly", null, Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "node1"), null, null), default);
+        Assert.Equal(503, StatusOf(result));
     }
 
     [Fact]

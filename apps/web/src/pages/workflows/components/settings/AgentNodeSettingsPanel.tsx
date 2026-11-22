@@ -27,10 +27,10 @@ import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
-import AgentTestRun from './common/AgentTestRun'
 import AgentToolsSection from './common/AgentToolsSection'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import AgentRunPanel from './common/run-panel/AgentRunPanel'
 import SettingCard from './common/SettingCard'
 import SettingsSection from './common/SettingsSection'
 
@@ -478,7 +478,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
         />
 
         <div className='mt-2'>
-          <AgentTestRun node={node} />
+          <AgentRunPanel node={node} />
         </div>
       </div>
       {server && content ? (

@@ -136,9 +136,15 @@ public sealed partial class AgentBuilderController : ControllerBase
         return Ok(new { files = saved });
     }
 
-    public sealed record TestRunSource(string? Kind, List<string>? BlobPaths, string? WorkflowId, string? InstanceId);
+    public sealed record TestRunSource(string? Kind, List<string>? BlobPaths, string? WorkflowId, string? InstanceId, string? ActivityId = null);
     public sealed record TestRunOverrides(string? NodeNote, Dictionary<string, string>? ValidatorSeverity, string? Ocr = null);
-    public sealed record TestRunRequest(string? AgentSlug, string? VersionId, TestRunSource? Source, TestRunOverrides? Overrides, Dictionary<string, JsonElement>? Fields);
+    /// <summary>
+    /// <c>Message</c> is a typed message for the agent (run panel). <c>AgentNode</c> is the node as the builder has it open, used only to resolve a
+    /// ticket's inputs (<c>ticket_readonly</c>) so unsaved field mappings can be tried; it is never stored.
+    /// </summary>
+    public sealed record TestRunRequest(string? AgentSlug, string? VersionId, TestRunSource? Source, TestRunOverrides? Overrides, Dictionary<string, JsonElement>? Fields, string? Message = null, AgentNodeSettings? AgentNode = null);
+
+    private const int MaxTestMessageChars = 20_000;
 
     /// <summary>Start a test run (async, source "test"). Never writes to a ticket, the form, the projection or the history.</summary>
     [HttpPost("test-runs")]
@@ -154,30 +160,45 @@ public sealed partial class AgentBuilderController : ControllerBase
             return BadRequest(new { error = "invalid_version_id" });
 
         var kind = request.Source?.Kind;
-        if (kind == "ticket_readonly")
-            return StatusCode(StatusCodes.Status501NotImplemented, new
-            {
-                error = "not_implemented",
-                detail = "ticket_readonly test runs read the ticket's attachments through the workflow engine; that wiring is part of the engine package.",
-            });
-        if (kind != "sample_files")
+        if (kind is not ("sample_files" or "message" or "ticket_readonly"))
             return BadRequest(new { error = "invalid_source" });
+        var message = request.Message?.Trim();
+        if (message is { Length: > MaxTestMessageChars })
+            return BadRequest(new { error = "message_too_long", max = MaxTestMessageChars });
 
-        var paths = request.Source?.BlobPaths ?? [];
-        if (paths.Count == 0 || paths.Count > MaxTestFiles)
-            return BadRequest(new { error = "blob_paths_required", max = MaxTestFiles });
-        // Only files uploaded through test-files: a test run can never read another document of the tenant.
-        if (paths.Any(p => !IsTestFilePath(p)))
-            return BadRequest(new { error = "invalid_blob_path" });
-
-        var inputs = new JsonObject
+        JsonObject inputs;
+        List<string> paths = [];
+        string[] sourceFiles = [];
+        if (kind == "ticket_readonly")
         {
-            ["files"] = new JsonArray(paths.Select(p => (JsonNode)new JsonObject
+            var (ticketInputs, ticketError) = await ResolveTicketInputsAsync(caller!, request, cancellationToken);
+            if (ticketError != null)
+                return ticketError;
+            inputs = ticketInputs!;
+        }
+        else
+        {
+            paths = request.Source?.BlobPaths ?? [];
+            if (paths.Count > MaxTestFiles)
+                return BadRequest(new { error = "blob_paths_required", max = MaxTestFiles });
+            if (paths.Count == 0 && string.IsNullOrEmpty(message))
+                return BadRequest(new { error = "blob_paths_required", max = MaxTestFiles });
+            // Only files uploaded through test-files: a test run can never read another document of the tenant.
+            if (paths.Any(p => !IsTestFilePath(p)))
+                return BadRequest(new { error = "invalid_blob_path" });
+            sourceFiles = paths.Select(p => Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..]).ToArray();
+            inputs = new JsonObject
             {
-                ["name"] = Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..],
-                ["blob_path"] = p,
-            }).ToArray()),
-        };
+                ["files"] = new JsonArray(paths.Select(p => (JsonNode)new JsonObject
+                {
+                    ["name"] = Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..],
+                    ["blob_path"] = p,
+                }).ToArray()),
+            };
+        }
+
+        if (!string.IsNullOrEmpty(message))
+            inputs["message"] = message;
         if (request.Fields is { Count: > 0 })
             inputs["fields"] = JsonSerializer.SerializeToNode(request.Fields, Web);
 
@@ -214,7 +235,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var accepted = JsonNode.Parse(reply.Body)?.AsObject();
         var runId = accepted?["run_id"]?.GetValue<string>() ?? string.Empty;
         var version = await ResolveVersionNumberAsync(caller, request.AgentSlug, request.VersionId, cancellationToken);
-        Audit("test-runs", caller, $"agent={request.AgentSlug} run={runId} files={paths.Count}");
+        Audit("test-runs", caller, $"agent={request.AgentSlug} run={runId} kind={kind} files={paths.Count}");
         return Ok(new
         {
             runId,
@@ -224,7 +245,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             version,
             startedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
             writesToTicket = false,
-            source = new { kind, files = paths.Select(p => Path.GetFileName(p)[(Path.GetFileName(p).IndexOf('_') + 1)..]).ToArray() },
+            source = new { kind, files = sourceFiles },
             location = $"/api/agent-builder/runs/{runId}",
         });
     }
