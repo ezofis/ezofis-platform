@@ -77,6 +77,15 @@ public interface IAgentStepService
     /// <summary>Progress of the node's run while it is running (null when nothing of that node is running). Read-only; the summary row is not touched.</summary>
     Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
         Task.FromResult<AgentLiveRun?>(null);
+
+    /// <summary>
+    /// The inputs the node would send for this ticket, resolved exactly as a real run resolves them (attachments, field mappings, upstream steps), for a
+    /// builder's test run. Read-only: nothing is written, nothing is moved. <paramref name="settingsOverride"/> (the node as edited, maybe not saved yet)
+    /// replaces the stored node settings. Null when the ticket or the node is not found; throws <see cref="InvalidOperationException"/> with a reason
+    /// when an input cannot be built (for example a missing upstream agent step).
+    /// </summary>
+    Task<System.Text.Json.JsonElement?> BuildTestInputsAsync(Guid tenantId, Guid workflowId, Guid instanceId, string activityId, AgentNodeSettings? settingsOverride, CancellationToken cancellationToken = default) =>
+        Task.FromResult<System.Text.Json.JsonElement?>(null);
 }
 
 /// <summary>Everything the engine knows about one Agent step before it runs.</summary>

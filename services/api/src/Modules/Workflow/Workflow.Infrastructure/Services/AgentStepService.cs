@@ -150,6 +150,23 @@ public sealed class AgentStepService : IAgentStepService
     public Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
         _runs.GetLiveAsync(instanceId, activityId, cancellationToken);
 
+    public async Task<JsonElement?> BuildTestInputsAsync(Guid tenantId, Guid workflowId, Guid instanceId, string activityId, AgentNodeSettings? settingsOverride, CancellationToken cancellationToken = default)
+    {
+        var ctx = await _env.LoadAsync(workflowId, instanceId, activityId, null, cancellationToken);
+        if (ctx == null)
+            return null;
+        if (settingsOverride != null)
+            ctx = ctx with { Settings = settingsOverride };
+        try
+        {
+            return await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, cancellationToken);
+        }
+        catch (AgentInputException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+    }
+
     // ------------------------------------------------------------------ the run (inputs, start, poll, attempt+1)
 
     internal sealed record RunOutcome(AgentRunEnvelope Envelope, int Attempt);

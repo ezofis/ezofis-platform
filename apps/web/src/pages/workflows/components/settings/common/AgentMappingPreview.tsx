@@ -101,7 +101,7 @@ export default function AgentMappingPreview({
   )
 }
 
-function PreviewRow({
+export function PreviewRow({
   row,
   status,
 }: {
