@@ -294,8 +294,8 @@ public sealed partial class AgentBuilderController : ControllerBase
     // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
-    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks" };
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
@@ -344,7 +344,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (denied != null)
             return denied;
         if (!DraftWriteSections.Contains(section))
-            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules and checks can be saved here." });
+            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules, checks and formula tools can be saved here." });
         var etag = ReadEtag(request?.Etag);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
@@ -386,6 +386,69 @@ public sealed partial class AgentBuilderController : ControllerBase
         !IsSlug(slug) ? NotFound()
             : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
             : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Post, $"agents/{slug}/draft/checks/test", request.GetRawText(), "checks.test", slug, null, cancellationToken);
+
+    // ---- Tools registry and formula tools (P4-6a). Contract: contracts/agent-builder/tools-api.md. A formula tool is stored inside the agent
+    // version, so saving and deleting are drafts.write (edit) like every section; reading and testing are drafts.read (edit). The agents
+    // service owns validation (shape and the CEL sandbox), the ETag and the tester; the answers pass through unchanged.
+
+    public sealed record FormulaToolSaveRequest(JsonElement? Tool, bool? Required, string? Note, string? Etag);
+
+    /// <summary>Built-in tools, formula tools, the other tool kinds (coming soon) and the editor helpers (functions, tables, limits).</summary>
+    [HttpGet("agents/{slug}/draft/tools")]
+    public async Task<IActionResult> ToolsGet(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/tools", null, "tools.get", slug, null, cancellationToken);
+
+    /// <summary>Run a formula tool (saved or not yet saved) on sample inputs; without <c>inputs</c> it only validates. Nothing is stored.</summary>
+    [HttpPost("agents/{slug}/draft/tools/formula/test")]
+    public async Task<IActionResult> FormulaToolTest(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Post, $"agents/{slug}/draft/tools/formula/test", request.GetRawText(), "tools.formula.test", slug, null, cancellationToken);
+
+    /// <summary>Create or replace one formula tool. Needs the ETag that was read (<c>If-Match</c> or body <c>etag</c>): a stale one is 409 <c>stale_etag</c>.</summary>
+    [HttpPut("agents/{slug}/draft/tools/formula/{name}")]
+    public async Task<IActionResult> FormulaToolPut(string slug, string name, [FromBody] FormulaToolSaveRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || !ToolNamePattern().IsMatch(name))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        var etag = ReadEtag(request?.Etag);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
+        if (request?.Tool is not { } tool || tool.ValueKind != JsonValueKind.Object)
+            return BadRequest(new { error = "tool_required" });
+        var body = new JsonObject { ["tool"] = JsonNode.Parse(tool.GetRawText()), ["etag"] = etag };
+        if (request.Required != null)
+            body["required"] = request.Required;
+        if (!string.IsNullOrWhiteSpace(request.Note))
+            body["note"] = request.Note;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/formula/{name}", body.ToJsonString(), cancellationToken);
+        Audit("tools.formula.save", caller!, $"agent={slug} tool={name} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    /// <summary>Delete one formula tool (ETag in <c>If-Match</c>).</summary>
+    [HttpDelete("agents/{slug}/draft/tools/formula/{name}")]
+    public async Task<IActionResult> FormulaToolDelete(string slug, string name, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || !ToolNamePattern().IsMatch(name))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        var etag = ReadEtag(null);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read in the If-Match header." });
+        var reply = await _client.SendAsync(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/formula/{name}?etag={etag}", null, cancellationToken);
+        Audit("tools.formula.delete", caller!, $"agent={slug} tool={name} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    [GeneratedRegex(@"^[a-z][a-z0-9_]{1,39}$")]
+    private static partial Regex ToolNamePattern();
 
     [HttpGet("agents/{slug}/draft/history")]
     public async Task<IActionResult> DraftHistory(string slug, CancellationToken cancellationToken) =>

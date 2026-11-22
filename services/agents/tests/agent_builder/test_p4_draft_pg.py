@@ -101,7 +101,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     v = await view(c)
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False}
-    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"

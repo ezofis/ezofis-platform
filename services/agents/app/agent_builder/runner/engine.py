@@ -251,7 +251,7 @@ class AgentRunner:
         ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
                           tables=tables, output_schema=schema, validator=validator,
                           rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if rule_is_active(r)))
-        return ctx, registry_for(definition.tools), rows
+        return ctx, registry_for(definition.tools, definition.custom_tools), rows
 
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],

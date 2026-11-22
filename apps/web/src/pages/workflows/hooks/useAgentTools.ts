@@ -1,0 +1,97 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import {
+  agentToolsApi,
+  type FormulaTool,
+  type ToolIssue,
+  type ToolSaveResult,
+  ToolsConflictError,
+  ToolsValidationError,
+} from '@/api/v6/agentTools'
+import { agentBuilderKeys } from './useAgentBuilder'
+import { agentDraftKey } from './useAgentDraftEditor'
+
+export const agentToolsKey = (slug: string) =>
+  ['agent-builder', 'tools', slug] as const
+
+export type AgentToolsEditor = ReturnType<typeof useAgentTools>
+
+export type ToolSaveOutcome =
+  | { issues: ToolIssue[]; kind: 'invalid' }
+  | { kind: 'conflict' }
+  | { kind: 'error' }
+  | { kind: 'saved'; result: ToolSaveResult }
+
+/**
+ * The agent's tools: built-in, formula and the kinds that are coming. Saving or deleting
+ * a formula tool creates a new version of the agent (live at once unless the tenant uses
+ * the evaluation gate), like the Instruction and Checks sections.
+ */
+export default function useAgentTools(slug: string, enabled = true) {
+  const client = useQueryClient()
+  const query = useQuery({
+    enabled: Boolean(slug) && enabled,
+    queryKey: agentToolsKey(slug),
+    retry: false,
+    staleTime: 0,
+    queryFn: () => agentToolsApi.get(slug),
+  })
+
+  const refresh = useCallback(async () => {
+    await client.invalidateQueries({ queryKey: agentToolsKey(slug) })
+    await client.invalidateQueries({ queryKey: agentDraftKey(slug) })
+    await client.invalidateQueries({
+      queryKey: agentBuilderKeys.versions(slug),
+    })
+    await client.invalidateQueries({
+      queryKey: ['agent-builder', 'checks', slug],
+    })
+  }, [client, slug])
+
+  const run = useCallback(
+    async (
+      call: (etag: string) => Promise<ToolSaveResult>,
+    ): Promise<ToolSaveOutcome> => {
+      const etag = query.data?.etag
+      if (!etag) return { kind: 'error' }
+      try {
+        const result = await call(etag)
+        await refresh()
+        return { kind: 'saved', result }
+      } catch (error) {
+        if (error instanceof ToolsConflictError) return { kind: 'conflict' }
+        if (error instanceof ToolsValidationError)
+          return { issues: error.issues, kind: 'invalid' }
+        return { kind: 'error' }
+      }
+    },
+    [query.data?.etag, refresh],
+  )
+
+  const save = useCallback(
+    (originalName: string, tool: FormulaTool, required: boolean) =>
+      run((etag) =>
+        agentToolsApi.save(slug, originalName, etag, tool, required),
+      ),
+    [run, slug],
+  )
+  const remove = useCallback(
+    (name: string) => run((etag) => agentToolsApi.remove(slug, name, etag)),
+    [run, slug],
+  )
+  const test = useCallback(
+    (tool: FormulaTool, inputs?: Record<string, unknown>) =>
+      agentToolsApi.test(slug, tool, inputs),
+    [slug],
+  )
+
+  return {
+    data: query.data,
+    isError: query.isError,
+    isLoading: query.isLoading,
+    refresh,
+    remove,
+    save,
+    test,
+  }
+}

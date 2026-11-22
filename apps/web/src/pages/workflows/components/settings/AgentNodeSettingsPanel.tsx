@@ -28,6 +28,7 @@ import AgentSaveBar from './common/AgentSaveBar'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
 import AgentTestRun from './common/AgentTestRun'
+import AgentToolsSection from './common/AgentToolsSection'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingCard from './common/SettingCard'
@@ -362,6 +363,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           summary={summary}
           update={update}
         />
+        <AgentToolsSection slug={agent.agentSlug} />
 
         <ConnectionsRouting
           node={node}

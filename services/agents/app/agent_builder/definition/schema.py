@@ -13,6 +13,8 @@ from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.agent_builder.definition.formula import MAX_TOOLS, CustomTool
+
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 # Built-in tools from design section 6. Others are referenced with a prefix:
@@ -281,6 +283,9 @@ class AgentDefinition(_Strict):
     resources: list[ResourceRef] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=lambda: ["submit_output"])
     required_tools: list[str] = Field(default_factory=list)  # submit_output is refused until each was called successfully
+    # User-defined formula tools (P4-6a; definition/formula.py): offered to the model under their own name next to ``tools``. None (not [])
+    # when there are none, so an agent without them keeps its stored form and content hash.
+    custom_tools: Optional[list[CustomTool]] = Field(None, max_length=MAX_TOOLS)
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -323,12 +328,26 @@ class AgentDefinition(_Strict):
         dupes("validator id", [v.id for v in self.validators])
         dupes("tool name", self.tools)
         dupes("required_tools entry", self.required_tools)
+        formula = {t.name: t for t in (self.custom_tools or [])}
+        dupes("formula tool name", [t.name for t in (self.custom_tools or [])])
+        for n in formula:
+            if n in self.tools:
+                problems.append(f"formula tool {n!r} has the same name as a tool in tools")
+        table_names = {r.name for r in self.resources if r.kind in ("table", "catalog")}
+        for t in formula.values():
+            for tn in sorted(t.table_names() - table_names):
+                problems.append(f"custom_tools[{t.name}]: lookup table {tn!r} is not one of this agent's tables; add a resource of kind 'table'")
         for rt in self.required_tools:
             if rt == "submit_output":
                 problems.append("required_tools must not list 'submit_output' (it is the tool that is gated)")
+            elif rt in formula:
+                if not formula[rt].enabled:
+                    problems.append(f"required_tools: formula tool {rt!r} is switched off")
             elif rt not in self.tools:
                 problems.append(f"required_tools: {rt!r} is not in this agent's tools {self.tools}")
 
+        if self.custom_tools is not None and not self.custom_tools:
+            self.custom_tools = None
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
         if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):
