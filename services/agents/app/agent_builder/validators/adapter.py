@@ -147,4 +147,7 @@ async def publish_check(repo: Any, version: dict[str, Any]) -> list[DefinitionIs
     from app.agent_builder.tools.custom import check_formula_tools
 
     issues += check_formula_tools(definition)  # formula tools (P4-6a): every expression type-checked in the sandbox
+    from app.agent_builder.tools.connector_checks import check_connector_tools
+
+    issues += await check_connector_tools(repo, definition)  # web-service and agent tools (P4-6 b, c): secret exists, other agent published, no cycle
     return issues

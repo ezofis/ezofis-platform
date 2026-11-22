@@ -447,6 +447,103 @@ public sealed partial class AgentBuilderController : ControllerBase
         return Reply(reply);
     }
 
+    // ---- Web-service and agent tools (P4-6 b, c). Same rules as the formula tools: stored inside the agent version (save and delete are
+    // drafts.write, reading and testing drafts.read, both need edit); the agents service owns validation (host allow-list, the saved secret, the
+    // other agent, cycles), the ETag and the testers, and the answers pass through unchanged. The tenant switches (plain http, live test of a web
+    // service) are drafts.settings (manage).
+
+    /// <summary>Validate a web-service tool, show the request it would make, or (<c>live: true</c>, only when an administrator allowed it) call the real endpoint.</summary>
+    [HttpPost("agents/{slug}/draft/tools/http/test")]
+    public Task<IActionResult> HttpToolTest(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) => ToolTestAsync("http", slug, request, cancellationToken);
+
+    /// <summary>Validate an agent tool, show what the other agent would receive, or (<c>run: true</c>) really ask it (uses model tokens).</summary>
+    [HttpPost("agents/{slug}/draft/tools/agent/test")]
+    public Task<IActionResult> AgentToolTest(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) => ToolTestAsync("agent", slug, request, cancellationToken);
+
+    [HttpPut("agents/{slug}/draft/tools/http/{name}")]
+    public Task<IActionResult> HttpToolPut(string slug, string name, [FromBody] FormulaToolSaveRequest? request, CancellationToken cancellationToken) => ToolPutAsync("http", slug, name, request, cancellationToken);
+
+    [HttpPut("agents/{slug}/draft/tools/agent/{name}")]
+    public Task<IActionResult> AgentToolPut(string slug, string name, [FromBody] FormulaToolSaveRequest? request, CancellationToken cancellationToken) => ToolPutAsync("agent", slug, name, request, cancellationToken);
+
+    [HttpDelete("agents/{slug}/draft/tools/http/{name}")]
+    public Task<IActionResult> HttpToolDelete(string slug, string name, CancellationToken cancellationToken) => ToolDeleteAsync("http", slug, name, cancellationToken);
+
+    [HttpDelete("agents/{slug}/draft/tools/agent/{name}")]
+    public Task<IActionResult> AgentToolDelete(string slug, string name, CancellationToken cancellationToken) => ToolDeleteAsync("agent", slug, name, cancellationToken);
+
+    [HttpGet("agents/{slug}/draft/tools/settings")]
+    public async Task<IActionResult> ToolSettingsGet(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Get, $"agents/{slug}/draft/tools/settings", null, "tools.settings.get", slug, null, cancellationToken);
+
+    /// <summary>The tenant's switches for web-service tools: <c>{"allow_insecure_http": bool?, "live_test_enabled": bool?}</c>. Needs <c>manage</c>.</summary>
+    [HttpPut("agents/{slug}/draft/tools/settings")]
+    public async Task<IActionResult> ToolSettingsPut(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsSettings, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (request.ValueKind != JsonValueKind.Object)
+            return StatusCode(422, new { error = "invalid", detail = "Send {\"allow_insecure_http\": true | false, \"live_test_enabled\": true | false}." });
+        var body = new JsonObject();
+        foreach (var key in new[] { "allow_insecure_http", "live_test_enabled" })
+        {
+            if (!request.TryGetProperty(key, out var value))
+                continue;
+            if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return StatusCode(422, new { error = "invalid", detail = $"{key} must be true or false." });
+            body[key] = value.ValueKind == JsonValueKind.True;
+        }
+        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/settings", body.ToJsonString(), cancellationToken);
+        Audit("tools.settings", caller!, $"agent={slug} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    private async Task<IActionResult> ToolTestAsync(string kind, string slug, JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
+            : await Proxy(AgentBuilderRoutes.DraftsRead, HttpMethod.Post, $"agents/{slug}/draft/tools/{kind}/test", request.GetRawText(), $"tools.{kind}.test", slug, null, cancellationToken);
+
+    private async Task<IActionResult> ToolPutAsync(string kind, string slug, string name, FormulaToolSaveRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || !ToolNamePattern().IsMatch(name))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        var etag = ReadEtag(request?.Etag);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
+        if (request?.Tool is not { } tool || tool.ValueKind != JsonValueKind.Object)
+            return BadRequest(new { error = "tool_required" });
+        var body = new JsonObject { ["tool"] = JsonNode.Parse(tool.GetRawText()), ["etag"] = etag };
+        if (request.Required != null)
+            body["required"] = request.Required;
+        if (!string.IsNullOrWhiteSpace(request.Note))
+            body["note"] = request.Note;
+        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/{kind}/{name}", body.ToJsonString(), cancellationToken);
+        Audit($"tools.{kind}.save", caller!, $"agent={slug} tool={name} status={reply.Status}");
+        return Reply(reply);
+    }
+
+    private async Task<IActionResult> ToolDeleteAsync(string kind, string slug, string name, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || !ToolNamePattern().IsMatch(name))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        var etag = ReadEtag(null);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read in the If-Match header." });
+        var reply = await _client.SendAsync(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/{kind}/{name}?etag={etag}", null, cancellationToken);
+        Audit($"tools.{kind}.delete", caller!, $"agent={slug} tool={name} status={reply.Status}");
+        return Reply(reply);
+    }
+
     [GeneratedRegex(@"^[a-z][a-z0-9_]{1,39}$")]
     private static partial Regex ToolNamePattern();
 

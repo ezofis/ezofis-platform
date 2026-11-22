@@ -837,6 +837,7 @@ app.include_router(byo_models_router)
 from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
 from app.agent_builder.catalog_api import router as agent_builder_catalog_router  # noqa: E402
 from app.agent_builder.checks_api import router as agent_builder_checks_router  # noqa: E402
+from app.agent_builder.connector_tools_api import router as agent_builder_connector_tools_router  # noqa: E402
 from app.agent_builder.formula_api import router as agent_builder_formula_router  # noqa: E402
 from app.agent_builder.data_api import router as agent_builder_data_router  # noqa: E402
 from app.agent_builder.draft_api import router as agent_builder_draft_router  # noqa: E402
@@ -847,6 +848,7 @@ app.include_router(agent_builder_catalog_router)
 app.include_router(agent_builder_draft_router)
 app.include_router(agent_builder_checks_router)
 app.include_router(agent_builder_formula_router)
+app.include_router(agent_builder_connector_tools_router)
 app.include_router(agent_builder_data_router)
 app.include_router(agent_builder_staff_setup_router)
 app.include_router(pii_fields_router)
