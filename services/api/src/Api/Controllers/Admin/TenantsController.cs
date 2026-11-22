@@ -21,12 +21,15 @@ public sealed class TenantsController : ControllerBase
     private readonly IDbContextFactory<CatalogDbContext> _catalogFactory;
     private readonly IEzfbEntryIdMigrationService _ezfbEntryIdMigration;
     private readonly ITenantPilotUserProvisioningService _pilotUserProvisioning;
+    private readonly IConnectorSecretMigrationService _connectorSecretMigration;
 
     public TenantsController(
         IDbContextFactory<CatalogDbContext> catalogFactory,
         IEzfbEntryIdMigrationService ezfbEntryIdMigration,
-        ITenantPilotUserProvisioningService pilotUserProvisioning)
+        ITenantPilotUserProvisioningService pilotUserProvisioning,
+        IConnectorSecretMigrationService connectorSecretMigration)
     {
+        _connectorSecretMigration = connectorSecretMigration;
         _catalogFactory = catalogFactory;
         _ezfbEntryIdMigration = ezfbEntryIdMigration;
         _pilotUserProvisioning = pilotUserProvisioning;
@@ -132,6 +135,59 @@ public sealed class TenantsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Encrypts the plain secret fields (API keys, bearer tokens, passwords, ...) of this tenant's connectors.
+    /// A <b>dry run</b> unless <c>apply=true</c>: it only counts. Idempotent (already-encrypted values are skipped).
+    /// Needs <c>ConnectorSecrets:Key</c> on the API; without it nothing is written. Reports counts, never values.
+    /// </summary>
+    [HttpPost("{id:guid}/encrypt-connector-secrets")]
+    [ProducesResponseType(typeof(ConnectorSecretMigrationResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> EncryptConnectorSecrets(Guid id, [FromQuery] bool apply = false, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var tenant = await context.Tenants
+            .AsNoTracking()
+            .Where(t => t.Id == id)
+            .Select(t => new { t.ConnectionString })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (tenant == null || string.IsNullOrWhiteSpace(tenant.ConnectionString))
+            return NotFound();
+
+        return Ok(await _connectorSecretMigration.MigrateTenantAsync(tenant.ConnectionString, apply, cancellationToken));
+    }
+
+    /// <summary>Same as <c>{id}/encrypt-connector-secrets</c> for every active tenant: counts per tenant. Dry run unless <c>apply=true</c>.</summary>
+    [HttpPost("encrypt-connector-secrets-all")]
+    [ProducesResponseType(typeof(EncryptConnectorSecretsAllResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> EncryptConnectorSecretsAll([FromQuery] bool apply = false, CancellationToken cancellationToken = default)
+    {
+        await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var tenants = await context.Tenants
+            .AsNoTracking()
+            .Where(t => t.IsActive && t.ConnectionString != null && t.ConnectionString != "")
+            .Select(t => new { t.Id, t.Name, t.ConnectionString })
+            .ToListAsync(cancellationToken);
+
+        var results = new List<EncryptConnectorSecretsTenantResult>(tenants.Count);
+        foreach (var tenant in tenants)
+        {
+            try
+            {
+                var result = await _connectorSecretMigration.MigrateTenantAsync(tenant.ConnectionString!, apply, cancellationToken);
+                results.Add(new EncryptConnectorSecretsTenantResult(tenant.Id, tenant.Name, result, null));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // One tenant with an unreachable database must not stop the rest. The message can carry a
+                // connection detail, so only the exception type is returned.
+                results.Add(new EncryptConnectorSecretsTenantResult(tenant.Id, tenant.Name, null, ex.GetType().Name));
+            }
+        }
+
+        return Ok(new EncryptConnectorSecretsAllResult(apply, tenants.Count, results));
+    }
+
     /// <summary>Ensure pilot user for every active tenant in the catalog.</summary>
     [HttpPost("ensure-pilot-user-all")]
     [ProducesResponseType(typeof(EnsurePilotUserAllResult), StatusCodes.Status200OK)]
@@ -159,6 +215,12 @@ public sealed class TenantsController : ControllerBase
         return Ok(new EnsurePilotUserAllResult(tenants.Count, results.Count, results));
     }
 }
+
+public sealed record EncryptConnectorSecretsTenantResult(
+    Guid TenantId, string? TenantName, ConnectorSecretMigrationResult? Result, string? Error);
+
+public sealed record EncryptConnectorSecretsAllResult(
+    bool ApplyRequested, int TenantCount, IReadOnlyList<EncryptConnectorSecretsTenantResult> Tenants);
 
 public sealed record EnsurePilotUserAllResult(
     int TenantCount,

@@ -55,7 +55,7 @@ public sealed class ConnectorService : IConnectorService
         cmd.Parameters.AddWithValue("@ProviderCode", providerCode);
         cmd.Parameters.AddWithValue(
             "@ConfigJson",
-            (object?)ConnectorConfigSecrets.ProtectForStorage(request.ConfigJson, null, _secrets) ?? DBNull.Value);
+            (object?)ConnectorConfigSecrets.ProtectForStorage(request.ConfigJson, null, _secrets, providerCode) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@IsDefault", request.IsDefault ?? false);
         cmd.Parameters.AddWithValue("@Now", now);
         cmd.Parameters.AddWithValue("@UserId", userId);
@@ -105,11 +105,15 @@ public sealed class ConnectorService : IConnectorService
         if (request.ConfigJson != null)
         {
             // Secret fields sent back masked keep their stored value.
-            var existingConfig = await ReadConfigJsonAsync(connection, id, cancellationToken);
+            var (existingConfig, existingProvider) = await ReadConfigJsonAsync(connection, id, cancellationToken);
             sets.Add("\"ConfigJson\" = @ConfigJson");
             cmd.Parameters.AddWithValue(
                 "@ConfigJson",
-                (object?)ConnectorConfigSecrets.ProtectForStorage(request.ConfigJson, existingConfig, _secrets) ?? DBNull.Value);
+                (object?)ConnectorConfigSecrets.ProtectForStorage(
+                    request.ConfigJson,
+                    existingConfig,
+                    _secrets,
+                    request.ProviderCode?.Trim() ?? existingProvider) ?? DBNull.Value);
         }
         if (request.IsDefault.HasValue)
         {
@@ -192,6 +196,23 @@ public sealed class ConnectorService : IConnectorService
         return await GetByIdCoreAsync(connection, tenantGuid, id, cancellationToken);
     }
 
+    /// <summary>
+    /// For server-side readers only (never return the result to a browser): the connector with ConfigJson
+    /// decrypted. A plain (pre-encryption) value comes back as it is.
+    /// </summary>
+    public async Task<ConnectorDto?> GetByIdForServerAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var dto = await GetByIdAsync(id, cancellationToken);
+        if (dto == null)
+            return null;
+
+        var connectionString = RequireConnectionString();
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        var (stored, _) = await ReadConfigJsonAsync(connection, id, cancellationToken);
+        return dto with { ConfigJson = ConnectorConfigSecrets.Reveal(stored, _secrets) };
+    }
+
     private async Task<ConnectorDto?> GetByIdCoreAsync(
         NpgsqlConnection connection,
         Guid tenantId,
@@ -217,15 +238,18 @@ public sealed class ConnectorService : IConnectorService
         return await reader.ReadAsync(cancellationToken) ? MapReader(reader, tenantId) : null;
     }
 
-    private static async Task<string?> ReadConfigJsonAsync(
+    private static async Task<(string? ConfigJson, string? ProviderCode)> ReadConfigJsonAsync(
         NpgsqlConnection connection,
         Guid id,
         CancellationToken cancellationToken)
     {
         await using var cmd = new NpgsqlCommand(
-            """SELECT "ConfigJson" FROM dbo."connector" WHERE "Id" = @Id AND "IsDeleted" = false;""", connection);
+            """SELECT "ConfigJson", "ProviderCode" FROM dbo."connector" WHERE "Id" = @Id AND "IsDeleted" = false;""", connection);
         cmd.Parameters.AddWithValue("@Id", id);
-        return await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return (null, null);
+        return (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1));
     }
 
     private static ConnectorDto MapReader(NpgsqlDataReader reader, Guid tenantId) =>
@@ -234,8 +258,8 @@ public sealed class ConnectorService : IConnectorService
             TenantId: tenantId,
             Name: reader.GetString(1),
             ProviderCode: reader.GetString(2),
-            // Secret fields (a GCP service-account key) never leave the server.
-            ConfigJson: reader.IsDBNull(3) ? null : ConnectorConfigSecrets.MaskForResponse(reader.GetString(3)),
+            // Secret fields (API keys, tokens, passwords, a GCP service-account key) never leave the server.
+            ConfigJson: reader.IsDBNull(3) ? null : ConnectorConfigSecrets.MaskForResponse(reader.GetString(3), reader.GetString(2)),
             OAuthStatus: reader.IsDBNull(4) ? "Pending" : reader.GetString(4),
             ExternalAccountEmail: reader.IsDBNull(5) ? null : reader.GetString(5),
             TokenExpiresAtUtc: reader.IsDBNull(6) ? null : reader.GetDateTime(6),
@@ -246,7 +270,8 @@ public sealed class ConnectorService : IConnectorService
             ModifiedBy: reader.IsDBNull(11) ? null : reader.GetGuid(11),
             IsDeleted: !reader.IsDBNull(12) && reader.GetBoolean(12),
             CreatedByEmail: reader.IsDBNull(13) ? null : reader.GetString(13),
-            ModifiedByEmail: reader.IsDBNull(14) ? null : reader.GetString(14));
+            ModifiedByEmail: reader.IsDBNull(14) ? null : reader.GetString(14),
+            SecretFieldsSet: reader.IsDBNull(3) ? null : ConnectorConfigSecrets.ListSetSecrets(reader.GetString(3), reader.GetString(2)));
 
     private static bool TryBuildFilterGroup(
         ConnectorFilterGroup group,

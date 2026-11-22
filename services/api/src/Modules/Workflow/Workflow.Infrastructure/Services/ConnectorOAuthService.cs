@@ -630,7 +630,10 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             """;
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@Id", connectorId);
-        cmd.Parameters.AddWithValue("@ConfigJson", (object?)configJson ?? DBNull.Value);
+        // configJson comes from a decrypted read: encrypt its secret fields again before it is stored.
+        cmd.Parameters.AddWithValue(
+            "@ConfigJson",
+            (object?)ConnectorConfigSecrets.ProtectForStorage(configJson, null, _secrets) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@Now", DateTime.UtcNow);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -756,13 +759,31 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
 
         return new TokenRow(
             reader.IsDBNull(0) ? null : reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
+            // ConfigJson secrets (API keys, passwords, ...) are decrypted here; nothing past this point sees enc:v1: values.
+            reader.IsDBNull(1) ? null : RevealConfig(reader.GetString(1)),
             reader.IsDBNull(2) ? null : _secrets.Unprotect(reader.GetString(2)),
             reader.IsDBNull(3) ? null : _secrets.Unprotect(reader.GetString(3)),
             reader.IsDBNull(4) ? null : reader.GetDateTime(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.IsDBNull(7) ? "Pending" : reader.GetString(7));
+    }
+
+    /// <summary>
+    /// ConfigJson with its encrypted fields decrypted. The adapters here only read non-secret settings, so a value
+    /// this server cannot decrypt (key missing or changed) must not stop a token refresh or a file call: it is left as stored.
+    /// </summary>
+    private string? RevealConfig(string storedJson)
+    {
+        try
+        {
+            return ConnectorConfigSecrets.Reveal(storedJson, _secrets);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "A connector setting could not be decrypted; using ConfigJson as stored.");
+            return storedJson;
+        }
     }
 
     private async Task EnsureOAuthColumnsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
