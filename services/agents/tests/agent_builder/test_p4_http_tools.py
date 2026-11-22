@@ -16,7 +16,7 @@ from app.agent_builder.tools import ToolContext, registry_for
 from app.agent_builder.tools.http import HttpRequest, HttpResponse, HttpxTransport, build_target, call_http, render_json
 from app.agent_builder.tools.netguard import NetworkRefused, blocked_reason, check_destination, parse_deny
 from app.agent_builder.tools.services import HttpPolicy, Redactor, unprotect
-from tests.agent_builder.net_support import PUBLIC, SECRET, FakeResolver, FakeSecrets, FakeTransport, json_response, make_services, timeout
+from tests.agent_builder.net_support import PUBLIC, CANARY, FakeResolver, FakeSecrets, FakeTransport, json_response, make_services, timeout
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit
 
 FX = {
@@ -134,17 +134,17 @@ async def test_a_call_goes_to_the_checked_address_with_the_secret_placed_and_hid
     assert call.ok and call.result == {"rate": 0.92} and call.status == 200
     r = tr.requests[0]
     assert (r.method, r.scheme, r.host, r.port, r.ip, r.path_query) == ("GET", "https", "api.rates.example.com", 443, PUBLIC, "/v1/latest/USD?to=EUR")
-    assert r.headers["Authorization"] == f"Bearer {SECRET}" and r.headers["Accept"] == "application/json" and r.timeout_s <= 10.0 and r.max_bytes == 100_000
+    assert r.headers["Authorization"] == f"Bearer {CANARY}" and r.headers["Accept"] == "application/json" and r.timeout_s <= 10.0 and r.max_bytes == 100_000
     blob = json.dumps(call.trace()) + json.dumps(call.result)
-    assert SECRET not in blob and "to=EUR" not in blob  # the trace carries host and path, never the query
+    assert CANARY not in blob and "to=EUR" not in blob  # the trace carries host and path, never the query
 
 
-@pytest.mark.parametrize("kind,name,check", [("header", "X-Api-Key", lambda r: r.headers["X-Api-Key"] == SECRET), ("query", "key", lambda r: r.path_query.endswith(f"&key={SECRET}"))])
+@pytest.mark.parametrize("kind,name,check", [("header", "X-Api-Key", lambda r: r.headers["X-Api-Key"] == CANARY), ("query", "key", lambda r: r.path_query.endswith(f"&key={CANARY}"))])
 async def test_other_secret_placements(kind, name, check):
     tr = FakeTransport()
     call = await call_http(tool(auth={"type": kind, "name": name, "secret": {"connector": "Rates API", "field": "apiKey"}}), ARGS, make_services(tr))
     assert call.ok and check(tr.requests[0])
-    assert SECRET not in json.dumps(call.trace())
+    assert CANARY not in json.dumps(call.trace())
 
 
 async def test_post_body_and_headers_use_only_declared_inputs():
@@ -239,8 +239,8 @@ async def test_caps_time_size_status_json_and_calls():
     assert "status 503" in (await call_http(tool(), ARGS, svc(json_response({"error": "down"}, 503)))).error
     assert "did not answer with JSON" in (await call_http(tool(), ARGS, svc(HttpResponse(200, {}, b"<html>")))).error
     # connection-level failures: only the class of the error is said (a library message can contain the address with the secret in it)
-    c = await call_http(tool(), ARGS, svc(ConnectionError(f"failed https://x/?key={SECRET}")))
-    assert not c.ok and SECRET not in c.error and "ConnectionError" in c.error
+    c = await call_http(tool(), ARGS, svc(ConnectionError(f"failed https://x/?key={CANARY}")))
+    assert not c.ok and CANARY not in c.error and "ConnectionError" in c.error
     # the call count cap per tool, per run
     s = make_services(FakeTransport())
     t = tool(max_calls=2)
@@ -264,19 +264,19 @@ async def test_result_mapping_and_types():
 
 
 async def test_the_secret_is_redacted_everywhere_even_when_the_service_echoes_it():
-    echo = json_response({"rates": {"value": 1}, "echo": f"Bearer {SECRET}"})
+    echo = json_response({"rates": {"value": 1}, "echo": f"Bearer {CANARY}"})
     t = tool(result=[{"name": "rate", "type": "number", "path": "rates.value"}, {"name": "echo", "type": "string", "path": "echo"}])
     c = await call_http(t, ARGS, make_services(FakeTransport(echo)))
-    assert c.ok and SECRET not in json.dumps(c.result) and "[hidden]" in c.result["echo"]
+    assert c.ok and CANARY not in json.dumps(c.result) and "[hidden]" in c.result["echo"]
     # an error body that repeats the secret, plain or url-encoded
     odd = "ab/cd+ef=gh"  # a secret that needs URL-encoding
     for body in (odd, "ab%2Fcd%2Bef%3Dgh"):
         e = await call_http(tool(), ARGS, make_services(FakeTransport(HttpResponse(401, {}, f"bad key {body}".encode())), secrets=FakeSecrets({("Rates API", "apiKey"): odd})))
         assert not e.ok and "cd" not in e.error and "status 401" in e.error
     r = Redactor()
-    r.add(SECRET)
+    r.add(CANARY)
     r.add("ab")  # too short to track
-    assert r.text({"a": [f"x {SECRET} y"], "b": 3}) == {"a": ["x [hidden] y"], "b": 3} and r.text("ab") == "ab"
+    assert r.text({"a": [f"x {CANARY} y"], "b": 3}) == {"a": ["x [hidden] y"], "b": 3} and r.text("ab") == "ab"
 
 
 async def test_a_missing_secret_is_a_plain_error_without_values():
@@ -347,10 +347,10 @@ async def test_a_run_calls_the_tool_hides_the_secret_and_reads_in_plain_language
     tr = FakeTransport()
     runner, fake = make_runner(repo, [submit(GOOD), tool_turn(("exchange_rate", ARGS)), submit(GOOD)], transport=tr, dns_resolver=FakeResolver(), secret_store=FakeSecrets())
     env = await runner.run_version(vid, {"ticket": {"subject": "x"}})
-    assert env["status"] == "succeeded" and len(tr.requests) == 1 and tr.requests[0].headers["Authorization"] == f"Bearer {SECRET}"
+    assert env["status"] == "succeeded" and len(tr.requests) == 1 and tr.requests[0].headers["Authorization"] == f"Bearer {CANARY}"
     # the model saw the result, never the secret; the stored record never has it either
     assert any("0.92" in m["content"] for r in fake.requests for m in r.messages if m["role"] == "tool")
-    assert SECRET not in json.dumps(fake.requests[-1].messages) and SECRET not in json.dumps(repo.steps) and SECRET not in json.dumps(env)
+    assert CANARY not in json.dumps(fake.requests[-1].messages) and CANARY not in json.dumps(repo.steps) and CANARY not in json.dumps(env)
     steps = next(iter(repo.steps.values()))
     call = next(s for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name") == "exchange_rate")
     assert call["request"]["tool_kind"] == "http" and call["request"]["tool_label"] == "exchange-rate service"

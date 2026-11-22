@@ -17,7 +17,7 @@ from app.agent_builder.runner import tool_turn  # noqa: E402
 from app.agent_builder.store import draft_repo  # noqa: E402
 from app.agent_builder.store.draft_repo import etag_of  # noqa: E402
 from tests.agent_builder.byo_support import GATEWAY_KEY  # noqa: E402
-from tests.agent_builder.net_support import PUBLIC, SECRET, FakeResolver, FakeSecrets, FakeTransport, make_services  # noqa: E402
+from tests.agent_builder.net_support import PUBLIC, CANARY, FakeResolver, FakeSecrets, FakeTransport, make_services  # noqa: E402
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit  # noqa: E402
 from tests.agent_builder.test_p4_http_tools import FX  # noqa: E402
 
@@ -108,7 +108,7 @@ def test_registry_lists_the_kinds_connectors_agents_and_switches(api):
     kinds = {o["kind"]: o["status"] for o in v["other_kinds"]}
     assert kinds == {"http": "available", "agent": "available", "mcp": "coming_soon"}
     assert v["editor"]["connectors"] == [{"name": "Rates API", "provider": "generic", "fields": ["apiKey"]}]  # names only, never a value
-    assert SECRET not in json.dumps(v) and v["editor"]["agents"] == [{"slug": "approvals", "name": "Approvals", "published": True}]
+    assert CANARY not in json.dumps(v) and v["editor"]["agents"] == [{"slug": "approvals", "name": "Approvals", "published": True}]
     assert v["editor"]["limits"]["agent_depth"] == 3 and v["editor"]["methods"] == ["GET", "POST", "PUT", "PATCH"]
 
 
@@ -123,9 +123,9 @@ def test_save_checks_shape_secret_and_agent_and_stores_nothing_when_wrong(api):
     assert api.put(BASE + "/tools/http/exchange_rate", json={"tool": FX, "etag": "v9-aaaa"}, headers=H).status_code == 409
     assert api.repo.saved == []
     r = put("http", "exchange_rate", FX, required=True)
-    assert r.status_code == 200 and r.json()["live"] is True and r.json()["tool"]["name"] == "exchange_rate" and SECRET not in r.text
+    assert r.status_code == 200 and r.json()["live"] is True and r.json()["tool"]["name"] == "exchange_rate" and CANARY not in r.text
     stored = definition_from_dict(api.repo.head["definition"])
-    assert stored.http_tools[0].auth.secret.connector == "Rates API" and stored.required_tools == ["exchange_rate"] and SECRET not in json.dumps(api.repo.head["definition"])
+    assert stored.http_tools[0].auth.secret.connector == "Rates API" and stored.required_tools == ["exchange_rate"] and CANARY not in json.dumps(api.repo.head["definition"])
     assert api.repo.saved == [("http_tools", "Added web-service tool exchange_rate")]
     view = api.get(BASE + "/tools", headers=H).json()
     assert [t["name"] for t in view["http"]] == ["exchange_rate"] and view["http"][0]["required"] is True
@@ -164,13 +164,13 @@ def test_http_tester_validates_previews_and_calls_the_real_endpoint_only_when_al
     inputs = {"base": "USD", "quote": "EUR"}
     p = api.post(BASE + t, json={"tool": FX, "inputs": inputs}, headers=H).json()
     assert p["ran"] is False and p["preview"]["url"] == "https://api.rates.example.com/v1/latest/USD?to=EUR" and p["preview"]["secret"]["sent_as"] == "Authorization: Bearer ..."
-    assert SECRET not in json.dumps(p) and api.app_.state.transport.requests == []
+    assert CANARY not in json.dumps(p) and api.app_.state.transport.requests == []
     # live: refused until the tenant's administrator switched it on
     blocked = api.post(BASE + t, json={"tool": FX, "inputs": inputs, "live": True}, headers=H).json()
     assert blocked["ran"] is False and blocked["blocked"] == "live_test_disabled" and api.app_.state.transport.requests == []
     assert api.put(BASE + "/tools/settings", json={"live_test_enabled": True}, headers=H).json() == {"allow_insecure_http": False, "live_test_enabled": True}
     live = api.post(BASE + t, json={"tool": FX, "inputs": inputs, "live": True}, headers=H).json()
-    assert live["ran"] and live["ok"] and live["result"] == {"rate": 0.92} and SECRET not in json.dumps(live)
+    assert live["ran"] and live["ok"] and live["result"] == {"rate": 0.92} and CANARY not in json.dumps(live)
     sent = api.app_.state.transport.requests[0]
     assert sent.path_query == "/v1/latest/USD?to=EUR" and sent.ip == PUBLIC  # the tester is the run's code: same request, same checks
     wrong = api.post(BASE + t, json={"tool": FX, "inputs": {"base": "USD"}, "live": True}, headers=H).json()

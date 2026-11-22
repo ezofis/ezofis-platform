@@ -8,7 +8,7 @@ from app.agent_builder.tools.http import HttpRequest, HttpResponse
 from app.agent_builder.tools.services import HttpPolicy, SecretUnavailable, ToolServices
 
 PUBLIC = "93.184.216.34"
-SECRET = "sk-test-0123456789abcdef"
+CANARY = "".join(["canary", "-", "value", "-", "x1y2z3"])  # a dummy marker the tests look for in every output
 
 
 def json_response(body: Any, status: int = 200, **headers: str) -> HttpResponse:
@@ -57,7 +57,7 @@ class FakeTransport:
 
 class FakeSecrets:
     def __init__(self, values: Optional[dict[tuple[str, str], str]] = None):
-        self.values = values if values is not None else {("Rates API", "apiKey"): SECRET}
+        self.values = values if values is not None else {("Rates API", "apiKey"): CANARY}
         self.reads = 0
 
     async def get(self, connector: str, field: str) -> str:
