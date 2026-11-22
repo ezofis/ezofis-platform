@@ -79,7 +79,8 @@ export interface OtherToolKind {
   help: string
   kind: string
   label: string
-  status: 'coming_soon'
+  /** `available` kinds have their own add button; `coming_soon` ones are only listed. */
+  status: 'available' | 'coming_soon'
 }
 
 export type StepKind = 'calc' | 'lookup' | 'rules'
@@ -110,6 +111,12 @@ export interface ToolsData {
   etag: string
   formula: FormulaToolView[]
   other_kinds: OtherToolKind[]
+  /** Agent tools (P4-6c). Absent on an older server. */
+  agent?: AgentToolView[]
+  /** Web-service tools (P4-6b). Absent on an older server. */
+  http?: HttpToolView[]
+  /** The tenant's switches for web-service tools. */
+  settings?: ToolSettings
 }
 
 export interface ToolsEditorHelp {
@@ -121,18 +128,30 @@ export interface ToolsEditorHelp {
   step_kinds: StepKind[]
   tables: TableHelp[]
   value_types: ValueType[]
+  agents?: AgentHelp[]
+  auth_types?: HttpAuthType[]
+  connectors?: ConnectorHelp[]
+  methods?: HttpMethod[]
 }
 
 export interface ToolTestResult {
   ran: boolean
   valid: boolean
+  /** Set when the call was not made on purpose, for example `live_test_disabled`. */
+  blocked?: string
+  child_status?: string
   error?: null | string
   explanation?: string[]
   issues?: ToolIssue[]
+  live_test_enabled?: boolean
   ms?: number
   ok?: boolean
+  /** What a web-service tool would send, or what an agent tool would hand over (never a secret). */
+  preview?: ToolTestPreview
   result?: Record<string, unknown> | null
+  status?: number
   steps?: ToolTestStep[]
+  tokens?: { in: number; out: number }
 }
 
 export interface ToolTestStep {
@@ -232,6 +251,173 @@ export const agentToolsApi = {
     const { data } = await axiosV6.post<ToolTestResult>(
       url(slug, 'tools/formula/test'),
       { inputs, tool: toSaveTool(tool) },
+    )
+    return data
+  },
+}
+
+export interface AgentHelp {
+  name: string
+  published: boolean
+  slug: string
+}
+export interface AgentToolDef {
+  agent: string
+  description: string
+  inputs: FormulaInput[]
+  name: string
+  enabled?: boolean
+  input_map?: null | Record<string, string>
+  label?: string
+  max_calls?: number
+  max_depth?: number
+  pass_documents?: boolean
+  return_fields?: null | string[]
+  timeout_s?: number
+}
+
+export interface AgentToolView extends AgentToolDef {
+  required: boolean
+}
+
+export interface ConnectorHelp {
+  /** Names of the filled configuration fields (never a value). */
+  fields: string[]
+  name: string
+  provider: string
+}
+
+export type ConnectorKind = 'agent' | 'http'
+
+export interface HttpAuth {
+  secret: SecretRef
+  type: HttpAuthType
+  name?: string
+}
+
+export type HttpAuthType = 'bearer' | 'header' | 'query'
+
+// ------------------------------------------------------------------------------------------------ web services and agents
+export type HttpMethod = 'GET' | 'PATCH' | 'POST' | 'PUT'
+
+export interface HttpResultField {
+  name: string
+  path: string
+  type: ValueType
+  description?: string
+  required?: boolean
+}
+
+export interface HttpTool {
+  allowed_hosts: string[]
+  description: string
+  inputs: FormulaInput[]
+  method: HttpMethod
+  name: string
+  result: HttpResultField[]
+  url: string
+  auth?: HttpAuth | null
+  body?: unknown
+  enabled?: boolean
+  headers?: Record<string, string>
+  label?: string
+  max_calls?: number
+  max_response_bytes?: number
+  timeout_s?: number
+}
+
+export interface HttpToolView extends HttpTool {
+  required: boolean
+}
+
+/** A saved secret by name: the connector and the field of its settings. The value never reaches the browser. */
+export interface SecretRef {
+  connector: string
+  field: string
+}
+
+export interface ToolSettings {
+  allow_insecure_http: boolean
+  live_test_enabled: boolean
+}
+
+export interface ToolTestPreview {
+  agent?: string
+  body?: unknown
+  error?: string
+  headers?: Record<string, string>
+  inputs?: Record<string, unknown>
+  method?: string
+  secret?: { connector: string; field: string; sent_as: string }
+  url?: string
+}
+
+const kindUrl = (slug: string, kind: ConnectorKind, rest: string) =>
+  url(slug, `tools/${kind}/${rest}`)
+
+/** Web-service and agent tools: same ETag rules and error handling as the formula tools. */
+export const connectorToolsApi = {
+  async remove(slug: string, kind: ConnectorKind, name: string, etag: string) {
+    try {
+      const { data } = await axiosV6.delete<ToolSaveResult>(
+        kindUrl(slug, kind, encodeURIComponent(name)),
+        { headers: { 'If-Match': etag } },
+      )
+      return data
+    } catch (error) {
+      throw asError(error)
+    }
+  },
+
+  async save(
+    slug: string,
+    kind: ConnectorKind,
+    originalName: string,
+    etag: string,
+    tool: AgentToolDef | HttpTool,
+    required: boolean,
+    note?: string,
+  ) {
+    try {
+      const { data } = await axiosV6.put<ToolSaveResult>(
+        kindUrl(slug, kind, encodeURIComponent(originalName)),
+        { etag, note: note || undefined, required, tool },
+      )
+      return data
+    } catch (error) {
+      throw asError(error)
+    }
+  },
+
+  async test(
+    slug: string,
+    kind: ConnectorKind,
+    tool: AgentToolDef | HttpTool,
+    inputs?: Record<string, unknown>,
+    go?: boolean,
+  ) {
+    const { data } = await axiosV6.post<ToolTestResult>(
+      kindUrl(slug, kind, 'test'),
+      {
+        inputs,
+        tool,
+        ...(kind === 'http' ? { live: Boolean(go) } : { run: Boolean(go) }),
+      },
+    )
+    return data
+  },
+
+  async updateSettings(slug: string, body: Partial<ToolSettings>) {
+    const { data } = await axiosV6.put<ToolSettings>(
+      url(slug, 'tools/settings'),
+      body,
+    )
+    return data
+  },
+
+  async settings(slug: string) {
+    const { data } = await axiosV6.get<ToolSettings>(
+      url(slug, 'tools/settings'),
     )
     return data
   },

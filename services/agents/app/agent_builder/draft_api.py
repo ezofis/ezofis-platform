@@ -40,6 +40,8 @@ router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts
 
 READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output")
 WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools")
+# Sections written only by the per-tool routes of ``connector_tools_api.py`` (not in the draft view's section list): section -> definition key.
+CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools"}
 INSTRUCTIONS_MAX = 100_000        # characters
 ITEM_BODY_MAX = 100_000           # characters per skill / rule
 ITEM_DESCRIPTION_MAX = 500
@@ -258,6 +260,14 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         names = {t.get("name") for t in value if isinstance(t, dict)}
         raw["custom_tools"] = value or None
         raw["required_tools"] = [r for r in raw.get("required_tools", []) if r in names or r not in before]  # a deleted tool is no longer required
+    elif section in CONNECTOR_SECTIONS:  # P4-6 b, c: web-service and agent tools; saved through the per-tool routes of connector_tools_api.py
+        key = CONNECTOR_SECTIONS[section]
+        if not isinstance(value, list):
+            raise _refuse(422, "invalid", issues=[_issue(section, f"{section} must be a list")])
+        before = {t.get("name") for t in raw.get(key) or [] if isinstance(t, dict)}
+        names = {t.get("name") for t in value if isinstance(t, dict)}
+        raw[key] = value or None
+        raw["required_tools"] = [r for r in raw.get("required_tools", []) if r in names or r not in before]
     else:  # callers check WRITE_SECTIONS first
         raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
     try:
@@ -437,13 +447,19 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
 
 
 async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str, Any], *, section: str, expected: str, note: Optional[str], actor: Actor,
-                           tenant_id: str, slug: str, default_note: Optional[str] = None) -> dict[str, Any]:
+                           tenant_id: str, slug: str, default_note: Optional[str] = None, secrets: Any = None) -> dict[str, Any]:
     """Store a validated candidate as the new head (live at once unless the tenant's evaluation gate is on). Shared by the section PUT and the
     per-tool routes of ``formula_api.py``."""
     from app.agent_builder.definition import definition_warnings, load_definition
     from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of
     from app.agent_builder.validators.adapter import publish_check
 
+    if section in CONNECTOR_SECTIONS:  # checks that need the tenant's data: the saved secret exists, the other agent is published, no cycle
+        from app.agent_builder.tools.connector_checks import check_connector_tools
+
+        found = await check_connector_tools(repo, load_definition(candidate), secrets)
+        if found:
+            raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
     drafts = DraftRepository(repo)
     mode = await save_mode(repo)
     publish = not mode["evaluation_gate"]

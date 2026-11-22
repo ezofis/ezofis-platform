@@ -13,6 +13,7 @@ from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.agent_builder.definition.connectors import MAX_AGENT_TOOLS, MAX_HTTP_TOOLS, AgentTool, HttpTool
 from app.agent_builder.definition.formula import MAX_TOOLS, CustomTool
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -286,6 +287,9 @@ class AgentDefinition(_Strict):
     # User-defined formula tools (P4-6a; definition/formula.py): offered to the model under their own name next to ``tools``. None (not [])
     # when there are none, so an agent without them keeps its stored form and content hash.
     custom_tools: Optional[list[CustomTool]] = Field(None, max_length=MAX_TOOLS)
+    # Web-service tools and agent-as-tool (P4-6 b, c; definition/connectors.py): same rule, None when there are none.
+    http_tools: Optional[list[HttpTool]] = Field(None, max_length=MAX_HTTP_TOOLS)
+    agent_tools: Optional[list[AgentTool]] = Field(None, max_length=MAX_AGENT_TOOLS)
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -337,8 +341,28 @@ class AgentDefinition(_Strict):
         for t in formula.values():
             for tn in sorted(t.table_names() - table_names):
                 problems.append(f"custom_tools[{t.name}]: lookup table {tn!r} is not one of this agent's tables; add a resource of kind 'table'")
+        http = {t.name: t for t in (self.http_tools or [])}
+        agents = {t.name: t for t in (self.agent_tools or [])}
+        dupes("web-service tool name", [t.name for t in (self.http_tools or [])])
+        dupes("agent tool name", [t.name for t in (self.agent_tools or [])])
+        for kind, group in (("web-service", http), ("agent", agents)):
+            for n in group:
+                if n in self.tools:
+                    problems.append(f"{kind} tool {n!r} has the same name as a tool in tools")
+                if n in formula:
+                    problems.append(f"{kind} tool {n!r} has the same name as a formula tool")
+        for n in http:
+            if n in agents:
+                problems.append(f"web-service tool {n!r} has the same name as an agent tool")
+        for t in agents.values():
+            if t.agent == self.agent:
+                problems.append(f"agent tool {t.name!r}: an agent cannot ask itself")
+        enabled_extra = {n for n, t in {**formula, **http, **agents}.items() if not t.enabled}
         for rt in self.required_tools:
-            if rt == "submit_output":
+            if rt in http or rt in agents:
+                if rt in enabled_extra:
+                    problems.append(f"required_tools: tool {rt!r} is switched off")
+            elif rt == "submit_output":
                 problems.append("required_tools must not list 'submit_output' (it is the tool that is gated)")
             elif rt in formula:
                 if not formula[rt].enabled:
@@ -348,6 +372,10 @@ class AgentDefinition(_Strict):
 
         if self.custom_tools is not None and not self.custom_tools:
             self.custom_tools = None
+        if self.http_tools is not None and not self.http_tools:
+            self.http_tools = None
+        if self.agent_tools is not None and not self.agent_tools:
+            self.agent_tools = None
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
         if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):

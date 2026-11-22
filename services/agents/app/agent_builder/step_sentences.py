@@ -47,6 +47,11 @@ class StepFacts:
     request: dict[str, Any] = field(default_factory=dict)
     duplicate: bool = False
 
+    @property
+    def label(self) -> Optional[str]:
+        """The plain-language name the tool's author gave it (kinds only; never a model- or user-typed argument)."""
+        return _clip(self.request.get("tool_label"), 60)
+
     def arg(self, key: str, limit: int = MAX_ARG) -> Optional[str]:
         return _clip(self.args.get(key), limit)
 
@@ -62,6 +67,16 @@ def register_tool_sentence(tool_name: str, fn: ToolSentence) -> None:
 
 def registered_tools() -> frozenset[str]:
     return frozenset(_TOOLS)
+
+
+_KINDS: dict[str, ToolSentence] = {}
+
+
+def register_kind_sentence(kind: str, fn: ToolSentence) -> None:
+    """Register the sentence of a whole tool KIND whose tools are named by the user (web service, another agent...): a step's request carries
+    ``tool_kind`` and ``tool_label`` (written by ``ToolRegistry.describe``), and ``fn(facts)`` reads the label from ``facts.label``. Checked
+    before the by-name registry; ``None`` falls through to it."""
+    _KINDS[kind] = fn
 
 
 # ------------------------------------------------------------------ built-in tool kinds
@@ -162,6 +177,19 @@ for _name, _fn in {
     register_tool_sentence(_name, _fn)
 
 
+def _called_service(f: StepFacts) -> str:
+    return f"Called the {f.label}" if f.label else "Called a web service"
+
+
+def _asked_agent(f: StepFacts) -> str:
+    label = (f.label or "").removesuffix(" agent").removesuffix(" Agent").strip()
+    return f"Asked the {label} agent" if label else "Asked another agent"
+
+
+register_kind_sentence("http", _called_service)
+register_kind_sentence("agent", _asked_agent)
+
+
 # ------------------------------------------------------------------ events (bookkeeping rows recorded as tool_call with request.event)
 def _event_sentence(f: StepFacts) -> Optional[str]:
     event = f.request.get("event")
@@ -219,7 +247,8 @@ def sentence_for_step(step: dict[str, Any]) -> Optional[str]:
         if not facts.name:
             return _event_sentence(facts)
         try:
-            text = (_TOOLS.get(facts.name) or _generic)(facts) or _generic(facts)
+            kind_fn = _KINDS.get(str(req.get("tool_kind"))) if req.get("tool_kind") else None
+            text = (kind_fn(facts) if kind_fn else None) or (_TOOLS.get(facts.name) or _generic)(facts) or _generic(facts)
         except Exception:  # noqa: BLE001  a bad template must never break reading a run
             text = _generic(facts)
         if facts.ok is False and facts.name != "submit_output":

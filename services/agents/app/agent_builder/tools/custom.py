@@ -390,7 +390,7 @@ def build_tool(ft: CustomTool, engine: Optional[ExpressionEngine] = None) -> Too
             raise ToolError(f"{ft.name} could not give an answer: {run.error}")
         return {"result": run.result}
 
-    return Tool(ft.name, ft.description, parameters_of(ft), handler, timeout_s=5.0)
+    return Tool(ft.name, ft.description, parameters_of(ft), handler, timeout_s=5.0, kind="formula", label=ft.name.replace("_", " "))
 
 
 def formula_tools_of(definition: Any) -> list[Tool]:

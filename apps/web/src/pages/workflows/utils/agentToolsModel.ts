@@ -285,7 +285,9 @@ export const toolProblems = (tool: FormulaTool): string[] => {
 }
 
 /** Sample inputs for the tester, as typed text per input; defaults prefilled. */
-export const sampleDefaults = (tool: FormulaTool): Record<string, string> =>
+export const sampleDefaults = (
+  tool: Pick<FormulaTool, 'inputs'>,
+): Record<string, string> =>
   Object.fromEntries(
     tool.inputs.map((i) => [
       i.name,
@@ -295,7 +297,7 @@ export const sampleDefaults = (tool: FormulaTool): Record<string, string> =>
 
 /** Typed sample values from the tester's text boxes. Empty optional inputs are left out. */
 export const sampleInputs = (
-  tool: FormulaTool,
+  tool: Pick<FormulaTool, 'inputs'>,
   text: Record<string, string>,
 ): { error?: string; inputs: Record<string, unknown> } => {
   const inputs: Record<string, unknown> = {}
