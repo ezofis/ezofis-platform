@@ -59,7 +59,9 @@ public sealed record AgentInstanceRun(
     DateTimeOffset CreatedAt,
     AgentRunEnvelope Run,
     /// <summary>Id of the agent version the run used (lets the ticket view fetch the output schema without a version lookup). Null when unknown.</summary>
-    string? VersionId = null);
+    string? VersionId = null,
+    /// <summary>The run's steps as plain sentences (P4-7 d); null for a row whose run record could not be read.</summary>
+    IReadOnlyList<AgentRunNarrativeLine>? Narrative = null);
 
 public interface IAgentStepService
 {

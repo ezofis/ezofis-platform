@@ -142,7 +142,7 @@ public sealed class AgentStepService : IAgentStepService
 
         // Attempt is not stored on the summary row (contract 4.5); it comes from the run record, 1 when the record does not say.
         return fetched
-            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env, x.Stored?.AgentVersionId))
+            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env, x.Stored?.AgentVersionId, x.Stored?.Narrative))
             .OrderBy(x => x.CreatedAt)
             .ToList();
     }

@@ -29,7 +29,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictFloat, ValidationError
 
-from app.agent_builder import observability
+from app.agent_builder import observability, step_sentences
 from app.agent_builder.api_common import Actor, authorize_route, canon, route_key, schema_gate, tenant_pool
 from app.agent_builder.files import RunFiles, blob_reader_for, current_run_files, http_422, prepare_inputs, validate_files
 from app.config import get_settings
@@ -377,7 +377,7 @@ def _jsonable_envelope(env: dict[str, Any]) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------- run record
-def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
+def build_trace(steps: list[dict[str, Any]], detail: str, final_status: Optional[str] = None) -> dict[str, Any]:
     """Compact, redacted view of the stored steps. ``detail=full`` keeps each step's (redacted, clipped) request/response."""
     full = detail == "full"
     out_steps: list[dict[str, Any]] = []
@@ -386,7 +386,8 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
         req, resp = s.get("request") or {}, s.get("response") or {}
         kind = s["kind"]
         row: dict[str, Any] = {"seq": s["seq"], "kind": kind, "ms": s.get("ms"), "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0),
-                               "at": s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at")}
+                               "at": s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at"),
+               "sentence": step_sentences.sentence_for_step(s)}
         if kind == "model_call":
             calls = [c.get("name") for c in resp.get("tool_calls", [])]
             info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
@@ -419,7 +420,7 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             row["response"] = observability.redact_value(resp, limit=20000)
         out_steps.append(row)
     return {"detail": "full" if full else "summary", "steps": out_steps, "model_calls": model_calls, "tool_calls": tool_calls,
-            "validator_results": validators, "repairs": repairs}
+            "validator_results": validators, "repairs": repairs, "narrative": step_sentences.narrate(steps, final_status=final_status)}
 
 
 @router.get("/tenants/{tenant_id}/agent-runs/{run_id}")
@@ -444,7 +445,7 @@ async def get_run(tenant_id: str, run_id: str, request: Request, detail: Literal
             "cached_tokens_in": envelope["usage"].get("cached_tokens_in", 0),
             "correlation_id": run.get("correlation_id"), "resource_revisions": run.get("resource_revisions"), "agent_version_id": str(run["agent_version_id"]),
         },
-        "trace": build_trace(steps, detail),
+        "trace": build_trace(steps, detail, run["status"]),
     }
 
 

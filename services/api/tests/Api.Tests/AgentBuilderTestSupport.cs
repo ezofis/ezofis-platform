@@ -29,6 +29,10 @@ internal static class AgentBuilderTestSupport
         private readonly AgentPermissions _perms;
         public FakeAuthorizer(bool staff, params string[] actions) =>
             _perms = new AgentPermissions(staff, new HashSet<string>(actions, StringComparer.OrdinalIgnoreCase));
+        private FakeAuthorizer(AgentPermissions perms) => _perms = perms;
+        /// <summary>A Tenant Admin of the tenant (not EZOFIS staff).</summary>
+        public static FakeAuthorizer AsTenantAdmin(params string[] actions) =>
+            new(new AgentPermissions(false, new HashSet<string>(actions, StringComparer.OrdinalIgnoreCase), IsTenantAdmin: true));
         public Task<AgentPermissions> GetPermissionsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_perms);
         public Task<bool> HasAsync(string action, CancellationToken cancellationToken = default) => Task.FromResult(_perms.Has(action));
     }
