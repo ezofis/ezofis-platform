@@ -71,6 +71,7 @@ public sealed class SandboxService(
     IOptions<BrevoOptions> brevoOptions,
     IMemoryCache cache,
     IBackgroundJobClient jobs,
+    IServiceScopeFactory scopeFactory,
     ILogger<SandboxService> logger)
 {
     private readonly SandboxOptions _opt = options.Value;
@@ -154,7 +155,10 @@ public sealed class SandboxService(
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId, ct);
         if (t is null || t.Environment != TenantEnvironment.Sandbox || t.PairedTenantId != null) return (null, "Only a trial sandbox can move to App.");
-        if (await db.TenantJobs.AnyAsync(j => j.TenantId == tenantId && j.Kind == MoveToAppJob.Kind && (j.Status == "queued" || j.Status == "running"), ct))
+        // A run that has not finished within 15 minutes is treated as stopped (e.g. the app restarted mid-move).
+        var stale = DateTime.UtcNow.AddMinutes(-15);
+        if (await db.TenantJobs.AnyAsync(j => j.TenantId == tenantId && j.Kind == MoveToAppJob.Kind
+                && (j.Status == "queued" || j.Status == "running") && j.CreatedAtUtc > stale, ct))
             return (null, "Move to App is already running.");
 
         var invite = (req.InviteEmails ?? []).Append(requestedBy)
@@ -177,8 +181,37 @@ public sealed class SandboxService(
         t.ModifiedAtUtc = now;
         await db.SaveChangesAsync(ct);
         ForgetLock(tenantId);
-        jobs.Enqueue<MoveToAppJob>(x => x.RunAsync(job.Id, CancellationToken.None));
+        StartNow(job.Id);
         return (job, null);
+    }
+
+    /// <summary>
+    /// Runs the move in this process right away, so it never waits behind other background jobs (on dev the single
+    /// Hangfire worker once sat idle for 16 minutes). A Hangfire run scheduled 2 minutes later is only a backup: it
+    /// does nothing once the move has been claimed, so it only helps if this process stopped before starting it.
+    /// </summary>
+    private void StartNow(Guid jobId)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<MoveToAppJob>().RunAsync(jobId, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Move to App job {JobId} failed to run in-process; the Hangfire backup will retry it.", jobId);
+            }
+        });
+        try
+        {
+            jobs.Schedule<MoveToAppJob>(x => x.RunAsync(jobId, CancellationToken.None), TimeSpan.FromMinutes(2));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not schedule the Hangfire backup for Move to App job {JobId}.", jobId);
+        }
     }
 
     public async Task<TenantJob?> GetLatestJobAsync(Guid tenantId, CancellationToken ct)

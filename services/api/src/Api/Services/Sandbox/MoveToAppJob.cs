@@ -8,7 +8,8 @@ using SaaSApp.Catalog.Persistence;
 namespace SaaSApp.Api.Services.Sandbox;
 
 /// <summary>
-/// "Move to App" (self-serve go-live), run on the tenant-ops queue. Creates the App (live) tenant with its own DB,
+/// "Move to App" (self-serve go-live). Started in-process at once by SandboxService; a Hangfire run on the
+/// tenant-ops queue is only the backup. Creates the App (live) tenant with its own DB,
 /// copies the chosen users with their passwords, saves the setup list and links App ⇄ Sandbox. Each step is safe to
 /// rerun: the App tenant id is fixed in the payload and an existing App tenant is reused.
 /// The chosen workflows with their forms and folders are copied as setup (no documents) by SandboxSetupCopier.
@@ -25,12 +26,24 @@ public sealed class MoveToAppJob(
 
     [Queue("tenant-ops")]
     [AutomaticRetry(Attempts = 0)]
-    [DisableConcurrentExecution(600)]
     public async Task RunAsync(Guid jobId, CancellationToken ct)
     {
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
+
+        // Claim the job in one statement: the in-process start and the Hangfire backup may both call this, only one
+        // runs it. A "running" job older than 10 minutes is taken over (its process stopped mid-move).
+        var now0 = DateTime.UtcNow;
+        var takeOver = now0.AddMinutes(-10);
+        var claimed = await db.TenantJobs
+            .Where(j => j.Id == jobId && (j.Status == "queued" || (j.Status == "running" && j.StartedAtUtc < takeOver)))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, "running")
+                .SetProperty(j => j.Step, "Starting")
+                .SetProperty(j => j.StartedAtUtc, now0), ct);
+        if (claimed == 0) return;
+
         var job = await db.TenantJobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
-        if (job is null || job.Status == "done") return;
+        if (job is null) return;
         var p = JsonSerializer.Deserialize<MoveToAppPayload>(job.PayloadJson ?? "{}")!;
         var sbx = await db.Tenants.FirstAsync(t => t.Id == job.TenantId, ct);
 
