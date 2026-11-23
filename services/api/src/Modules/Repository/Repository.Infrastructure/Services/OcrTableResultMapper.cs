@@ -91,7 +91,7 @@ internal static class OcrTableResultMapper
                 continue;
 
             var columns = OcrFieldParameterBuilder.ReadTableColumnNames(field.OptionsJson);
-            var normalized = NormalizeRows(rows, columns);
+            var normalized = NormalizeRows(rows, columns, ReadNumberColumnNames(field.OptionsJson));
             if (normalized.Count > 0)
                 result[field.Name] = normalized.ToJsonString();
         }
@@ -155,7 +155,10 @@ internal static class OcrTableResultMapper
     /// Rows as objects keyed by the configured column names (matched ignoring case, spaces and
     /// punctuation), in column order. Values are kept as text; empty rows are dropped.
     /// </summary>
-    internal static JsonArray NormalizeRows(JsonArray rows, IReadOnlyList<string> columns)
+    internal static JsonArray NormalizeRows(
+        JsonArray rows,
+        IReadOnlyList<string> columns,
+        IReadOnlySet<string>? numberColumns = null)
     {
         var output = new JsonArray();
         foreach (var row in rows)
@@ -177,7 +180,10 @@ internal static class OcrTableResultMapper
                 if (match.Key != null)
                 {
                     used.Add(match.Key);
-                    normalized[column] = ToCellValue(match.Value);
+                    var cell = ToCellValue(match.Value);
+                    if (numberColumns?.Contains(column) == true && cell is JsonValue text)
+                        cell = JsonValue.Create(CleanNumber(text.GetValue<string>()));
+                    normalized[column] = cell;
                 }
                 else
                 {
@@ -197,6 +203,52 @@ internal static class OcrTableResultMapper
         }
 
         return output;
+    }
+
+    private static readonly HashSet<string> NumberColumnTypes =
+        new(StringComparer.OrdinalIgnoreCase) { "NUMBER", "DECIMAL", "CURRENCY", "AMOUNT" };
+
+    /// <summary>Names of the table's number columns (columns[].type NUMBER and similar).</summary>
+    internal static IReadOnlySet<string> ReadNumberColumnNames(string? optionsJson)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (ParseObject(optionsJson)?["columns"] is not JsonArray columns)
+            return names;
+        foreach (var column in columns.OfType<JsonObject>())
+        {
+            var name = column["name"]?.GetValueKind() == JsonValueKind.String ? column["name"]!.GetValue<string>().Trim() : null;
+            var type = column["type"]?.GetValueKind() == JsonValueKind.String ? column["type"]!.GetValue<string>() : null;
+            if (!string.IsNullOrEmpty(name) && type != null && NumberColumnTypes.Contains(type.Trim()))
+                names.Add(name);
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Fixes the usual OCR letter/digit mix-ups in a number: "O300" → "0.300" (a "0." read as one letter O),
+    /// "1O.5" → "10.5", "l2" → "12". Anything that is not a number with a few misread letters stays as it is.
+    /// </summary>
+    internal static string CleanNumber(string value)
+    {
+        var text = value.Trim();
+        if (text.Length < 2 || !text.Any(char.IsDigit))
+            return value;
+
+        // Leading "O" + digits with no separator: the "0." was read as an O.
+        if ((text[0] == 'O' || text[0] == 'o') && text.Skip(1).All(char.IsDigit))
+            return "0." + text[1..];
+
+        const string misread = "OoIl|";
+        if (!text.Any(c => misread.Contains(c))
+            || !text.All(c => char.IsDigit(c) || c is '.' or ',' or '-' || misread.Contains(c)))
+            return value;
+
+        return new string(text.Select(c => c switch
+        {
+            'O' or 'o' => '0',
+            'I' or 'l' or '|' => '1',
+            _ => c
+        }).ToArray());
     }
 
     private static JsonObject CellsToObject(JsonArray cells, IReadOnlyList<string> columns)
