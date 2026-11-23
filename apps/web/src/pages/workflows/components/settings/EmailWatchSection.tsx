@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import {
   connectWatchFoxMailbox,
   deleteWatch,
@@ -130,6 +131,28 @@ export default function EmailWatchSection({
 
   const watches = watchData?.watches ?? []
   const refresh = () => queryClient.invalidateQueries({ queryKey: watchesKey })
+
+  // EZOFIS Agent mailboxes of this workflow (same query as DirectMailboxPanel, so it is shared).
+  const { data: agentMailboxes, isSuccess: agentLoaded } = useQuery({
+    enabled: isOpen && mode === 'mailbox' && Boolean(workflowId),
+    queryKey: ['email-intake', 'mailboxes', String(workflowId)],
+    queryFn: () => listEmailIntakeMailboxes(String(workflowId)),
+  })
+
+  // Open on the way this workflow's mailboxes are actually connected, until the user picks one.
+  const viaPicked = useRef(Boolean(returnedFromSignIn) || Boolean(watchFoxBack))
+  const pickVia = (value: 'ezofis' | 'watchfox') => {
+    viaPicked.current = true
+    setVia(value)
+  }
+  useEffect(() => {
+    if (viaPicked.current || !agentLoaded || !watchData) return
+    viaPicked.current = true
+    const hasAgent = (agentMailboxes?.length ?? 0) > 0
+    const hasWatchFox = watches.length > 0
+    if (hasAgent && !hasWatchFox) setVia('ezofis')
+    else if (hasWatchFox && !hasAgent) setVia('watchfox')
+  }, [agentLoaded, agentMailboxes, watchData, watches.length])
 
 
   const onError = (error: unknown) =>
@@ -290,7 +313,7 @@ export default function EmailWatchSection({
                               description={t`External service reads the mailbox.`}
                               icon='lucide:radar'
                               label={t`WatchFox`}
-                              onClick={() => setVia('watchfox')}
+                              onClick={() => pickVia('watchfox')}
                             />
                             <ChoicePill
                               active={via === 'ezofis'}
@@ -298,7 +321,7 @@ export default function EmailWatchSection({
                               description={t`Reads the mailbox directly. No outside access.`}
                               icon='lucide:sparkles'
                               label={t`EZOFIS Agent`}
-                              onClick={() => setVia('ezofis')}
+                              onClick={() => pickVia('ezofis')}
                             />
                           </div>
                         </SettingRow>

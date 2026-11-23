@@ -42,9 +42,6 @@ import { isAdminRole } from '@/utils/sessionPermissions'
 import EmailActivityReport from './settings/EmailActivityReport'
 import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
-/** Agents that get a tab in the Agent Activity report (others are hidden for now). */
-const SHOWN_AGENTS = ['ap']
-
 /** Workflow ids compare without dashes or case. */
 const idKey = (id: unknown) => String(id ?? '').replace(/-/g, '').toLowerCase()
 
@@ -87,17 +84,19 @@ const Table = ({ onCreate }: TableProps) => {
     () => new Set((intakeMailboxes ?? []).map((box) => idKey(box.workflowId))),
     [intakeMailboxes],
   )
-  /** Agents with runs, per workflow. For now only the AP agent is shown (with Email). */
+  /** Agents with runs, per workflow: each one gets its own tab (with Email). */
   const agentsByWorkflow = useMemo(
     () =>
       new Map(
         (agentWorkflows ?? [])
           .map((row) => [
             idKey(row.workflowId),
-            row.agents
-              .map((agent) => agent.agentName)
-              .filter((name) => SHOWN_AGENTS.includes(name)),
-          ] as const)
+            [
+              ...new Set(
+                row.agents.map((agent) => agent.agentName).filter(Boolean),
+              ),
+            ],
+          ] as [string, string[]])
           .filter(([, agents]) => agents.length > 0),
       ),
     [agentWorkflows],
