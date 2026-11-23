@@ -342,6 +342,13 @@ public sealed class CatalogDbContext : DbContext
             e.Property(x => x.DetailJson).HasColumnName("detail").HasColumnType("jsonb");
         });
 
+        // Foreign keys (as in the SQL script), so EF orders inserts parent-first in one SaveChanges.
+        modelBuilder.Entity<LaEntity>().HasOne<LaCustomer>().WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<LaDeployment>().HasOne<LaEntity>().WithMany().HasForeignKey(x => x.EntityId);
+        modelBuilder.Entity<LaLicenseKey>().HasOne<LaDeployment>().WithMany().HasForeignKey(x => x.DeploymentId);
+        modelBuilder.Entity<LaApproval>().HasOne<LaLicenseKey>().WithMany().HasForeignKey(x => x.KeyId);
+        modelBuilder.Entity<LicAppliedKey>().HasOne<LicSubscription>().WithMany().HasForeignKey(x => x.TenantId);
+
         // Remaining columns: PascalCase property -> snake_case column (unless set above).
         foreach (var type in modelBuilder.Model.GetEntityTypes()
                      .Where(t => t.GetSchema() is La or Lic))

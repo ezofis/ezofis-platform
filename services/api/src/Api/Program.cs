@@ -89,6 +89,8 @@ builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.Ed25519LicenseSigne
 builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.ILicenseSigner>(sp => sp.GetRequiredService<SaaSApp.Api.Services.Licensing.Ed25519LicenseSigner>());
 builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.ILicenseVerifier>(sp => sp.GetRequiredService<SaaSApp.Api.Services.Licensing.Ed25519LicenseSigner>());
 builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.LicenseCodeService>();
+builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseApprovalOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseApprovalOptions.SectionName));
+builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseCenterService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
