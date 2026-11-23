@@ -73,7 +73,28 @@ async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_
     from app.agent_builder.store import AgentBuilderRepository
 
     tenant_id = canon(tenant_id)
-    return AgentBuilderRepository(await tenant_pool(request, tenant_id), tenant_id)
+    repo = AgentBuilderRepository(await tenant_pool(request, tenant_id), tenant_id)
+    await refuse_shared_agent_edit(request, repo, actor)
+    return repo
+
+
+SHARED_EDIT_ROUTES = frozenset({"draft_write", "data_write", "draft_settings_write"})
+
+
+async def refuse_shared_agent_edit(request: Request, repo: Any, actor: Actor) -> None:
+    """Edit scope: with ``agent_builder_shared_agents_read_only`` on, a customer cannot change an agent EZOFIS installed (staff can). They edit an own
+    copy for the workflow (``workflow_copy_api``), which is an ordinary agent and passes. Off by default."""
+    if actor.role == "staff" or not getattr(get_settings(), "agent_builder_shared_agents_read_only", False):
+        return
+    slug = request.path_params.get("slug")
+    if not slug or route_key(request) not in SHARED_EDIT_ROUTES:
+        return
+    from app.agent_builder.store.workflow_copy_repo import is_ezofis_built
+
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is not None and is_ezofis_built(agent):
+        raise HTTPException(status_code=403, detail={"error": "shared_agent_edit_in_copy",
+                                                     "detail": "This agent is shared by EZOFIS. Make a copy for this workflow and edit that."})
 
 
 def build_runner(request: Request, repo: Any) -> Any:
