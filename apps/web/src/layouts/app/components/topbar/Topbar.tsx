@@ -3,9 +3,15 @@ import { useLocation } from '@tanstack/react-router'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import {
+  SandboxMark,
+  SandboxRight,
+  useIsSandbox,
+} from '@/features/sandbox/SandboxTopbar'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import cn from '@/utils/cn'
 import SidebarToggle from '../sidebar/SidebarToggle'
 import ExportActivity from './components/ExportActivity'
 import GlobalSearch from './components/GlobalSearch'
@@ -26,6 +32,7 @@ const Topbar = () => {
   const topbarAction = useSettingsTopbarStore((state) => state.action)
   // Shared-link sessions show only the page title and the user menu.
   const isGuestShare = useIsGuestShare()
+  const isSandbox = useIsSandbox()
 
   const handleOpenAskAI = () => {
     // Read from store directly so HMR / stale closures can't block open.
@@ -39,19 +46,26 @@ const Topbar = () => {
     // context is lifted to z-50 so its dropdown clears page toolbars (e.g.
     // DynamicFilter, z-40) but stays below the sidebar (z-60), modals and
     // other overlays.
-    <header className='relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-50'>
+    <header
+      className={cn(
+        'relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-50',
+        isSandbox && 'sbx-tint',
+      )}
+    >
       <div className='flex items-center gap-2'>
         {isGuestShare ? null : (
           <div className='flex items-center xl:hidden'>
             <SidebarToggle />
           </div>
         )}
+        {isGuestShare ? null : <SandboxMark />}
         {!isAskAIMaximized && <PageTitle />}
       </div>
 
       <div className='flex items-center'>
         {isGuestShare ? null : (
           <>
+            <SandboxRight />
             <StorageMoveActivity />
             <ExportActivity />
             {!isSearchPage && <GlobalSearch />}

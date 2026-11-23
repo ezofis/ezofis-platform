@@ -25,6 +25,7 @@ import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
 import FormTypeBadge from '@/components/common/FormTypeBadge'
+import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import authUserStore from '@/stores/authUserStore'
@@ -398,6 +399,11 @@ const FormsPage = () => {
                         }
                       />
                     )}
+                    <PushToAppMenuItem
+                      id={String(row.id)}
+                      kind='form'
+                      name={String(row.name ?? '')}
+                    />
                     <MenuItem
                       icon='lucide:trash-2'
                       iconClass='text-red-11'

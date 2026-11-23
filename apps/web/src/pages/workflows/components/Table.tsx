@@ -29,6 +29,7 @@ import Tooltip from '@/components/base/Tooltip'
 import useAskAiActionStore from '@/components/common/ask-ai/stores/useAskAiActionStore'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
+import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
 import {
@@ -274,6 +275,11 @@ const Table = ({ onCreate }: TableProps) => {
                     to: '/workflow-builder/$workflowId',
                   })
                 }}
+              />
+              <PushToAppMenuItem
+                id={String((row as unknown as { id: string }).id)}
+                kind='workflow'
+                name={String((row as unknown as { name?: string }).name ?? '')}
               />
               <MenuItem
                 icon='lucide:trash-2'
