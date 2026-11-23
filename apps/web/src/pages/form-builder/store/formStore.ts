@@ -257,6 +257,8 @@ export interface Question {
       allowHalfRating?: boolean
       allowMultipleFiles?: boolean
       allowMultipleSignatures?: boolean
+      // rowsType FROM_FIELD: show "Same for all N rows" (default on)
+      allowSameForAllRows?: boolean
       allowToAddNewOptions?: boolean
       autoGenerateValue?: { enabled?: boolean; prefix: string; suffix: string }
       bulkActionsEnabled?: boolean
@@ -363,8 +365,12 @@ export interface Question {
       requireLast?: boolean
       requirePostalCode?: boolean
       requireState?: boolean
+      // rowsType FROM_FIELD: the Number field whose value sets the row count
+      rowCountFieldId?: string
+      // rowsType FROM_FIELD: row label start, "Car" gives Car 1, Car 2…
+      rowLabelPrefix?: string
       rowSelection?: 'NONE' | 'SINGLE' | 'MULTIPLE'
-      rowsType?: 'ON_DEMAND' | 'FIXED'
+      rowsType?: 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD'
       searchFormId?: string | number
       separateOptionsUsing?: string
       showAllData?: boolean
