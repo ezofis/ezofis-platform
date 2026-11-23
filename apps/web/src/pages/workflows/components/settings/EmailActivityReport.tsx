@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
-import { agentDisplayName } from '@/api/v6/agentActivity'
+import { agentDisplayName, sortAgents } from '@/api/v6/agentActivity'
 import { type EmailActivityItem, listEmailActivity } from '@/api/v6/emailIntake'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -99,7 +99,7 @@ export default function EmailActivityReport({
   // One tab per agent that has a log for this workflow: Email first, then each AI agent.
   const tabs = [
     ...(hasEmail ? ['email'] : []),
-    ...agents.map((a) => `agent:${a}`),
+    ...sortAgents(agents).map((a) => `agent:${a}`),
   ]
   const [tab, setTab] = useState(tabs[0] ?? 'email')
   const exportRef = useRef<(() => void) | null>(null)

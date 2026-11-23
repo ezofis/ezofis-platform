@@ -93,7 +93,171 @@ public sealed class AgentActivityStore
                 reader.IsDBNull(7) ? null : reader.GetGuid(7),
                 StepsOf(status, subAgents, calls)));
         }, cancellationToken);
-        return items;
+        return await AddTicketDetailsAsync(workflowId, agentName, items, cancellationToken);
+    }
+
+    /// <summary>Workflow step types each agent runs as (the <c>stage_type</c> of its step in the request history).</summary>
+    private static readonly Dictionary<string, string[]> StageTypesOfAgent = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["classification"] = ["CLASSIFICATION_AGENT"],
+        ["ocr"] = ["OCR", "OCR_AGENT"],
+        ["ramco_ocr"] = ["OCR", "OCR_AGENT"],
+        ["ftp"] = ["FTP_AGENT", "FTP"],
+    };
+
+    /// <summary>
+    /// Adds what the request's own history says about each run: its request number, the workflow step it ran as
+    /// (for example "FTP Processed"), that step's outcome, where the request went next, and the document type the
+    /// agent saved. Read from the workflow's tables; a table that cannot be read leaves these empty.
+    /// </summary>
+    private async Task<IReadOnlyList<AgentRunItem>> AddTicketDetailsAsync(
+        Guid workflowId,
+        string agentName,
+        List<AgentRunItem> items,
+        CancellationToken cancellationToken)
+    {
+        var ids = items
+            .Where(i => i.InstanceId is { } id && id != Guid.Empty)
+            .Select(i => i.InstanceId!.Value)
+            .Distinct()
+            .ToArray();
+        if (ids.Length == 0)
+            return items;
+
+        // The suffix comes from a Guid, so it is only hex characters.
+        var suffix = workflowId.ToString("N")[..8];
+        var requestNos = new Dictionary<Guid, string?>();
+        var history = new Dictionary<Guid, List<HistoryStep>>();
+        var responses = new Dictionary<(Guid, string), string>();
+
+        await TryQueryAsync(
+            $"SELECT id, reference_number FROM workflow.workflow_instances_{suffix} WHERE id = ANY(@ids)",
+            ids,
+            reader => requestNos[reader.GetGuid(0)] = reader.IsDBNull(1) ? null : reader.GetString(1),
+            cancellationToken);
+        await TryQueryAsync(
+            $"""
+            SELECT workflow_instance_id, created_at, stage_name, stage_type, review
+            FROM workflow.transaction_{suffix}
+            WHERE workflow_instance_id = ANY(@ids)
+            ORDER BY workflow_instance_id, id
+            """,
+            ids,
+            reader =>
+            {
+                var id = reader.GetGuid(0);
+                if (!history.TryGetValue(id, out var steps))
+                    history[id] = steps = [];
+                steps.Add(new HistoryStep(
+                    reader.GetFieldValue<DateTime>(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4)));
+            },
+            cancellationToken);
+        await TryQueryAsync(
+            $"""
+            SELECT DISTINCT ON (process_id, type) process_id, type, agent_response
+            FROM workflow.agent_data_validation_{suffix}
+            WHERE process_id = ANY(@ids) AND NOT coalesce(is_deleted, false) AND agent_response IS NOT NULL
+            ORDER BY process_id, type, id DESC
+            """,
+            ids,
+            reader =>
+            {
+                if (!reader.IsDBNull(1))
+                    responses[(reader.GetGuid(0), reader.GetString(1).ToUpperInvariant())] = reader.GetString(2);
+            },
+            cancellationToken);
+
+        var stageTypes = StageTypesOfAgent.GetValueOrDefault(agentName) ?? [];
+        return items.Select(item =>
+        {
+            if (item.InstanceId is not { } id)
+                return item;
+
+            string? step = null, outcome = null, next = null, documentType = null;
+            if (stageTypes.Length > 0 && history.TryGetValue(id, out var steps))
+            {
+                // This agent's step that is closest in time to the run (a request can pass one twice).
+                var index = -1;
+                for (var i = 0; i < steps.Count; i++)
+                {
+                    if (!stageTypes.Contains(steps[i].Type ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+                        continue;
+                    if (index < 0 || Math.Abs((steps[i].At - item.StartedAtUtc).TotalSeconds)
+                        < Math.Abs((steps[index].At - item.StartedAtUtc).TotalSeconds))
+                        index = i;
+                }
+
+                if (index >= 0)
+                {
+                    step = steps[index].Name;
+                    outcome = string.IsNullOrWhiteSpace(steps[index].Review) ? null : steps[index].Review;
+                    next = index + 1 < steps.Count ? steps[index + 1].Name : null;
+                    foreach (var type in stageTypes)
+                    {
+                        if (responses.TryGetValue((id, type), out var json) && DocumentTypeOf(json) is { } found)
+                        {
+                            documentType = found;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return item with
+            {
+                RequestNo = requestNos.GetValueOrDefault(id),
+                WorkflowStep = step,
+                Outcome = outcome,
+                NextStep = next,
+                DocumentType = documentType,
+            };
+        }).ToList();
+    }
+
+    private sealed record HistoryStep(DateTime At, string? Name, string? Type, string? Review);
+
+    /// <summary>The document type an agent saved (<c>classification.documentType</c> or <c>documentType</c>).</summary>
+    private static string? DocumentTypeOf(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return null;
+            if (root.TryGetProperty("classification", out var c)
+                && c.ValueKind == System.Text.Json.JsonValueKind.Object
+                && c.TryGetProperty("documentType", out var nested)
+                && nested.ValueKind == System.Text.Json.JsonValueKind.String)
+                return nested.GetString();
+            return root.TryGetProperty("documentType", out var top) && top.ValueKind == System.Text.Json.JsonValueKind.String
+                ? top.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>One read for the ticket details; a missing table or column just leaves them empty.</summary>
+    private async Task TryQueryAsync(
+        string sql,
+        Guid[] ids,
+        Action<NpgsqlDataReader> read,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await QueryAsync(sql, cmd => cmd.Parameters.AddWithValue("ids", ids), read, cancellationToken);
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable)
+        {
+            _logger.LogDebug(ex, "Agent activity: ticket details could not be read.");
+        }
     }
 
     /// <summary>
@@ -103,7 +267,7 @@ public sealed class AgentActivityStore
     /// </summary>
     private static IReadOnlyList<AgentRunStep> StepsOf(string runStatus, string? subAgents, string callsJson)
     {
-        var calls = new Dictionary<string, (string Status, int Ms)>(StringComparer.OrdinalIgnoreCase);
+        var calls = new Dictionary<string, (string Status, int Ms, string? Error)>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(callsJson);
@@ -116,10 +280,19 @@ public sealed class AgentActivityStore
                         continue;
                     var callStatus = call.TryGetProperty("status", out var st) ? st.GetString() ?? "Done" : "Done";
                     var ms = call.TryGetProperty("duration_ms", out var d) && d.TryGetInt32(out var v) ? v : 0;
+                    var model = call.TryGetProperty("model", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? m.GetString()
+                        : null;
+                    var error = call.TryGetProperty("error_type", out var e) && e.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? e.GetString()
+                        : null;
+                    var note = IsSuccess(callStatus) || string.IsNullOrWhiteSpace(error)
+                        ? null
+                        : string.IsNullOrWhiteSpace(model) ? error : $"{error} ({model})";
                     // Several AI calls in one step: add up the time; any non-success wins.
                     calls[step] = calls.TryGetValue(step, out var prev)
-                        ? (IsSuccess(prev.Status) ? callStatus : prev.Status, prev.Ms + ms)
-                        : (callStatus, ms);
+                        ? (IsSuccess(prev.Status) ? callStatus : prev.Status, prev.Ms + ms, prev.Error ?? note)
+                        : (callStatus, ms, note);
                 }
             }
         }
@@ -136,7 +309,7 @@ public sealed class AgentActivityStore
         {
             var last = i == names.Count - 1;
             if (calls.TryGetValue(names[i], out var call))
-                steps.Add(new AgentRunStep(names[i], last && !IsSuccess(runStatus) ? runStatus : call.Status, call.Ms));
+                steps.Add(new AgentRunStep(names[i], last && !IsSuccess(runStatus) ? runStatus : call.Status, call.Ms, call.Error));
             else
                 steps.Add(new AgentRunStep(names[i], last && !IsSuccess(runStatus) ? runStatus : "Done", null));
         }
@@ -180,7 +353,7 @@ public sealed record AgentRunCount(string AgentName, int Runs);
 public sealed record AgentWorkflowSummary(Guid WorkflowId, IReadOnlyList<AgentRunCount> Agents);
 
 /// <summary>One step of an agent run: its name, status and, for AI steps, the time it took.</summary>
-public sealed record AgentRunStep(string Name, string Status, int? DurationMs);
+public sealed record AgentRunStep(string Name, string Status, int? DurationMs, string? Error = null);
 
 public sealed record AgentRunItem(
     Guid Id,
@@ -191,4 +364,20 @@ public sealed record AgentRunItem(
     DateTime? FinishedAtUtc,
     int? DurationMs,
     Guid? InstanceId,
-    IReadOnlyList<AgentRunStep> Steps);
+    IReadOnlyList<AgentRunStep> Steps)
+{
+    /// <summary>The request number of the ticket.</summary>
+    public string? RequestNo { get; init; }
+
+    /// <summary>The workflow step this run was, for example "FTP Processed".</summary>
+    public string? WorkflowStep { get; init; }
+
+    /// <summary>How that step ended in the request (for example SUCCEEDED or Failed).</summary>
+    public string? Outcome { get; init; }
+
+    /// <summary>The step the request went to next, for example "OCR Agent" or "FTP Unprocessed".</summary>
+    public string? NextStep { get; init; }
+
+    /// <summary>The document type the agent saved, for example INVOICE.</summary>
+    public string? DocumentType { get; init; }
+}

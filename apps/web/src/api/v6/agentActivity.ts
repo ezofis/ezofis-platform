@@ -8,18 +8,6 @@ import { getV6ApiErrorMessage } from './auth'
  * orchestrator's run log. GET /agent-activity/workflows, GET /agent-activity/workflows/{id}/runs.
  */
 
-export interface AgentWorkflowSummary {
-  agents: { agentName: string; runs: number }[]
-  workflowId: string
-}
-
-/** One step of an agent run, in order: AI steps carry their own status and time. */
-export interface AgentRunStep {
-  durationMs: null | number
-  name: string
-  status: string
-}
-
 export interface AgentRunItem {
   agentName: string
   durationMs: null | number
@@ -30,6 +18,30 @@ export interface AgentRunItem {
   startedAtUtc: string
   status: string
   steps: AgentRunStep[]
+  /** The document type the agent saved, e.g. INVOICE. */
+  documentType?: null | string
+  /** The step the request went to next, e.g. "OCR Agent" or "FTP Unprocessed". */
+  nextStep?: null | string
+  /** How this agent's step ended in the request, e.g. SUCCEEDED or Failed. */
+  outcome?: null | string
+  /** The ticket's request number. */
+  requestNo?: null | string
+  /** The workflow step this run was, e.g. "FTP Processed". */
+  workflowStep?: null | string
+}
+
+/** One step of an agent run, in order: AI steps carry their own status and time. */
+export interface AgentRunStep {
+  durationMs: null | number
+  name: string
+  status: string
+  /** Why an AI step failed, e.g. "NotFoundError (gpt-4.1-nano)". */
+  error?: null | string
+}
+
+export interface AgentWorkflowSummary {
+  agents: { agentName: string; runs: number }[]
+  workflowId: string
 }
 
 const tenantId = () => {
@@ -87,8 +99,32 @@ const AGENT_NAMES: Record<string, string> = {
   document_intelligent: 'Document agent',
   ftl_qualifier: 'Qualify agent',
   ftl_quote_estimator: 'Quote agent',
+  ftp: 'FTP agent',
   ocr: 'OCR agent',
+  ramco_ocr: 'OCR agent',
   summary: 'Summary agent',
+}
+
+/** The order agents run in a workflow (classify, read, then send on); others follow alphabetically. */
+const AGENT_ORDER = [
+  'classification',
+  'document_intelligent',
+  'ocr',
+  'ramco_ocr',
+  'ap',
+  'ftl_qualifier',
+  'ftl_quote_estimator',
+  'summary',
+  'ftp',
+]
+
+/** Sorts agent names into the order they run, for the Agent Activity tabs. */
+export const sortAgents = (names: string[]) => {
+  const rank = (name: string) => {
+    const index = AGENT_ORDER.indexOf(name)
+    return index === -1 ? AGENT_ORDER.length : index
+  }
+  return [...names].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
 export const agentDisplayName = (name: string) =>
