@@ -102,8 +102,7 @@ CREATE TABLE IF NOT EXISTS license_authority.la_license_keys (
   payload               jsonb       NOT NULL,            -- unsigned payload (also inside signed_token)
   signed_token          text,                            -- JWS compact; NULL until approved and signed
   kid                   varchar(32),
-  code_hash             varchar(128),                    -- salted SHA-256 of the activation code
-  code_salt             varchar(64),
+  code_hash             varchar(128),                    -- HMAC-SHA256(server pepper, normalised activation code); code itself never stored
   status                varchar(24) NOT NULL CHECK (status IN ('PENDING_APPROVAL','REJECTED','ISSUED','ACTIVATED','REVOKED','SUPERSEDED')),
   order_ref             varchar(64),
   source                varchar(24) NOT NULL DEFAULT 'LICENSE_CENTER', -- LICENSE_CENTER | MOVE_TO_APP

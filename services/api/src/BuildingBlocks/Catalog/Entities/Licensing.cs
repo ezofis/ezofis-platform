@@ -79,7 +79,6 @@ public sealed class LaLicenseKey
     public string? SignedToken { get; set; }
     public string? Kid { get; set; }
     public string? CodeHash { get; set; }
-    public string? CodeSalt { get; set; }
     public string Status { get; set; } = LicenseKeyStatus.PendingApproval;
     public string? OrderRef { get; set; }
     public string Source { get; set; } = LicenseKeySource.LicenseCenter;
