@@ -23,7 +23,7 @@ def test_every_resource_has_a_stable_digest_of_its_source_files():
 
 def test_rows_in_the_bundle_are_counted_without_the_header():
     counts = {s.name: B._rows_in_workbook(s.data) for s in Q.resource_specs()}
-    assert counts["ftl-price-book"] == 104 and counts["ftl-freight"] == 75 and counts["ftl-recommendations"] == 3
+    assert counts["ftl-price-book"] == 106 and counts["ftl-freight"] == 75 and counts["ftl-recommendations"] == 3
     assert counts["ftl-rulebook"] > 200
 
 

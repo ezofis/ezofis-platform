@@ -22,7 +22,8 @@ interface Props {
 
 /**
  * Sticky footer of the node panel: who is affected, Save, and what happened.
- * One Save covers the Instruction and Skill sections.
+ * One Save covers the Instruction and Skill sections. Shown only while those are changed (or a save has something to report): the node's
+ * own settings are saved by the panel's Save.
  */
 export default function AgentSaveBar({
   dirty,
@@ -43,13 +44,14 @@ export default function AgentSaveBar({
     .filter(Boolean)
     .join(', ')
   const savedVersion = save.kind === 'saved' ? save.result.version : 0
+  if (!dirty && save.kind === 'idle') return null
   return (
     <div
       className='sticky bottom-0 z-10 -mx-4 mt-3 -mb-4 space-y-2 border-t border-gray-3 bg-surface px-4 py-3'
       data-testid='agent-save-bar'
     >
       <div
-        className='flex items-start gap-2 rounded-lg bg-orange-2 px-3 py-2 text-11 text-orange-11'
+        className='flex items-start gap-2 text-11 text-gray-10'
         data-testid='agent-used-by'
       >
         <Icon className='mt-0.5 size-3.5 shrink-0' name='lucide:users' />

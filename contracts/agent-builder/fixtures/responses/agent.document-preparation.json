@@ -1,7 +1,7 @@
 {
   "slug": "document-preparation",
   "name": "Document Preparation",
-  "description": "Prepares an incoming message and its attachments (text layer only, no OCR) for the next agent and reports unreadable or scanned files.",
+  "description": "Prepares an incoming message and its attachments (text, plus OCR for images and scanned PDFs) for the next agent and reports files that could not be read.",
   "kind": "extract",
   "status": "active",
   "current_version": 1,

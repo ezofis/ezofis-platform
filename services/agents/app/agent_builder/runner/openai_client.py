@@ -19,6 +19,7 @@ import asyncio
 import logging
 import re
 import time
+from dataclasses import replace
 from typing import Any, Awaitable, Callable, Optional
 
 from app.agent_builder.runner import openai_responses as responses_api
@@ -55,6 +56,15 @@ def retry_after_s(exc: Exception) -> Optional[float]:
             continue
     m = _RETRY_IN_TEXT.search(str(exc))
     return float(m.group(1)) if m else None
+
+
+def rejects_cache_key(exc: Exception) -> bool:
+    """The provider (a 400/422 answer) or an older SDK (a ``TypeError`` for an unexpected keyword) does not accept ``prompt_cache_key``."""
+    if isinstance(exc, TypeError):
+        return "prompt_cache_key" in str(exc)
+    if getattr(exc, "status_code", None) not in (400, 422):
+        return False
+    return "prompt_cache_key" in f"{getattr(exc, 'param', '')} {exc}".lower()
 
 
 def is_deployment_missing(exc: Exception) -> bool:
@@ -122,6 +132,7 @@ class OpenAIChatClient:
         self._backoff = backoff_s
         self._max_delay = max_delay_s
         self._sleep = sleep
+        self._no_cache_key: set[str] = set()  # models whose provider rejected prompt_cache_key: it is not sent to them again
 
     def _kwargs(self, cfg: ModelConfig, req: ModelRequest) -> tuple[dict[str, Any], list[str]]:
         caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
@@ -150,9 +161,13 @@ class OpenAIChatClient:
             kw["max_completion_tokens" if caps.reasoning else "max_tokens"] = req.max_tokens
         if req.reasoning_effort and caps.reasoning:  # chat style: only when asked for explicitly (older models reject it with tools)
             kw["reasoning_effort"] = req.reasoning_effort
+        if req.cache_key:
+            kw["prompt_cache_key"] = req.cache_key
         return kw, dropped
 
     def _build(self, cfg: ModelConfig, req: ModelRequest) -> tuple[str, dict[str, Any], list[str]]:
+        if req.cache_key and cfg.model in self._no_cache_key:
+            req = replace(req, cache_key=None)
         caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
         if cfg.api_style == "responses":
             if req.tools and not caps.tools:
@@ -162,6 +177,22 @@ class OpenAIChatClient:
             return "responses", kw, dropped
         kw, dropped = self._kwargs(cfg, req)
         return "chat", kw, dropped
+
+    async def _call(self, sdk: Any, style: str, kwargs: dict[str, Any], cfg: ModelConfig, dropped: list[str], timeout: float) -> Any:
+        """One provider call. When the provider or SDK rejects ``prompt_cache_key`` the same request is sent again at once without it (and
+        later rounds to this model leave it out): a caching hint must never make a run fail."""
+        def start() -> Any:
+            return sdk.responses.create(**kwargs) if style == "responses" else sdk.chat.completions.create(**kwargs)
+
+        try:
+            return await asyncio.wait_for(start(), timeout=timeout)
+        except Exception as exc:  # noqa: BLE001
+            if "prompt_cache_key" not in kwargs or not rejects_cache_key(exc):
+                raise
+            kwargs.pop("prompt_cache_key", None)
+            self._no_cache_key.add(cfg.model)
+            dropped.append("prompt_cache_key (not accepted by this provider)")
+            return await asyncio.wait_for(start(), timeout=timeout)
 
     async def complete(self, request: ModelRequest) -> ModelResponse:
         timeout = float(request.timeout_s or 60)
@@ -189,8 +220,7 @@ class OpenAIChatClient:
                 entry["attempts"] = model_attempts
                 t0 = time.monotonic()
                 try:
-                    call = sdk.responses.create(**kwargs) if style == "responses" else sdk.chat.completions.create(**kwargs)
-                    raw = await asyncio.wait_for(call, timeout=timeout)
+                    raw = await self._call(sdk, style, kwargs, cfg, dropped, timeout)
                 except Exception as exc:  # noqa: BLE001 - classified below
                     last = exc
                     entry["error"] = _describe(exc)
@@ -237,7 +267,8 @@ class OpenAIChatClient:
         u = getattr(raw, "usage", None)
         return ModelResponse(
             content=getattr(m, "content", None), tool_calls=calls,
-            usage=Usage(int(getattr(u, "prompt_tokens", 0) or 0), int(getattr(u, "completion_tokens", 0) or 0)),
+            usage=Usage(int(getattr(u, "prompt_tokens", 0) or 0), int(getattr(u, "completion_tokens", 0) or 0),
+                        int(getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", 0) or 0)),
             model=cfg.model, finish_reason=getattr(choice, "finish_reason", None), dropped_params=dropped,
             latency_ms=ms, attempts=attempts, fell_back=fell_back,
             system_fingerprint=getattr(raw, "system_fingerprint", None),

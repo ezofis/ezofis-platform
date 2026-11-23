@@ -34,6 +34,7 @@ BOOK = {
     "WRG_MOTION_GEAR150": (78500, "roller_guide", "CONDITIONAL"), "1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84": (179760, "car_door_panel", "CONDITIONAL"),
     "2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)": (170520, "car_door_panel", "REVIEW"), "SGV2_DOOR_OP_2C42_L": (160000, "door_operator", "ACTIVE"),
     "FS_VISIONPLUS_3D_CAR_DOOR_DET": (95000, "door_protective_device", "CONDITIONAL"),
+    "AMD_HANGER_CLUTCH - 2C_42-LH": (397600, "clutch", "REVIEW"), "SGV2_CLUTCH_G.M.D._L": (116194, "clutch", "CONDITIONAL"),
 }
 FREIGHT = {"mississauga": 37500, "guelph": 45000}
 
@@ -174,12 +175,12 @@ def test_text_is_generic_and_the_prompt_is_bounded():
 
     d = definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 50_000  # about 7k tokens; the output schema is about half of it
-    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 20_000  # the core skills arrive in the first prompt: no round trip per load_skill
+    assert len(prompt) < 52_000  # about 7.5k tokens (was 50k before the 2026-11-20 owner rules: substitution, per-physical panels, remarks); the output schema is about half of it
+    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 22_000  # (was 20k before the 2026-11-20 owner rules) the core skills arrive in the first prompt: no round trip per load_skill
     text = " ".join([d.instructions, *[s.body for s in d.skills], *[r.body for r in d.rules]])
     for needle in ("Telegram", "Hurontario", "Bloor", "Lorne", "EST-26", "SO-26", "search_pricelist", "submit_quote", "_enforce"):
         assert needle not in text, needle
-    assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 7
+    assert {r.mode for r in d.rules} == {"example"} and len(d.rules) == 9
     core = {"price-book-and-codes", "output-fields", "door-package", "flag-dont-hold", "variants", "panel-pricing", "survey-form", "door-configuration"}
     assert core == {s.name for s in d.skills if s.mode == "always"}
     required = [k for k in d.output.json_schema["required"] if "computed" not in d.output.json_schema["properties"][k]]
@@ -269,9 +270,13 @@ def _set(path, value):
     return mut
 
 
-def _replace_lines(lines, freight=375, **top):
+def _replace_lines(lines, freight=375, rules0=None, **top):
     def mut(o):
-        o["quotes"][0] = quote(1, lines, freight=freight)
+        o["quotes"][0] = quote(1, copy.deepcopy(lines), freight=freight)  # a copy: the shared BASE lines are never mutated by a case
+        if rules0:  # rule ids cited on the lines other than the restriction line
+            for l in o["quotes"][0]["lines"]:
+                if l["category"] != "restriction_function":
+                    l["rule_ids"] = list(rules0)
         o["quote_1_total"] = o["quotes"][0]["total"]
         o.update(top)
     return mut
@@ -306,6 +311,8 @@ def _q2_lines(f):
 
 BASE = valid_output()["quotes"][0]["lines"]
 RESTRICTOR = BASE[3]
+TWO_C_BASE = [line("SGV2_DOOR_OP_2C42_L", "door_operator", qty=1), line("SGV2_CLUTCH_G.M.D._L", "clutch", qty=1),
+              line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", qty=1, desc="SGV2 Car Door Restriction Function - Included"), BASE[4]]
 TENSION = lambda: line("WG_OL35_TENSION_SHEAVE_SWINGARM", "governor_tension")  # noqa: E731
 GOV = lambda: line("WG_OL35_GOVERNOR_RC", "governor")  # noqa: E731
 CASES = {  # validator id -> (mutation of the valid output, [ids that must fail])
@@ -342,7 +349,8 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q2-RESTRICTION-PER-OPERATOR": (_replace_lines([BASE[0], BASE[1], BASE[2], BASE[4]]), ["Q2-RESTRICTION-PER-OPERATOR"]),
     "Q2-ONE-PROGRAMMING-TOOL": (_replace_lines(BASE + [line("SGV2_DOOR_TOOLS", "door_tools")]), ["Q2-ONE-PROGRAMMING-TOOL"]),
     "Q2-TOOL-WITH-OPERATOR": (_replace_lines([BASE[4]]), ["Q2-TOOL-WITH-OPERATOR"]),
-    "Q2-NO-OPEN-UOM-PANELS": (_replace_lines(BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=2)]), ["Q2-NO-OPEN-UOM-PANELS"]),
+    "Q2-PANEL-PER-PHYSICAL": (_replace_lines(TWO_C_BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=1)], freight=0, car_door_decision="universal_doors"), ["Q2-PANEL-PER-PHYSICAL"]),
+    "Q5-SUBSTITUTION-HOLD": (_replace_lines([BASE[0], BASE[1], BASE[2], RESTRICTOR, BASE[4]], rules0=["SUBST-001"]), ["Q5-SUBSTITUTION-HOLD"]),
     "Q3-TENSION-PER-GOVERNOR": (_replace_lines(BASE + [GOV()], freight=0), ["Q3-TENSION-PER-GOVERNOR"]),
     "Q3-GUIDE-SETS-OF-4": (_replace_lines(BASE + [line("WRG_MOTION_GEAR150", "roller_guide", qty=6)], freight=0), ["Q3-GUIDE-SETS-OF-4"]),
     "Q5-FLAG-NOTE": (_set(["quotes", 0, "lines", 1, "note"], ""), ["Q5-FLAG-NOTE"]),
@@ -361,6 +369,7 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q6-ADAPTOR-PER-OPERATOR": (_replace_lines([BASE[0], BASE[2], RESTRICTOR, BASE[4]]), ["Q6-ADAPTOR-PER-OPERATOR", "Q5-DEFAULT-ADAPTOR"][:1]),
     "Q6-DECISION-MATCHES-LINES": (_set(["car_door_decision"], "universal_doors"), ["Q6-DECISION-MATCHES-LINES"]),
     "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
+    "Q4-REMARKS-STANDARD": (lambda o: o["quotes"][0].update(remarks=""), []),  # severity warn: checked in its own test
 }
 
 
@@ -374,6 +383,9 @@ async def test_validator_fails_its_negative_case(vid):
     out = valid_output()
     mutate(out)
     errs = await V.errors(out)
+    if vid in ("Q4-REMARKS-STANDARD",):
+        assert vid in {i.id for i in await V.v.validate(out, V.ctx) if i.severity == "warn"}
+        return
     if vid == "Q5-WHOLE-HOLD-NEEDS-CAUSE":
         warn = {i.id for i in await V.v.validate(out, V.ctx) if i.severity == "warn"}
         assert vid in warn
@@ -435,3 +447,151 @@ async def test_a_valid_quote_2_passes_and_the_compare_total_delta_is_computed():
     assert done["compare"][0]["total_delta"] == pytest.approx(out["quotes"][1]["total"] - out["quotes"][0]["total"])
     assert done["compare"][1]["total_delta"] == pytest.approx(-out["quotes"][0]["total"])  # Quote 3 is empty: its total is 0
     assert await V.errors(done) == []
+
+
+# ------------------------------------------------------------------ manual-quote alignment (owner decisions 2026-11-20): one synthetic case per rule
+REMARKS = ("Example Tower retrofit\nHYDRO, Car 1\nDOOR INFO: SSSO (42X84)\nSPEC says replace car door\nFTL/Wittur Survey to be completed once order is confirmed\n"
+           "Door handing confirmation per car is required")
+
+
+def _text(name):
+    d = definition()
+    parts = {"instructions": d.instructions, **{f"skill:{s.name}": s.body for s in d.skills}, **{f"rule:{r.name}": r.body for r in d.rules}}
+    return parts[name]
+
+
+def _asset_rows(rel):
+    import csv
+
+    from app.agent_builder.builtin import ftl_quote_assets_build as G
+
+    with (G.ASSETS / rel).open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_quantity_basis_is_the_car_door_side_never_the_landing():
+    """Rule 1: operator, clutch, restrictor, detector = car door sides over all cars; landings never multiply; 1 tool per quote."""
+    book = {r["rule_id"]: r for r in _asset_rows("ftl-rulebook/Decision Rules.csv")}
+    action = book["QTY-002"]["agent_action"]
+    assert "CAR DOOR SIDES" in action and "hoistway entrances" in action and "never multiply" in action and "1 per quote" in action
+    assert "confirmed openings" not in action  # the wording that was read as landings
+    req = next(r for r in _asset_rows("ftl-rulebook/Required Inputs.csv") if r["field"] == "Entrance ID (Front/Rear)")
+    assert "opening count" not in req["agent_behaviour"] and "car door sides" in req["agent_behaviour"] and "landing" in req["agent_behaviour"]
+    for name in ("skill:quantities", "skill:door-package", "instructions", "rule:example-counting-bases"):
+        t = _text(name)
+        assert "car door side" in t.lower() and ("landing" in t.lower()), name
+    assert "hoistway" in _text("skill:quantities") and "1 per QUOTE" in _text("skill:quantities")
+
+
+async def test_one_car_six_landings_front_only_is_one_set_and_a_second_set_is_not_a_clutch_per_landing():
+    one = [line("SGV2_DOOR_OP_2C42_L", "door_operator", qty=1), line("SGV2_CLUTCH_G.M.D._L", "clutch", qty=1), RESTRICTOR | {"qty": 1}, BASE[4]]
+    out = valid_output()
+    _replace_lines(one, freight=0, car_door_decision="not_applicable")(out)
+    out["quotes"][0]["remarks"] = REMARKS
+    assert await V.errors(out) == []
+    wrong = valid_output()  # 6 clutches for 1 operator = landings counted: the per-operator checks catch it
+    _replace_lines([one[0], line("SGV2_CLUTCH_G.M.D._L", "clutch", qty=6), one[2], one[3]], freight=0, car_door_decision="not_applicable")(wrong)
+    assert "Q1-CLUTCH-PER-OPERATOR" in await V.errors(wrong)
+
+
+async def test_substitute_kit_for_a_named_competitor_operator_is_flagged_with_one_review_hold():
+    """Rule 2 (SUBST-001): the kit is quoted flagged + a REVIEW 'substitution approval' item; no flag or no item is refused."""
+    flagged = dict(needs_engineering_review=True, note="Specification names another maker's operator; Wittur SGV2 kit quoted as substitute, approval pending", rule_ids=["SUBST-001"])
+    lines = [line("SGV2_DOOR_OP_2C42_L", "door_operator", **flagged), line("SGV2_CLUTCH_G.M.D._L", "clutch", **flagged),
+             line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", desc="SGV2 Car Door Restriction Function - Included"), line("SGV2_DOOR_TOOLS", "door_tools", **flagged)]
+    out = valid_output()
+    _replace_lines(lines, freight=0, car_door_decision="not_applicable")(out)
+    out["hold_items"].append({"item": "Substitution approval", "reason": "Specification names another maker's operator", "rule_ids": ["SUBST-001"], "level": "REVIEW",
+                              "needed": "FTL / customer approval of the Wittur kit"})
+    out["quotes"][0]["remarks"] = REMARKS
+    assert await V.errors(out) == []
+    no_hold = copy.deepcopy(out)
+    no_hold["hold_items"].pop()
+    assert "Q5-SUBSTITUTION-HOLD" in await V.errors(no_hold)
+    unflagged = copy.deepcopy(out)
+    unflagged["quotes"][0]["lines"][0].update(needs_engineering_review=False)
+    assert "Q5-SUBSTITUTION-HOLD" in await V.errors(unflagged)
+    ov = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}["SUBST-001"]
+    assert "EZOFIS owner decision 2026-11-20 (Seth); FTL confirmation pending" in ov["authority"]
+    assert all(w in ov["authority"] for w in ("QUAL-001", "DOOR-003", "BUNDLE-001")) and "substitution approval" in ov["agent_action"]
+    assert "never be held" not in _text("skill:door-package") and "SUBST-001" in _text("skill:door-package") and "SUBST-001" in _text("instructions")
+    assert "SUBST-001" in _text("rule:example-substitute-operator")
+
+
+async def test_i004_is_closed_panels_are_per_physical_panel_and_the_code_is_picked_by_size():
+    """Rule 3: 2C/2T panel qty = 2 per car door side at the price-book unit price; no UOM hold; new doors in Quote 1, retained = none."""
+    lines = TWO_C_BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=2)]
+    out = valid_output()
+    _replace_lines(lines, freight=0, car_door_decision="universal_doors")(out)
+    out["quotes"][0]["remarks"] = REMARKS
+    assert await V.errors(out) == []  # 1 car door side -> 2 physical panels, accepted (the old validator refused any 2C/2T panel)
+    out2 = copy.deepcopy(out)
+    out2["quotes"][0]["lines"][-1]["qty"] = 4  # landings counted: 2 sides' worth for one side
+    _replace_lines(out2["quotes"][0]["lines"], freight=0, car_door_decision="universal_doors")(out2)
+    assert "Q2-PANEL-PER-PHYSICAL" in await V.errors(out2)
+    rows = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}
+    assert "CLOSED" in rows["I-004"]["agent_action"] and "PHYSICAL panel" in rows["I-004"]["agent_action"] and "width x height" in rows["I-004"]["agent_action"]
+    price = {r["code"]: r for r in _asset_rows("ftl-quote-price-book.csv")}
+    two = [r for c, r in price.items() if c.startswith(("2C_", "2T_")) and r["category"] == "car_door_panel"]
+    assert two and all(r["uom"] == "panel" and "I-004 closed" in r["notes"] for r in two)
+    assert price["2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)"]["price_cad"] == "1705.20"  # the current price-book price, unchanged
+    for name in ("skill:panel-pricing", "skill:flag-dont-hold", "instructions"):
+        assert "while I-004 is open" not in _text(name) and "while conflict I-004" not in _text(name), name
+    assert "replace" in _text("skill:door-package") and "retain" in _text("skill:door-package") and "no adaptor" in _text("skill:door-package")
+    assert "(a landing never adds a panel)" in _text("skill:panel-pricing")
+
+
+async def test_retained_amd_type_door_has_its_hanger_clutch_and_no_adaptor():
+    """Rule 4: AMD hanger clutch rows (REVIEW, human quote source), the CLUTCH-AMD-001 rule, and no adaptor when it applies; governor price untouched."""
+    price = {r["code"]: r for r in _asset_rows("ftl-quote-price-book.csv")}
+    for code in ("AMD_HANGER_CLUTCH - 2C_42-LH", "SPL_AMD_HANGER_CLUTCH - 1S_42 - LH"):
+        r = price[code]
+        assert r["price_cad"] == "3976.00" and r["category"] == "clutch" and r["automation_status"] == "REVIEW"
+        assert r["source"] == "human FTL quote 2026-11-18, FTL confirmation pending" and "confirmation" in r["release_gate"]
+    assert price["WG_OL35_GOVERNOR_RC"]["price_cad"] == "2654.40" and price["WG_OL35_GOVERNOR_RC_LH"]["price_cad"] == "2654.40"  # the governor price is an open question, not changed
+    rule = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}["CLUTCH-AMD-001"]
+    assert "GMD clutch" in rule["agent_action"] or "GMD" in rule["agent_action"] and "AMD" in rule["trigger_spec_says"]
+    assert "human FTL quote 2026-11-18, FTL confirmation pending" in rule["authority"] and "REVIEW" in rule["rule_status"]
+    lines = [line("SGV2_DOOR_OP_2C42_L", "door_operator"), line("AMD_HANGER_CLUTCH - 2C_42-LH", "clutch", needs_engineering_review=True, note="AMD hanger clutch: price from an issued quote, confirm",
+                                                           rule_ids=["CLUTCH-AMD-001"]), RESTRICTOR | {"qty": 1}, BASE[4]]
+    out = valid_output()
+    _replace_lines(lines, freight=0, car_door_decision="retain_existing")(out)
+    out["quotes"][0]["remarks"] = REMARKS.replace("replace", "retain")
+    assert await V.errors(out) == []  # no adaptor and no panel: accepted
+    out["quotes"][0]["lines"][1]["rule_ids"] = []
+    assert "Q6-ADAPTOR-PER-OPERATOR" in await V.errors(out)  # the same quote without the AMD rule still needs its adaptor
+    assert "CLUTCH-AMD-001" in _text("skill:flag-dont-hold") and "AMD" in _text("skill:flag-dont-hold")
+
+
+async def test_remarks_header_and_freight_remark_instead_of_a_hold():
+    """Rule 5: standard remarks block, header master data, freight not priced for a customer that ships separately = remark, not a hold."""
+    out = valid_output()
+    _replace_lines(BASE, freight=0, ship_to_place="")(out)
+    out["quotes"][0]["remarks"] = REMARKS
+    out["hold_items"] = [h for h in out["hold_items"] if h["rule_ids"] != ["DOOR-006"]][:1] + [out["hold_items"][1]]
+    assert "Q4-FREIGHT-UNKNOWN-PLACE" in await V.errors(out)  # no hold, no freight remark: refused (RT-015)
+    out["quotes"][0]["remarks"] = REMARKS + "\nFreight to Example Town - not included"
+    assert await V.errors(out) == []
+    assert not [i for i in await V.v.validate(out, V.ctx) if i.severity == "warn" and i.id == "Q4-REMARKS-STANDARD"]
+    out["quotes"][0]["remarks"] = "Confirm door hand before release"
+    assert "Q4-REMARKS-STANDARD" in {i.id for i in await V.v.validate(out, V.ctx) if i.severity == "warn"}
+    out["header"].update(billing_address="1 Billing Road, Exampleville", shipping_address="2 Customer Yard, Sampletown", payment_terms="Net 30", contact="Pat Example", phone="416-555-0100")
+    jsonschema.validate(out, definition().output.json_schema)  # billing and shipping are separate fields of the header
+    rows = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}
+    assert "Freight to <ship-to place> - not included" in rows["FRT-002"]["agent_action"] and "NOT the job site" in rows["HDR-001"]["agent_action"].replace("not the job site", "NOT the job site") or "not the job site" in rows["HDR-001"]["agent_action"]
+    block = _text("skill:output-fields")
+    for item in ("HYDRO or Traction", "SPEC says replace car door", "SPEC says retain car door", "FTL/Wittur Survey to be completed once order is confirmed",
+                 "Door handing confirmation per car is required", "Freight to <ship-to> - not included", "DOOR INFO"):
+        assert item in block, item
+    assert "customer master" in _text("skill:customer-information").lower() and "never the job site" in _text("skill:customer-information")
+    assert "FRT-002" in _text("skill:freight") and "no freight hold" in _text("skill:freight").lower()
+    assert "REM-001" in {r["rule_id"] for r in rows.values()} and "FRT-002" in rows
+
+
+def test_owner_overrides_are_recorded_with_their_honest_source():
+    rows = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}
+    for rid in ("SUBST-001", "I-004", "FRT-002", "REM-001", "HDR-001"):
+        assert "EZOFIS owner decision 2026-11-20 (Seth); FTL confirmation pending" in rows[rid]["authority"], rid
+    assert "human FTL quote 2026-11-18, FTL confirmation pending" in rows["CLUTCH-AMD-001"]["authority"]
+    ids = {r["source_id"] for r in _asset_rows("ftl-overrides/Source Register.csv")}
+    assert {"S-OWNER-2026-11-20", "S-HUMAN-QUOTE-2026-11-18"} <= ids

@@ -16,7 +16,10 @@ public sealed record ConnectorDto(
     Guid? ModifiedBy,
     bool IsDeleted,
     string? CreatedByEmail = null,
-    string? ModifiedByEmail = null);
+    string? ModifiedByEmail = null,
+    // Dotted names of the secret fields in ConfigJson that hold a value (their values come back masked as
+    // "********"). Never the values. Additive: older clients ignore it.
+    IReadOnlyList<string>? SecretFieldsSet = null);
 
 public sealed record ConnectorUpsertRequest(
     string? Name,

@@ -13,7 +13,11 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useWorkflowStore from '../../stores/useWorkflowStore'
-import { extractFormControls, validateAgentNode } from '../../utils/agentNode'
+import {
+  extractFormControls,
+  isOcrOn,
+  validateAgentNode,
+} from '../../utils/agentNode'
 import useAgentNode from '../agent/useAgentNode'
 import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
@@ -23,9 +27,10 @@ import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
-import AgentTestRun from './common/AgentTestRun'
+import AgentToolsSection from './common/AgentToolsSection'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import AgentRunPanel from './common/run-panel/AgentRunPanel'
 import SettingCard from './common/SettingCard'
 import SettingsSection from './common/SettingsSection'
 
@@ -287,6 +292,26 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
               }
             />
 
+            <SettingCard
+              description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
+              icon='lucide:scan-text'
+              iconClassName='text-teal-10'
+              title={t`Read images and scanned PDFs (OCR)`}
+              action={
+                <InputSwitch
+                  aria-label={t`Read images and scanned PDFs (OCR)`}
+                  checked={isOcrOn(agent)}
+                  data-testid='agent-ocr-switch'
+                  onChange={(checked) =>
+                    update((prev) => ({
+                      ...prev,
+                      inputs: { ...prev.inputs, ocr: checked ? 'auto' : 'off' },
+                    }))
+                  }
+                />
+              }
+            />
+
             <div className='flex justify-end'>
               <Button color='gray' size='sm' variant='outline' disabled>
                 {t`Open agent in builder`}
@@ -338,6 +363,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           summary={summary}
           update={update}
         />
+        <AgentToolsSection slug={agent.agentSlug} />
 
         <ConnectionsRouting
           node={node}
@@ -452,7 +478,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
         />
 
         <div className='mt-2'>
-          <AgentTestRun node={node} />
+          <AgentRunPanel node={node} />
         </div>
       </div>
       {server && content ? (

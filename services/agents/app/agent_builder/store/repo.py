@@ -688,6 +688,13 @@ class AgentBuilderRepository:
         return _row(await self._pool.fetchrow(
             "SELECT * FROM agents.test_set WHERE agent_id = $1::uuid AND name = $2 AND tenant_id = $3", agent_id, name, self.tenant_id))
 
+    async def list_test_sets(self, agent_id: str) -> list[dict[str, Any]]:
+        """The agent's test sets with their case counts, by name."""
+        recs = await self._pool.fetch(
+            "SELECT s.*, (SELECT count(*) FROM agents.test_case c WHERE c.test_set_id = s.id) AS case_count "
+            "FROM agents.test_set s WHERE s.agent_id = $1::uuid AND s.tenant_id = $2 ORDER BY s.name", agent_id, self.tenant_id)
+        return _rows(recs)
+
     async def get_test_set(self, test_set_id: str) -> dict[str, Any]:
         rec = await self._pool.fetchrow(
             "SELECT * FROM agents.test_set WHERE id = $1::uuid AND tenant_id = $2", test_set_id, self.tenant_id
@@ -856,6 +863,7 @@ class AgentBuilderRepository:
         recs = await self._pool.fetch(
             "SELECT r.id, r.status, r.outcome, r.started_at, r.finished_at, r.model_ref, r.tokens_in, r.tokens_out, r.latency_ms, "
             "r.correlation_id, r.workflow_id, r.instance_id, r.activity_id, r.attempt, a.slug AS agent, a.id AS agent_id, "
+            "r.input_refs->>'actor' AS actor, r.input_refs->'source'->>'kind' AS source_kind, "
             "v.number AS agent_version, v.id AS agent_version_id "
             "FROM agents.run r JOIN agents.agent_version v ON v.id = r.agent_version_id JOIN agents.agent a ON a.id = v.agent_id "
             f"WHERE {' AND '.join(where)} ORDER BY r.started_at DESC, r.id DESC LIMIT ${len(args)}",

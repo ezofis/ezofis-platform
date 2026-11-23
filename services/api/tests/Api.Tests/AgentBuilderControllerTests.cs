@@ -46,6 +46,18 @@ public class AgentBuilderControllerTests
         ("checks samples", new[] { "edit" }, c => c.ChecksSamples("ftl-qualify", null, default)),
         ("checks compile", new[] { "edit" }, c => c.ChecksCompile("ftl-qualify", JsonDocument.Parse("{\"builder\":{}}").RootElement, default)),
         ("checks test", new[] { "edit" }, c => c.ChecksTest("ftl-qualify", JsonDocument.Parse("{\"check\":{}}").RootElement, default)),
+        ("tools get", new[] { "edit" }, c => c.ToolsGet("ftl-qualify", default)),
+        ("formula tool test", new[] { "edit" }, c => c.FormulaToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
+        ("run history", new[] { "view" }, c => c.RunHistory("ftl-qualify", null, default)),
+        ("test sets", new[] { "edit" }, c => c.TestSets("ftl-qualify", default)),
+        ("save test case", new[] { "edit" }, c => c.SaveTestCase("ftl-qualify", JsonDocument.Parse("{\"name\":\"c\"}").RootElement, default)),
+        ("formula tool put", new[] { "edit" }, c => c.FormulaToolPut("ftl-qualify", "budget_check", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("http tool test", new[] { "edit" }, c => c.HttpToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
+        ("http tool put", new[] { "edit" }, c => c.HttpToolPut("ftl-qualify", "exchange_rate", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("agent tool test", new[] { "edit" }, c => c.AgentToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
+        ("agent tool put", new[] { "edit" }, c => c.AgentToolPut("ftl-qualify", "ask_approvals", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("tool settings get", new[] { "edit" }, c => c.ToolSettingsGet("ftl-qualify", default)),
+        ("tool settings put", new[] { "manage" }, c => c.ToolSettingsPut("ftl-qualify", JsonDocument.Parse("{\"live_test_enabled\":true}").RootElement, default)),
     };
 
     private static IEnumerable<string[]> Subsets()
@@ -253,11 +265,11 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
-    public async Task ATicketReadonlyTestRun_IsNotImplementedHere()
+    public async Task ATicketReadonlyTestRun_NeedsTheEngine_ElseIsUnavailable()
     {
         var result = await Controller(new RecordingClient(), new FakeAuthorizer(true)).StartTestRun(
-            new("ftl-qualify", null, new("ticket_readonly", null, "wf", "inst"), null, null), default);
-        Assert.Equal(501, StatusOf(result));
+            new("ftl-qualify", null, new("ticket_readonly", null, Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "node1"), null, null), default);
+        Assert.Equal(503, StatusOf(result));
     }
 
     [Fact]
@@ -420,6 +432,73 @@ public class AgentBuilderControllerTests
         Assert.Equal(404, StatusOf(await controller.DraftSectionGet("ftl-qualify", "nope", default)));
         Assert.Equal(400, StatusOf(await controller.DraftSectionPut("ftl-qualify", "skills", new(null, null, "v1-a"), default)));
         Assert.Equal(400, StatusOf(await controller.DraftDiff("ftl-qualify", 0, null, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task FormulaTools_ProxyWithEditAccess_RequireAnEtag_AndRefuseBadNames()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        Assert.Equal(200, StatusOf(await controller.ToolsGet("ftl-quote", default)));
+        Assert.Equal(200, StatusOf(await controller.FormulaToolTest("ftl-quote", Json("{\"tool\":{},\"inputs\":{}}"), default)));
+        Assert.Equal(200, StatusOf(await controller.FormulaToolPut("ftl-quote", "budget_check", new(Json("{\"name\":\"budget_check\"}"), true, "Add", "v2-aa"), default)));
+        Assert.Equal(200, StatusOf(await controller.DraftSectionPut("ftl-quote", "formula_tools", new(Json("[]"), null, "v2-aa"), default)));
+        Assert.Equal(new[] { "agents/ftl-quote/draft/tools", "agents/ftl-quote/draft/tools/formula/test", "agents/ftl-quote/draft/tools/formula/budget_check",
+            "agents/ftl-quote/draft/sections/formula_tools" }, client.Calls.Select(c => c.Path).ToArray());
+        Assert.Equal(HttpMethod.Put, client.Calls[2].Method);
+        Assert.Contains("\"required\":true", client.Calls[2].Body);
+
+        client.Calls.Clear();
+        Assert.Equal(422, StatusOf(await controller.FormulaToolPut("ftl-quote", "budget_check", new(Json("{}"), null, null, null), default)));
+        Assert.Equal(400, StatusOf(await controller.FormulaToolPut("ftl-quote", "budget_check", new(null, null, null, "v2-aa"), default)));
+        Assert.Equal(404, StatusOf(await controller.FormulaToolPut("ftl-quote", "Bad Name", new(Json("{}"), null, null, "v2-aa"), default)));
+        Assert.Equal(404, StatusOf(await controller.FormulaToolDelete("Bad Slug!", "budget_check", default)));
+        Assert.Equal(422, StatusOf(await controller.FormulaToolDelete("ftl-quote", "budget_check", default))); // no If-Match header on this request
+        Assert.Equal(400, StatusOf(await controller.FormulaToolTest("ftl-quote", Json("[]"), default)));
+        Assert.Empty(client.Calls);
+
+        var viewOnly = Controller(client, new FakeAuthorizer(false, "view"));
+        Assert.Equal(403, StatusOf(await viewOnly.FormulaToolTest("ftl-quote", Json("{}"), default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task WebServiceAndAgentTools_ProxyWithEditAccess_RequireAnEtag_AndTheSwitchesNeedManage()
+    {
+        var client = new RecordingClient();
+        var controller = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        Assert.Equal(200, StatusOf(await controller.HttpToolTest("ftl-quote", Json("{\"tool\":{},\"inputs\":{},\"live\":true}"), default)));
+        Assert.Equal(200, StatusOf(await controller.HttpToolPut("ftl-quote", "exchange_rate", new(Json("{\"name\":\"exchange_rate\"}"), true, "Add", "v2-aa"), default)));
+        Assert.Equal(200, StatusOf(await controller.AgentToolTest("ftl-quote", Json("{\"tool\":{},\"run\":true}"), default)));
+        Assert.Equal(200, StatusOf(await controller.AgentToolPut("ftl-quote", "ask_approvals", new(Json("{\"name\":\"ask_approvals\"}"), null, null, "v2-aa"), default)));
+        Assert.Equal(200, StatusOf(await controller.ToolSettingsGet("ftl-quote", default)));
+        Assert.Equal(new[] { "agents/ftl-quote/draft/tools/http/test", "agents/ftl-quote/draft/tools/http/exchange_rate", "agents/ftl-quote/draft/tools/agent/test",
+            "agents/ftl-quote/draft/tools/agent/ask_approvals", "agents/ftl-quote/draft/tools/settings" }, client.Calls.Select(c => c.Path).ToArray());
+        Assert.Equal(HttpMethod.Put, client.Calls[1].Method);
+        Assert.Contains("\"required\":true", client.Calls[1].Body);
+        Assert.Contains("\"live\":true", client.Calls[0].Body);
+
+        client.Calls.Clear();
+        Assert.Equal(422, StatusOf(await controller.HttpToolPut("ftl-quote", "exchange_rate", new(Json("{}"), null, null, null), default)));
+        Assert.Equal(400, StatusOf(await controller.AgentToolPut("ftl-quote", "ask_approvals", new(null, null, null, "v2-aa"), default)));
+        Assert.Equal(404, StatusOf(await controller.HttpToolPut("ftl-quote", "Bad Name", new(Json("{}"), null, null, "v2-aa"), default)));
+        Assert.Equal(404, StatusOf(await controller.AgentToolDelete("Bad Slug!", "ask_approvals", default)));
+        Assert.Equal(422, StatusOf(await controller.HttpToolDelete("ftl-quote", "exchange_rate", default))); // no If-Match header on this request
+        Assert.Equal(400, StatusOf(await controller.HttpToolTest("ftl-quote", Json("[]"), default)));
+        Assert.Empty(client.Calls);
+
+        // the switches need manage; only the two known booleans are passed on
+        Assert.Equal(403, StatusOf(await controller.ToolSettingsPut("ftl-quote", Json("{\"live_test_enabled\":true}"), default)));
+        var admin = Controller(client, new FakeAuthorizer(false, "view", "edit", "manage"));
+        Assert.Equal(422, StatusOf(await admin.ToolSettingsPut("ftl-quote", Json("{\"live_test_enabled\":\"yes\"}"), default)));
+        Assert.Equal(200, StatusOf(await admin.ToolSettingsPut("ftl-quote", Json("{\"live_test_enabled\":true,\"allow_insecure_http\":false,\"other\":1}"), default)));
+        Assert.Single(client.Calls);
+        Assert.Equal("{\"allow_insecure_http\":false,\"live_test_enabled\":true}", client.Calls[0].Body);
+
+        var viewOnly = Controller(client, new FakeAuthorizer(false, "view"));
+        client.Calls.Clear();
+        Assert.Equal(403, StatusOf(await viewOnly.HttpToolTest("ftl-quote", Json("{}"), default)));
         Assert.Empty(client.Calls);
     }
 

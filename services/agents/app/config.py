@@ -243,6 +243,14 @@ class Settings(BaseSettings):
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0
     agent_builder_reaper_interval_s: float = 600.0
+    # Web-service tools (P4-6b). The tool reads a saved secret by name from the tenant's connector settings; the connector secrets are encrypted by
+    # the API with ConnectorSecrets:Key, so the SAME key (base64, 32 bytes) must be set here (CONNECTOR_SECRETS_KEY; CONNECTOR_SECRETS_PREVIOUS_KEYS
+    # is a comma-separated list for reading older values). Unset = a tool that needs a secret fails with a plain message; plain-text fields still read.
+    connector_secrets_key: Optional[str] = None
+    connector_secrets_previous_keys: Optional[str] = None
+    # Extra platform deny-list for web-service tools, on top of the built-in (private, loopback, link-local, metadata): comma-separated host names,
+    # *.suffix wildcards and CIDR networks.
+    agent_builder_http_deny: Optional[str] = None
     # Runs created by the workflow engine (role workflow_engine) are abandoned sooner: a ticket waits on them.
     agent_builder_engine_stale_run_s: float = 900.0
     # Route -> required actions table override (JSON object, see app/agent_builder/api_common.py DEFAULT_ROUTE_ACTIONS), e.g.
@@ -252,6 +260,11 @@ class Settings(BaseSettings):
     agent_builder_max_file_bytes: int = 100_000_000
     # inputs.files[].path (agents container filesystem): refused unless true (local development only).
     agent_builder_allow_local_paths: bool = False
+    # Agent nodes read images and scanned PDF pages through the OCR service (ocr_extract_url) unless the node turns it off
+    # (inputs.ocr = "off"). Caps: OCR'd pages per file, pages read at the same time, seconds per page.
+    agent_builder_ocr_max_pages: int = 40
+    agent_builder_ocr_workers: int = 4
+    agent_builder_ocr_timeout_s: float = 60.0
     azure_storage_connection_string: Optional[str] = None
     azure_blob_container_prefix: str = "ezts"
 

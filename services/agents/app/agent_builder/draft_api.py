@@ -38,8 +38,10 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "output")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools")
+# Sections written only by the per-tool routes of ``connector_tools_api.py`` (not in the draft view's section list): section -> definition key.
+CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools"}
 INSTRUCTIONS_MAX = 100_000        # characters
 ITEM_BODY_MAX = 100_000           # characters per skill / rule
 ITEM_DESCRIPTION_MAX = 500
@@ -176,6 +178,8 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return [{k: v for k, v in c.items()} for c in raw.get("validators", [])]
     if section == "tools":
         return {"enabled": list(d.tools), "required": list(d.required_tools)}
+    if section == "formula_tools":  # user-defined formula tools (P4-6a), saved as a whole list; per-tool routes live in formula_api.py
+        return list(raw.get("custom_tools") or [])
     if section == "output":
         return {"json_schema": raw.get("output", {}).get("json_schema"), "routing": raw.get("output", {}).get("routing"),
                 "display": raw.get("display"), "inputs": raw.get("inputs")}
@@ -249,10 +253,30 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
 
         checks, issues = prepare_save(head_definition, value)
         raw["validators"] = checks
+    elif section == "formula_tools":  # P4-6a: shape by the loader, expressions by the CEL engine below
+        if not isinstance(value, list):
+            raise _refuse(422, "invalid", issues=[_issue("formula_tools", "formula_tools must be a list")])
+        before = {t.get("name") for t in raw.get("custom_tools") or [] if isinstance(t, dict)}
+        names = {t.get("name") for t in value if isinstance(t, dict)}
+        raw["custom_tools"] = value or None
+        raw["required_tools"] = [r for r in raw.get("required_tools", []) if r in names or r not in before]  # a deleted tool is no longer required
+    elif section in CONNECTOR_SECTIONS:  # P4-6 b, c: web-service and agent tools; saved through the per-tool routes of connector_tools_api.py
+        key = CONNECTOR_SECTIONS[section]
+        if not isinstance(value, list):
+            raise _refuse(422, "invalid", issues=[_issue(section, f"{section} must be a list")])
+        before = {t.get("name") for t in raw.get(key) or [] if isinstance(t, dict)}
+        names = {t.get("name") for t in value if isinstance(t, dict)}
+        raw[key] = value or None
+        raw["required_tools"] = [r for r in raw.get("required_tools", []) if r in names or r not in before]
     else:  # callers check WRITE_SECTIONS first
         raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills and rules can be saved here.")
     try:
-        loaded = definition_from_dict(raw).to_dict()
+        parsed = definition_from_dict(raw)
+        loaded = parsed.to_dict()
+        if section == "formula_tools":
+            from app.agent_builder.tools.custom import check_formula_tools
+
+            issues += [_issue(i.path, observability.clip(i.message, 300)) for i in check_formula_tools(parsed)]
     except DefinitionError as exc:
         seen = {(i["path"], i["message"]) for i in issues}
         issues += [_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues if (i.path, i.message) not in seen]
@@ -291,13 +315,15 @@ def diff_definitions(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"instructions": {"changed": ia != ib, "diff": _udiff(ia, ib, "instructions") if ia != ib else ""},
                            "skills": _diff_items(a.get("skills", []), b.get("skills", []), "skills"),
                            "rules": _diff_items(a.get("rules", []), b.get("rules", []), "rules")}
-    handled = {"instructions", "skills", "rules", "validators", "version"}
+    handled = {"instructions", "skills", "rules", "validators", "version", "custom_tools"}
     others = sorted(k for k in set(a) | set(b) if k not in handled and a.get(k) != b.get(k))
     from app.agent_builder.checks_model import diff_checks
 
     out["checks"] = diff_checks(a.get("validators", []), b.get("validators", []))
+    ft = _diff_items(a.get("custom_tools") or [], b.get("custom_tools") or [], "formula_tools")
+    out["formula_tools"] = ft
     out["other_sections_changed"] = others
-    out["changed"] = bool(out["instructions"]["changed"] or out["skills"]["changed"] or out["rules"]["changed"] or out["checks"]["changed"] or others)
+    out["changed"] = bool(out["instructions"]["changed"] or out["skills"]["changed"] or out["rules"]["changed"] or out["checks"]["changed"] or ft["changed"] or others)
     return out
 
 
@@ -399,14 +425,12 @@ async def draft_audit(tenant_id: str, slug: str, limit: int = 50, actor: Actor =
 async def draft_put_section(tenant_id: str, slug: str, section: str, request: Request, actor: Actor = Depends(get_actor),
                             repo: Any = Depends(get_repo)) -> dict[str, Any]:
     """Save one section. Order of refusals: unknown section 404, read-only section 422, missing ETag 422, stale ETag 409, invalid content 422."""
-    from app.agent_builder.definition import definition_warnings, load_definition
     from app.agent_builder.store import NotFoundError
-    from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of
-    from app.agent_builder.validators.adapter import publish_check
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
 
     _section_or_404(section)
     if section not in WRITE_SECTIONS:
-        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules and checks can be saved here.")
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks and formula tools can be saved here.")
     body = await _body(request, SectionBody)
     expected = _etag_from(request, body.etag)
     note = _note(body.note)
@@ -419,6 +443,24 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
     if etag_of(head) != expected:
         raise _refuse(409, "stale_etag", current_etag=etag_of(head), detail="The agent was changed by someone else since you opened it. Reload to see their change.")
     candidate = build_candidate(head["definition"], section, body.value)
+    return await commit_candidate(repo, agent, candidate, section=section, expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug)
+
+
+async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str, Any], *, section: str, expected: str, note: Optional[str], actor: Actor,
+                           tenant_id: str, slug: str, default_note: Optional[str] = None, secrets: Any = None) -> dict[str, Any]:
+    """Store a validated candidate as the new head (live at once unless the tenant's evaluation gate is on). Shared by the section PUT and the
+    per-tool routes of ``formula_api.py``."""
+    from app.agent_builder.definition import definition_warnings, load_definition
+    from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of
+    from app.agent_builder.validators.adapter import publish_check
+
+    if section in CONNECTOR_SECTIONS:  # checks that need the tenant's data: the saved secret exists, the other agent is published, no cycle
+        from app.agent_builder.tools.connector_checks import check_connector_tools
+
+        found = await check_connector_tools(repo, load_definition(candidate), secrets)
+        if found:
+            raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
+    drafts = DraftRepository(repo)
     mode = await save_mode(repo)
     publish = not mode["evaluation_gate"]
     publish_issues: list[str] = []
@@ -427,7 +469,7 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
         publish_issues = [observability.clip(str(i), 300) for i in issues][:20]
     try:
         result = await drafts.save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role, section=section,
-                                   note=note or f"Edited {section}", publish=publish, publish_issues=publish_issues)
+                                   note=note or default_note or f"Edited {section}", publish=publish, publish_issues=publish_issues)
     except StaleEtagError as exc:
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]

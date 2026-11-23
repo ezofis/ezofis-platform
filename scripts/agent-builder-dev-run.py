@@ -259,12 +259,15 @@ class Driver:
             name = str(get(r, "nodeName", default=""))
             ru = get(r, "run", default={}) or {}
             u = get(ru, "usage", default={}) or {}
-            steps[name] = {"status": get(ru, "status"), "outcome": get(ru, "outcome"), "tokens": int(get(u, "tokens_in", default=0) or 0) + int(get(u, "tokens_out", default=0) or 0)}
+            steps[name] = {"status": get(ru, "status"), "outcome": get(ru, "outcome"), "tokens": int(get(u, "tokens_in", default=0) or 0) + int(get(u, "tokens_out", default=0) or 0),
+                           "tokens_in": int(get(u, "tokens_in", default=0) or 0), "cached_tokens_in": int(get(u, "cached_tokens_in", default=0) or 0),
+                           "tool_calls": int(get(u, "tool_calls", default=0) or 0)}
             if name.lower() != self.quote_node.lower():
                 other += steps[name]["tokens"]
         return {"instance_id": inst, "stages_sent": sent, "status": get(run, "status"), "outcome": get(run, "outcome"), "output": get(run, "output"),
                 "run_id": get(run, "run_id", "runId"), "model_ref": get(run, "model_ref", "modelRef"), "agent_version": get(quote, "versionId"), "attempt": get(quote, "attempt"),
                 "tokens_in": int(get(usage, "tokens_in", default=0) or 0), "tokens_out": int(get(usage, "tokens_out", default=0) or 0),
+                "cached_tokens_in": int(get(usage, "cached_tokens_in", default=0) or 0),
                 "latency_ms": get(usage, "latency_ms"), "other_tokens": other, "steps": steps, "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 

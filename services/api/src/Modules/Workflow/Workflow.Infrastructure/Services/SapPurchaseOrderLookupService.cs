@@ -28,7 +28,7 @@ public sealed class SapPurchaseOrderLookupService : ISapPurchaseOrderLookupServi
         if (normalized.Length == 0)
             throw new ArgumentException("poNumber is required.", nameof(poNumber));
 
-        var connector = await _connectorService.GetByIdAsync(connectorId, cancellationToken);
+        var connector = await _connectorService.GetByIdForServerAsync(connectorId, cancellationToken);
         if (connector is null)
             throw new InvalidOperationException("Connector not found.");
 

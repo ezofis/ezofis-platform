@@ -197,19 +197,26 @@ export type AgentScreen = 'default' | 'documents' | 'qualify' | 'quote'
 export const resolveAgentScreen = (
   renderer: string | undefined,
   agentSlug: string | undefined,
+  /** The run output, when there is one: the quote screen needs quotes in it. */
+  output?: unknown,
 ): AgentScreen => {
-  if (renderer === 'quote-form') return 'quote'
+  const slug = String(agentSlug || '').toLowerCase()
+  const fromSlug: AgentScreen = !slug
+    ? 'default'
+    : slug.includes('quote') || slug.includes('estimat')
+      ? 'quote'
+      : slug.includes('qualif')
+        ? 'qualify'
+        : slug.includes('document-prep') ||
+            slug.includes('doc-prep') ||
+            slug.includes('preparation')
+          ? 'documents'
+          : 'default'
+  // A run with no quotes in it (document preparation, qualify) would show empty quote cards on the quote screen, whatever the node says.
+  const hasQuotes = output === undefined || Array.isArray(obj(output).quotes)
+  if (renderer === 'quote-form')
+    return hasQuotes || fromSlug === 'default' ? 'quote' : fromSlug
   if (renderer === 'qualify' || renderer === 'documents') return renderer
   if (renderer === 'default') return 'default'
-  const slug = String(agentSlug || '').toLowerCase()
-  if (!slug) return 'default'
-  if (slug.includes('quote') || slug.includes('estimat')) return 'quote'
-  if (slug.includes('qualif')) return 'qualify'
-  if (
-    slug.includes('document-prep') ||
-    slug.includes('doc-prep') ||
-    slug.includes('preparation')
-  )
-    return 'documents'
-  return 'default'
+  return fromSlug
 }

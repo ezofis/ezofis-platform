@@ -68,7 +68,7 @@
             }
           ],
           "default": "all",
-          "description": "Which ticket attachments are sent: \"all\" or a list of attachment ids. Sent as tenant blob paths (inputs.files[].blob_path), base64 only below the small-file limit. Scanned/unreadable files are reported by the agent, never OCR'd in Phase 2."
+          "description": "Which ticket attachments are sent: \"all\" or a list of attachment ids. Sent as tenant blob paths (inputs.files[].blob_path), base64 only below the small-file limit. Images and scanned PDF pages are read with OCR unless inputs.ocr is off; files that stay unreadable are reported by the agent."
         },
         "fields": {
           "type": "object",
@@ -90,6 +90,11 @@
           "type": "string",
           "maxLength": 1000,
           "description": "Appended to the agent's instructions for this node only (allowed override)."
+        },
+        "ocr": {
+          "enum": ["auto", "off"],
+          "default": "auto",
+          "description": "auto (also when absent): images and PDF pages without a text layer are read through the platform OCR service before the agent sees them. off: text layer only; such files stay needs_ocr. Sent to the agents service as overrides.ocr (only \"off\")."
         }
       }
     },

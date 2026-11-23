@@ -138,15 +138,30 @@ async def test_one_operator_survey_quote_gets_the_universal_door_swap():
     assert r3["status"] == "no_valid_option" and r3["reason"].startswith("No consultant / customer alternate")
 
 
-async def test_2t_doors_are_held_and_the_detector_branch_applies_instead():
+async def test_group_quantity_multiplier_by_value_is_generic():
+    rule = {"key": "m", "variant": "2", "order": "1", "title": "m", "rule_ids": "R-1", "action": "add", "source_category": "box", "source_code_regex": r"^BOX-(?P<size>[A-Z])$",
+            "target_codes": "LID-{size}", "target_category": "lid", "qty_multiplier": "1", "qty_multiplier_by": "size:S=3 q=5", "no_option_reason": "none"}
+    r = await derive([rule], 2, [box("BOX-S", 2)], {}, toy_price)
+    assert [(l["code"], l["qty"]) for l in r["lines"]] == [("BOX-S", 2), ("LID-S", 6)]  # S -> x3 (value match is case-insensitive)
+    r = await derive([{**rule, "qty_multiplier_by": "size:Z=9"}], 2, [box("BOX-S", 2)], {}, toy_price)
+    assert r["lines"][1]["qty"] == 2  # a value that is not listed keeps qty_multiplier
+    r = await derive([{**rule, "qty_multiplier_by": ""}], 2, [box("BOX-S", 2)], {}, toy_price)
+    assert r["lines"][1]["qty"] == 2
+
+
+async def test_2t_doors_get_two_physical_panels_per_car_door_side_and_the_detector_branch_applies_too():
     q1 = [fline("SGV2_DOOR_OP_2T48_R", "door_operator", 2), fline("SGV2_CLUTCH_OTIS_R", "clutch", 2), fline("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", 2),
           fline("SGV2(2T)_PANEL_ADAPTOR_GAL48_RH", "panel_adaptor", 2)]
     r = await derive(RULES, 2, q1, {}, book_price)
-    assert [a["key"] for a in r["applied"]] == ["formula_3d_detector"] and r["rule_ids"] == ["DET-001", "DET-002", "QUOTE-002"]
-    assert any(s["key"] == "universal_car_doors" and "I-004" in s["why"] for s in r["skipped"])  # 2C/2T universal doors are held
-    assert [(l["code"], l["qty"]) for l in r["lines"]][-1] == ("FS_VISIONPLUS_3D_CAR_DOOR_DET", 2) and r["removed"] == []
+    assert [a["key"] for a in r["applied"]] == ["universal_car_doors", "formula_3d_detector"] and r["skipped"] == []  # I-004 is closed: 2C/2T doors are offered too
+    panels = [l for l in r["lines"] if l["category"] == "car_door_panel"]
+    assert [(l["code"], l["qty"], l["unit_price"]) for l in panels] == [("2T_UNIVERSAL_CAR_DOOR_PANEL - 48 X 84 (2-DOOR/SET)", 4, 2161.60)]  # 2 car door sides x 2 physical panels
+    assert [l["code"] for l in r["removed"]] == ["SGV2(2T)_PANEL_ADAPTOR_GAL48_RH"]
+    assert [(l["code"], l["qty"]) for l in r["lines"]][-1] == ("FS_VISIONPLUS_3D_CAR_DOOR_DET", 2)
     # the customer says detection is not FTL's scope: nothing applies
     r = await derive(RULES, 2, q1, {"detection_not_required_from_ftl": True}, book_price)
+    assert [a["key"] for a in r["applied"]] == ["universal_car_doors"]  # only the detector branch is switched off
+    r = await derive(RULES, 2, q1, {"detection_not_required_from_ftl": True, "rfq_replaces_doors": True}, book_price)
     assert r["status"] == "no_valid_option" and r["lines"] == [] and r["rule_ids"] == []
 
 

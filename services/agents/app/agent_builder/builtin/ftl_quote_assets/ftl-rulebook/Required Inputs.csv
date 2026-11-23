@@ -3,7 +3,7 @@ Project,Customer legal name,Estimate,Yes,Exact customer record,No priced output 
 Project,Project name/address,Estimate,Yes,Customer email/spec,Use in remarks
 Project,Quote classification / alternate trigger,Estimate,Yes,Quote 1 base; Quote 2 approved FTL recommendation; Quote 3 valid alternate/complete only,No legitimate third option -> NO VALID THIRD OPTION
 Opening Schedule,Elevator/car ID,Estimate,Yes,One row per car,Never infer total cars
-Opening Schedule,Entrance ID (Front/Rear),Estimate,Yes,One row per opening,Operator quantity is opening count
+Opening Schedule,Entrance ID (Front/Rear),Estimate,Yes,One row per car door side (front / rear of each car); landings are not rows,"Operator quantity is the count of car door sides over all cars (QTY-002), never the landing or stop count"
 Door,Door type (1S/2C/2T),Estimate,Yes,Normalize spec wording,Unknown blocks operator selection
 Door,Clear opening width,Estimate,Yes,Inches,Non-stock size review
 Door,Door height,Estimate,Yes,Inches,84 in standard; other height review

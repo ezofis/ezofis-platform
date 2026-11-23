@@ -28,6 +28,12 @@ public sealed record AgentMapResult
     public IReadOnlyDictionary<string, string> FormDataFields { get; init; } = new Dictionary<string, string>();
     /// <summary>Table rows in the form's line-item JSON shape, or null.</summary>
     public string? FormLineItemsJson { get; init; }
+    /// <summary>
+    /// The ticket's whole form data (mailbox JSON, jsonId keys) with <see cref="FormDataFields"/> laid over it, or null when nothing was
+    /// mapped. MoveToNextStep writes its snapshot over every mailbox row of the ticket, so the move must carry this, not only this node's
+    /// fields, or values earlier steps wrote (e.g. Qualify's Project, used as the Request Title) disappear from the request list.
+    /// </summary>
+    public string? MailboxFormDataJson { get; init; }
     public IReadOnlyList<string> SkippedProtected { get; init; } = Array.Empty<string>();
     public IReadOnlyList<AgentMapWarning> Warnings { get; init; } = Array.Empty<AgentMapWarning>();
 }

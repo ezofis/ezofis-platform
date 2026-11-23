@@ -16,6 +16,9 @@ model:
     max_tokens: 32000
     # A run that has used this many tokens without an accepted output ends as a review. Estimate: 220k central, 400k high (large spec).
     token_budget: 450000
+    # Cached input tokens (the fixed prompt re-sent every round, ~90% of the input) count a quarter towards the budget; the raw total is
+    # still capped at 2 x token_budget (900k) so a runaway cannot go on. The same Building scope once used 455k raw (420k cached): ~140k weighted.
+    cached_token_weight: 0.25
 resources:
 - name: ftl-price-book
   kind: table

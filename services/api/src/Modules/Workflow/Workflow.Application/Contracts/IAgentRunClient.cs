@@ -21,6 +21,8 @@ public sealed record AgentRunRequest
     public string? ActivityId { get; init; }
     public int Attempt { get; init; } = 1;
     public string? NodeNote { get; init; }
+    /// <summary>The node's OCR setting (<see cref="AgentOcrModes"/>). Only <c>off</c> is sent; the agents service defaults to auto.</summary>
+    public string? Ocr { get; init; }
     /// <summary>Validator id -> error | warn.</summary>
     public IReadOnlyDictionary<string, string>? ValidatorSeverity { get; init; }
     /// <summary><c>workflow</c>, <c>test</c> or <c>rerun</c> (audit only).</summary>
@@ -31,7 +33,18 @@ public sealed record AgentRunRequest
 public sealed record AgentRunStartResult(string RunId, bool Created, string Status, string? CorrelationId);
 
 /// <summary>A stored run: the envelope plus the bookkeeping fields of the run record that are not part of the envelope.</summary>
-public sealed record AgentStoredRun(AgentRunEnvelope Envelope, string? AgentVersionId, int? Attempt);
+public sealed record AgentStoredRun(AgentRunEnvelope Envelope, string? AgentVersionId, int? Attempt, IReadOnlyList<AgentRunNarrativeLine>? Narrative = null);
+
+/// <summary>
+/// One step of a run as a short plain sentence (Phase 4, P4-7 d), written by the agents service from the stored step: "Looked up rule RT-014",
+/// "Check failed: ... , fixed on repair 1". For every user; it holds no model name, token count or raw payload.
+/// </summary>
+public sealed record AgentRunNarrativeLine(
+    [property: System.Text.Json.Serialization.JsonPropertyName("seq")] int? Seq,
+    [property: System.Text.Json.Serialization.JsonPropertyName("kind")] string Kind,
+    [property: System.Text.Json.Serialization.JsonPropertyName("text")] string Text,
+    /// <summary><c>neutral</c> | <c>success</c> | <c>warning</c>.</summary>
+    [property: System.Text.Json.Serialization.JsonPropertyName("tone")] string Tone);
 
 public interface IAgentRunClient
 {

@@ -11,15 +11,19 @@ import useAgentLive from '@/pages/requests/hooks/useAgentLive'
 import useAgentRerun from '@/pages/requests/hooks/useAgentRerun'
 import useAgentVersionSummary from '@/pages/requests/hooks/useAgentVersionSummary'
 import type { AgentFormView } from './formView'
+import type { RerunDoc } from './rerunDocuments'
 import QualifyAgentResultView from '../generic-overview/QualifyAgentResultView'
 import AgentActivityList from './AgentActivityList'
+import AgentLegacyResult from './AgentLegacyResult'
 import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
 import AgentResultLoading from './AgentResultLoading'
 import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
 import AgentResultView from './AgentResultView'
+import AgentRunDetailsDialog from './AgentRunDetailsDialog'
+import DocumentPrepResultView from './DocumentPrepResultView'
+import { legacyReplyForScreen } from './legacyReply'
 import {
-  documentPrepRunToLegacyResult,
   qualifyRunToLegacyResult,
   resolveAgentScreen,
 } from './legacyRunAdapters'
@@ -28,6 +32,10 @@ type Props = {
   activityId: string
   /** The Agent node's block (settings.agentNode.display.renderer picks the quote screen). */
   agentBlock?: { id: string; settings?: Record<string, unknown>; type: string }
+  /** The ticket's current attachments, shown in the re-run dialog so the user sees what the run will use. */
+  attachments?: RerunDoc[]
+  /** Shown as a section inside another node's tab: that section already carries the name. */
+  embedded?: boolean
   /** Form values and setters of the ticket: needed by the form-backed (quote) screen. */
   formView?: AgentFormView
   instanceId: number | string
@@ -40,6 +48,8 @@ type Props = {
   run?: InstanceAgentRun
   viewOnly?: boolean
   workflowId: number | string
+  /** Opens the Attachments tab (so a document can be added before re-running). */
+  onOpenAttachments?: () => void
   /** Switches the ticket to its form tab (editable tables are edited there). */
   onOpenForm?: () => void
 }
@@ -48,6 +58,8 @@ type Props = {
 const AgentNodeTab = ({
   activityId,
   agentBlock,
+  attachments,
+  embedded,
   formView,
   instanceId,
   isLoading,
@@ -58,6 +70,7 @@ const AgentNodeTab = ({
   run,
   viewOnly,
   workflowId,
+  onOpenAttachments,
   onOpenForm,
 }: Props) => {
   const { t } = useLingui()
@@ -78,17 +91,24 @@ const AgentNodeTab = ({
   const screen = resolveAgentScreen(
     agentNode?.display?.renderer,
     env?.agent || agentNode?.agentSlug,
+    env?.output,
   )
   const quoteScreen =
     screen === 'quote' && Boolean(formView) && Boolean(env?.output)
   const legacyResult = useMemo(() => {
     if (!env?.output) return null
     if (screen === 'qualify') return qualifyRunToLegacyResult(env.output)
-    if (screen === 'documents') return documentPrepRunToLegacyResult(env.output)
     return null
   }, [env?.output, screen])
+  // Tickets that ran the old built-in agents (before this workflow was switched to the generic flow) have
+  // no Agent Builder run; their original result is still on the ticket as qualify/quoteAgentResponse.
+  const legacyReply = useMemo(
+    () => (env ? null : legacyReplyForScreen(requestData, screen)),
+    [env, requestData, screen],
+  )
   const [quoteTotal, setQuoteTotal] = useState<null | number>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [dismissedAt, setDismissedAt] = useState(0)
   const canEdit = can('edit') && !viewOnly
   // The re-run is one synchronous request (10 to 300 s) run in the background of the page: the dialog closes at once, this tab and the node's
@@ -124,6 +144,10 @@ const AgentNodeTab = ({
   }
 
   if (!env) {
+    // Pre-conversion ticket: show the old built-in agent's original result instead of an empty tab.
+    if (!nodeIsCurrent && legacyReply) {
+      return <AgentLegacyResult nodeName={nodeName} reply={legacyReply} />
+    }
     return (
       <div
         className='flex items-center gap-2 p-4 text-13 text-gray-11'
@@ -153,7 +177,9 @@ const AgentNodeTab = ({
     >
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex min-w-0 items-baseline gap-3'>
-          <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
+          {embedded ? null : (
+            <h2 className='text-15 font-semibold text-gray-13'>{nodeName}</h2>
+          )}
           {quoteScreen && quoteTotal !== null ? (
             <span
               className='text-13 font-semibold text-gray-12 tabular-nums'
@@ -167,6 +193,16 @@ const AgentNodeTab = ({
             </span>
           ) : null}
         </div>
+        {run?.narrative && run.narrative.length > 0 ? (
+          <Button
+            color='gray'
+            icon='lucide:list-checks'
+            label={t`Run details`}
+            size='sm'
+            variant='outline'
+            onClick={() => setDetailsOpen(true)}
+          />
+        ) : null}
         {canEdit && !quoteScreen ? (
           <Button
             color='gray'
@@ -259,6 +295,10 @@ const AgentNodeTab = ({
               workflow={rawWorkflowData}
               onQuoteTotalChange={setQuoteTotal}
             />
+          ) : screen === 'documents' && env.output ? (
+            <div className='rounded-xl border border-gray-3 bg-surface-primary p-4 shadow-sm'>
+              <DocumentPrepResultView output={env.output} />
+            </div>
           ) : legacyResult && Object.keys(legacyResult).length > 0 ? (
             // Same card as the legacy agent tab (AgentDetailPlaceholder).
             <div className='rounded-xl border border-gray-3 bg-surface-primary p-4 shadow-sm'>
@@ -298,12 +338,24 @@ const AgentNodeTab = ({
           )}
         </div>
       </div>
+      {run?.narrative && run.narrative.length > 0 ? (
+        <AgentRunDetailsDialog
+          env={env}
+          lines={run.narrative}
+          nodeName={nodeName}
+          opened={detailsOpen}
+          onClose={() => setDetailsOpen(false)}
+        />
+      ) : null}
       <AgentRerunDialog
+        attachments={attachments}
+        lastRunAt={run?.createdAt}
         nodeIsCurrent={nodeIsCurrent}
         nodeName={nodeName}
         opened={confirmOpen}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={onConfirm}
+        onOpenAttachments={onOpenAttachments}
       />
     </div>
   )

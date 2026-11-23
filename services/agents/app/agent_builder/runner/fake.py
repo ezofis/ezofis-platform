@@ -43,6 +43,7 @@ class FakeModelClient:
         self.requests.append(ModelRequest(
             messages=json.loads(json.dumps(request.messages)), tools=request.tools, tool_choice=request.tool_choice,
             temperature=request.temperature, seed=request.seed, max_tokens=request.max_tokens, timeout_s=request.timeout_s,
+            cache_key=request.cache_key,
         ))
         if not self._script:
             raise AssertionError("FakeModelClient: script exhausted (the runner made more model calls than scripted)")
@@ -54,7 +55,7 @@ class FakeModelClient:
         if "error" in entry:
             raise ModelError(entry["error"], retryable=bool(entry.get("retryable")))
         self._n += 1
-        pin, pout = entry.get("tokens", (100, 20))
+        pin, pout, *rest = entry.get("tokens", (100, 20))  # an optional third number = cached input tokens
         calls = []
         for i, c in enumerate(entry.get("tool_calls", [])):
             args = c["arguments"]
@@ -63,7 +64,7 @@ class FakeModelClient:
         if request.temperature is not None and entry.get("drop_temperature"):
             dropped.append("temperature")
         return ModelResponse(
-            content=entry.get("content"), tool_calls=calls, usage=Usage(pin, pout), model=self.model,
+            content=entry.get("content"), tool_calls=calls, usage=Usage(pin, pout, rest[0] if rest else 0), model=self.model,
             finish_reason="tool_calls" if calls else "stop", dropped_params=dropped, latency_ms=1,
         )
 

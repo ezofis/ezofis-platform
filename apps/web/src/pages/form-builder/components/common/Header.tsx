@@ -1,27 +1,29 @@
-import { useLingui } from '@lingui/react/macro'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
-import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
+import {
+  clearFormBaseline,
+  getDefaultFormName,
+  hasUnsavedFormChanges,
+  setFormBaseline,
+  useFormStore,
+} from '@/pages/form-builder/store/formStore'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
-import { useFormStore, getDefaultFormName } from '@/pages/form-builder/store/formStore'
-import useLeaveGuardStore from '@/stores/useLeaveGuardStore'
+import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 
 const Header = () => {
-  const { t } = useLingui()
   const {
     description,
-    historyPast,
     name,
     publishStatus,
     saveForm,
     setIsPreviewOpen,
     setName,
-    setPublishOpen,
     setSelectionType,
   } = useFormStore()
 
@@ -41,29 +43,42 @@ const Header = () => {
     }, 1000)
   }
 
-  const handleBack = () => {
-    const isDirty = (historyPast && historyPast.length > 0) || !formId || formId === 'new'
-    if (isDirty) {
-      useLeaveGuardStore.setState({
-        changeCount: Math.max(historyPast?.length ?? 0, 1),
-        guard: {
-          discard: () => {
-            useFormStore.getState().resetForm()
-          },
-          getChangeCount: () => Math.max(useFormStore.getState().historyPast?.length ?? 0, 1),
-          save: async () => {
-            const { success } = await saveForm('DRAFT', formId)
-            return success
-          },
-        },
-      })
-      useLeaveGuardStore.getState().requestLeave(() => {
-        navigateBack()
-      })
-      return
-    }
+  const isNewForm = !formId || formId === 'new'
 
-    navigateBack()
+  // "Nothing changed" is the form as it was once the page has settled (the builder may tidy the loaded form on mount), or as last saved.
+  useEffect(() => {
+    clearFormBaseline()
+    const timer = globalThis.setTimeout(() => {
+      const { panels } = useFormStore.getState()
+      const hasFields = panels.some((panel) => panel.fields.length > 0)
+      // A new form that arrived filled in (AI builder, template) is not saved anywhere yet.
+      setFormBaseline({ changed: isNewForm && hasFields })
+    }, 600)
+    return () => {
+      globalThis.clearTimeout(timer)
+      clearFormBaseline()
+    }
+  }, [formId, isNewForm])
+
+  // Back (and any guarded navigation) asks only when something changed since the form was opened or last saved. Save keeps the form's
+  // status (a published form stays published) and then goes on.
+  useLeaveGuard(true, {
+    discard: () => {
+      clearFormBaseline()
+      useFormStore.getState().resetForm()
+    },
+    isNew: () => isNewForm,
+    save: async () => {
+      const { publishStatus: status } = useFormStore.getState()
+      const { success } = await saveForm(status, formId)
+      return success
+    },
+    getChangeCount: () => (hasUnsavedFormChanges() ? 1 : 0),
+    getItemName: () => useFormStore.getState().name || undefined,
+  })
+
+  const handleBack = () => {
+    useLeaveGuardStore.getState().requestLeave(navigateBack)
   }
 
   const handleQuickSave = async () => {

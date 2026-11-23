@@ -107,6 +107,8 @@ public sealed class AgentRunClient : IAgentRunClient
         var overrides = new JsonObject();
         if (!string.IsNullOrWhiteSpace(request.NodeNote))
             overrides["node_note"] = request.NodeNote;
+        if (AgentOcrModes.IsOff(request.Ocr))
+            overrides["ocr"] = AgentOcrModes.Off;
         if (request.ValidatorSeverity is { Count: > 0 } severity)
         {
             var map = new JsonObject();
@@ -159,6 +161,23 @@ public sealed class AgentRunClient : IAgentRunClient
         using var doc = JsonDocument.Parse(text);
         string? versionId = null;
         int? attempt = null;
+        List<AgentRunNarrativeLine>? narrative = null;
+        if (doc.RootElement.TryGetProperty("trace", out var trace) && trace.ValueKind == JsonValueKind.Object
+            && trace.TryGetProperty("narrative", out var lines) && lines.ValueKind == JsonValueKind.Array)
+        {
+            // Plain sentences only, bounded: a run record never makes the ticket answer grow without limit.
+            narrative = new List<AgentRunNarrativeLine>();
+            foreach (var line in lines.EnumerateArray().Take(60))
+            {
+                if (line.ValueKind != JsonValueKind.Object || !line.TryGetProperty("text", out var textEl) || textEl.ValueKind != JsonValueKind.String)
+                    continue;
+                var kind = line.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() ?? "step" : "step";
+                var tone = line.TryGetProperty("tone", out var tn) && tn.ValueKind == JsonValueKind.String ? tn.GetString() ?? "neutral" : "neutral";
+                var seq = line.TryGetProperty("seq", out var sq) && sq.ValueKind == JsonValueKind.Number && sq.TryGetInt32(out var sn) ? sn : (int?)null;
+                var sentence = textEl.GetString() ?? string.Empty;
+                narrative.Add(new AgentRunNarrativeLine(seq, kind, sentence.Length <= 300 ? sentence : sentence[..299] + "…", tone));
+            }
+        }
         if (doc.RootElement.TryGetProperty("record", out var record) && record.ValueKind == JsonValueKind.Object)
         {
             if (record.TryGetProperty("agent_version_id", out var v) && v.ValueKind == JsonValueKind.String)
@@ -166,7 +185,7 @@ public sealed class AgentRunClient : IAgentRunClient
             if (record.TryGetProperty("attempt", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt32(out var n))
                 attempt = n;
         }
-        return new AgentStoredRun(envelope, versionId, attempt);
+        return new AgentStoredRun(envelope, versionId, attempt, narrative);
     }
 
     public async Task<AgentLiveRun?> GetLiveAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default)

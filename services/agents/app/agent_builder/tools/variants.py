@@ -26,6 +26,8 @@ Rules table (one row per approved rule; kind ``table`` resource; columns, all te
     remove_category      ``replace`` only: all lines of this category are removed (only when every group found a target)
     skip_target_regex    a candidate code matching this is never used (a held product); ``skip_reason`` says why (shown in ``skipped``)
     qty_multiplier       target quantity = group quantity x this (default 1)
+    qty_multiplier_by    optional ``<group>:<value>=<n> <value>=<n>`` (e.g. ``type:A=1 B=2``): the multiplier of a source group whose regex group
+                         ``<group>`` equals ``<value>`` (case-insensitive); other groups use ``qty_multiplier``
     place                ``after_source`` (directly below the first source line of the group) or ``append`` (end), default append
     line_note            note written on the added lines (they are flagged for review)
     no_option_reason     text returned when no rule of the variant applies (the same on every row of the variant)
@@ -65,6 +67,21 @@ def _qty(v: Any) -> Decimal:
         return Decimal(str(v))
     except Exception:  # noqa: BLE001
         return Decimal(0)
+
+
+def _group_multiplier(row: dict[str, Any], group_vars: dict[str, str]) -> Decimal:
+    """``qty_multiplier``, or the per-value multiplier of ``qty_multiplier_by`` (``<group>:<value>=<n> <value>=<n>``) when the group's value is listed."""
+    default = _qty(row.get("qty_multiplier") or 1)
+    spec = str(row.get("qty_multiplier_by") or "").strip()
+    if ":" not in spec:
+        return default
+    name, _, pairs = spec.partition(":")
+    have = str(group_vars.get(name.strip(), "")).strip().lower()
+    for pair in _words(pairs):
+        value, _, n = pair.partition("=")
+        if value.strip().lower() == have and n.strip():
+            return _qty(n)
+    return default
 
 
 def _cents(price_dollars: Any) -> int:
@@ -163,7 +180,7 @@ async def derive(rows: list[dict[str, Any]], variant: int, lines: list[dict[str,
         note = row.get("line_note") or ""
         new_lines = []
         for g, tgt, r in targets:
-            mult = _qty(row.get("qty_multiplier") or 1)
+            mult = _group_multiplier(row, g["vars"])
             qty = g["qty"] * mult
             new_lines.append((g, {"code": tgt["code"], "description": r.get("description") or tgt["code"], "category": row.get("target_category") or r.get(category_field) or "other",
                                   "qty": int(qty) if qty == qty.to_integral_value() else float(qty),

@@ -44,8 +44,9 @@ from app.agent_builder.runner.model import (
     request_stats,
 )
 from app.agent_builder.runner.openai_client import client_for
-from app.agent_builder.runner.prompt import build_system_prompt, build_user_message
-from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
+from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolError, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.tools.services import Lineage, ToolServices
 
 logger = logging.getLogger("orchestrator.agent_builder")
 
@@ -67,6 +68,58 @@ class _Done(Exception):
         self.status, self.outcome, self.output, self.error = status, outcome, output, error
 
 
+def _with_budget_cap(definition: AgentDefinition, cap: dict[str, int]) -> AgentDefinition:
+    """The definition with the token budget (and raw ceiling) lowered to ``cap`` where the agent's own is higher or missing. In memory only."""
+    p = definition.model.params
+    upd: dict[str, Any] = {}
+    if cap.get("token_budget"):
+        upd["token_budget"] = min(p.token_budget, cap["token_budget"]) if p.token_budget else cap["token_budget"]
+    if cap.get("token_ceiling"):
+        own = p.token_ceiling or ((p.token_budget or 0) * 2 or None)
+        upd["token_ceiling"] = min(own, cap["token_ceiling"]) if own else cap["token_ceiling"]
+    if not upd:
+        return definition
+    return definition.model_copy(update={"model": definition.model.model_copy(update={"params": p.model_copy(update=upd)})})
+
+
+def _default_transport() -> Any:
+    from app.agent_builder.tools.http import HttpxTransport
+
+    return HttpxTransport()
+
+
+def _secret_store_for(repo: Any) -> Any:
+    """The tenant's connector secrets through the run's own tenant-bound pool; None when the repository has no database (unit tests)."""
+    pool = getattr(repo, "_pool", None)
+    if pool is None:
+        return None
+    from app.agent_builder.tools.services import ConnectorSecretStore, parse_keys
+    from app.config import get_settings
+
+    st = get_settings()
+    keys = [*parse_keys(getattr(st, "connector_secrets_key", None)), *parse_keys(getattr(st, "connector_secrets_previous_keys", None))]
+    return ConnectorSecretStore(pool, keys)
+
+
+async def _load_policy(repo: Any) -> Any:
+    """The tenant's switches for web-service tools (settings ``http_allow_insecure``, ``http_live_test``) plus the operator's extra deny-list."""
+    from app.agent_builder.tools.services import HttpPolicy
+    from app.config import get_settings
+
+    deny = getattr(get_settings(), "agent_builder_http_deny", None)
+    if getattr(repo, "_pool", None) is None:
+        return HttpPolicy(deny_extra=deny)
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    d = DraftRepository(repo)
+    return HttpPolicy(allow_insecure_http=bool(await d.get_setting("http_allow_insecure")), live_test_enabled=bool(await d.get_setting("http_live_test")), deny_extra=deny)
+
+
+def _cache_key(tenant_id: Any, agent_slug: str, version_number: Any) -> str:
+    """Stable per tenant + agent + version, content-free: the provider's prompt-cache routing hint (a short hash, no names)."""
+    return "ab-" + hashlib.sha256(f"{tenant_id}|{agent_slug}|{version_number}".encode()).hexdigest()[:24]
+
+
 def _j(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -80,7 +133,14 @@ class AgentRunner:
         client_factory: Callable[[ResolvedModel], ModelClient] = client_for,
         validator_factory: Optional[ValidatorFactory] = None,
         tool_timeout_s: float = DEFAULT_TOOL_TIMEOUT_S,
+        transport: Any = None,
+        dns_resolver: Any = None,
+        secret_store: Any = None,
+        policy_loader: Optional[Callable[[], Any]] = None,
     ):
+        # transport / dns_resolver / secret_store / policy_loader: the pieces web-service tools need (tools/services.py). None = the real ones,
+        # built on first use; tests inject fakes, so no test ever reaches the network.
+        self._transport, self._dns, self._secret_store, self._policy_loader = transport, dns_resolver, secret_store, policy_loader
         self.repo = repo
         self._resolver = resolver
         self._client_factory = client_factory
@@ -109,6 +169,8 @@ class AgentRunner:
         on_run_created: Optional[Callable[[dict[str, Any], bool], None]] = None,
         overrides: Optional[dict[str, Any]] = None,
         extra_refs: Optional[dict[str, Any]] = None,
+        lineage: Optional[Lineage] = None,
+        budget_cap: Optional[dict[str, int]] = None,
     ) -> dict[str, Any]:
         """``on_run_created(run, created)`` is called as soon as the run row exists (or, for an idempotent repeat, was found),
         before any model call: the async API uses it to answer with the run id while the run continues."""
@@ -117,6 +179,8 @@ class AgentRunner:
         definition = definition_from_dict(version["definition"])
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
+        if budget_cap:  # a run asked by another agent starts with at most what is left of the asker's budget (tools/agent.py)
+            definition = _with_budget_cap(definition, budget_cap)
         correlation_id = correlation_id or uuid.uuid4().hex
         if idempotency_key is None and instance_id and activity_id:
             idempotency_key = f"{instance_id}:{activity_id}:{attempt}"
@@ -137,6 +201,7 @@ class AgentRunner:
                 "documents": sorted((inputs.get("documents") or {}).keys()),
                 "model_params": {"temperature": params.temperature, "seed": params.seed, "max_tokens": params.max_tokens,
                                  "max_tool_rounds": params.max_tool_rounds, "timeout_s": params.timeout_s, "token_budget": params.token_budget,
+                                 "cached_token_weight": params.cached_token_weight, "token_ceiling": params.token_ceiling,
                                  "reasoning_effort": params.reasoning_effort},
                 **(extra_refs or {}),
                 **({"effective_config": {"agent_version": version["number"], **overrides}} if overrides else {}),
@@ -154,13 +219,15 @@ class AgentRunner:
             return await self._envelope(run["id"], version["number"], agent["slug"])
 
         t0 = time.monotonic()
-        usage = {"in": 0, "out": 0}
+        usage = {"in": 0, "out": 0, "cached": 0}
         revisions: dict[str, Any] = {}
         stats = {"model_calls": 0, "tool_calls": 0, "repairs": 0, "validator_errors": 0, "validator_warnings": 0}
         try:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
-            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats)
+            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
+                                cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]), lineage=lineage,
+                                correlation_id=run.get("correlation_id") or correlation_id)
             raise AssertionError("unreachable")  # pragma: no cover
         except _Done as d:
             status, outcome, output, error = d.status, d.outcome, d.output, d.error
@@ -177,8 +244,32 @@ class AgentRunner:
             latency_ms=latency_ms, resource_revisions=revisions,
         )
         observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
-                                 latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats)
+                                 latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats, cached_tokens_in=usage.get("cached", 0))
         return await self._envelope(run["id"], version["number"], agent["slug"])
+
+    # ------------------------------------------------------------- tool services
+    def _services(self, run_id: str, definition: AgentDefinition, usage: dict[str, int], lineage: Optional[Lineage], correlation_id: Optional[str]) -> ToolServices:
+        """What web-service and agent tools use in THIS run (tools/services.py). The usage dict is the run's own counters: a child run's tokens are
+        added to it, so the token budget below covers the whole tree."""
+        p = definition.model.params
+
+        def child_budget() -> dict[str, int]:
+            if not p.token_budget:
+                return {}
+            over = _budget_exceeded(p, usage)
+            if over:
+                raise ToolError("the token budget of this run is used up, so no other agent can be asked: " + over)
+            raw_left = (p.token_ceiling or p.token_budget * 2) - (usage["in"] + usage["out"])
+            weighted_left = p.token_budget - weighted_tokens(usage["in"], usage["out"], usage.get("cached", 0), p.cached_token_weight)
+            return {"token_budget": max(1, weighted_left), "token_ceiling": max(1, raw_left)}
+
+        root = lineage or Lineage(depth=0, chain=(definition.agent,))
+        if not root.chain:
+            root = Lineage(root.depth, (definition.agent,), root.cap, root.parent_run_id)
+        return ToolServices(
+            transport=self._transport or _default_transport(), resolver=self._dns, secrets=self._secret_store or _secret_store_for(self.repo),
+            policy_loader=self._policy_loader or (lambda: _load_policy(self.repo)), runner=self, run_id=run_id, correlation_id=correlation_id,
+            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root)
 
     # -------------------------------------------------------------- preflight
     async def _preflight(self, aid: str, definition: AgentDefinition, inputs: dict[str, Any], revisions: dict[str, Any]) -> tuple[ToolContext, ToolRegistry, dict[str, list]]:
@@ -244,13 +335,16 @@ class AgentRunner:
         ctx = ToolContext(repo=self.repo, agent_id=aid, definition=definition, inputs=inputs, documents=docs, rulebooks=rulebooks,
                           tables=tables, output_schema=schema, validator=validator,
                           rule_ids=frozenset(r["rule_key"] for rs in rows.values() for r in rs if rule_is_active(r)))
-        return ctx, registry_for(definition.tools), rows
+        return ctx, registry_for(definition.tools, definition.custom_tools, definition.http_tools, definition.agent_tools), rows
 
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
-                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int]) -> None:
+                       usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int], cache_key: Optional[str] = None,
+                       lineage: Optional[Lineage] = None, correlation_id: Optional[str] = None) -> None:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
         p = definition.model.params
+        if definition.http_tools or definition.agent_tools:
+            ctx.services = self._services(run_id, definition, usage, lineage, correlation_id)
         client = self._client_factory(resolved)
         secrets = [resolved.primary.api_key, *[f.api_key for f in resolved.fallbacks]]
 
@@ -264,17 +358,19 @@ class AgentRunner:
         review_outcome = definition.on_failure.outcome.upper()
         tool_rounds = repairs = calls = 0
         sent = 0
+        prev_len = 0  # messages the previous request already carried (what the breakdown counts as new in this round)
         last_errors: list[dict[str, Any]] = []
+        dup_cache: dict[tuple[str, str], dict[str, Any]] = {}  # (tool, canonical arguments) -> result of a successful pure call in this run
         gate_rejects = 0  # submit_output refused only because a required tool was not called yet (not counted as repairs)
         max_gate_rejects = 2 + len(definition.required_tools)
         cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
 
         while True:
-            used = usage["in"] + usage["out"]
-            if p.token_budget and used >= p.token_budget:
+            over = _budget_exceeded(p, usage)
+            if over:
                 raise _Done("review", outcome=review_outcome, error=_j({
                     "reason": "token_budget_exceeded", "repairs": repairs, "errors": last_errors[:10] or [
-                        {"id": "token_budget", "message": f"token budget {p.token_budget} used up ({used}) before an output was accepted"}]})[:1900])
+                        {"id": "token_budget", "message": over}]})[:1900])
             calls += 1
             if calls > cap:  # defensive; the counters below already bound the loop
                 raise RunFailure("round_limit", "model call limit reached")
@@ -287,7 +383,8 @@ class AgentRunner:
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
             req = ModelRequest(messages=messages, tools=tools, tool_choice=choice, temperature=p.temperature, seed=p.seed,
-                               max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort)
+                               max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort, cache_key=cache_key)
+            added_from, prev_len = prev_len, len(messages)
             t0 = time.monotonic()
             try:
                 resp: ModelResponse = await asyncio.wait_for(client.complete(req), timeout=p.timeout_s)
@@ -297,7 +394,7 @@ class AgentRunner:
                 # A failed call leaves a trace row too: which model failed, how, after how many attempts (the successful ones are recorded below).
                 await self.repo.add_run_step(
                     run_id, kind="model_call", tokens_in=0, tokens_out=0, ms=int((time.monotonic() - t0) * 1000),
-                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req)},
+                    request={"n_messages": len(messages), "forced_final": forced, "stats": request_stats(req, added_from)},
                     response={"status": "failed", "kind": exc.kind, "tried": exc.tried, "error": redact(str(exc), secrets)[:300]})
                 if exc.kind == "model_deployment_missing":
                     logger.error("agent_builder_model_deployment_missing_run", extra={
@@ -307,15 +404,16 @@ class AgentRunner:
             stats["model_calls"] += 1
             usage["in"] += resp.usage.prompt_tokens
             usage["out"] += resp.usage.completion_tokens
+            usage["cached"] = usage.get("cached", 0) + resp.usage.cached_tokens
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req),
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req, added_from),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
                           "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint,
-                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s},
+                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s, "cached_tokens": resp.usage.cached_tokens},
             )
             messages.append(resp.assistant_message())
             sent = len(messages)
@@ -329,14 +427,23 @@ class AgentRunner:
 
             used_tool = False
             for tc in resp.tool_calls:
+                dup_hit = False
                 if forced and tc.name != "submit_output" and tc.name not in missing_req:
                     result = ToolResult(False, {"error": "only submit_output is allowed now"}, 0, "only submit_output is allowed now")
                 else:
-                    result = await registry.execute(tc.name, tc.arguments, ctx, timeout_cap_s=self._tool_timeout)
+                    dup_key = _dup_key(tc.name, tc.arguments)
+                    dup_hit = dup_key is not None and dup_key in dup_cache
+                    if dup_hit:  # identical pure call already answered in this run: same result, no re-execution
+                        result = ToolResult(True, dup_cache[dup_key], 0)
+                        stats["duplicate_tool_calls"] = stats.get("duplicate_tool_calls", 0) + 1
+                    else:
+                        result = await registry.execute(tc.name, tc.arguments, ctx, timeout_cap_s=self._tool_timeout)
+                        if dup_key is not None and result.ok:
+                            dup_cache[dup_key] = result.content
                 await self.repo.add_run_step(
                     run_id, kind="tool_call", ms=result.ms,
-                    request={"name": tc.name, "arguments": _safe_json(tc.arguments)},
-                    response={"ok": result.ok, **result.content},
+                    request={"name": tc.name, "arguments": _safe_json(tc.arguments), **registry.describe(tc.name)},
+                    response={"ok": result.ok, **result.content, **({"duplicate_of_earlier_call": True} if dup_hit else {})},
                 )
                 stats["tool_calls"] += 1
                 if result.ok and tc.name != "submit_output":
@@ -347,7 +454,7 @@ class AgentRunner:
                             stats["validator_errors" if issue.get("severity") != "warn" else "validator_warnings"] += 1
                     await self.repo.add_run_step(run_id, kind=ev["kind"], request=ev.get("request"), response=ev["response"])
                 ctx.events.clear()
-                messages.append({"role": "tool", "tool_call_id": tc.id, "content": _j(result.content)})
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": compact_json(result.content, default=str)})
 
                 if tc.name == "submit_output":
                     if ctx.accepted_output is not None:
@@ -415,6 +522,11 @@ class AgentRunner:
         if not spec:  # Phase 1 definitions without a display block: the output's own summary / insight keys
             disp["summary"] = out.get("summary") if isinstance(out.get("summary"), str) else None
             disp["insight"] = out["insight"][:INSIGHT_MAX] if isinstance(out.get("insight"), str) else None
+        mp = (run["input_refs"] or {}).get("model_params", {})
+        cached_in = sum(int((s["response"] or {}).get("cached_tokens") or 0) for s in mc)
+        # a child run's cached tokens (agent tools) were added to this run's counters, so they count here too: budget and report agree
+        cached_in += sum(int((s["response"] or {}).get("cached_tokens_in") or 0) for s in steps
+                         if s["kind"] == "tool_call" and (s["request"] or {}).get("event") == "agent_tool")
         return {
             "run_id": run["id"], "agent": agent_slug, "agent_version": version_number, "status": status, "outcome": run["outcome"],
             "output": output,
@@ -422,13 +534,62 @@ class AgentRunner:
             "insight": disp["insight"],
             "warnings": warnings,
             "usage": {"tokens_in": run["tokens_in"], "tokens_out": run["tokens_out"], "latency_ms": run["latency_ms"] or 0,
-                      "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name"))},
+                      "tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["request"] or {}).get("name")),
+                      # additive: input tokens the provider served from its prompt cache (a part of tokens_in), summed over the model calls
+                      "cached_tokens_in": cached_in,
+                      # additive: tokens as counted against token_budget (cached input at the definition's cached_token_weight), and the raw total
+                      "tokens_raw": run["tokens_in"] + run["tokens_out"],
+                      "tokens_weighted": weighted_tokens(run["tokens_in"], run["tokens_out"], cached_in, mp.get("cached_token_weight")),
+                      "duplicate_tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["response"] or {}).get("duplicate_of_earlier_call"))},
             "correlation_id": run["correlation_id"], "model_ref": run["model_ref"],
             "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped},
             "error": run["error"] if status == "failed" else None,
             "review": review,
             "display": disp,
         }
+
+
+# Tools whose result depends only on their arguments and on data fixed for the whole run (prepared documents, pinned rule books and tables,
+# the definition). A repeat with identical arguments returns the identical result, so it is answered from memory. Not here: submit_output
+# (validates and records), search_memory (reads resources that may change), and anything with side effects.
+PURE_TOOLS = frozenset({"calculate", "lookup", "lookup_many", "search_table", "search_rules", "get_rule", "load_skill", "load_rule",
+                        "read_document", "list_attachments", "read_email", "read_attachment", "detect_headings", "read_form_fields",
+                        "derive_variant"})
+
+
+def _dup_key(name: str, arguments: str) -> Optional[tuple[str, str]]:
+    if name not in PURE_TOOLS:
+        return None
+    try:
+        args = json.loads(arguments) if arguments and arguments.strip() else {}
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(args, dict):
+        return None
+    return name, json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def weighted_tokens(tokens_in: int, tokens_out: int, cached: int, weight: Optional[float]) -> int:
+    """Tokens as counted against ``token_budget``: cached input tokens count ``weight`` (None = 1.0, the old behaviour), the rest in full."""
+    w = 1.0 if weight is None else weight
+    cached = min(max(cached, 0), tokens_in)
+    return int(round(tokens_in - cached + w * cached + tokens_out))
+
+
+def _budget_exceeded(p: Any, usage: dict[str, int]) -> Optional[str]:
+    """None while the run may continue, else the review message (raw, cached and weighted numbers). The raw ceiling holds whatever the weight."""
+    if not p.token_budget:
+        return None
+    raw = usage["in"] + usage["out"]
+    cached = usage.get("cached", 0)
+    weighted = weighted_tokens(usage["in"], usage["out"], cached, p.cached_token_weight)
+    ceiling = p.token_ceiling or p.token_budget * 2
+    nums = f"raw {raw}, of which cached input {cached}; weighted {weighted} (cached input counts {1.0 if p.cached_token_weight is None else p.cached_token_weight:g})"
+    if raw >= ceiling:
+        return f"raw token ceiling {ceiling} reached before an output was accepted ({nums})"
+    if weighted >= p.token_budget:
+        return f"token budget {p.token_budget} used up before an output was accepted ({nums})"
+    return None
 
 
 def _safe_json(text: str) -> Any:

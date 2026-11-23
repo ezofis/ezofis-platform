@@ -351,7 +351,8 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             ["id"] = connector.Id.ToString("D"),
             ["name"] = connector.Name,
             ["providerCode"] = connector.ProviderCode,
-            ["configJson"] = connector.ConfigJson
+            // The agent loads the SFTP login itself from connector_id; the secrets are not sent along.
+            ["configJson"] = ConnectorConfigSecrets.MaskForResponse(connector.ConfigJson, connector.ProviderCode)
         };
         payload["ocr_json"] = BuildOcrJson(ocr);
         payload["remarks"] = new Dictionary<string, object?>

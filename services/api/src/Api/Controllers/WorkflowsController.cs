@@ -415,6 +415,9 @@ public sealed class WorkflowsController : ControllerBase
         try
         {
             var runs = await _agentSteps.ListInstanceRunsAsync(workflowId, instanceId, activityId, cancellationToken);
+            // Model, tokens, cost and run id are for a Tenant Admin or EZOFIS staff; the removal happens here, not in the browser.
+            if (!await CanSeeRunInternalsAsync(cancellationToken))
+                return Ok(AgentRunVisibility.InstanceRunsForViewer(new { runs }));
             return Ok(new { runs });
         }
         catch (AgentRunClientException ex)
@@ -449,6 +452,8 @@ public sealed class WorkflowsController : ControllerBase
         try
         {
             var live = await _agentSteps.GetLiveRunAsync(instanceId, activityId.Trim(), cancellationToken);
+            if (!await CanSeeRunInternalsAsync(cancellationToken))
+                return Ok(AgentRunVisibility.LiveForViewer(new { live }));
             return Ok(new { live });
         }
         catch (AgentRunClientException ex)
@@ -493,6 +498,8 @@ public sealed class WorkflowsController : ControllerBase
             var result = await _agentSteps.RerunAsync(
                 new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote),
                 cancellationToken);
+            if (!await CanSeeRunInternalsAsync(cancellationToken))
+                return Ok(AgentRunVisibility.RerunForViewer(result));
             return Ok(result);
         }
         catch (KeyNotFoundException ex)
@@ -508,6 +515,10 @@ public sealed class WorkflowsController : ControllerBase
             return BadRequest(new { error = ex.Message });
         }
     }
+
+    /// <summary>True for a Tenant Admin or EZOFIS staff. Without a registered authorizer nobody is trusted with a run's technical side.</summary>
+    private async Task<bool> CanSeeRunInternalsAsync(CancellationToken cancellationToken) =>
+        _agentAuthorizer != null && (await _agentAuthorizer.GetPermissionsAsync(cancellationToken)).CanSeeRunInternals;
 
     /// <summary>The per-tenant Agent Builder switch, the same one the agent API and the run client use: off = the routes do not exist for this tenant.</summary>
     private bool AgentBuilderOffForTenant()

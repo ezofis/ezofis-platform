@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ezofis.example/contracts/agent-builder/run-envelope.restricted.schema.json",
+  "title": "Agent run envelope for a caller who is not a Tenant Admin or EZOFIS staff (decision D11)",
+  "description": "What the API returns instead of run-envelope.schema.json to everyone but a Tenant Admin and EZOFIS staff: run_id, usage (tokens, latency, tool calls), correlation_id, model_ref and model_params are REMOVED by the API, and a failed run's `error` keeps its kind but shows a generic sentence for model-related kinds. Same field meaning as the full envelope; nothing is renamed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agent",
+    "agent_version",
+    "display",
+    "error",
+    "insight",
+    "outcome",
+    "output",
+    "review",
+    "status",
+    "summary",
+    "warnings"
+  ],
+  "properties": {
+    "agent": {
+      "$ref": "run-envelope.schema.json#/properties/agent"
+    },
+    "agent_version": {
+      "$ref": "run-envelope.schema.json#/properties/agent_version"
+    },
+    "display": {
+      "$ref": "run-envelope.schema.json#/properties/display"
+    },
+    "error": {
+      "$ref": "run-envelope.schema.json#/properties/error"
+    },
+    "insight": {
+      "$ref": "run-envelope.schema.json#/properties/insight"
+    },
+    "outcome": {
+      "$ref": "run-envelope.schema.json#/properties/outcome"
+    },
+    "output": {
+      "$ref": "run-envelope.schema.json#/properties/output"
+    },
+    "review": {
+      "$ref": "run-envelope.schema.json#/properties/review"
+    },
+    "status": {
+      "$ref": "run-envelope.schema.json#/properties/status"
+    },
+    "summary": {
+      "$ref": "run-envelope.schema.json#/properties/summary"
+    },
+    "warnings": {
+      "$ref": "run-envelope.schema.json#/properties/warnings"
+    }
+  }
+}

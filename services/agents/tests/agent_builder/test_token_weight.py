@@ -1,0 +1,97 @@
+"""Cached-token weighting of token_budget, the raw ceiling, the review message and duplicate pure tool calls (scripted model, no real calls)."""
+from app.agent_builder.definition.schema import ModelParams
+from app.agent_builder.runner import tool_turn
+from app.agent_builder.runner.engine import PURE_TOOLS, _budget_exceeded, _dup_key, weighted_tokens
+from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit
+
+INPUTS = {"ticket": {"subject": "Hello", "body": "Please quote 3 doors."}}
+CALC = ("calculate", {"expression": "1"})
+
+
+async def run(script, **params):
+    repo = MemoryRepo()
+    vid = repo.add_agent_version(definition(params=params, tools=["submit_output", "calculate"]))
+    runner, fake = make_runner(repo, script)
+    return await runner.run_version(vid, INPUTS), fake, repo
+
+
+def test_weighted_tokens_math():
+    assert weighted_tokens(1000, 100, 800, None) == 1100  # old behaviour: full weight
+    assert weighted_tokens(1000, 100, 800, 0.25) == 200 + 200 + 100
+    assert weighted_tokens(1000, 100, 800, 0.0) == 300
+    assert weighted_tokens(1000, 0, 5000, 0.25) == 250  # cached cannot exceed input
+
+
+def test_params_defaults_keep_old_behaviour():
+    p = ModelParams()
+    assert p.cached_token_weight is None and p.token_ceiling is None
+    assert _budget_exceeded(p, {"in": 10**9, "out": 0, "cached": 0}) is None  # no budget, no limit
+
+
+def test_old_behaviour_counts_cached_in_full():
+    p = ModelParams(token_budget=1000)
+    assert _budget_exceeded(p, {"in": 900, "out": 100, "cached": 800}) is not None
+
+
+def test_weighted_budget_lets_a_cached_heavy_run_continue_but_raw_ceiling_stops_it():
+    p = ModelParams(token_budget=1000, cached_token_weight=0.25)
+    assert _budget_exceeded(p, {"in": 1800, "out": 100, "cached": 1700}) is None  # raw 1900, weighted 100+425+100... under budget
+    msg = _budget_exceeded(p, {"in": 2000, "out": 100, "cached": 1900})  # raw 2100 >= ceiling 2000
+    assert "raw token ceiling 2000" in msg and "raw 2100" in msg and "cached input 1900" in msg and "weighted" in msg
+    assert "ceiling 5000" in _budget_exceeded(ModelParams(token_budget=1000, cached_token_weight=0.25, token_ceiling=5000), {"in": 5000, "out": 0, "cached": 4900})
+
+
+def test_weighted_budget_still_stops_when_weighted_total_is_over():
+    p = ModelParams(token_budget=1000, cached_token_weight=0.25)
+    msg = _budget_exceeded(p, {"in": 1200, "out": 100, "cached": 100})
+    assert "token budget 1000 used up" in msg and "raw 1300" in msg and "weighted 1225" in msg
+
+
+async def test_run_survives_cached_tokens_and_reports_both_totals():
+    # raw 3 x 200 = 600 > budget 350, but 150 of each call is cached: weighted stays below.
+    script = [tool_turn(CALC, tokens=(180, 20, 150)), tool_turn(("calculate", {"expression": "2"}), tokens=(180, 20, 150)), submit(GOOD, tokens=(180, 20, 150))]
+    env, _, _ = await run(script, token_budget=350, cached_token_weight=0.25)
+    assert env["status"] == "succeeded"
+    u = env["usage"]
+    assert u["tokens_raw"] == 600 and u["cached_tokens_in"] == 450 and u["tokens_weighted"] == 262  # 540 in - 450 cached + 112.5 + 60 out = 262.5 -> 262
+    assert env["model_params"]["cached_token_weight"] == 0.25
+
+
+async def test_without_opt_in_the_same_run_hits_the_budget():
+    script = [tool_turn(CALC, tokens=(180, 20, 150)), tool_turn(("calculate", {"expression": "2"}), tokens=(180, 20, 150)), submit(GOOD, tokens=(180, 20, 150))]
+    env, fake, _ = await run(script, token_budget=350)
+    assert env["status"] == "review" and env["review"]["reason"] == "token_budget_exceeded" and env["output"] is None
+    assert "weighted 400" in env["review"]["errors"][0]["message"] and fake.calls == 2
+
+
+async def test_raw_ceiling_ends_a_run_that_is_mostly_cached():
+    script = [tool_turn(("calculate", {"expression": str(i)}), tokens=(990, 10, 980)) for i in range(5)] + [submit(GOOD)]
+    env, fake, _ = await run(script, token_budget=1000, cached_token_weight=0.01)  # weighted stays tiny; ceiling 2000 raw
+    assert env["status"] == "review" and env["review"]["reason"] == "token_budget_exceeded" and env["output"] is None
+    msg = env["review"]["errors"][0]["message"]
+    assert "raw token ceiling 2000" in msg and "raw 2000" in msg and "cached input 1960" in msg
+    assert fake.calls == 2
+
+
+def test_dup_key_is_canonical_and_only_for_pure_tools():
+    assert _dup_key("calculate", '{"b": 1, "a": 2}') == _dup_key("calculate", '{"a":2,"b":1}')
+    assert _dup_key("submit_output", "{}") is None and _dup_key("search_memory", "{}") is None
+    assert _dup_key("calculate", "not json") is None and _dup_key("calculate", "[1]") is None
+    assert "submit_output" not in PURE_TOOLS
+
+
+async def test_identical_pure_call_is_answered_from_memory_with_the_same_result():
+    script = [tool_turn(("calculate", {"expression": "3 * 2"})), tool_turn(("calculate", {"expression": "3 * 2"})), submit(GOOD)]
+    env, fake, repo = await run(script)
+    assert env["status"] == "succeeded" and env["usage"]["duplicate_tool_calls"] == 1
+    calc = [s for s in repo.steps[env["run_id"]] if s["kind"] == "tool_call" and s["request"].get("name") == "calculate"]
+    assert len(calc) == 2 and calc[0]["response"]["result"] == calc[1]["response"]["result"] == "6"
+    assert not calc[0]["response"].get("duplicate_of_earlier_call") and calc[1]["response"]["duplicate_of_earlier_call"] is True
+    assert fake.requests[2].messages[-1]["content"] == fake.requests[1].messages[-1]["content"]  # the model sees exactly the same answer
+
+
+async def test_different_arguments_and_failed_calls_are_not_cached():
+    bad = ("calculate", {"expression": "1 +"})
+    script = [tool_turn(("calculate", {"expression": "1"})), tool_turn(("calculate", {"expression": "2"})), tool_turn(bad), tool_turn(bad), submit(GOOD)]
+    env, _, repo = await run(script)
+    assert env["usage"]["duplicate_tool_calls"] == 0  # a failure may be transient or fixable: always re-run

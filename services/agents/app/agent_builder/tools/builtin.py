@@ -315,7 +315,14 @@ ALL_TOOLS.extend(VARIANT_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 
-def registry_for(tool_names: list[str]) -> ToolRegistry:
-    """Registry with exactly the tools a definition enables. Unsupported names
-    (``call_agent``, ``http_connector``, prefixed tools) are reported by the caller."""
-    return ToolRegistry([t for t in ALL_TOOLS if t.name in tool_names])
+def registry_for(tool_names: list[str], custom_tools: Optional[list[Any]] = None, http_tools: Optional[list[Any]] = None,
+                 agent_tools: Optional[list[Any]] = None) -> ToolRegistry:
+    """Registry with exactly the tools a definition enables, plus its enabled formula tools (``custom_tools``, P4-6a), web-service tools
+    (``http_tools``) and agent tools (``agent_tools``, P4-6 b, c). Unsupported names (``call_agent``, ``http_connector``, prefixed tools) are
+    reported by the caller."""
+    from app.agent_builder.tools.agent import build_agent_tool
+    from app.agent_builder.tools.custom import build_tool
+    from app.agent_builder.tools.http import build_http_tool
+
+    return ToolRegistry([*(t for t in ALL_TOOLS if t.name in tool_names), *(build_tool(c) for c in (custom_tools or []) if c.enabled),
+                         *(build_http_tool(h) for h in (http_tools or []) if h.enabled), *(build_agent_tool(a) for a in (agent_tools or []) if a.enabled)])

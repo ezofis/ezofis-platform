@@ -81,6 +81,7 @@ import AgentSummaryBoxes, {
   getAgentResponseTabs,
   getMergedAgentBlocks,
   isShownInRequestPage,
+  orderBlocksByFlow,
 } from './AgentSummaryBoxes'
 import AttachmentEditAction from './AttachmentEditAction'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
@@ -622,7 +623,10 @@ const DocumentFormSplitLayout = ({
 
   const agentBlocks: AgentBlock[] = useMemo(() => {
     const blocks = rawWorkflowData?.workflowJson?.blocks || []
-    return blocks.filter((b: any) => b.type && b.type.includes('AGENT'))
+    return orderBlocksByFlow(
+      blocks.filter((b: any) => b.type && b.type.includes('AGENT')),
+      rawWorkflowData,
+    )
   }, [rawWorkflowData])
 
   // Generic Agent nodes (type AGENT): run records from the agent-runs endpoint.
@@ -1061,6 +1065,7 @@ const DocumentFormSplitLayout = ({
               {selectedAgentBlock.type === 'AGENT' ? (
                 <GenericAgentDetail
                   agentBlock={selectedAgentBlock}
+                  attachments={attachments}
                   isLoading={genericRuns.isLoading}
                   merged={mergedAgents}
                   rawWorkflowData={rawWorkflowData}
@@ -1075,6 +1080,7 @@ const DocumentFormSplitLayout = ({
                     onFieldChange,
                     onFieldsChange,
                   }}
+                  onOpenAttachments={() => selectTab('attachments')}
                   onOpenForm={() => selectTab('summary')}
                 />
               ) : (
@@ -1109,7 +1115,8 @@ const DocumentFormSplitLayout = ({
               {formNode}
             </div>
           ) : activeTab === 'attachments' && attachmentsNode ? (
-            <div className='flex min-h-0 flex-1 flex-col px-4 pt-4'>
+            // Attachments has no scroll of its own here (no onClose): this tab scrolls the list.
+            <div className='flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4'>
               {attachmentsNode}
             </div>
           ) : activeTab === 'comments' && commentsNode ? (
@@ -1388,12 +1395,15 @@ const GenericRequestOverview = ({
 
   const agentBlocks: AgentBlock[] = useMemo(() => {
     const blocks = rawWorkflowData?.workflowJson?.blocks || []
-    return blocks.filter(
-      (b: any) =>
-        b.type &&
-        b.type.includes('AGENT') &&
-        b.type !== 'FTP_AGENT' &&
-        b.type !== 'CLASSIFICATION_AGENT',
+    return orderBlocksByFlow(
+      blocks.filter(
+        (b: any) =>
+          b.type &&
+          b.type.includes('AGENT') &&
+          b.type !== 'FTP_AGENT' &&
+          b.type !== 'CLASSIFICATION_AGENT',
+      ),
+      rawWorkflowData,
     )
   }, [rawWorkflowData])
 
@@ -1976,6 +1986,7 @@ const GenericRequestOverview = ({
                     {selectedAgentBlock.type === 'AGENT' ? (
                       <GenericAgentDetail
                         agentBlock={selectedAgentBlock}
+                        attachments={attachments}
                         isLoading={genericRuns.isLoading}
                         rawWorkflowData={rawWorkflowData}
                         requestData={selectedItem}
@@ -1988,6 +1999,10 @@ const GenericRequestOverview = ({
                           readOnlyFieldIds,
                           onFieldChange,
                           onFieldsChange,
+                        }}
+                        onOpenAttachments={() => {
+                          setSelectedAgentBlockId(null)
+                          setRightView('attachments')
                         }}
                         onOpenForm={() => setSelectedAgentBlockId(null)}
                       />

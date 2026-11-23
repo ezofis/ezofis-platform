@@ -18,7 +18,8 @@ public interface IWorkflowAttachmentArchiveService
         int? transactionId,
         Guid userId,
         CancellationToken cancellationToken = default,
-        bool allowIncompleteFolderMetadata = false);
+        bool allowIncompleteFolderMetadata = false,
+        WorkflowAttachmentKind kind = WorkflowAttachmentKind.Upload);
 
     /// <summary>
     /// Promote a pre-ticket staged fileId into archive + WorkflowAttachments + processAddon.
@@ -55,6 +56,29 @@ public interface IWorkflowAttachmentArchiveService
         Guid userId,
         CancellationToken cancellationToken = default,
         string? namingFieldFallback = null);
+}
+
+/// <summary>Where a ticket attachment comes from; decides its stored name and whether it is the ticket's main document.</summary>
+public enum WorkflowAttachmentKind
+{
+    /// <summary>Uploaded to the ticket: named by the repository's naming field (e.g. the request number), as before.</summary>
+    Upload = 0,
+
+    /// <summary>Taken out of another attachment (e.g. a file inside the source email): keeps its own file name.</summary>
+    Extracted = 1,
+
+    /// <summary>Produced by a workflow step (generated PDF, quote document): keeps its own file name and is a main document
+    /// (<c>isOriginal</c>), so the viewer shows it first.</summary>
+    Generated = 2,
+}
+
+/// <summary>Remembers which ticket attachments a workflow step generated (see <see cref="WorkflowAttachmentKind.Generated"/>).</summary>
+public interface IWorkflowGeneratedAttachmentStore
+{
+    Task MarkGeneratedAsync(Guid workflowId, Guid instanceId, Guid itemId, string fileName, CancellationToken cancellationToken = default);
+
+    /// <summary>Repository item ids of the instance's generated attachments.</summary>
+    Task<IReadOnlySet<Guid>> ListGeneratedItemIdsAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken = default);
 }
 
 public sealed record WorkflowAttachmentArchiveResult(

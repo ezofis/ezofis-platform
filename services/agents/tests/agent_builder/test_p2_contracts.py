@@ -210,6 +210,7 @@ RESPONSES = {
     "test-run.response.json": "testRun", "rerun.response.json": "rerun", "instance-agent-runs.response.json": "instanceAgentRuns",
     "role-agent-actions.response.json": "roleAgentActions", "publish.response.json": "publish", "starter-agents.install.response.json": "starterInstall",
     "error.403.json": "error", "error.404.json": "error", "error.409.publish-gate.json": "error",
+    "run-record.restricted.json": "runRecordRestricted", "instance-agent-runs.restricted.json": "instanceAgentRunsRestricted",
 }
 
 
@@ -344,3 +345,17 @@ async def test_qualify_fixture_outputs_pass_the_shipped_validators():
     for name in ("qualify", "needs_review", "disqualify"):
         out = json.loads((FIX / "envelopes" / f"ftl-qualify.{name}.json").read_text())["output"]
         assert set(await v.errors(out)) - needs_customer_data == set(), name
+
+
+def test_the_restricted_fixtures_hold_no_model_tokens_cost_or_run_id():
+    """P4-7 (e): what a normal user gets (fixtures the .NET side is held to) carries none of the technical side."""
+    for name in ("run-record.restricted.json", "instance-agent-runs.restricted.json"):
+        text = (FIX / "responses" / name).read_text(encoding="utf-8")
+        for needle in ("run_id", "model_ref", "model_params", "tokens_in", "tokens_out", "usage", "correlation_id", "gpt-", "cost", "arguments"):
+            assert needle not in text, f"{name} contains {needle}"
+
+
+def test_the_admin_record_gained_sentences_and_nothing_was_removed():
+    rec = load(FIX / "responses" / "run-record.ftl-qualify.qualify.json")
+    assert all(isinstance(s["sentence"], str) for s in rec["trace"]["steps"]) and rec["trace"]["narrative"]
+    assert rec["run"]["run_id"] and rec["run"]["usage"]["tokens_in"] and rec["record"]["model_ref"] and rec["trace"]["model_calls"]

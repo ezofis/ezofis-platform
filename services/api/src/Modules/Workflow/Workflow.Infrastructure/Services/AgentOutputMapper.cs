@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows.Commands.MoveToNextStep;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -23,11 +24,16 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
 
     public async Task<AgentMapResult> BuildAsync(AgentMapRequest request, CancellationToken cancellationToken = default)
     {
-        var mapped = await MapAsync(request, cancellationToken);
+        var (mapped, existing) = await MapWithExistingAsync(request, cancellationToken);
         return new AgentMapResult
         {
             FormDataFields = mapped.FormData,
             FormLineItemsJson = mapped.LineItemsJson,
+            // Same idea as FtlAgentPipelineService's MergeQuoteFormData: the move keeps what earlier steps wrote on the ticket.
+            MailboxFormDataJson = mapped.FormData.Count == 0 && string.IsNullOrWhiteSpace(mapped.LineItemsJson)
+                ? null
+                : MoveToNextStepFormDataComposer.FromParsedFields(
+                    AgentFormText.OverlayFormData(existing, mapped.FormData), mapped.LineItemsJson),
             SkippedProtected = mapped.SkippedProtected,
             Warnings = mapped.Warnings,
         };
@@ -68,11 +74,15 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
         return AgentMappingSuggest.Validate(settings, controls, outputSchema);
     }
 
-    private async Task<AgentMappedForm> MapAsync(AgentMapRequest request, CancellationToken cancellationToken)
+    private async Task<AgentMappedForm> MapAsync(AgentMapRequest request, CancellationToken cancellationToken) =>
+        (await MapWithExistingAsync(request, cancellationToken)).Mapped;
+
+    /// <summary>The mapped values plus the ticket's current form data (mailbox JSON, jsonId keys) they were mapped against.</summary>
+    private async Task<(AgentMappedForm Mapped, string? Existing)> MapWithExistingAsync(AgentMapRequest request, CancellationToken cancellationToken)
     {
         var form = request.Settings.Form;
         if (form is null || string.IsNullOrWhiteSpace(form.FormId))
-            return AgentMapperCore.Empty;
+            return (AgentMapperCore.Empty, null);
 
         var controls = await _store.LoadControlsAsync(form.FormId, cancellationToken);
         var existing = await _store.LoadExistingFormDataAsync(request.WorkflowId, request.InstanceId, cancellationToken);
@@ -81,16 +91,16 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
         // Number series: allocated once per (run, field). A rerun never takes a second number while the field still holds one.
         var series = form.NumberSeries;
         if (series is null)
-            return mapped;
+            return (mapped, existing);
 
         var existingData = AgentFormText.ParseFormData(existing);
         var seriesControl = AgentMapperCore.FindControl(controls, series.ControlJsonId);
         if (seriesControl is null)
         {
-            return mapped with
+            return (mapped with
             {
                 Warnings = mapped.Warnings.Append(new AgentMapWarning(series.ControlJsonId, AgentMapCodes.Tag(AgentMapCodes.UnknownControl, $"Number series control '{series.ControlJsonId}' is not on the form."))).ToList(),
-            };
+            }, existing);
         }
 
         var data = mapped.FormData.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
@@ -127,7 +137,7 @@ public sealed class AgentOutputMapper : IAgentOutputMapper
         }
 
         mapped = mapped with { FormData = data, Warnings = warnings };
-        return mapped;
+        return (mapped, existing);
     }
 }
 

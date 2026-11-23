@@ -14,13 +14,15 @@ type AccessList = {
   key: 'entryUser' | 'superUser' | 'viewUser'
   label: string
   placeholder: string
+  /** Icon colours of the role. */
+  tone: string
 }
 
 const sameId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /**
- * Master forms only: who can edit the form (Coordinators), add entries (Editable Users)
- * or only view entries (View Only). The creator always has full access.
+ * Master forms only: who can edit the form (Co-ordinators), add entries (Data entry users)
+ * or only view entries (View-only users). The creator always has full access.
  * Stored as user ids in settings.general.superUser / entryUser / viewUser.
  */
 const MasterAccessSettings = () => {
@@ -46,25 +48,28 @@ const MasterAccessSettings = () => {
 
   const lists: AccessList[] = [
     {
-      description: t`Edit the form, add and view entries`,
+      description: t`Can change the form, add entries and see all entries`,
       icon: 'lucide:user-cog',
       key: 'superUser',
       label: t`Co-ordinators`,
-      placeholder: t`Add co-ordinators`,
+      placeholder: t`Choose co-ordinators`,
+      tone: 'bg-primary-3 text-primary-11',
     },
     {
-      description: t`Add and view entries, can't edit the form`,
-      icon: 'lucide:user-pen',
+      description: t`Can add entries and see them, but can't change the form`,
+      icon: 'lucide:file-pen-line',
       key: 'entryUser',
-      label: t`Editors`,
-      placeholder: t`Add editors`,
+      label: t`Data entry users`,
+      placeholder: t`Choose who can add entries`,
+      tone: 'bg-blue-3 text-blue-11',
     },
     {
-      description: t`View entries only`,
+      description: t`Can only see entries, can't add or change anything`,
       icon: 'lucide:eye',
       key: 'viewUser',
-      label: t`Viewers`,
-      placeholder: t`Add viewers`,
+      label: t`View-only users`,
+      placeholder: t`Choose who can only view`,
+      tone: 'bg-green-3 text-green-11',
     },
   ]
 
@@ -106,36 +111,46 @@ const MasterAccessSettings = () => {
   }
 
   return (
-    <div className='animate-in fade-in space-y-2.5 duration-300'>
+    <section
+      aria-labelledby='master-access-title'
+      className='animate-in fade-in duration-300'
+    >
       <div className='flex items-center gap-2 text-13 font-medium text-gray-11'>
         <Icon height={15} name='lucide:shield-check' width={15} />
-        {t`Access`}
+        <span id='master-access-title'>{t`Access`}</span>
       </div>
-      <div className='flex flex-col gap-2'>
+      <p className='mt-1 text-11 leading-relaxed text-gray-10'>
+        {t`You always have full access to forms you create. Each person can be in one list only.`}
+      </p>
+      <div className='mt-2 flex flex-col divide-y divide-gray-3'>
         {lists.map((list) => {
           const count = values[list.key].length
           return (
             <div
-              className='flex flex-col gap-2.5 rounded-xl border border-gray-4 p-2.5 transition-all duration-200 hover:border-gray-6 hover:bg-surface-hover/40'
+              aria-label={list.label}
+              className='flex flex-col gap-2 py-3'
               key={list.key}
+              role='group'
             >
-              <div className='flex items-center gap-3'>
-                <div className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-gray-3 bg-surface text-gray-9'>
-                  <Icon height={16} name={list.icon} width={16} />
-                </div>
+              <div className='flex items-start gap-2.5'>
+                <span
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${list.tone}`}
+                >
+                  <Icon height={14} name={list.icon} width={14} />
+                </span>
                 <div className='min-w-0 flex-1'>
-                  <div className='text-12 font-semibold text-gray-12'>
+                  <p className='flex items-center gap-1.5 text-12 font-semibold text-gray-12'>
                     {list.label}
-                  </div>
-                  <div className='truncate text-[10px] text-gray-10'>
+                    {count > 0 ? (
+                      <span className='rounded-full bg-gray-3 px-1.5 text-[10px] font-semibold text-gray-11'>
+                        {count}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className='text-11 leading-snug text-gray-10'>
                     {list.description}
-                  </div>
+                  </p>
                 </div>
-                {count > 0 && (
-                  <span className='shrink-0 rounded-full bg-primary-3 px-2 py-0.5 text-[10px] font-semibold text-primary-11'>
-                    {count}
-                  </span>
-                )}
               </div>
               <InputSelectMultiple
                 loading={isLoading}
@@ -154,7 +169,7 @@ const MasterAccessSettings = () => {
           )
         })}
       </div>
-    </div>
+    </section>
   )
 }
 

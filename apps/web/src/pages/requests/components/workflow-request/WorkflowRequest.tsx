@@ -38,6 +38,7 @@ import AgentSummaryBoxes, {
   formatAgentDisplayLabel,
   getAgentResponseTabs,
   isShownInRequestPage,
+  orderBlocksByFlow,
 } from '../request/components/generic-overview/AgentSummaryBoxes'
 import DocumentFormUpload from '../request/components/newrequest/DocumentFormUpload'
 import Header from '../request/components/newrequest/Header'
@@ -291,7 +292,10 @@ const WorkflowRequest = ({
 
   const agentBlocks = useMemo(() => {
     const blocks = extractBlocks(workflow)
-    return blocks.filter((b: any) => b.type && b.type.includes('AGENT'))
+    return orderBlocksByFlow(
+      blocks.filter((b: any) => b.type && b.type.includes('AGENT')),
+      workflow,
+    )
   }, [workflow])
 
   const agentResponseTabs = useMemo(

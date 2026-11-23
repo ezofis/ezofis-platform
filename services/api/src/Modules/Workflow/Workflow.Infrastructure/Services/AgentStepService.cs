@@ -142,13 +142,30 @@ public sealed class AgentStepService : IAgentStepService
 
         // Attempt is not stored on the summary row (contract 4.5); it comes from the run record, 1 when the record does not say.
         return fetched
-            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env, x.Stored?.AgentVersionId))
+            .Select(x => new AgentInstanceRun(x.Row.ActivityId, x.Row.NodeName, x.Stored?.Attempt ?? 1, x.Row.UpdatedAt, x.Env, x.Stored?.AgentVersionId, x.Stored?.Narrative))
             .OrderBy(x => x.CreatedAt)
             .ToList();
     }
 
     public Task<AgentLiveRun?> GetLiveRunAsync(Guid instanceId, string activityId, CancellationToken cancellationToken = default) =>
         _runs.GetLiveAsync(instanceId, activityId, cancellationToken);
+
+    public async Task<JsonElement?> BuildTestInputsAsync(Guid tenantId, Guid workflowId, Guid instanceId, string activityId, AgentNodeSettings? settingsOverride, CancellationToken cancellationToken = default)
+    {
+        var ctx = await _env.LoadAsync(workflowId, instanceId, activityId, null, cancellationToken);
+        if (ctx == null)
+            return null;
+        if (settingsOverride != null)
+            ctx = ctx with { Settings = settingsOverride };
+        try
+        {
+            return await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, cancellationToken);
+        }
+        catch (AgentInputException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+    }
 
     // ------------------------------------------------------------------ the run (inputs, start, poll, attempt+1)
 
@@ -200,6 +217,7 @@ public sealed class AgentStepService : IAgentStepService
                     ActivityId = activityId,
                     Attempt = attempt,
                     NodeNote = string.IsNullOrWhiteSpace(nodeNoteOverride) ? settings.Inputs?.NodeNote : nodeNoteOverride,
+                    Ocr = AgentOcrModes.IsOff(settings.Inputs?.Ocr) ? AgentOcrModes.Off : AgentOcrModes.Auto,
                     ValidatorSeverity = settings.ValidatorOverrides is { Count: > 0 } v ? v : null,
                     SourceKind = sourceKind,
                 }, cancellationToken);
@@ -333,6 +351,8 @@ public sealed class AgentStepService : IAgentStepService
                 FormEntryId: ctx.FormEntryId,
                 FormDataFields: map?.FormDataFields,
                 FormLineItemsJson: map?.FormLineItemsJson,
+                // The whole ticket form (earlier steps' values + this node's), so the mailbox snapshot of the move keeps them.
+                SubmittedFormDataJson: map?.MailboxFormDataJson,
                 TargetActivityId: decision.TargetActivityId),
             cancellationToken);
         if (!moved.Success)

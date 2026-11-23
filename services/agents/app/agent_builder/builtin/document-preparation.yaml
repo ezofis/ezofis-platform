@@ -1,12 +1,13 @@
 # Built-in agent: Document Preparation (Agent Builder WP7).
-# Reads the TEXT LAYER of an incoming message and its attachments, picks the specification, extracts the RFQ header fields into a
-# form-shaped output and reports what could not be read. It does NO OCR: a scanned PDF or an image comes back as `needs_ocr` and the
-# platform OCR agent has to run on it first. Nothing in this file is customer specific.
+# Reads an incoming message and its attachments, picks the specification, extracts the RFQ header fields into a form-shaped output
+# and reports what could not be read. The platform reads the text layer and, unless the workflow step turns OCR off, reads images and
+# scanned PDF pages through the OCR service (docprep/ocr.py); what OCR cannot read comes back as `needs_ocr`. Nothing in this file is
+# customer specific.
 # The `display` block and the `x-display` hints (Phase 2) tell the ticket view where the headline facts are and how to lay the output out.
 agent: document-preparation
 name: Document Preparation
-description: Prepares an incoming message and its attachments (text layer only, no OCR) for the next agent
-  and reports unreadable or scanned files.
+description: Prepares an incoming message and its attachments (text, plus OCR for images and scanned PDFs) for the next agent
+  and reports files that could not be read.
 kind: extract
 model:
   source: tenant_default
@@ -23,9 +24,11 @@ instructions: |
   You prepare incoming documents for the next agent in a workflow. You do not decide anything about the business request.
 
   Work in this order:
-  1. Call list_attachments. It gives every document with a status computed by the platform: ok, needs_ocr (no usable text layer:
-     a scan or an image) or unreadable (broken, protected, unsupported). Copy these statuses; never change them and never guess the
-     content of a document that is not ok.
+  1. Call list_attachments. It gives every document with a status computed by the platform: ok, needs_ocr (no readable text: a scan
+     or an image that OCR could not read, or OCR is off for this step) or unreadable (broken, protected, unsupported). Copy these
+     statuses; never change them and never guess the content of a document that is not ok. A document with `ocr_pages` is ok: those
+     pages were read by OCR. Use their text, but OCR can misread characters: copy names, numbers, emails and dates only when they are
+     clearly legible, otherwise use null and add a warning.
   2. Call read_email for the message text. Read each ok attachment with read_attachment (a page range for long ones) and use
      detect_headings to find where the specification starts. Use read_form_fields for PDF forms.
   3. Choose the specification document: the attachment that holds the technical request (prefer PDF or DOCX over the message body).
@@ -41,7 +44,7 @@ instructions: |
   - partial: at least one document is ok and at least one is needs_ocr or unreadable (for example a readable specification plus a
     scanned drawing, or a readable message plus a photo).
   - needs_ocr: no document is ok and at least one needs_ocr, or the PDF/DOCX attachments are all unreadable and one needs_ocr.
-    Recommend adding the platform OCR agent before this agent.
+    Say in the summary that OCR could not read those files (or that OCR is off for this step), using the reason from the platform.
   - failed: no document is ok (or the PDF/DOCX attachments are all unreadable) and none can be fixed with OCR.
   List every document that needs OCR in `needs_ocr` and every unreadable one in `unreadable`, each with the reason from the platform.
 skills:

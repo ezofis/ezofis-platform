@@ -29,7 +29,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictFloat, ValidationError
 
-from app.agent_builder import observability
+from app.agent_builder import observability, step_sentences
 from app.agent_builder.api_common import Actor, authorize_route, canon, route_key, schema_gate, tenant_pool
 from app.agent_builder.files import RunFiles, blob_reader_for, current_run_files, http_422, prepare_inputs, validate_files
 from app.config import get_settings
@@ -57,7 +57,7 @@ class RunBody(BaseModel):
     instance_id: Optional[str] = None
     activity_id: Optional[str] = None
     attempt: int = 1
-    overrides: Optional[dict[str, Any]] = None  # node_note / validator_severity (overrides.py)
+    overrides: Optional[dict[str, Any]] = None  # node_note / validator_severity / ocr (overrides.py)
     source: Optional[dict[str, Any]] = None     # audit only: {"kind": "workflow|test|rerun", "node": "<activity id>"}
 
 
@@ -331,6 +331,11 @@ async def _prepare_run_inputs(request: Request, tenant_id: str, body: RunBody, v
         overrides = validate_overrides(definition, body.overrides)
     except ValueError as exc:
         raise http_422(str(exc)) from None
+    # Images and scanned PDF pages are read through the OCR service unless the node turned OCR off. The reader is bound to this
+    # request's context, so prepare_inputs (worker thread), the sync run and the spawned async run all see it.
+    from app.agent_builder.docprep.ocr import current_ocr, reader_for_mode
+
+    current_ocr.set(reader_for_mode(overrides.get("ocr"), st))
     source = body.source
     if source is not None:
         if not isinstance(source, dict) or source.get("kind") not in _SOURCE_KINDS or set(source) - {"kind", "node"} or not _ID_RE.match(str(source.get("node", "x"))):
@@ -372,7 +377,7 @@ def _jsonable_envelope(env: dict[str, Any]) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------- run record
-def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
+def build_trace(steps: list[dict[str, Any]], detail: str, final_status: Optional[str] = None) -> dict[str, Any]:
     """Compact, redacted view of the stored steps. ``detail=full`` keeps each step's (redacted, clipped) request/response."""
     full = detail == "full"
     out_steps: list[dict[str, Any]] = []
@@ -381,7 +386,8 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
         req, resp = s.get("request") or {}, s.get("response") or {}
         kind = s["kind"]
         row: dict[str, Any] = {"seq": s["seq"], "kind": kind, "ms": s.get("ms"), "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0),
-                               "at": s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at")}
+                               "at": s["created_at"].isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at"),
+               "sentence": step_sentences.sentence_for_step(s)}
         if kind == "model_call":
             calls = [c.get("name") for c in resp.get("tool_calls", [])]
             info = {"model": resp.get("model"), "finish_reason": resp.get("finish_reason"), "tool_calls": calls, "attempts": resp.get("attempts"),
@@ -391,6 +397,8 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
                 info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)
+            info["cached_tokens"] = resp.get("cached_tokens", 0)
+            row["cached_tokens"] = info["cached_tokens"]
             model_calls.append({"seq": s["seq"], **info, "tokens_in": s.get("tokens_in", 0), "tokens_out": s.get("tokens_out", 0), "ms": s.get("ms")})
         elif kind == "tool_call":
             name = req.get("name") or req.get("event")
@@ -412,7 +420,7 @@ def build_trace(steps: list[dict[str, Any]], detail: str) -> dict[str, Any]:
             row["response"] = observability.redact_value(resp, limit=20000)
         out_steps.append(row)
     return {"detail": "full" if full else "summary", "steps": out_steps, "model_calls": model_calls, "tool_calls": tool_calls,
-            "validator_results": validators, "repairs": repairs}
+            "validator_results": validators, "repairs": repairs, "narrative": step_sentences.narrate(steps, final_status=final_status)}
 
 
 @router.get("/tenants/{tenant_id}/agent-runs/{run_id}")
@@ -434,9 +442,10 @@ async def get_run(tenant_id: str, run_id: str, request: Request, detail: Literal
             "status": run["status"], "outcome": run.get("outcome"), "started_at": _iso(run.get("started_at")), "finished_at": _iso(run.get("finished_at")),
             "workflow_id": run.get("workflow_id"), "instance_id": run.get("instance_id"), "activity_id": run.get("activity_id"), "attempt": run.get("attempt"),
             "model_ref": run.get("model_ref"), "tokens_in": run.get("tokens_in"), "tokens_out": run.get("tokens_out"), "latency_ms": run.get("latency_ms"),
+            "cached_tokens_in": envelope["usage"].get("cached_tokens_in", 0),
             "correlation_id": run.get("correlation_id"), "resource_revisions": run.get("resource_revisions"), "agent_version_id": str(run["agent_version_id"]),
         },
-        "trace": build_trace(steps, detail),
+        "trace": build_trace(steps, detail, run["status"]),
     }
 
 

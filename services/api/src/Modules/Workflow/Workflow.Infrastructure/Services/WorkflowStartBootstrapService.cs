@@ -634,7 +634,9 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
                         transactionId,
                         request.UserId,
                         cancellationToken,
-                        allowIncompleteFolderMetadata: true);
+                        allowIncompleteFolderMetadata: true,
+                        // Files that came with the email keep their own names (the main file is named by the request).
+                        kind: WorkflowAttachmentKind.Extracted);
                 }
                 else if (_attachmentUploader != null)
                 {

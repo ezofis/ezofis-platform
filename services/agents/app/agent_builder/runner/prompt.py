@@ -16,6 +16,11 @@ from app.agent_builder.validators.schema_info import strip_computed_schema
 INLINE_DOCUMENT_CHARS = 20000
 
 
+def compact_json(value: Any, **kw: Any) -> str:
+    """The same JSON value without the layout whitespace (no indent, no space after ``,`` and ``:``): parses back to exactly the same value, costs fewer tokens."""
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False, **kw)
+
+
 def get_path(data: Any, path: str) -> Any:
     cur = data
     for part in path.split("."):
@@ -105,7 +110,7 @@ def build_system_prompt(
                 "Finish ONLY by calling `submit_output` with an `output` object that matches this JSON Schema. "
                 "Do not answer in plain text. If submit_output returns errors, fix them and submit again. "
                 "Never invent values: if information is missing, say so in the output fields provided for that.",
-                "```json\n" + json.dumps(strip_computed_schema(output_schema), indent=2, ensure_ascii=False) + "\n```"]
+                "```json\n" + compact_json(strip_computed_schema(output_schema)) + "\n```"]
     if definition.required_tools:
         contract.append("`submit_output` is refused until you have called these tools at least once each: "
                         + ", ".join(f"`{t}`" for t in definition.required_tools) + ".")
@@ -118,7 +123,7 @@ def build_system_prompt(
 def build_user_message(definition: AgentDefinition, inputs: dict[str, Any], documents: dict[str, Any], *, has_read_document: bool,
                        inline_chars: int = INLINE_DOCUMENT_CHARS) -> tuple[str, dict[str, Any]]:
     """Returns (message, notes). ``notes`` records unreadable / truncated documents."""
-    parts = ["## Input\n" + json.dumps(select_fields(definition, inputs), indent=2, ensure_ascii=False, default=str)]
+    parts = ["## Input\n" + compact_json(select_fields(definition, inputs), default=str)]
     notes: dict[str, Any] = {"unreadable": [], "truncated": [], "by_reference": []}
     readable = {k: d for k, d in documents.items() if _doc_is_readable(d)}
     notes["unreadable"] = sorted(set(documents) - set(readable))
