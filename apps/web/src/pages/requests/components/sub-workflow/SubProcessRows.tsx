@@ -65,7 +65,6 @@ const SubProcessRows = ({ rows }: Props) => {
           const isOpening = openingId === String(row.processId)
           // In-progress rows show the stage they are on; finished ones the outcome.
           const pill = status === 'running' ? row.stage : statusLabel[status]
-          const isTerminal = status === 'completed'
           const raisedAt = row.raisedAt ? parseUtcDate(row.raisedAt) : null
           const lastActionAge =
             typeof row.duration === 'number'
@@ -73,9 +72,12 @@ const SubProcessRows = ({ rows }: Props) => {
               : formatRunningTime(row.raisedAt)
           const tone = ICON_TONE[status]
           return (
-            <li className='relative' key={`${row.subWorkflowId}:${row.processId}`}>
+            <li
+              className='relative'
+              key={`${row.subWorkflowId}:${row.processId}`}
+            >
               {/* Connector elbow leading from parent line to this sub-ticket */}
-              <div className='absolute -left-4 top-5 h-px w-4 bg-primary-5/40 sm:-left-5 sm:w-5' />
+              <div className='absolute top-5 -left-4 h-px w-4 bg-primary-5/40 sm:-left-5 sm:w-5' />
               <button
                 className='group/sub flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 text-left transition-all duration-200 hover:border-primary-4 hover:shadow-xs active:scale-[0.995] disabled:cursor-wait disabled:opacity-60'
                 disabled={Boolean(openingId)}
@@ -125,9 +127,7 @@ const SubProcessRows = ({ rows }: Props) => {
                       <span
                         className={cn(
                           'inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
-                          isTerminal
-                            ? 'border-green-3 bg-green-1 text-green-11'
-                            : 'border-purple-3 bg-purple-1 text-purple-11',
+                          PILL_TONE[status],
                         )}
                       >
                         {pill}
@@ -135,8 +135,13 @@ const SubProcessRows = ({ rows }: Props) => {
                     ) : null}
                     {row.subWorkflowName ? (
                       <span className='inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-4 bg-gray-2 px-2 py-0.5 text-[11px] font-medium text-gray-11'>
-                        <Icon className='size-3 text-gray-7' name='tabler:sitemap' />
-                        <span className='max-w-[130px] truncate'>{row.subWorkflowName}</span>
+                        <Icon
+                          className='size-3 text-gray-7'
+                          name='tabler:sitemap'
+                        />
+                        <span className='max-w-[130px] truncate'>
+                          {row.subWorkflowName}
+                        </span>
                       </span>
                     ) : null}
                   </div>
