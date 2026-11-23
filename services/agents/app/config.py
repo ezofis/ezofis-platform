@@ -239,6 +239,9 @@ class Settings(BaseSettings):
     # Draft/save control plane (P4-0): default for "does a Save need a passing evaluation before it goes live". False = Save publishes at once.
     # A tenant overrides it with the tenant setting `evaluation_gate` (PUT .../draft-settings).
     agent_builder_save_requires_evaluation: bool = False
+    # Edit scope (workflow copies): True = a customer can no longer edit an agent EZOFIS installed in place (draft, tables, rules, settings);
+    # they edit an own copy for the workflow instead. Staff are exempt. Default False (nothing changes) until the web app offers the copy.
+    agent_builder_shared_agents_read_only: bool = False
     # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0

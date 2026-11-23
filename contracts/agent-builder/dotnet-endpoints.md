@@ -36,3 +36,5 @@ Errors: 401 no token; 403 `{"error": "forbidden", "action": "edit"}` (missing ac
 
 ## Audit
 Every write route (test-runs, publish, rollback, rerun, role action changes) logs `userId`, tenant, route, target ids and correlation id (never inputs, documents or outputs).
+
+Edit scope of an agent step (an own copy of an agent per workflow; list, make, update from shared, promote, clone, archive): see `workflow-copy-api.md`. Route keys `copies.read`, `copies.write`, `copies.promote` (defaults `edit`; promote also needs a Tenant Admin or staff).
