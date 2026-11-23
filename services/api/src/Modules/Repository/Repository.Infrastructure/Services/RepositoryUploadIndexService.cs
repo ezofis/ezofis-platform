@@ -168,7 +168,13 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             ActivityCreditTypes.RepositoryItem(repositoryId),
             cancellationToken);
 
-        return new UploadForOcrResult(ocr.RawJson, ocr.OcrFieldList, ocr.OcrText);
+        // A "Filename" field is the uploaded file's own name, never something OCR reads off the page.
+        var ocrFieldList = RepositoryNamingFieldMetadataInjector.ApplyToOcrFieldList(
+            repo.Fields,
+            ocr.OcrFieldList,
+            filename);
+
+        return new UploadForOcrResult(ocr.RawJson, ocrFieldList, ocr.OcrText);
     }
 
     public async Task<UploadWithOcrResult> UploadWithOcrAsync(
@@ -246,7 +252,12 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         // Collapse display names ("Document Description") and SqlColumnName aliases to one key each.
         var fieldValues = CollapseFieldValuesToSqlColumns(parsed.FieldValues, repo.Fields);
 
-        var ocrFieldList = parsed.OcrFieldList?.ToList() ?? new List<UploadIndexFieldDto>();
+        var ocrFieldList = RepositoryNamingFieldMetadataInjector.ApplyToOcrFieldList(
+                repo.Fields,
+                parsed.OcrFieldList,
+                fileName,
+                contentType)?.ToList()
+            ?? new List<UploadIndexFieldDto>();
         RepositoryNamingFieldMetadataInjector.EnsureInFieldList(
             repo.Fields,
             ocrFieldList,

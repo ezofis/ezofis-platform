@@ -15,32 +15,87 @@ internal static class RepositoryNamingFieldMetadataInjector
         string? originalFileName,
         string? contentType = null)
     {
-        var namingField = ResolveNamingField(allFields);
-        if (namingField == null)
-            return;
-
-        // Only a naming field that genuinely represents "the uploaded file's name" (field Name/
-        // SqlColumnName is literally "Filename") should ever be backfilled from the upload --
-        // for that field it always wins, even over an existing value, since OCR can only have
-        // put a placeholder there. A naming field that happens to be the deepest
-        // IncludeInFolderStructure level for an unrelated reason (e.g. a "Request Number" field
-        // used to name the archive file/folder) must never be overwritten with the file name:
-        // doing so silently destroyed whatever real value that field was supposed to hold
-        // whenever the caller didn't also supply one.
-        if (!RepositoryArchiveFileNameResolver.IsOriginalFileNameField(namingField))
+        // Only fields that genuinely represent "the uploaded file's name" (field Name/
+        // SqlColumnName is literally "Filename" / "File Name") are ever backfilled from the
+        // upload -- for those the file name always wins, even over an existing value, since OCR
+        // can only have put a placeholder (or text it guessed from the page) there. This applies
+        // whether or not the field is the archive naming field. A naming field that happens to be
+        // the deepest IncludeInFolderStructure level for an unrelated reason (e.g. a "Request
+        // Number" field used to name the archive file/folder) must never be overwritten with the
+        // file name: doing so silently destroyed whatever real value that field was supposed to
+        // hold whenever the caller didn't also supply one.
+        var fileNameFields = FileNameFields(allFields);
+        if (fileNameFields.Count == 0)
             return;
 
         var archiveFileName = TryGetArchiveFileName(originalFileName, contentType);
         if (string.IsNullOrWhiteSpace(archiveFileName))
             return;
 
-        // Prefer a single key so stage UPDATE SET does not list the same column twice
-        // (display Name + SqlColumnName both resolve to one SQL column).
-        if (!string.IsNullOrWhiteSpace(namingField.SqlColumnName))
-            metadata[namingField.SqlColumnName.Trim()] = archiveFileName;
-        else
-            metadata[namingField.Name.Trim()] = archiveFileName;
+        foreach (var field in fileNameFields)
+        {
+            // Prefer a single key so stage UPDATE SET does not list the same column twice
+            // (display Name + SqlColumnName both resolve to one SQL column): drop any alias key
+            // (e.g. OCR's "File Name") before writing the canonical one.
+            var targetKey = !string.IsNullOrWhiteSpace(field.SqlColumnName)
+                ? field.SqlColumnName.Trim()
+                : field.Name.Trim();
+
+            foreach (var key in metadata.Keys.ToList())
+            {
+                if (!string.Equals(key, targetKey, StringComparison.OrdinalIgnoreCase) && FieldMatches(key, field))
+                    metadata.Remove(key);
+            }
+
+            metadata[targetKey] = archiveFileName;
+        }
     }
+
+    /// <summary>
+    /// Sets every "Filename" field in an OCR field list to the uploaded file's name (replacing
+    /// whatever OCR guessed from the document), adding the entry when OCR did not return one.
+    /// This is what the upload screen shows, so the user sees the file's name pre-filled.
+    /// </summary>
+    public static IReadOnlyList<UploadIndexFieldDto>? ApplyToOcrFieldList(
+        IReadOnlyList<RepositoryFieldDto> allFields,
+        IReadOnlyList<UploadIndexFieldDto>? fieldList,
+        string? originalFileName,
+        string? contentType = null)
+    {
+        var fileNameFields = FileNameFields(allFields);
+        if (fileNameFields.Count == 0)
+            return fieldList;
+
+        var archiveFileName = TryGetArchiveFileName(originalFileName, contentType);
+        if (string.IsNullOrWhiteSpace(archiveFileName))
+            return fieldList;
+
+        var result = fieldList?.ToList() ?? new List<UploadIndexFieldDto>();
+        foreach (var field in fileNameFields)
+        {
+            var found = false;
+            for (var i = 0; i < result.Count; i++)
+            {
+                if (!FieldMatches(result[i].Name, field))
+                    continue;
+                result[i] = result[i] with { Value = archiveFileName };
+                found = true;
+            }
+
+            if (!found)
+                result.Add(new UploadIndexFieldDto(field.Name, archiveFileName, field.DataType));
+        }
+
+        return result;
+    }
+
+    private static List<RepositoryFieldDto> FileNameFields(IReadOnlyList<RepositoryFieldDto> allFields) =>
+        allFields
+            .Where(RepositoryArchiveFileNameResolver.IsOriginalFileNameField)
+            .GroupBy(f => string.IsNullOrWhiteSpace(f.SqlColumnName) ? f.Name.Trim() : f.SqlColumnName.Trim(),
+                StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
 
     /// <summary>
     /// Fills the ticket-reference target field with <paramref name="fallbackValue"/> when empty.
