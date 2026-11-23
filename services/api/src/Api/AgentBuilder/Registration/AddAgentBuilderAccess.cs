@@ -18,6 +18,7 @@ public static class AgentBuilderAccessRegistration
         services.AddScoped<IAgentBuilderSchemaEnsurer, AgentBuilderSchemaEnsurer>();
         services.AddScoped<IAgentBuilderAuthorizer, AgentBuilderAuthorizer>();
         services.AddHttpClient<IAgentBuilderClient, AgentBuilderClient>();
+        services.AddScoped<IAgentWorkflowCopyArchiver, AgentWorkflowCopyArchiver>();
         return services;
     }
 }

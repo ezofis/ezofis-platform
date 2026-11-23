@@ -10,6 +10,7 @@ Routes under ``/internal/agent-builder/tenants/{tenant}`` (same trust model, aut
     POST /workflow-copies/{copy_slug}/promote          the copy becomes a new live version of the shared agent (needs `manage`; the .NET API also requires a Tenant Admin or staff)  body {note?}
     POST /workflow-copies/{copy_slug}/clone            a copy of the copy for another workflow (workflow copy / export)  body {workflow_id}
     POST /workflow-copies/{copy_slug}/archive          retire the copy (workflow deleted, or the step goes back to the shared agent)  body {reason?}
+    POST /workflow-copies/archive-for-workflow         retire every live copy of a workflow (the workflow was deleted)  body {workflow_id}
 
 Edits to the copy itself (instructions, skills, rules, checks, tables) use the ordinary draft and data routes with the COPY's slug.
 Every change writes an ``agent_edit_audit`` row (who, role, when, what).
@@ -159,3 +160,11 @@ async def copy_archive(tenant_id: str, copy_slug: str, request: Request, actor: 
     link = await _link(copies, copy_slug)
     archived = await copies.archive(link, actor=actor.id, actor_role=actor.role, reason=(body.reason or "archived").strip() or "archived")
     return await copies.describe(archived)
+
+
+@router.post("/tenants/{tenant_id}/workflow-copies/archive-for-workflow")
+async def copy_archive_for_workflow(tenant_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    body = await _body(request, CreateBody)
+    count = await WorkflowCopyRepository(repo).archive_for_workflow(
+        _workflow_id(body.workflow_id), actor=actor.id, actor_role=actor.role, reason="workflow deleted")
+    return {"archived": count}

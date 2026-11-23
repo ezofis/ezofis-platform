@@ -98,7 +98,7 @@ ENDPOINT_ROUTES: dict[str, str] = {
     "data_rollback": "data_write",
     "data_publish": "data_write",
     "copy_list": "copy_read", "copy_get": "copy_read", "copy_create": "copy_write", "copy_update": "copy_write", "copy_clone": "copy_write",
-    "copy_archive": "copy_write", "copy_promote": "copy_promote",
+    "copy_archive": "copy_write", "copy_archive_for_workflow": "copy_write", "copy_promote": "copy_promote",
     "variant_preview": "data_write",
     "variant_test": "data_write",
 }

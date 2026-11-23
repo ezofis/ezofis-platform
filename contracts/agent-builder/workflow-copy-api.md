@@ -32,6 +32,7 @@ Decision (Seth, 2026-11-23): when a tenant edits an agent's **instructions, skil
 | `POST /workflow-copies/{copy_slug}/promote` | manage (.NET: Tenant Admin or staff) | `{note?}` | `{outcome, shared_version, ...copy}` |
 | `POST /workflow-copies/{copy_slug}/clone` | edit | `{workflow_id}` | `{created, ...copy}` |
 | `POST /workflow-copies/{copy_slug}/archive` | edit | `{reason?}` | copy (state archived) |
+| `POST /workflow-copies/archive-for-workflow` | edit | `{workflow_id}` | `{archived: n}` (the workflow was deleted) |
 
 copy = `{copy_slug, copy_name, base_slug, base_name, workflow_id, state, based_on_version, shared_live_version, copy_live_version, update_available, created_by, created_at}`.
 Errors: 403 role/action/tenant, 404 unknown agent or copy, 409 `conflict` (plain-language `detail`) or `stale_etag`, 422 `invalid` (bad workflow id).
@@ -51,5 +52,10 @@ Same routes, camelCase, no internal ids (`created_by`/`created_at` are not passe
 | `POST /workflow-copies/{copySlug}/clone` | `{workflowId}` | one copy + `created` |
 | `POST /workflow-copies/{copySlug}/archive` | - | one copy (state archived) |
 
-## Not in this slice
-The web app (agent step choice, badge, update note, editors choosing the slug, workflow copy/export and delete calling clone/archive) is slice 2.
+## Web and workflow hooks
+- Agent pickers (`GET /agents`, the agent-as-tool picker) never list a copy; a copy is reached through its workflow.
+- Deleting a workflow (`DELETE /api/workflows/{id}`) calls `archive-for-workflow` best effort (the delete never fails because of it).
+- The agent step panel (Basic Setup, "Changes apply to") makes a copy (`POST .../workflow-copies`), points every step of that agent in the workflow at the copy's
+  slug, and goes back (archive + point back). The editors follow the step's agent slug, so they edit the copy without further wiring.
+- **No path yet for copying or exporting a workflow**: the web app has none today. When one is added, it calls `clone` for each copy of the source workflow and
+  rewrites the new workflow's `agentSlug`s.

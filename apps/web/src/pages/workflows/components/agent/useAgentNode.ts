@@ -5,6 +5,7 @@ import {
   useAgentVersions,
   useAgentVersionSummary,
 } from '../../hooks/useAgentBuilder'
+import { repointAgentNodes } from '../../utils/agentCopyModel'
 import {
   type AgentNodeSettings,
   cleanAgentNode,
@@ -46,6 +47,13 @@ export default function useAgentNode(node: Node) {
     [node.id, setNodes],
   )
 
+  /** Every Agent step of the workflow that runs `from` runs `to` instead (the workflow's own copy of an agent, or back to the shared one). */
+  const repoint = useCallback(
+    (from: string, to: string) =>
+      setNodes((nodes) => repointAgentNodes(nodes, from, to)),
+    [setNodes],
+  )
+
   const outgoing = useMemo(
     () => edges.filter((e) => e.source === node.id),
     [edges, node.id],
@@ -66,6 +74,7 @@ export default function useAgentNode(node: Node) {
     agent,
     node: current,
     outgoing,
+    repoint,
     summary: summary.data ?? null,
     summaryLoading: summary.isLoading,
     update,

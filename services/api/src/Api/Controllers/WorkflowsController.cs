@@ -80,6 +80,7 @@ public sealed class WorkflowsController : ControllerBase
     private readonly IEmlAttachmentExtractionService _emlAttachmentExtraction;
     private readonly IAgentStepService? _agentSteps;
     private readonly IAgentBuilderAuthorizer? _agentAuthorizer;
+    private readonly IAgentWorkflowCopyArchiver? _agentCopyArchiver;
     private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
 
     public WorkflowsController(
@@ -105,7 +106,8 @@ public sealed class WorkflowsController : ControllerBase
         IEmlAttachmentExtractionService emlAttachmentExtraction,
         IAgentStepService? agentSteps = null,
         IAgentBuilderAuthorizer? agentAuthorizer = null,
-        Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
+        Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
+        IAgentWorkflowCopyArchiver? agentCopyArchiver = null)
     {
         _mediator = mediator;
         _workflowSchemaService = workflowSchemaService;
@@ -130,6 +132,7 @@ public sealed class WorkflowsController : ControllerBase
         _agentSteps = agentSteps;
         _agentAuthorizer = agentAuthorizer;
         _configuration = configuration;
+        _agentCopyArchiver = agentCopyArchiver;
     }
 
     /// <summary>
@@ -1424,6 +1427,9 @@ public sealed class WorkflowsController : ControllerBase
         var result = await _mediator.Send(new DeleteWorkflowCommand(id), cancellationToken);
         if (!result.Found)
             return NotFound();
+        // The workflow's own agent copies (edit scope) are archived with it. Best effort: the delete has already happened.
+        if (_agentCopyArchiver != null)
+            await _agentCopyArchiver.ArchiveForWorkflowAsync(id, cancellationToken);
         return NoContent();
     }
 

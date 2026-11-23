@@ -29,6 +29,13 @@ def _canon(raw: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in definition_from_dict(raw).to_dict().items() if k != "version"}
 
 
+async def copy_agent_ids_of(repo: Any) -> set[str]:
+    """Ids of the agents that are workflow copies. A repository without a database pool (the in-memory one of the runner tests) has none."""
+    if getattr(repo, "_pool", None) is None:
+        return set()
+    return await WorkflowCopyRepository(repo).copy_agent_ids()
+
+
 class CopyConflictError(Exception):
     """The request cannot be applied to this copy or base (the message is plain language)."""
 
@@ -56,6 +63,19 @@ class WorkflowCopyRepository:
         if agent is None:
             return None
         return await self._link_for(agent["id"], by="copy_agent_id")
+
+    async def copy_agent_ids(self) -> set[str]:
+        """Ids of every agent that is a workflow copy (any state). Pickers list shared agents only; a copy is reached through its workflow."""
+        recs = await self._pool.fetch("SELECT copy_agent_id FROM agents.agent_workflow_copy WHERE tenant_id = $1", self.tenant_id)
+        return {str(r["copy_agent_id"]) for r in recs}
+
+    async def archive_for_workflow(self, workflow_id: str, *, actor: str, actor_role: str, reason: str) -> int:
+        """Archive every live copy made for ``workflow_id`` (the workflow was deleted). Returns how many."""
+        recs = await self._pool.fetch(
+            "SELECT * FROM agents.agent_workflow_copy WHERE tenant_id = $1 AND workflow_id = $2 AND state = 'active'", self.tenant_id, workflow_id)
+        for rec in recs:
+            await self.archive(_row(rec), actor=actor, actor_role=actor_role, reason=reason)  # type: ignore[arg-type]
+        return len(recs)
 
     async def active_for(self, base_agent_id: str, workflow_id: str) -> Optional[dict[str, Any]]:
         rec = await self._pool.fetchrow(
