@@ -450,6 +450,9 @@ const toWorkspaceDetail = (workspace: any): any => {
 
   return {
     alert: null,
+    // Raw sections too: the folder's TABLE fields (sectionKey "tables") are drawn as tables,
+    // and the metadata editor reads values by field key from here.
+    DetailsRow: sections,
     documentId: String(workspace?.id ?? ''),
     fileName: String(
       workspace?.fileName ?? workspace?.name ?? 'Untitled document',
@@ -459,7 +462,9 @@ const toWorkspaceDetail = (workspace: any): any => {
     infoCards: sections
       .filter(
         (section: any) =>
-          Array.isArray(section?.fields) && section.fields.length > 0,
+          section?.sectionKey !== 'tables' &&
+          Array.isArray(section?.fields) &&
+          section.fields.length > 0,
       )
       .map((section: any, index: number) => ({
         iconKey: detailSectionIconMap[String(section.sectionKey)] || 'fileText',
