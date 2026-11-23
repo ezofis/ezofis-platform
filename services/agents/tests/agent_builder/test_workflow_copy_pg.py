@@ -125,11 +125,11 @@ async def test_update_available_then_update_from_shared_writes_a_draft_not_live(
     assert await instructions(c, SLUG) == "Shared got better."
 
 
-async def test_promote_needs_a_tenant_admin_or_staff_and_makes_a_new_live_shared_version(c, pool):
+async def test_promote_needs_manage_and_makes_a_new_live_shared_version(c, pool):
     await make_live(pool)
     made = await make_copy(c)
     await save_instructions(c, made["copy_slug"], "Better for everyone.")
-    denied = await c.post(f"{root()}/workflow-copies/{made['copy_slug']}/promote", json={}, headers=hdr(role="tenant_user", perms="view,edit,manage"))
+    denied = await c.post(f"{root()}/workflow-copies/{made['copy_slug']}/promote", json={}, headers=hdr(role="tenant_user", perms="view,edit"))
     assert denied.status_code == 403
     assert await instructions(c, SLUG) == "You qualify requests.\nBe brief."
 

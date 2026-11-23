@@ -15,7 +15,6 @@ ALL_ROLES = ("staff", "tenant_admin", "workflow_engine", "tenant_user")
 ACTIONS = ("view", "create", "edit", "delete", "approve", "export", "manage")
 ANY = "any"  # required-action token: any Agent Builder action will do (publish / rollback: no extra permission, the evaluation gate applies)
 STAFF_ONLY = "staff"  # required-action token: the staff role only
-ADMIN_ONLY = "admin"  # required-action token: staff or tenant_admin (a Tenant Admin of that tenant)
 
 # Route key -> required actions (all of them). The default is the table of contracts/agent-builder/agents-service-additions.md section 2.
 # ``AGENT_BUILDER_ROUTE_ACTIONS`` (JSON object, same shape) overrides single entries, so tightening later is configuration, not code.
@@ -39,7 +38,7 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
     "copy_read": ["edit"],             # GET /agents/{slug}/workflow-copies, /workflow-copies/{slug}
     "copy_write": ["edit"],            # POST /agents/{slug}/workflow-copies, /workflow-copies/{slug}/update-from-shared|clone|archive
-    "copy_promote": [ADMIN_ONLY],      # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow: Tenant Admin or staff)
+    "copy_promote": ["manage"],        # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow; the .NET API also requires a Tenant Admin or staff)
 }
 ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
 
@@ -132,7 +131,7 @@ def route_actions() -> dict[str, list[str]]:
         if isinstance(over, dict):
             for key, val in over.items():
                 vals = [val] if isinstance(val, str) else val
-                if key in table and isinstance(vals, list) and vals and all(isinstance(v, str) and (v in ACTIONS or v in (ANY, STAFF_ONLY, ADMIN_ONLY)) for v in vals):
+                if key in table and isinstance(vals, list) and vals and all(isinstance(v, str) and (v in ACTIONS or v in (ANY, STAFF_ONLY)) for v in vals):
                     table[key] = list(vals)
     return table
 
@@ -171,8 +170,6 @@ def authorize_route(request: Request, tenant_id: str, route: str) -> Actor:
     perms: frozenset[str] = frozenset(ACTIONS)
     if STAFF_ONLY in need and role != "staff":
         raise HTTPException(status_code=403, detail="Forbidden")
-    if ADMIN_ONLY in need and role not in ("staff", "tenant_admin"):
-        raise HTTPException(status_code=403, detail="Forbidden")
     if role == "workflow_engine":
         if route not in ENGINE_ROUTES:
             raise HTTPException(status_code=403, detail="Forbidden")
@@ -182,7 +179,7 @@ def authorize_route(request: Request, tenant_id: str, route: str) -> Actor:
         if not given or not given <= set(ACTIONS):
             raise HTTPException(status_code=403, detail="Forbidden")
         perms = frozenset(given)
-        wanted = [a for a in need if a not in (ANY, STAFF_ONLY, ADMIN_ONLY)]
+        wanted = [a for a in need if a not in (ANY, STAFF_ONLY)]
         if (ANY in need and not perms) or any(a not in perms for a in wanted):
             raise HTTPException(status_code=403, detail="Forbidden")
     canon(tenant_id)
