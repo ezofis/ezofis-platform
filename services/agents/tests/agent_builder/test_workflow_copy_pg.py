@@ -199,3 +199,25 @@ async def test_shared_agents_installed_by_ezofis_are_edited_in_a_copy_when_the_g
 
     made = await make_copy(c)  # a customer's own copy of it is theirs to edit
     await save_instructions(c, made["copy_slug"], "Mine.")
+
+
+async def test_copies_are_not_offered_in_the_agent_picker(c, pool):
+    await make_live(pool)
+    made = await make_copy(c)
+    listing = await c.get(f"{root()}/agents", headers=hdr())
+    slugs = {a["slug"] for a in listing.json()["agents"]}
+    assert SLUG in slugs and made["copy_slug"] not in slugs
+    archived = await c.get(f"{root()}/agents", params={"status": "archived"}, headers=hdr())
+    assert made["copy_slug"] not in {a["slug"] for a in archived.json()["agents"]}
+
+
+async def test_deleting_a_workflow_archives_its_copies_only(c, pool):
+    await make_live(pool)
+    one, two = await make_copy(c, WF1), await make_copy(c, WF2)
+    r = await c.post(f"{root()}/workflow-copies/archive-for-workflow", json={"workflow_id": WF1}, headers=hdr())
+    assert r.status_code == 200 and r.json() == {"archived": 1}
+    states = {x["workflow_id"] for x in (await c.get(f"{root()}/agents/{SLUG}/workflow-copies", headers=hdr())).json()["copies"]}
+    assert states == {WF2}
+    repo = AgentBuilderRepository(pool, A)
+    assert (await repo.find_agent_by_slug(one["copy_slug"]))["status"] == "archived"
+    assert (await repo.find_agent_by_slug(two["copy_slug"]))["status"] != "archived"
