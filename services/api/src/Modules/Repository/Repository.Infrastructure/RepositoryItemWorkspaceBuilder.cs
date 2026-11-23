@@ -87,6 +87,7 @@ internal static class RepositoryItemWorkspaceBuilder
         var fieldDetails = BuildFieldDetails(repository.Fields, fields, currency);
         var aiAnalysis = BuildAiAnalysis(fields);
         var systemInfo = BuildSystemInfo(itemId, fields);
+        var tables = BuildTableFields(repository.Fields, fields);
         // Only when the repository defines a line-item field (e.g. InvoiceExtractedLineItem).
         // Do not fall back to SummaryJson/OcrJson — those are AI bullets, not invoice lines.
         var lineItems = TryBuildLineItems(repository, fields);
@@ -96,7 +97,8 @@ internal static class RepositoryItemWorkspaceBuilder
             documentInfo,
             fieldDetails,
             aiAnalysis,
-            systemInfo
+            systemInfo,
+            tables
         };
 
         return new RepositoryItemWorkspaceDto(
@@ -191,6 +193,13 @@ internal static class RepositoryItemWorkspaceBuilder
         foreach (var field in repositoryFields.OrderBy(f => f.OrderId ?? int.MaxValue).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
         {
             var column = field.SqlColumnName;
+            // Table fields have their own section (tables), not a text row.
+            if (Services.OcrFieldParameterBuilder.IsTableDataType(field.DataType))
+            {
+                seen.Add(column);
+                continue;
+            }
+
             if (IsExcludedFromFieldDetails(column) || !seen.Add(column))
                 continue;
 
@@ -215,6 +224,32 @@ internal static class RepositoryItemWorkspaceBuilder
 
         // Generic title — repository fields (not AP-only "supplier").
         return new RepositoryItemPanelSectionDto("documentDetails", "Document Details", panelFields);
+    }
+
+    /// <summary>
+    /// The folder's TABLE fields (sectionKey <c>tables</c>): key = column, label = field name,
+    /// value = the stored rows as a JSON array (<c>[{"Description":"…","Quantity":"5.000"}]</c>).
+    /// The web shows each one as a table and prefills the metadata editor from it.
+    /// </summary>
+    private static RepositoryItemPanelSectionDto BuildTableFields(
+        IReadOnlyList<RepositoryFieldDto> repositoryFields,
+        IReadOnlyDictionary<string, object?> fields)
+    {
+        var panelFields = new List<RepositoryItemPanelFieldDto>();
+        foreach (var field in repositoryFields
+                     .Where(f => Services.OcrFieldParameterBuilder.IsTableDataType(f.DataType))
+                     .OrderBy(f => f.OrderId ?? int.MaxValue)
+                     .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var text = GetString(fields, field.SqlColumnName)?.Trim();
+            if (string.IsNullOrEmpty(text) || !(text.StartsWith('[') || text.StartsWith('{')))
+                continue;
+
+            var label = string.IsNullOrWhiteSpace(field.Name) ? field.SqlColumnName : field.Name;
+            panelFields.Add(new RepositoryItemPanelFieldDto(field.SqlColumnName, label, text));
+        }
+
+        return new RepositoryItemPanelSectionDto("tables", "Tables", panelFields);
     }
 
     private static void AppendKnownFieldFallback(

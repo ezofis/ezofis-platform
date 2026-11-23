@@ -202,7 +202,47 @@ internal static class OcrTableResultMapper
                 output.Add(normalized);
         }
 
+        CleanNumberLikeColumns(output, columns, numberColumns);
         return output;
+    }
+
+    /// <summary>
+    /// Text columns that hold numbers on this document (e.g. a Quantity column set up as Short Text):
+    /// when at least one cell is a plain number and every other cell becomes one after <see cref="CleanNumber"/>,
+    /// the cleaned values are used. Columns with real text (descriptions, codes with letters) are left alone.
+    /// </summary>
+    private static void CleanNumberLikeColumns(JsonArray rows, IReadOnlyList<string> columns, IReadOnlySet<string>? numberColumns)
+    {
+        foreach (var column in columns)
+        {
+            if (numberColumns?.Contains(column) == true)
+                continue;
+
+            var cells = rows.OfType<JsonObject>()
+                .Select(row => row[column] is JsonValue v && v.GetValueKind() == JsonValueKind.String ? (row, v.GetValue<string>()) : (row, null))
+                .Where(c => !string.IsNullOrWhiteSpace(c.Item2))
+                .Select(c => (Row: c.row, Text: c.Item2!))
+                .ToList();
+            if (cells.Count == 0
+                || !cells.Any(c => IsPlainNumber(c.Text))
+                || !cells.All(c => IsPlainNumber(CleanNumber(c.Text))))
+                continue;
+
+            foreach (var (row, text) in cells)
+            {
+                var cleaned = CleanNumber(text);
+                if (cleaned != text)
+                    row[column] = JsonValue.Create(cleaned);
+            }
+        }
+    }
+
+    private static bool IsPlainNumber(string value)
+    {
+        var text = value.Trim();
+        return text.Length > 0
+               && text.Any(char.IsDigit)
+               && text.All(c => char.IsDigit(c) || c is '.' or ',' or '-');
     }
 
     private static readonly HashSet<string> NumberColumnTypes =
