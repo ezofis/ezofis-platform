@@ -1,6 +1,7 @@
 """SFTP settings from a tenant connector — dbo."connector".ConfigJson in ezofis_Tenant_{first 8 of tenant id}.
 
 ConfigJson: {"host", "username", "password", "sftp_port" (or "port"), "ftps_port"}.
+The password may be stored encrypted (enc:v1:, key CONNECTOR_SECRETS_KEY).
 Read-only; the tenant DB lives on the same server as CATALOG_DATABASE_URL.
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import asyncpg
 from app.ap_skills.tenant_db import DEFAULT_TENANT_DB_PREFIX, replace_database_name, tenant_database_name
 from app.catalog.url import catalog_pool_kwargs, normalize_catalog_url
 from app.config import Settings, get_settings
+from app.tools.connector_secrets import ConnectorSecretError, unprotect_tree
 
 _TIMEOUT_SECONDS = 10.0
 
@@ -63,6 +65,11 @@ async def load_sftp_connector(
         raise ConnectorError(f"Connector {cid} ConfigJson is not valid JSON.") from exc
     if not isinstance(config, dict):
         raise ConnectorError(f"Connector {cid} ConfigJson must be a JSON object.")
+    try:
+        # The API stores secret fields (the password) as enc:v1:...; plain values from before still work.
+        config = unprotect_tree(config)
+    except ConnectorSecretError as exc:
+        raise ConnectorError(f"Connector {cid}: {exc}") from exc
 
     missing = [k for k in ("host", "username", "password") if not str(config.get(k) or "").strip()]
     if missing:

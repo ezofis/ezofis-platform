@@ -63,15 +63,4 @@ public sealed class ConnectorConfigSecretsTests
             Assert.Equal(Key, doc.RootElement.GetProperty("serviceAccountKey").GetString());
         }
     }
-
-    [Fact]
-    public void OtherConnectors_ConfigIsLeftAlone()
-    {
-        // SAP keeps clientSecret in ConfigJson and reads it directly; the Python SFTP agent reads ConfigJson too.
-        const string sap = """{"baseUrl":"https://sap.example","clientSecret":"s3cret","host":"sftp"}""";
-
-        Assert.Equal(sap, ConnectorConfigSecrets.ProtectForStorage(sap, null, Protector));
-        Assert.Equal(sap, ConnectorConfigSecrets.MaskForResponse(sap));
-        Assert.Equal("not json", ConnectorConfigSecrets.ProtectForStorage("not json", null, Protector));
-    }
 }

@@ -100,7 +100,7 @@ public sealed class MasterResolveService : IMasterResolveService
     private async Task<MasterResolveResponse> ResolveSapAsync(
         string type, string? q, int maxResults, Guid connectorId, CancellationToken cancellationToken)
     {
-        var connector = await _connectorService.GetByIdAsync(connectorId, cancellationToken)
+        var connector = await _connectorService.GetByIdForServerAsync(connectorId, cancellationToken)
             ?? throw new InvalidOperationException("SAP connector not found.");
         if (!SapConnectorProviderCodes.IsSap(connector.ProviderCode))
             throw new InvalidOperationException("connectorId must be an SAP connector (SAP / SAP_XSUAA / SAP_*).");

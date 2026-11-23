@@ -88,6 +88,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IConnectorProviderAdapter, SapXsuaaConnectorAdapter>();
         // Encrypts connector tokens / client secrets at rest when ConnectorSecrets:Key is set.
         services.AddSingleton<ConnectorSecretProtector>();
+        services.AddScoped<IConnectorSecretMigrationService, ConnectorSecretMigrationService>();
         services.AddScoped<IConnectorOAuthService, ConnectorOAuthService>();
         // Connector tokens/settings for repository cloud storage (GCP, OneDrive, Google Drive).
         services.AddScoped<SaaSApp.Repository.Application.Contracts.IStorageConnectorAccess, StorageConnectorAccess>();
