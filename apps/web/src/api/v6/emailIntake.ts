@@ -81,6 +81,41 @@ export const listEmailIntakeMailboxes = (workflowId?: string) =>
     'Could not load the connected mailboxes.',
   )
 
+/** The full status file of one email (as written by the API). */
+export interface EmailActivityDetail {
+  email: {
+    attachments?: {
+      contentType?: string
+      fileName?: string
+      inline?: boolean
+      sizeBytes?: number
+    }[]
+    from?: string
+    subject?: string
+  }
+  receivedAtUtc: string
+  status: string
+  decision?: string
+  error?: string
+  history?: { atUtc: string; message: string }[]
+  mailbox?: string
+  rule?: {
+    attachEmail?: boolean
+    fileTypes?: string[]
+    noMatchingFile?: string
+    ticketFor?: string
+  }
+  source?: string
+  summary?: string
+  tickets?: {
+    error?: string
+    file?: string
+    key: string
+    status: string
+    ticketId?: string
+  }[]
+}
+
 /** One row of the admin Email activity report (from the status file next to each email). */
 export interface EmailActivityItem {
   attachments: number
@@ -96,36 +131,8 @@ export interface EmailActivityItem {
   ticketsCreated: number
   ticketsTotal: number
   workflowId: string
-}
-
-/** The full status file of one email (as written by the API). */
-export interface EmailActivityDetail {
-  decision?: string
-  email: {
-    attachments?: { contentType?: string; fileName?: string; inline?: boolean; sizeBytes?: number }[]
-    from?: string
-    subject?: string
-  }
-  error?: string
-  history?: { atUtc: string; message: string }[]
-  mailbox?: string
-  receivedAtUtc: string
-  rule?: {
-    attachEmail?: boolean
-    fileTypes?: string[]
-    noMatchingFile?: string
-    ticketFor?: string
-  }
-  source?: string
-  status: string
-  summary?: string
-  tickets?: {
-    error?: string
-    file?: string
-    key: string
-    status: string
-    ticketId?: string
-  }[]
+  /** Requests this email started, with their request numbers (null when not found). */
+  requests?: null | { instanceId: string; requestNo: null | string }[]
 }
 
 /**

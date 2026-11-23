@@ -182,7 +182,9 @@ public sealed record WatchFoxInvoiceJobArgs(
     long? ReceivedUnix,
     string? MessageId,
     /// <summary>The file itself, when it came inside a webhook-only .eml rather than as a WatchFox link.</summary>
-    byte[]? Content = null);
+    byte[]? Content = null,
+    /// <summary>The email's status.json in blob storage (Email intake), where the job records its result.</summary>
+    string? StatusPath = null);
 
 /// <summary>One Enquiries .eml from a WatchFox <c>email.matched</c> event.</summary>
 public sealed record WatchFoxEnquiryJobArgs(

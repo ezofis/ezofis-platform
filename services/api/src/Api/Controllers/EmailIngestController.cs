@@ -560,6 +560,10 @@ public sealed class EmailIngestController : ControllerBase
 
     private IEmailIntakeActivityService ActivityReport => _services.GetRequiredService<IEmailIntakeActivityService>();
 
+    /// <summary>This request's tenant database, used to look up the request numbers of the tickets.</summary>
+    private string? TenantConnectionString =>
+        _services.GetService<SaaSApp.MultiTenancy.ITenantConnectionProvider>()?.ConnectionString;
+
     /// <summary>
     /// Admin report: what happened to each email that reached this workflow between <paramref name="fromUtc"/> and
     /// <paramref name="toUtc"/> (at most 31 days), read from the status file next to each email.
@@ -577,6 +581,7 @@ public sealed class EmailIngestController : ControllerBase
             workflowId,
             DateTime.SpecifyKind(fromUtc.ToUniversalTime(), DateTimeKind.Utc),
             DateTime.SpecifyKind(toUtc.ToUniversalTime(), DateTimeKind.Utc),
+            TenantConnectionString,
             cancellationToken));
 
     /// <summary>
@@ -596,6 +601,7 @@ public sealed class EmailIngestController : ControllerBase
             workflowId is { } id && id != Guid.Empty ? id : null,
             DateTime.SpecifyKind(fromUtc.ToUniversalTime(), DateTimeKind.Utc),
             DateTime.SpecifyKind(toUtc.ToUniversalTime(), DateTimeKind.Utc),
+            TenantConnectionString,
             cancellationToken));
 
     /// <summary>Admin report: the full status file of one email.</summary>
