@@ -18,10 +18,7 @@ export type FolderResourceItem = {
 }
 
 export type LicenseResourceCategory =
-  | 'users'
-  | 'workflows'
-  | 'folders'
-  | 'files'
+  'users' | 'workflows' | 'folders' | 'files'
 
 export type MigrationOptionDef = {
   badgeLabel: string
@@ -223,7 +220,7 @@ export const recentTrialResources: RecentTrialResourceDef[] = [
 ]
 
 export const licenseSummaryFallback: LicenseSummaryResponse = {
-  daysRemaining: 9,
+  daysRemaining: 2,
   filesCount: 2184,
   filesLimit: 2500,
   foldersCount: 37,
@@ -234,9 +231,9 @@ export const licenseSummaryFallback: LicenseSummaryResponse = {
   securityPoliciesCount: 48,
   storageUsedBytes: 6_871_947_673,
   tenantId: 'ezofis-acme-trial-04',
-  trialDay: 21,
-  trialExpiryDate: '2026-09-23',
-  trialLengthDays: 30,
+  trialDay: 5,
+  trialExpiryDate: '2026-08-01',
+  trialLengthDays: 7,
   trialStartDate: '2026-07-25',
   usersCount: 26,
   usersLimit: 45,

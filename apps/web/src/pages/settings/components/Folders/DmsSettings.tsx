@@ -79,6 +79,7 @@ import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
 import { FOLDER_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { FOLDER_SETUP_GUIDES } from '@/constants/pageGuides'
+import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import BrandCard from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/BrandCard'
 import SectionHeader from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/SectionHeader'
 import { OrDivider } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/StepLayout'
@@ -2715,8 +2716,8 @@ export default function DmsFolderConfiguration({
               />
               <Tab
                 icon='lucide:trash-2'
-                value='trash'
                 label={trashLoaded ? t`Trash (${trashCount})` : t`Trash`}
+                value='trash'
               />
             </Tabs>
           </div>
@@ -4557,7 +4558,7 @@ function useRepositoryTable(
         },
         minSize: 40,
         size: 160,
-        cell: ({ getValue, row }) => (
+        cell: ({ row, getValue }) => (
           <FolderStorageCell
             folderName={String(row.original.name || '')}
             label={String(getValue() || '')}
@@ -4706,6 +4707,13 @@ function useRepositoryTable(
                     icon='lucide:shield'
                     label={t`Security`}
                     onClick={() => onSecurityRepository(repository)}
+                  />
+                )}
+                {isWizardDraftRow(repository) ? null : (
+                  <PushToAppMenuItem
+                    id={String(repository.id)}
+                    kind='folder'
+                    name={String(repository.name ?? '')}
                   />
                 )}
                 <MenuItem

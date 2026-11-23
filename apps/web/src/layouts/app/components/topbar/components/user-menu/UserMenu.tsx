@@ -3,6 +3,8 @@ import { useNavigate } from '@tanstack/react-router'
 import Menu from '@/components/base/menu/Menu'
 import MenuDivider from '@/components/base/menu/MenuDivider'
 import MenuItem from '@/components/base/menu/MenuItem'
+import showToast from '@/components/base/toast/showToast'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { reloadToSignIn, resolveSignInPath } from '@/lib/branding/session'
 import { clearClassicRuntimeCookie } from '@/lib/classic-gateway'
@@ -18,6 +20,12 @@ const UserMenu = () => {
   const resetAuthState = authUserStore((state) => state.resetAuthState)
   // Shared-link sessions: just the user and Log out.
   const isGuestShare = useIsGuestShare()
+  const sandbox = useSandboxStore((state) => state.status)
+  const openSandbox = useSandboxStore((state) => state.setOpen)
+  const switchEnv = useSandboxStore((state) => state.switchTo)
+  const isTrialSandbox =
+    sandbox?.environment === 'sandbox' && !sandbox.pairedTenantId
+  const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
   const goto = (slug: string) => {
     navigate({ params: { slug }, to: '/my-account/{-$slug}' })
@@ -38,6 +46,31 @@ const UserMenu = () => {
 
   return (
     <Menu position='bottom-end' target={<UserMenuTrigger />} width={224}>
+      {!isGuestShare && isTrialSandbox ? (
+        <>
+          <MenuItem
+            icon='lucide:rocket'
+            label={t`Move to App (${sandbox?.trialDaysLeft ?? 0} days left)`}
+            onClick={() => openSandbox({ wizardOpen: true })}
+          />
+          <MenuDivider />
+        </>
+      ) : null}
+      {!isGuestShare && sandbox?.canSwitch ? (
+        <>
+          <MenuItem
+            icon='lucide:arrow-left-right'
+            label={
+              switchTarget === 'live' ? t`Switch to App` : t`Switch to Sandbox`
+            }
+            onClick={async () => {
+              const error = await switchEnv(switchTarget)
+              if (error) showToast({ message: error, variant: 'error' })
+            }}
+          />
+          <MenuDivider />
+        </>
+      ) : null}
       <User />
       <MenuDivider />
       {isGuestShare ? null : (
