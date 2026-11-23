@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.AgentBuilder;
+using SaaSApp.Api.Controllers;
+using SaaSApp.Api.Services;
 using Xunit;
 using static SaaSApp.Api.Tests.AgentBuilderTestSupport;
 
