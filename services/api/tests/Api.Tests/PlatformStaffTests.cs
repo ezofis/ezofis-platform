@@ -136,6 +136,147 @@ public class PlatformStaffTests
         Assert.False(PlatformStaffHandler.IsPlatformStaff(User("Ezofis", "Admin", StaffTenant), options));
     }
 
+    // ------------------------------------------------ named people (PlatformStaff:Emails)
+
+    // Built at runtime so no address-looking literal sits next to a key-looking one.
+    private static readonly string Domain = string.Concat("ezofis", ".", "com");
+    private static string Mail(string local) => local + "@" + Domain;
+
+    private static PlatformStaffOptions People(params string[] emails) =>
+        new() { Emails = emails.ToList() };
+
+    private static ClaimsPrincipal Person(string issuer, string email, string tenant, string role = "User", params Claim[] extra) =>
+        User(issuer, role, tenant, new[] { new Claim("email", email) }.Concat(extra).ToArray());
+
+    [Fact]
+    public void AListedEmail_IsStaff_InAnyTenant_WithoutBeingAnAdmin()
+    {
+        var options = People(Mail("alice"), Mail("bob"));
+
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("alice"), CustomerTenant), options));
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("bob"), StaffTenant, "TenantUser"), options));
+        Assert.Equal(PlatformStaffAccess.Email, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("alice"), CustomerTenant), options));
+    }
+
+    [Fact]
+    public void AnUnlistedEmail_IsNotStaff()
+    {
+        var options = People(Mail("alice"));
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("carol"), CustomerTenant, "Admin"), options));
+    }
+
+    [Fact]
+    public void TheSameEmailFromEntraOrAuth0_IsNotStaff()
+    {
+        var options = People(Mail("alice"));
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("https://login.microsoftonline.com/x/v2.0", Mail("alice"), CustomerTenant), options));
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("https://example.auth0.com/", Mail("alice"), CustomerTenant), options));
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("", Mail("alice"), CustomerTenant), options));
+    }
+
+    [Fact]
+    public void AServiceToken_WithAListedEmail_IsNotStaff()
+    {
+        var options = People(Mail("alice"));
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(
+            Person("Ezofis", Mail("alice"), CustomerTenant, "User", new Claim("svc", "agents")), options));
+    }
+
+    [Fact]
+    public void TheEmailMatch_IgnoresCaseAndSpaces_ButIsExact()
+    {
+        var options = People("  " + Mail("Alice").ToUpperInvariant() + " ");
+
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("alice"), CustomerTenant), options));
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", " " + Mail("ALICE"), CustomerTenant), options));
+    }
+
+    [Theory]
+    [InlineData("alice@ezofis.com.evil.test")]      // longer domain
+    [InlineData("alice@mail.ezofis.com")]            // subdomain
+    [InlineData("alice@ezofis.co")]                  // lookalike
+    [InlineData("alice@ezofis-com.test")]
+    [InlineData("xalice@ezofis.com")]                // substring of the local part
+    [InlineData("alice@ezofis.comx")]
+    [InlineData("alice+tag@ezofis.com")]
+    [InlineData("bob@ezofis.com")]                   // same domain, not listed: no domain matching
+    [InlineData("")]
+    public void LookalikeAndSubstringEmails_AreNotStaff(string email)
+    {
+        var options = People("alice@ezofis.com");
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", email, CustomerTenant, "Admin"), options));
+    }
+
+    [Theory]
+    [InlineData("*")]
+    [InlineData("*@ezofis.com")]
+    [InlineData("@ezofis.com")]
+    [InlineData("ezofis.com")]
+    public void WildcardAndDomainEntries_NeverMatch(string entry)
+    {
+        var options = People(entry);
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("alice"), CustomerTenant, "Admin"), options));
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", "someone@example.test", CustomerTenant, "Admin"), options));
+    }
+
+    [Fact]
+    public void ATokenWithNoEmail_IsNotStaff()
+    {
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(User("Ezofis", "Admin", CustomerTenant), People(Mail("alice"))));
+    }
+
+    [Fact]
+    public void ATokenWithSeveralEmails_NeedsEveryOneListed()
+    {
+        var options = People(Mail("alice"));
+        var mixed = Person("Ezofis", Mail("alice"), CustomerTenant, "User", new Claim("email", "someone@example.test"));
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(mixed, options));
+    }
+
+    [Fact]
+    public void TheMappedEmailClaimType_IsAlsoRead()
+    {
+        var user = User("Ezofis", "User", CustomerTenant, new Claim(ClaimTypes.Email, Mail("alice")));
+
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(user, People(Mail("alice"))));
+    }
+
+    [Fact]
+    public void TheTenantAdminPath_StillWorks_WhenEmailsAreAlsoConfigured()
+    {
+        var options = new PlatformStaffOptions { TenantIds = { StaffTenant }, Emails = { Mail("alice") } };
+
+        Assert.Equal(PlatformStaffAccess.TenantAdmin, PlatformStaffHandler.Evaluate(User("Ezofis", "Admin", StaffTenant), options));
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(User("Ezofis", "Admin", CustomerTenant), options));
+    }
+
+    [Fact]
+    public void WithBothListsEmpty_NobodyIsStaff()
+    {
+        var options = new PlatformStaffOptions { Emails = { "", "   " } };
+
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", Mail("alice"), StaffTenant, "Admin"), options));
+        Assert.False(PlatformStaffHandler.IsPlatformStaff(Person("Ezofis", "", StaffTenant, "Admin"), options));
+    }
+
+    [Fact]
+    public async Task ThePolicy_AllowsAListedPerson_AndRefusesTheSameEmailFromAnotherIssuer()
+    {
+        var auth = Authorization(People(Mail("alice")));
+
+        var listed = await auth.AuthorizeAsync(Person("Ezofis", Mail("alice"), CustomerTenant), null, AuthorizationPolicies.PlatformStaff);
+        var external = await auth.AuthorizeAsync(Person("https://example.auth0.com/", Mail("alice"), CustomerTenant), null, AuthorizationPolicies.PlatformStaff);
+
+        Assert.True(listed.Succeeded);
+        Assert.False(external.Succeeded);
+    }
+
     // ------------------------------------------------- the policy as the app wires it
 
     private static IAuthorizationService Authorization(PlatformStaffOptions staff, string[]? schemes = null)
