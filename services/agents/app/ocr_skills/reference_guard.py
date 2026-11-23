@@ -27,6 +27,38 @@ _DELIVERY_DOCUMENT = re.compile(r"delivery\s*(note|order)|packing\s*(list|slip)"
 _INVOICE_WORD = re.compile(r"invoice|\binv\b|\binv\s*(no|#)|فاتورة|facture|factura|rechnung", re.I)
 
 
+# File names such as "INV-25-04029203.pdf", "Invoice_04029203.pdf", "TAX INV 04029203.pdf".
+_INVOICE_FILE = re.compile(r"^\s*(tax[\s_-]*)?inv(oice)?(?![a-z])", re.I)
+_DIGIT_GROUP = re.compile(r"\d{4,}")
+
+
+def invoice_number_from_filename(filename: Any) -> str | None:
+    """The invoice number in an invoice file's name (the last group of 4+ digits), or None.
+
+    Teams often write the invoice number by hand on a delivery note and name the scan after it
+    (INV-25-04029203.pdf for a delivery note marked "04029203"); OCR rarely reads handwriting.
+    """
+    name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    if not _INVOICE_FILE.match(stem):
+        return None
+    groups = _DIGIT_GROUP.findall(stem)
+    return groups[-1] if groups else None
+
+
+def fill_invoice_number_from_filename(fields: list[dict[str, Any]], filename: Any) -> list[dict[str, Any]]:
+    """Fills an empty invoice number field from an invoice file's name; a value already found is kept."""
+    number = invoice_number_from_filename(filename)
+    if not number or not fields:
+        return fields
+    return [
+        {**field, "value": number}
+        if isinstance(field, dict) and is_invoice_number_field(field.get("name")) and field.get("value") in (None, "")
+        else field
+        for field in fields
+    ]
+
+
 def _compact(value: Any) -> str:
     return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
 
