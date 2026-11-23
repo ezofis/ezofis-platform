@@ -20,7 +20,6 @@ import {
   getRepositorys,
 } from '@/api/v6/folder/folder'
 import { getGroups } from '@/api/v6/user'
-import { toGroupRefs } from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputLabel from '@/components/base/inputs/InputLabel'
@@ -45,6 +44,7 @@ import {
   isConvertibleType,
 } from '@/pages/form-builder/helpers/fieldTypeConversion'
 import { generateId, useFormStore } from '@/pages/form-builder/store/formStore'
+import { toGroupRefs } from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import {
   fetchMasterFormColumnOptions,
   getFieldOptions,
@@ -3573,7 +3573,7 @@ const QuestionSettings = ({
                         {/* Row Management */}
                         <div className='space-y-4'>
                           <SettingRow
-                            help='Users add rows as needed, or the table has a fixed number of rows.'
+                            help='Users add rows as needed, the table has a fixed number of rows, or the number comes from a Number field in this form.'
                             label='How rows are added'
                           >
                             <SegmentedControl
@@ -3583,16 +3583,109 @@ const QuestionSettings = ({
                               data={[
                                 { label: 'On Demand', value: 'ON_DEMAND' },
                                 { label: 'Fixed Rows', value: 'FIXED' },
+                                { label: 'From a field', value: 'FROM_FIELD' },
                               ]}
                               value={
                                 activeQuestion.settings.specific.rowsType ||
                                 'ON_DEMAND'
                               }
                               onChange={(v) =>
-                                updateNested('specific', { rowsType: v })
+                                updateNested('specific', {
+                                  rowsType: v as
+                                    'ON_DEMAND' | 'FIXED' | 'FROM_FIELD',
+                                })
                               }
                             />
                           </SettingRow>
+
+                          {activeQuestion.settings.specific.rowsType ===
+                            'FROM_FIELD' &&
+                            (() => {
+                              // Section name added, so fields with the same
+                              // label in different sections can be told apart
+                              const numberFields = (panels ?? []).flatMap((p) =>
+                                (p.fields ?? [])
+                                  .filter(
+                                    (q) =>
+                                      q.id !== activeQuestion.id &&
+                                      ['NUMBER', 'COUNTER'].includes(
+                                        String(q.type),
+                                      ),
+                                  )
+                                  .map((q) => ({
+                                    id: String(q.id),
+                                    name: p.settings?.title
+                                      ? `${q.label || q.id} (${p.settings.title})`
+                                      : String(q.label || q.id),
+                                  })),
+                              )
+                              const sourceId =
+                                activeQuestion.settings.specific
+                                  .rowCountFieldId || ''
+                              const prefixPlaceholder = (() => {
+                                const first = String(
+                                  tableColumns[0]?.name || '',
+                                ).trim()
+                                return first
+                                  ? first.charAt(0).toUpperCase() +
+                                      first.slice(1)
+                                  : 'Row'
+                              })()
+                              return (
+                                <>
+                                  <InputSelect
+                                    description='The table shows one row for each, e.g. 4 gives 4 rows.'
+                                    label='Number of rows comes from'
+                                    options={numberFields}
+                                    placeholder={
+                                      numberFields.length
+                                        ? 'Select a number field'
+                                        : 'Add a Number field to this form first'
+                                    }
+                                    value={
+                                      numberFields.find(
+                                        (o) => o.id === sourceId,
+                                      ) || null
+                                    }
+                                    onChange={(v) =>
+                                      updateNested('specific', {
+                                        rowCountFieldId: v?.id || '',
+                                      })
+                                    }
+                                  />
+                                  <SettingRow
+                                    help={`Each row is named this plus its number: ${prefixPlaceholder} 1, ${prefixPlaceholder} 2…`}
+                                    label='Row name'
+                                  >
+                                    <InputText
+                                      placeholder={prefixPlaceholder}
+                                      value={
+                                        activeQuestion.settings.specific
+                                          .rowLabelPrefix || ''
+                                      }
+                                      onChange={(val: string) =>
+                                        updateNested('specific', {
+                                          rowLabelPrefix: val,
+                                        })
+                                      }
+                                    />
+                                  </SettingRow>
+                                  <SettingSwitchRow
+                                    help='People can fill one row for all, or untick it to fill each row.'
+                                    title='Show "Same for all" option'
+                                    checked={
+                                      activeQuestion.settings.specific
+                                        .allowSameForAllRows !== false
+                                    }
+                                    onChange={(v) =>
+                                      updateNested('specific', {
+                                        allowSameForAllRows: v,
+                                      })
+                                    }
+                                  />
+                                </>
+                              )
+                            })()}
 
                           {activeQuestion.settings.specific.rowsType ===
                             'FIXED' && (
@@ -3741,13 +3834,11 @@ const QuestionSettings = ({
                           <SettingSwitchRow
                             help='Let people upload rows from a file or download the table.'
                             title='Allow import and export'
-                            checked={
-                              Boolean(
-                                activeQuestion.settings.specific
-                                  .importExportEnabled ||
-                                  activeQuestion.settings.specific.importOption,
-                              )
-                            }
+                            checked={Boolean(
+                              activeQuestion.settings.specific
+                                .importExportEnabled ||
+                              activeQuestion.settings.specific.importOption,
+                            )}
                             onChange={(v) =>
                               updateNested('specific', {
                                 importExportEnabled: v,

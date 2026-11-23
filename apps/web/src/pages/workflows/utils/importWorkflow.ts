@@ -9,6 +9,7 @@ import { generateId } from './generateId'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { poSourceToNodeData } from './poSourceConfig'
 import { normalizeSlaSettings } from './slaSettings'
+import { normalizeVisibilityMode } from './visibilityMode'
 import { WORKFLOW_CONNECTOR_NODE } from './workflowConnector'
 
 function getNodeDefaults(toolType: string) {
@@ -582,6 +583,8 @@ export const importWorkflow = (
           block.settings?.convertAttachmentsToPdf,
         ),
         documentSign: Boolean(block.settings?.documentSign),
+        // Request page shows only the form at this stage (no document / agent panes).
+        formView: Boolean(block.settings?.formView),
         documentRequired: block.settings?.documentRequired ?? false,
         dynamicUserField: block.settings?.dynamicUserField ?? null,
         footerText: block.settings?.footerText ?? '',
@@ -599,6 +602,7 @@ export const importWorkflow = (
               formFields: Array.isArray(r.formFields) ? r.formFields : [],
               id: r.id || generateId(),
               userId: String(r.userId ?? ''),
+              visibilityMode: normalizeVisibilityMode(r.visibilityMode),
             }))
           : [],
         formVisibilityAccess: block.settings?.formVisibilityAccess ?? 'ALL',

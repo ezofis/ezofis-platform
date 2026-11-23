@@ -9,6 +9,8 @@ import { serializeBusinessHours } from './businessHours'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { resolvePoSource } from './poSourceConfig'
 import { serializeSlaSettings } from './slaSettings'
+import { normalizeInitiateUsing } from './validateWorkflowSettings'
+import { normalizeVisibilityMode } from './visibilityMode'
 import { getDefaultShortName } from './workflowShortName'
 
 const mapToolTypeToLegacyType = (
@@ -155,6 +157,8 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
       settings.formSecureControls = data.formSecureControls.map((r: any) => ({
         formFields: Array.isArray(r.formFields) ? r.formFields : [],
         userId: String(r.userId ?? ''),
+        // Visible Fields > Action ("Hide selected" / "Show only selected").
+        visibilityMode: normalizeVisibilityMode(r.visibilityMode),
       }))
     }
 
@@ -531,6 +535,10 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         shortName:
           storeState.workflowShortName?.trim() ||
           getDefaultShortName(storeState.workflowName),
+        // Only Document & Form workflows offer the Upload | Use form choice.
+        showFormOnInitiate:
+          normalizeInitiateUsing(storeState.initiateUsing) ===
+            'DOCUMENT_FORM' && Boolean(storeState.showFormOnInitiate),
         slaRules: [],
         slaSettings: {
           emailNotify: true,

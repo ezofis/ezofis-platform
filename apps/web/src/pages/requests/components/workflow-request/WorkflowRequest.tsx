@@ -29,6 +29,7 @@ import {
   getStartStageHiddenFieldIds,
   getStartStageReadOnlyFieldIds,
   listWorkflowStages,
+  offersFormOnInitiate,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -46,6 +47,9 @@ import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import AttachmentsPanel from './components/AttachmentsPanel'
 import CommentsPanel from './components/CommentsPanel'
+import InitiateEntryChoice, {
+  type InitiateEntryMode,
+} from './components/InitiateEntryChoice'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
@@ -249,9 +253,17 @@ const WorkflowRequest = ({
   )
     .toUpperCase()
     .replace(/[-_\s]/g, '')
-  const isDocumentForm = initiateType === 'DOCUMENTFORM'
+  // Document & Form with "Show form on initiate": New Submission offers
+  // Upload | Use form. "Use form" shows the page as a Form workflow would.
+  const offersFormEntry = useMemo(
+    () => offersFormOnInitiate(workflow),
+    [workflow],
+  )
+  const [entryMode, setEntryMode] = useState<InitiateEntryMode>('upload')
+  const isUsingFormEntry = offersFormEntry && entryMode === 'form'
+  const isDocumentForm = initiateType === 'DOCUMENTFORM' && !isUsingFormEntry
   // Attachments / Comments header shortcuts: only for form-initiated workflows
-  const isFormInitiated = initiateType === 'FORM'
+  const isFormInitiated = initiateType === 'FORM' || isUsingFormEntry
 
   const isCompleted =
     Boolean(requestData?.isCompleted) ||
@@ -738,6 +750,16 @@ const WorkflowRequest = ({
         }
         return
       }
+      // A field with a wrong format (email, phone, ...): bring it into view.
+      const invalidIds =
+        ('invalidFieldIds' in result && result.invalidFieldIds) || []
+      const firstInvalid = invalidIds
+        .map((id) => document.querySelector(`[data-field-id="${id}"]`))
+        .find(Boolean)
+      firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      firstInvalid
+        ?.querySelector<HTMLElement>('input:not([type="hidden"]), textarea')
+        ?.focus({ preventScroll: true })
       showToast({
         message:
           ('error' in result && result.error) ||
@@ -937,6 +959,13 @@ const WorkflowRequest = ({
     )
   }
 
+  // The choice stays until a document is being processed or the request exists.
+  const showEntryChoice =
+    offersFormEntry &&
+    uploadedFiles.length === 0 &&
+    !createdInstanceId &&
+    !isStartingAgentWorkflow
+
   const subWorkflowActions =
     subWorkflow.canInitiate || pendingSubProcesses.length > 0 ? (
       <div className='flex items-center gap-1.5'>
@@ -995,6 +1024,10 @@ const WorkflowRequest = ({
                   : undefined
               }
             />
+
+            {showEntryChoice && !isLoadingForm && !loadError ? (
+              <InitiateEntryChoice value={entryMode} onChange={setEntryMode} />
+            ) : null}
 
             {isLoadingForm ? (
               <AnimateFadeIn className='flex flex-1 flex-col items-center justify-center gap-3'>
