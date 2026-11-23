@@ -5430,7 +5430,8 @@ function WizardContent({
     )
     setNewFieldName('')
     setNewFieldOptionsJson(JSON.stringify({ type: 'predefined', values: [] }))
-    setNewFieldType(String(fieldTypeOptions[0]?.value || 'SHORT_TEXT'))
+    // Back to the starting type. The options are sorted A-Z, so the first one is "Auto Generated".
+    setNewFieldType('SHORT_TEXT')
     setNewIsFolder(false)
     setNewIsMandatory(false)
     setNewFieldIcon(
