@@ -78,6 +78,10 @@ builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Ti
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoSyncJobs>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoQueue>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>();
+builder.Services.Configure<SaaSApp.Api.Services.Sandbox.SandboxOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Sandbox.SandboxOptions.SectionName));
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.MoveToAppJob>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxSetupCopier>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
@@ -352,7 +356,8 @@ if (hangfireEnabled)
             // Fixed name. MachineName made every PC and every new container a different server,
             // so each API publish left the previous one Aborted.
             options.ServerName = serverName;
-            options.Queues = ["default"];
+            // tenant-ops first: Move to App / push jobs must not wait behind long AP agent jobs.
+            options.Queues = ["tenant-ops", "default"];
             options.SchedulePollingInterval = TimeSpan.FromSeconds(15);
             // Docker stop_grace_period is 30s. Unregister before the process is killed.
             options.StopTimeout = TimeSpan.FromSeconds(10);
@@ -495,6 +500,7 @@ app.UseAuthorization();
 app.UseMiddleware<EmailTenantResolutionMiddleware>();
 // Resolve tenant DB connection from catalog (must run after auth so JWT/tid is available)
 app.UseMiddleware<TenantConnectionMiddleware>();
+app.UseMiddleware<SandboxLockMiddleware>();
 app.UseMiddleware<RepositoryShareMiddleware>();
 app.UseMiddleware<UsersPermissionSchemaEnsuringMiddleware>();
 // Ensure workflow schema exists in tenant DB before workflow operations
@@ -542,6 +548,9 @@ if (hangfireEnabled)
         // Daily: trials past TrialEndsAtUtc -> expired (+ Brevo TRIAL_STATUS=expired).
         RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>(
             "tenant-trial-expiry", s => s.ExpireTrialsAsync(CancellationToken.None), "15 0 * * *");
+        // Daily: sandbox trial reminder mails (2 days and 1 day left by default; catch-up safe).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Sandbox.SandboxService>(
+            "sandbox-trial-reminders", s => s.SendTrialRemindersAsync(CancellationToken.None), "0 4 * * *");
     }
     catch (Exception ex)
     {

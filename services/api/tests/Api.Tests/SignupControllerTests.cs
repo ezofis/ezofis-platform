@@ -16,6 +16,10 @@ public class SignupControllerTests
                 "Acme",
                 "ezofis_Tenant_11111111",
                 "Host=db.example.com;Database=ezofis_Tenant_11111111;Username=admin;Password=super-secret"));
+
+        public Task<int> CopyUsersAsync(string sandboxConnectionString, Guid sandboxTenantId, string appConnectionString, Guid appTenantId,
+            IReadOnlyCollection<string> emails, CancellationToken cancellationToken)
+            => Task.FromResult(0);
     }
 
     [Fact]
