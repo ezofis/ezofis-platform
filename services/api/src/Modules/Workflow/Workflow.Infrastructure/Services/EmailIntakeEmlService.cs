@@ -116,6 +116,21 @@ public sealed class EmailIntakeEmlService
             return 0;
         }
 
+        // Sign-in and security notices from the mailbox's own provider (e.g. Google "Security alert" after
+        // connecting) are never business emails: keep them in the archive, but start no ticket.
+        if (IsAccountNotice(headers.From))
+        {
+            status.Status = EmailIntakeStatus.Skipped;
+            status.Summary = "No ticket: account security notice from the mail provider.";
+            status.Log(status.Summary);
+            await _status.SaveAsync(tenantId, statusPath, status, cancellationToken);
+            _logger.LogInformation(
+                "Email intake: message {MessageId} from {From} is an account notice; no ticket.",
+                providerMessageId,
+                headers.From);
+            return 0;
+        }
+
         // Same event key as the webhook path, so one email reaching the workflow both ways starts once.
         var email = new IncomingEmail(
             TenantId: tenantId,
@@ -175,6 +190,17 @@ public sealed class EmailIntakeEmlService
             throw;
         }
     }
+
+    /// <summary>Senders of Google / Microsoft account sign-in and security notices.</summary>
+    private static readonly HashSet<string> AccountNoticeSenders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "no-reply@accounts.google.com",
+        "account-security-noreply@accountprotection.microsoft.com",
+    };
+
+    /// <summary>True when the email is a Google / Microsoft account notice (not a business email).</summary>
+    public static bool IsAccountNotice(string? from) =>
+        !string.IsNullOrWhiteSpace(from) && AccountNoticeSenders.Contains(from.Trim());
 
     /// <summary>The full original email (RFC 822) from Gmail or Outlook.</summary>
     private async Task<byte[]> DownloadEmlAsync(

@@ -22,6 +22,7 @@ public sealed class RunWatchFoxInvoiceJob
     private readonly IOptions<WatchFoxOptions> _options;
     private readonly IConfiguration _configuration;
     private readonly ILogger<RunWatchFoxInvoiceJob> _logger;
+    private readonly EmailIntakeStatusStore _status;
 
     public RunWatchFoxInvoiceJob(
         IServiceScopeFactory scopes,
@@ -29,8 +30,10 @@ public sealed class RunWatchFoxInvoiceJob
         IHttpClientFactory http,
         IOptions<WatchFoxOptions> options,
         IConfiguration configuration,
-        ILogger<RunWatchFoxInvoiceJob> logger)
+        ILogger<RunWatchFoxInvoiceJob> logger,
+        EmailIntakeStatusStore status)
     {
+        _status = status;
         _scopes = scopes;
         _connectionStrings = connectionStrings;
         _http = http;
@@ -94,6 +97,11 @@ public sealed class RunWatchFoxInvoiceJob
                     args.EventKey,
                     started.InstanceId,
                     args.FileName);
+
+                // Email intake: record the ticket on the email's status.json (the Agent Activity report reads it).
+                if (!string.IsNullOrWhiteSpace(args.StatusPath))
+                    await _status.SetTicketAsync(
+                        args.TenantId, args.StatusPath, args.EventKey, EmailIntakeStatusTicket.CreatedState, started.InstanceId, null);
             }
             finally
             {
@@ -104,6 +112,10 @@ public sealed class RunWatchFoxInvoiceJob
         {
             _logger.LogError(ex, "WatchFox invoice job failed for {EventKey}.", args.EventKey);
             await ReleaseClaimAsync(args.EventKey);
+            // Hangfire retries the job; a later success replaces this with "Created".
+            if (!string.IsNullOrWhiteSpace(args.StatusPath))
+                await _status.SetTicketAsync(
+                    args.TenantId, args.StatusPath, args.EventKey, EmailIntakeStatusTicket.FailedState, null, ex.Message);
             throw;
         }
     }

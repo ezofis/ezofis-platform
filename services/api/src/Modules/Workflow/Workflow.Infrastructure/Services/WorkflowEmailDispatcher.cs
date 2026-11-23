@@ -228,7 +228,8 @@ public sealed class WorkflowEmailDispatcher
             Subject: email.Subject,
             ReceivedUnix: email.ReceivedUnix,
             MessageId: email.MessageId,
-            Content: attachment.Content);
+            Content: attachment.Content,
+            StatusPath: email.StatusPath);
         BackgroundJob.Enqueue<RunWatchFoxInvoiceJob>(job => job.Execute(args, null));
     }
 

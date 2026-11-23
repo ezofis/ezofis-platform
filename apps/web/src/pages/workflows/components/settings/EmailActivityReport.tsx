@@ -1,11 +1,10 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
-import {
-  type EmailActivityItem,
-  listEmailActivity,
-} from '@/api/v6/emailIntake'
+import { agentDisplayName } from '@/api/v6/agentActivity'
+import { type EmailActivityItem, listEmailActivity } from '@/api/v6/emailIntake'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -14,20 +13,8 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import Modal from '@/components/base/Modal'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
-import { agentDisplayName } from '@/api/v6/agentActivity'
-import AgentRunsView from './AgentRunsView'
 import cn from '@/utils/cn'
-
-interface ViewProps {
-  /** Workflow chosen when the report opens; null or missing = all workflows. */
-  initialWorkflowId?: null | string
-  /** False when the caller draws its own title (the Agent Activity popup). */
-  showHeader?: boolean
-  /** The popup's header Download button calls this; the view then hides its own Export button. */
-  exportRef?: { current: (() => void) | null }
-  /** Shows a close button (popup use). */
-  onClose?: () => void
-}
+import AgentRunsView from './AgentRunsView'
 
 interface PopupProps {
   /** Agents with runs in this workflow (technical names, e.g. "ap"); each gets a tab. */
@@ -41,6 +28,17 @@ interface PopupProps {
 }
 
 type ResultGroup = 'created' | 'failed' | 'progress' | 'saved' | 'skipped'
+
+interface ViewProps {
+  /** The popup's header Download button calls this; the view then hides its own Export button. */
+  exportRef?: { current: (() => void) | null }
+  /** Workflow chosen when the report opens; null or missing = all workflows. */
+  initialWorkflowId?: null | string
+  /** False when the caller draws its own title (the Agent Activity popup). */
+  showHeader?: boolean
+  /** Shows a close button (popup use). */
+  onClose?: () => void
+}
 
 const MAX_DAYS = 31
 
@@ -85,7 +83,6 @@ const formatWhen = (utc: string) =>
     month: 'short',
   })
 
-
 /**
  * Agent Activity popup (Settings › Workflows › agent icon): one tab per agent for this workflow. Email shows
  * what happened to each incoming email; more agents (AP agent, …) get their own tab.
@@ -100,7 +97,10 @@ export default function EmailActivityReport({
 }: PopupProps) {
   const { t } = useLingui()
   // One tab per agent that has a log for this workflow: Email first, then each AI agent.
-  const tabs = [...(hasEmail ? ['email'] : []), ...agents.map((a) => `agent:${a}`)]
+  const tabs = [
+    ...(hasEmail ? ['email'] : []),
+    ...agents.map((a) => `agent:${a}`),
+  ]
   const [tab, setTab] = useState(tabs[0] ?? 'email')
   const exportRef = useRef<(() => void) | null>(null)
   return (
@@ -152,7 +152,12 @@ export default function EmailActivityReport({
             >
               {tabs.map((key) =>
                 key === 'email' ? (
-                  <Tab icon='lucide:mail' key={key} label={t`Email`} value={key} />
+                  <Tab
+                    icon='lucide:mail'
+                    key={key}
+                    label={t`Email`}
+                    value={key}
+                  />
                 ) : (
                   <Tab
                     icon='fluent:bot-sparkle-24-regular'
@@ -169,8 +174,8 @@ export default function EmailActivityReport({
             {tab === 'email' ? (
               <EmailActivityReportView
                 exportRef={exportRef}
-                key='email'
                 initialWorkflowId={workflowId}
+                key='email'
                 showHeader={false}
               />
             ) : (
@@ -194,9 +199,9 @@ export default function EmailActivityReport({
  * tickets and timeline. Used by Settings › Email intake log and by the popup above.
  */
 export function EmailActivityReportView({
+  exportRef,
   initialWorkflowId,
   showHeader = true,
-  exportRef,
   onClose,
 }: ViewProps) {
   const { t } = useLingui()
@@ -209,13 +214,14 @@ export function EmailActivityReportView({
   const [mailbox, setMailbox] = useState('all')
 
   const days = from && to ? daysBetween(from, to) : 0
-  const rangeError = !from || !to
-    ? t`Choose both dates.`
-    : days < 1
-      ? t`The end date is before the start date.`
-      : days > MAX_DAYS
-        ? t`Choose at most ${MAX_DAYS} days.`
-        : null
+  const rangeError =
+    !from || !to
+      ? t`Choose both dates.`
+      : days < 1
+        ? t`The end date is before the start date.`
+        : days > MAX_DAYS
+          ? t`Choose at most ${MAX_DAYS} days.`
+          : null
 
   const {
     data: rows = [],
@@ -232,7 +238,6 @@ export function EmailActivityReportView({
       ),
   })
 
-
   const groupLabel: Record<ResultGroup, string> = {
     created: t`Created`,
     failed: t`Failed`,
@@ -243,7 +248,9 @@ export function EmailActivityReportView({
 
   const mailboxes = useMemo(
     () =>
-      [...new Set(rows.map((row) => row.mailbox).filter(Boolean))].sort() as string[],
+      [
+        ...new Set(rows.map((row) => row.mailbox).filter(Boolean)),
+      ].sort() as string[],
     [rows],
   )
   const shown = rows.filter(
@@ -278,6 +285,7 @@ export function EmailActivityReportView({
       t`Mailbox`,
       t`Result`,
       t`Tickets created`,
+      t`Request numbers`,
       t`Attachments`,
       t`Decision`,
       t`Error`,
@@ -290,6 +298,7 @@ export function EmailActivityReportView({
         row.mailbox,
         row.status,
         row.ticketsCreated,
+        requestNumbers(row).join(', '),
         row.attachments,
         row.decision,
         row.error,
@@ -312,20 +321,21 @@ export function EmailActivityReportView({
 
   if (exportRef) exportRef.current = rangeError ? null : exportCsv
 
-  const stats: { group: 'all' | ResultGroup; label: string; value: number }[] = [
-    { group: 'all', label: t`Emails received`, value: rows.length },
-    { group: 'created', label: t`Tickets created`, value: ticketsCreated },
-    { group: 'skipped', label: t`Skipped`, value: count('skipped') },
-    {
-      group: 'failed',
-      label: t`Failed`,
-      value: count('failed'),
-    },
-  ]
+  const stats: { group: 'all' | ResultGroup; label: string; value: number }[] =
+    [
+      { group: 'all', label: t`Emails received`, value: rows.length },
+      { group: 'created', label: t`Tickets created`, value: ticketsCreated },
+      { group: 'skipped', label: t`Skipped`, value: count('skipped') },
+      {
+        group: 'failed',
+        label: t`Failed`,
+        value: count('failed'),
+      },
+    ]
 
   return (
     <div className='flex flex-col gap-4'>
-        {showHeader ? (
+      {showHeader ? (
         <div className='flex items-start justify-between gap-4'>
           <div className='flex items-start gap-3'>
             <span className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-3 text-primary-9'>
@@ -351,149 +361,149 @@ export function EmailActivityReportView({
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      <>
+        <div
+          className={cn(
+            'grid items-end gap-3',
+            exportRef
+              ? 'md:grid-cols-4'
+              : 'md:grid-cols-[1fr_1fr_1fr_1fr_auto]',
+          )}
+        >
+          <InputDate
+            label={t`From`}
+            maxDate={to || undefined}
+            popoverProps={{ zIndex: ABOVE_MODAL }}
+            value={from}
+            onChange={(value) => setFrom(value ?? '')}
+          />
+          <InputDate
+            label={t`To`}
+            maxDate={isoDay(new Date())}
+            minDate={from || undefined}
+            popoverProps={{ zIndex: ABOVE_MODAL }}
+            value={to}
+            onChange={(value) => setTo(value ?? '')}
+          />
+          <InputSelect
+            dropdownZIndex={ABOVE_MODAL}
+            label={t`Result`}
+            options={resultOptions}
+            value={resultOptions.find((o) => o.id === result) ?? null}
+            onChange={(option) =>
+              setResult((option?.id as 'all' | ResultGroup) ?? 'all')
+            }
+          />
+          <InputSelect
+            dropdownZIndex={ABOVE_MODAL}
+            label={t`Mailbox`}
+            options={mailboxOptions}
+            value={mailboxOptions.find((o) => o.id === mailbox) ?? null}
+            onChange={(option) => setMailbox(String(option?.id ?? 'all'))}
+          />
+          {exportRef ? null : (
+            <Button
+              color='gray'
+              disabled={isFetching || Boolean(rangeError)}
+              icon='lucide:download'
+              label={t`Export`}
+              size='md'
+              variant='outline'
+              onClick={exportCsv}
+            />
+          )}
+        </div>
+
+        {rangeError ? (
+          <p className='text-12 text-red-11'>{rangeError}</p>
         ) : null}
 
-        <>
-            <div
-              className={cn(
-                'grid items-end gap-3',
-                exportRef
-                  ? 'md:grid-cols-4'
-                  : 'md:grid-cols-[1fr_1fr_1fr_1fr_auto]',
-              )}
-            >
-              <InputDate
-                popoverProps={{ zIndex: ABOVE_MODAL }}
-                label={t`From`}
-                maxDate={to || undefined}
-                value={from}
-                onChange={(value) => setFrom(value ?? '')}
-              />
-              <InputDate
-                popoverProps={{ zIndex: ABOVE_MODAL }}
-                label={t`To`}
-                maxDate={isoDay(new Date())}
-                minDate={from || undefined}
-                value={to}
-                onChange={(value) => setTo(value ?? '')}
-              />
-              <InputSelect
-                dropdownZIndex={ABOVE_MODAL}
-                label={t`Result`}
-                options={resultOptions}
-                value={resultOptions.find((o) => o.id === result) ?? null}
-                onChange={(option) =>
-                  setResult((option?.id as 'all' | ResultGroup) ?? 'all')
-                }
-              />
-              <InputSelect
-                dropdownZIndex={ABOVE_MODAL}
-                label={t`Mailbox`}
-                options={mailboxOptions}
-                value={mailboxOptions.find((o) => o.id === mailbox) ?? null}
-                onChange={(option) => setMailbox(String(option?.id ?? 'all'))}
-              />
-              {exportRef ? null : (
-                <Button
-                  color='gray'
-                  disabled={isFetching || Boolean(rangeError)}
-                  icon='lucide:download'
-                  label={t`Export`}
-                  size='md'
-                  variant='outline'
-                  onClick={exportCsv}
-                />
-              )}
-            </div>
-
-            {rangeError ? (
-              <p className='text-12 text-red-11'>{rangeError}</p>
-            ) : null}
-
-            <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
-              {stats.map((stat) => {
-                const active = result === stat.group
-                return (
-                  <button
-                    key={stat.group}
-                    type='button'
-                    className={cn(
-                      'flex flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left transition-colors',
-                      active
-                        ? 'border-primary-9/45 bg-primary-2'
-                        : 'border-gray-3 bg-surface hover:border-gray-4',
-                    )}
-                    onClick={() => setResult(stat.group)}
-                  >
-                    <span className='text-2xl font-semibold text-gray-12'>
-                      {isFetching ? '–' : stat.value}
-                    </span>
-                    <span className='flex items-center gap-1.5 text-12 text-gray-10'>
-                      {stat.group !== 'all' ? (
-                        <span
-                          className={cn(
-                            'size-2 rounded-full',
-                            GROUP_STYLE[stat.group].dot,
-                          )}
-                        />
-                      ) : null}
-                      {stat.label}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className='overflow-hidden rounded-xl border border-gray-3'>
-              <div className='grid grid-cols-[150px_minmax(0,1.2fr)_minmax(0,1.6fr)_130px_70px] gap-3 border-b border-gray-3 bg-gray-1 px-4 py-2.5 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
-                <span>{t`Received`}</span>
-                <span>{t`From`}</span>
-                <span>{t`Subject`}</span>
-                <span>{t`Result`}</span>
-                <span className='text-right'>{t`Tickets`}</span>
-              </div>
-              <div className='max-h-[360px] overflow-y-auto [scrollbar-width:thin]'>
-                {isFetching ? (
-                  <div className='space-y-2 p-4'>
-                    {[0, 1, 2, 3].map((i) => (
-                      <div
-                        className='h-9 animate-pulse rounded-lg bg-gray-2'
-                        key={i}
-                      />
-                    ))}
-                  </div>
-                ) : error ? (
-                  <p className='px-4 py-8 text-center text-13 text-red-11'>
-                    {error instanceof Error
-                      ? error.message
-                      : t`Could not load the email activity.`}
-                  </p>
-                ) : shown.length === 0 ? (
-                  <div className='flex flex-col items-center gap-2 px-4 py-10 text-center'>
-                    <Icon className='size-8 text-gray-7' name='lucide:inbox' />
-                    <p className='text-13 font-medium text-gray-12'>
-                      {t`No emails in this range`}
-                    </p>
-                    <p className='text-12 text-gray-10'>
-                      {t`Try a wider date range or another filter.`}
-                    </p>
-                  </div>
-                ) : (
-                  shown.map((row) => (
-                    <ActivityRow
-                      key={row.folder}
-                      label={groupLabel[groupOf(row.status)]}
-                      row={row}
-                    />
-                  ))
+        <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
+          {stats.map((stat) => {
+            const active = result === stat.group
+            return (
+              <button
+                key={stat.group}
+                type='button'
+                className={cn(
+                  'flex flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left transition-colors',
+                  active
+                    ? 'border-primary-9/45 bg-primary-2'
+                    : 'border-gray-3 bg-surface hover:border-gray-4',
                 )}
-              </div>
-            </div>
+                onClick={() => setResult(stat.group)}
+              >
+                <span className='text-2xl font-semibold text-gray-12'>
+                  {isFetching ? '–' : stat.value}
+                </span>
+                <span className='flex items-center gap-1.5 text-12 text-gray-10'>
+                  {stat.group !== 'all' ? (
+                    <span
+                      className={cn(
+                        'size-2 rounded-full',
+                        GROUP_STYLE[stat.group].dot,
+                      )}
+                    />
+                  ) : null}
+                  {stat.label}
+                </span>
+              </button>
+            )
+          })}
+        </div>
 
-            <p className='text-right text-12 text-gray-10'>
-              {t`Showing ${shown.length} of ${rows.length} · ${days} days`}
-            </p>
-        </>
+        <div className='overflow-hidden rounded-xl border border-gray-3'>
+          <div className='grid grid-cols-[150px_minmax(0,1.2fr)_minmax(0,1.6fr)_130px_140px] gap-3 border-b border-gray-3 bg-gray-1 px-4 py-2.5 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+            <span>{t`Received`}</span>
+            <span>{t`From`}</span>
+            <span>{t`Subject`}</span>
+            <span>{t`Result`}</span>
+            <span className='text-right'>{t`Tickets`}</span>
+          </div>
+          <div className='max-h-[360px] [scrollbar-width:thin] overflow-y-auto'>
+            {isFetching ? (
+              <div className='space-y-2 p-4'>
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    className='h-9 animate-pulse rounded-lg bg-gray-2'
+                    key={i}
+                  />
+                ))}
+              </div>
+            ) : error ? (
+              <p className='px-4 py-8 text-center text-13 text-red-11'>
+                {error instanceof Error
+                  ? error.message
+                  : t`Could not load the email activity.`}
+              </p>
+            ) : shown.length === 0 ? (
+              <div className='flex flex-col items-center gap-2 px-4 py-10 text-center'>
+                <Icon className='size-8 text-gray-7' name='lucide:inbox' />
+                <p className='text-13 font-medium text-gray-12'>
+                  {t`No emails in this range`}
+                </p>
+                <p className='text-12 text-gray-10'>
+                  {t`Try a wider date range or another filter.`}
+                </p>
+              </div>
+            ) : (
+              shown.map((row) => (
+                <ActivityRow
+                  key={row.folder}
+                  label={groupLabel[groupOf(row.status)]}
+                  row={row}
+                />
+              ))
+            )}
+          </div>
+        </div>
+
+        <p className='text-right text-12 text-gray-10'>
+          {t`Showing ${shown.length} of ${rows.length} · ${days} days`}
+        </p>
+      </>
     </div>
   )
 }
@@ -506,10 +516,11 @@ function ActivityRow({
   row: EmailActivityItem
 }) {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const style = GROUP_STYLE[groupOf(row.status)]
   return (
     <div
-      className='grid w-full grid-cols-[150px_minmax(0,1.2fr)_minmax(0,1.6fr)_130px_70px] items-center gap-3 border-b border-gray-3/60 px-4 py-2.5 text-left text-13 last:border-b-0'
+      className='grid w-full grid-cols-[150px_minmax(0,1.2fr)_minmax(0,1.6fr)_130px_140px] items-center gap-3 border-b border-gray-3/60 px-4 py-2.5 text-left text-13 last:border-b-0'
       title={row.error ?? row.decision ?? undefined}
     >
       <span className='text-gray-11'>{formatWhen(row.receivedAtUtc)}</span>
@@ -521,9 +532,33 @@ function ActivityRow({
         <span className={cn('size-2 shrink-0 rounded-full', style.dot)} />
         {label}
       </span>
-      <span className='text-right font-medium text-gray-12'>
-        {row.ticketsCreated}
+      <span className='flex flex-wrap justify-end gap-1 text-right font-medium text-gray-12'>
+        {row.requests?.length
+          ? row.requests.map((request) => (
+              <button
+                className='cursor-pointer rounded-md bg-blue-3 px-1.5 py-0.5 text-12 text-blue-11 transition-colors hover:bg-blue-4 active:scale-95'
+                key={request.instanceId}
+                title={t`Open this request`}
+                type='button'
+                onClick={() =>
+                  void navigate({
+                    search: {
+                      processId: request.instanceId,
+                      workflowId: row.workflowId,
+                    },
+                    to: '/requests',
+                  })
+                }
+              >
+                {request.requestNo || t`Open`}
+              </button>
+            ))
+          : row.ticketsCreated}
       </span>
     </div>
   )
 }
+
+/** Request numbers of the tickets an email started (for the CSV). */
+const requestNumbers = (row: EmailActivityItem) =>
+  (row.requests ?? []).map((request) => request.requestNo ?? request.instanceId)
