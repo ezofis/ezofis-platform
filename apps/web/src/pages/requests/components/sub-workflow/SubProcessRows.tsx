@@ -56,20 +56,16 @@ const SubProcessRows = ({ rows }: Props) => {
     forceClosed: t`Force Closed`,
     running: t`In-progress`,
   }
-  const count = rows.length
 
   return (
-    <div className='animate-in fade-in slide-in-from-top-1 mt-1 ml-6 border-l-2 border-primary-3 pl-3 duration-200'>
-      <div className='mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-gray-9 uppercase'>
-        <Icon className='size-3.5' name='tabler:sitemap' />
-        {t`Sub Process`} · {count}
-      </div>
-      <ul className='space-y-1.5'>
+    <div className='relative mt-1.5 mb-1 ml-6 pl-4 before:absolute before:top-0 before:bottom-3 before:left-0 before:w-0.5 before:rounded-full before:bg-primary-5/40 sm:ml-8 sm:pl-5'>
+      <ul className='space-y-2'>
         {rows.map((row) => {
           const status = getSubProcessStatus(row)
           const isOpening = openingId === String(row.processId)
           // In-progress rows show the stage they are on; finished ones the outcome.
           const pill = status === 'running' ? row.stage : statusLabel[status]
+          const isTerminal = status === 'completed'
           const raisedAt = row.raisedAt ? parseUtcDate(row.raisedAt) : null
           const lastActionAge =
             typeof row.duration === 'number'
@@ -77,9 +73,11 @@ const SubProcessRows = ({ rows }: Props) => {
               : formatRunningTime(row.raisedAt)
           const tone = ICON_TONE[status]
           return (
-            <li key={`${row.subWorkflowId}:${row.processId}`}>
+            <li className='relative' key={`${row.subWorkflowId}:${row.processId}`}>
+              {/* Connector elbow leading from parent line to this sub-ticket */}
+              <div className='absolute -left-4 top-5 h-px w-4 bg-primary-5/40 sm:-left-5 sm:w-5' />
               <button
-                className='group/sub flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3 text-left transition-all duration-200 hover:border-primary-4 hover:shadow-sm active:scale-[0.995] disabled:cursor-wait disabled:opacity-60'
+                className='group/sub flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 text-left transition-all duration-200 hover:border-primary-4 hover:shadow-xs active:scale-[0.995] disabled:cursor-wait disabled:opacity-60'
                 disabled={Boolean(openingId)}
                 title={statusLabel[status]}
                 type='button'
@@ -91,7 +89,7 @@ const SubProcessRows = ({ rows }: Props) => {
                   })
                 }}
               >
-                <span
+                <div
                   className={cn(
                     'flex size-8 shrink-0 items-center justify-center rounded-full',
                     isOpening ? 'bg-primary-2' : tone.bg,
@@ -108,45 +106,44 @@ const SubProcessRows = ({ rows }: Props) => {
                         : SUB_PROCESS_STATUS_META[status].icon
                     }
                   />
-                </span>
+                </div>
 
-                <span className='min-w-0 flex-1 overflow-hidden'>
-                  <span className='flex min-w-0 flex-nowrap items-center gap-2.5'>
+                <div className='min-w-0 flex-1 overflow-hidden'>
+                  {/* Top row: Request No, Stage pill, Sub-workflow name tag */}
+                  <div className='flex min-w-0 flex-nowrap items-center gap-2.5'>
                     <Tooltip
                       className='min-w-0 shrink'
                       color='white'
                       content={row.requestNo}
                       position='bottom-start'
                     >
-                      <span className='min-w-0 truncate text-[15px] font-medium tracking-tight whitespace-nowrap text-[var(--text-primary)] transition-colors group-hover/sub:text-[var(--primary-9)] group-hover/sub:underline'>
+                      <h4 className='min-w-0 truncate text-[14px] font-medium tracking-tight whitespace-nowrap text-[var(--text-primary)] transition-colors group-hover/sub:text-[var(--primary-9)] group-hover/sub:underline'>
                         {row.requestNo}
-                      </span>
+                      </h4>
                     </Tooltip>
                     {pill ? (
                       <span
                         className={cn(
-                          'shrink-0 rounded-full border px-2 py-px text-[11px] font-semibold',
-                          PILL_TONE[status],
+                          'inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                          isTerminal
+                            ? 'border-green-3 bg-green-1 text-green-11'
+                            : 'border-purple-3 bg-purple-1 text-purple-11',
                         )}
                       >
                         {pill}
                       </span>
                     ) : null}
                     {row.subWorkflowName ? (
-                      <Tooltip
-                        className='min-w-0 shrink'
-                        color='white'
-                        content={row.subWorkflowName}
-                        position='bottom-start'
-                      >
-                        <span className='min-w-0 truncate text-11 text-gray-9'>
-                          {row.subWorkflowName}
-                        </span>
-                      </Tooltip>
+                      <span className='inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-4 bg-gray-2 px-2 py-0.5 text-[11px] font-medium text-gray-11'>
+                        <Icon className='size-3 text-gray-7' name='tabler:sitemap' />
+                        <span className='max-w-[130px] truncate'>{row.subWorkflowName}</span>
+                      </span>
                     ) : null}
-                  </span>
+                  </div>
+
+                  {/* Preview Fields identical format to GenericGridCard */}
                   {row.preview?.length ? (
-                    <span className='mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 overflow-hidden'>
+                    <div className='mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 overflow-hidden'>
                       {row.preview.map((field, idx) => (
                         <span
                           className='flex max-w-full min-w-0 items-center gap-1.5'
@@ -156,23 +153,24 @@ const SubProcessRows = ({ rows }: Props) => {
                           {idx > 0 && (
                             <span className='shrink-0 text-gray-6'>·</span>
                           )}
-                          <span className='min-w-0 truncate text-11 font-medium text-gray-10'>
+                          <div className='min-w-0 truncate text-11 font-medium text-gray-10'>
                             {field.value}
-                          </span>
+                          </div>
                         </span>
                       ))}
-                    </span>
+                    </div>
                   ) : null}
-                </span>
+                </div>
 
-                <span className='hidden shrink-0 items-center gap-5 text-12 md:flex'>
-                  <span className='flex flex-col items-end gap-0.5 text-right'>
+                {/* Right side: Raised by, date, duration */}
+                <div className='hidden shrink-0 items-center gap-5 text-12 md:flex'>
+                  <div className='flex flex-col items-end gap-0.5 text-right'>
                     {row.raisedBy ? (
                       <Tooltip
                         content={`Raised By: ${row.raisedBy}`}
                         position='bottom'
                       >
-                        <span className='flex items-center gap-1.5 font-medium text-gray-11'>
+                        <div className='flex items-center gap-1.5 font-medium text-gray-11'>
                           <Icon
                             className='size-3.5 text-gray-8'
                             name='tabler:user'
@@ -180,7 +178,7 @@ const SubProcessRows = ({ rows }: Props) => {
                           <span className='max-w-[150px] truncate'>
                             {row.raisedBy}
                           </span>
-                        </span>
+                        </div>
                       </Tooltip>
                     ) : null}
                     {raisedAt ? (
@@ -188,7 +186,7 @@ const SubProcessRows = ({ rows }: Props) => {
                         content={`Raised Date: ${dayjs(raisedAt).format('DD-MMM-YYYY hh:mm A')}`}
                         position='bottom'
                       >
-                        <span className='flex items-center gap-1 text-11 text-gray-9'>
+                        <div className='flex items-center gap-1 text-11 text-gray-9'>
                           <Icon
                             className='size-3 text-gray-7'
                             name='tabler:calendar'
@@ -196,10 +194,10 @@ const SubProcessRows = ({ rows }: Props) => {
                           <span>
                             {dayjs(raisedAt).format('DD-MMM-YYYY hh:mm A')}
                           </span>
-                        </span>
+                        </div>
                       </Tooltip>
                     ) : null}
-                  </span>
+                  </div>
                   {lastActionAge ? (
                     <span
                       className={cn(
@@ -218,7 +216,7 @@ const SubProcessRows = ({ rows }: Props) => {
                       <span>{lastActionAge}</span>
                     </span>
                   ) : null}
-                </span>
+                </div>
 
                 <Icon
                   className='size-4 shrink-0 text-gray-6 transition-colors group-hover/sub:text-gray-9'
