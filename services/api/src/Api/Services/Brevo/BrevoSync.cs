@@ -165,6 +165,7 @@ public sealed class BrevoQueue(IServiceProvider services, IOptions<BrevoOptions>
 public sealed class TenantSubscriptionService(
     IDbContextFactory<CatalogDbContext> catalogFactory,
     BrevoQueue brevo,
+    SaaSApp.Api.Services.Sandbox.SandboxService sandbox,
     ILogger<TenantSubscriptionService> logger)
 {
     /// <summary>Marks the tenant paid. Returns false if the tenant does not exist. Call from billing / webhooks.</summary>
@@ -189,12 +190,14 @@ public sealed class TenantSubscriptionService(
         var now = DateTime.UtcNow;
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var due = await db.Tenants
-            .Where(t => t.SubscriptionStatus == TenantSubscriptionStatus.Trial && t.TrialEndsAtUtc != null && t.TrialEndsAtUtc < now)
+            .Where(t => t.SubscriptionStatus == TenantSubscriptionStatus.Trial && t.TrialEndsAtUtc != null && t.TrialEndsAtUtc < now
+                && t.GoLiveRequestedAtUtc == null) // go-live requested = trial paused
             .ToListAsync(ct);
         foreach (var t in due)
         {
             t.SubscriptionStatus = TenantSubscriptionStatus.Expired;
             t.ModifiedAtUtc = now;
+            sandbox.Lock(t, now); // sandbox: paused (view only) + delete date
         }
         await db.SaveChangesAsync(ct);
         foreach (var t in due) brevo.Status(t.Id, "expired");

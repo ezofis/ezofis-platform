@@ -24,6 +24,51 @@ public sealed class Tenant
     public string SubscriptionStatus { get; set; } = TenantSubscriptionStatus.Trial;
     public DateTime? TrialEndsAtUtc { get; set; }
     public DateTime? UpgradedAtUtc { get; set; }
+
+    // ---- Sandbox / Live pairing (see TenantEnvironment) ----
+    /// <summary>sandbox | live. Signup creates a sandbox; go-live creates the live row.</summary>
+    public string Environment { get; set; } = TenantEnvironment.Live;
+    /// <summary>The other tenant of the sandbox/live pair (null until go-live).</summary>
+    public Guid? PairedTenantId { get; set; }
+    public DateTime? GoLiveRequestedAtUtc { get; set; }
+    /// <summary>Go-live request from the wizard (plan, users, selection, contact) as JSON.</summary>
+    public string? GoLiveRequestJson { get; set; }
+    public DateTime? GoLiveAtUtc { get; set; }
+    public DateTime? ReminderFirstSentAtUtc { get; set; }
+    public DateTime? ReminderFinalSentAtUtc { get; set; }
+    /// <summary>Set when the trial ended and the sandbox was paused.</summary>
+    public DateTime? LockedAtUtc { get; set; }
+    /// <summary>Set when the one-time trial extension was used.</summary>
+    public DateTime? TrialExtendedAtUtc { get; set; }
+    /// <summary>A paused, never-live sandbox is deleted after this date.</summary>
+    public DateTime? DeleteAfterUtc { get; set; }
+    public string? SchemaVersion { get; set; }
+}
+
+/// <summary>catalog.TenantJobs: long tenant operations (Move to App, later push) and their progress.</summary>
+public sealed class TenantJob
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    /// <summary>move-to-app | push</summary>
+    public string Kind { get; set; } = null!;
+    /// <summary>queued | running | done | failed</summary>
+    public string Status { get; set; } = "queued";
+    public string? Step { get; set; }
+    public int Progress { get; set; }
+    public string? PayloadJson { get; set; }
+    public string? Error { get; set; }
+    public string? RequestedBy { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? StartedAtUtc { get; set; }
+    public DateTime? FinishedAtUtc { get; set; }
+}
+
+/// <summary>Allowed values for <see cref="Tenant.Environment"/>.</summary>
+public static class TenantEnvironment
+{
+    public const string Sandbox = "sandbox";
+    public const string Live = "live";
 }
 
 /// <summary>Allowed values for <see cref="Tenant.SubscriptionStatus"/>.</summary>

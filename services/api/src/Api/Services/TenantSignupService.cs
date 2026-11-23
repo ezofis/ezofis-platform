@@ -24,6 +24,8 @@ namespace SaaSApp.Api.Services;
 public interface ITenantSignupService
 {
     Task<TenantSignupResult> SignupAsync(TenantSignupRequest request, CancellationToken cancellationToken = default);
+    Task<int> CopyUsersAsync(string sandboxConnectionString, Guid sandboxTenantId, string appConnectionString, Guid appTenantId,
+        IReadOnlyCollection<string> emails, CancellationToken cancellationToken);
 }
 
 /// <summary>Signup request. Name or OrganizationName required. Email + Password create admin with Ezofis login.</summary>
@@ -40,7 +42,9 @@ public record TenantSignupRequest(
     string? DatabaseName,
     string? SignupSource,
     string? Platform,
-    string? AppVersion);
+    string? AppVersion,
+    // Set by "Move to App": creates the App (live) tenant of this sandbox instead of a new sandbox trial.
+    Guid? PairedSandboxTenantId = null);
 /// <summary>Result of tenant signup. Save TenantId for X-Tenant-Id header and catalog linkage.</summary>
 public record TenantSignupResult(Guid TenantId, string Name, string DatabaseName, string ConnectionString);
 
@@ -174,7 +178,11 @@ public sealed class TenantSignupService : ITenantSignupService
                 OwnerFirstName = request.FirstName?.Trim(),
                 OwnerLastName = request.LastName?.Trim(),
                 SubscriptionStatus = TenantSubscriptionStatus.Trial,
-                TrialEndsAtUtc = DateTime.UtcNow.AddDays(_brevoOptions.TrialDays)
+                // Signup creates only the sandbox; the App (live) tenant is created by "Move to App".
+                TrialEndsAtUtc = request.PairedSandboxTenantId is null ? DateTime.UtcNow.AddDays(_brevoOptions.TrialDays) : null,
+                Environment = request.PairedSandboxTenantId is null ? TenantEnvironment.Sandbox : TenantEnvironment.Live,
+                PairedTenantId = request.PairedSandboxTenantId,
+                GoLiveAtUtc = request.PairedSandboxTenantId is null ? null : DateTime.UtcNow
             });
             try
             {
@@ -222,8 +230,9 @@ public sealed class TenantSignupService : ITenantSignupService
             await EnsureBuiltinRolesAsync(tenantConnectionString, tenantId, cancellationToken);
         }
 
-        // Trial nurture emails: background job, never blocks or fails signup.
-        _brevo.Signup(tenantId);
+        // Trial nurture emails: background job, never blocks or fails signup. Not for the App tenant of a sandbox.
+        if (request.PairedSandboxTenantId is null)
+            _brevo.Signup(tenantId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
     }
@@ -426,6 +435,49 @@ public sealed class TenantSignupService : ITenantSignupService
             tenantConnectionString,
             skipIfSameEmailAs: adminEmail,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// "Move to App": copies the given users from the sandbox DB into the App DB with the same password hash,
+    /// login type and built-in role (custom roles become TenantUser), and registers them in catalog.UserTenants.
+    /// Users that already exist in the App DB are skipped. Returns how many were added.
+    /// </summary>
+    public async Task<int> CopyUsersAsync(
+        string sandboxConnectionString, Guid sandboxTenantId,
+        string appConnectionString, Guid appTenantId,
+        IReadOnlyCollection<string> emails, CancellationToken cancellationToken)
+    {
+        if (emails.Count == 0) return 0;
+        var wanted = emails.Select(e => e.Trim().ToLowerInvariant()).ToHashSet();
+        await using var from = NewUsersContext(sandboxConnectionString, sandboxTenantId);
+        await using var to = NewUsersContext(appConnectionString, appTenantId);
+        await UsersSchemaEnsurer.EnsureExtendedUserColumnsAsync(to, cancellationToken);
+        var source = (await from.Users.AsNoTracking().Where(u => !u.IsDeleted).ToListAsync(cancellationToken))
+            .Where(u => wanted.Contains(u.Email.ToLowerInvariant())).ToList();
+        var existing = (await to.Users.AsNoTracking().Where(u => !u.IsDeleted).Select(u => u.Email).ToListAsync(cancellationToken))
+            .Select(e => e.ToLowerInvariant()).ToHashSet();
+        string[] builtin = [User.RoleTenantAdmin, User.RoleAdmin, User.RoleTenantUser, User.RoleExternalUser];
+        var added = new List<User>();
+        foreach (var s in source.Where(u => !existing.Contains(u.Email.ToLowerInvariant())))
+        {
+            var role = builtin.Contains(s.Role) ? s.Role : User.RoleTenantUser;
+            var u = User.Create(appTenantId, s.Email, s.DisplayName, role, s.FirstName, s.LastName, s.AuthStrategy ?? User.AuthStrategyEzofis);
+            u.SetLoginType(s.LoginType ?? "EZOFIS");
+            if (!string.IsNullOrEmpty(s.PasswordHash)) u.SetPasswordHash(s.PasswordHash);
+            to.Users.Add(u);
+            added.Add(u);
+        }
+        await to.SaveChangesAsync(cancellationToken);
+        foreach (var u in added)
+            await _userTenantRegistry.AddOrUpdateAsync(u.Email, appTenantId, u.Role, u.Id, cancellationToken);
+        return added.Count;
+    }
+
+    private static UsersDbContext NewUsersContext(string connectionString, Guid tenantId)
+    {
+        var optionsBuilder = new DbContextOptionsBuilder<UsersDbContext>();
+        optionsBuilder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", UsersDbContext.SchemaName));
+        return new UsersDbContext(optionsBuilder.Options, new StaticTenantProvider(tenantId));
     }
 
     private static async Task<Guid?> CreateTenantUserAsync(

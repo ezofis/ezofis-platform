@@ -67,8 +67,13 @@ public sealed class EmailTenantResolutionMiddleware
                 join t in catalog.Tenants.AsNoTracking() on ut.TenantId equals t.Id
                 where t.IsActive && ut.Email.ToLower() == email
                 orderby t.Name
-                select new { t.Id, t.Name, ut.Role })
+                select new { t.Id, t.Name, ut.Role, t.Environment, t.PairedTenantId })
             .ToListAsync(context.RequestAborted);
+        // Sandbox + its live for the same email: sign in to live first (switch to sandbox inside the app).
+        matches = matches
+            .Where(m => !(m.Environment == SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox
+                          && m.PairedTenantId is { } live && matches.Any(x => x.Id == live)))
+            .ToList();
 
         if (matches.Count == 0)
         {

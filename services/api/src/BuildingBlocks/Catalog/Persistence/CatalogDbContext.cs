@@ -14,6 +14,7 @@ public sealed class CatalogDbContext : DbContext
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<UserTenant> UserTenants => Set<UserTenant>();
+    public DbSet<TenantJob> TenantJobs => Set<TenantJob>();
     public DbSet<MailSetting> MailSettings => Set<MailSetting>();
     public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
     public DbSet<RepositoryItemShare> RepositoryItemShares => Set<RepositoryItemShare>();
@@ -50,6 +51,22 @@ public sealed class CatalogDbContext : DbContext
             entity.Property(e => e.TrialEndsAtUtc);
             entity.Property(e => e.UpgradedAtUtc);
             entity.HasIndex(e => new { e.SubscriptionStatus, e.TrialEndsAtUtc });
+            entity.Property(e => e.Environment).HasMaxLength(16).IsRequired().HasDefaultValue(TenantEnvironment.Live);
+            entity.Property(e => e.GoLiveRequestJson).HasColumnType("jsonb");
+            entity.Property(e => e.SchemaVersion).HasMaxLength(64);
+            entity.HasIndex(e => e.PairedTenantId);
+        });
+
+        modelBuilder.Entity<TenantJob>(entity =>
+        {
+            entity.ToTable("TenantJobs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Kind).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.Status).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Step).HasMaxLength(128);
+            entity.Property(e => e.PayloadJson).HasColumnType("jsonb");
+            entity.Property(e => e.RequestedBy).HasMaxLength(256);
+            entity.HasIndex(e => new { e.TenantId, e.CreatedAtUtc });
         });
 
         modelBuilder.Entity<UserTenant>(entity =>
