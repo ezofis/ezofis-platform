@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { Option } from '@/types/option'
 import { type AgentRunItem, listAgentRuns } from '@/api/v6/agentActivity'
@@ -61,7 +62,10 @@ const formatWhen = (utc: null | string) =>
 const stepLabel = (step: string) => {
   const words = step.split('_').filter(Boolean)
   if (!words.length) return step
-  return [words[0][0].toUpperCase() + words[0].slice(1), ...words.slice(1)].join(' ')
+  return [
+    words[0][0].toUpperCase() + words[0].slice(1),
+    ...words.slice(1),
+  ].join(' ')
 }
 
 /** Every step seen in these runs, in the order the agent runs them (first appearance). */
@@ -81,15 +85,18 @@ const stepColumnsOf = (runs: AgentRunItem[]) => {
   return columns
 }
 
-/** A status as plain text (red when it failed); a dash when the run never reached that step. */
-function StatusText({ status }: { status?: string }) {
-  if (!status) return <span className='text-gray-8'>—</span>
-  return (
-    <span className={groupOf(status) === 'failed' ? 'text-red-11' : 'text-gray-12'}>
-      {status}
-    </span>
-  )
+/** "SUCCEEDED" → "Succeeded", "SUCCESS" → "Succeeded"; other values in sentence case. */
+const pretty = (value: string) => {
+  const lower = value.trim().toLowerCase()
+  if (lower === 'success' || lower === 'sucess') return 'Succeeded'
+  return lower ? lower[0].toUpperCase() + lower.slice(1) : value
 }
+
+/**
+ * The run's result as the workflow saw it: how this agent's step ended in the request (Succeeded / Failed), or the
+ * agent call's own status when the request history has no step for it.
+ */
+const resultOf = (run: AgentRunItem) => run.outcome || run.status
 
 /**
  * One agent's tab in the Agent Activity report: its runs in this workflow by date (up to 31 days). Each step of
@@ -101,6 +108,7 @@ export default function AgentRunsView({
   workflowId,
 }: Props) {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const [from, setFrom] = useState(() =>
     isoDay(new Date(Date.now() - 6 * 86400000)),
   )
@@ -108,13 +116,14 @@ export default function AgentRunsView({
   const [status, setStatus] = useState<'all' | StatusGroup>('all')
 
   const days = from && to ? daysBetween(from, to) : 0
-  const rangeError = !from || !to
-    ? t`Choose both dates.`
-    : days < 1
-      ? t`The end date is before the start date.`
-      : days > MAX_DAYS
-        ? t`Choose at most ${MAX_DAYS} days.`
-        : null
+  const rangeError =
+    !from || !to
+      ? t`Choose both dates.`
+      : days < 1
+        ? t`The end date is before the start date.`
+        : days > MAX_DAYS
+          ? t`Choose at most ${MAX_DAYS} days.`
+          : null
 
   const {
     data: runs = [],
@@ -134,10 +143,18 @@ export default function AgentRunsView({
 
   const stepColumns = useMemo(() => stepColumnsOf(runs), [runs])
   const shown = runs.filter(
-    (run) => status === 'all' || groupOf(run.status) === status,
+    (run) => status === 'all' || groupOf(resultOf(run)) === status,
   )
-  const succeeded = runs.filter((run) => groupOf(run.status) === 'success').length
-  const failed = runs.filter((run) => groupOf(run.status) === 'failed').length
+  const succeeded = runs.filter(
+    (run) => groupOf(resultOf(run)) === 'success',
+  ).length
+  const failed = runs.filter(
+    (run) => groupOf(resultOf(run)) === 'failed',
+  ).length
+  // Extra columns only when some run has them (they come from the request's history).
+  const hasStep = runs.some((run) => run.workflowStep)
+  const hasDocumentType = runs.some((run) => run.documentType)
+  const hasNext = runs.some((run) => run.nextStep)
 
   const statusOptions: Option[] = [
     { id: 'all', name: t`All results` },
@@ -148,14 +165,21 @@ export default function AgentRunsView({
 
   const stepStatus = (run: AgentRunItem, step: string) =>
     run.steps?.find((s) => s.name === step)?.status
+  const stepError = (run: AgentRunItem, step: string) =>
+    run.steps?.find((s) => s.name === step)?.error
+  const ticketOf = (run: AgentRunItem) =>
+    run.requestNo || (run.instanceId ? run.instanceId.slice(0, 8) : '')
 
   const exportCsv = () => {
     const cell = (value: null | number | string | undefined) =>
       `"${String(value ?? '').replace(/"/g, '""')}"`
     const header = [
       t`Started`,
-      t`Ticket`,
+      t`Request no`,
+      t`Workflow step`,
       t`Result`,
+      t`Document type`,
+      t`Moved to`,
       ...stepColumns.map(stepLabel),
       t`Completed at`,
       t`Error`,
@@ -163,11 +187,16 @@ export default function AgentRunsView({
     const lines = shown.map((run) =>
       [
         new Date(run.startedAtUtc).toLocaleString(),
-        run.instanceId,
-        run.status,
+        ticketOf(run),
+        run.workflowStep,
+        pretty(resultOf(run)),
+        run.documentType,
+        run.nextStep,
         ...stepColumns.map((step) => stepStatus(run, step) ?? ''),
         run.finishedAtUtc ? new Date(run.finishedAtUtc).toLocaleString() : '',
-        run.errorType,
+        run.errorType ??
+          run.steps?.map((step) => step.error).find(Boolean) ??
+          '',
       ]
         .map(cell)
         .join(','),
@@ -185,11 +214,12 @@ export default function AgentRunsView({
   }
   if (exportRef) exportRef.current = rangeError ? null : exportCsv
 
-  const stats: { group: 'all' | StatusGroup; label: string; value: number }[] = [
-    { group: 'all', label: t`Runs`, value: runs.length },
-    { group: 'success', label: t`Succeeded`, value: succeeded },
-    { group: 'failed', label: t`Failed or rejected`, value: failed },
-  ]
+  const stats: { group: 'all' | StatusGroup; label: string; value: number }[] =
+    [
+      { group: 'all', label: t`Runs`, value: runs.length },
+      { group: 'success', label: t`Succeeded`, value: succeeded },
+      { group: 'failed', label: t`Failed or rejected`, value: failed },
+    ]
 
   return (
     <div className='flex flex-col gap-4'>
@@ -277,13 +307,26 @@ export default function AgentRunsView({
             </p>
           </div>
         ) : (
-          <div className='max-h-[460px] overflow-auto [scrollbar-width:thin]'>
+          <div className='max-h-[460px] [scrollbar-width:thin] overflow-auto'>
             <table className='w-full min-w-max border-collapse text-left text-13'>
               <thead className='sticky top-0 z-[1] bg-gray-1'>
                 <tr className='border-b border-gray-3 align-bottom text-11 font-semibold tracking-wide text-gray-10 uppercase'>
                   <th className='px-4 py-3 whitespace-nowrap'>{t`Started`}</th>
-                  <th className='px-4 py-3 whitespace-nowrap'>{t`Ticket`}</th>
+                  <th className='px-4 py-3 whitespace-nowrap'>{t`Request no`}</th>
+                  {hasStep ? (
+                    <th className='px-4 py-3 whitespace-nowrap'>
+                      {t`Workflow step`}
+                    </th>
+                  ) : null}
                   <th className='px-4 py-3 whitespace-nowrap'>{t`Result`}</th>
+                  {hasDocumentType ? (
+                    <th className='px-4 py-3 whitespace-nowrap'>
+                      {t`Document type`}
+                    </th>
+                  ) : null}
+                  {hasNext ? (
+                    <th className='px-4 py-3 whitespace-nowrap'>{t`Moved to`}</th>
+                  ) : null}
                   {stepColumns.map((step) => (
                     <th
                       className='min-w-[96px] px-4 py-3 leading-tight'
@@ -305,18 +348,76 @@ export default function AgentRunsView({
                     <td className='px-4 py-2.5 text-gray-11'>
                       {formatWhen(run.startedAtUtc)}
                     </td>
-                    <td
-                      className='px-4 py-2.5 font-mono text-12 text-gray-11'
-                      title={run.instanceId ?? undefined}
-                    >
-                      {run.instanceId ? run.instanceId.slice(0, 8) : '—'}
-                    </td>
                     <td className='px-4 py-2.5'>
-                      <StatusText status={run.status} />
+                      {run.instanceId ? (
+                        <button
+                          title={t`Open this request`}
+                          type='button'
+                          className={cn(
+                            'cursor-pointer rounded-md bg-blue-3 px-1.5 py-0.5 text-12 font-medium text-blue-11 transition-colors hover:bg-blue-4 active:scale-95',
+                            !run.requestNo && 'font-mono',
+                          )}
+                          onClick={() =>
+                            void navigate({
+                              search: {
+                                processId: run.instanceId ?? undefined,
+                                workflowId,
+                              },
+                              to: '/requests',
+                            })
+                          }
+                        >
+                          {ticketOf(run)}
+                        </button>
+                      ) : (
+                        <span className='text-gray-8'>—</span>
+                      )}
                     </td>
+                    {hasStep ? (
+                      <td className='px-4 py-2.5 text-gray-12'>
+                        {run.workflowStep || (
+                          <span className='text-gray-8'>—</span>
+                        )}
+                      </td>
+                    ) : null}
+                    <td className='px-4 py-2.5'>
+                      <StatusText
+                        status={resultOf(run)}
+                        title={
+                          run.outcome
+                            ? `${t`Agent call`}: ${run.status}`
+                            : run.errorType
+                        }
+                      />
+                    </td>
+                    {hasDocumentType ? (
+                      <td className='px-4 py-2.5 text-gray-12'>
+                        {run.documentType || (
+                          <span className='text-gray-8'>—</span>
+                        )}
+                      </td>
+                    ) : null}
+                    {hasNext ? (
+                      <td className='px-4 py-2.5 text-gray-12'>
+                        {run.nextStep ? (
+                          <span className='flex items-center gap-1'>
+                            <Icon
+                              className='size-3.5 text-gray-9'
+                              name='lucide:arrow-right'
+                            />
+                            {run.nextStep}
+                          </span>
+                        ) : (
+                          <span className='text-gray-8'>—</span>
+                        )}
+                      </td>
+                    ) : null}
                     {stepColumns.map((step) => (
                       <td className='px-4 py-2.5' key={step}>
-                        <StatusText status={stepStatus(run, step)} />
+                        <StatusText
+                          status={stepStatus(run, step)}
+                          title={stepError(run, step)}
+                        />
                       </td>
                     ))}
                     <td className='px-4 py-2.5 text-gray-11'>
@@ -334,5 +435,24 @@ export default function AgentRunsView({
         {t`Showing ${shown.length} of ${runs.length} · ${days} days`}
       </p>
     </div>
+  )
+}
+
+/** A status as plain text (red when it failed); a dash when the run never reached that step. */
+function StatusText({
+  status,
+  title,
+}: {
+  status?: null | string
+  title?: null | string
+}) {
+  if (!status) return <span className='text-gray-8'>—</span>
+  return (
+    <span
+      className={groupOf(status) === 'failed' ? 'text-red-11' : 'text-gray-12'}
+      title={title ?? undefined}
+    >
+      {pretty(status)}
+    </span>
   )
 }
