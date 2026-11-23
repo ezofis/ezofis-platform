@@ -5,6 +5,7 @@ using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -33,6 +34,7 @@ public sealed partial class EmailIntakeActivityService : IEmailIntakeActivitySer
         Guid? workflowId,
         DateTime fromUtc,
         DateTime toUtc,
+        string? tenantConnectionString = null,
         CancellationToken cancellationToken = default)
     {
         if (toUtc < fromUtc)
@@ -63,7 +65,71 @@ public sealed partial class EmailIntakeActivityService : IEmailIntakeActivitySer
                 items.Add(ToItem(path, status));
             });
 
-        return items.OrderByDescending(i => i.ReceivedAtUtc).ToList();
+        var list = items.OrderByDescending(i => i.ReceivedAtUtc).ToList();
+        if (string.IsNullOrWhiteSpace(tenantConnectionString))
+            return list;
+
+        var numbers = await FindRequestNumbersAsync(tenantConnectionString, list, cancellationToken);
+        return list
+            .Select(item => item.Requests is { Count: > 0 } requests
+                ? item with
+                {
+                    Requests = requests
+                        .Select(r => r with { RequestNo = numbers.GetValueOrDefault(r.InstanceId) })
+                        .ToList(),
+                }
+                : item)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Request numbers of the tickets in <paramref name="items"/>, read from each workflow's instance table
+    /// (<c>workflow.workflow_instances_{first 8 of the workflow id}</c>). Read only; a table that cannot be read
+    /// just leaves its numbers empty.
+    /// </summary>
+    private async Task<Dictionary<Guid, string?>> FindRequestNumbersAsync(
+        string connectionString,
+        IReadOnlyList<EmailIntakeActivityItem> items,
+        CancellationToken cancellationToken)
+    {
+        var numbers = new Dictionary<Guid, string?>();
+        var byWorkflow = items
+            .Where(i => i.WorkflowId != Guid.Empty && i.Requests is { Count: > 0 })
+            .GroupBy(i => i.WorkflowId)
+            .Select(g => (WorkflowId: g.Key, Ids: g.SelectMany(i => i.Requests!).Select(r => r.InstanceId).Distinct().ToArray()))
+            .ToList();
+        if (byWorkflow.Count == 0)
+            return numbers;
+
+        try
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            foreach (var (workflowId, ids) in byWorkflow)
+            {
+                // The suffix is built from a Guid, so it is only hex characters.
+                var table = $"workflow.workflow_instances_{workflowId.ToString("N")[..8]}";
+                try
+                {
+                    await using var cmd = new NpgsqlCommand(
+                        $"SELECT id, reference_number FROM {table} WHERE id = ANY(@Ids)", connection);
+                    cmd.Parameters.AddWithValue("@Ids", ids);
+                    await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                    while (await reader.ReadAsync(cancellationToken))
+                        numbers[reader.GetGuid(0)] = reader.IsDBNull(1) ? null : reader.GetString(1);
+                }
+                catch (PostgresException ex)
+                {
+                    _logger.LogWarning(ex, "Email activity: request numbers of workflow {WorkflowId} could not be read.", workflowId);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Email activity: request numbers could not be read.");
+        }
+
+        return numbers;
     }
 
     public async Task<string?> GetDetailJsonAsync(
@@ -255,6 +321,12 @@ public sealed partial class EmailIntakeActivityService : IEmailIntakeActivitySer
             error,
             status.Email.Attachments.Count(a => !a.Inline),
             status.Tickets.Count(t => t.Status == EmailIntakeStatusTicket.CreatedState),
-            status.Tickets.Count);
+            status.Tickets.Count,
+            status.Tickets
+                .Where(t => t.Status == EmailIntakeStatusTicket.CreatedState && t.TicketId is { } id && id != Guid.Empty)
+                .Select(t => t.TicketId!.Value)
+                .Distinct()
+                .Select(id => new EmailIntakeActivityRequest(id, null))
+                .ToList());
     }
 }

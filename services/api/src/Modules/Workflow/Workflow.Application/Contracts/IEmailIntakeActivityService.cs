@@ -12,13 +12,15 @@ public interface IEmailIntakeActivityService
 
     /// <summary>
     /// Emails received between <paramref name="fromUtc"/> and <paramref name="toUtc"/>, newest first, for one
-    /// workflow or, when <paramref name="workflowId"/> is null, for every workflow of the tenant.
+    /// workflow or, when <paramref name="workflowId"/> is null, for every workflow of the tenant. With
+    /// <paramref name="tenantConnectionString"/>, each created ticket also carries its request number.
     /// </summary>
     Task<IReadOnlyList<EmailIntakeActivityItem>> ListAsync(
         Guid tenantId,
         Guid? workflowId,
         DateTime fromUtc,
         DateTime toUtc,
+        string? tenantConnectionString = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>The full status file of one email (as JSON text), or null when it is not found.</summary>
@@ -41,6 +43,7 @@ public interface IEmailIntakeActivityService
 /// <param name="Status">Overall result, for example "Tickets created" or "Skipped (no ticket)".</param>
 /// <param name="TicketsCreated">Tickets that were started for this email.</param>
 /// <param name="TicketsTotal">Tickets planned for this email (created, waiting or failed).</param>
+/// <param name="Requests">The requests this email started, with their request numbers.</param>
 public sealed record EmailIntakeActivityItem(
     string Folder,
     Guid WorkflowId,
@@ -54,4 +57,8 @@ public sealed record EmailIntakeActivityItem(
     string? Error,
     int Attachments,
     int TicketsCreated,
-    int TicketsTotal);
+    int TicketsTotal,
+    IReadOnlyList<EmailIntakeActivityRequest>? Requests = null);
+
+/// <summary>One request an email started: its id (to open it) and its request number (null when not found).</summary>
+public sealed record EmailIntakeActivityRequest(Guid InstanceId, string? RequestNo);
