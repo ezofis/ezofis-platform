@@ -6,6 +6,7 @@ import Title from '@/components/base/Title'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
+import LicenseCenterSection from './license/LicenseCenterSection'
 import TenantsSection from './tenants/TenantsSection'
 
 /**
@@ -15,6 +16,7 @@ import TenantsSection from './tenants/TenantsSection'
  */
 const sectionComponents: Record<string, ComponentType> = {
   'ai-gateway': AiGatewaySection,
+  'license': LicenseCenterSection,
   'tenants': TenantsSection,
 }
 
