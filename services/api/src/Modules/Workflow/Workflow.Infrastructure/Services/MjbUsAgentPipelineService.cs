@@ -21,7 +21,6 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
 {
     private const string EnvType = "live";
-    private const string ClassificationModel = "gpt-4.1-nano";
     private const string FtpModel = "OpenAI GPT-4.1";
     private const string ConnectorName = "FTP";
 
@@ -321,7 +320,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         var payload = TrackingPayload(args, activityId);
         payload["agent"] = "CLASSIFICATION";
         payload["blobPath"] = args.BlobPath;
-        payload["model"] = ClassificationModel;
+        // No model here: the agents service uses its configured classification model.
         payload["pageno"] = "-1";
         return Wrap("classification", $"cls-{args.InstanceId:N}", payload);
     }
@@ -332,7 +331,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         payload["agent"] = "OCR";
         payload["ocr_text"] = ocrText;
         payload["blobPath"] = args.BlobPath;
-        payload["model"] = ClassificationModel;
+        // No model here: the agents service uses its configured OCR model.
         payload["documentType"] = documentType;
         return Wrap("ramco_ocr", $"ocr-{args.InstanceId:N}", payload);
     }
