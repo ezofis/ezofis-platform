@@ -42,6 +42,8 @@ export type PortalConfig = {
   howItWorks: unknown[]
   id: number
   isDeleted: boolean
+  // How users enter the portal: the dashboard, or straight to drafts / a new submission
+  landingPageMode: PortalLandingPageMode
   loginType: PortalLoginType
   modifiedAt: string | null
   modifiedBy: string
@@ -52,7 +54,40 @@ export type PortalConfig = {
   workflow: string
   workflowId: number | string
   workflows: PortalWorkflowLink[]
+  // How a workflow is shown on the portal. WORKFLOW follows the workflow's own
+  // "Initiate using" setting; the others override it on this portal only.
+  workflowViewFormat: PortalWorkflowViewFormat
 }
+
+export type PortalLandingPageMode = 'dashboard' | 'newSubmissionOnly'
+
+export type PortalWorkflowViewFormat =
+  'DOCUMENT' | 'DOCUMENT_FORM' | 'FORM' | 'WORKFLOW'
+
+export const PORTAL_LANDING_PAGE_MODES: PortalLandingPageMode[] = [
+  'dashboard',
+  'newSubmissionOnly',
+]
+
+export const PORTAL_WORKFLOW_VIEW_FORMATS: PortalWorkflowViewFormat[] = [
+  'WORKFLOW',
+  'DOCUMENT_FORM',
+  'FORM',
+  'DOCUMENT',
+]
+
+// Portals saved before these settings existed keep today's behaviour.
+export const toLandingPageMode = (value: unknown): PortalLandingPageMode =>
+  PORTAL_LANDING_PAGE_MODES.includes(value as PortalLandingPageMode)
+    ? (value as PortalLandingPageMode)
+    : 'dashboard'
+
+export const toWorkflowViewFormat = (
+  value: unknown,
+): PortalWorkflowViewFormat =>
+  PORTAL_WORKFLOW_VIEW_FORMATS.includes(value as PortalWorkflowViewFormat)
+    ? (value as PortalWorkflowViewFormat)
+    : 'WORKFLOW'
 
 export type PortalLoginType = 'applicationLogin' | 'emailOtp' | 'masterLogin'
 
@@ -114,6 +149,7 @@ export const emptyPortalConfig = (): PortalConfig => ({
   howItWorks: [],
   id: 0,
   isDeleted: false,
+  landingPageMode: 'dashboard',
   loginType: 'emailOtp',
   modifiedAt: null,
   modifiedBy: '0',
@@ -124,6 +160,7 @@ export const emptyPortalConfig = (): PortalConfig => ({
   workflow: '',
   workflowId: '',
   workflows: [],
+  workflowViewFormat: 'WORKFLOW',
 })
 
 const parseJson = (raw: unknown) => {
@@ -267,6 +304,7 @@ const mapStoredRecord = (record: StoredPortalRecord): PortalConfig => {
     howItWorks: Array.isArray(content.howItWorks) ? content.howItWorks : [],
     id: Number(record.id || 0),
     isDeleted: Boolean(record.isDeleted),
+    landingPageMode: toLandingPageMode(settings.landingPageMode),
     loginType,
     modifiedAt: record.modifiedAt ?? null,
     modifiedBy: String(record.modifiedBy || '0'),
@@ -277,6 +315,7 @@ const mapStoredRecord = (record: StoredPortalRecord): PortalConfig => {
     workflow: String(record.workflow || workflows[0]?.name || ''),
     workflowId: record.workflowId ?? workflows[0]?.id ?? '',
     workflows,
+    workflowViewFormat: toWorkflowViewFormat(settings.workflowViewFormat),
   }
 }
 
@@ -315,8 +354,10 @@ export const toStoredPortalRecord = (
       authentication: portal.authentication,
       branding: portal.branding || {},
       displayValues: portal.displayValues,
+      landingPageMode: portal.landingPageMode,
       loginType: portal.loginType,
       tenantId: portal.tenantId || '',
+      workflowViewFormat: portal.workflowViewFormat,
     }),
   }
 }

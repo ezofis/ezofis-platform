@@ -49,6 +49,8 @@ import {
   type PortalConfig,
   type PortalLoginType,
   savePortalConfig,
+  toLandingPageMode,
+  toWorkflowViewFormat,
 } from '../helpers/portalConfigStorage'
 import {
   getFieldRequiredError,
@@ -266,6 +268,7 @@ export default function PortalConfiguration({
         ...emptyPortalConfig().authentication,
         ...stored.authentication,
       },
+      landingPageMode: toLandingPageMode(stored.landingPageMode),
       loginType:
         stored.loginType === 'masterLogin' ||
         stored.loginType === 'applicationLogin' ||
@@ -273,6 +276,7 @@ export default function PortalConfiguration({
           ? stored.loginType
           : 'emailOtp',
       workflows: Array.isArray(stored.workflows) ? stored.workflows : [],
+      workflowViewFormat: toWorkflowViewFormat(stored.workflowViewFormat),
     }
   })
   const [deletingPortalId, setDeletingPortalId] = useState<number | null>(null)
@@ -455,7 +459,7 @@ export default function PortalConfiguration({
         meta: { ...settingsHeaderMeta.start, label: t`Name` },
         minSize: 160,
         size: 220,
-        cell: ({ getValue, row }) => (
+        cell: ({ row, getValue }) => (
           <span
             className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
             onClick={() => openEditPortal(row.original)}
@@ -805,6 +809,24 @@ function PortalSetup({
     })
     return byId
   }, [loadedWorkflows])
+
+  const landingPageModeOptions = useMemo<SettingsOption[]>(
+    () => [
+      { id: 'dashboard', name: t`Dashboard` },
+      { id: 'newSubmissionOnly', name: t`New Submission Only` },
+    ],
+    [t],
+  )
+
+  const workflowViewFormatOptions = useMemo<SettingsOption[]>(
+    () => [
+      { id: 'WORKFLOW', name: t`Same as workflow` },
+      { id: 'DOCUMENT_FORM', name: t`Document & Form` },
+      { id: 'FORM', name: t`Form` },
+      { id: 'DOCUMENT', name: t`Document` },
+    ],
+    [t],
+  )
 
   const selectedWorkflows = useMemo(
     () =>
@@ -1427,6 +1449,40 @@ function PortalSetup({
                   />
                 </div>
               </AnimateFadeIn>
+              <AnimateFadeIn delay={0.15}>
+                <div className='grid gap-4 md:grid-cols-2'>
+                  <InputSelect
+                    description={t`What users see after they sign in.`}
+                    label={t`Portal Landing Page Mode`}
+                    options={landingPageModeOptions}
+                    value={optionFromId(
+                      draftPortal.landingPageMode,
+                      landingPageModeOptions,
+                    )}
+                    onChange={(selected) =>
+                      onChange({
+                        ...draftPortal,
+                        landingPageMode: toLandingPageMode(selected?.id),
+                      })
+                    }
+                  />
+                  <InputSelect
+                    description={t`How a workflow is shown on this portal. The workflow itself is not changed.`}
+                    label={t`Workflow View Format`}
+                    options={workflowViewFormatOptions}
+                    value={optionFromId(
+                      draftPortal.workflowViewFormat,
+                      workflowViewFormatOptions,
+                    )}
+                    onChange={(selected) =>
+                      onChange({
+                        ...draftPortal,
+                        workflowViewFormat: toWorkflowViewFormat(selected?.id),
+                      })
+                    }
+                  />
+                </div>
+              </AnimateFadeIn>
             </SettingsFormSection>
           </AnimateFadeIn>
         )}
@@ -1458,6 +1514,28 @@ function PortalSetup({
                     <SummaryItem
                       label={t`Login type`}
                       value={LOGIN_TYPE_LABELS[draftPortal.loginType]}
+                    />
+                  </AnimateFadeIn>
+                  <AnimateFadeIn delay={0.22}>
+                    <SummaryItem
+                      label={t`Portal Landing Page Mode`}
+                      value={
+                        optionFromId(
+                          draftPortal.landingPageMode,
+                          landingPageModeOptions,
+                        )?.name || '—'
+                      }
+                    />
+                  </AnimateFadeIn>
+                  <AnimateFadeIn delay={0.23}>
+                    <SummaryItem
+                      label={t`Workflow View Format`}
+                      value={
+                        optionFromId(
+                          draftPortal.workflowViewFormat,
+                          workflowViewFormatOptions,
+                        )?.name || '—'
+                      }
                     />
                   </AnimateFadeIn>
 
