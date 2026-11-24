@@ -1,0 +1,11 @@
+{
+  "gate": {"enabled": true, "source": "tenant", "new_agents": true, "agents_without_gate": 0},
+  "thresholds": {
+    "correct_decisions": {"value": 0.95, "source": "tenant"},
+    "important_cases": {"value": 1.0, "source": "default"},
+    "min_cases": {"value": 8, "source": "tenant"}
+  },
+  "can_change": false,
+  "updated_at": "2026-11-24T09:30:00+00:00",
+  "updated_by": null
+}
