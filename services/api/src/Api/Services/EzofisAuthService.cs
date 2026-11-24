@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Services.RefreshTokens;
 using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.Security;
 using SaaSApp.Users.Application.Contracts;
 using SaaSApp.Users.Infrastructure.Persistence;
 
@@ -163,9 +164,9 @@ public sealed class EzofisAuthService : IEzofisAuthService
                 message);
         }
 
-        var success = BuildLoginSuccess(user, tenantId);
+        var success = BuildLoginSuccess(user, tenantId, AuthenticationMethods.PasswordOnly);
         await RecordLoginHistoryAsync(user.Id, tenantId, user.Email, loggedFrom, ipAddress, userAgent, cancellationToken);
-        return await WithRefreshTokenAsync(success, tenantId, loggedFrom, userAgent, ipAddress, cancellationToken);
+        return await WithRefreshTokenAsync(success, tenantId, loggedFrom, userAgent, ipAddress, AuthenticationMethods.PasswordOnly, cancellationToken);
     }
 
     public async Task<LoginResult> SetShareInvitePasswordAsync(
@@ -480,10 +481,12 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (user == null)
             throw new UnauthorizedAccessException("User not found.");
 
-        var success = BuildLoginSuccess(user, cached.TenantId);
+        // Password and the second step both passed: the only place a token gets the two-step claim.
+        var success = BuildLoginSuccess(user, cached.TenantId, AuthenticationMethods.PasswordAndSecondStep);
         await RecordLoginHistoryAsync(
             user.Id, cached.TenantId, user.Email, cached.LoggedFrom, cached.IpAddress, cached.UserAgent, cancellationToken);
-        return await WithRefreshTokenAsync(success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, cancellationToken);
+        return await WithRefreshTokenAsync(
+            success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, AuthenticationMethods.PasswordAndSecondStep, cancellationToken);
     }
 
     private async Task RecordLoginHistoryAsync(
@@ -543,7 +546,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         await _socialTokenVerifier.VerifyAsync(provider, email, proof, cancellationToken);
         var result = await SocialLoginCoreAsync(email, provider, tenantId, cancellationToken);
         return result is LoginSuccess success
-            ? await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, cancellationToken)
+            ? await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, null, cancellationToken)
             : result;
     }
 
@@ -569,7 +572,8 @@ public sealed class EzofisAuthService : IEzofisAuthService
             throw new UnauthorizedAccessException(ended);
         }
 
-        return BuildLoginSuccess(user, tenantId) with
+        // The refresh keeps exactly what the original sign-in had: never more (a password-only sign-in is not upgraded), never less.
+        return BuildLoginSuccess(user, tenantId, rotation.Amr) with
         {
             RefreshToken = rotation.Next.Token,
             RefreshExpiresIn = rotation.Next.ExpiresInSeconds,
@@ -581,9 +585,10 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
     /// <summary>Adds a refresh token to a mobile sign-in when refresh tokens are on; otherwise returns the sign-in unchanged.</summary>
     private async Task<LoginSuccess> WithRefreshTokenAsync(
-        LoginSuccess success, Guid tenantId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken)
+        LoginSuccess success, Guid tenantId, string? loggedFrom, string? userAgent, string? ipAddress,
+        IReadOnlyList<string>? amr, CancellationToken cancellationToken)
     {
-        var issued = await _refreshTokens.IssueForSignInAsync(tenantId, success.UserId, loggedFrom, userAgent, ipAddress, cancellationToken);
+        var issued = await _refreshTokens.IssueForSignInAsync(tenantId, success.UserId, loggedFrom, userAgent, ipAddress, cancellationToken, amr);
         return issued is null ? success : success with { RefreshToken = issued.Token, RefreshExpiresIn = issued.ExpiresInSeconds };
     }
 
@@ -614,7 +619,8 @@ public sealed class EzofisAuthService : IEzofisAuthService
         return BuildLoginSuccess(user, tenantId);
     }
 
-    private LoginSuccess BuildLoginSuccess(SaaSApp.Users.Domain.Entities.User user, Guid tenantId)
+    private LoginSuccess BuildLoginSuccess(
+        SaaSApp.Users.Domain.Entities.User user, Guid tenantId, IReadOnlyList<string>? amr = null)
     {
         var safeEmail = user.Email?.Trim();
         if (string.IsNullOrWhiteSpace(safeEmail))
@@ -627,7 +633,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         return new LoginSuccess(
             user.Id,
-            GenerateJwt(user.Id, safeEmail, safeDisplayName, safeRole, tenantId),
+            GenerateJwt(user.Id, safeEmail, safeDisplayName, safeRole, tenantId, amr),
             "Bearer",
             (int)AccessTokenExpiry.TotalSeconds);
     }
@@ -704,7 +710,34 @@ public sealed class EzofisAuthService : IEzofisAuthService
         return user.AuthStrategy ?? "social provider";
     }
 
-    private string GenerateJwt(Guid userId, string email, string displayName, string role, Guid tenantId)
+    /// <summary>The claims of an access token. Public so the claim rules can be tested without signing a token.</summary>
+    public static List<Claim> BuildClaims(
+        Guid userId, string email, string displayName, string role, Guid tenantId, IReadOnlyList<string>? amr = null)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+            new("name", displayName),
+            new("role", role),
+            new("tid", tenantId.ToString())
+        };
+
+        // TenantAdmin is a superset of Admin: also carry the "Admin" role claim so every
+        // existing [Authorize(Policy = Admin)] / IsInRole("Admin") check keeps working for
+        // the tenant owner without having to special-case TenantAdmin at each call site.
+        if (string.Equals(role, SaaSApp.Users.Domain.Entities.User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
+            claims.Add(new Claim("role", SaaSApp.Users.Domain.Entities.User.RoleAdmin));
+
+        // How the person signed in (RFC 8176). Only password logins by this API carry it; see AuthenticationMethods.
+        if (amr is not null)
+            claims.AddRange(amr.Select(m => new Claim(AuthenticationMethods.ClaimType, m)));
+
+        return claims;
+    }
+
+    private string GenerateJwt(
+        Guid userId, string email, string displayName, string role, Guid tenantId, IReadOnlyList<string>? amr = null)
     {
         var key = EzofisAuthConfiguration.ResolveSigningKey(_configuration);
         if (string.IsNullOrEmpty(key))
@@ -720,20 +753,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         var issuer = EzofisAuthConfiguration.ResolveIssuer(_configuration);
         var audience = EzofisAuthConfiguration.ResolveAudience(_configuration);
 
-        var claims = new List<Claim>
-        {
-            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new(JwtRegisteredClaimNames.Email, email),
-            new("name", displayName),
-            new("role", role),
-            new("tid", tenantId.ToString())
-        };
-
-        // TenantAdmin is a superset of Admin: also carry the "Admin" role claim so every
-        // existing [Authorize(Policy = Admin)] / IsInRole("Admin") check keeps working for
-        // the tenant owner without having to special-case TenantAdmin at each call site.
-        if (string.Equals(role, SaaSApp.Users.Domain.Entities.User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
-            claims.Add(new Claim("role", SaaSApp.Users.Domain.Entities.User.RoleAdmin));
+        var claims = BuildClaims(userId, email, displayName, role, tenantId, amr);
 
         var token = new JwtSecurityToken(
             issuer,

@@ -33,8 +33,32 @@ Add or remove their `PlatformStaff__Emails__N` entry and restart the API. Access
 ## Audit
 When a call is authorised through the email list, the API writes one Information log line (Serilog / Application Insights): `Platform staff access authorised by email list: <email> <method> <path>`. It holds no token or other claims. Calls authorised through the staff tenant do not write this line. A dedicated, tamper-resistant audit trail (database, not logs) is a follow-up.
 
-## Two-step sign-in and shared mailboxes
-- **Tokens do not record whether the login used two-step verification.** The API issues the same token (no `amr` or `2fa` claim) either way, so this change **cannot** enforce two-step sign-in for the email path, and there is no `RequireTwoFactor` setting. Enforcing it needs the API to add such a claim when `CompleteTwoFactorAsync` finishes: **follow-up**. Until then, turn on two-step sign-in for every listed account in the user settings.
+## Two-step sign-in
+**The `amr` claim.** Tokens this API issues record how the person signed in, in the standard `amr` claim (RFC 8176), one claim per value:
+
+| Sign-in | `amr` values |
+|---|---|
+| Password only (`/auth/ezofis/login`, no two-step on the account) | `pwd` |
+| Password, then the second step (`/auth/2fa/complete`, authenticator app or emailed code) | `pwd`, `otp`, `mfa` |
+| Anything else this API issues (social sign-in, guest, portal, API key) | none |
+
+Only `mfa` counts as two-step. Entra ID and Auth0 tokens are not issued by us, fail the issuer check, and never count, even if they carry their own `amr`.
+
+**Refresh.** On the mobile app, a refresh token keeps the `amr` of the sign-in it came from (stored in `auth."RefreshToken"."Amr"`, added automatically on first use and in `scripts/postgres/Create-RefreshToken-Table.sql`). A refresh gives the new token the same values, never more: a password-only sign-in is never upgraded to two-step, and refresh tokens issued before this change have no record, so their tokens carry no `amr` and do not count as two-step (the person signs in again once).
+
+**The setting `PlatformStaff:RequireTwoFactor`** (`PlatformStaff__RequireTwoFactor`, default **false**). When `true`, both ways in (the email list and the staff-tenant admin rule) also need `amr` to contain `mfa`. A person who qualifies but signed in without two-step gets **403** with `{"error": "Platform staff access needs two-step verification. Sign in again with two-step verification.", "reason": "two_factor_required"}`, on every staff route including `GET /api/admin/staff/me`, so the console can say why. Someone who would not be staff anyway still gets the ordinary 403.
+
+An account **without two-step verification enabled cannot be staff while this is on**: it can never get an `mfa` token. Turn two-step on for every listed account first.
+
+**Rollout order**
+1. Deploy this change. Nothing changes yet (the setting is off).
+2. Every listed staff person turns on two-step verification (if not already) and signs in again, so their token carries `mfa`. Check `GET /api/admin/staff/me` still works.
+3. Set `PlatformStaff__RequireTwoFactor=true` and restart the API.
+4. To roll back, set it to `false` (or remove it) and restart.
+
+This change does not set it anywhere.
+
+## Shared mailboxes
 - A **shared mailbox** such as `admin@` weakens the audit trail (the log line says `admin@...`, not which person) and is a bigger target. Give it two-step sign-in, a strong password only the few people who need it know, or replace it with named people.
 - **Only list addresses whose account you control.** The email in the token is whatever the user record in the tenant holds. If a customer's tenant admin can create a user with a listed address in their own tenant, that user would pass. Before relying on this for production, make sure those addresses exist only in EZOFIS's own tenant (or that user creation rejects them in other tenants); this is a follow-up too.
 

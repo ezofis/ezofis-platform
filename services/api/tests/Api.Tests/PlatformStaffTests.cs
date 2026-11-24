@@ -348,4 +348,124 @@ public class PlatformStaffTests
         Assert.Contains(AuthorizationPolicies.PlatformStaff, policies);
         Assert.DoesNotContain(AuthorizationPolicies.Admin, policies);
     }
+
+    // ------------------------------------------------ two-step sign-in (PlatformStaff:RequireTwoFactor)
+
+    private static Claim[] SecondStep() =>
+        AuthenticationMethods.PasswordAndSecondStep.Select(m => new Claim("amr", m)).ToArray();
+
+    private static Claim[] PasswordOnlyAmr() =>
+        AuthenticationMethods.PasswordOnly.Select(m => new Claim("amr", m)).ToArray();
+
+    [Fact]
+    public void RequireTwoFactor_IsOffByDefault()
+    {
+        Assert.False(new PlatformStaffOptions().RequireTwoFactor);
+    }
+
+    [Fact]
+    public void WhenOff_AnyTokenQualifies_WithOrWithoutTheClaim()
+    {
+        var options = People(Mail("alice"));
+
+        Assert.Equal(PlatformStaffAccess.Email, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("alice"), CustomerTenant), options));
+        Assert.Equal(PlatformStaffAccess.Email, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("alice"), CustomerTenant, "User", PasswordOnlyAmr()), options));
+        Assert.Equal(PlatformStaffAccess.Email, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("alice"), CustomerTenant, "User", SecondStep()), options));
+    }
+
+    [Fact]
+    public void WhenOn_ATokenWithTwoStep_IsStaff()
+    {
+        var options = People(Mail("alice"));
+        options.RequireTwoFactor = true;
+
+        var user = Person("Ezofis", Mail("alice"), CustomerTenant, "User", SecondStep());
+        Assert.Equal(PlatformStaffAccess.Email, PlatformStaffHandler.Evaluate(user, options));
+        Assert.True(PlatformStaffHandler.IsPlatformStaff(user, options));
+    }
+
+    [Fact]
+    public void WhenOn_APasswordOnlyOrClaimlessToken_IsNotStaff_AndSaysWhy()
+    {
+        var options = People(Mail("alice"));
+        options.RequireTwoFactor = true;
+
+        foreach (var user in new[]
+                 {
+                     Person("Ezofis", Mail("alice"), CustomerTenant),
+                     Person("Ezofis", Mail("alice"), CustomerTenant, "User", PasswordOnlyAmr()),
+                     Person("Ezofis", Mail("alice"), CustomerTenant, "User", new Claim("amr", "otp")),
+                 })
+        {
+            Assert.Equal(PlatformStaffAccess.TwoFactorRequired, PlatformStaffHandler.Evaluate(user, options));
+            Assert.False(PlatformStaffHandler.IsPlatformStaff(user, options));
+        }
+    }
+
+    [Fact]
+    public void WhenOn_TheStaffTenantAdminPath_AlsoNeedsTwoStep()
+    {
+        var options = new PlatformStaffOptions { TenantIds = { StaffTenant }, RequireTwoFactor = true };
+
+        Assert.Equal(PlatformStaffAccess.TwoFactorRequired, PlatformStaffHandler.Evaluate(User("Ezofis", "Admin", StaffTenant), options));
+        Assert.Equal(PlatformStaffAccess.TenantAdmin, PlatformStaffHandler.Evaluate(User("Ezofis", "Admin", StaffTenant, SecondStep()), options));
+    }
+
+    [Fact]
+    public void WhenOn_ANonStaffPerson_IsStillJustNotStaff_NotToldToUseTwoStep()
+    {
+        var options = People(Mail("alice"));
+        options.RequireTwoFactor = true;
+
+        Assert.Equal(PlatformStaffAccess.None, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("mallory"), CustomerTenant, "User", SecondStep()), options));
+        Assert.Equal(PlatformStaffAccess.None, PlatformStaffHandler.Evaluate(Person("Ezofis", Mail("mallory"), CustomerTenant), options));
+    }
+
+    [Fact]
+    public void ATwoStepClaimOnAnExternalProvidersToken_NeverCounts()
+    {
+        var options = People(Mail("alice"));
+        options.RequireTwoFactor = true;
+
+        Assert.Equal(PlatformStaffAccess.None, PlatformStaffHandler.Evaluate(Person("https://login.example.com/tenant/v2.0", Mail("alice"), CustomerTenant, "User", SecondStep()), options));
+    }
+
+    [Fact]
+    public async Task TheHandler_ForATokenMissingTwoStep_FailsAndMarksTheRequest()
+    {
+        var options = People(Mail("alice"));
+        options.RequireTwoFactor = true;
+        var handler = new PlatformStaffHandler(Microsoft.Extensions.Options.Options.Create(options),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PlatformStaffHandler>.Instance);
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        var requirement = new PlatformStaffRequirement();
+        var context = new AuthorizationHandlerContext(new[] { requirement }, Person("Ezofis", Mail("alice"), CustomerTenant), http);
+
+        await handler.HandleAsync(context);
+
+        Assert.False(context.HasSucceeded);
+        Assert.True(http.Items.ContainsKey(PlatformStaffHandler.TwoFactorRequiredItem));
+    }
+
+    [Fact]
+    public async Task TheResultHandler_AnswersAMissingTwoStepWithAPlain403Message()
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Response.Body = new MemoryStream();
+        http.Items[PlatformStaffHandler.TwoFactorRequiredItem] = true;
+        var called = false;
+
+        await new PlatformStaffResultHandler().HandleAsync(
+            _ => { called = true; return Task.CompletedTask; },
+            http,
+            new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build(),
+            Microsoft.AspNetCore.Authorization.Policy.PolicyAuthorizationResult.Forbid());
+
+        Assert.False(called);
+        Assert.Equal(403, http.Response.StatusCode);
+        http.Response.Body.Position = 0;
+        var body = await new StreamReader(http.Response.Body).ReadToEndAsync();
+        Assert.Contains("two-step verification", body);
+        Assert.Contains("two_factor_required", body);
+    }
 }

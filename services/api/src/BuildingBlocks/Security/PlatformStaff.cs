@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -29,6 +30,13 @@ public sealed class PlatformStaffOptions
 
     /// <summary>Only tokens this API issued itself count. Tokens from an external provider never do.</summary>
     public string Issuer { get; set; } = "Ezofis";
+
+    /// <summary>
+    /// When true, staff (by email and by staff tenant) must have signed in with two-step verification: the token needs the
+    /// <c>amr</c> claim value <c>mfa</c> (see <see cref="AuthenticationMethods"/>). Default false so nothing locks out on deploy.
+    /// An account without two-step verification cannot be staff while this is on.
+    /// </summary>
+    public bool RequireTwoFactor { get; set; }
 }
 
 /// <summary>How a caller qualified as platform staff (None = not staff).</summary>
@@ -37,6 +45,9 @@ public enum PlatformStaffAccess
     None = 0,
     TenantAdmin = 1,
     Email = 2,
+
+    /// <summary>Would qualify, but <see cref="PlatformStaffOptions.RequireTwoFactor"/> is on and the token has no two-step sign-in. Not staff.</summary>
+    TwoFactorRequired = 3,
 }
 
 public sealed class PlatformStaffRequirement : IAuthorizationRequirement
@@ -45,6 +56,11 @@ public sealed class PlatformStaffRequirement : IAuthorizationRequirement
 
 public sealed class PlatformStaffHandler : AuthorizationHandler<PlatformStaffRequirement>
 {
+    /// <summary><c>HttpContext.Items</c> key set when a caller was refused only for lacking two-step sign-in.</summary>
+    public const string TwoFactorRequiredItem = "PlatformStaff.TwoFactorRequired";
+
+    public const string TwoFactorRequiredMessage = "Platform staff access needs two-step verification. Sign in again with two-step verification.";
+
     private static readonly string[] AdminRoles = { "Admin", "Administrator", "TenantAdmin" };
 
     private readonly PlatformStaffOptions _options;
@@ -59,6 +75,13 @@ public sealed class PlatformStaffHandler : AuthorizationHandler<PlatformStaffReq
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, PlatformStaffRequirement requirement)
     {
         var access = Evaluate(context.User, _options);
+        if (access == PlatformStaffAccess.TwoFactorRequired)
+        {
+            // Lets the result handler answer with a plain message instead of a bare 403.
+            if (context.Resource is HttpContext blocked)
+                blocked.Items[TwoFactorRequiredItem] = true;
+            return Task.CompletedTask;
+        }
         if (access != PlatformStaffAccess.None)
         {
             context.Succeed(requirement);
@@ -76,7 +99,7 @@ public sealed class PlatformStaffHandler : AuthorizationHandler<PlatformStaffReq
 
     /// <summary>The whole rule, public so it can be tested directly.</summary>
     public static bool IsPlatformStaff(ClaimsPrincipal user, PlatformStaffOptions options) =>
-        Evaluate(user, options) != PlatformStaffAccess.None;
+        Evaluate(user, options) is PlatformStaffAccess.TenantAdmin or PlatformStaffAccess.Email;
 
     /// <summary>The whole rule, with the way the caller qualified.</summary>
     public static PlatformStaffAccess Evaluate(ClaimsPrincipal user, PlatformStaffOptions options)
@@ -92,10 +115,15 @@ public sealed class PlatformStaffHandler : AuthorizationHandler<PlatformStaffReq
         if (!string.Equals(user.FindFirst("iss")?.Value, options.Issuer, StringComparison.Ordinal))
             return PlatformStaffAccess.None;
 
-        if (IsStaffTenantAdmin(user, options))
-            return PlatformStaffAccess.TenantAdmin;
+        var access = IsStaffTenantAdmin(user, options)
+            ? PlatformStaffAccess.TenantAdmin
+            : IsListedEmail(user, options) ? PlatformStaffAccess.Email : PlatformStaffAccess.None;
 
-        return IsListedEmail(user, options) ? PlatformStaffAccess.Email : PlatformStaffAccess.None;
+        // Two-step sign-in is required for both ways in when the setting is on.
+        if (access != PlatformStaffAccess.None && options.RequireTwoFactor && !AuthenticationMethods.HasSecondStep(user))
+            return PlatformStaffAccess.TwoFactorRequired;
+
+        return access;
     }
 
     private static bool IsStaffTenantAdmin(ClaimsPrincipal user, PlatformStaffOptions options)
@@ -134,4 +162,30 @@ public sealed class PlatformStaffHandler : AuthorizationHandler<PlatformStaffReq
             .Where(c => c.Type == "email" || c.Type == ClaimTypes.Email)
             .Select(c => c.Value?.Trim() ?? string.Empty)
             .Distinct(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Answers a refusal caused only by missing two-step sign-in with a plain 403 message (so the staff console and
+/// <c>GET api/admin/staff/me</c> can say why). Every other outcome goes to the default handler.
+/// </summary>
+public sealed class PlatformStaffResultHandler : IAuthorizationMiddlewareResultHandler
+{
+    private readonly AuthorizationMiddlewareResultHandler _default = new();
+
+    public async Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult authorizeResult)
+    {
+        if (authorizeResult.Forbidden && context.Items.ContainsKey(PlatformStaffHandler.TwoFactorRequiredItem))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                error = PlatformStaffHandler.TwoFactorRequiredMessage,
+                reason = "two_factor_required",
+            }));
+            return;
+        }
+
+        await _default.HandleAsync(next, context, policy, authorizeResult);
+    }
 }

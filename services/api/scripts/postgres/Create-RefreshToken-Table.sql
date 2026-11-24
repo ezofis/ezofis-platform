@@ -18,8 +18,11 @@ CREATE TABLE IF NOT EXISTS auth."RefreshToken" (
     "ReplacedById"       uuid NULL,
     "LoggedFrom"         varchar(32) NULL,
     "UserAgent"          varchar(512) NULL,
-    "IpAddress"          varchar(64) NULL
+    "IpAddress"          varchar(64) NULL,
+    "Amr"                varchar(64) NULL      -- how the sign-in was done (pwd / pwd,otp,mfa); a refresh keeps it, never upgrades it
 );
+
+ALTER TABLE auth."RefreshToken" ADD COLUMN IF NOT EXISTS "Amr" varchar(64) NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "UX_RefreshToken_TokenHash" ON auth."RefreshToken" ("TokenHash");
 CREATE INDEX IF NOT EXISTS "IX_RefreshToken_Family" ON auth."RefreshToken" ("TenantId", "FamilyId");
