@@ -66,4 +66,19 @@ describe('AgentRerunDialog documents', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
     expect(onConfirm).toHaveBeenCalledWith(false)
   })
+
+  it('labels the action "Run" when the node has no prior result', () => {
+    const onConfirm = vi.fn()
+    renderWithProviders(
+      <AgentRerunDialog
+        {...base}
+        attachments={[]}
+        firstRun
+        onConfirm={onConfirm}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: 'Run FTL Quote?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    expect(onConfirm).toHaveBeenCalledWith(false)
+  })
 })
