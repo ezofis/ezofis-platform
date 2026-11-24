@@ -77,7 +77,7 @@ public sealed class CreateSandboxJob(
             await Step("Copying your workflows, forms and folders", 65);
             var copy = await copier.CopyAllAsync(app.ConnectionString, app.Id, sbx.ConnectionString, sbx.Id,
                 app.Email ?? job.RequestedBy ?? "", ct);
-            if (copy.Workflows > 0)
+            if (copy.Workflows > 0 || await AppIsSetUpAsync(app.ConnectionString, ct))
             {
                 // Setup came over from the App: users go straight to the dashboard, not the AP setup wizard.
                 await using var sbxDb = new Npgsql.NpgsqlConnection(sbx.ConnectionString);
@@ -115,5 +115,14 @@ public sealed class CreateSandboxJob(
             job.FinishedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>True when the App's users are past the first-run setup wizard (users."Users"."Configuration" = 1).</summary>
+    private static async Task<bool> AppIsSetUpAsync(string appConnectionString, CancellationToken ct)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new Npgsql.NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM users.\"Users\" WHERE \"Configuration\" = 1)", conn);
+        return await cmd.ExecuteScalarAsync(ct) is true;
     }
 }

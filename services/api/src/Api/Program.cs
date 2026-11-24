@@ -81,7 +81,7 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>
 builder.Services.Configure<SaaSApp.Api.Services.Sandbox.SandboxOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Sandbox.SandboxOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxService>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.CreateSandboxJob>();
-builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.ITenantPlanProvider, SaaSApp.Api.Services.Sandbox.ConfigTenantPlanProvider>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.ITenantPlanProvider, SaaSApp.Api.Services.Sandbox.LicenseTenantPlanProvider>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxSetupCopier>();
 // License Module: Ed25519 key signing/verification and activation codes.
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseSigningOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseSigningOptions.SectionName));

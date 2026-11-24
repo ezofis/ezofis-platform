@@ -148,9 +148,13 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         List<string> notes, CancellationToken ct)
     {
         // 1. What to copy: chosen workflows → their form / folder, plus chosen folders, then anything their JSON points at.
-        var workflows = await QueryAsync(src, "SELECT \"Id\"::text, \"Name\", COALESCE(\"FormId\", ''), COALESCE(\"RepositoryId\", '') FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"", ct);
-        var forms = (await QueryAsync(src, "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)", ct)).Select(r => r[0].ToLowerInvariant()).ToHashSet();
-        var repos = await QueryAsync(src, "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"", ct);
+        // A new tenant creates some setup tables lazily (e.g. forms on first use): a missing table means "none yet".
+        async Task<List<string[]>> Rows(string table, string sql) =>
+            await TableExistsAsync(src, table, ct) ? await QueryAsync(src, sql, ct) : [];
+        var hasForms = await TableExistsAsync(src, "dbo.\"wForm\"", ct);
+        var workflows = await Rows("workflow.\"Workflows\"", "SELECT \"Id\"::text, \"Name\", COALESCE(\"FormId\", ''), COALESCE(\"RepositoryId\", '') FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
+        var forms = (await Rows("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)")).Select(r => r[0].ToLowerInvariant()).ToHashSet();
+        var repos = await Rows("repository.\"Repositories\"", "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
         var repoIds = repos.Select(r => r[0].ToLowerInvariant()).ToHashSet();
 
         var wanted = workflowNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -172,8 +176,9 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         for (var pass = 0; pass < 5; pass++)
         {
             var text = new StringBuilder(string.Join('\n', wfJson.Values));
-            foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
-                text.Append('\n').Append(row[0]);
+            if (hasForms)
+                foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
+                    text.Append('\n').Append(row[0]);
             var found = GuidRx.Matches(text.ToString()).Select(m => m.Value.ToLowerInvariant()).ToHashSet();
             var before = f.Count + r.Count;
             f.UnionWith(found.Where(forms.Contains));

@@ -33,11 +33,6 @@ public sealed class SandboxOptions
     /// after this date. Older tenants were never on the 7-day trial and must not be locked.
     /// </summary>
     public DateTime TrialAppsCreatedFromUtc { get; set; } = new(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
-    /// <summary>
-    /// Plan used when no license plan is known for a paid App (null = none, so Create sandbox stays off).
-    /// Replaced by the license module's current plan.
-    /// </summary>
-    public string? DefaultPaidPlan { get; set; }
     /// <summary>Link in reminder mails.</summary>
     public string AppUrl { get; set; } = "https://app.ezofis.com";
 }
@@ -58,9 +53,9 @@ public sealed record SandboxStatus(
     int ExtensionDays,
     // Unpaid App on the 7-day trial: show the days-left chip and Upgrade.
     bool IsTrial,
-    // Current plan (Starter | Business | Enterprise), null when unknown.
+    // Current plan name from the license, null when unknown.
     string? Plan,
-    // Paid App on Business or Enterprise that has no sandbox yet.
+    // App on an active Business or Enterprise license that has no sandbox yet.
     bool CanCreateSandbox);
 
 /// <summary>Stored in TenantJobs.PayloadJson. SandboxTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
@@ -81,8 +76,6 @@ public sealed class SandboxService(
     ILogger<SandboxService> logger)
 {
     private readonly SandboxOptions _opt = options.Value;
-    private static readonly string[] SandboxPlans = ["Business", "Enterprise"];
-
     /// <summary>The trial IS the App: an unpaid App (live, not paired) created under the 7-day trial model.</summary>
     public bool IsTrialApp(Tenant t) =>
         t.Environment == TenantEnvironment.Live
@@ -120,18 +113,19 @@ public sealed class SandboxService(
         var canSwitch = t.PairedTenantId is { } paired && !string.IsNullOrEmpty(email)
             && await db.UserTenants.AnyAsync(u => u.TenantId == paired && u.Email.ToLower() == email.ToLower(), ct);
         var plan = t.Environment == TenantEnvironment.Live ? await plans.GetPlanAsync(t, ct) : null;
+        var locked = IsLocked(t, now);
+        // The web reloads status right after Upgrade: drop a stale "locked" from the 60 s cache so writes work at once.
+        if (!locked) ForgetLock(tenantId);
         return new SandboxStatus(
             t.Id, t.Name, t.Environment, t.SubscriptionStatus, t.PairedTenantId, canSwitch,
-            t.TrialEndsAtUtc, brevoOptions.Value.TrialDays, DaysLeft(t, now), IsLocked(t, now),
+            t.TrialEndsAtUtc, brevoOptions.Value.TrialDays, DaysLeft(t, now), locked,
             t.DeleteAfterUtc, t.TrialExtendedAtUtc != null, _opt.ExtensionDays,
-            IsTrialApp(t), plan, CanCreateSandbox(t, plan));
+            IsTrialApp(t), plan?.Plan, CanCreateSandbox(t, plan));
     }
 
-    private static bool CanCreateSandbox(Tenant t, string? plan) =>
-        t.Environment == TenantEnvironment.Live
-        && t.SubscriptionStatus == TenantSubscriptionStatus.Paid
-        && t.PairedTenantId == null
-        && SandboxPlans.Contains(plan, StringComparer.OrdinalIgnoreCase);
+    /// <summary>The license decides the plan (active Business / Enterprise); the App must not have a sandbox yet.</summary>
+    private static bool CanCreateSandbox(Tenant t, TenantPlan? plan) =>
+        t.Environment == TenantEnvironment.Live && t.PairedTenantId == null && plan is { CanCreateSandbox: true };
 
     /// <summary>One-time trial extension. Returns an error text, or null when done.</summary>
     public async Task<string?> ExtendAsync(Guid tenantId, CancellationToken ct)
@@ -167,10 +161,11 @@ public sealed class SandboxService(
         var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId, ct);
         if (t is null || t.Environment != TenantEnvironment.Live) return (null, "A sandbox can be created from the App only.");
         if (t.PairedTenantId != null) return (null, "This App already has a sandbox.");
-        if (t.SubscriptionStatus != TenantSubscriptionStatus.Paid) return (null, "Upgrade first. A sandbox comes with the Business and Enterprise plans.");
         var plan = await plans.GetPlanAsync(t, ct);
-        if (!SandboxPlans.Contains(plan, StringComparer.OrdinalIgnoreCase))
-            return (null, "A sandbox comes with the Business and Enterprise plans.");
+        if (!plan.CanCreateSandbox)
+            return (null, IsTrialApp(t)
+                ? "Upgrade first. A sandbox comes with the Business and Enterprise plans."
+                : "A sandbox comes with an active Business or Enterprise plan.");
 
         // A run that has not finished within 15 minutes is treated as stopped (e.g. the app restarted mid-run).
         var stale = DateTime.UtcNow.AddMinutes(-15);

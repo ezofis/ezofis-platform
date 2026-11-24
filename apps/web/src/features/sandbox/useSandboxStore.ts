@@ -35,8 +35,8 @@ type Store = {
   load: () => Promise<void>
   loadItemStates: (kind: PushKind, force?: boolean) => Promise<void>
   /**
-   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings). The license module's
-   * Upgrade dialog (automatic key, sets the tenant paid) opens from here.
+   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings): opens the license
+   * module's Upgrade dialog (features/license/UpgradeDialog: automatic key, sets the tenant paid).
    */
   openUpgrade: () => void
   setOpen: (

@@ -11,8 +11,13 @@ public class SandboxTrialAppTests
     private static readonly DateTime From = new(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Now = new(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
 
+    private sealed class NoPlan : ITenantPlanProvider
+    {
+        public Task<TenantPlan> GetPlanAsync(Tenant tenant, CancellationToken ct) => Task.FromResult(new TenantPlan(null, false));
+    }
+
     private static SandboxService Service() => new(
-        null!, new ConfigTenantPlanProvider(MsOptions.Create(new SandboxOptions())),
+        null!, new NoPlan(),
         MsOptions.Create(new SandboxOptions { TrialAppsCreatedFromUtc = From }), MsOptions.Create(new BrevoOptions()),
         null!, null!, null!, null!);
 
