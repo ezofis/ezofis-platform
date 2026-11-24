@@ -100,7 +100,26 @@ export const useRequestDetail = (
               )
             : null
 
-          if (opened) {
+          // The opened step may have moved on (e.g. the AP Agent routed it to
+          // Verifier). Its Sent copy still points at the old block, so a newer
+          // Inbox step for this request wins over it.
+          const openedAt = opened
+            ? new Date(opened.transactionCreatedAt || 0).getTime()
+            : 0
+          const newerInboxStep = opened
+            ? (inboxRes.data?.items || []).find(
+                (item: any) =>
+                  String(
+                    item.workflowInstanceId || item.processId || item.id,
+                  ) === String(processId) &&
+                  String(item.transactionId || '') !== openedTransactionId &&
+                  new Date(item.transactionCreatedAt || 0).getTime() > openedAt,
+              )
+            : null
+
+          if (newerInboxStep) {
+            processData = { ...newerInboxStep, _supersedesOpened: true }
+          } else if (opened) {
             processData = opened
           } else {
             // Numeric transaction ids sort descending. UUID ids fall back to

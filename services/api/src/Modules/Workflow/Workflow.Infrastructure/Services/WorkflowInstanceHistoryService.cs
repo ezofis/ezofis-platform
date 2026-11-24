@@ -323,6 +323,10 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
         var milestone = ResolveMilestone(tx, action, sequence);
         var performerId = ResolvePerformerUserId(tx, action);
         var performerName = ResolveUserEmail(performerId, profileByUserId);
+        // Portal visitors are ExternalUser accounts, so their actions came from a portal
+        var viaPortal = performerId is { } pid
+            && profileByUserId.TryGetValue(pid, out var performerProfile)
+            && string.Equals(performerProfile.Role, "ExternalUser", StringComparison.OrdinalIgnoreCase);
 
         return new WorkflowInstanceHistoryFlowDto(
             sequence,
@@ -345,7 +349,8 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             tx.ModifiedBy,
             modifiedByName,
             tx.Review,
-            tx.ActionStatus);
+            tx.ActionStatus,
+            viaPortal);
     }
 
     /// <summary>
