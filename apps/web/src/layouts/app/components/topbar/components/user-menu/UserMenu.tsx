@@ -21,10 +21,9 @@ const UserMenu = () => {
   // Shared-link sessions: just the user and Log out.
   const isGuestShare = useIsGuestShare()
   const sandbox = useSandboxStore((state) => state.status)
-  const openSandbox = useSandboxStore((state) => state.setOpen)
+  const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const switchEnv = useSandboxStore((state) => state.switchTo)
-  const isTrialSandbox =
-    sandbox?.environment === 'sandbox' && !sandbox.pairedTenantId
+  const isTrial = !!sandbox?.isTrial
   const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
   const goto = (slug: string) => {
@@ -46,12 +45,12 @@ const UserMenu = () => {
 
   return (
     <Menu position='bottom-end' target={<UserMenuTrigger />} width={224}>
-      {!isGuestShare && isTrialSandbox ? (
+      {!isGuestShare && isTrial ? (
         <>
           <MenuItem
             icon='lucide:rocket'
-            label={t`Move to App (${sandbox?.trialDaysLeft ?? 0} days left)`}
-            onClick={() => openSandbox({ wizardOpen: true })}
+            label={t`Upgrade (${sandbox?.trialDaysLeft ?? 0} days left)`}
+            onClick={openUpgrade}
           />
           <MenuDivider />
         </>

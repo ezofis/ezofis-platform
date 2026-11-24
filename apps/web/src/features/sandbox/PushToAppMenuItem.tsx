@@ -7,7 +7,7 @@ import useSandboxStore from './useSandboxStore'
 type Props = { id: string; kind: PushKind; name: string }
 
 /**
- * Row ⋯ menu in a sandbox that has an App: "Push to App" when the item is new or changed since it was moved,
+ * Row ⋯ menu in the sandbox of an App: "Push to App" when the item is new or changed since it was copied,
  * "Moved to App" (disabled) when App already has the same setup.
  */
 const PushToAppMenuItem = ({ id, kind, name }: Props) => {

@@ -6,9 +6,9 @@ import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/com
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import type { TenantJob } from './api'
-import { extendTrial, getMoveJob } from './api'
-import GoLiveWizard from './GoLiveWizard'
+import { extendTrial, getSandboxJob } from './api'
 import PushToAppDialog from './PushToAppDialog'
+import UpgradeDialog from './UpgradeDialog'
 import useSandboxStore, { getRememberedEnv } from './useSandboxStore'
 import './sandbox.css'
 
@@ -35,11 +35,12 @@ const daysUntil = (iso?: null | string) =>
       )
     : 0
 
-/** "Your 7-day trial has ended": go live, request 7 more days (once), see what you built (view only). */
+/** "Your 7-day trial has ended": upgrade, request 7 more days (once), see what you built (view only). */
 const TrialEndedScreen = () => {
   const { t } = useLingui()
   const status = useSandboxStore((s) => s.status)!
   const setOpen = useSandboxStore((s) => s.setOpen)
+  const openUpgrade = useSandboxStore((s) => s.openUpgrade)
   const setStatus = useSandboxStore((s) => s.setStatus)
   const [busy, setBusy] = useState(false)
   const deleteOn = status.deleteAfterUtc
@@ -70,11 +71,11 @@ const TrialEndedScreen = () => {
           ⏱
         </div>
         <h3>{t`Your ${status.trialDays}-day trial has ended`}</h3>
-        <p>{t`Your sandbox is paused. Nothing is deleted yet: your folders, forms and workflows are safe.`}</p>
+        <p>{t`EZOFIS is now view only. Nothing is deleted: your folders, forms, workflows and documents are safe.`}</p>
         {deleteOn && (
           <div className='sbx-del'>
             <span>
-              {t`Your sandbox will be deleted on`} <b>{fmtLong(deleteOn)}</b>
+              {t`Your account will be deleted on`} <b>{fmtLong(deleteOn)}</b>
             </span>
             <b>{t`in ${left} days`}</b>
           </div>
@@ -85,31 +86,31 @@ const TrialEndedScreen = () => {
             <b>{fmt(status.trialEndsAtUtc)}</b>
             {t`Trial ended`}
             <br />
-            {t`sandbox paused`}
+            {t`view only`}
           </div>
           <div className='now'>
             <i />
             <b>{t`Today`}</b>
-            {t`Move to App or ask for more days`}
+            {t`Upgrade or ask for more days`}
           </div>
           <div className='end'>
             <i />
             <b>{fmt(deleteOn)}</b>
-            {t`Sandbox`}
+            {t`Account`}
             <br />
             {t`deleted`}
           </div>
         </div>
         <div className='sbx-callout'>
-          {t`Move to App to keep everything. Your setup goes to your new App. Test documents stay in the sandbox.`}
+          {t`Upgrade to keep working. Everything stays as it is: your setup, users and documents.`}
         </div>
         <div className='sbx-acts'>
           <Button
             className='full2 justify-center'
-            label={t`Move to App now`}
+            label={t`Upgrade now`}
             size='lg'
             variant='solid'
-            onClick={() => setOpen({ wizardOpen: true })}
+            onClick={openUpgrade}
           />
           <Button
             className='justify-center'
@@ -217,8 +218,8 @@ const EnvChooser = () => {
   )
 }
 
-/** Move to App progress (reads catalog.TenantJobs), then "Open App". */
-const MoveProgressScreen = () => {
+/** Create sandbox progress (reads catalog.TenantJobs), then "Open Sandbox". */
+const CreateProgressScreen = () => {
   const { t } = useLingui()
   const setOpen = useSandboxStore((s) => s.setOpen)
   const load = useSandboxStore((s) => s.load)
@@ -229,7 +230,7 @@ const MoveProgressScreen = () => {
   useEffect(() => {
     let alive = true
     const tick = async () => {
-      const { data } = await getMoveJob()
+      const { data } = await getSandboxJob()
       if (!alive) return
       if (data) setJob(data)
       if (data?.status === 'done') return
@@ -246,11 +247,10 @@ const MoveProgressScreen = () => {
   }, [load])
 
   const steps = [
-    { at: 10, label: t`Create your App database and tables` },
-    { at: 60, label: t`Add your users` },
-    { at: 70, label: t`Copy your workflows, forms and folders (no documents)` },
-    { at: 85, label: t`Link App and Sandbox` },
-    { at: 95, label: t`Unlock the sandbox for testing` },
+    { at: 10, label: t`Create your sandbox database and tables` },
+    { at: 50, label: t`Add your users` },
+    { at: 65, label: t`Copy your workflows, forms and folders (no documents)` },
+    { at: 90, label: t`Link App and Sandbox` },
   ]
   const target = job?.status === 'done' ? 100 : (job?.progress ?? 0)
   const failed = job?.status === 'failed'
@@ -263,8 +263,8 @@ const MoveProgressScreen = () => {
   }, [shown, target, failed])
   const done = job?.status === 'done' && shown >= 100
 
-  const openApp = async () => {
-    const error = await switchTo('live')
+  const openSandbox = async () => {
+    const error = await switchTo('sandbox')
     if (error) showToast({ message: error, variant: 'error' })
   }
 
@@ -275,25 +275,25 @@ const MoveProgressScreen = () => {
           className='sbx-ic'
           style={
             done
-              ? { background: 'var(--lv-soft)', color: 'var(--lv)' }
+              ? { background: 'var(--sb-soft)', color: 'var(--sb)' }
               : { background: 'var(--primary-3)', color: 'var(--primary-9)' }
           }
         >
-          {done ? '✓' : '↑'}
+          {done ? '✓' : '⧉'}
         </div>
         <h3>
           {done
-            ? t`You moved to App successfully`
+            ? t`Your sandbox is ready`
             : failed
-              ? t`Move to App failed`
-              : t`Setting up your App`}
+              ? t`Creating the sandbox failed`
+              : t`Creating your sandbox`}
         </h3>
         <p>
           {done
-            ? t`Your workflows, forms and folders are ready in App. Keep testing changes here in the sandbox.`
+            ? t`Your App's workflows, forms and folders are ready in the sandbox. Test changes there, then push them to App.`
             : failed
               ? job?.error ||
-                t`Something went wrong. Nothing was changed in your sandbox.`
+                t`Something went wrong. Nothing was changed in your App. Try again.`
               : job?.status === 'queued' || !job
                 ? t`Waiting to start…`
                 : t`This takes a minute. You can keep this screen open.`}
@@ -334,21 +334,21 @@ const MoveProgressScreen = () => {
           })}
         </div>
         <div className='sbx-callout info'>
-          {t`Only setup moves. Documents and test requests stay in the sandbox.`}
+          {t`Only setup is copied. Your App's documents and requests stay in App.`}
         </div>
         {done && (
           <SuccessCelebration
             buttonIcon='lucide:arrow-up-right'
-            buttonLabel={t`Open App`}
-            description={t`Your workflows, forms and folders are ready in App.\nKeep testing changes here in the sandbox and push them to App when ready.`}
-            loadingLabel={t`Opening your App...`}
-            title={t`You moved to App successfully!`}
+            buttonLabel={t`Open Sandbox`}
+            description={t`A copy of your App's setup is ready in the sandbox.\nTest changes there and push them to App when ready.`}
+            loadingLabel={t`Opening your sandbox...`}
+            title={t`Your sandbox is ready!`}
             onClose={() => {
-              setOpen({ moveOpen: false })
+              setOpen({ progressOpen: false })
               closeChooser()
               void load()
             }}
-            onCreateRequest={openApp}
+            onCreateRequest={openSandbox}
           />
         )}
         {failed && (
@@ -358,7 +358,7 @@ const MoveProgressScreen = () => {
             label={t`Close`}
             size='lg'
             variant='outline'
-            onClick={() => setOpen({ moveOpen: false })}
+            onClick={() => setOpen({ progressOpen: false })}
           />
         )}
       </div>
@@ -371,8 +371,8 @@ const SandboxOverlays = () => {
   const load = useSandboxStore((s) => s.load)
   const status = useSandboxStore((s) => s.status)
   const viewOnly = useSandboxStore((s) => s.viewOnly)
-  const wizardOpen = useSandboxStore((s) => s.wizardOpen)
-  const moveOpen = useSandboxStore((s) => s.moveOpen)
+  const upgradeOpen = useSandboxStore((s) => s.upgradeOpen)
+  const progressOpen = useSandboxStore((s) => s.progressOpen)
   const chooserOpen = useSandboxStore((s) => s.chooserOpen)
   const isAuthenticated = authUserStore((s) => s.isAuthenticated)
 
@@ -390,10 +390,10 @@ const SandboxOverlays = () => {
   if (!status) return null
   return (
     <>
-      {status.locked && !viewOnly && !wizardOpen && <TrialEndedScreen />}
+      {status.locked && !viewOnly && !upgradeOpen && <TrialEndedScreen />}
       {chooserOpen && <EnvChooser />}
-      {moveOpen && <MoveProgressScreen />}
-      {wizardOpen && <GoLiveWizard />}
+      {progressOpen && <CreateProgressScreen />}
+      {upgradeOpen && <UpgradeDialog />}
       <PushToAppDialog />
     </>
   )

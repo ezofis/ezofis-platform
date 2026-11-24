@@ -6,7 +6,12 @@ import type {
   SandboxEnvironment,
   SandboxStatus,
 } from './api'
-import { getItemStates, getSandboxStatus, switchEnvironment } from './api'
+import {
+  createSandbox,
+  getItemStates,
+  getSandboxStatus,
+  switchEnvironment,
+} from './api'
 
 const CHOICE_KEY = 'ezofis-env-choice'
 const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
@@ -15,20 +20,28 @@ type Store = {
   chooserOpen: boolean
   /** Per kind: item id → new | changed | same (as App). */
   itemStates: Partial<Record<PushKind, Record<string, ItemState>>>
-  moveOpen: boolean
+  /** Create sandbox progress screen. */
+  progressOpen: boolean
   /** Item waiting for the Push to App confirm dialog. */
   pushTarget: null | { id: string; kind: PushKind; name: string }
   status: SandboxStatus | null
   switching: boolean
+  upgradeOpen: boolean
   /** "See what you built" after the trial ended: read only, no ended screen. */
   viewOnly: boolean
-  wizardOpen: boolean
   closeChooser: () => void
+  /** Starts Create sandbox and opens the progress screen. Returns an error text or ''. */
+  createSandbox: () => Promise<string>
   load: () => Promise<void>
   loadItemStates: (kind: PushKind, force?: boolean) => Promise<void>
+  /**
+   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings). The license module's
+   * Upgrade dialog (automatic key, sets the tenant paid) opens from here.
+   */
+  openUpgrade: () => void
   setOpen: (
     patch: Partial<
-      Pick<Store, 'chooserOpen' | 'moveOpen' | 'viewOnly' | 'wizardOpen'>
+      Pick<Store, 'chooserOpen' | 'progressOpen' | 'upgradeOpen' | 'viewOnly'>
     >,
   ) => void
   setPushTarget: (target: Store['pushTarget']) => void
@@ -55,16 +68,23 @@ const inFlight = new Set<PushKind>()
 const useSandboxStore = create<Store>()((set, get) => ({
   chooserOpen: false,
   itemStates: {},
-  moveOpen: false,
+  progressOpen: false,
   pushTarget: null,
   status: null,
   switching: false,
+  upgradeOpen: false,
   viewOnly: false,
-  wizardOpen: false,
 
   closeChooser: () => {
     safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
     set({ chooserOpen: false })
+  },
+
+  createSandbox: async () => {
+    const { data, error } = await createSandbox()
+    if (!data) return error
+    set({ progressOpen: true })
+    return ''
   },
 
   load: async () => {
@@ -85,7 +105,6 @@ const useSandboxStore = create<Store>()((set, get) => ({
     }
     if (!remembered) set({ chooserOpen: true })
   },
-
   loadItemStates: async (kind, force) => {
     if (inFlight.has(kind) || (!force && get().itemStates[kind])) return
     inFlight.add(kind)
@@ -93,6 +112,9 @@ const useSandboxStore = create<Store>()((set, get) => ({
     inFlight.delete(kind)
     if (data) set((s) => ({ itemStates: { ...s.itemStates, [kind]: data } }))
   },
+
+  openUpgrade: () => set({ upgradeOpen: true }),
+
   /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
   switchTo: async (target, remember) => {
     safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)

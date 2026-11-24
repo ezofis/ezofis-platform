@@ -396,11 +396,9 @@ function SettingsLanding({
         title: t`Credit Usage`,
       },
       {
-        description:
-          sandboxStatus?.environment === 'sandbox' &&
-          !sandboxStatus.pairedTenantId
-            ? t`You are using a ${sandboxStatus.trialDays}-day trial sandbox. Move to App to keep your setup.`
-            : t`Test new folders, forms and workflows in the sandbox before they reach App.`,
+        description: sandboxStatus?.canCreateSandbox
+          ? t`Create a sandbox from your App's setup to test changes safely.`
+          : t`Test new folders, forms and workflows in the sandbox before they reach App.`,
         icon: FlaskConical,
         key: 'sandbox',
         title: t`Sandbox`,
@@ -429,7 +427,12 @@ function SettingsLanding({
       // Sandbox card only where a sandbox exists; licence and credits are managed in Live once paired.
       if (
         item.key === 'sandbox' &&
-        !(sandboxStatus?.environment === 'sandbox' || sandboxStatus?.canSwitch)
+        !(
+          sandboxStatus?.environment === 'sandbox' ||
+          sandboxStatus?.canSwitch ||
+          sandboxStatus?.canCreateSandbox ||
+          sandboxStatus?.isTrial
+        )
       )
         return false
       if (
