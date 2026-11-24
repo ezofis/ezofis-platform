@@ -59,4 +59,6 @@ public sealed record WorkflowInstanceHistoryFlowDto(
     /// <summary>Modifier email from users.Users.</summary>
     string? ModifiedByName,
     string? Review,
-    int ActionStatus);
+    int ActionStatus,
+    /// <summary>True when the performer is a portal visitor (users.Users Role <c>ExternalUser</c>): the action was done from a portal.</summary>
+    bool PerformedViaPortal = false);
