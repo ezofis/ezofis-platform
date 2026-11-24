@@ -77,6 +77,14 @@ export type AgentRunEnvelope = {
   warnings: AgentRunWarning[]
 }
 
+/** One step of a run as a plain sentence, written by the platform (the same for every user). */
+export type AgentRunNarrativeLine = {
+  kind: string
+  seq?: null | number
+  text: string
+  tone: 'neutral' | 'success' | 'warning'
+}
+
 export type AgentRunStatus =
   'failed' | 'queued' | 'review' | 'running' | 'succeeded'
 
@@ -96,14 +104,6 @@ export type AgentVersionSummary = {
   number?: number
   output_schema?: Record<string, unknown>
   version_id?: string
-}
-
-/** One step of a run as a plain sentence, written by the platform (the same for every user). */
-export type AgentRunNarrativeLine = {
-  kind: string
-  seq?: null | number
-  text: string
-  tone: 'neutral' | 'success' | 'warning'
 }
 
 export type InstanceAgentRun = {
@@ -228,7 +228,12 @@ export const getAgentRunRecord = async (runId: string) => {
 export const rerunAgent = async (
   workflowId: number | string,
   instanceId: number | string,
-  payload: { activityId: string; confirmMove?: boolean },
+  payload: {
+    activityId: string
+    confirmMove?: boolean
+    excludeDocIds?: string[]
+    newDocIds?: string[]
+  },
 ) => {
   const out: { data: AgentRerunResponse | null; error: string } = {
     data: null,

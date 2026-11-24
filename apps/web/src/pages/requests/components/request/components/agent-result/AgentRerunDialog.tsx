@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import Modal from '@/components/base/Modal'
@@ -18,7 +18,10 @@ type Props = {
   nodeName: string
   opened: boolean
   onCancel: () => void
-  onConfirm: (confirmMove: boolean) => void
+  onConfirm: (
+    confirmMove: boolean,
+    docs: { excludeDocIds: string[]; newDocIds: string[] },
+  ) => void
   /** Opens the Attachments tab so the user can add a document before re-running. */
   onOpenAttachments?: () => void
 }
@@ -37,6 +40,12 @@ const AgentRerunDialog = ({
 }: Props) => {
   const { t } = useLingui()
   const [move, setMove] = useState(false)
+  // Attachment ids the user unticked (only newly-added docs are tickable); they are left out of the run.
+  const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  // Each time the dialog opens, start with every new document included.
+  useEffect(() => {
+    if (opened) setExcluded(new Set())
+  }, [opened])
   const docs = attachments ?? []
   const newDocs = useMemo(
     () => newSinceLastRun(docs, lastRunAt),
@@ -45,6 +54,10 @@ const AgentRerunDialog = ({
   const newIds = new Set(newDocs.map((d, i) => docKey(d, i)))
   const docCount = docs.length
   const newCount = newDocs.length
+  const idOf = (d: RerunDoc) => (d.id == null ? '' : String(d.id))
+  const newDocIds = newDocs.map(idOf).filter((id) => id.length > 0)
+  const excludeDocIds = newDocIds.filter((id) => excluded.has(id))
+  const includedNewCount = newCount - excludeDocIds.length
 
   return (
     <Modal opened={opened} width={460} onClose={onCancel}>
@@ -78,12 +91,29 @@ const AgentRerunDialog = ({
             <ul className='mt-2 max-h-40 space-y-1 overflow-y-auto'>
               {docs.map((d, i) => {
                 const isNew = newIds.has(docKey(d, i))
+                const id = idOf(d)
+                const checkable = isNew && id.length > 0
                 return (
                   <li
                     className='flex items-center justify-between gap-2 text-12 text-gray-11'
                     key={docKey(d, i)}
                   >
-                    <span className='truncate'>{d.name || t`Document`}</span>
+                    {checkable ? (
+                      <InputCheckbox
+                        checked={!excluded.has(id)}
+                        label={d.name || t`Document`}
+                        onChange={(on) =>
+                          setExcluded((prev) => {
+                            const next = new Set(prev)
+                            if (on) next.delete(id)
+                            else next.add(id)
+                            return next
+                          })
+                        }
+                      />
+                    ) : (
+                      <span className='truncate'>{d.name || t`Document`}</span>
+                    )}
                     {isNew ? (
                       <span className='bg-accent-3 text-accent-11 shrink-0 rounded-md px-1.5 py-0.5 text-11 font-medium'>
                         {t`New`}
@@ -95,7 +125,9 @@ const AgentRerunDialog = ({
             </ul>
             {newCount > 0 ? (
               <p className='text-accent-11 mt-2 text-11'>
-                {t`${newCount} document(s) added since the last run will be included.`}
+                {includedNewCount === newCount
+                  ? t`${newCount} document(s) added since the last run will be included. Untick any you do not want used.`
+                  : t`${includedNewCount} of ${newCount} newly added document(s) will be included.`}
               </p>
             ) : null}
           </div>
@@ -147,7 +179,9 @@ const AgentRerunDialog = ({
           />
           <Button
             label={firstRun ? t`Run` : t`Re-run`}
-            onClick={() => onConfirm(nodeIsCurrent && move)}
+            onClick={() =>
+              onConfirm(nodeIsCurrent && move, { excludeDocIds, newDocIds })
+            }
           />
         </div>
       </div>
