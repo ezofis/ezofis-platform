@@ -10,7 +10,10 @@ import {
   isFileColumnType,
   toFileList,
 } from '@/pages/form-builder/helpers/tableColumnFiles'
-import { getTableFieldErrors } from '@/pages/form-builder/helpers/runtimeValidation'
+import {
+  getTableFieldErrors,
+  validateFormModel,
+} from '@/pages/form-builder/helpers/runtimeValidation'
 import { uploadInstanceAttachment } from '@/pages/requests/utils/instanceAttachmentUpload'
 import {
   getStartStageHiddenFieldIds,
@@ -652,12 +655,15 @@ export const useWorkflowForm = (
                 fileId: data.fileId,
                 fileName: fileObj.fileName || fileObj.name,
                 fileSize: fileObj.fileSize ?? fileObj.size,
-                repositoryId: data.repositoryId || fileObj.repositoryId || repositoryId,
+                repositoryId:
+                  data.repositoryId || fileObj.repositoryId || repositoryId,
               }
             }
 
             if (Array.isArray(cellVal)) {
-              const hasUnstaged = cellVal.some((item) => item?.rawFile && !item?.fileId)
+              const hasUnstaged = cellVal.some(
+                (item) => item?.rawFile && !item?.fileId,
+              )
               if (hasUnstaged) {
                 const stagedList = []
                 for (const item of cellVal) {
@@ -812,8 +818,15 @@ export const useWorkflowForm = (
                 const cleanRow = { ...row }
                 for (const [colKey, cellVal] of Object.entries(cleanRow)) {
                   if (Array.isArray(cellVal)) {
-                    cleanRow[colKey] = cellVal.filter((item) => item?.fileId || !item?.rawFile)
-                  } else if (cellVal && typeof cellVal === 'object' && (cellVal as any).rawFile && !(cellVal as any).fileId) {
+                    cleanRow[colKey] = cellVal.filter(
+                      (item) => item?.fileId || !item?.rawFile,
+                    )
+                  } else if (
+                    cellVal &&
+                    typeof cellVal === 'object' &&
+                    (cellVal as any).rawFile &&
+                    !(cellVal as any).fileId
+                  ) {
                     delete cleanRow[colKey]
                   }
                 }
@@ -908,176 +921,202 @@ export const useWorkflowForm = (
       return { error: errorMsg, success: false }
     }
 
+    // Field formats (email, phone, number range, length, pattern, ...) shown
+    // inline under each field also stop the submit, before anything is sent.
+    const invalidFields = getInvalidFormatFields(
+      visiblePanels,
+      formModel,
+      formRules,
+    )
+    if (invalidFields.length > 0) {
+      const errorMsg = `Please correct: ${invalidFields
+        .map((f) => `${f.label} (${f.error})`)
+        .join(', ')}`
+      setSubmitError(errorMsg)
+      return {
+        error: errorMsg,
+        invalidFieldIds: invalidFields.map((f) => f.id),
+        success: false,
+      }
+    }
+
     setIsSubmitting(true)
     setSubmitError(null)
-
-    let staged: {
-      attachments: AttachmentEntry[]
-      formModel: Record<string, any>
-    }
     try {
-      staged = await stageAllPendingFiles()
-    } catch (e: unknown) {
-      setIsSubmitting(false)
-      const message =
-        e instanceof Error ? e.message : 'Failed to upload attachment(s).'
-      setSubmitError(message)
-      return { error: message, success: false }
-    }
-    setAttachments(staged.attachments)
-    setFormModel(staged.formModel)
-
-    // The start payload only has one free-text `context` field — fold the
-    // locally composed comments into it, in order. Every attachment is
-    // staged by this point (stagePendingFiles threw above otherwise), but
-    // the type is still Optional<fileId> — filter defensively rather than
-    // assert.
-    const context = comments.map((c) => c.text).join('\n\n')
-    const stagedAttachmentFiles = staged.attachments
-      .filter((a): a is AttachmentEntry & { fileId: string } => !!a.fileId)
-      .map((a) => ({
-        fileId: a.fileId,
-        fileName: a.fileName,
-        repositoryId: a.repositoryId,
-      }))
-    const payload = buildStartWorkflowPayload(
-      panels,
-      staged.formModel,
-      stagedAttachmentFiles,
-      context,
-    )
-
-    let resData, resError
-
-    if (
-      options?.isRaiseTicket &&
-      options.viewerRepositoryId &&
-      options.viewerItemId
-    ) {
-      const { data, error } = await workflowsApiV6.raiseTicket(
-        String(workflow.id),
-        {
-          context: context || null,
-          envType: null,
-          fileName: options.fileName,
-          formData: payload.formData,
-          itemId: options.viewerItemId,
-          repositoryId: options.viewerRepositoryId,
-        },
-      )
-      resData = data
-      resError = error
-    } else {
-      const { data, error } = await workflowsApiV6.startWorkflowJson(
-        String(workflow.id),
-        payload,
-      )
-      resData = data
-      resError = error
-    }
-
-    if (resError) {
-      setIsSubmitting(false)
-      setSubmitError(resError)
-      return { error: resError, success: false }
-    }
-
-    const pendingComments = comments
-      .map((comment) => comment.text.trim())
-      .filter(Boolean)
-    const instanceId = readStartedInstanceId(resData)
-    let commentError = ''
-
-    // Files picked in table file columns can be attached to the started
-    // request like sidebar attachments, with the row's values as their
-    // repository metadata. Off by default: while a file is linked to the
-    // request the backend rewrites the table (file cell = item id, the other
-    // columns cleared). Enable with localStorage 'attachTableFiles' = '1' once
-    // that is fixed.
-    const attachTableFiles = (() => {
-      try {
-        return localStorage.getItem('attachTableFiles') === '1'
-      } catch {
-        return false
+      let staged: {
+        attachments: AttachmentEntry[]
+        formModel: Record<string, any>
       }
-    })()
-    const tableFileUploads: Array<{ file: File; metadata: any }> = []
-    for (const panel of attachTableFiles ? panels : []) {
-      for (const field of panel.fields || []) {
-        const type = resolveRuntimeFieldType(field)
-        if (type !== 'TABLE' && type !== 'DYNAMIC_TABLE') continue
-        const rows = staged.formModel[field.id]
-        const columns: any[] = field.settings?.specific?.tableColumns || []
-        const fileColumns = columns.filter(
-          (c) => c?.id && isFileColumnType(c.type),
+      try {
+        staged = await stageAllPendingFiles()
+      } catch (e: unknown) {
+        setIsSubmitting(false)
+        const message =
+          e instanceof Error ? e.message : 'Failed to upload attachment(s).'
+        setSubmitError(message)
+        return { error: message, success: false }
+      }
+      setAttachments(staged.attachments)
+      setFormModel(staged.formModel)
+
+      // The start payload only has one free-text `context` field — fold the
+      // locally composed comments into it, in order. Every attachment is
+      // staged by this point (stagePendingFiles threw above otherwise), but
+      // the type is still Optional<fileId> — filter defensively rather than
+      // assert.
+      const context = comments.map((c) => c.text).join('\n\n')
+      const stagedAttachmentFiles = staged.attachments
+        .filter((a): a is AttachmentEntry & { fileId: string } => !!a.fileId)
+        .map((a) => ({
+          fileId: a.fileId,
+          fileName: a.fileName,
+          repositoryId: a.repositoryId,
+        }))
+      const payload = buildStartWorkflowPayload(
+        panels,
+        staged.formModel,
+        stagedAttachmentFiles,
+        context,
+      )
+
+      let resData, resError
+
+      if (
+        options?.isRaiseTicket &&
+        options.viewerRepositoryId &&
+        options.viewerItemId
+      ) {
+        const { data, error } = await workflowsApiV6.raiseTicket(
+          String(workflow.id),
+          {
+            context: context || null,
+            envType: null,
+            fileName: options.fileName,
+            formData: payload.formData,
+            itemId: options.viewerItemId,
+            repositoryId: options.viewerRepositoryId,
+          },
         )
-        if (!Array.isArray(rows) || fileColumns.length === 0) continue
-        for (const row of rows) {
-          for (const col of fileColumns) {
-            for (const cellFile of toFileList(row?.[col.id])) {
-              if (!(cellFile.rawFile instanceof File)) continue
-              tableFileUploads.push({
-                file: cellFile.rawFile,
-                metadata: fillRepoMetadataFromTableRow(
-                  buildRepoMetadata(
-                    repositoryFields,
-                    panels,
-                    staged.formModel,
-                    cellFile.fileName,
+        resData = data
+        resError = error
+      } else {
+        const { data, error } = await workflowsApiV6.startWorkflowJson(
+          String(workflow.id),
+          payload,
+        )
+        resData = data
+        resError = error
+      }
+
+      if (resError) {
+        setIsSubmitting(false)
+        setSubmitError(resError)
+        return { error: resError, success: false }
+      }
+
+      const pendingComments = comments
+        .map((comment) => comment.text.trim())
+        .filter(Boolean)
+      const instanceId = readStartedInstanceId(resData)
+      let commentError = ''
+
+      // Files picked in table file columns can be attached to the started
+      // request like sidebar attachments, with the row's values as their
+      // repository metadata. Off by default: while a file is linked to the
+      // request the backend rewrites the table (file cell = item id, the other
+      // columns cleared). Enable with localStorage 'attachTableFiles' = '1' once
+      // that is fixed.
+      const attachTableFiles = (() => {
+        try {
+          return localStorage.getItem('attachTableFiles') === '1'
+        } catch {
+          return false
+        }
+      })()
+      const tableFileUploads: Array<{ file: File; metadata: any }> = []
+      for (const panel of attachTableFiles ? panels : []) {
+        for (const field of panel.fields || []) {
+          const type = resolveRuntimeFieldType(field)
+          if (type !== 'TABLE' && type !== 'DYNAMIC_TABLE') continue
+          const rows = staged.formModel[field.id]
+          const columns: any[] = field.settings?.specific?.tableColumns || []
+          const fileColumns = columns.filter(
+            (c) => c?.id && isFileColumnType(c.type),
+          )
+          if (!Array.isArray(rows) || fileColumns.length === 0) continue
+          for (const row of rows) {
+            for (const col of fileColumns) {
+              for (const cellFile of toFileList(row?.[col.id])) {
+                if (!(cellFile.rawFile instanceof File)) continue
+                tableFileUploads.push({
+                  file: cellFile.rawFile,
+                  metadata: fillRepoMetadataFromTableRow(
+                    buildRepoMetadata(
+                      repositoryFields,
+                      panels,
+                      staged.formModel,
+                      cellFile.fileName,
+                    ),
+                    columns,
+                    row,
                   ),
-                  columns,
-                  row,
-                ),
-              })
+                })
+              }
             }
           }
         }
       }
-    }
-    if (tableFileUploads.length > 0) {
-      const targetRepositoryId = repositoryId
-      if (!instanceId || !targetRepositoryId) {
-        commentError =
-          'Request was created, but the table file(s) could not be attached.'
-      } else {
-        for (const upload of tableFileUploads) {
-          const attached = await uploadInstanceAttachment(
-            String(workflow.id),
-            instanceId,
-            targetRepositoryId,
-            upload.file,
-            upload.metadata,
-          )
-          console.log('[table file attach]', upload.file.name, attached)
-          if (attached.error) {
-            commentError = `Request was created, but ${upload.file.name} could not be attached.`
-            break
+      if (tableFileUploads.length > 0) {
+        const targetRepositoryId = repositoryId
+        if (!instanceId || !targetRepositoryId) {
+          commentError =
+            'Request was created, but the table file(s) could not be attached.'
+        } else {
+          for (const upload of tableFileUploads) {
+            const attached = await uploadInstanceAttachment(
+              String(workflow.id),
+              instanceId,
+              targetRepositoryId,
+              upload.file,
+              upload.metadata,
+            )
+            console.log('[table file attach]', upload.file.name, attached)
+            if (attached.error) {
+              commentError = `Request was created, but ${upload.file.name} could not be attached.`
+              break
+            }
           }
         }
       }
-    }
-    if (pendingComments.length > 0) {
-      if (!instanceId) {
-        commentError =
-          'Request was created, but the comments could not be attached.'
-      } else {
-        for (const text of pendingComments) {
-          const posted = await workflowsApiV6.addInstanceComment(
-            String(workflow.id),
-            instanceId,
-            { comments: text, showTo: 2 },
-          )
-          if (posted.error) {
-            commentError = posted.error
-            break
+      if (pendingComments.length > 0) {
+        if (!instanceId) {
+          commentError =
+            'Request was created, but the comments could not be attached.'
+        } else {
+          for (const text of pendingComments) {
+            const posted = await workflowsApiV6.addInstanceComment(
+              String(workflow.id),
+              instanceId,
+              { comments: text, showTo: 2 },
+            )
+            if (posted.error) {
+              commentError = posted.error
+              break
+            }
           }
         }
       }
+
+      return { commentError, data: resData, success: true }
+    } catch (e: unknown) {
+      const message =
+        e instanceof Error ? e.message : 'Failed to start the workflow.'
+      setSubmitError(message)
+      return { error: message, success: false }
+    } finally {
+      // The button never stays loading, whatever happened above.
+      setIsSubmitting(false)
     }
-
-    setIsSubmitting(false)
-
-    return { commentError, data: resData, success: true }
   }
 
   return {
@@ -1114,4 +1153,32 @@ export const useWorkflowForm = (
     setCommentDraft,
     setFieldValue,
   }
+}
+
+/**
+ * Visible, editable fields whose value is filled but not valid (email, phone,
+ * number range, length, pattern, ...): the same messages the form shows under
+ * each field. Empty required fields are reported by the mandatory check, and
+ * tables by getTableFieldErrors, so both are left out here.
+ */
+export function getInvalidFormatFields(
+  panels: any[],
+  formModel: Record<string, any>,
+  formRules?: any[],
+): Array<{ error: string; id: string; label: string }> {
+  const { errors, missingFields } = validateFormModel(panels, formModel, {
+    formRules,
+  })
+  const missing = new Set(missingFields.map((m) => String(m.id)))
+  const out: Array<{ error: string; id: string; label: string }> = []
+  for (const panel of panels) {
+    for (const field of panel?.fields || []) {
+      const id = String(field?.id ?? '')
+      const type = String(field?.type || '').toUpperCase()
+      if (!id || missing.has(id) || !errors[id]) continue
+      if (type === 'TABLE' || type === 'DYNAMIC_TABLE') continue
+      out.push({ error: errors[id], id, label: field.label || id })
+    }
+  }
+  return out
 }

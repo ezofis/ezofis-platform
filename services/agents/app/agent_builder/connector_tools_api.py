@@ -142,8 +142,12 @@ async def registry_extras(request: Request, repo: Any, agent: dict[str, Any], d:
     if store is not None and hasattr(store, "list_connectors"):
         connectors = await store.list_connectors()
     try:
+        from app.agent_builder.store.workflow_copy_repo import copy_agent_ids_of
+
+        copies = await copy_agent_ids_of(repo)
         agents = [{"slug": a["slug"], "name": a.get("name") or a["slug"], "published": bool(a.get("current_version_id"))}
-                  for a in await repo.list_agents() if a["slug"] != d.agent and a.get("status", "active") != "archived"]
+                  for a in await repo.list_agents()
+                  if a["slug"] != d.agent and a.get("status", "active") != "archived" and str(a["id"]) not in copies]
     except Exception:  # noqa: BLE001 - a picker hint; never fail the view for it
         logger.warning("tool_agents_help_failed")
         agents = []

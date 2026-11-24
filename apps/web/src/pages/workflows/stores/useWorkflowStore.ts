@@ -9,6 +9,7 @@ import {
   type KanbanCardSetting,
   parseKanbanSettings,
 } from '../utils/kanbanSettings'
+import { isShowFormOnInitiate } from '../utils/showFormOnInitiate'
 import { normalizeSlaSettings, type SlaSettings } from '../utils/slaSettings'
 import {
   isFilledValue,
@@ -103,6 +104,8 @@ type Store = {
   selectedEdge: Edge | null
   selectedNode: Node | null
   settingsValidationErrors: WorkflowValidationErrors | null
+  /** `settings.general.showFormOnInitiate`: a Document & Form workflow also offers "Use form" on New Submission. */
+  showFormOnInitiate: boolean
   showSlaErrors: boolean
   /** Workflow-level resolution SLA (`settings.SlaSettings`); null = none. */
   slaSettings: null | SlaSettings
@@ -139,6 +142,7 @@ type Store = {
   setRequestTitleField: (field: string | null) => void
   setSavedSnapshot: (snapshot: null | string) => void
   setSettingsValidationErrors: (errors: WorkflowValidationErrors | null) => void
+  setShowFormOnInitiate: (show: boolean) => void
   setShowSlaErrors: (show: boolean) => void
   setSlaSettings: (settings: null | SlaSettings) => void
   setSuperusers: (userIds: string[]) => void
@@ -179,6 +183,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   savedSnapshot: null,
   selectedEdge: null,
   selectedNode: null,
+  showFormOnInitiate: false,
   showSlaErrors: false,
   slaSettings: null,
   superusers: [],
@@ -312,6 +317,9 @@ const useWorkflowStore = create<Store>()((set) => ({
       requestTabs,
       requestTitleField:
         legacyJson.settings?.general?.requestTitleField || null,
+      showFormOnInitiate: isShowFormOnInitiate(
+        legacyJson.settings?.general?.showFormOnInitiate,
+      ),
       slaSettings: normalizeSlaSettings(
         legacyJson.settings?.SlaSettings,
         'workflow',
@@ -355,6 +363,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       savedSnapshot: null,
       selectedEdge: null,
       selectedNode: null,
+      showFormOnInitiate: false,
       slaSettings: null,
       superusers: [],
       workflowDescription: '',
@@ -407,6 +416,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   setSavedSnapshot: (snapshot) => set({ savedSnapshot: snapshot }),
   setSettingsValidationErrors: (errors) =>
     set({ settingsValidationErrors: errors }),
+  setShowFormOnInitiate: (showFormOnInitiate) => set({ showFormOnInitiate }),
   setShowSlaErrors: (showSlaErrors) => set({ showSlaErrors }),
   setSlaSettings: (slaSettings) => set({ slaSettings }),
   setSuperusers: (superusers) => set({ superusers }),

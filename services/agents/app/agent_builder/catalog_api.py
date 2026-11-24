@@ -113,7 +113,10 @@ async def list_agents(tenant_id: str, status: str = "published", actor: Actor = 
     """Default ``published``: agents with a published version that are not archived. ``draft``: agents never published. ``archived``."""
     if status not in LIST_STATUSES:
         raise HTTPException(status_code=422, detail=f"status must be one of {', '.join(LIST_STATUSES)}")
-    agents = await repo.list_agents()
+    from app.agent_builder.store.workflow_copy_repo import copy_agent_ids_of
+
+    copies = await copy_agent_ids_of(repo)
+    agents = [a for a in await repo.list_agents() if str(a["id"]) not in copies]  # a workflow's own copy is reached through its workflow, not the picker
     if status == "published":
         agents = [a for a in agents if a.get("current_version_id") and a["status"] != "archived"]
     else:

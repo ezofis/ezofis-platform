@@ -443,6 +443,14 @@ export default function GeneralTab({
             onChange={(checked) => updateNodeData('documentSign', checked)}
           />
           <AssigneeRow
+            checked={!!nodeData.formView}
+            description={t`At this stage the request page shows only the form, without the document preview or agent panels`}
+            icon='lucide:layout-list'
+            iconClassName='text-primary-9 h-4 w-4 stroke-[2]'
+            title={t`Form View`}
+            onChange={(checked) => updateNodeData('formView', checked)}
+          />
+          <AssigneeRow
             checked={!!nodeData.generatePDF}
             description='Generate a PDF of selected form fields on completion'
             icon='lucide:file-text'

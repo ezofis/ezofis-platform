@@ -1,4 +1,5 @@
 import { t } from '@lingui/macro'
+import { isShowFormOnInitiate } from '@/pages/workflows/utils/showFormOnInitiate'
 import type { ActionButton } from '../types'
 import { getStageReadOnlyFieldIds } from './stageFormAccess'
 
@@ -200,26 +201,6 @@ export function getStageNameFromWorkflow(
   return name ? String(name) : null
 }
 
-// Field ids the workflow's start block hides from the initiator on a new
-// request (its "form visibility" access and secure-control rules). Shared by
-// the in-app new request and the portal so both hide the same fields.
-// The start block's settings: the first trigger / start / manual user block.
-function getStartBlockSettings(workflow: any): Record<string, any> {
-  const blocks = extractBlocks(workflow)
-  const startBlock =
-    blocks.find((b: any) => {
-      const type = String(b.type || b.toolType || '').toUpperCase()
-      return (
-        type === 'START' ||
-        type === 'INITIATOR' ||
-        type === 'TRIGGER' ||
-        type === 'MANUAL_USER' ||
-        type === 'FORM_SUBMISSION'
-      )
-    }) || blocks[0]
-  return startBlock?.settings || {}
-}
-
 export function getStartStageHiddenFieldIds(
   workflow: any,
   panels: any[],
@@ -297,6 +278,48 @@ export function getWorkflowInitiateType(workflow: any): string {
 // True when the workflow starts from an uploaded document ("Document Form")
 export function isDocumentFormWorkflow(workflow: any): boolean {
   return getWorkflowInitiateType(workflow) === 'DOCUMENTFORM'
+}
+
+/**
+ * True when New Submission should offer Upload | Use form: a Document & Form
+ * workflow with "Show form on initiate" (`settings.general.showFormOnInitiate`)
+ * switched on. Read from settings / workflowJson / flowJson like the initiate type.
+ */
+export function offersFormOnInitiate(workflow: any): boolean {
+  if (!isDocumentFormWorkflow(workflow)) return false
+  const parse = (value: any) => {
+    if (typeof value !== 'string') return value || null
+    try {
+      return JSON.parse(value)
+    } catch {
+      return null
+    }
+  }
+  const raw =
+    workflow.settings?.general?.showFormOnInitiate ??
+    parse(workflow.workflowJson)?.settings?.general?.showFormOnInitiate ??
+    parse(workflow.flowJson)?.settings?.general?.showFormOnInitiate
+  return isShowFormOnInitiate(raw)
+}
+
+// Field ids the workflow's start block hides from the initiator on a new
+// request (its "form visibility" access and secure-control rules). Shared by
+// the in-app new request and the portal so both hide the same fields.
+// The start block's settings: the first trigger / start / manual user block.
+function getStartBlockSettings(workflow: any): Record<string, any> {
+  const blocks = extractBlocks(workflow)
+  const startBlock =
+    blocks.find((b: any) => {
+      const type = String(b.type || b.toolType || '').toUpperCase()
+      return (
+        type === 'START' ||
+        type === 'INITIATOR' ||
+        type === 'TRIGGER' ||
+        type === 'MANUAL_USER' ||
+        type === 'FORM_SUBMISSION'
+      )
+    }) || blocks[0]
+  return startBlock?.settings || {}
 }
 
 /**

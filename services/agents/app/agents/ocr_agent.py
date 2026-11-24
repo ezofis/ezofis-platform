@@ -31,6 +31,7 @@ from app.ocr_skills.expiry_status import (
     same_field_name,
 )
 from app.ocr_skills.extract_fields import run as extract_fields_skill
+from app.ocr_skills.reference_guard import fill_invoice_number_from_filename
 
 logger = logging.getLogger("orchestrator.ocr_agent")
 
@@ -228,6 +229,8 @@ class OcrAgent:
             fields = apply_expiry_status(fields, today=today, rename_to=status_name or None)
         document_type = document_kind_name(mrz_document_kind(mrz) or synthesized.get("documentType"))
         fields = _align_document_type(fields, document_type)
+        # No invoice number on the page (e.g. a delivery note marked by hand): use the one in the file's name.
+        fields = fill_invoice_number_from_filename(fields, filename or filepath)
         table_result = synthesized.get("tableResult")
         usage = synthesized.get("usage") or {}
         body = _locked_body(

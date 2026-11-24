@@ -11,13 +11,13 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputRichText from '@/components/base/inputs/InputRichText'
-import RichTextView from '@/components/base/inputs/RichTextView'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import InputTime from '@/components/base/inputs/InputTime'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
@@ -27,6 +27,7 @@ import {
 } from '@/pages/form-builder/components/common/RuntimeComplexFieldRenderer'
 import { executeSearchFieldSync } from '@/pages/form-builder/helpers/searchFieldSync'
 import { getPendingUploadSource } from '@/pages/form-builder/helpers/uploadFillLock'
+import { getActivePortalAccessToken } from '@/pages/portal/stores/usePortalSessionStore'
 import {
   getFileIcon,
   getFileIconClasses,
@@ -48,7 +49,6 @@ import {
   facetsToFieldOptions,
   fetchMasterFormColumnOptions,
   type FieldOption,
-  getMasterTableParent,
   findFieldOption,
   getConfiguredFieldOptions,
   getDateTimeLimits,
@@ -57,11 +57,13 @@ import {
   getFieldOptions,
   getFileExtension,
   getMasterFormInfo,
+  getMasterTableParent,
   isFieldReadOnly,
   isFieldRequired,
   isStructuredCurrencyValue,
   normalizeScannedValue,
   normalizeStoredMultiSelectValue,
+  pruneStaleSelectValue,
   resolveRuntimeFieldType,
   selectOptionStoredValue,
   updateCurrencyFieldValue,
@@ -1220,6 +1222,57 @@ const FieldRendererBase = ({
     onChange,
   ])
 
+  // A master select filtered by a parent / condition field: once that parent
+  // changes (not on first load) and the new options arrive, a pick that is no
+  // longer offered is cleared, so the stale value stops showing and the
+  // single-option auto-select above can fill the new one.
+  const masterDepValues = [
+    parentValue,
+    ...masterConditions.map((c) => c.value),
+  ].filter((v) => v !== undefined && v !== null && v !== '')
+  const masterDepKey = masterInfo.enabled
+    ? JSON.stringify([parentValue ?? '', masterConditionsKey])
+    : ''
+  const prevMasterDep = useRef({
+    hadValue: masterDepValues.length > 0,
+    key: masterDepKey,
+  })
+  const masterDepChanged = useRef(false)
+  useEffect(() => {
+    const prev = prevMasterDep.current
+    if (prev.key === masterDepKey) return
+    if (prev.hadValue) masterDepChanged.current = true
+    prevMasterDep.current = {
+      hadValue: masterDepValues.length > 0,
+      key: masterDepKey,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [masterDepKey])
+  useEffect(() => {
+    if (!masterDepChanged.current || isMasterLoading) return
+    masterDepChanged.current = false
+    if (readOnly || ruleLocked || autoFillSuppressed) return
+    if (runtimeType !== 'SINGLE_SELECT' && runtimeType !== 'MULTI_SELECT') {
+      return
+    }
+    const next = pruneStaleSelectValue(
+      value,
+      masterFieldOptions,
+      runtimeType === 'MULTI_SELECT',
+    )
+    if (next !== undefined) onChange(next)
+  }, [
+    masterDepKey,
+    isMasterLoading,
+    masterFieldOptions,
+    value,
+    readOnly,
+    ruleLocked,
+    autoFillSuppressed,
+    runtimeType,
+    onChange,
+  ])
+
   // "Fill Value" from a master table / another field (SHORT_TEXT, NUMBER,
   // DATE, DATE_TIME). Renders nothing; writes the resolved value via onChange
   // and reports fetching so the input shows its loader. Read-only fields are
@@ -1254,8 +1307,19 @@ const FieldRendererBase = ({
       />
     ) : null
 
+  // Portal: a master select narrowed to the visitor's own rows that has only
+  // one value (e.g. their supplier) is filled in for them and locked.
+  const portalSingleLocked =
+    masterInfo.enabled &&
+    runtimeType === 'SINGLE_SELECT' &&
+    Boolean(getActivePortalAccessToken()) &&
+    selectOptions.length === 1 &&
+    value !== undefined &&
+    value !== null &&
+    value !== ''
+
   const common = {
-    disabled: readOnly,
+    disabled: readOnly || portalSingleLocked,
     error,
     label: general.hideLabel ? undefined : effectiveLabel,
     placeholder: general.placeholder,
@@ -1524,7 +1588,7 @@ const FieldRendererBase = ({
             <div className='min-w-0 flex-1'>
               <InputSelect
                 {...common}
-                clearable={!readOnly}
+                clearable={!readOnly && !portalSingleLocked}
                 creatable={allowAddNew}
                 createOptionLabel={(query) => t`Add "${query}"`}
                 loading={isOptionsLoading}

@@ -1,0 +1,18 @@
+---
+description: Table extraction (line items) when table parameters are provided
+alwaysApply: true
+---
+
+# Table extraction
+
+- Each table parameter names one table and its columns, for example `{'Line Items': ['Description', 'Quantity']}`.
+- For every table parameter, add one entry to `tableResult`:
+  `{"name": "<table name exactly as given>", "rows": [{"<column>": "<value>", ...}, ...]}`.
+- Add one row per line on the document, in document order. Include every line item, not only the first one.
+- Use the column names exactly as given as the row keys. A value that is not on the line is null. Never invent values.
+- Copy numbers as printed on the document (for example "5.000", "0.300").
+- In number columns, fix clear OCR letter/digit mix-ups using the line and its neighbours: a letter O is 0, l or I is 1, and a lost decimal point is put back when the other lines show the format (for example "O300" next to "5.000" is "0.300").
+- When the table has no columns listed, use the document's own column headings as keys.
+- A table with no lines on the document gets `"rows": []`.
+- Table parameters never go into `ocrResult`.
+- With no table parameters, `tableResult` is `[]`.

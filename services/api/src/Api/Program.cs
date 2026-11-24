@@ -305,7 +305,11 @@ if (hangfireEnabled)
         MaxPoolSize = Math.Clamp(builder.Configuration.GetValue("Hangfire:MaxPoolSize", 5), 2, 15),
         Timeout = Math.Clamp(builder.Configuration.GetValue("Hangfire:ConnectionTimeoutSeconds", 10), 5, 60),
         CommandTimeout = Math.Clamp(builder.Configuration.GetValue("Hangfire:CommandTimeoutSeconds", 30), 5, 120),
-        ApplicationName = "V6Api-Hangfire"
+        ApplicationName = "V6Api-Hangfire",
+        // Detect a dropped connection to the remote catalog server in ~30 s instead of the OS TCP timeout (~15 min).
+        // On dev the single worker once processed nothing for 16 minutes right after a restart.
+        KeepAlive = Math.Clamp(builder.Configuration.GetValue("Hangfire:KeepAliveSeconds", 30), 0, 300),
+        TcpKeepAlive = true
     };
     var hangfireConnectionString = hangfireCsBuilder.ConnectionString;
 
@@ -430,9 +434,10 @@ if (app.Environment.IsProduction()
 // Fail at start-up, not on the first service-token call, if the route contract is missing or malformed.
 Log.Information("Service route contract: {Count} routes", SaaSApp.Api.Services.ServiceRouteGuard.Validate());
 
-if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SaaSApp.Security.PlatformStaffOptions>>().Value.TenantIds.Count == 0)
-    Log.Warning("PlatformStaff:TenantIds is empty: nobody is platform staff, so /api/admin/* is unavailable to everyone. " +
-                "Set PlatformStaff__TenantIds__0 to the EZOFIS staff tenant id (see docs/operations/PLATFORM_STAFF.md).");
+var platformStaffSettings = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<SaaSApp.Security.PlatformStaffOptions>>().Value;
+if (!platformStaffSettings.TenantIds.Any(x => !string.IsNullOrWhiteSpace(x)) && !platformStaffSettings.Emails.Any(x => !string.IsNullOrWhiteSpace(x)))
+    Log.Warning("Neither PlatformStaff:Emails nor PlatformStaff:TenantIds is set: nobody is platform staff, so /api/admin/* is unavailable to everyone. " +
+                "Set PlatformStaff__Emails__0 (a named EZOFIS person) or PlatformStaff__TenantIds__0 (the EZOFIS staff tenant id); see docs/operations/PLATFORM_STAFF.md.");
 
 using (var authScope = app.Services.CreateScope())
 {

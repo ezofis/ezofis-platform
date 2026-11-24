@@ -9,6 +9,7 @@ import { generateId } from './generateId'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { poSourceToNodeData } from './poSourceConfig'
 import { normalizeSlaSettings } from './slaSettings'
+import { normalizeVisibilityMode } from './visibilityMode'
 import { WORKFLOW_CONNECTOR_NODE } from './workflowConnector'
 
 function getNodeDefaults(toolType: string) {
@@ -397,6 +398,20 @@ export const importWorkflow = (
     const defaults = getNodeDefaults(toolType)
 
     // Workflow Connector: keep the target and show it on the node card.
+    // FTP step: its connection (shown by name) and remote folder, as saved by exportWorkflow.
+    const ftpUi: Record<string, unknown> =
+      normalizeNodeToolType(toolType) === NODE_TOOL_TYPE.FTP_AGENT
+        ? {
+            connectionLabel:
+              block.settings?.ftpAgent?.connectionLabel ||
+              block.settings?.connectionLabel ||
+              undefined,
+            path:
+              block.settings?.ftpAgent?.remotePath ??
+              block.settings?.path ??
+              '',
+          }
+        : {}
     const connectorUi: Record<string, unknown> =
       normalizeNodeToolType(toolType) === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR
         ? (() => {
@@ -581,8 +596,8 @@ export const importWorkflow = (
         convertAttachmentsToPdf: Boolean(
           block.settings?.convertAttachmentsToPdf,
         ),
-        documentSign: Boolean(block.settings?.documentSign),
         documentRequired: block.settings?.documentRequired ?? false,
+        documentSign: Boolean(block.settings?.documentSign),
         dynamicUserField: block.settings?.dynamicUserField ?? null,
         footerText: block.settings?.footerText ?? '',
         // Manual User - Security & Form Access
@@ -599,8 +614,11 @@ export const importWorkflow = (
               formFields: Array.isArray(r.formFields) ? r.formFields : [],
               id: r.id || generateId(),
               userId: String(r.userId ?? ''),
+              visibilityMode: normalizeVisibilityMode(r.visibilityMode),
             }))
           : [],
+        // Request page shows only the form at this stage (no document / agent panes).
+        formView: Boolean(block.settings?.formView),
         formVisibilityAccess: block.settings?.formVisibilityAccess ?? 'ALL',
         forwardedUserAction: block.settings?.forwardedUserAction ?? '',
         fullApprovalAction: block.settings?.fullApprovalAction ?? '',
@@ -727,6 +745,7 @@ export const importWorkflow = (
         ...apAgentUi,
         ...quoteSourceUi,
         ...connectorUi,
+        ...ftpUi,
         ...initiatorUi,
         // specifically map the legacy block properties we might need for rendering
         // but avoid polluting the new structure with unmapped settings
