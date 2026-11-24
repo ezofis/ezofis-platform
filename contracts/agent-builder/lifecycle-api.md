@@ -82,6 +82,10 @@ Needs `export`. The definition of version number `version` (default: the newest)
 * **Preview** (view): the same plus `what_it_does`, `instructions` (sample text), `counts` of what it brings, `suggested_slug`. `sample_content` is always true. Fixture: `template.get.json`.
 * **Install** (create): `{ name?, slug? }` (defaults: the template's title). Makes a **draft copy owned by the tenant**; later template updates are offered with a diff, never pushed. 201 `{ agent, version, etag, template: { id } }`; `409 slug_exists` when the slug is taken (never overwrites); 404 `template_not_found`. Fixtures: `template.install.request.json`, `template.install.response.json`.
 
+## Fixtures (`fixtures/lifecycle/`)
+
+`status.get.json`, `overview.get.json`, `create.request.json`, `create.response.json`, `import.request.json`, `import.check.ok.json`, `import.check.invalid.json`, `import.response.json`, `export.get.json`, `update.request.json`, `agent.response.json` (the answer of update, archive and restore), `delete.response.json`, `templates.get.json`, `template.get.json`, `template.install.request.json`, `template.install.response.json`, and one `error.<code>.json` per error code above. Timestamps are ISO 8601 (UTC). The agents service tests compare every answer's keys and types with these files, so a change to either side fails CI.
+
 ## Not in this slice
 
 Test-set and evaluation routes and `publish-readiness` (slice A1a); tenant settings, the role-action split and gate defaults (slice A1b); start-a-workflow and attach (slice A2). `evaluation_state` will be added to the overview rows by A1a (additive).

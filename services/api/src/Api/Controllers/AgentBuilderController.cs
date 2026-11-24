@@ -79,7 +79,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         {
             enabled = opts.Enabled,
             tenantAllowed = tid != null && opts.IsTenantAllowed(tid.Value),
-            features = new { agentNode = on, testRun = on && permissions.Contains(AgentActions.Create), rerun = on && permissions.Contains(AgentActions.Edit) },
+            features = new { agentNode = on, testRun = on && permissions.Contains(AgentActions.Create), rerun = on && permissions.Contains(AgentActions.Edit), agentsModule = on },
             permissions,
         });
     }
@@ -283,7 +283,7 @@ public sealed partial class AgentBuilderController : ControllerBase
 
     public sealed record PublishRequest(string? EvaluationId);
 
-    /// <summary>Publish a draft version. Needs Agent Builder access only; the agents' evaluation gate decides (409 publish_gate_failed).</summary>
+    /// <summary>Publish a draft version. Needs the <c>publish</c> route's action (default edit); the agents' evaluation gate decides (409 publish_gate_failed).</summary>
     [HttpPost("agent-versions/{id}/publish")]
     public async Task<IActionResult> Publish(string id, [FromBody] PublishRequest? request, CancellationToken cancellationToken)
     {

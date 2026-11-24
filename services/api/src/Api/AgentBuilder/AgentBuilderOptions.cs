@@ -27,7 +27,7 @@ public sealed class AgentBuilderOptions
     /// <see cref="AgentBuilderRoutes"/>. Configuration binds over these defaults key by key
     /// (<c>AgentBuilder__RouteActions__runs.full=view,manage</c>).
     /// </summary>
-    public Dictionary<string, string> RouteActions { get; set; } = new(AgentBuilderRoutes.DefaultActions, StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> RouteActions { get; set; } = new(AgentBuilderRoutes.DefaultActions.Concat(AgentBuilderLifecycleRoutes.DefaultActions), StringComparer.OrdinalIgnoreCase);
 
     public bool IsTenantAllowed(Guid tenantId) =>
         TenantIds.Count == 0
@@ -84,9 +84,9 @@ public static class AgentBuilderRoutes
         [TestRuns] = "create",
         [RunGet] = "view",
         [RunGetFull] = "view,manage",
-        // Decision 4: publish and rollback need Agent Builder access only; the evaluation gate in the agents service still applies.
-        [Publish] = "view",
-        [Rollback] = "view",
+        // Agents module decision 2: anyone who may edit may publish and go back to a version, once the evaluation gate passes (it still applies).
+        [Publish] = "edit",
+        [Rollback] = "edit",
         [MappingSuggest] = "edit",
         [MappingValidate] = "edit",
         [DraftsRead] = "edit",
