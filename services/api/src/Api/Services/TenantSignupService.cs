@@ -24,7 +24,7 @@ namespace SaaSApp.Api.Services;
 public interface ITenantSignupService
 {
     Task<TenantSignupResult> SignupAsync(TenantSignupRequest request, CancellationToken cancellationToken = default);
-    Task<int> CopyUsersAsync(string sandboxConnectionString, Guid sandboxTenantId, string appConnectionString, Guid appTenantId,
+    Task<int> CopyUsersAsync(string fromConnectionString, Guid fromTenantId, string toConnectionString, Guid toTenantId,
         IReadOnlyCollection<string> emails, CancellationToken cancellationToken);
 }
 
@@ -43,8 +43,8 @@ public record TenantSignupRequest(
     string? SignupSource,
     string? Platform,
     string? AppVersion,
-    // Set by "Move to App": creates the App (live) tenant of this sandbox instead of a new sandbox trial.
-    Guid? PairedSandboxTenantId = null);
+    // Set by "Create sandbox": creates the sandbox of this paid App (no trial) instead of a new trial App.
+    Guid? SandboxOfTenantId = null);
 /// <summary>Result of tenant signup. Save TenantId for X-Tenant-Id header and catalog linkage.</summary>
 public record TenantSignupResult(Guid TenantId, string Name, string DatabaseName, string ConnectionString);
 
@@ -177,12 +177,11 @@ public sealed class TenantSignupService : ITenantSignupService
                 LoginType = request.LoginType?.Trim() ?? "EZOFIS",
                 OwnerFirstName = request.FirstName?.Trim(),
                 OwnerLastName = request.LastName?.Trim(),
-                SubscriptionStatus = TenantSubscriptionStatus.Trial,
-                // Signup creates only the sandbox; the App (live) tenant is created by "Move to App".
-                TrialEndsAtUtc = request.PairedSandboxTenantId is null ? DateTime.UtcNow.AddDays(_brevoOptions.TrialDays) : null,
-                Environment = request.PairedSandboxTenantId is null ? TenantEnvironment.Sandbox : TenantEnvironment.Live,
-                PairedTenantId = request.PairedSandboxTenantId,
-                GoLiveAtUtc = request.PairedSandboxTenantId is null ? null : DateTime.UtcNow
+                // Signup creates the App on a 7-day trial (the trial IS the App; data is kept on Upgrade).
+                // "Create sandbox" creates the sandbox of a paid App: no trial, linked to the App afterwards.
+                SubscriptionStatus = request.SandboxOfTenantId is null ? TenantSubscriptionStatus.Trial : TenantSubscriptionStatus.Paid,
+                TrialEndsAtUtc = request.SandboxOfTenantId is null ? DateTime.UtcNow.AddDays(_brevoOptions.TrialDays) : null,
+                Environment = request.SandboxOfTenantId is null ? TenantEnvironment.Live : TenantEnvironment.Sandbox
             });
             try
             {
@@ -230,8 +229,8 @@ public sealed class TenantSignupService : ITenantSignupService
             await EnsureBuiltinRolesAsync(tenantConnectionString, tenantId, cancellationToken);
         }
 
-        // Trial nurture emails: background job, never blocks or fails signup. Not for the App tenant of a sandbox.
-        if (request.PairedSandboxTenantId is null)
+        // Trial nurture emails: background job, never blocks or fails signup. Not for the sandbox of a paid App.
+        if (request.SandboxOfTenantId is null)
             _brevo.Signup(tenantId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
@@ -438,9 +437,9 @@ public sealed class TenantSignupService : ITenantSignupService
     }
 
     /// <summary>
-    /// "Move to App": copies the given users from the sandbox DB into the App DB with the same password hash,
+    /// "Create sandbox": copies the given users from one tenant DB (the App) into another (its sandbox) with the same password hash,
     /// login type and built-in role (custom roles become TenantUser), and registers them in catalog.UserTenants.
-    /// Users that already exist in the App DB are skipped. Returns how many were added.
+    /// Users that already exist in the target DB are skipped. Returns how many were added.
     /// </summary>
     public async Task<int> CopyUsersAsync(
         string sandboxConnectionString, Guid sandboxTenantId,

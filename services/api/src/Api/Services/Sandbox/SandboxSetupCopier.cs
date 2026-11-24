@@ -12,8 +12,8 @@ public sealed record PushPreviewItem(string Kind, string Id, string Name, bool I
 public sealed record SetupCopyResult(int Workflows, int Forms, int Folders, int Rows, int Tables, IReadOnlyList<string> Notes);
 
 /// <summary>
-/// "Move to App" setup copy: copies the chosen workflows with the forms and folders they use from the sandbox DB into
-/// the App DB. Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
+/// Setup copy between an App and its sandbox (Create sandbox: App → Sandbox, all setup; Push to App: Sandbox → App,
+/// one item and what it uses). Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
 /// per-item tables (workflow inbox/sent/…, form ezfb_*, folder items_*) are created empty with the sandbox's exact
 /// structure, and the workflow JSON is copied blob to blob. Sandbox user ids and the tenant id are rewritten to the
 /// App ones (users matched by email; unknown users fall back to the App owner). No documents, requests or history.
@@ -43,11 +43,22 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         new("dms.\"RepositoryFolderConfig\"", "\"RepositoryId\"::text = ANY(@ids)", "r"),
     ];
 
-    /// <summary>Move to App: copy the chosen workflows (by name or id) and folders (by name). Existing App rows are kept.</summary>
-    public Task<SetupCopyResult> CopyAsync(
-        string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail,
-        IReadOnlyCollection<string> workflowNames, IReadOnlyCollection<string> folderNames, CancellationToken ct) =>
-        RunAsync(sandboxConn, sandboxTenantId, appConn, appTenantId, ownerEmail, workflowNames, folderNames, [], false, ct);
+    /// <summary>
+    /// Create sandbox: copy ALL setup (every workflow, form and folder, plus what they point at) from the App into its
+    /// new sandbox. Same ids, no documents; rows already in the target are kept.
+    /// </summary>
+    public async Task<SetupCopyResult> CopyAllAsync(
+        string fromConn, Guid fromTenantId, string toConn, Guid toTenantId, string ownerEmail, CancellationToken ct)
+    {
+        await using var src = new NpgsqlConnection(fromConn);
+        await src.OpenAsync(ct);
+        async Task<string[]> Ids(string table, string sql) =>
+            await TableExistsAsync(src, table, ct) ? (await QueryAsync(src, sql, ct)).Select(r => r[0]).ToArray() : [];
+        var w = await Ids("workflow.\"Workflows\"", "SELECT \"Id\"::text FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
+        var r = await Ids("repository.\"Repositories\"", "SELECT \"Id\"::text FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
+        var f = await Ids("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)");
+        return await RunAsync(fromConn, fromTenantId, toConn, toTenantId, ownerEmail, w, r, f, false, ct);
+    }
 
     /// <summary>
     /// Push to App: copy one workflow / folder / form (by id) and what it uses, updating the App's copy of those items

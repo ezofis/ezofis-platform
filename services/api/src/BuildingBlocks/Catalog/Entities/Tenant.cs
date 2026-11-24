@@ -26,12 +26,13 @@ public sealed class Tenant
     public DateTime? UpgradedAtUtc { get; set; }
 
     // ---- Sandbox / Live pairing (see TenantEnvironment) ----
-    /// <summary>sandbox | live. Signup creates a sandbox; go-live creates the live row.</summary>
+    /// <summary>live | sandbox. Signup creates the App (live, 7-day trial); "Create sandbox" adds the sandbox of a paid App.</summary>
     public string Environment { get; set; } = TenantEnvironment.Live;
-    /// <summary>The other tenant of the sandbox/live pair (null until go-live).</summary>
+    /// <summary>The other tenant of the App/Sandbox pair (null until a sandbox is created).</summary>
     public Guid? PairedTenantId { get; set; }
+    /// <summary>Unused since the trial became the App (kept: catalog column).</summary>
     public DateTime? GoLiveRequestedAtUtc { get; set; }
-    /// <summary>Go-live request from the wizard (plan, users, selection, contact) as JSON.</summary>
+    /// <summary>Sandbox: what Create sandbox copied, as JSON. Older rows: the Move to App request.</summary>
     public string? GoLiveRequestJson { get; set; }
     public DateTime? GoLiveAtUtc { get; set; }
     public DateTime? ReminderFirstSentAtUtc { get; set; }
@@ -50,7 +51,7 @@ public sealed class TenantJob
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
-    /// <summary>move-to-app | push</summary>
+    /// <summary>create-sandbox</summary>
     public string Kind { get; set; } = null!;
     /// <summary>queued | running | done | failed</summary>
     public string Status { get; set; } = "queued";
