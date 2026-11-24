@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using SaaSApp.Api.Services;
 
@@ -165,7 +166,7 @@ public class TenantBatchRunnerTests
         Assert.Equal(200, defaults.PauseBetweenTenantsMs);
         Assert.Equal(3, defaults.MaxRetries);
 
-        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+        var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["AdminTenantRun:PauseBetweenTenantsMs"] = "750" })
             .Build();
         Assert.Equal(750, TenantBatchOptions.From(config).PauseBetweenTenantsMs);
