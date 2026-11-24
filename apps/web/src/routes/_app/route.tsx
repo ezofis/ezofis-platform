@@ -57,6 +57,7 @@ export const Route = createFileRoute('/_app')({
     if (
       shouldLockAppNavigation() &&
       location.pathname !== '/' &&
+      location.pathname !== '/upgrade' &&
       !isStaffPath(location.pathname)
     ) {
       throw redirect({

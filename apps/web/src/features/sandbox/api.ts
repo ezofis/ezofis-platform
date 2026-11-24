@@ -1,16 +1,6 @@
 import { axiosV6 } from '@/api/axios'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 
-export type GoLivePlan = 'Business' | 'Enterprise' | 'Starter'
-
-export type MoveToAppPayload = {
-  folders: string[]
-  inviteEmails: string[]
-  plan: GoLivePlan
-  users: number
-  workflows: string[]
-}
-
 export type PushKind = 'folder' | 'form' | 'workflow'
 
 export type PushPreviewItem = {
@@ -33,14 +23,18 @@ export type PushResult = {
 export type SandboxEnvironment = 'live' | 'sandbox'
 
 export type SandboxStatus = {
+  /** Paid App on Business or Enterprise without a sandbox yet. */
+  canCreateSandbox: boolean
   canSwitch: boolean
   deleteAfterUtc: string | null
   environment: SandboxEnvironment
   extensionDays: number
   extensionUsed: boolean
-  goLiveRequestedAtUtc: string | null
+  /** Unpaid App on the 7-day trial (the trial IS the App). */
+  isTrial: boolean
   locked: boolean
   pairedTenantId: string | null
+  plan: null | string
   subscriptionStatus: 'expired' | 'paid' | 'trial'
   tenantId: string
   tenantName: string
@@ -111,17 +105,17 @@ export const extendTrial = () =>
     {},
     'Could not extend the trial',
   )
-export const moveToApp = (payload: MoveToAppPayload) =>
+export const createSandbox = () =>
   call<TenantJob>(
     'POST',
-    '/sandbox/move-to-app',
-    payload,
-    'Could not start Move to App',
+    '/sandbox/create',
+    {},
+    'Could not start creating the sandbox',
   )
-export const getMoveJob = () =>
+export const getSandboxJob = () =>
   call<TenantJob | null>(
     'GET',
-    '/sandbox/move-job',
+    '/sandbox/job',
     undefined,
     'Could not load progress',
   )

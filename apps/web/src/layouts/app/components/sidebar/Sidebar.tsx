@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import useLicensePending from '@/hooks/useLicensePending'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import authUserStore from '@/stores/authUserStore'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
@@ -16,6 +17,7 @@ const Sidebar = () => {
   const isGuestShare = useIsGuestShare()
   // EZOFIS platform staff only: the API decides, so a customer's admin never sees this entry.
   const { isStaff } = useStaffAccess()
+  const licensePending = useLicensePending()
 
   const menus: Menus = [
     {
@@ -63,6 +65,7 @@ const Sidebar = () => {
           {
             items: [
               {
+                badge: licensePending,
                 icon: 'lucide:shield-check',
                 label: t`Staff console`,
                 route: '/staff',

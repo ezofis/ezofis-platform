@@ -4,8 +4,8 @@ using SaaSApp.MultiTenancy;
 namespace SaaSApp.Api.Middleware;
 
 /// <summary>
-/// Trial ended and no go-live request: the sandbox is view only. Reads (GET/HEAD) still work ("See what you built");
-/// writes return 423 SANDBOX_LOCKED, except auth, sandbox (extend / go-live request), license (upgrade / apply key) and /api/me.
+/// Trial ended without Upgrade: the trial App is view only. Reads (GET/HEAD) still work ("See what you built");
+/// writes return 423 SANDBOX_LOCKED, except auth, sandbox (extend), license (upgrade / apply key) and /api/me.
 /// </summary>
 public sealed class SandboxLockMiddleware(RequestDelegate next)
 {
@@ -30,7 +30,7 @@ public sealed class SandboxLockMiddleware(RequestDelegate next)
         context.Response.StatusCode = StatusCodes.Status423Locked;
         await context.Response.WriteAsJsonAsync(new
         {
-            error = "Your trial has ended. The sandbox is view only until you go live.",
+            error = "Your trial has ended. EZOFIS is view only until you upgrade.",
             code = "SANDBOX_LOCKED"
         });
     }

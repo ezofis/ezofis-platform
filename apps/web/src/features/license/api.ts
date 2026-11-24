@@ -52,11 +52,41 @@ export type LicenseStatus =
 
 export type UpgradePlan = 'Business' | 'Enterprise' | 'Starter'
 
+/**
+ * A customer's upgrade request (POST license/upgrade, GET license/request). EZOFIS staff approve and sign it in the
+ * License Center, then email the activation code: pending, then approved (code sent) or rejected.
+ */
+export type UpgradeRequestView = {
+  approvedAt: null | string
+  keyId: string
+  plan: LicensePlanCode
+  requestedAt: string
+  status: 'approved' | 'pending' | 'rejected'
+  users: number
+}
+
+/** POST license/apply: the key is active. */
 export type UpgradeResult = {
   after: LicenseStateSnapshot
   before: LicenseStateSnapshot
   keyId: string
   license: CurrentLicense
+}
+
+/** Names from license_authority.la_feature_catalogue. */
+export const FEATURE_NAMES: Record<string, string> = {
+  ADV_AUDIT: 'Advanced audit & retention',
+  API_ACCESS: 'API access & ERP connectors',
+  CAPTURE_STATION: 'Capture Station (PC-based scanning)',
+  MULTI_AGENT: 'Multi-agent workflows',
+  PORTAL: 'External portals',
+  SSO_SAML: 'SSO / SAML',
+  STORAGE_GB: 'Extra EZOFIS-hosted storage',
+}
+
+export const featureLabel = (f: { code: string; qty: number }) => {
+  const name = FEATURE_NAMES[f.code] ?? f.code
+  return f.qty > 1 ? `${name} ×${f.qty}` : name
 }
 
 export const licenseQueryKey = ['license', 'current'] as const
@@ -73,9 +103,23 @@ export const useCurrentLicense = (enabled = true) =>
     staleTime: 60_000,
   })
 
-/** Self-serve upgrade from the trial: issues and applies the plan key at once (no payment yet). */
-export const upgradeLicense = async (plan: UpgradePlan, users: number) =>
-  (await axiosV6.post<UpgradeResult>('license/upgrade', { plan, users })).data
+export const upgradeRequestQueryKey = ['license', 'request'] as const
+
+/** Request upgrade: sends the chosen plan to EZOFIS (License Center, Approvals). No key is created for the customer. */
+export const requestUpgrade = async (plan: UpgradePlan, users: number) =>
+  (await axiosV6.post<UpgradeRequestView>('license/upgrade', { plan, users }))
+    .data
+
+/** The workspace's latest upgrade request that is not applied yet, or null. */
+export const useUpgradeRequest = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: upgradeRequestQueryKey,
+    staleTime: 30_000,
+    queryFn: async () =>
+      (await axiosV6.get<null | UpgradeRequestView>('license/request')).data ||
+      null,
+  })
 
 export const previewLicenseKey = async (body: {
   code?: string

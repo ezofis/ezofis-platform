@@ -12,8 +12,8 @@ public sealed record PushPreviewItem(string Kind, string Id, string Name, bool I
 public sealed record SetupCopyResult(int Workflows, int Forms, int Folders, int Rows, int Tables, IReadOnlyList<string> Notes);
 
 /// <summary>
-/// "Move to App" setup copy: copies the chosen workflows with the forms and folders they use from the sandbox DB into
-/// the App DB. Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
+/// Setup copy between an App and its sandbox (Create sandbox: App → Sandbox, all setup; Push to App: Sandbox → App,
+/// one item and what it uses). Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
 /// per-item tables (workflow inbox/sent/…, form ezfb_*, folder items_*) are created empty with the sandbox's exact
 /// structure, and the workflow JSON is copied blob to blob. Sandbox user ids and the tenant id are rewritten to the
 /// App ones (users matched by email; unknown users fall back to the App owner). No documents, requests or history.
@@ -43,11 +43,22 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         new("dms.\"RepositoryFolderConfig\"", "\"RepositoryId\"::text = ANY(@ids)", "r"),
     ];
 
-    /// <summary>Move to App: copy the chosen workflows (by name or id) and folders (by name). Existing App rows are kept.</summary>
-    public Task<SetupCopyResult> CopyAsync(
-        string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail,
-        IReadOnlyCollection<string> workflowNames, IReadOnlyCollection<string> folderNames, CancellationToken ct) =>
-        RunAsync(sandboxConn, sandboxTenantId, appConn, appTenantId, ownerEmail, workflowNames, folderNames, [], false, ct);
+    /// <summary>
+    /// Create sandbox: copy ALL setup (every workflow, form and folder, plus what they point at) from the App into its
+    /// new sandbox. Same ids, no documents; rows already in the target are kept.
+    /// </summary>
+    public async Task<SetupCopyResult> CopyAllAsync(
+        string fromConn, Guid fromTenantId, string toConn, Guid toTenantId, string ownerEmail, CancellationToken ct)
+    {
+        await using var src = new NpgsqlConnection(fromConn);
+        await src.OpenAsync(ct);
+        async Task<string[]> Ids(string table, string sql) =>
+            await TableExistsAsync(src, table, ct) ? (await QueryAsync(src, sql, ct)).Select(r => r[0]).ToArray() : [];
+        var w = await Ids("workflow.\"Workflows\"", "SELECT \"Id\"::text FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
+        var r = await Ids("repository.\"Repositories\"", "SELECT \"Id\"::text FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
+        var f = await Ids("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)");
+        return await RunAsync(fromConn, fromTenantId, toConn, toTenantId, ownerEmail, w, r, f, false, ct);
+    }
 
     /// <summary>
     /// Push to App: copy one workflow / folder / form (by id) and what it uses, updating the App's copy of those items
@@ -137,9 +148,13 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         List<string> notes, CancellationToken ct)
     {
         // 1. What to copy: chosen workflows → their form / folder, plus chosen folders, then anything their JSON points at.
-        var workflows = await QueryAsync(src, "SELECT \"Id\"::text, \"Name\", COALESCE(\"FormId\", ''), COALESCE(\"RepositoryId\", '') FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"", ct);
-        var forms = (await QueryAsync(src, "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)", ct)).Select(r => r[0].ToLowerInvariant()).ToHashSet();
-        var repos = await QueryAsync(src, "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"", ct);
+        // A new tenant creates some setup tables lazily (e.g. forms on first use): a missing table means "none yet".
+        async Task<List<string[]>> Rows(string table, string sql) =>
+            await TableExistsAsync(src, table, ct) ? await QueryAsync(src, sql, ct) : [];
+        var hasForms = await TableExistsAsync(src, "dbo.\"wForm\"", ct);
+        var workflows = await Rows("workflow.\"Workflows\"", "SELECT \"Id\"::text, \"Name\", COALESCE(\"FormId\", ''), COALESCE(\"RepositoryId\", '') FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
+        var forms = (await Rows("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)")).Select(r => r[0].ToLowerInvariant()).ToHashSet();
+        var repos = await Rows("repository.\"Repositories\"", "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
         var repoIds = repos.Select(r => r[0].ToLowerInvariant()).ToHashSet();
 
         var wanted = workflowNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -161,8 +176,9 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         for (var pass = 0; pass < 5; pass++)
         {
             var text = new StringBuilder(string.Join('\n', wfJson.Values));
-            foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
-                text.Append('\n').Append(row[0]);
+            if (hasForms)
+                foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
+                    text.Append('\n').Append(row[0]);
             var found = GuidRx.Matches(text.ToString()).Select(m => m.Value.ToLowerInvariant()).ToHashSet();
             var before = f.Count + r.Count;
             f.UnionWith(found.Where(forms.Contains));

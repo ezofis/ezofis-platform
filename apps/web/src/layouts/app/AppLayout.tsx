@@ -112,6 +112,7 @@ const AppLayout = ({ children }: Props) => {
       restrictNavigationUntilApSetup &&
       !isApSetUpCompleted &&
       pathname !== '/' &&
+      pathname !== '/upgrade' &&
       !isStaffPath(pathname)
     ) {
       navigate({ replace: true, to: '/' })

@@ -15,6 +15,8 @@
   <ItemGroup>
     <!-- The routes a service token may call. Source: contracts/service-routes.json (copied here by scripts/sync-contracts.sh; CI checks they match). -->
     <EmbeddedResource Include="Contracts\service-routes.json" LogicalName="service-routes.json" />
+    <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
+    <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

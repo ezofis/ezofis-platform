@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import EmptyState from '@/components/base/EmptyState'
 import Title from '@/components/base/Title'
+import useLicensePending from '@/hooks/useLicensePending'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
@@ -25,6 +26,7 @@ const StaffPage = () => {
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { section?: string }
   const { isLoading, isStaff, sections } = useStaffAccess()
+  const licensePending = useLicensePending()
 
   if (isLoading) return null
 
@@ -69,6 +71,11 @@ const StaffPage = () => {
               }
             >
               {section.title}
+              {section.id === 'license' && licensePending > 0 && (
+                <span className='ml-2 rounded-full bg-primary-9 px-1.5 text-11 leading-5 font-semibold text-white'>
+                  {licensePending}
+                </span>
+              )}
             </button>
           ))}
         </nav>

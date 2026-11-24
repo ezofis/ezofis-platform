@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import {
   downloadLicenseFile,
+  type KeyEmail,
   type LicenseKey,
   regenerateLicenseCode,
   revokeLicenseKey,
@@ -29,7 +30,11 @@ type Props = { keys: LicenseKey[]; showDeployment?: boolean }
 const KeyTable = ({ keys, showDeployment }: Props) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const [code, setCode] = useState<{ code: string; keyId: string } | null>(null)
+  const [code, setCode] = useState<{
+    code: string
+    email: KeyEmail | null
+    keyId: string
+  } | null>(null)
   const [revoking, setRevoking] = useState<LicenseKey | null>(null)
   const [reason, setReason] = useState('')
 
@@ -42,7 +47,8 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
   const regen = useMutation({
     mutationFn: regenerateLicenseCode,
     onError,
-    onSuccess: (r, keyId) => setCode({ code: r.activationCode, keyId }),
+    onSuccess: (r, keyId) =>
+      setCode({ code: r.activationCode, email: r.email, keyId }),
   })
   const revoke = useMutation({
     mutationFn: ({ keyId, reason: r }: { keyId: string; reason: string }) =>
@@ -150,6 +156,7 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
         {code && (
           <IssuedCode
             code={code.code}
+            email={code.email}
             keyId={code.keyId}
             onClose={() => setCode(null)}
           />

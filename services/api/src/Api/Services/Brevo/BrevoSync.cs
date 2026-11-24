@@ -190,14 +190,13 @@ public sealed class TenantSubscriptionService(
         var now = DateTime.UtcNow;
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var due = await db.Tenants
-            .Where(t => t.SubscriptionStatus == TenantSubscriptionStatus.Trial && t.TrialEndsAtUtc != null && t.TrialEndsAtUtc < now
-                && t.GoLiveRequestedAtUtc == null) // go-live requested = trial paused
+            .Where(t => t.SubscriptionStatus == TenantSubscriptionStatus.Trial && t.TrialEndsAtUtc != null && t.TrialEndsAtUtc < now)
             .ToListAsync(ct);
         foreach (var t in due)
         {
             t.SubscriptionStatus = TenantSubscriptionStatus.Expired;
             t.ModifiedAtUtc = now;
-            sandbox.Lock(t, now); // sandbox: paused (view only) + delete date
+            sandbox.Lock(t, now); // trial App: view only until Upgrade + delete date
         }
         await db.SaveChangesAsync(ct);
         foreach (var t in due) brevo.Status(t.Id, "expired");

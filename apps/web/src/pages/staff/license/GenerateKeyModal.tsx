@@ -175,6 +175,7 @@ const GenerateKeyModal = ({ deployment, opened, onClose }: Props) => {
         {created.activationCode ? (
           <IssuedCode
             code={created.activationCode}
+            email={created.email}
             keyId={created.key.keyId}
             onClose={close}
           />

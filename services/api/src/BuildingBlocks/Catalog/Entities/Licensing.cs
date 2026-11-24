@@ -204,7 +204,7 @@ public static class LicenseKeySource
 {
     public const string LicenseCenter = "LICENSE_CENTER";
     public const string MoveToApp = "MOVE_TO_APP";
-    /// <summary>Customer upgraded from the trial in the app (no sales approval; payment comes later).</summary>
+    /// <summary>Customer requested an upgrade in the app; it waits in Approvals until EZOFIS staff sign it.</summary>
     public const string SelfUpgrade = "SELF_UPGRADE";
 }
 

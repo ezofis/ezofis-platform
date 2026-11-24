@@ -3,6 +3,10 @@ import * as z from 'zod'
 import SettingsPage from '@/pages/settings/SettingsPage'
 
 const settingsSearchSchema = z.object({
+  /** Apply license key box open on arrival (with page=license): the link in the license email. */
+  apply: z.string().optional(),
+  /** Settings page to open, e.g. "license". */
+  page: z.string().optional(),
   step: z.string().optional(),
 })
 

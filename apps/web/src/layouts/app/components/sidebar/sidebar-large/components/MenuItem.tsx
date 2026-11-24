@@ -18,7 +18,14 @@ interface Props extends Menu {
   onClick: () => void
 }
 
-const MenuItem = ({ icon, iconClassName, label, route, onClick }: Props) => {
+const MenuItem = ({
+  badge,
+  icon,
+  iconClassName,
+  label,
+  route,
+  onClick,
+}: Props) => {
   const pathname = useLocation({
     select: (location) => location.pathname,
   })
@@ -81,6 +88,11 @@ const MenuItem = ({ icon, iconClassName, label, route, onClick }: Props) => {
         />
 
         <div className='leading-5'>{label}</div>
+        {badge ? (
+          <span className='ml-auto min-w-5 rounded-full bg-primary-9 px-1.5 text-center text-11 leading-5 font-semibold text-white'>
+            {badge}
+          </span>
+        ) : null}
       </Link>
     </li>
   )

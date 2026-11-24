@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
 
 namespace SaaSApp.Api.Controllers.Auth;
@@ -39,13 +40,21 @@ public sealed class AuthLookupController : ControllerBase
         try
         {
             await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
-            var items = await (
+            var rows = await (
                     from ut in context.UserTenants.AsNoTracking()
                     join t in context.Tenants.AsNoTracking() on ut.TenantId equals t.Id
                     where t.IsActive && ut.Email.ToLower() == normalizedEmail
                     orderby t.Name
-                    select new TenantLookupItem(t.Id, t.Name, ut.Role))
+                    select new { t.Id, t.Name, ut.Role, t.Environment, t.PairedTenantId })
                 .ToListAsync(cancellationToken);
+
+            // A sandbox is opened from inside its App (the App ⇄ Sandbox switcher), so it is not a separate account
+            // to pick at sign-in. It is listed only when the person has no access to its App.
+            var ids = rows.Select(r => r.Id).ToHashSet();
+            var items = rows
+                .Where(r => r.Environment != TenantEnvironment.Sandbox || r.PairedTenantId is not { } app || !ids.Contains(app))
+                .Select(r => new TenantLookupItem(r.Id, r.Name, r.Role))
+                .ToList();
 
             return Ok(new TenantLookupResponse(
                 items,

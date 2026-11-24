@@ -18,7 +18,7 @@ interface Props extends Menu {
   iconClassName?: string
 }
 
-const MenuItem = ({ icon, iconClassName, label, route }: Props) => {
+const MenuItem = ({ badge, icon, iconClassName, label, route }: Props) => {
   const { t } = useLingui()
   const pathname = useLocation({
     select: (location) => location.pathname,
@@ -73,16 +73,21 @@ const MenuItem = ({ icon, iconClassName, label, route }: Props) => {
             })
           }
         >
-          <Icon
-            name={icon}
-            className={cn(
-              'transition-colors',
-              isActive
-                ? 'text-primary-11'
-                : 'text-gray-11 group-hover:text-gray-12',
-              iconClassName,
-            )}
-          />
+          <span className='relative inline-flex'>
+            <Icon
+              name={icon}
+              className={cn(
+                'transition-colors',
+                isActive
+                  ? 'text-primary-11'
+                  : 'text-gray-11 group-hover:text-gray-12',
+                iconClassName,
+              )}
+            />
+            {badge ? (
+              <span className='absolute -top-1 -right-1.5 size-2 rounded-full bg-primary-9 ring-2 ring-[var(--gray-1)]' />
+            ) : null}
+          </span>
         </Link>
       </Tooltip>
     </li>

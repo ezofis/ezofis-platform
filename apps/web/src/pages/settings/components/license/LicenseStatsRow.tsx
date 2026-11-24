@@ -47,7 +47,7 @@ export default function LicenseStatsRow({
         badgeLabel={t`${usersPct}% limit`}
         category='users'
         footer={t`${summary.groupsCount ?? 0} user groups`}
-        icon={<Users size={18} strokeWidth={2} />}
+        icon={<Users size={16} strokeWidth={2} />}
         isSelected={selectedCategory === 'users'}
         label={t`Users`}
         percent={usersPct}
@@ -58,7 +58,7 @@ export default function LicenseStatsRow({
         badgeLabel={t`${workflowsPct}% limit`}
         category='workflows'
         footer={t`Automated processes`}
-        icon={<GitFork size={18} strokeWidth={2} />}
+        icon={<GitFork size={16} strokeWidth={2} />}
         isSelected={selectedCategory === 'workflows'}
         label={t`Workflows`}
         percent={workflowsPct}
@@ -69,7 +69,7 @@ export default function LicenseStatsRow({
         badgeLabel={t`${foldersPct}% limit`}
         category='folders'
         footer={t`Hierarchy structure`}
-        icon={<FolderOpen size={18} strokeWidth={2} />}
+        icon={<FolderOpen size={16} strokeWidth={2} />}
         isSelected={selectedCategory === 'folders'}
         label={t`Folders`}
         percent={foldersPct}
@@ -80,7 +80,7 @@ export default function LicenseStatsRow({
         badgeLabel={t`${storageUsedGb} GB used`}
         category='files'
         footer={t`${filesPct}% file capacity`}
-        icon={<FileText size={18} strokeWidth={2} />}
+        icon={<FileText size={16} strokeWidth={2} />}
         isSelected={selectedCategory === 'files'}
         label={t`Files & Storage`}
         percent={filesPct}
@@ -125,51 +125,38 @@ function StatCard({
       aria-pressed={isSelected}
       type='button'
       className={cn(
-        'group relative flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-4 text-left transition-all duration-200 active:scale-[0.98]',
+        'group flex cursor-pointer flex-col gap-2.5 rounded-xl border px-3.5 py-3 text-left transition-colors duration-150',
         isSelected
-          ? '-translate-y-0.5 border-2 border-primary-9 bg-primary-1/60 shadow-md ring-2 ring-primary-9/20'
-          : 'border-gray-3 bg-surface hover:border-primary-6 hover:bg-primary-1/30 hover:shadow-[var(--shadow-md)]',
+          ? 'border-primary-9 bg-primary-1/60'
+          : 'border-gray-3 bg-surface hover:border-primary-6 hover:bg-primary-1/30',
       )}
       onClick={onClick}
     >
-      <div>
-        <div className='flex items-start justify-between gap-2'>
-          <span
-            className={cn(
-              'flex size-9 shrink-0 items-center justify-center rounded-lg transition-all duration-200',
-              isSelected
-                ? 'bg-primary-9 text-white shadow-sm'
-                : 'bg-primary-3 text-primary-10 group-hover:bg-primary-9 group-hover:text-white',
-            )}
-          >
-            {icon}
-          </span>
-          <div className='flex items-center gap-1.5'>
-            <span
-              className={cn(
-                'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap transition-colors duration-200',
-                isSelected
-                  ? 'border-primary-4 bg-primary-3 text-primary-11'
-                  : 'border-gray-4 bg-gray-2 text-text-secondary',
-              )}
-            >
+      <div className='flex items-center gap-3'>
+        <span
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
+            isSelected
+              ? 'bg-primary-9 text-white'
+              : 'bg-primary-3 text-primary-10 group-hover:bg-primary-9 group-hover:text-white',
+          )}
+        >
+          {icon}
+        </span>
+        <div className='min-w-0 flex-1'>
+          <div className='flex items-baseline justify-between gap-2'>
+            <span className='text-17 leading-tight font-semibold text-text-primary'>
+              {value}
+            </span>
+            <span className='shrink-0 text-11 font-medium whitespace-nowrap text-text-muted'>
               {badgeLabel}
             </span>
           </div>
-        </div>
-
-        <div className='mt-3'>
-          <div className='font-poppins text-[22px] font-bold tracking-tight text-text-primary'>
-            {value}
-          </div>
-          <div className='mt-0.5 text-12 font-semibold text-text-secondary'>
-            {label}
-          </div>
+          <div className='text-12 text-text-secondary'>{label}</div>
         </div>
       </div>
-
       <div>
-        <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-2'>
+        <div className='h-1 w-full overflow-hidden rounded-full bg-gray-3'>
           <div
             style={{ width: `${Math.max(4, percent)}%` }}
             className={cn(
@@ -178,12 +165,7 @@ function StatCard({
             )}
           />
         </div>
-        <div className='mt-2 flex items-center justify-between text-11 font-medium text-text-muted'>
-          <span>{footer}</span>
-          {isSelected ? (
-            <span className='size-2 animate-pulse rounded-full bg-primary-9' />
-          ) : null}
-        </div>
+        <div className='mt-1.5 text-11 text-text-muted'>{footer}</div>
       </div>
     </button>
   )

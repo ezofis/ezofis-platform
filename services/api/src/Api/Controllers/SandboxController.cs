@@ -10,7 +10,7 @@ using SaaSApp.Security;
 
 namespace SaaSApp.Api.Controllers;
 
-/// <summary>Sandbox / Live: trial status, one-time extension, go-live request and switching between the pair.</summary>
+/// <summary>Trial status, one-time extension, Create sandbox, Push to App and switching between App and Sandbox.</summary>
 [ApiController]
 [Route("api/sandbox")]
 // TenantUser accepts every sign-in type; a bare [Authorize] only tries the default (Entra) scheme and rejects EZOFIS logins.
@@ -27,7 +27,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         return status is null ? NotFound() : Ok(status);
     }
 
-    /// <summary>"Request 7 more days": once per sandbox, also after the trial ended.</summary>
+    /// <summary>"Request 7 more days": once per trial App, also after the trial ended.</summary>
     [HttpPost("extend")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     public async Task<IActionResult> Extend(CancellationToken ct)
@@ -37,14 +37,14 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         return error is null ? Ok(await sandbox.GetStatusAsync(tenantId, Email(), ct)) : BadRequest(new { error });
     }
 
-    /// <summary>Self-serve "Move to App": creates the App (live) tenant in the background. Poll GET move-job for progress.</summary>
-    [HttpPost("move-to-app")]
+    /// <summary>"Create sandbox" (paid Business / Enterprise App): creates the sandbox in the background. Poll GET job.</summary>
+    [HttpPost("create")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(TenantJobView), StatusCodes.Status202Accepted)]
-    public async Task<IActionResult> MoveToApp([FromBody] MoveToAppRequest request, CancellationToken ct)
+    public async Task<IActionResult> Create(CancellationToken ct)
     {
         if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
-        var (job, error) = await sandbox.StartMoveToAppAsync(tenantId, Email() ?? "", request, ct);
+        var (job, error) = await sandbox.StartCreateSandboxAsync(tenantId, Email() ?? "", ct);
         return job is null ? BadRequest(new { error }) : Accepted(TenantJobView.From(job));
     }
 
@@ -86,7 +86,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var sbx = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
         if (sbx is null || sbx.Environment != SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox || sbx.PairedTenantId is not { } appId)
-            return BadRequest(new { error = "Push to App works in a sandbox that has an App. Move to App first." });
+            return BadRequest(new { error = "Push to App works in a sandbox of an App." });
         var app = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == appId && t.IsActive, ct);
         if (app is null) return NotFound(new { error = "The App is not available." });
         return Ok(await copier.PreviewAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, kind, id.Trim(), ct));
@@ -113,7 +113,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var sbx = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
         if (sbx is null || sbx.Environment != SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox || sbx.PairedTenantId is not { } appId)
-            return BadRequest(new { error = "Push to App works in a sandbox that has an App. Move to App first." });
+            return BadRequest(new { error = "Push to App works in a sandbox of an App." });
         var app = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == appId && t.IsActive, ct);
         if (app is null) return NotFound(new { error = "The App is not available." });
 
@@ -132,8 +132,8 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         }
     }
 
-    /// <summary>Latest Move to App job of the current tenant (null when none).</summary>
-    [HttpGet("move-job")]
+    /// <summary>Latest Create sandbox job of the current tenant (null when none).</summary>
+    [HttpGet("job")]
     [ProducesResponseType(typeof(TenantJobView), StatusCodes.Status200OK)]
     public async Task<IActionResult> MoveJob(CancellationToken ct)
     {

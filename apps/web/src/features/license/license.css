@@ -1,34 +1,77 @@
-/* Upgrade plan cards (copied from sandbox.css pc-* so the Move to App wizard can be removed). */
+/* Upgrade page (full page) + Apply license key dialog. */
 .lic-upgrade {
   --lv: #0f766e;
   --lv-soft: rgba(15, 148, 136, 0.12);
 }
 .lic-upgrade .lic-error {
   border: 1px solid #fca5a5;
-  border-radius: 8px;
-  background: rgba(180, 35, 24, 0.1);
-  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(180, 35, 24, 0.08);
+  padding: 9px 12px;
   font-size: 13px;
   color: var(--red-11);
 }
-.pc-head {
+
+/* ---------- full page (same look as the app's other pages: plain surface, no banner) ---------- */
+.lic-page {
+  height: 100%;
+  min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  background: var(--gray-1);
+}
+/* Header + plans scroll; the summary bar stays fixed at the bottom of the page. */
+.lic-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.lic-head {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 24px 4px;
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
 }
-.pc-head h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+.lic-back {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--gray-11);
+  cursor: pointer;
+}
+.lic-back:hover {
+  background: var(--gray-2);
   color: var(--gray-13);
 }
-.pc-head p {
-  margin: 1px 0 0;
-  font-size: 12.5px;
+.lic-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.lic-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--gray-13);
+}
+.lic-head p {
+  margin: 2px 0 0;
+  font-size: 13px;
   color: var(--gray-10);
 }
-.pc-free {
+.lic-free {
+  flex: none;
+  margin-top: 4px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -40,112 +83,114 @@
   border-radius: 999px;
   padding: 4px 10px;
 }
+.lic-body {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 24px 24px;
+  display: grid;
+  gap: 16px;
+  flex: 1;
+  align-content: start;
+}
+
+/* ---------- plan cards ---------- */
 .pc-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
   margin-top: 8px;
 }
 .pc-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
+  gap: 16px;
+  padding: 24px 22px 28px;
   border: 1.5px solid var(--gray-3);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface, #fff);
   cursor: pointer;
+  user-select: none;
   transition:
     border-color 0.15s,
-    box-shadow 0.15s;
+    background-color 0.15s;
 }
 .pc-card:hover {
   border-color: var(--primary-6);
-  box-shadow: 0 6px 18px rgba(91, 61, 245, 0.08);
 }
 .pc-card.on {
   border-color: var(--primary-9);
-  box-shadow:
-    0 0 0 3px var(--primary-3),
-    0 10px 24px rgba(91, 61, 245, 0.12);
-  background: linear-gradient(
-    180deg,
-    var(--primary-1, #fbfaff) 0%,
-    var(--surface, #fff) 60%
-  );
+  background: var(--primary-1, #fbfaff);
 }
 .pc-card input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-.pc-card:focus-within {
+.pc-card:has(input:focus-visible) {
   outline: 2px solid var(--primary-8);
   outline-offset: 2px;
 }
 .pc-badge {
   position: absolute;
-  top: -10px;
+  top: -12px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: #fff;
-  background: linear-gradient(135deg, #8b6cff, #5b3df5);
+  background: var(--primary-9);
   border-radius: 999px;
-  padding: 2px 10px;
-  box-shadow: 0 4px 12px rgba(91, 61, 245, 0.3);
+  padding: 3px 10px;
   white-space: nowrap;
 }
 .pc-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
 }
 .pc-ic {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   display: grid;
   place-items: center;
   color: var(--primary-10);
   background: var(--primary-3);
-  font-size: 17px;
+  font-size: 18px;
   flex: none;
 }
-.pc-card.on .pc-ic {
+.pc-card.on .pc-ic,
+.pc-ic.on {
   color: #fff;
-  background: linear-gradient(135deg, #8b6cff, #5b3df5);
+  background: var(--primary-9);
 }
 .pc-title {
   display: grid;
-  min-width: 0;
-  flex: 1;
+  gap: 3px;
 }
 .pc-name {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
   color: var(--gray-13);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 .pc-desc {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--gray-10);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .pc-radio {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1.5px solid var(--gray-5);
   display: grid;
   place-items: center;
   color: #fff;
-  font-size: 12px;
+  font-size: 11px;
   flex: none;
 }
 .pc-card.on .pc-radio {
@@ -153,20 +198,22 @@
   background: var(--primary-9);
 }
 .pc-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 7px 0;
-  border-top: 1px dashed var(--gray-4);
-  border-bottom: 1px dashed var(--gray-4);
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--gray-2);
+}
+.pc-card.on .pc-stats {
+  background: var(--primary-3);
 }
 .pc-stats span {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--gray-12);
+  color: var(--gray-13);
 }
 .pc-stats span svg {
   color: var(--primary-9);
@@ -176,45 +223,47 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: 11px;
 }
 .pc-feat li {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--gray-11);
-  line-height: 1.3;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--gray-12);
+  line-height: 1.35;
 }
 .pc-feat li svg {
   flex: none;
   margin-top: 1px;
   color: var(--lv);
 }
+
+/* ---------- users ---------- */
 .pc-users {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--gray-3);
   border-radius: 12px;
-  background: var(--gray-1);
+  background: var(--surface, #fff);
 }
 .pc-users b {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--gray-13);
 }
 .pc-users span {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--gray-10);
 }
 .pc-step {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--gray-4);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface, #fff);
   overflow: hidden;
   flex: none;
@@ -245,6 +294,7 @@
   border-right: 1px solid var(--gray-3);
   text-align: center;
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
   color: var(--gray-13);
   background: transparent;
@@ -255,21 +305,273 @@
   -webkit-appearance: none;
   margin: 0;
 }
-.pc-note {
-  margin: 0;
-  font-size: 11.5px;
+
+/* ---------- sticky summary bar ---------- */
+.lic-bar {
+  flex: none;
+  z-index: 5;
+  border-top: 1px solid var(--gray-3);
+  background: var(--surface, #fff);
+}
+.lic-bar-in {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lic-bar-sum {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lic-bar-sum b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.lic-bar-sum span:not(.pc-ic) {
+  display: block;
+  font-size: 12px;
+  color: var(--gray-10);
+  max-width: 62ch;
+}
+
+/* ---------- issued key card ---------- */
+.lic-keycard {
+  justify-self: center;
+  width: 100%;
+  max-width: 480px;
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--gray-3);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+}
+.lic-keycard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--gray-3);
+}
+.lic-keycard-head b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.lic-keycard-head span {
+  font-size: 12px;
   color: var(--gray-10);
 }
-@media (max-width: 760px) {
+.lic-keycard-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  color: var(--primary-10);
+  background: var(--primary-3);
+  flex: none;
+}
+.lic-keycard-label {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gray-12);
+}
+.lic-keycode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lic-keycode input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  background: var(--gray-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13.5px;
+  letter-spacing: 0.04em;
+  color: var(--gray-13);
+  outline: none;
+}
+.lic-keycode input:focus {
+  border-color: var(--primary-8);
+}
+.lic-keycard-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gray-10);
+}
+.lic-keycard-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* ---------- Apply license key dialog ---------- */
+.lic-apply {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+.lic-apply-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lic-apply-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.lic-apply-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--gray-10);
+}
+.lic-apply-ic {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex: none;
+  color: #fff;
+  background: var(--primary-9);
+}
+.lic-code-input {
+  width: 100%;
+  border: 1.5px solid var(--gray-4);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gray-13);
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.lic-code-input:focus {
+  border-color: var(--primary-9);
+  box-shadow: 0 0 0 3px var(--primary-3);
+}
+.lic-apply-note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--lv);
+}
+
+/* ---------- upgrade request: status banner + steps ---------- */
+.lic-request {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--primary-6);
+  border-radius: 12px;
+  background: var(--primary-2, #f6f4ff);
+}
+.lic-request > svg {
+  flex: none;
+  font-size: 20px;
+  color: var(--primary-10);
+}
+.lic-request b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.lic-request span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--gray-11);
+}
+.lic-request.approved {
+  border-color: rgba(15, 148, 136, 0.4);
+  background: var(--lv-soft);
+}
+.lic-request.approved > svg {
+  color: var(--lv);
+}
+.lic-request.rejected {
+  border-color: #fca5a5;
+  background: rgba(180, 35, 24, 0.06);
+}
+.lic-request.rejected > svg {
+  color: var(--red-11);
+}
+.lic-steps {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.lic-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--gray-12);
+}
+.lic-steps li span {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--gray-11);
+  border: 1px solid var(--gray-5);
+}
+.lic-steps li.done span {
+  color: #fff;
+  border-color: var(--lv);
+  background: var(--lv);
+}
+
+@media (max-width: 860px) {
   .pc-grid {
     grid-template-columns: 1fr;
   }
-  .pc-head {
-    flex-direction: column;
-    align-items: flex-start;
+  .pc-card {
+    min-height: 0;
   }
-  .pc-users {
+  .lic-request {
+    flex-wrap: wrap;
+  }
+  .pc-users,
+  .lic-bar-in {
     flex-direction: column;
     align-items: stretch;
+  }
+  .lic-body {
+    padding: 0 16px 24px;
   }
 }

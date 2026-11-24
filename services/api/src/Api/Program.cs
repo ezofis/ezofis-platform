@@ -80,7 +80,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoQueue>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>();
 builder.Services.Configure<SaaSApp.Api.Services.Sandbox.SandboxOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Sandbox.SandboxOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxService>();
-builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.MoveToAppJob>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.CreateSandboxJob>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.ITenantPlanProvider, SaaSApp.Api.Services.Sandbox.LicenseTenantPlanProvider>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxSetupCopier>();
 // License Module: Ed25519 key signing/verification and activation codes.
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseSigningOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseSigningOptions.SectionName));
@@ -91,6 +92,9 @@ builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.ILicenseVerifier>(s
 builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.LicenseCodeService>();
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseApprovalOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseApprovalOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseCenterService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseKeyMailer>();
+// Bundled fonts for the License Certificate PDF (Linux hosts have no Arial / Courier New).
+SaaSApp.Api.Services.Licensing.EzofisFontResolver.Install();
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseApplyService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
