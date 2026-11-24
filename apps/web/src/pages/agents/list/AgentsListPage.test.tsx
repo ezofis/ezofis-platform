@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
 }))
 
+// Icons load over the network after the test ends; the repo mocks them in tests.
+vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../useAgentsModule', () => ({ default: () => mocks.module }))
 vi.mock('@/api/v6/agentLifecycle', () => ({
