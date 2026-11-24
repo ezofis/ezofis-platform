@@ -71,6 +71,7 @@ import {
   toFileList,
 } from '@/pages/form-builder/helpers/tableColumnFiles'
 import {
+  getCascadeDependents,
   getCopyTargets,
   getMasterMatchColumn,
   getMasterTargets,
@@ -2769,11 +2770,22 @@ const TableFieldRenderer = ({
     for (const target of getCopyTargets(tableColumns, colId)) {
       mirrored[target.id] = cellVal
     }
+    // Dropdowns filtered by this column lose their old pick when its value
+    // changes, so the new option list (and single-option auto-select) applies
+    const cascadeCleared: Record<string, unknown> = {}
+    if (
+      JSON.stringify(rows[rowIndex]?.[colId] ?? '') !==
+      JSON.stringify(cellVal ?? '')
+    ) {
+      for (const depId of getCascadeDependents(tableColumns, colId)) {
+        if (!(depId in mirrored)) cascadeCleared[depId] = ''
+      }
+    }
     const next = rows.map((r, i) => {
       if (i !== rowIndex) return r
       return withRuleLockedCellsCleared(
         r,
-        { ...r, ...mirrored, [colId]: cellVal },
+        { ...r, ...cascadeCleared, ...mirrored, [colId]: cellVal },
         [colId, ...Object.keys(mirrored)],
       )
     })

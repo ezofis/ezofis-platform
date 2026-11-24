@@ -132,7 +132,15 @@ export function isRuntimeValueEmpty(value: any, field?: any): boolean {
     }
 
     if (runtimeType === 'FILE_UPLOAD' || runtimeType === 'IMAGE_UPLOAD') {
-      return !value.fileId && !value.itemId && !value.fileName && !value.rawFile
+      // Saved cells can carry the backend's lowercase keys (`itemid`, `filename`)
+      return (
+        !value.fileId &&
+        !value.itemId &&
+        !value.itemid &&
+        !value.fileName &&
+        !value.filename &&
+        !value.rawFile
+      )
     }
 
     if (runtimeType === 'MATRIX') {
