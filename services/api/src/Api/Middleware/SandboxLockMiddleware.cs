@@ -5,7 +5,7 @@ namespace SaaSApp.Api.Middleware;
 
 /// <summary>
 /// Trial ended without Upgrade: the trial App is view only. Reads (GET/HEAD) still work ("See what you built");
-/// writes return 423 SANDBOX_LOCKED, except auth, sandbox (extend), license (Upgrade) and /api/me.
+/// writes return 423 SANDBOX_LOCKED, except auth, sandbox (extend), license (upgrade / apply key) and /api/me.
 /// </summary>
 public sealed class SandboxLockMiddleware(RequestDelegate next)
 {

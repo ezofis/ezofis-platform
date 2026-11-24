@@ -1,0 +1,275 @@
+/* Upgrade plan cards (copied from sandbox.css pc-* so the Move to App wizard can be removed). */
+.lic-upgrade {
+  --lv: #0f766e;
+  --lv-soft: rgba(15, 148, 136, 0.12);
+}
+.lic-upgrade .lic-error {
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: rgba(180, 35, 24, 0.1);
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--red-11);
+}
+.pc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pc-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pc-head p {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  color: var(--gray-10);
+}
+.pc-free {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lv);
+  background: var(--lv-soft);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.pc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.pc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1.5px solid var(--gray-3);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.pc-card:hover {
+  border-color: var(--primary-6);
+  box-shadow: 0 6px 18px rgba(91, 61, 245, 0.08);
+}
+.pc-card.on {
+  border-color: var(--primary-9);
+  box-shadow:
+    0 0 0 3px var(--primary-3),
+    0 10px 24px rgba(91, 61, 245, 0.12);
+  background: linear-gradient(
+    180deg,
+    var(--primary-1, #fbfaff) 0%,
+    var(--surface, #fff) 60%
+  );
+}
+.pc-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.pc-card:focus-within {
+  outline: 2px solid var(--primary-8);
+  outline-offset: 2px;
+}
+.pc-badge {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(135deg, #8b6cff, #5b3df5);
+  border-radius: 999px;
+  padding: 2px 10px;
+  box-shadow: 0 4px 12px rgba(91, 61, 245, 0.3);
+  white-space: nowrap;
+}
+.pc-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pc-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--primary-10);
+  background: var(--primary-3);
+  font-size: 17px;
+  flex: none;
+}
+.pc-card.on .pc-ic {
+  color: #fff;
+  background: linear-gradient(135deg, #8b6cff, #5b3df5);
+}
+.pc-title {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.pc-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gray-13);
+  line-height: 1.2;
+}
+.pc-desc {
+  font-size: 11.5px;
+  color: var(--gray-10);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gray-5);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 12px;
+  flex: none;
+}
+.pc-card.on .pc-radio {
+  border-color: var(--primary-9);
+  background: var(--primary-9);
+}
+.pc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--gray-4);
+  border-bottom: 1px dashed var(--gray-4);
+}
+.pc-stats span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-12);
+}
+.pc-stats span svg {
+  color: var(--primary-9);
+}
+.pc-feat {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.pc-feat li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--gray-11);
+  line-height: 1.3;
+}
+.pc-feat li svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--lv);
+}
+.pc-users {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--gray-3);
+  border-radius: 12px;
+  background: var(--gray-1);
+}
+.pc-users b {
+  display: block;
+  font-size: 13px;
+  color: var(--gray-13);
+}
+.pc-users span {
+  font-size: 12px;
+  color: var(--gray-10);
+}
+.pc-step {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--gray-4);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  overflow: hidden;
+  flex: none;
+}
+.pc-step button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--gray-11);
+  cursor: pointer;
+}
+.pc-step button:hover:not(:disabled) {
+  background: var(--gray-2);
+  color: var(--gray-13);
+}
+.pc-step button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pc-step input {
+  width: 56px;
+  height: 32px;
+  border: 0;
+  border-left: 1px solid var(--gray-3);
+  border-right: 1px solid var(--gray-3);
+  text-align: center;
+  font: inherit;
+  font-weight: 600;
+  color: var(--gray-13);
+  background: transparent;
+  -moz-appearance: textfield;
+}
+.pc-step input::-webkit-outer-spin-button,
+.pc-step input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pc-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--gray-10);
+}
+@media (max-width: 760px) {
+  .pc-grid {
+    grid-template-columns: 1fr;
+  }
+  .pc-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pc-users {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

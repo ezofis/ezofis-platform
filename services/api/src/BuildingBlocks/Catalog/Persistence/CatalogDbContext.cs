@@ -19,6 +19,17 @@ public sealed class CatalogDbContext : DbContext
     public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
     public DbSet<RepositoryItemShare> RepositoryItemShares => Set<RepositoryItemShare>();
     public DbSet<CreditMaster> CreditMasters => Set<CreditMaster>();
+    public DbSet<LaCustomer> LaCustomers => Set<LaCustomer>();
+    public DbSet<LaEntity> LaEntities => Set<LaEntity>();
+    public DbSet<LaDeployment> LaDeployments => Set<LaDeployment>();
+    public DbSet<LaPlan> LaPlans => Set<LaPlan>();
+    public DbSet<LaFeature> LaFeatures => Set<LaFeature>();
+    public DbSet<LaLicenseKey> LaLicenseKeys => Set<LaLicenseKey>();
+    public DbSet<LaApproval> LaApprovals => Set<LaApproval>();
+    public DbSet<LaAuditEntry> LaAuditLog => Set<LaAuditEntry>();
+    public DbSet<LicSubscription> LicSubscriptions => Set<LicSubscription>();
+    public DbSet<LicAppliedKey> LicAppliedKeys => Set<LicAppliedKey>();
+    public DbSet<LicAuditEntry> LicAuditLog => Set<LicAuditEntry>();
     public DbSet<ConnectorProvider> ConnectorProviders => Set<ConnectorProvider>();
     public DbSet<Branding> Brandings => Set<Branding>();
     public DbSet<PortalJsonSnapshot> PortalJsonSnapshots => Set<PortalJsonSnapshot>();
@@ -277,5 +288,92 @@ public sealed class CatalogDbContext : DbContext
             entity.HasIndex(e => new { e.TenantId, e.RepositoryId, e.IsDeleted });
             entity.HasIndex(e => new { e.TenantId, e.WorkflowId, e.IsDeleted });
         });
+    
+        ConfigureLicensing(modelBuilder);
+    }
+
+    // License Module tables: created by scripts/2026-11-23_license_module.sql, snake_case columns.
+    private static void ConfigureLicensing(ModelBuilder modelBuilder)
+    {
+        const string La = "license_authority";
+        const string Lic = "license";
+
+        modelBuilder.Entity<LaCustomer>(e => { e.ToTable("la_customers", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.CustomerId); });
+        modelBuilder.Entity<LaEntity>(e => { e.ToTable("la_entities", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.EntityId); });
+        modelBuilder.Entity<LaDeployment>(e => { e.ToTable("la_deployments", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.DeploymentId); });
+        modelBuilder.Entity<LaPlan>(e =>
+        {
+            e.ToTable("la_plan_catalogue", La, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.PlanCode);
+            e.Property(x => x.FeaturesJson).HasColumnName("features").HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LaFeature>(e => { e.ToTable("la_feature_catalogue", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.FeatureCode); });
+        modelBuilder.Entity<LaLicenseKey>(e =>
+        {
+            e.ToTable("la_license_keys", La, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.KeyId);
+            e.Property(x => x.PayloadJson).HasColumnName("payload").HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LaApproval>(e => { e.ToTable("la_approvals", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.ApprovalId); });
+        modelBuilder.Entity<LaAuditEntry>(e =>
+        {
+            e.ToTable("la_audit_log", La, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DetailJson).HasColumnName("detail").HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LicSubscription>(e =>
+        {
+            e.ToTable("lic_subscription", Lic, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.TenantId);
+            e.Property(x => x.FeaturesJson).HasColumnName("features").HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LicAppliedKey>(e =>
+        {
+            e.ToTable("lic_applied_keys", Lic, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.KeyId);
+            e.Property(x => x.PayloadJson).HasColumnName("payload").HasColumnType("jsonb");
+            e.Property(x => x.BeforeStateJson).HasColumnName("before_state").HasColumnType("jsonb");
+            e.Property(x => x.AfterStateJson).HasColumnName("after_state").HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LicAuditEntry>(e =>
+        {
+            e.ToTable("lic_audit_log", Lic, t => t.ExcludeFromMigrations());
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DetailJson).HasColumnName("detail").HasColumnType("jsonb");
+        });
+
+        // Foreign keys (as in the SQL script), so EF orders inserts parent-first in one SaveChanges.
+        modelBuilder.Entity<LaEntity>().HasOne<LaCustomer>().WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<LaDeployment>().HasOne<LaEntity>().WithMany().HasForeignKey(x => x.EntityId);
+        modelBuilder.Entity<LaLicenseKey>().HasOne<LaDeployment>().WithMany().HasForeignKey(x => x.DeploymentId);
+        modelBuilder.Entity<LaApproval>().HasOne<LaLicenseKey>().WithMany().HasForeignKey(x => x.KeyId);
+        modelBuilder.Entity<LicAppliedKey>().HasOne<LicSubscription>().WithMany().HasForeignKey(x => x.TenantId);
+
+        // Remaining columns: PascalCase property -> snake_case column (unless set above).
+        foreach (var type in modelBuilder.Model.GetEntityTypes()
+                     .Where(t => t.GetSchema() is La or Lic))
+        {
+            foreach (var prop in type.GetProperties())
+            {
+                if (prop.GetColumnName() == prop.Name)
+                    prop.SetColumnName(ToSnakeCase(prop.Name));
+            }
+        }
+    }
+
+    public static string ToSnakeCase(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length + 8);
+        for (var i = 0; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (char.IsUpper(c))
+            {
+                if (i > 0) sb.Append('_');
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            else sb.Append(c);
+        }
+        return sb.ToString();
     }
 }
