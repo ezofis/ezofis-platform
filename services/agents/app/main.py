@@ -805,6 +805,9 @@ async def lifespan(app: FastAPI):
     _ab_runs = getattr(app.state, "agent_builder_async_runs", None)
     if _ab_runs is not None:
         await _ab_runs.shutdown()
+    _ab_evals = getattr(app.state, "agent_builder_eval_jobs", None)
+    if _ab_evals is not None:
+        await _ab_evals.shutdown()
 
     if _report_agent_v2_app is not None:
         await report_agent_v2.shutdown(_report_agent_v2_app)
