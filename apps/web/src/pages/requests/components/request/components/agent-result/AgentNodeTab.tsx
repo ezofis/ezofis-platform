@@ -122,9 +122,12 @@ const AgentNodeTab = ({
       ? rerun.outcome
       : null
 
-  const onConfirm = (confirmMove: boolean) => {
+  const onConfirm = (
+    confirmMove: boolean,
+    docs: { excludeDocIds: string[]; newDocIds: string[] },
+  ) => {
     setConfirmOpen(false)
-    rerun.start(confirmMove)
+    rerun.start(confirmMove, docs)
   }
 
   if (isLoading && !env) {

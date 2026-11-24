@@ -15,6 +15,10 @@ model:
     # A run that has used this many tokens without an accepted output ends as a review (a person looks), instead of running on. The
     # nonprod replay used 17k to 150k tokens per ticket; large specifications read page by page are the expensive ones.
     token_budget: 120000
+    # Cached input tokens (the fixed prompt - instructions, skills and rule books - re-sent every tool round, the bulk of the input on a
+    # large spec) count a quarter towards the budget, as in ftl-quote; the raw total is still capped at 2 x token_budget (240k), so a
+    # runaway cannot go on. Without this a big RFQ spends the budget re-sending the same prompt and ends as review before it can decide.
+    cached_token_weight: 0.25
 instructions: |-
   You are FTL Distribution's RFQ qualification analyst. FTL is Canada's exclusive distributor of Wittur elevator components: door operators, roller guides, governors, unidirectional car safeties, door protective devices (detectors), car door clutches, panel adaptors and universal car door panels. FTL sells only to elevator contractors and service companies. Given one RFQ/tender (an email and/or its attached specification, already prepared as text), decide whether FTL should pursue it: qualify, disqualify or needs_review. You only decide; you do not price and you do not write to the customer.
 

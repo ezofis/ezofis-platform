@@ -2022,6 +2022,31 @@ export const selectOptionStoredValue = (
   return String(opt.value || opt.name || opt.id)
 }
 
+/**
+ * After a dependent select's options reload for a new parent value, drops the
+ * picks that are no longer offered. Returns `undefined` when nothing changes.
+ */
+export const pruneStaleSelectValue = (
+  value: unknown,
+  options: Array<{ id?: string | number; name?: string; value?: string }>,
+  isMulti: boolean,
+): string | string[] | undefined => {
+  const offered = new Set<string>()
+  for (const o of options) {
+    for (const v of [o.id, o.name, o.value]) {
+      if (v !== undefined && v !== null && v !== '') offered.add(String(v))
+    }
+  }
+  if (isMulti) {
+    const list = normalizeStoredMultiSelectValue(value)
+    const kept = list.filter((v) => offered.has(String(v)))
+    return kept.length === list.length ? undefined : kept
+  }
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value === 'object') return undefined
+  return offered.has(String(value)) ? undefined : ''
+}
+
 // Every field the panels/fields loop should skip rendering an input for
 // (purely presentational blocks). PARAGRAPH is V5's static text block: it has
 // no value, only HTML in settings.specific.textContent.

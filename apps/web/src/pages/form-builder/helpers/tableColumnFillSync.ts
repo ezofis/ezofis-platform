@@ -9,11 +9,41 @@ export const FILL_SYNC_COLUMN_TYPES = ['NUMBER', 'DATE', 'DATE_TIME']
 
 type AnyColumn = {
   id: string
-  type?: string
   settings?: { specific?: Record<string, any> }
+  type?: string
 }
 
 const specificOf = (col: AnyColumn) => col?.settings?.specific || {}
+
+/**
+ * Ids of the columns whose options are filtered by `sourceColId` ("cascade
+ * from column"), including columns filtered by those in turn. Their saved
+ * selections no longer match once the source value changes.
+ */
+export function getCascadeDependents(
+  columns: Array<{
+    id: string
+    settings?: { lookupSettings?: { cascadeFromColumn?: string } }
+  }>,
+  sourceColId: string,
+): string[] {
+  const found: string[] = []
+  const queue = [sourceColId]
+  while (queue.length > 0) {
+    const parentId = queue.shift()
+    for (const c of columns) {
+      if (
+        c.id !== sourceColId &&
+        !found.includes(c.id) &&
+        String(c.settings?.lookupSettings?.cascadeFromColumn || '') === parentId
+      ) {
+        found.push(c.id)
+        queue.push(c.id)
+      }
+    }
+  }
+  return found
+}
 
 /** Columns that mirror `sourceColId`'s cell value. */
 export function getCopyTargets<T extends AnyColumn>(
@@ -26,6 +56,14 @@ export function getCopyTargets<T extends AnyColumn>(
       specificOf(c).defaultValueType === 'ASSIGN_PARENT_FIELD' &&
       String(specificOf(c).parentFieldId || '') === sourceColId,
   )
+}
+
+/**
+ * The master-form column to match `sourceCol`'s value against: the master
+ * column that column itself lists (V5 behaviour), else its own header.
+ */
+export function getMasterMatchColumn(sourceCol: AnyColumn & { name?: string }) {
+  return String(specificOf(sourceCol).masterFormColumn || sourceCol.name || '')
 }
 
 /** Columns filled from a master table row matched on `sourceColId`. */
@@ -43,12 +81,4 @@ export function getMasterTargets<T extends AnyColumn>(
       String(s.parentFieldId || '') === sourceColId
     )
   })
-}
-
-/**
- * The master-form column to match `sourceCol`'s value against: the master
- * column that column itself lists (V5 behaviour), else its own header.
- */
-export function getMasterMatchColumn(sourceCol: AnyColumn & { name?: string }) {
-  return String(specificOf(sourceCol).masterFormColumn || sourceCol.name || '')
 }
