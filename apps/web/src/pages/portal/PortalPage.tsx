@@ -465,6 +465,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   } else if (view === 'wizard' && selectedWorkflowId) {
     content = (
       <PortalWizard
+        viewFormat={portal?.workflowViewFormat}
         workflowId={selectedWorkflowId}
         workflowName={selectedWorkflowName}
         onCancel={() => setView('home')}

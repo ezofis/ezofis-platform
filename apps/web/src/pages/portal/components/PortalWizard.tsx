@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PortalWorkflowViewFormat } from '@/pages/settings/helpers/portalConfigStorage'
 import { uploadForOcr } from '@/api/v6/folder/folder'
 import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
 import workflowsApiV6 from '@/api/v6/workflows'
@@ -60,7 +61,6 @@ import {
 import {
   getStartStageHiddenFieldIds,
   getWorkflowInitiateType,
-  isDocumentFormWorkflow,
 } from '@/pages/requests/utils/workflow.utils'
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
@@ -82,6 +82,7 @@ import {
   mergeExtractedAnswers,
   parseInboxFormData,
 } from '../helpers/portalForm'
+import { resolvePortalViewParts } from '../helpers/portalViewFormat'
 import {
   loadPortalWizard,
   type PortalWizardSource,
@@ -106,6 +107,8 @@ type PendingOcrFile = {
 }
 
 type PortalWizardProps = {
+  // Portal setting: Same as workflow, Document & Form, Form or Document
+  viewFormat?: PortalWorkflowViewFormat
   workflowId: string
   workflowName?: string
   onCancel?: () => void
@@ -150,6 +153,7 @@ const readRequestNo = (data: unknown): string | null => {
 }
 
 const PortalWizard = ({
+  viewFormat,
   workflowId,
   workflowName,
   onCancel,
@@ -182,6 +186,8 @@ const PortalWizard = ({
   const [extraPending, setExtraPending] = useState<PendingOcrFile[]>([])
   const [staging, setStaging] = useState(false)
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
+  // Document view hides the form; it comes back when required fields are left
+  const [revealForm, setRevealForm] = useState(false)
   const [preparingFieldId, setPreparingFieldId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -192,6 +198,7 @@ const PortalWizard = ({
       .then((result) => {
         if (cancelled) return
         setSource(result)
+        setRevealForm(false)
         // Seed the form's configured defaults (user email/name, today's date,
         // single-option selects, table starting rows, calculated fields) the
         // same way the in-app new request does.
@@ -233,10 +240,20 @@ const PortalWizard = ({
   // Same rule as the in-app new request: the document upload is only for
   // workflows that start from a document (plus Accounts Payable invoices).
   // Other forms keep their file fields inline and use Attachments below.
-  const needsDocumentSection = Boolean(
-    source &&
-    (source.isAccountsPayable || isDocumentFormWorkflow(source.workflow)),
+  // The portal's Workflow View Format can override it for this portal only.
+  const viewParts = useMemo(
+    () =>
+      source
+        ? resolvePortalViewParts(
+            viewFormat,
+            source.workflow,
+            source.isAccountsPayable,
+          )
+        : { showDocument: false, showForm: true },
+    [source, viewFormat],
   )
+  const needsDocumentSection = viewParts.showDocument
+  const showFormSections = viewParts.showForm || revealForm
   const documentTitle =
     source?.fileFields[0]?.label ||
     (source?.isAccountsPayable ? t`Invoice` : t`Document`)
@@ -484,7 +501,10 @@ const PortalWizard = ({
     return ids
   }, [formPanels, hiddenFileFieldIds, portalFormModel, repoFieldDescriptors])
 
-  const wizardStepCount = formPanels.length + 1 + (needsDocumentSection ? 1 : 0)
+  const wizardStepCount =
+    (showFormSections ? formPanels.length : 0) +
+    1 +
+    (needsDocumentSection ? 1 : 0)
 
   const selectSection = (id: string) => {
     const root = scrollEl
@@ -1105,6 +1125,7 @@ const PortalWizard = ({
 
     const missing = collectMissingRequiredLabels()
     if (missing.length > 0) {
+      setRevealForm(true)
       showToast({
         message: t`Please complete all required fields before continuing.`,
         variant: 'info',
@@ -1566,7 +1587,7 @@ const PortalWizard = ({
               </div>
             ) : null}
 
-            {formPanels.length > 0 ? (
+            {showFormSections && formPanels.length > 0 ? (
               // Same workflow-name context as the in-app new request, so table
               // file columns pick workflow-specific OCR (e.g. expense reimbursement)
               <WorkflowNameContext.Provider
@@ -1597,11 +1618,11 @@ const PortalWizard = ({
                   />
                 </div>
               </WorkflowNameContext.Provider>
-            ) : (
+            ) : showFormSections ? (
               <div className='rounded-xl border border-gray-4 bg-surface p-5 text-13 text-gray-10'>
                 {t`No form panels found for this request.`}
               </div>
-            )}
+            ) : null}
 
             <div
               className='scroll-mt-3 rounded-xl border border-gray-3 bg-gray-0 p-6 shadow-2xs transition-shadow hover:shadow-sm'
