@@ -101,18 +101,18 @@ import {
   seedWorkflowFileFieldsFromAttachments,
   shouldSeedFirstFileUploadFromAttachment,
 } from '../workflow-request/utils/gmailFormAttachment'
-import { genericHeaderFacts } from './components/agent-result/agentResultModel'
-import {
-  collectFormFields,
-  collectFormTableFields,
-} from './components/generic-overview/AgentEditableTables'
-import { isDocumentGenerateBlock } from './components/generic-overview/documentGenerateTemplate'
 import ActionPrompts, {
   type ActionPromptNeeds,
   type ActionPromptResult,
   getActionPromptNeeds,
   hasActionPrompts,
 } from './components/ActionPrompts'
+import { genericHeaderFacts } from './components/agent-result/agentResultModel'
+import {
+  collectFormFields,
+  collectFormTableFields,
+} from './components/generic-overview/AgentEditableTables'
+import { isDocumentGenerateBlock } from './components/generic-overview/documentGenerateTemplate'
 import GenericRequestOverview from './components/generic-overview/GenericRequestOverview'
 import { summarizeQuoteResult } from './components/generic-overview/quoteResultUtils'
 import Header from './components/Header'
@@ -1211,7 +1211,32 @@ const Request = ({
     workflowRefresh,
   } = requestStore((state) => state)
 
-  const selectedItem = item || storeSelectedItem
+  const openedItem = item || storeSelectedItem
+  // Set when the detail finds a newer Inbox step for this request (the agent
+  // moved it on after it was opened). Actions, buttons and the submit then
+  // use that step instead of the old agent transaction.
+  const [nextStep, setNextStep] = useState<any>(null)
+  const selectedItem = useMemo(() => {
+    if (!nextStep || !openedItem) return openedItem
+    const openedInstance =
+      openedItem.workflowInstanceId || openedItem.processId || openedItem.id
+    if (String(nextStep.workflowInstanceId) !== String(openedInstance)) {
+      return openedItem
+    }
+    return {
+      ...openedItem,
+      activityId: nextStep.activityId,
+      activityUserEmail: nextStep.activityUserEmail,
+      lastActionStageName: nextStep.lastActionStageName,
+      lastActionStageType: nextStep.lastActionStageType,
+      review: nextStep.review,
+      ruleId: nextStep.ruleId,
+      stage: nextStep.stage,
+      stageType: nextStep.stageType,
+      transactionCreatedAt: nextStep.transactionCreatedAt,
+      transactionId: nextStep.transactionId,
+    }
+  }, [openedItem, nextStep])
   const resolvedWorkflowId =
     selectedWorkflow?.id || workflowId || selectedWorkflowId
   const isGenericWorkflow = !isAccountsPayableWorkflow(rawWorkflowData)
@@ -1367,6 +1392,10 @@ const Request = ({
     // While Hangfire is running, only poll ap-agent/jobs — not inbox/sent/completed.
     Boolean(apAgentJobId) && !jobStatuses?.[`job-${apAgentJobId}`]?.isCompleted,
   )
+
+  useEffect(() => {
+    if (request?._supersedesOpened) setNextStep(request)
+  }, [request])
 
   // Fetch workflow (+ form schema) when missing, mismatched, or panels empty.
   // Opening another ticket on the same workflow used to skip the form GET,
@@ -1659,7 +1688,12 @@ const Request = ({
     if (!selectedItem) return request
     const openedTx = selectedItem.transactionId
     const loadedTx = request.transactionId
-    if (openedTx && loadedTx && String(openedTx) !== String(loadedTx)) {
+    if (
+      openedTx &&
+      loadedTx &&
+      String(openedTx) !== String(loadedTx) &&
+      !request._supersedesOpened
+    ) {
       return selectedItem
     }
     return request
@@ -1856,7 +1890,10 @@ const Request = ({
   // on it (it shows in Sent for the people who moved it there).
   const isConnectorStage =
     String(
-      stageRow?.stageType || selectedItem?.stageType || currentBlock?.type || '',
+      stageRow?.stageType ||
+        selectedItem?.stageType ||
+        currentBlock?.type ||
+        '',
     ).toUpperCase() === 'WORKFLOW_CONNECTOR'
 
   const isAutoRoutedAgentStage = useMemo(() => {
@@ -2150,6 +2187,9 @@ const Request = ({
   const canActOnRequest = useMemo(() => {
     if (isApAgentStage || isAutoRoutedAgentStage || isConnectorStage)
       return false
+    // A row can be labelled with the next stage while its activity is still
+    // the AP Agent block. The block decides: agents never get user buttons.
+    if (currentBlock?.type === 'AP_AGENT') return false
 
     const completedAt = stageRow?.completedAtUtc || selectedItem?.completedAtUtc
     if (completedAt) return false
@@ -2163,6 +2203,7 @@ const Request = ({
     // No tab configuration: actions only from Inbox.
     return isInboxTab && (isAssignedToCurrentUser || isUserEmailMatched)
   }, [
+    currentBlock?.type,
     isApAgentStage,
     isAutoRoutedAgentStage,
     isConnectorStage,
