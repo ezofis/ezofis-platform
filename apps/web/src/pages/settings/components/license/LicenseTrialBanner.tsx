@@ -4,6 +4,8 @@ import type { LicenseSummaryResponse } from '@/api/v6/license'
 import cn from '@/utils/cn'
 
 type Props = {
+  /** Plan name from the License Module (e.g. "Business"); falls back to "Production". */
+  planName?: string
   summary: LicenseSummaryResponse
 }
 
@@ -17,7 +19,7 @@ const formatDate = (iso: string) => {
   })
 }
 
-export default function LicenseTrialBanner({ summary }: Props) {
+export default function LicenseTrialBanner({ planName, summary }: Props) {
   const { t } = useLingui()
   const isTrial = summary.planType === 'trial'
   const trialDay = summary.trialDay
@@ -46,7 +48,11 @@ export default function LicenseTrialBanner({ summary }: Props) {
           <div>
             <div className='flex items-center gap-2'>
               <span className='font-poppins text-16 font-semibold text-text-primary'>
-                {isTrial ? t`Trial Plan` : t`Production Plan`}
+                {isTrial
+                  ? t`Trial Plan`
+                  : planName
+                    ? t`${planName} Plan`
+                    : t`Production Plan`}
               </span>
               {isTrial ? (
                 <span className='rounded-full border border-orange-6 bg-orange-3 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-orange-11 uppercase'>
@@ -54,7 +60,7 @@ export default function LicenseTrialBanner({ summary }: Props) {
                 </span>
               ) : (
                 <span className='rounded-full border border-green-6 bg-green-3 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-green-11 uppercase'>
-                  {t`Production`}
+                  {t`Active`}
                 </span>
               )}
             </div>
