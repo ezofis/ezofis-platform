@@ -1,4 +1,5 @@
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Infrastructure.Services;
 using Xunit;
 
 namespace SaaSApp.Workflow.Infrastructure.Tests;
@@ -50,5 +51,16 @@ public class MjbRetryTests
     {
         Assert.False(MjbRetry.IsPermanent("FTP agent call failed: no answer in time"));
         Assert.False(MjbRetry.IsPermanent(null));
+    }
+
+    [Fact]
+    public void Every_try_of_a_request_gives_the_same_file_name_and_run_lock()
+    {
+        var id = Guid.Parse("3f2c1a5e-1111-4222-8333-944455556666");
+        var reachedFtp = new DateTime(2026, 11, 24, 7, 16, 2, DateTimeKind.Utc);
+
+        Assert.Equal("20261124_071602_REQ-56", MjbUsAgentPipelineService.UploadFileName(reachedFtp, "REQ-56"));
+        Assert.Equal(MjbUsAgentPipelineService.RunLockKey(id), MjbUsAgentPipelineService.RunLockKey(id));
+        Assert.NotEqual(MjbUsAgentPipelineService.RunLockKey(id), MjbUsAgentPipelineService.RunLockKey(Guid.NewGuid()));
     }
 }

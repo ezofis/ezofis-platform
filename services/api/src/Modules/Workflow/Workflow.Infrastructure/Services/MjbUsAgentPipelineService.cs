@@ -67,6 +67,56 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
 
     public async Task ExecuteAsync(MjbUsAgentJobArgs args, string hangfireJobId, CancellationToken cancellationToken = default)
     {
+        // One run at a time per request: an automatic retry and a Retry click (or a job Hangfire restarts after a
+        // server restart) never work on the same request together, so its file is never uploaded twice at once.
+        // The lock is held by this database session and is released when the run ends or the connection drops.
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var lockConnection = new NpgsqlConnection(connectionString);
+        await lockConnection.OpenAsync(cancellationToken);
+        var lockKey = RunLockKey(args.InstanceId);
+        await using (var take = new NpgsqlCommand("SELECT pg_try_advisory_lock(@Key)", lockConnection))
+        {
+            take.Parameters.AddWithValue("@Key", lockKey);
+            if (await take.ExecuteScalarAsync(cancellationToken) is not true)
+            {
+                _logger.LogInformation(
+                    "MJB_US job for {InstanceId}: another run of this request is in progress; this one stops.",
+                    args.InstanceId);
+                await ReportAsync(hangfireJobId, "COMPLETED", "Another run of this request is in progress", 100, cancellationToken);
+                return;
+            }
+        }
+
+        try
+        {
+            await RunAsync(args, hangfireJobId, cancellationToken);
+        }
+        finally
+        {
+            try
+            {
+                await using var release = new NpgsqlCommand("SELECT pg_advisory_unlock(@Key)", lockConnection);
+                release.Parameters.AddWithValue("@Key", lockKey);
+                await release.ExecuteScalarAsync(CancellationToken.None);
+            }
+            catch (NpgsqlException ex)
+            {
+                // Closing the connection releases the lock anyway.
+                _logger.LogDebug(ex, "MJB_US: run lock of {InstanceId} was released by closing the connection.", args.InstanceId);
+            }
+        }
+    }
+
+    /// <summary>The database lock key of one request's run (the same request always gives the same key).</summary>
+    internal static long RunLockKey(Guid instanceId)
+    {
+        var bytes = instanceId.ToByteArray();
+        return BitConverter.ToInt64(bytes, 0) ^ BitConverter.ToInt64(bytes, 8);
+    }
+
+    private async Task RunAsync(MjbUsAgentJobArgs args, string hangfireJobId, CancellationToken cancellationToken)
+    {
         if (!MjbUsAgent.IsThisWorkflow(args.WorkflowId, args.TenantId))
             throw new InvalidOperationException("MJB_US agent job was queued for a different workflow.");
 
@@ -304,6 +354,9 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         await ReportAsync(hangfireJobId, "PROCESSING", started, 75, cancellationToken);
         // The FTP step's own settings (connection + folder) win; without them, the shared "FTP" connector as before.
         var target = await ReadFtpTargetAsync(args.WorkflowId, activityId, cancellationToken);
+        // The file name's time is when the request reached this FTP step, so every try (automatic, Retry, or a
+        // restarted job) uses the same name and a second upload replaces the first file instead of adding one.
+        var nameTime = await FtpStepStartedAsync(args.InstanceId, steps, activityId, cancellationToken) ?? DateTime.UtcNow;
         var connector = (target?.ConnectorId is { } chosen
                 ? await LoadConnectorAsync(chosen, cancellationToken)
                 : null)
@@ -317,7 +370,8 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
                 documentType,
                 connector,
                 target?.RemotePath,
-                await ReadRequestNoAsync(args.WorkflowId, args.InstanceId, cancellationToken)),
+                await ReadRequestNoAsync(args.WorkflowId, args.InstanceId, cancellationToken),
+                nameTime),
             MjbUsAgent.FtpLabel,
             args,
             cancellationToken);
@@ -611,7 +665,8 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         string documentType,
         FtpConnector connector,
         string? remotePath,
-        string? requestNo)
+        string? requestNo,
+        DateTime nameTime)
     {
         var payload = TrackingPayload(args, activityId);
         payload["agent"] = "FTP";
@@ -639,7 +694,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         {
             // The agent names both uploaded files after this: 20261124_071602_REQ-53.pdf / .json (UTC time of the upload).
             ["unique ref no"] = UploadFileName(
-                DateTime.UtcNow,
+                nameTime,
                 !string.IsNullOrWhiteSpace(requestNo)
                     ? requestNo
                     : string.IsNullOrWhiteSpace(args.MessageId) ? args.InstanceId.ToString("N") : args.MessageId),
@@ -650,6 +705,21 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             ["Received Filename"] = args.FileName
         };
         return Wrap("ftp", $"ftp-{args.InstanceId:N}", payload);
+    }
+
+    /// <summary>When the request reached the FTP step <paramref name="activityId"/> (UTC), or null when unknown.</summary>
+    private async Task<DateTime?> FtpStepStartedAsync(
+        Guid instanceId,
+        IReadOnlyList<WorkflowStep> steps,
+        string activityId,
+        CancellationToken cancellationToken)
+    {
+        var step = steps.FirstOrDefault(item => MjbUsAgent.SameActivity(item, activityId));
+        if (step == null || await _repository.GetInstanceByIdAsync(instanceId, cancellationToken) is not { } instance)
+            return null;
+        var stepInstance = WorkflowStepTransitionHelper.FindStepInstance(instance, step.Id);
+        var at = stepInstance?.StartedAtUtc ?? stepInstance?.CreatedAtUtc;
+        return at is { } value && value != default ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : null;
     }
 
     /// <summary>Name of the uploaded PDF and JSON without extension: <c>yyyyMMdd_HHmmss_{reference}</c>, UTC.</summary>
