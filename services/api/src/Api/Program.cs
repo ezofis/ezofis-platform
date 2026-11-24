@@ -305,7 +305,11 @@ if (hangfireEnabled)
         MaxPoolSize = Math.Clamp(builder.Configuration.GetValue("Hangfire:MaxPoolSize", 5), 2, 15),
         Timeout = Math.Clamp(builder.Configuration.GetValue("Hangfire:ConnectionTimeoutSeconds", 10), 5, 60),
         CommandTimeout = Math.Clamp(builder.Configuration.GetValue("Hangfire:CommandTimeoutSeconds", 30), 5, 120),
-        ApplicationName = "V6Api-Hangfire"
+        ApplicationName = "V6Api-Hangfire",
+        // Detect a dropped connection to the remote catalog server in ~30 s instead of the OS TCP timeout (~15 min).
+        // On dev the single worker once processed nothing for 16 minutes right after a restart.
+        KeepAlive = Math.Clamp(builder.Configuration.GetValue("Hangfire:KeepAliveSeconds", 30), 0, 300),
+        TcpKeepAlive = true
     };
     var hangfireConnectionString = hangfireCsBuilder.ConnectionString;
 
