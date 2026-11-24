@@ -12,6 +12,7 @@ from app import config
 from app.agent_builder import api as run_api
 from app.agent_builder.runner import tool_turn
 from app.agent_builder.store import NotFoundError
+from app.agent_builder.store.schema import load_migrations
 from app.control import metrics
 from tests.agent_builder.byo_support import GATEWAY_KEY
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, RuleValidator, definition, err, make_runner, submit
@@ -385,12 +386,12 @@ def test_subsystem_and_tenant_health(client):
     h = client.get("/internal/agent-builder/health", headers={"X-Gateway-Key": GATEWAY_KEY})
     assert h.status_code == 200
     j = h.json()
-    assert j["validator_engine"] is True and j["schema"]["mode"] == "lazy" and j["schema"]["latest_migration"].startswith("0007")
+    assert j["validator_engine"] is True and j["schema"]["mode"] == "lazy" and j["schema"]["latest_migration"] == load_migrations()[-1].version
     assert "tenant_databases_unavailable" in j["problems"] and j["status"] == "degraded"  # the test app has no tenant pools
     assert j["async_runs"]["limit"] == 2
     assert client.get("/internal/agent-builder/health", headers={"X-Gateway-Key": "bad"}).status_code == 401
     t = client.get(BASE + "/health", headers=hdr()).json()
-    assert t["status"] == "ok" and t["schema_version"].startswith("0007") and t["stale_running"] == 0
+    assert t["status"] == "ok" and t["schema_version"] == load_migrations()[-1].version and t["stale_running"] == 0
     assert client.get(BASE + "/health", headers=hdr(tenant=OTHER)).status_code == 403
     assert "appuser" not in h.text and GATEWAY_KEY not in h.text
 

@@ -1,0 +1,53 @@
+# Template "Message triage": generic sample content, no customer data. Installed as a draft copy owned by the tenant.
+agent: message-triage
+name: Message triage
+description: Sorts incoming messages into reply, forward or needs a person.
+kind: classify
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 3
+    timeout_s: 60
+instructions: |
+  You triage incoming messages. Read the message and decide what should happen to it:
+  - reply: a short answer is enough and you are sure of it.
+  - forward: it belongs to another team.
+  - needs_review: you are not sure, or the message is upset, legal or about money.
+  Give a one-sentence reason that a colleague can read. Never invent facts that are not in the message.
+skills:
+  - name: tone
+    mode: always
+    description: How to write the reason.
+    body: Write the reason in plain, polite sentences. Do not mention internal tools or scores.
+rules:
+  - name: when-unsure
+    mode: always
+    description: Ask a person when in doubt.
+    body: If the message could fit two decisions, choose needs_review.
+tools:
+  - submit_output
+inputs:
+  fields:
+    - ticket.subject
+    - ticket.body
+output:
+  json_schema:
+    type: object
+    properties:
+      decision:
+        type: string
+        enum: [reply, forward, needs_review]
+      reason:
+        type: string
+    required: [decision, reason]
+  routing:
+    field: decision
+    map:
+      reply: REPLY
+      forward: FORWARD
+      needs_review: NEEDS_REVIEW
+on_failure:
+  max_repairs: 1
+  outcome: needs_review
+  reason: validator_errors

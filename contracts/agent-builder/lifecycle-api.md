@@ -14,8 +14,8 @@ Every write is audited by the agents service (`agents.agent_lifecycle_audit`: wh
 | 404 | `not_found` / `agent_builder_disabled` / `template_not_found` | unknown agent or template; the module is off for the tenant |
 | 409 | `slug_exists` (+ `suggested_slug`) | create, import or install would reuse a name; **nothing is ever overwritten** |
 | 409 | `in_use` (+ `used_by.count`) | archive or delete while workflows use the agent (archive can be confirmed, see below) |
-| 409 | `not_archived` | delete of an agent that is not archived |
-| 409 | `has_runs` | delete of an agent that has runs on record (archive it instead) |
+| 409 | `has_history` | delete of an agent that was ever live or has runs on record (archive it instead) |
+| 403 | `shared_agent_edit_in_copy` | change, archive or delete of an agent EZOFIS installed, when the tenant has shared agents read-only (off by default) |
 | 422 | `invalid` / `invalid_definition` | bad body; a definition the importer refuses |
 
 ## Permissions (route key -> default action, `AgentBuilder:RouteActions`)
@@ -74,7 +74,7 @@ Needs `export`. The definition of version number `version` (default: the newest)
 * **Update** (edit): `{ name?, purpose? }`, at least one. Answer `{ agent }` (`agent.response.json`). It changes the agent's display name and purpose only; versions are untouched.
 * **Archive** (delete): `{ confirm_in_use?: true }` optional. Archived agents refuse new runs. If workflows use the agent the answer is `409 in_use` with the number of workflows, unless `confirm_in_use` is true. Answer `{ agent }`.
 * **Restore** (delete): back to `active` when it has a live version, else `draft`. Answer `{ agent }`.
-* **Delete** (delete): only an archived agent with no runs on record and no workflow using it (`not_archived`, `has_runs`, `in_use`). Removes the agent with its versions, tables and tests. Answer `{ deleted: true, slug }`. The audit row stays.
+* **Delete** (delete): only an agent that was never live (all its versions are drafts), has no runs on record and no workflow using it (`has_history`, `in_use`). Published versions are immutable, so anything with history is archived instead. Removes the agent with its drafts, tables and tests. Answer `{ deleted: true, slug }`. The audit row stays.
 
 ## `GET templates`, `GET templates/{id}`, `POST templates/{id}/install`
 
