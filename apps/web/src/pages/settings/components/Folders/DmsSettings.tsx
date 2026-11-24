@@ -1052,18 +1052,28 @@ export default function DmsFolderConfiguration({
           }),
         )
       }
-      if (hydrated.fields?.length) {
-        setFields(
-          hydrated.fields.map((field, index) => ({
-            dataType: String(field.dataType || 'SHORT_TEXT'),
-            fieldName: String(field.fieldName || ''),
-            iconKey: field.iconKey,
-            id: String(field.id || crypto.randomUUID()),
-            includeInFolderStructure: Boolean(field.includeInFolderStructure),
-            isMandatory: Boolean(field.isMandatory),
-            level: Number(field.level || 0),
-            orderId: Number(field.orderId || index + 1),
-          })),
+      const draftFields = hydrated.fields ?? []
+      if (draftFields.length) {
+        // A draft without a field's settings (older drafts never stored them) keeps the
+        // settings already loaded from the saved folder, so table columns and options survive.
+        setFields((current) =>
+          draftFields.map((field, index) => {
+            const id = String(field.id || crypto.randomUUID())
+            const name = String(field.fieldName || '')
+            // By id only: ids are unique per folder field, so nothing leaks between folders.
+            const loaded = current.find((row) => row.id === id)
+            return {
+              dataType: String(field.dataType || 'SHORT_TEXT'),
+              fieldName: name,
+              iconKey: field.iconKey,
+              id,
+              includeInFolderStructure: Boolean(field.includeInFolderStructure),
+              isMandatory: Boolean(field.isMandatory),
+              level: Number(field.level || 0),
+              optionsJson: field.optionsJson || loaded?.optionsJson || null,
+              orderId: Number(field.orderId || index + 1),
+            }
+          }),
         )
       }
       setStep(folderStepFromDraft(currentStep, currentStepKey))
@@ -1273,6 +1283,30 @@ export default function DmsFolderConfiguration({
 
           folderDraftIdRef.current = draft.id ?? repository.wizardDraftId
           const hydrated = hydrateFolderFromDraft(draft.draftJson)
+          // Drafts saved before field settings were kept in them have no optionsJson:
+          // take it from the saved folder so table columns and dropdown options are not lost.
+          const savedId = String(hydrated.editingRepositoryId || '')
+          const draftFields = hydrated.fields ?? []
+          if (savedId && draftFields.some((field) => !field.optionsJson)) {
+            const saved = await getRepositoryById(savedId)
+            const savedFields = Array.isArray(
+              (saved.data as Record<string, unknown> | undefined)?.fields,
+            )
+              ? ((saved.data as Record<string, unknown>).fields as Array<
+                  Record<string, unknown>
+                >)
+              : []
+            hydrated.fields = draftFields.map((field) => {
+              if (field.optionsJson) return field
+              // Same field id as the saved folder's field (ids are unique per folder field).
+              const match = savedFields.find(
+                (item) => String(item.id || '') === String(field.id || ''),
+              )
+              return match?.optionsJson
+                ? { ...field, optionsJson: String(match.optionsJson) }
+                : field
+            })
+          }
           setEditingRepositoryId(
             String(hydrated.editingRepositoryId || '') || null,
           )
@@ -5430,7 +5464,8 @@ function WizardContent({
     )
     setNewFieldName('')
     setNewFieldOptionsJson(JSON.stringify({ type: 'predefined', values: [] }))
-    setNewFieldType(String(fieldTypeOptions[0]?.value || 'SHORT_TEXT'))
+    // Back to the starting type. The options are sorted A-Z, so the first one is "Auto Generated".
+    setNewFieldType('SHORT_TEXT')
     setNewIsFolder(false)
     setNewIsMandatory(false)
     setNewFieldIcon(

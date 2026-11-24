@@ -122,3 +122,26 @@ export const isAssignedToUser = (
     (id) => id.toLowerCase() === String(userId).toLowerCase(),
   )
 }
+
+// Start-block switches that let internal users start the workflow.
+const INTERNAL_START_FLAGS = [
+  'isUserEnabled',
+  'isGroupEnabled',
+  'isManagerEnabled',
+  'isToRequesterEnabled',
+  'isDynamicUserEnabled',
+  'isMasterUserEnabled',
+  'isActedActivityEnabled',
+  'isCoordinatorEnabled',
+] as const
+
+// True when the start block opens the workflow to portal users only
+// ("Portal Users" on, no internal assignee option on): requests for it are
+// started from the portal, not the internal app.
+export const isPortalOnlyStart = (settings: unknown): boolean => {
+  const record = asRecord(settings)
+  if (!record || record.allowPortalUsers !== true) return false
+  if (INTERNAL_START_FLAGS.some((flag) => record[flag] === true)) return false
+  const listed = [record.users, record.selectedUsers, record.selectedGroups]
+  return !listed.some((list) => Array.isArray(list) && list.length > 0)
+}

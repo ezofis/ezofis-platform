@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
+using SaaSApp.Catalog.Persistence;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
 
@@ -22,15 +24,22 @@ public sealed class PortalMasterLookupScope
 {
     private readonly IReadOnlyList<FormFieldLabel> _allowed;
 
-    public PortalMasterLookupScope(IReadOnlyList<FormFieldLabel> allowed)
+    public PortalMasterLookupScope(IReadOnlyList<FormFieldLabel> allowed, string? ownerColumn = null)
     {
         _allowed = allowed;
+        OwnerColumn = string.IsNullOrWhiteSpace(ownerColumn) ? null : ownerColumn;
         AllowedColumns = allowed
             .Select(f => f.ColumnName)
             .Where(c => !string.IsNullOrWhiteSpace(c))
             .Select(c => c!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Set when a portal signs in with this master form (Master Login): the physical column that
+    /// holds the visitor's login (their email). Every read is then limited to the visitor's own rows.
+    /// </summary>
+    public string? OwnerColumn { get; }
 
     /// <summary>Physical (ezfb) columns the visitor may see.</summary>
     public IReadOnlySet<string> AllowedColumns { get; }
@@ -67,6 +76,7 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
     private readonly IFormService _forms;
     private readonly IFormEntryService _formEntries;
     private readonly IMemoryCache _cache;
+    private readonly IDbContextFactory<CatalogDbContext> _catalogFactory;
     private readonly ILogger<PortalMasterLookupAccess> _logger;
 
     public PortalMasterLookupAccess(
@@ -75,8 +85,10 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
         IFormService forms,
         IFormEntryService formEntries,
         IMemoryCache cache,
+        IDbContextFactory<CatalogDbContext> catalogFactory,
         ILogger<PortalMasterLookupAccess> logger)
     {
+        _catalogFactory = catalogFactory;
         _tenantContext = tenantContext;
         _workflowJson = workflowJson;
         _forms = forms;
@@ -94,12 +106,12 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
         if (_cache.TryGetValue(key, out PortalMasterLookupScope? cached))
             return cached;
 
-        var scope = await BuildScopeAsync(masterFormId.Trim(), cancellationToken);
+        var scope = await BuildScopeAsync(tenantId, masterFormId.Trim(), cancellationToken);
         _cache.Set(key, scope, CacheFor);
         return scope;
     }
 
-    private async Task<PortalMasterLookupScope?> BuildScopeAsync(string masterFormId, CancellationToken cancellationToken)
+    private async Task<PortalMasterLookupScope?> BuildScopeAsync(Guid tenantId, string masterFormId, CancellationToken cancellationToken)
     {
         var usedJsonIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var formId in await GetPortalWorkflowFormIdsAsync(cancellationToken))
@@ -115,7 +127,119 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
         var allowed = fields
             .Where(f => usedJsonIds.Contains(f.JsonId) && !LooksLikePassword(f))
             .ToList();
-        return allowed.Count == 0 ? null : new PortalMasterLookupScope(allowed);
+        if (allowed.Count == 0)
+            return null;
+
+        var loginFieldId = await GetPortalLoginUsernameFieldAsync(tenantId, masterFormId, cancellationToken);
+        var ownerColumn = loginFieldId == null
+            ? null
+            : fields.FirstOrDefault(f => string.Equals(f.JsonId, loginFieldId, StringComparison.Ordinal))?.ColumnName;
+        return new PortalMasterLookupScope(allowed, ownerColumn);
+    }
+
+    /// <summary>
+    /// The username field (master-form jsonId) of a tenant portal that signs in with
+    /// <paramref name="masterFormId"/> through Master Login, or null when no portal does.
+    /// </summary>
+    private async Task<string?> GetPortalLoginUsernameFieldAsync(
+        Guid tenantId, string masterFormId, CancellationToken cancellationToken)
+    {
+        List<string> snapshots;
+        try
+        {
+            await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+            snapshots = await catalog.PortalJsonSnapshots
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && !x.IsDeleted)
+                .Select(x => x.PortalJson)
+                .ToListAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Portal master lookup: could not read portal settings.");
+            return null;
+        }
+
+        foreach (var json in snapshots)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var found = FindLoginUsernameField(doc.RootElement, masterFormId);
+                if (found != null)
+                    return found;
+            }
+            catch (JsonException)
+            {
+                // skip unreadable portal JSON
+            }
+        }
+        return null;
+    }
+
+    private static string? FindLoginUsernameField(JsonElement element, string masterFormId)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var found = FindLoginUsernameField(item, masterFormId);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+        if (element.ValueKind != JsonValueKind.Object)
+            return null;
+
+        if (element.TryGetProperty("settingsJson", out var settings))
+        {
+            var deleted = element.TryGetProperty("isDeleted", out var d) && d.ValueKind == JsonValueKind.True;
+            var parsed = settings;
+            JsonDocument? owned = null;
+            try
+            {
+                if (settings.ValueKind == JsonValueKind.String)
+                {
+                    owned = JsonDocument.Parse(settings.GetString() ?? "{}");
+                    parsed = owned.RootElement;
+                }
+                if (!deleted
+                    && parsed.ValueKind == JsonValueKind.Object
+                    && parsed.TryGetProperty("authentication", out var auth)
+                    && auth.ValueKind == JsonValueKind.Object
+                    && auth.TryGetProperty("loginType", out var lt)
+                    && string.Equals(lt.GetString(), "MASTER_LOGIN", StringComparison.OrdinalIgnoreCase)
+                    && auth.TryGetProperty("formId", out var fid)
+                    && string.Equals(fid.ToString(), masterFormId, StringComparison.OrdinalIgnoreCase)
+                    && auth.TryGetProperty("usernameField", out var uf))
+                {
+                    var field = uf.ValueKind == JsonValueKind.Array
+                        ? uf.EnumerateArray().Select(x => x.ToString()).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                        : uf.ToString();
+                    if (!string.IsNullOrWhiteSpace(field))
+                        return field;
+                }
+            }
+            catch (JsonException)
+            {
+            }
+            finally
+            {
+                owned?.Dispose();
+            }
+        }
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            {
+                var found = FindLoginUsernameField(prop.Value, masterFormId);
+                if (found != null)
+                    return found;
+            }
+        }
+        return null;
     }
 
     /// <summary>Forms of workflows whose start block lets portal visitors start them (V6 "Portal Users").</summary>

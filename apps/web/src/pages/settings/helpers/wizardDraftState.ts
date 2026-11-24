@@ -192,6 +192,8 @@ export type FolderWizardSnapshot = {
     level?: number
     mandatory?: boolean
     name?: string
+    /** Field settings (table columns, dropdown options); without it a draft loses them. */
+    optionsJson?: null | string
     orderId?: number
     type?: string
   }>
@@ -248,6 +250,7 @@ export const buildFolderDraftJson = (snapshot: FolderWizardSnapshot) => ({
     level: field.level,
     mandatory: Boolean(field.isMandatory ?? field.mandatory),
     name: field.fieldName || field.name || '',
+    optionsJson: field.optionsJson ?? null,
     orderId: field.orderId,
     type: field.dataType || field.type || 'SHORT_TEXT',
   })),
@@ -336,6 +339,10 @@ export const hydrateFolderFromDraft = (
       ),
       isMandatory: Boolean(row.isMandatory ?? row.mandatory),
       level: Number(row.level || 0),
+      optionsJson:
+        typeof row.optionsJson === 'string' && row.optionsJson
+          ? row.optionsJson
+          : null,
       orderId: Number(row.orderId || index + 1),
     }
   })
@@ -369,9 +376,7 @@ export const hydrateFolderFromDraft = (
         .trim()
         .toLowerCase()
       return (raw === 'low' || raw === 'high' ? raw : 'medium') as
-        | 'high'
-        | 'low'
-        | 'medium'
+        'high' | 'low' | 'medium'
     })(),
     piiRedactionUserIds: Array.isArray(form.piiRedactionUserIds)
       ? form.piiRedactionUserIds.map(String)

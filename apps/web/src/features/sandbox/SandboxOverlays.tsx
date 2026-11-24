@@ -294,7 +294,9 @@ const MoveProgressScreen = () => {
             : failed
               ? job?.error ||
                 t`Something went wrong. Nothing was changed in your sandbox.`
-              : t`This takes a minute. You can keep this screen open.`}
+              : job?.status === 'queued' || !job
+                ? t`Waiting to start…`
+                : t`This takes a minute. You can keep this screen open.`}
         </p>
         <div className='h-2 overflow-hidden rounded-full bg-[var(--gray-3)]'>
           <div

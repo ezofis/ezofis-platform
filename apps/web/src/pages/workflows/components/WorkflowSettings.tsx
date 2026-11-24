@@ -1,4 +1,5 @@
 import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
@@ -14,6 +15,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import Input from '@/components/base/inputs/InputText'
+import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import showToast from '@/components/base/toast/showToast'
 import { folderApi } from '@/pages/folders/api/folderApi'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
@@ -63,6 +65,7 @@ type WorkflowSettingsProps = {
 }
 
 const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
+  const { t } = useLingui()
   const defaultOpen = useDefaultSectionOpen()
   const [openGeneral, setOpenGeneral] = useState(defaultOpen)
   const [openConfiguration, setOpenConfiguration] = useState(false)
@@ -87,6 +90,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     previewValues,
     requestTabs,
     requestTitleField,
+    showFormOnInitiate,
     showSlaErrors,
     slaSettings,
     superusers,
@@ -105,6 +109,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     setRequestTabs,
     setRequestTitleField,
     setSettingsValidationErrors,
+    setShowFormOnInitiate,
     setShowSlaErrors,
     setSlaSettings,
     setSuperusers,
@@ -548,6 +553,16 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               }
             }}
           />
+
+          {/* Document & Form only: also offer the form on New Submission */}
+          {currentInitiateType === 'DOCUMENT_FORM' && (
+            <SettingSwitchRow
+              checked={showFormOnInitiate}
+              help={t`New Submission offers Upload or Use form side by side.`}
+              title={t`Show form on initiate`}
+              onChange={setShowFormOnInitiate}
+            />
+          )}
 
           {/* Folder */}
           <InputSelect

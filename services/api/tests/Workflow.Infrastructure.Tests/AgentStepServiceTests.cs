@@ -421,6 +421,20 @@ public sealed class AgentStepServiceTests
         Assert.Equal("b.pdf", files[0].GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task Rerun_leaves_out_documents_the_user_unticked()
+    {
+        var a = File("a.pdf", "inbox/a.pdf", 10_000_000);
+        var b = File("b.pdf", "inbox/b.pdf", 10_000_000);
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        rig.Env.Files.AddRange(new[] { a, b });
+        await rig.Service.RerunAsync(new AgentRerunRequest(
+            Tenant, User, Wf, Inst, "act_prep", ExcludeDocIds: new[] { a.Id.ToString("D") }));
+        var files = Inputs(rig).GetProperty("files").EnumerateArray().ToList();
+        Assert.Single(files);
+        Assert.Equal("b.pdf", files[0].GetProperty("name").GetString());
+    }
+
     [Theory]
     [InlineData("inbox/a.pdf", "inbox/a.pdf")]
     [InlineData("/inbox/a.pdf", "inbox/a.pdf")]

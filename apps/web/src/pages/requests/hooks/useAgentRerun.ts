@@ -22,7 +22,10 @@ export type AgentRerunOutcome = {
   submittedAt: number
 }
 
-type Input = { confirmMove: boolean }
+type Input = {
+  confirmMove: boolean
+  docs?: { excludeDocIds: string[]; newDocIds: string[] }
+}
 
 /** True while a re-run of this node is in flight anywhere in the page (cards, tab, other components): the request is synchronous (10 to 300 s). */
 export const useAgentRerunRunning = (
@@ -50,10 +53,12 @@ const useAgentRerun = (
 
   const mutation = useMutation<AgentRerunResponse, Error, Input>({
     mutationKey,
-    mutationFn: async ({ confirmMove }) => {
+    mutationFn: async ({ confirmMove, docs }) => {
       const { data, error } = await rerunAgent(workflowId, instanceId, {
         activityId,
         confirmMove,
+        excludeDocIds: docs?.excludeDocIds,
+        newDocIds: docs?.newDocIds,
       })
       if (error || !data)
         throw new Error(error || t`The agent could not be re-run.`)
@@ -117,9 +122,12 @@ const useAgentRerun = (
 
   /** Starts the re-run unless one is already running for this node (double-click / second tab protection). */
   const start = useCallback(
-    (confirmMove: boolean) => {
+    (
+      confirmMove: boolean,
+      docs?: { excludeDocIds: string[]; newDocIds: string[] },
+    ) => {
       if (running) return
-      mutation.mutate({ confirmMove })
+      mutation.mutate({ confirmMove, docs })
     },
     [mutation, running],
   )
