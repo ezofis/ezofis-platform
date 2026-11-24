@@ -64,7 +64,10 @@ describe('AgentRerunDialog documents', () => {
       <AgentRerunDialog {...base} attachments={[]} onConfirm={onConfirm} />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
-    expect(onConfirm).toHaveBeenCalledWith(false)
+    expect(onConfirm).toHaveBeenCalledWith(false, {
+      excludeDocIds: [],
+      newDocIds: [],
+    })
   })
 
   it('labels the action "Run" when the node has no prior result', () => {
@@ -79,6 +82,50 @@ describe('AgentRerunDialog documents', () => {
     )
     expect(screen.getByRole('heading', { name: 'Run FTL Quote?' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
-    expect(onConfirm).toHaveBeenCalledWith(false)
+    expect(onConfirm).toHaveBeenCalledWith(false, {
+      excludeDocIds: [],
+      newDocIds: [],
+    })
+  })
+
+  const twoDocs = [
+    { createdAt: '2026-11-20T09:00:00Z', id: 'a', name: 'old.pdf' },
+    { createdAt: '2026-11-20T12:00:00Z', id: 'b', name: 'new.pdf' },
+  ]
+
+  it('includes a newly added document by default', () => {
+    const onConfirm = vi.fn()
+    renderWithProviders(
+      <AgentRerunDialog
+        {...base}
+        attachments={twoDocs}
+        lastRunAt='2026-11-20T10:00:00Z'
+        onConfirm={onConfirm}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
+    expect(onConfirm).toHaveBeenCalledWith(false, {
+      excludeDocIds: [],
+      newDocIds: ['b'],
+    })
+  })
+
+  it('excludes a newly added document when it is unticked', () => {
+    const onConfirm = vi.fn()
+    renderWithProviders(
+      <AgentRerunDialog
+        {...base}
+        attachments={twoDocs}
+        lastRunAt='2026-11-20T10:00:00Z'
+        onConfirm={onConfirm}
+      />,
+    )
+    // only the new document is tickable; untick it
+    fireEvent.click(screen.getByRole('checkbox', { name: 'new.pdf' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
+    expect(onConfirm).toHaveBeenCalledWith(false, {
+      excludeDocIds: ['b'],
+      newDocIds: ['b'],
+    })
   })
 })

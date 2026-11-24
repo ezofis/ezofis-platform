@@ -82,7 +82,7 @@ public sealed class AgentStepService : IAgentStepService
         }
 
         await ReportAsync(hangfireJobId, "PROCESSING", $"{AgentLabel} running", 10, cancellationToken);
-        var run = await RunAsync(ctx, args.TenantId, args.WorkflowId, args.InstanceId, args.ActivityId, args.Attempt, hangfireJobId, "workflow", null, null, cancellationToken);
+        var run = await RunAsync(ctx, args.TenantId, args.WorkflowId, args.InstanceId, args.ActivityId, args.Attempt, hangfireJobId, "workflow", null, null, null, cancellationToken);
         await ReportAsync(hangfireJobId, "PROCESSING", $"{AgentLabel} finished, routing the ticket", 80, cancellationToken);
 
         var finish = await FinishAsync(ctx, args.TenantId, args.UserId, args.WorkflowId, args.InstanceId, args.ActivityId, run.Envelope, isRerun: false, cancellationToken);
@@ -101,8 +101,9 @@ public sealed class AgentStepService : IAgentStepService
 
         // Reruns are attempt 2+ by convention; the key carries a unique marker so each click is a new run, never the stored one.
         var keyPrefix = Guid.NewGuid().ToString("N"); // the re-run's unique marker; AgentRunKeys builds a valid key from it (the old instance:activity:rerun-guid:attempt was up to 102 characters and got a 422)
-        var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, cancellationToken);
+        var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, request.ExcludeDocIds, cancellationToken);
         var env = run.Envelope;
+        await RecordIncludedDocumentsAsync(request, cancellationToken);
 
         var onNode = await _env.IsTicketOnActivityAsync(request.InstanceId, request.ActivityId, cancellationToken);
         if (request.ConfirmMove && onNode)
@@ -120,6 +121,40 @@ public sealed class AgentStepService : IAgentStepService
         }
 
         return new AgentRerunResult(env.RunId, run.Attempt, env.Status, env.Outcome, Moved: false, mapping, env);
+    }
+
+    /// <summary>Records in the ticket history which newly-added documents the user chose to include in this re-run, so there is a trace of who included what. Best-effort: a failure here never fails the re-run.</summary>
+    private async Task RecordIncludedDocumentsAsync(AgentRerunRequest request, CancellationToken cancellationToken)
+    {
+        if (request.NewDocIds is not { Count: > 0 } newIds)
+            return;
+        var excluded = (request.ExcludeDocIds ?? Array.Empty<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var includedIds = newIds
+            .Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim())
+            .Where(id => !excluded.Contains(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (includedIds.Count == 0)
+            return;
+
+        try
+        {
+            var all = await _env.ListFilesAsync(request.WorkflowId, request.InstanceId, cancellationToken);
+            var names = all
+                .Where(f => includedIds.Contains(f.Id.ToString("D")))
+                .Select(f => f.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+            if (names.Count == 0)
+                return;
+            var comment = $"Re-ran this step and included newly added document(s): {string.Join(", ", names)}.";
+            await _env.AddCommentAsync(request.WorkflowId, request.InstanceId, comment, request.UserId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not record included documents for the re-run of {ActivityId} on {InstanceId}.", request.ActivityId, request.InstanceId);
+        }
     }
 
     // ------------------------------------------------------------------ instance runs (ticket view)
@@ -159,7 +194,7 @@ public sealed class AgentStepService : IAgentStepService
             ctx = ctx with { Settings = settingsOverride };
         try
         {
-            return await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, cancellationToken);
+            return await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, null, cancellationToken);
         }
         catch (AgentInputException ex)
         {
@@ -182,6 +217,7 @@ public sealed class AgentStepService : IAgentStepService
         string sourceKind,
         string? keyPrefix,
         string? nodeNoteOverride,
+        IReadOnlyList<string>? excludeDocIds,
         CancellationToken cancellationToken)
     {
         var settings = ctx.Settings;
@@ -191,7 +227,7 @@ public sealed class AgentStepService : IAgentStepService
         JsonElement inputs;
         try
         {
-            inputs = await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, cancellationToken);
+            inputs = await BuildInputsAsync(ctx, tenantId, workflowId, instanceId, excludeDocIds, cancellationToken);
         }
         catch (AgentInputException ex)
         {
@@ -456,17 +492,23 @@ public sealed class AgentStepService : IAgentStepService
         }
     }
 
-    private async Task<JsonElement> BuildInputsAsync(AgentStepContext ctx, Guid tenantId, Guid workflowId, Guid instanceId, CancellationToken cancellationToken)
+    private async Task<JsonElement> BuildInputsAsync(AgentStepContext ctx, Guid tenantId, Guid workflowId, Guid instanceId, IReadOnlyList<string>? excludeDocIds, CancellationToken cancellationToken)
     {
         var node = ctx.Settings.Inputs;
         var inputs = new JsonObject();
 
         // Attachments: the tenant blob path (the agents read it); base64 only for small files, within a total budget.
         var all = await _env.ListFilesAsync(workflowId, instanceId, cancellationToken);
+        var excluded = excludeDocIds is { Count: > 0 }
+            ? excludeDocIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
         var files = new JsonArray();
         long inlineUsed = 0;
         foreach (var file in SelectFiles(all, node?.Attachments))
         {
+            // Documents the user unticked in the re-run dialog are left out of this run's inputs.
+            if (excluded != null && excluded.Contains(file.Id.ToString("D")))
+                continue;
             // The agents refuse a whole run for ONE blob_path they cannot take (# ? control characters, empty segments), so such a file
             // goes inline when it is small and is otherwise left out with a warning, never sent as a path.
             var path = NormalizeBlobPath(file.BlobPath);
