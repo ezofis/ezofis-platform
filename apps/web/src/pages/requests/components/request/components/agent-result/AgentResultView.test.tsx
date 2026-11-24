@@ -274,6 +274,8 @@ describe('AgentNodeTab', () => {
       expect(api.rerunAgent).toHaveBeenCalledWith('wf-1', 'inst-1', {
         activityId: 'act_qualify',
         confirmMove: true,
+        excludeDocIds: [],
+        newDocIds: [],
       }),
     )
   })
