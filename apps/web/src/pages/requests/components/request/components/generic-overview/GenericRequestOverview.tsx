@@ -62,6 +62,7 @@ import {
   getStageHiddenFieldIds,
   getStageReadOnlyFieldIds,
 } from '@/pages/requests/utils/stageFormAccess'
+import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import {
   computeWorkflowStages,
   listWorkflowStages,
@@ -75,7 +76,6 @@ import Attachments from '../sections/attachment/Attachments'
 import Comments from '../sections/comment/Comments'
 import History from '../sections/history/History'
 import AgentDetailPlaceholder from './AgentDetailPlaceholder'
-import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import AgentSummaryBoxes, {
   type AgentBlock,
   formatAgentDisplayLabel,
@@ -1231,6 +1231,14 @@ const GenericRequestOverview = ({
     () => getFormPanels(rawWorkflowData),
     [rawWorkflowData],
   )
+  // A Document & Form ticket with no document at all (raised with the e-form).
+  // While the list is still loading the split view keeps its own loader.
+  const isFormOnlyTicket =
+    !attachmentsLoading &&
+    attachments.length === 0 &&
+    !(selectedItem || storeSelectedItem)?._localFileUrl &&
+    !(selectedItem || storeSelectedItem)?.itemId
+
   // Form Settings → Form Layout (Classic / Single page), as on New Request.
   const formLayout = useMemo(
     () => resolveFormLayout(rawWorkflowData?.formJson),
@@ -1878,10 +1886,13 @@ const GenericRequestOverview = ({
                 />
               }
             />
-          ) : rawWorkflowData?.settings?.general?.initiateUsing?.type ===
+          ) : (rawWorkflowData?.settings?.general?.initiateUsing?.type ===
               'DOCUMENT_FORM' ||
-            rawWorkflowData?.workflowJson?.settings?.general?.initiateUsing
-              ?.type === 'DOCUMENT_FORM' ? (
+              rawWorkflowData?.workflowJson?.settings?.general?.initiateUsing
+                ?.type === 'DOCUMENT_FORM') &&
+            // Raised with the e-form and no document: show it like a Form
+            // ticket (full-width form) instead of an empty document pane
+            !isFormOnlyTicket ? (
             <DocumentFormSplitLayout
               attachments={attachments}
               attachmentsCount={attachments.length}
