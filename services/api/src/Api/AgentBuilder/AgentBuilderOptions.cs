@@ -64,6 +64,10 @@ public static class AgentBuilderRoutes
     public const string DraftsRead = "drafts.read";
     public const string DraftsWrite = "drafts.write";
     public const string DraftsSettings = "drafts.settings";
+    // Edit scope (contracts/agent-builder/workflow-copy-api.md): the workflow's own copy of an agent. Promote also needs a Tenant Admin or staff.
+    public const string CopiesRead = "copies.read";
+    public const string CopiesWrite = "copies.write";
+    public const string CopiesPromote = "copies.promote";
 
     public static readonly IReadOnlyDictionary<string, string> DefaultActions = new Dictionary<string, string>
     {
@@ -82,5 +86,8 @@ public static class AgentBuilderRoutes
         [DraftsRead] = "edit",
         [DraftsWrite] = "edit",
         [DraftsSettings] = "manage",
+        [CopiesRead] = "edit",
+        [CopiesWrite] = "edit",
+        [CopiesPromote] = "edit",
     };
 }

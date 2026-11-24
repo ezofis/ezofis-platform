@@ -12,7 +12,7 @@ public static class AuthorizationPolicies
     public const string TenantUser = "TenantUser";
     public const string AnyAuthenticated = "AnyAuthenticated";
 
-    /// <summary>EZOFIS platform staff only (admin of a configured staff tenant). Never a customer's own admin.</summary>
+    /// <summary>EZOFIS platform staff only (a listed person by email, or an admin of a configured staff tenant). Never a customer's own admin.</summary>
     public const string PlatformStaff = "PlatformStaff";
 
     public static IServiceCollection AddSaaSAppAuthorizationPolicies(this IServiceCollection services, string[]? authenticationSchemes = null)
