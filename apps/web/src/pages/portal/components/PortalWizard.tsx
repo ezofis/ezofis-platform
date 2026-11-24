@@ -1,7 +1,9 @@
 import { useLingui } from '@lingui/react/macro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PortalWorkflowViewFormat } from '@/pages/settings/helpers/portalConfigStorage'
 import { uploadForOcr } from '@/api/v6/folder/folder'
 import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
+import { getWorkflowRequestDraft } from '@/api/v6/workflowRequestDrafts'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -60,7 +62,6 @@ import {
 import {
   getStartStageHiddenFieldIds,
   getWorkflowInitiateType,
-  isDocumentFormWorkflow,
 } from '@/pages/requests/utils/workflow.utils'
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
@@ -82,12 +83,15 @@ import {
   mergeExtractedAnswers,
   parseInboxFormData,
 } from '../helpers/portalForm'
+import { resolvePortalViewParts } from '../helpers/portalViewFormat'
 import {
   loadPortalWizard,
   type PortalWizardSource,
 } from '../helpers/portalWizardLoad'
 import { getStartActionLabel } from '../helpers/portalWorkflowAccess'
+import { usePortalDraftAutoSave } from '../hooks/usePortalDraftAutoSave'
 import PortalDocumentUpload from './PortalDocumentUpload'
+import PortalDraftSaveStatus from './PortalDraftSaveStatus'
 import { PortalDetailSkeleton } from './PortalLayoutSkeleton'
 import { notifyPortalSuccess } from './PortalSuccessCelebration'
 
@@ -106,6 +110,12 @@ type PendingOcrFile = {
 }
 
 type PortalWizardProps = {
+  // Reopen this saved draft instead of starting a new submission
+  draftId?: string
+  // Portal the submission is made from (drafts are listed per portal)
+  portalId?: string
+  // Portal setting: Same as workflow, Document & Form, Form or Document
+  viewFormat?: PortalWorkflowViewFormat
   workflowId: string
   workflowName?: string
   onCancel?: () => void
@@ -150,6 +160,9 @@ const readRequestNo = (data: unknown): string | null => {
 }
 
 const PortalWizard = ({
+  draftId,
+  portalId,
+  viewFormat,
   workflowId,
   workflowName,
   onCancel,
@@ -182,24 +195,58 @@ const PortalWizard = ({
   const [extraPending, setExtraPending] = useState<PendingOcrFile[]>([])
   const [staging, setStaging] = useState(false)
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
+  // Document view hides the form; it comes back when required fields are left
+  const [revealForm, setRevealForm] = useState(false)
   const [preparingFieldId, setPreparingFieldId] = useState<string | null>(null)
+  // Set by the user's first key press or click in the form (see auto-save)
+  const [userEdited, setUserEdited] = useState(false)
+  // The draft this submission auto-saves to: the one reopened, or a new id
+  const [activeDraft, setActiveDraft] = useState<{
+    id: string
+    version: number
+  } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setLoadError('')
-    void loadPortalWizard(workflowId, workflowName)
-      .then((result) => {
+    setActiveDraft(null)
+    setUserEdited(false)
+    void Promise.all([
+      loadPortalWizard(workflowId, workflowName),
+      draftId ? getWorkflowRequestDraft(draftId) : Promise.resolve(null),
+    ])
+      .then(([result, savedDraft]) => {
         if (cancelled) return
+        const restored =
+          savedDraft?.data && savedDraft.data.status === 'DRAFT'
+            ? savedDraft.data
+            : null
+        if (draftId && !restored) {
+          showToast({
+            message: t`This draft is no longer available. Starting a new submission.`,
+            variant: 'info',
+          })
+        }
         setSource(result)
+        setRevealForm(false)
         // Seed the form's configured defaults (user email/name, today's date,
         // single-option selects, table starting rows, calculated fields) the
         // same way the in-app new request does.
+        const seeded = hydrateFormModel(result.panels, null, {
+          formRules: result.formRules,
+          initialDefaults: buildInitialFormModel(result.panels),
+        })
+        // A reopened draft brings back what the user typed, over the defaults
         setAnswers(
-          hydrateFormModel(result.panels, null, {
-            formRules: result.formRules,
-            initialDefaults: buildInitialFormModel(result.panels),
-          }),
+          restored
+            ? { ...seeded, ...(restored.formValues as AnswerMap) }
+            : seeded,
+        )
+        setActiveDraft(
+          restored
+            ? { id: restored.id, version: restored.version }
+            : { id: crypto.randomUUID(), version: 0 },
         )
         setFiles([])
         setExtraFiles([])
@@ -227,16 +274,37 @@ const PortalWizard = ({
     return () => {
       cancelled = true
     }
-  }, [t, workflowId, workflowName])
+  }, [draftId, t, workflowId, workflowName])
 
   const panels = useMemo(() => source?.panels || [], [source])
   // Same rule as the in-app new request: the document upload is only for
   // workflows that start from a document (plus Accounts Payable invoices).
   // Other forms keep their file fields inline and use Attachments below.
-  const needsDocumentSection = Boolean(
-    source &&
-    (source.isAccountsPayable || isDocumentFormWorkflow(source.workflow)),
+  // The portal's Workflow View Format can override it for this portal only.
+  const viewParts = useMemo(
+    () =>
+      source
+        ? resolvePortalViewParts(
+            viewFormat,
+            source.workflow,
+            source.isAccountsPayable,
+          )
+        : { showDocument: false, showForm: true },
+    [source, viewFormat],
   )
+  const needsDocumentSection = viewParts.showDocument
+
+  // Auto-save what the user types as a draft, so they can leave and come back
+  const draftSave = usePortalDraftAutoSave({
+    draftId: activeDraft?.id ?? null,
+    enabled: Boolean(source) && !loading,
+    initialVersion: activeDraft?.version ?? 0,
+    portalId,
+    userEdited,
+    values: answers,
+    workflowId: source?.workflowId || workflowId,
+  })
+  const showFormSections = viewParts.showForm || revealForm
   const documentTitle =
     source?.fileFields[0]?.label ||
     (source?.isAccountsPayable ? t`Invoice` : t`Document`)
@@ -484,7 +552,10 @@ const PortalWizard = ({
     return ids
   }, [formPanels, hiddenFileFieldIds, portalFormModel, repoFieldDescriptors])
 
-  const wizardStepCount = formPanels.length + 1 + (needsDocumentSection ? 1 : 0)
+  const wizardStepCount =
+    (showFormSections ? formPanels.length : 0) +
+    1 +
+    (needsDocumentSection ? 1 : 0)
 
   const selectSection = (id: string) => {
     const root = scrollEl
@@ -1105,6 +1176,7 @@ const PortalWizard = ({
 
     const missing = collectMissingRequiredLabels()
     if (missing.length > 0) {
+      setRevealForm(true)
       showToast({
         message: t`Please complete all required fields before continuing.`,
         variant: 'info',
@@ -1125,6 +1197,7 @@ const PortalWizard = ({
           if (commentError) {
             showToast({ message: commentError, variant: 'error' })
           }
+          await draftSave.markSubmitted(apInstanceId)
           onSubmitted()
         }
         return
@@ -1144,7 +1217,8 @@ const PortalWizard = ({
                 repositoryId: String(source.repositoryId),
               }
             : null)
-        if (pending && needsDocumentSection) stagedPrimary = await stagePrimaryFile(pending)
+        if (pending && needsDocumentSection)
+          stagedPrimary = await stagePrimaryFile(pending)
         extraAttachments = await stageExtraFiles()
         setStaging(false)
       }
@@ -1182,7 +1256,10 @@ const PortalWizard = ({
             formModel[fieldId] = {
               fileId: data.fileId,
               fileName: value.fileName,
-              repositoryId: data.repositoryId || value.repositoryId || String(source.repositoryId),
+              repositoryId:
+                data.repositoryId ||
+                value.repositoryId ||
+                String(source.repositoryId),
             }
           }
         }
@@ -1214,15 +1291,21 @@ const PortalWizard = ({
                   if (!fileObj || typeof fileObj !== 'object') return fileObj
                   if (fileObj.fileId || !fileObj.rawFile) return fileObj
 
-                  const { data, error } = await uploadAndIndexApi.uploadWithOcr({
-                    fields: repoFieldHints,
-                    file: fileObj.rawFile,
-                    metadata: repoMetadataFor(formModel, fileObj.fileName || fileObj.name),
-                    ocrFieldList: fileObj.ocrFieldList,
-                    ocrJson: fileObj.ocrJson,
-                    ocrText: extractOcrText(fileObj.ocrJson),
-                    repositoryId: fileObj.repositoryId || String(source.repositoryId),
-                  })
+                  const { data, error } = await uploadAndIndexApi.uploadWithOcr(
+                    {
+                      fields: repoFieldHints,
+                      file: fileObj.rawFile,
+                      metadata: repoMetadataFor(
+                        formModel,
+                        fileObj.fileName || fileObj.name,
+                      ),
+                      ocrFieldList: fileObj.ocrFieldList,
+                      ocrJson: fileObj.ocrJson,
+                      ocrText: extractOcrText(fileObj.ocrJson),
+                      repositoryId:
+                        fileObj.repositoryId || String(source.repositoryId),
+                    },
+                  )
                   if (error || !data?.fileId) {
                     throw new Error(
                       error ||
@@ -1233,12 +1316,17 @@ const PortalWizard = ({
                     fileId: data.fileId,
                     fileName: fileObj.fileName || fileObj.name,
                     fileSize: fileObj.fileSize ?? fileObj.size,
-                    repositoryId: data.repositoryId || fileObj.repositoryId || String(source.repositoryId),
+                    repositoryId:
+                      data.repositoryId ||
+                      fileObj.repositoryId ||
+                      String(source.repositoryId),
                   }
                 }
 
                 if (Array.isArray(cellVal)) {
-                  const hasUnstaged = cellVal.some((item) => item?.rawFile && !item?.fileId)
+                  const hasUnstaged = cellVal.some(
+                    (item) => item?.rawFile && !item?.fileId,
+                  )
                   if (hasUnstaged) {
                     const stagedList = []
                     for (const item of cellVal) {
@@ -1247,7 +1335,10 @@ const PortalWizard = ({
                     nextRow[colKey] = stagedList
                     rowUpdated = true
                   }
-                } else if ((cellVal as any).rawFile && !(cellVal as any).fileId) {
+                } else if (
+                  (cellVal as any).rawFile &&
+                  !(cellVal as any).fileId
+                ) {
                   nextRow[colKey] = await stageCellFile(cellVal)
                   rowUpdated = true
                 }
@@ -1289,12 +1380,14 @@ const PortalWizard = ({
       )
       if (error) throw new Error(String(error))
 
+      const startedInstanceId = readStartedInstanceId(data)
       const commentError = await postPendingComments(
-        readStartedInstanceId(data),
+        startedInstanceId,
         pendingComments,
       )
       notifyRequestCreated(readRequestNo(data))
       if (commentError) showToast({ message: commentError, variant: 'error' })
+      await draftSave.markSubmitted(startedInstanceId)
       onSubmitted()
     } catch (error) {
       console.error(error)
@@ -1523,8 +1616,11 @@ const PortalWizard = ({
             'h-full min-h-0 overflow-y-auto',
             activeTableUpload && 'hidden',
           )}
+          onKeyDownCapture={() => setUserEdited(true)}
+          onPointerDownCapture={() => setUserEdited(true)}
         >
           <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
+            <PortalDraftSaveStatus status={draftSave.status} />
             {needsDocumentSection ? (
               <div className='scroll-mt-3' id={PORTAL_SECTION_DOCUMENT}>
                 <PortalDocumentUpload
@@ -1548,7 +1644,7 @@ const PortalWizard = ({
               </div>
             ) : null}
 
-            {formPanels.length > 0 ? (
+            {showFormSections && formPanels.length > 0 ? (
               // Same workflow-name context as the in-app new request, so table
               // file columns pick workflow-specific OCR (e.g. expense reimbursement)
               <WorkflowNameContext.Provider
@@ -1561,6 +1657,7 @@ const PortalWizard = ({
                     formModel={portalFormModel}
                     hasAttemptedSubmit={attemptedSubmit}
                     hiddenFieldIds={hiddenFileFieldIds}
+                    layout={source.layout}
                     missingMandatoryFieldIds={missingMandatoryFieldIds}
                     panels={formPanels}
                     preparingFieldId={preparingFieldId}
@@ -1578,11 +1675,11 @@ const PortalWizard = ({
                   />
                 </div>
               </WorkflowNameContext.Provider>
-            ) : (
+            ) : showFormSections ? (
               <div className='rounded-xl border border-gray-4 bg-surface p-5 text-13 text-gray-10'>
                 {t`No form panels found for this request.`}
               </div>
-            )}
+            ) : null}
 
             <div
               className='scroll-mt-3 rounded-xl border border-gray-3 bg-gray-0 p-6 shadow-2xs transition-shadow hover:shadow-sm'

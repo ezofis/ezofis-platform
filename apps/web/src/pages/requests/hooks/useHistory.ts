@@ -25,6 +25,8 @@ export type HistoryRow = {
   subWorkflowHistory?: any
   // V6 Real-time properties
   title?: string
+  // Action done from a portal (performer is a portal visitor)
+  viaPortal?: boolean
 }
 
 /** Maps one V6 history flow item to the row the History timeline draws. */
@@ -60,7 +62,10 @@ export const mapHistoryFlow = (item: any, idx: number): HistoryRow => {
     milestoneLower === 'ocr' ||
     String(item.stageType || '').toLowerCase() === 'ap_agent'
 
+  // Done from a portal: the portal visitor acted, not the stage's assignee
+  const viaPortal = Boolean(item.performedViaPortal)
   const rawActor =
+    (viaPortal && item.performedByUserName) ||
     item.actionUser ||
     item.actionUserName ||
     item.performedByUserName ||
@@ -88,6 +93,7 @@ export const mapHistoryFlow = (item: any, idx: number): HistoryRow => {
     stageType: item.stageType || '',
     status,
     title: item.title || '',
+    viaPortal,
   }
 }
 

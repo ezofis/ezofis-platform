@@ -1075,11 +1075,6 @@ const WorkflowFormRenderer = ({
       {hiddenFillSyncs}
       {(() => {
         const hasSteps = visiblePanels.length > 1
-        const stepNumber = currentStep + 1
-        const stepTotal = visiblePanels.length
-        const progress = Math.round(
-          ((currentStep + 1) / visiblePanels.length) * 100,
-        )
         const stepNav = hasSteps ? (
           // Section list: a vertical list on the left when the pane is wide
           // enough, a scrollable row above the section when it is narrow.
@@ -1087,20 +1082,6 @@ const WorkflowFormRenderer = ({
             aria-label={t`Form sections`}
             className='flex min-w-0 flex-col gap-2.5 @2xl:sticky @2xl:top-3 @2xl:max-h-[calc(100dvh-7.5rem)] @2xl:w-60 @2xl:shrink-0 @2xl:rounded-xl @2xl:border @2xl:border-gray-3 @2xl:bg-gray-0 @2xl:p-2.5'
           >
-            <div className='flex items-center justify-between gap-3 @2xl:px-1'>
-              <span className='text-11 font-semibold tracking-wider text-gray-10 uppercase'>
-                {t`Step ${stepNumber} of ${stepTotal}`}
-              </span>
-              <span className='text-11 font-medium text-gray-9'>
-                {progress}%
-              </span>
-            </div>
-            <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
-              <div
-                className='h-full rounded-full bg-primary-9 transition-all duration-500'
-                style={{ width: `${progress}%` }}
-              />
-            </div>
             <div className='custom-scrollbar flex gap-1.5 overflow-x-auto pb-1 @2xl:-mr-1.5 @2xl:min-h-0 @2xl:flex-1 @2xl:flex-col @2xl:gap-1 @2xl:overflow-x-hidden @2xl:overflow-y-auto @2xl:pr-1.5 @2xl:pb-0'>
               {visiblePanels.map(
                 ({ panel, panelIndex, visibleFields }, idx) => {

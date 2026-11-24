@@ -62,6 +62,7 @@ import {
   getStageHiddenFieldIds,
   getStageReadOnlyFieldIds,
 } from '@/pages/requests/utils/stageFormAccess'
+import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import {
   computeWorkflowStages,
   listWorkflowStages,
@@ -75,7 +76,6 @@ import Attachments from '../sections/attachment/Attachments'
 import Comments from '../sections/comment/Comments'
 import History from '../sections/history/History'
 import AgentDetailPlaceholder from './AgentDetailPlaceholder'
-import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import AgentSummaryBoxes, {
   type AgentBlock,
   formatAgentDisplayLabel,
@@ -386,6 +386,7 @@ const DocumentFormSplitLayout = ({
   formModel,
   formNode,
   hiddenFieldIds,
+  hideDocumentPane = false,
   historyNode,
   lineItemsNode,
   rawWorkflowData,
@@ -407,6 +408,8 @@ const DocumentFormSplitLayout = ({
   formModel?: Record<string, any>
   formNode: ReactNode
   hiddenFieldIds?: Set<string>
+  // No document on the ticket: leave out the document pane and its divider
+  hideDocumentPane?: boolean
   historyNode?: ReactNode
   lineItemsNode?: ReactNode
   rawWorkflowData: any
@@ -930,72 +933,76 @@ const DocumentFormSplitLayout = ({
       className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-gray-1'
       ref={splitRowRef}
     >
-      <div
-        aria-hidden={leftHidden}
-        style={{ width: `${100 - rightPct}%` }}
-        className={cn(
-          'relative flex h-full shrink-0 flex-col overflow-hidden bg-gray-1',
-          leftHidden && 'invisible',
-        )}
-      >
-        <LeftViewerAttachmentStrip
-          attachments={viewerStripAttachments}
-          newAttachmentKeys={newAttachmentKeys}
-          selectedKey={attachmentKeyOf(viewerAttachment)}
-          onOpenAttachmentsTab={() => selectTab('attachments')}
-          onSelect={handleSelectViewerAttachment}
-        />
-        <div
-          className={cn(
-            'min-h-0 flex-1 p-4',
-            // Under the attachment strip, start level with the right pane's
-            // tab content (p-3 inset) instead of leaving a larger gap.
-            viewerStripAttachments.length > 1 && 'pt-3',
-          )}
-        >
-          <div className='relative h-full min-h-0 overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-2xs'>
-            {!viewOnly && viewerAttachment ? (
-              <div className='absolute top-2 right-2 z-10'>
-                <AttachmentEditAction
-                  attachment={viewerAttachment}
-                  instanceId={viewerInstanceId}
-                  surfaceRef={viewerSurfaceRef}
-                  workflowId={rawWorkflowData?.id}
-                  onSaved={(saved) => {
-                    onAttachmentsChanged?.()
-                    // Show the new version (the latest) in the viewer.
-                    if (saved) handleSelectViewerAttachment(saved)
-                  }}
-                />
-              </div>
-            ) : null}
-            {previewAttachment || waitingForAttachments ? (
-              <div
-                className='relative flex h-full w-full flex-col'
-                ref={viewerSurfaceRef}
-              >
-                <DocumentPreviewViewer
-                  fileName={viewerFileName}
-                  fileUrl={previewUrl || null}
-                  isImage={viewerKind === 'image' || viewerKind === 'tiff'}
-                  isLoading={previewLoading || waitingForAttachments}
-                  isPdf={viewerKind === 'pdf'}
-                />
-              </div>
-            ) : (
-              <div className='flex h-full items-center justify-center text-13 text-gray-9'>
-                {t`No document attached`}
-              </div>
+      {hideDocumentPane ? null : (
+        <>
+          <div
+            aria-hidden={leftHidden}
+            style={{ width: `${100 - rightPct}%` }}
+            className={cn(
+              'relative flex h-full shrink-0 flex-col overflow-hidden bg-gray-1',
+              leftHidden && 'invisible',
             )}
+          >
+            <LeftViewerAttachmentStrip
+              attachments={viewerStripAttachments}
+              newAttachmentKeys={newAttachmentKeys}
+              selectedKey={attachmentKeyOf(viewerAttachment)}
+              onOpenAttachmentsTab={() => selectTab('attachments')}
+              onSelect={handleSelectViewerAttachment}
+            />
+            <div
+              className={cn(
+                'min-h-0 flex-1 p-4',
+                // Under the attachment strip, start level with the right pane's
+                // tab content (p-3 inset) instead of leaving a larger gap.
+                viewerStripAttachments.length > 1 && 'pt-3',
+              )}
+            >
+              <div className='relative h-full min-h-0 overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-2xs'>
+                {!viewOnly && viewerAttachment ? (
+                  <div className='absolute top-2 right-2 z-10'>
+                    <AttachmentEditAction
+                      attachment={viewerAttachment}
+                      instanceId={viewerInstanceId}
+                      surfaceRef={viewerSurfaceRef}
+                      workflowId={rawWorkflowData?.id}
+                      onSaved={(saved) => {
+                        onAttachmentsChanged?.()
+                        // Show the new version (the latest) in the viewer.
+                        if (saved) handleSelectViewerAttachment(saved)
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {previewAttachment || waitingForAttachments ? (
+                  <div
+                    className='relative flex h-full w-full flex-col'
+                    ref={viewerSurfaceRef}
+                  >
+                    <DocumentPreviewViewer
+                      fileName={viewerFileName}
+                      fileUrl={previewUrl || null}
+                      isImage={viewerKind === 'image' || viewerKind === 'tiff'}
+                      isLoading={previewLoading || waitingForAttachments}
+                      isPdf={viewerKind === 'pdf'}
+                    />
+                  </div>
+                ) : (
+                  <div className='flex h-full items-center justify-center text-13 text-gray-9'>
+                    {t`No document attached`}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <SplitResizeHandle
-        containerRef={splitRowRef}
-        rightPct={rightPct}
-        onChange={setRightPct}
-      />
+          <SplitResizeHandle
+            containerRef={splitRowRef}
+            rightPct={rightPct}
+            onChange={setRightPct}
+          />
+        </>
+      )}
 
       <div className='flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]'>
         {summaryAgentBlocks.length > 0 && (
@@ -1231,6 +1238,14 @@ const GenericRequestOverview = ({
     () => getFormPanels(rawWorkflowData),
     [rawWorkflowData],
   )
+  // A Document & Form ticket with no document at all (raised with the e-form).
+  // While the list is still loading the split view keeps its own loader.
+  const isFormOnlyTicket =
+    !attachmentsLoading &&
+    attachments.length === 0 &&
+    !(selectedItem || storeSelectedItem)?._localFileUrl &&
+    !(selectedItem || storeSelectedItem)?.itemId
+
   // Form Settings → Form Layout (Classic / Single page), as on New Request.
   const formLayout = useMemo(
     () => resolveFormLayout(rawWorkflowData?.formJson),
@@ -1889,6 +1904,9 @@ const GenericRequestOverview = ({
               commentsCount={comments.length}
               formModel={formModel}
               hiddenFieldIds={hiddenFieldIds}
+              // Raised with the e-form and no document: the tabs take the
+              // full width instead of an empty document pane
+              hideDocumentPane={isFormOnlyTicket}
               rawWorkflowData={rawWorkflowData}
               readOnlyFieldIds={readOnlyFieldIds}
               repositoryId={repositoryId}

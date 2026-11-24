@@ -32,7 +32,7 @@ public sealed class UserEmailLookup : IUserEmailLookup
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
         const string sql = """
-            SELECT "Id", "Email", "DisplayName", "FirstName", "LastName"
+            SELECT "Id", "Email", "DisplayName", "FirstName", "LastName", "Role"
             FROM users."Users"
             WHERE "IsDeleted" = false AND "Id" = ANY(@Ids);
             """;
@@ -50,7 +50,8 @@ public sealed class UserEmailLookup : IUserEmailLookup
             var displayName = reader.IsDBNull(2) ? email : reader.GetString(2);
             var firstName = reader.IsDBNull(3) ? null : reader.GetString(3);
             var lastName = reader.IsDBNull(4) ? null : reader.GetString(4);
-            map[id] = new UserProfileLookupDto(email, displayName, firstName, lastName);
+            var role = reader.IsDBNull(5) ? null : reader.GetString(5);
+            map[id] = new UserProfileLookupDto(email, displayName, firstName, lastName, role);
         }
 
         return map;
