@@ -1,5 +1,9 @@
 import { useLingui } from '@lingui/react/macro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  listWorkflowRequestDrafts,
+  type WorkflowRequestDraftSummary,
+} from '@/api/v6/workflowRequestDrafts'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateSlideUp } from '@/components/common/animations'
 import {
@@ -7,6 +11,7 @@ import {
   type PortalConfig,
 } from '@/pages/settings/helpers/portalConfigStorage'
 import PortalDetail from './components/PortalDetail'
+import PortalDraftLanding from './components/PortalDraftLanding'
 import PortalHome from './components/PortalHome'
 import PortalLogin from './components/PortalLogin'
 import PortalPicker from './components/PortalPicker'
@@ -70,6 +75,18 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   const [selectedSubmission, setSelectedSubmission] =
     useState<PortalSubmission | null>(null)
   const [submissionsTick, setSubmissionsTick] = useState(0)
+  // "New Submission Only" portals land on the user's drafts, not the dashboard
+  const isNewSubmissionOnly = portal?.landingPageMode === 'newSubmissionOnly'
+  const [drafts, setDrafts] = useState<WorkflowRequestDraftSummary[]>([])
+  const [draftsState, setDraftsState] = useState<{
+    error: string
+    loaded: boolean
+    loading: boolean
+  }>({ error: '', loaded: false, loading: false })
+  // Draft reopened in the wizard (undefined = a new submission)
+  const [wizardDraftId, setWizardDraftId] = useState<string | undefined>()
+  // With no drafts, the first landing opens New Submission straight away (once)
+  const autoOpenedRef = useRef(false)
   // Shown in the list with a Retry action, so a failed load is not
   // mistaken for "no submissions".
   const [submissionsError, setSubmissionsError] = useState<string | null>(null)
@@ -285,6 +302,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
 
   const handleAuthenticated = (user: PortalAuthUser) => {
     setSession(portalId, user)
+    autoOpenedRef.current = false
     // Phones only — larger screens had no sign-in toast before
     notifyPortalSuccess({
       icon: 'tabler:user-check',
@@ -320,6 +338,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
       allowed.find((workflow) => String(workflow.id) === String(targetId)) ||
       (allowed.length === 1 ? allowed[0] : null)
 
+    setWizardDraftId(undefined)
     if (target) {
       setSelectedWorkflowId(String(target.id))
       setSelectedSubmission(null)
@@ -329,6 +348,40 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
 
     if (!allowed.length) return
     setView('picker')
+  }
+
+  useEffect(() => {
+    if (!isNewSubmissionOnly || !session || !portal || view !== 'home') return
+    let cancelled = false
+    setDraftsState((state) => ({ ...state, error: '', loading: true }))
+    void listWorkflowRequestDrafts({ portalId }).then((result) => {
+      if (cancelled) return
+      // Only drafts of workflows this portal still offers
+      const offered = new Set(portal.workflows.map((wf) => String(wf.id)))
+      setDrafts(
+        result.data.filter((draft) => offered.has(String(draft.workflowId))),
+      )
+      setDraftsState({ error: result.error, loaded: true, loading: false })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isNewSubmissionOnly, portal, portalId, session, submissionsTick, view])
+
+  const startNewSubmissionRef = useRef(startNewSubmission)
+  startNewSubmissionRef.current = startNewSubmission
+  useEffect(() => {
+    if (!isNewSubmissionOnly || view !== 'home' || autoOpenedRef.current) return
+    if (!draftsState.loaded || draftsState.error || drafts.length > 0) return
+    autoOpenedRef.current = true
+    startNewSubmissionRef.current()
+  }, [drafts.length, draftsState, isNewSubmissionOnly, view])
+
+  const openDraft = (draft: WorkflowRequestDraftSummary) => {
+    setSelectedWorkflowId(String(draft.workflowId))
+    setSelectedSubmission(null)
+    setWizardDraftId(draft.id)
+    setView('wizard')
   }
 
   const openWorkflow = (workflowId: string) => {
@@ -453,6 +506,22 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     />
   )
 
+  if (view === 'home' && isNewSubmissionOnly) {
+    content = (
+      <PortalDraftLanding
+        canCreate={fallbackSummaries.some((wf) => wf.canCreate !== false)}
+        drafts={drafts}
+        error={draftsState.error}
+        loading={!draftsState.loaded || draftsState.loading}
+        workflowNames={
+          new Map(fallbackSummaries.map((wf) => [String(wf.id), wf.name]))
+        }
+        onNewSubmission={() => startNewSubmission()}
+        onOpenDraft={openDraft}
+      />
+    )
+  }
+
   if (view === 'picker') {
     content = (
       <PortalPicker
@@ -465,6 +534,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   } else if (view === 'wizard' && selectedWorkflowId) {
     content = (
       <PortalWizard
+        draftId={wizardDraftId}
         portalId={portalId}
         viewFormat={portal?.workflowViewFormat}
         workflowId={selectedWorkflowId}
