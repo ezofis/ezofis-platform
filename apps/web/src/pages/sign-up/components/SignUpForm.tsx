@@ -1,5 +1,6 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import { useMsal } from '@azure/msal-react'
+import { useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -38,6 +39,7 @@ interface Props {
 }
 
 const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
   const { instance: msalInstance } = useMsal()
@@ -268,9 +270,9 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
       <IconIllustrated icon='tabler:user-plus' />
       <Title
         className='text-center'
-        description='Sign up to start managing your workspace'
+        description={t`Your trial runs in a sandbox. Go live any time to keep your setup.`}
         level={1}
-        title='Create your account'
+        title={t`Start your free 7-day trial`}
       />
 
       <div className='space-y-3'>

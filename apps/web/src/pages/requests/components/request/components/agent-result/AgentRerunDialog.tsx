@@ -9,6 +9,8 @@ import { docKey, newSinceLastRun, type RerunDoc } from './rerunDocuments'
 type Props = {
   /** The documents this run will use (the ticket's current attachments). */
   attachments?: RerunDoc[]
+  /** The node has no prior result: label the action "Run" instead of "Re-run". */
+  firstRun?: boolean
   /** When this node last ran, so documents added since can be flagged. */
   lastRunAt?: string
   /** The ticket is on this node now, so the new result may move it on. */
@@ -24,6 +26,7 @@ type Props = {
 /** Confirmation before a re-run: it uses tokens and replaces mapped form values. */
 const AgentRerunDialog = ({
   attachments,
+  firstRun,
   lastRunAt,
   nodeIsCurrent,
   nodeName,
@@ -51,13 +54,15 @@ const AgentRerunDialog = ({
         role='alertdialog'
       >
         <h3 className='text-15 font-semibold text-gray-13'>
-          {t`Re-run ${nodeName}?`}
+          {firstRun ? t`Run ${nodeName}?` : t`Re-run ${nodeName}?`}
         </h3>
         <p
           className='mt-1.5 text-13 leading-relaxed text-gray-11'
           id='agent-rerun-desc'
         >
-          {t`The agent reads this request again and creates a new result. The earlier result stays in the history. Values it filled in the form are updated, but fields you have already filled in are kept.`}
+          {firstRun
+            ? t`The agent reads this request and creates a result. Values it fills in the form are set, but fields you have already filled in are kept.`
+            : t`The agent reads this request again and creates a new result. The earlier result stays in the history. Values it filled in the form are updated, but fields you have already filled in are kept.`}
         </p>
 
         {docs.length > 0 ? (
@@ -141,7 +146,7 @@ const AgentRerunDialog = ({
             onClick={onCancel}
           />
           <Button
-            label={t`Re-run`}
+            label={firstRun ? t`Run` : t`Re-run`}
             onClick={() => onConfirm(nodeIsCurrent && move)}
           />
         </div>

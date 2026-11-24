@@ -36,6 +36,9 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "data_read": ["edit"],             # GET /agents/{slug}/data/... (tables, rules, documents: returns customer data)
     "data_write": ["edit"],            # POST/PUT/DELETE /agents/{slug}/data/... (every Save = a new resource revision, audited)
     "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
+    "copy_read": ["edit"],             # GET /agents/{slug}/workflow-copies, /workflow-copies/{slug}
+    "copy_write": ["edit"],            # POST /agents/{slug}/workflow-copies, /workflow-copies/{slug}/update-from-shared|clone|archive
+    "copy_promote": ["manage"],        # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow; the .NET API also requires a Tenant Admin or staff)
 }
 ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
 
@@ -94,6 +97,8 @@ ENDPOINT_ROUTES: dict[str, str] = {
     "rules_delete": "data_write",
     "data_rollback": "data_write",
     "data_publish": "data_write",
+    "copy_list": "copy_read", "copy_get": "copy_read", "copy_create": "copy_write", "copy_update": "copy_write", "copy_clone": "copy_write",
+    "copy_archive": "copy_write", "copy_archive_for_workflow": "copy_write", "copy_promote": "copy_promote",
     "variant_preview": "data_write",
     "variant_test": "data_write",
 }

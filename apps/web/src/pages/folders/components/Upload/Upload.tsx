@@ -805,6 +805,13 @@ const isFilenameField = (field: RepositoryField) => {
   )
 }
 
+// A field literally named "Filename" / "File Name" is the uploaded file's own
+// name -- whatever OCR read off the page never wins there (same rule as the
+// API). Looser matches ("File", "Document Name") are only filled when empty.
+const isStrictFilenameField = (field: RepositoryField) =>
+  normalizeFieldKey(field.name || '') === 'filename' ||
+  normalizeFieldKey(field.sqlColumnName || '') === 'filename'
+
 const applyFilenamePreFill = (
   values: Record<string, string>,
   repositoryFields: RepositoryField[],
@@ -818,7 +825,11 @@ const applyFilenamePreFill = (
   repositoryFields.forEach((field) => {
     if (isFilenameField(field)) {
       const fieldKey = getFieldKey(field)
-      if (!next[fieldKey] || !next[fieldKey].trim()) {
+      if (
+        isStrictFilenameField(field) ||
+        !next[fieldKey] ||
+        !next[fieldKey].trim()
+      ) {
         next[fieldKey] = cleanFileName
       }
     }
@@ -2496,6 +2507,11 @@ export default function Upload({
             fieldValues[key] = nextValue
           })
         }
+        // A "Filename" field gets this file's name (OCR only saw a preview).
+        Object.assign(
+          fieldValues,
+          applyFilenamePreFill(fieldValues, repositoryFields, file.name),
+        )
 
         const result = await uploader.complete(
           {
@@ -2653,10 +2669,15 @@ export default function Upload({
             })
           }
           // OCR replaces the queued values, so Year / Month start from today
-          // again when OCR didn't find them (not tagged as OCR-extracted).
+          // again when OCR didn't find them (not tagged as OCR-extracted), and
+          // a "Filename" field gets the uploaded file's name.
           Object.assign(
             fieldValues,
-            applyDateFieldDefaults(fieldValues, repositoryFields),
+            applyFieldPreFills(
+              fieldValues,
+              repositoryFields,
+              singleEntry.file.name,
+            ),
           )
 
           // Stage the file using uploadWithOcr carrying forward any extracted OCR data,

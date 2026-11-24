@@ -6,32 +6,21 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import type { Option } from '@/types/option'
+import fileApi from '@/api/file/file'
 import {
   getRepositoryItemFacets,
   getRepositorys,
   uploadForOcr,
   uploadForStaticMetadata,
 } from '@/api/v6/folder/folder'
-import fileApi from '@/api/file/file'
-import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
 import {
   fetchFtlCatalogCodes,
   fetchFtlCatalogProduct,
 } from '@/api/v6/ftlCatalog'
+import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
 import { getGroups, getUsers } from '@/api/v6/user'
-import folderApi from '@/pages/folders/api/folderApi'
-import {
-  useWorkflowAttachments,
-  useWorkflowName,
-  useWorkflowOpenAttachment,
-  useWorkflowRepositoryId,
-  useWorkflowTableUpload,
-} from '@/pages/requests/components/workflow-request/WorkflowNameContext'
-import { getWorkflowRepositoryId } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
-import requestStore from '@/pages/requests/stores/useRequestStore'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
-import Tooltip from '@/components/base/Tooltip'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
@@ -51,8 +40,10 @@ import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import Thead from '@/components/base/table/Thead'
 import Tr from '@/components/base/table/Tr'
+import Tooltip from '@/components/base/Tooltip'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import { extractHeadersAndData } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/utils/fileParser'
+import folderApi from '@/pages/folders/api/folderApi'
 import { evaluateFormula } from '@/pages/form-builder/helpers/formula'
 import {
   applyCalculatedContentRule,
@@ -69,9 +60,9 @@ import {
 import {
   addFilesToValue,
   buildColumnOcrHints,
+  getAwaitingColumnFile,
   getColumnFileError,
   getColumnOcrTargets,
-  getAwaitingColumnFile,
   getFileInputAccept,
   isFileColumnType,
   isMultiFileColumn,
@@ -94,7 +85,10 @@ import {
   selectColumnCellOptions,
   toStoredOptionValue,
 } from '@/pages/form-builder/helpers/tableColumnOptions'
-import { getRowCellRuleStates } from '@/pages/form-builder/helpers/tableColumnRules'
+import {
+  getCellsClearedByRules,
+  getRowCellRuleStates,
+} from '@/pages/form-builder/helpers/tableColumnRules'
 import {
   type AddressSuggestion,
   buildAddressPatch,
@@ -104,16 +98,24 @@ import {
 } from '@/pages/form-builder/helpers/tableColumnShortText'
 import { getSessionTableUser } from '@/pages/form-builder/helpers/tableColumnUser'
 import {
+  getRowCountFromField,
+  getRowLabelFromField,
+  getRowLabelPrefix,
+  isSameForAllRows,
+  rowsNeedSync,
+  syncRowsFromField,
+} from '@/pages/form-builder/helpers/tableRowsFromField'
+import {
   computeTableColumnTotals,
   extractCurrencyNumericValue,
   extractPhoneInputString,
   fetchMasterFormColumnOptions,
   fetchMasterTableRows,
-  getMasterTableParent,
   formatRuntimeFieldDisplayValue,
   getDateTimeLimits,
   getEffectiveColumnLabel,
   getEffectiveFieldLabel,
+  getMasterTableParent,
   getTableRowRepoMetadata,
   normalizeScannedValue,
   resolveRuntimeFieldType,
@@ -121,8 +123,17 @@ import {
   updateCurrencyFieldValue,
   updatePhoneFieldValue,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
-import { getCurrentFormUser } from '@/utils/currentFormUser'
+import { getWorkflowRepositoryId } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
+import {
+  useWorkflowAttachments,
+  useWorkflowName,
+  useWorkflowOpenAttachment,
+  useWorkflowRepositoryId,
+  useWorkflowTableUpload,
+} from '@/pages/requests/components/workflow-request/WorkflowNameContext'
+import requestStore from '@/pages/requests/stores/useRequestStore'
 import cn from '@/utils/cn'
+import { getCurrentFormUser } from '@/utils/currentFormUser'
 
 const generateRowId = () => {
   try {
@@ -161,8 +172,6 @@ export interface TableColumn {
       }>
       allowMultipleFiles?: boolean
       allowToAddNewOptions?: boolean
-      /** The cell can stay empty: clearable, and a single option is not filled in for you. */
-      optionalChoice?: boolean
       currencyOptionsType?: 'ALL' | 'SPECIFIC'
       customDefaultValue?: string
       customOptions?: string
@@ -173,6 +182,8 @@ export interface TableColumn {
       isSameMaster?: boolean
       masterFormColumn?: string
       masterFormId?: string
+      /** The cell can stay empty: clearable, and a single option is not filled in for you. */
+      optionalChoice?: boolean
       parentFieldId?: string
       placeholder?: string
       predefinedType?: 'FOLDER' | 'GROUP' | 'USER'
@@ -658,8 +669,6 @@ interface PendingStage {
   file: File
   hints: string[]
   ocrFieldList: Array<{ name?: string; value?: unknown }>
-  ocrJson?: string
-  ocrText?: string
   repoFields: Array<{
     dataType?: string
     isMandatory?: boolean
@@ -671,6 +680,8 @@ interface PendingStage {
   rowKey: string
   /** Repository values entered in the viewer panel (name -> value). */
   values: Record<string, string>
+  ocrJson?: string
+  ocrText?: string
 }
 
 // NUMBER / COUNTER cell: number input honoring the column's content rule,
@@ -1226,14 +1237,14 @@ const TableCellFileInput = ({
           </div>
         ) : (
           <button
+            disabled={busy || readOnly}
+            type='button'
             className={cn(
               'flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--mantine-radius-default)] border border-dashed border-primary-6 bg-primary-2 px-3 text-13 font-medium text-primary-11 transition-colors hover:bg-primary-3 active:scale-[0.99]',
               busy ? 'cursor-wait opacity-70' : 'cursor-pointer',
               readOnly &&
                 'cursor-not-allowed border-gray-4 bg-gray-3 text-gray-9 hover:bg-gray-3 active:scale-100',
             )}
-            disabled={busy || readOnly}
-            type='button'
             onClick={() => fileInputRef.current?.click()}
           >
             <Icon
@@ -1350,8 +1361,8 @@ const TableCellSelect = ({
         const checked = selectedIds.includes(opt.id)
         return (
           <button
-            key={opt.id}
             aria-checked={checked}
+            key={opt.id}
             role={isMulti ? 'checkbox' : 'radio'}
             type='button'
             className={cn(
@@ -1407,8 +1418,8 @@ const TableCellSelect = ({
       creatable={allowNew}
       loading={loading}
       options={displayOptions}
-      searchable
       placeholder={getColumnPlaceholder(col)}
+      searchable
       value={displayOptions.filter((opt) =>
         (Array.isArray(val) ? val : []).includes(opt.id),
       )}
@@ -1425,9 +1436,9 @@ const TableCellSelect = ({
       creatable={allowNew}
       loading={loading}
       options={displayOptions}
-      searchable
       placeholder={getColumnPlaceholder(col)}
       value={displayOptions.find((opt) => opt.id === val) || null}
+      searchable
       onChange={(opt) =>
         onCellChange(opt ? toStoredOptionValue(opt, displayOptions) : null)
       }
@@ -1521,12 +1532,12 @@ const renderCellInput = (
     return (
       <Tooltip
         className='flex w-full'
+        position='top'
         content={
           actions.awaitingFile
             ? `Please upload "${actions.awaitingFile}" first`
             : 'Reading the uploaded document...'
         }
-        position='top'
       >
         <div
           aria-disabled='true'
@@ -1710,6 +1721,9 @@ const renderCellInput = (
       return (
         <TableCellFileInput
           col={col}
+          isImageType={cellType === 'IMAGE_UPLOAD'}
+          readOnly={readOnly}
+          val={val}
           fillTargetNames={
             actions
               ? getColumnOcrTargets(col, actions.siblingColumns).map((target) =>
@@ -1717,9 +1731,6 @@ const renderCellInput = (
                 )
               : undefined
           }
-          isImageType={cellType === 'IMAGE_UPLOAD'}
-          readOnly={readOnly}
-          val={val}
           onCellChange={onCellChange}
           onFilesAdded={actions?.onFilesAdded}
         />
@@ -1818,7 +1829,7 @@ const TableFieldRenderer = ({
   showRowApprove,
   value,
   variant = 'flat',
-  onChange,
+  onChange: onChangeProp,
 }: Props) => {
   const { t } = useLingui()
   const contextRepositoryId = useWorkflowRepositoryId()
@@ -1853,10 +1864,62 @@ const TableFieldRenderer = ({
     _rowId: generateRowId(),
     ...buildTableRowDefaults(tableColumns, existingRows, getSessionTableUser()),
   })
-  const rowsType: 'ON_DEMAND' | 'FIXED' = specific.rowsType || 'ON_DEMAND'
+  const rowsType: 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD' =
+    specific.rowsType || 'ON_DEMAND'
   const fixedRowCount: number = specific.fixedRowCount || 5
   const fixedRowLabels: any[] = specific.tableFixedRowLabels || []
+
+  // "From a field": one row per unit of another Number field's value, with an
+  // optional "Same for all" mode that shows one row and copies it to all.
+  const isFromField = rowsType === 'FROM_FIELD'
+  const storedRows: Array<Record<string, any>> = Array.isArray(value)
+    ? value
+    : []
+  // Views without the rest of the form (saved form entries) keep the rows
+  // that were saved.
+  const fieldRowCount = !isFromField
+    ? 0
+    : formModel
+      ? getRowCountFromField(specific, formModel)
+      : storedRows.length
+  const sameForAll =
+    isFromField && isSameForAllRows(specific, storedRows, fieldRowCount)
+  const syncFromField = (
+    raw: Array<Record<string, any>>,
+    same: boolean = sameForAll,
+  ) =>
+    syncRowsFromField(raw, {
+      columns: tableColumns,
+      rowCount: fieldRowCount,
+      sameForAll: same,
+      specific,
+      createRow: () => createBlankRow(raw),
+    })
+  // Every edit goes through here, so in "Same for all" mode the one visible
+  // row is copied to every row before it is saved.
+  const onChange = (next: Array<Record<string, any>>) =>
+    onChangeProp(isFromField ? syncFromField(next) : next)
+  const storedRowsKey = isFromField ? JSON.stringify(storedRows) : ''
+  useEffect(() => {
+    if (!isFromField || readOnly) return
+    const next = syncFromField(storedRows)
+    if (rowsNeedSync(storedRows, next)) onChangeProp(next)
+    // Re-sync when the source number, the mode or the stored rows change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFromField, readOnly, fieldRowCount, sameForAll, storedRowsKey])
+  const rowCountSourceLabel = isFromField
+    ? String(
+        (allFields || []).find((f: any) => f?.id === specific.rowCountFieldId)
+          ?.label || '',
+      )
+    : ''
+
   const getRowDisplayLabel = (rowIndex: number) => {
+    if (isFromField) {
+      return sameForAll
+        ? t`All`
+        : getRowLabelFromField(specific, tableColumns, rowIndex)
+    }
     if (rowsType !== 'FIXED') return String(rowIndex + 1)
     const entry = fixedRowLabels[rowIndex]
     if (typeof entry === 'string' && entry.trim()) return entry
@@ -1937,6 +2000,10 @@ const TableFieldRenderer = ({
 
   const rows: Array<Record<string, any>> = (() => {
     const raw = Array.isArray(value) ? value : []
+    if (isFromField) {
+      const synced = syncFromField(raw)
+      return sameForAll ? synced.slice(0, 1) : synced
+    }
     if (rowsType === 'FIXED') {
       if (raw.length >= fixedRowCount) {
         return raw.slice(0, fixedRowCount)
@@ -2153,9 +2220,6 @@ const TableFieldRenderer = ({
     isFetching: isMasterCascadedFetching,
   } = useQuery({
     enabled: masterCascadeColumns.length > 0,
-    // Keep the previous options while a changed parent value refetches, so
-    // only the cell whose parent changed shows a loader.
-    placeholderData: (prev) => prev,
     queryKey: [
       'tableColumnMasterCascadedOptions',
       field?.id,
@@ -2179,6 +2243,9 @@ const TableFieldRenderer = ({
         return `${c.id}:${cfg?.masterFormId}:${cfg?.masterFormColumn}:${cfg?.showAllData}:${distinct.join(',')}`
       }),
     ],
+    // Keep the previous options while a changed parent value refetches, so
+    // only the cell whose parent changed shows a loader.
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const result: Record<
         string,
@@ -2328,7 +2395,6 @@ const TableFieldRenderer = ({
     isFetching: isCascadedLookupFetching,
   } = useQuery({
     enabled: cascadeColumns.length > 0,
-    placeholderData: (prev) => prev,
     queryKey: [
       'tableColumnCascadedLookupOptions',
       field?.id,
@@ -2351,6 +2417,7 @@ const TableFieldRenderer = ({
         return `${c.id}:${c.settings?.lookupSettings?.repositoryId}:${c.settings?.lookupSettings?.repositoryField}:${distinctValues.join(',')}`
       }),
     ],
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const result: Record<
         string,
@@ -2675,6 +2742,25 @@ const TableFieldRenderer = ({
     }
   }
 
+  // A cell that a "Lock when the value does not match" rule locks because of
+  // this edit is emptied (e.g. "Custom size" once the size is no longer Other)
+  const withRuleLockedCellsCleared = (
+    prevRow: Record<string, any>,
+    nextRow: Record<string, any>,
+    editedColumnIds: string[],
+  ) => {
+    const cleared = getCellsClearedByRules(
+      tableColumns,
+      prevRow,
+      nextRow,
+      editedColumnIds,
+    )
+    if (cleared.length === 0) return nextRow
+    const out = { ...nextRow }
+    for (const id of cleared) out[id] = ''
+    return out
+  }
+
   const handleCellChange = (rowIndex: number, colId: string, cellVal: any) => {
     const rowKey = rowKeyOf(rows[rowIndex], rowIndex)
     editedRowKeys.current.add(rowKey)
@@ -2685,11 +2771,11 @@ const TableFieldRenderer = ({
     }
     const next = rows.map((r, i) => {
       if (i !== rowIndex) return r
-      return {
-        ...r,
-        ...mirrored,
-        [colId]: cellVal,
-      }
+      return withRuleLockedCellsCleared(
+        r,
+        { ...r, ...mirrored, [colId]: cellVal },
+        [colId, ...Object.keys(mirrored)],
+      )
     })
     onChange(next)
 
@@ -2714,7 +2800,11 @@ const TableFieldRenderer = ({
     const idx = current.findIndex((r, i) => rowKeyOf(r, i) === rowKey)
     if (idx < 0) return
     editedRowKeys.current.add(rowKey)
-    const next = current.map((r, i) => (i === idx ? { ...r, ...patch } : r))
+    const next = current.map((r, i) =>
+      i === idx
+        ? withRuleLockedCellsCleared(r, { ...r, ...patch }, Object.keys(patch))
+        : r,
+    )
     rowsRef.current = next
     onChange(next)
   }
@@ -3222,44 +3312,84 @@ const TableFieldRenderer = ({
     )
   }
 
+  // The table's name and description, shown above the rows and above the
+  // "enter the number first" prompt alike.
+  const tableHeading = (
+    <>
+      {!general.hideLabel && (
+        <h4 className='flex items-center gap-1.5 text-xs font-bold tracking-tight text-[var(--gray-13)]'>
+          <Icon
+            className='h-4 w-4 text-[var(--primary-9)]'
+            name={getTableIconName(getEffectiveFieldLabel(field))}
+          />
+          {getEffectiveFieldLabel(field)}
+          {isFlat ? (
+            <span className='font-bold text-[var(--gray-13)]'>
+              ({isFromField ? fieldRowCount : rows.length})
+            </span>
+          ) : null}
+          {required && <span className='ml-1 text-red-9'>*</span>}
+          {general.tooltip && (
+            <Icon
+              className='text-gray-8'
+              height={12}
+              name='lucide:info'
+              title={general.tooltip}
+              width={12}
+            />
+          )}
+        </h4>
+      )}
+      {general.description && (
+        <p className='mt-0.5 ml-5 text-12 text-gray-9'>{general.description}</p>
+      )}
+    </>
+  )
+
+  if (isFromField && fieldRowCount === 0) {
+    const source = rowCountSourceLabel || t`the number field`
+    return (
+      <div className='w-full max-w-full min-w-0 space-y-3'>
+        <div className='min-w-0'>{tableHeading}</div>
+        <div className='rounded-lg border border-dashed border-gray-3 bg-gray-1 p-4 text-center text-12 text-gray-9'>
+          {specific.rowCountFieldId
+            ? t`Enter "${source}" to show the rows.`
+            : t`Choose which number field sets the rows in this table's settings.`}
+        </div>
+      </div>
+    )
+  }
+
+  const rowNamePlural = getRowLabelPrefix(specific, tableColumns).toLowerCase()
+
   return (
     <div
       className={cn(
         'w-full max-w-full min-w-0',
-        isFlat ? 'space-y-2.5' : 'space-y-2',
+        isFromField ? 'space-y-3' : isFlat ? 'space-y-2.5' : 'space-y-2',
       )}
     >
-      <div className='flex items-center justify-between gap-2'>
-        <div>
-          {!general.hideLabel && (
-            <h4 className='flex items-center gap-1.5 text-xs font-bold tracking-tight text-[var(--gray-13)]'>
-              <Icon
-                className='h-4 w-4 text-[var(--primary-9)]'
-                name={getTableIconName(getEffectiveFieldLabel(field))}
-              />
-              {getEffectiveFieldLabel(field)}
-              {isFlat ? (
-                <span className='font-bold text-[var(--gray-13)]'>
-                  ({rows.length})
-                </span>
-              ) : null}
-              {required && <span className='ml-1 text-red-9'>*</span>}
-              {general.tooltip && (
-                <Icon
-                  className='text-gray-8'
-                  height={12}
-                  name='lucide:info'
-                  title={general.tooltip}
-                  width={12}
+      <div className='flex items-start justify-between gap-2'>
+        <div className='min-w-0'>
+          {tableHeading}
+          {/* Rows from a number field: the "Same for all" choice sits under
+              the table's name and description, just above the rows. */}
+          {isFromField &&
+            fieldRowCount > 1 &&
+            specific.allowSameForAllRows !== false && (
+              <label className='mt-2.5 ml-5 flex w-fit cursor-pointer items-center gap-2 text-13 text-gray-11 transition-colors hover:text-gray-13'>
+                <input
+                  checked={sameForAll}
+                  className='h-4 w-4 cursor-pointer accent-[var(--primary-6)]'
+                  disabled={readOnly}
+                  type='checkbox'
+                  onChange={(e) =>
+                    onChangeProp(syncFromField(storedRows, e.target.checked))
+                  }
                 />
-              )}
-            </h4>
-          )}
-          {general.description && (
-            <p className='mt-0.5 ml-5 text-12 text-gray-9'>
-              {general.description}
-            </p>
-          )}
+                {t`Same for all ${fieldRowCount} ${rowNamePlural}s`}
+              </label>
+            )}
           {isMasterSyncing && (
             <p className='mt-0.5 ml-5 flex items-center gap-1 text-11 text-primary-9'>
               <Icon
@@ -3278,15 +3408,15 @@ const TableFieldRenderer = ({
               color='gray'
               size='xs'
               variant='ghost'
-              icon={
-                activeView === 'ADVANCE'
-                  ? 'lucide:table-2'
-                  : 'eva:menu-2-outline'
-              }
               ariaLabel={
                 activeView === 'ADVANCE'
                   ? t`Switch to table view`
                   : t`Switch to list view`
+              }
+              icon={
+                activeView === 'ADVANCE'
+                  ? 'lucide:table-2'
+                  : 'eva:menu-2-outline'
               }
               tooltip={
                 activeView === 'ADVANCE'
@@ -3335,16 +3465,19 @@ const TableFieldRenderer = ({
                   <button
                     className='inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-cyan-6 bg-cyan-1 px-3 py-1 text-xs font-semibold text-cyan-9 shadow-2xs transition-colors hover:bg-cyan-2 active:scale-95'
                     disabled={isImporting}
+                    type='button'
                     title={
                       importMode === 'REPLACE'
                         ? t`Import CSV/Excel (replaces existing rows)`
                         : t`Import CSV/Excel (adds to existing rows)`
                     }
-                    type='button'
                     onClick={() => fileInputRef.current?.click()}
                   >
                     {isImporting ? (
-                      <Icon className='animate-spin text-sm' name='lucide:loader-2' />
+                      <Icon
+                        className='animate-spin text-sm'
+                        name='lucide:loader-2'
+                      />
                     ) : (
                       <Icon className='text-sm' name='tabler:file-import' />
                     )}
@@ -3697,9 +3830,9 @@ const TableFieldRenderer = ({
                           {getColumnLabel(col)}
                           {isColumnRequired(col) && (
                             <span
-                              aria-hidden
                               className='-ml-0.5 text-red-9'
                               title={t`Required`}
+                              aria-hidden
                             >
                               *
                             </span>
@@ -3975,8 +4108,9 @@ const TableFieldRenderer = ({
               .slice(0, 3)
               .map((col) => cellSummaryText(cellValueOf(col)))
               .join(' · ')
-            const rowLabel =
-              rowsType === 'FIXED' && fixedRowLabels[rowIndex]
+            const rowLabel = isFromField
+              ? getRowDisplayLabel(rowIndex)
+              : rowsType === 'FIXED' && fixedRowLabels[rowIndex]
                 ? String(fixedRowLabels[rowIndex])
                 : ''
             const rowName = field.label || t`Row`
@@ -4118,9 +4252,9 @@ const TableFieldRenderer = ({
                             {getColumnLabel(col)}
                             {isColumnRequired(col) && (
                               <span
-                                aria-hidden
                                 className='ml-0.5 text-red-9'
                                 title={t`Required`}
+                                aria-hidden
                               >
                                 *
                               </span>

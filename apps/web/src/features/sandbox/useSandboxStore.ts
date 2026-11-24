@@ -1,0 +1,126 @@
+import { create } from 'zustand'
+import { setToLocalStorage } from '@/utils/local-storage'
+import type {
+  ItemState,
+  PushKind,
+  SandboxEnvironment,
+  SandboxStatus,
+} from './api'
+import { getItemStates, getSandboxStatus, switchEnvironment } from './api'
+
+const CHOICE_KEY = 'ezofis-env-choice'
+const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
+
+type Store = {
+  chooserOpen: boolean
+  /** Per kind: item id → new | changed | same (as App). */
+  itemStates: Partial<Record<PushKind, Record<string, ItemState>>>
+  moveOpen: boolean
+  /** Item waiting for the Push to App confirm dialog. */
+  pushTarget: null | { id: string; kind: PushKind; name: string }
+  status: SandboxStatus | null
+  switching: boolean
+  /** "See what you built" after the trial ended: read only, no ended screen. */
+  viewOnly: boolean
+  wizardOpen: boolean
+  closeChooser: () => void
+  load: () => Promise<void>
+  loadItemStates: (kind: PushKind, force?: boolean) => Promise<void>
+  setOpen: (
+    patch: Partial<
+      Pick<Store, 'chooserOpen' | 'moveOpen' | 'viewOnly' | 'wizardOpen'>
+    >,
+  ) => void
+  setPushTarget: (target: Store['pushTarget']) => void
+  setStatus: (status: SandboxStatus) => void
+  switchTo: (target: SandboxEnvironment, remember?: boolean) => Promise<string>
+}
+
+const safe = <T>(fn: () => T, fallback: T): T => {
+  try {
+    return fn()
+  } catch {
+    return fallback
+  }
+}
+
+export const getRememberedEnv = () =>
+  safe(
+    () => localStorage.getItem(CHOICE_KEY) as SandboxEnvironment | null,
+    null,
+  )
+
+const inFlight = new Set<PushKind>()
+
+const useSandboxStore = create<Store>()((set, get) => ({
+  chooserOpen: false,
+  itemStates: {},
+  moveOpen: false,
+  pushTarget: null,
+  status: null,
+  switching: false,
+  viewOnly: false,
+  wizardOpen: false,
+
+  closeChooser: () => {
+    safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+    set({ chooserOpen: false })
+  },
+
+  load: async () => {
+    const { data } = await getSandboxStatus()
+    if (!data) return
+    set({ status: data })
+    // One login for both: users who can use both pick where to go once per browser session.
+    const shown = safe(
+      () => sessionStorage.getItem(CHOOSER_SHOWN_KEY) === '1',
+      true,
+    )
+    if (!data.canSwitch || shown) return
+    const remembered = getRememberedEnv()
+    if (remembered && remembered !== data.environment) {
+      safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+      await get().switchTo(remembered)
+      return
+    }
+    if (!remembered) set({ chooserOpen: true })
+  },
+
+  loadItemStates: async (kind, force) => {
+    if (inFlight.has(kind) || (!force && get().itemStates[kind])) return
+    inFlight.add(kind)
+    const { data } = await getItemStates(kind)
+    inFlight.delete(kind)
+    if (data) set((s) => ({ itemStates: { ...s.itemStates, [kind]: data } }))
+  },
+  /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
+  switchTo: async (target, remember) => {
+    safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+    if (remember)
+      safe(() => localStorage.setItem(CHOICE_KEY, target), undefined)
+    if (get().status?.environment === target) {
+      set({ chooserOpen: false })
+      return ''
+    }
+    set({ switching: true })
+    const { data, error } = await switchEnvironment()
+    if (!data) {
+      set({ switching: false })
+      return error
+    }
+    const identity = { ...data.login, tenantId: data.tenantId }
+    setToLocalStorage(identity, 'identity')
+    setToLocalStorage(String(data.tenantId), 'tenantId', 'STRING')
+    safe(() => localStorage.removeItem('session'), undefined)
+    globalThis.location.assign('/')
+    return ''
+  },
+
+  setOpen: (patch) => set(patch),
+
+  setPushTarget: (pushTarget) => set({ pushTarget }),
+
+  setStatus: (status) => set({ status }),
+}))
+
+export default useSandboxStore

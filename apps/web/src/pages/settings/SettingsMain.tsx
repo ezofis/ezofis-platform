@@ -7,6 +7,7 @@ import {
   Code2,
   FileBarChart2,
   FileText,
+  FlaskConical,
   FolderOpen,
   GitFork,
   Globe,
@@ -20,6 +21,8 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import { refreshUserSession } from '@/api/v6/auth'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
+import SandboxSettings from '@/features/sandbox/SandboxSettings'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
 import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
 import authUserStore from '@/stores/authUserStore'
@@ -69,6 +72,7 @@ const SETTINGS_PAGES = new Set([
   'portal-configuration',
   'report-builder',
   'roles-permissions',
+  'sandbox',
   'settings',
   'user-management',
   'workflow-configuration',
@@ -90,6 +94,7 @@ const ACCESS_SETTINGS_KEYS = [
 ]
 
 const PLATFORM_SETTINGS_KEYS = [
+  'sandbox',
   'branding',
   'credit',
   'license',
@@ -270,6 +275,13 @@ export default function SettingsMain() {
       </SettingsDetailShell>
     )
   }
+  if (activePage === 'sandbox') {
+    return (
+      <SettingsDetailShell>
+        <SandboxSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
   if (activePage === 'license') {
     return (
       <SettingsDetailShell>
@@ -302,6 +314,7 @@ function SettingsLanding({
   const sessionPermissions = authUserStore(
     (state) => state.session?.permissionKeys,
   )
+  const sandboxStatus = useSandboxStore((state) => state.status)
 
   useEffect(() => {
     void refreshUserSession()
@@ -383,6 +396,16 @@ function SettingsLanding({
         title: t`Credit Usage`,
       },
       {
+        description:
+          sandboxStatus?.environment === 'sandbox' &&
+          !sandboxStatus.pairedTenantId
+            ? t`You are using a ${sandboxStatus.trialDays}-day trial sandbox. Move to App to keep your setup.`
+            : t`Test new folders, forms and workflows in the sandbox before they reach App.`,
+        icon: FlaskConical,
+        key: 'sandbox',
+        title: t`Sandbox`,
+      },
+      {
         description: t`View trial usage summary, manage license status, and upgrade to production.`,
         icon: KeyRound,
         key: 'license',
@@ -403,6 +426,18 @@ function SettingsLanding({
     ]
     return items.filter((item) => {
       if (!isAdmin && item.key === 'branding') return false
+      // Sandbox card only where a sandbox exists; licence and credits are managed in Live once paired.
+      if (
+        item.key === 'sandbox' &&
+        !(sandboxStatus?.environment === 'sandbox' || sandboxStatus?.canSwitch)
+      )
+        return false
+      if (
+        sandboxStatus?.environment === 'sandbox' &&
+        sandboxStatus.pairedTenantId &&
+        (item.key === 'license' || item.key === 'credit')
+      )
+        return false
       // Access Control + Platform Management stay admin-only so
       // Settings configuration access only surfaces Configuration cards.
       if (
@@ -416,7 +451,14 @@ function SettingsLanding({
       if (isTenantAdmin || !item.permissionKeys?.length) return true
       return isAnyPermissionVisible(item.permissionKeys, sessionPermissions)
     })
-  }, [i18n.locale, isAdmin, isTenantAdmin, sessionPermissions, t])
+  }, [
+    i18n.locale,
+    isAdmin,
+    isTenantAdmin,
+    sandboxStatus,
+    sessionPermissions,
+    t,
+  ])
 
   const configurationItems = useMemo(
     () => pickSettingsItems(settingsItems, CONFIGURATION_SETTINGS_KEYS),
