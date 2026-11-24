@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SaaSApp.Api.Services.Licensing;
+using SaaSApp.Api.Services.Sandbox;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
@@ -24,6 +25,7 @@ public sealed class LicenseController(
     LicenseApplyService apply,
     LicenseCenterService center,
     LicenseCodeService codes,
+    SandboxService sandbox,
     ILogger<LicenseController> logger) : ControllerBase
 {
     private string Actor =>
@@ -101,6 +103,7 @@ public sealed class LicenseController(
             await center.RevokeAsync(issued.Key.KeyId, $"Self-serve upgrade could not be applied: {result.Errors[0].Code}", "system", ct);
             return UnprocessableEntity(new { error = result.Errors[0].Message, errors = result.Errors });
         }
+        ForgetLocks(tenantId, result);
         return Ok(new { keyId = issued.Key.KeyId, before = result.Before, after = result.After, license = await apply.GetCurrentAsync(tenantId, ct) });
     }
 
@@ -128,9 +131,17 @@ public sealed class LicenseController(
         var token = await ResolveTokenAsync(req, ct);
         if (token == null) return UnprocessableEntity(InvalidKey());
         var r = await apply.ApplyAsync(tenantId, token, Actor, ct);
+        if (r.Ok) ForgetLocks(tenantId, r);
         return r.Ok
             ? Ok(new { keyId = r.Payload!.KeyId, r.Before, r.After, license = await apply.GetCurrentAsync(tenantId, ct) })
             : UnprocessableEntity(new { error = r.Errors[0].Message, errors = r.Errors });
+    }
+
+    /// <summary>The trial lock is cached for 60 s; drop it so writes work right after the upgrade.</summary>
+    private void ForgetLocks(Guid tenantId, LicenseApplyResult r)
+    {
+        sandbox.ForgetLock(tenantId);
+        if (r.Payload?.Binding.TenantId is { } licensed && licensed != tenantId) sandbox.ForgetLock(licensed);
     }
 
     private static object InvalidKey() => new
