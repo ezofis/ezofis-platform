@@ -85,8 +85,6 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   }>({ error: '', loaded: false, loading: false })
   // Draft reopened in the wizard (undefined = a new submission)
   const [wizardDraftId, setWizardDraftId] = useState<string | undefined>()
-  // With no drafts, the first landing opens New Submission straight away (once)
-  const autoOpenedRef = useRef(false)
   // Shown in the list with a Retry action, so a failed load is not
   // mistaken for "no submissions".
   const [submissionsError, setSubmissionsError] = useState<string | null>(null)
@@ -302,7 +300,6 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
 
   const handleAuthenticated = (user: PortalAuthUser) => {
     setSession(portalId, user)
-    autoOpenedRef.current = false
     // Phones only — larger screens had no sign-in toast before
     notifyPortalSuccess({
       icon: 'tabler:user-check',
@@ -333,7 +330,8 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
           }))
     ).filter((workflow) => workflow.canCreate !== false)
 
-    const targetId = workflowId || selectedWorkflowId
+    // '' = no preselected workflow (the New Submission Only landing)
+    const targetId = workflowId ?? selectedWorkflowId
     const target =
       allowed.find((workflow) => String(workflow.id) === String(targetId)) ||
       (allowed.length === 1 ? allowed[0] : null)
@@ -368,13 +366,24 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     }
   }, [isNewSubmissionOnly, portal, portalId, session, submissionsTick, view])
 
+  // Leaving the landing page makes the list stale: it is fetched again on return
+  // before anything is decided from it
+  useEffect(() => {
+    if (view === 'home') return
+    setDraftsState((state) =>
+      state.loaded ? { ...state, loaded: false } : state,
+    )
+  }, [view])
+
   const startNewSubmissionRef = useRef(startNewSubmission)
   startNewSubmissionRef.current = startNewSubmission
   useEffect(() => {
-    if (!isNewSubmissionOnly || view !== 'home' || autoOpenedRef.current) return
-    if (!draftsState.loaded || draftsState.error || drafts.length > 0) return
-    autoOpenedRef.current = true
-    startNewSubmissionRef.current()
+    // With no drafts the landing page is New Submission itself: on first visit,
+    // after a submit, and when leaving a form without typing anything
+    if (!isNewSubmissionOnly || view !== 'home') return
+    if (!draftsState.loaded || draftsState.loading || draftsState.error) return
+    if (drafts.length > 0) return
+    startNewSubmissionRef.current('')
   }, [drafts.length, draftsState, isNewSubmissionOnly, view])
 
   const openDraft = (draft: WorkflowRequestDraftSummary) => {
@@ -516,7 +525,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         workflowNames={
           new Map(fallbackSummaries.map((wf) => [String(wf.id), wf.name]))
         }
-        onNewSubmission={() => startNewSubmission()}
+        onNewSubmission={() => startNewSubmission('')}
         onOpenDraft={openDraft}
       />
     )
@@ -527,7 +536,12 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
       <PortalPicker
         loading={loadingWorkflows}
         workflows={fallbackSummaries}
-        onBack={() => setView('home')}
+        // Without drafts there is nothing behind New Submission to go back to
+        onBack={
+          isNewSubmissionOnly && drafts.length === 0
+            ? undefined
+            : () => setView('home')
+        }
         onSelectWorkflow={(id) => startNewSubmission(id)}
       />
     )

@@ -17,6 +17,9 @@ type Options = {
   // Version the reopened draft was loaded at (0 for a new submission)
   initialVersion: number
   portalId?: string
+  // True once the user has typed or clicked in the form. Until then changes are
+  // the form filling itself in (defaults, lookups) and are not saved.
+  userEdited: boolean
   values: Record<string, unknown>
   workflowId: string
 }
@@ -24,15 +27,15 @@ type Options = {
 /**
  * Saves the form as a draft a moment after the user stops typing. One save runs
  * at a time and always sends the newest values; the version it sends stops an
- * older save from overwriting a newer one. Nothing is saved until the values
- * differ from what was there when the form opened, so opening a form and
- * leaving leaves no empty draft behind.
+ * older save from overwriting a newer one. Nothing is saved until the user has
+ * edited the form, so opening a form and leaving leaves no draft behind.
  */
 export const usePortalDraftAutoSave = ({
   draftId,
   enabled,
   initialVersion,
   portalId,
+  userEdited,
   values,
   workflowId,
 }: Options) => {
@@ -124,15 +127,15 @@ export const usePortalDraftAutoSave = ({
   useEffect(() => {
     if (!enabled || !draftId || stoppedRef.current) return
     const json = JSON.stringify(values)
-    // First values seen are the starting point, not a change
-    if (savedJsonRef.current === null) {
+    // Until the user edits, the form's own filling-in moves the starting point
+    if (savedJsonRef.current === null || !userEdited) {
       savedJsonRef.current = json
       return
     }
     if (json === savedJsonRef.current) return
     window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => void runSave(), SAVE_DELAY_MS)
-  }, [draftId, enabled, runSave, values])
+  }, [draftId, enabled, runSave, userEdited, values])
 
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
 

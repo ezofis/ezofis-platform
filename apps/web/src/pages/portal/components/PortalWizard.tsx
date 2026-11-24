@@ -198,6 +198,8 @@ const PortalWizard = ({
   // Document view hides the form; it comes back when required fields are left
   const [revealForm, setRevealForm] = useState(false)
   const [preparingFieldId, setPreparingFieldId] = useState<string | null>(null)
+  // Set by the user's first key press or click in the form (see auto-save)
+  const [userEdited, setUserEdited] = useState(false)
   // The draft this submission auto-saves to: the one reopened, or a new id
   const [activeDraft, setActiveDraft] = useState<{
     id: string
@@ -209,6 +211,7 @@ const PortalWizard = ({
     setLoading(true)
     setLoadError('')
     setActiveDraft(null)
+    setUserEdited(false)
     void Promise.all([
       loadPortalWizard(workflowId, workflowName),
       draftId ? getWorkflowRequestDraft(draftId) : Promise.resolve(null),
@@ -297,6 +300,7 @@ const PortalWizard = ({
     enabled: Boolean(source) && !loading,
     initialVersion: activeDraft?.version ?? 0,
     portalId,
+    userEdited,
     values: answers,
     workflowId: source?.workflowId || workflowId,
   })
@@ -1612,6 +1616,8 @@ const PortalWizard = ({
             'h-full min-h-0 overflow-y-auto',
             activeTableUpload && 'hidden',
           )}
+          onKeyDownCapture={() => setUserEdited(true)}
+          onPointerDownCapture={() => setUserEdited(true)}
         >
           <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
             <PortalDraftSaveStatus status={draftSave.status} />

@@ -17,7 +17,7 @@ import { PortalWorkflowCardsSkeleton } from './PortalLayoutSkeleton'
 type PortalPickerProps = {
   loading?: boolean
   workflows: PortalWorkflowSummary[]
-  onBack: () => void
+  onBack?: () => void
   onSelectWorkflow: (workflowId: string, workflowName: string) => void
 }
 
@@ -42,7 +42,7 @@ export default function PortalPicker({
   return (
     <div className='flex flex-col gap-5'>
       <AnimateSlideUp>
-        <PortalBackButton onClick={onBack} />
+        {onBack ? <PortalBackButton onClick={onBack} /> : null}
       </AnimateSlideUp>
 
       <AnimateSlideUp
@@ -59,16 +59,16 @@ export default function PortalPicker({
         </div>
         <div className='w-full sm:max-w-72'>
           <InputText
+            leftSectionWidth={28}
             placeholder={t`Search request types…`}
             value={query}
-            leftSection={
-              <Icon className='size-4 text-primary-11' name='lucide:search' />
-            }
-            leftSectionWidth={28}
             classNames={{
               input: '!pl-8',
               section: 'bg-primary-4 text-primary-11',
             }}
+            leftSection={
+              <Icon className='size-4 text-primary-11' name='lucide:search' />
+            }
             onChange={setQuery}
           />
         </div>
