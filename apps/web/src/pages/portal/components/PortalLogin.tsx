@@ -23,7 +23,7 @@ import SignInForm from '@/pages/sign-in/components/SignInForm'
 import cn from '@/utils/cn'
 import type { PortalAuthUser } from '../stores/usePortalSessionStore'
 import { userIdFromIdentity } from '../helpers/portalWorkflowAccess'
-import PortalBrandMark from './PortalBrandMark'
+import PortalBrandBar from './PortalBrandBar'
 
 type PortalLoginProps = {
   portal: PortalConfig
@@ -115,14 +115,10 @@ export default function PortalLogin({
     )
 
     return (
-      <div className='relative min-h-svh bg-surface p-6'>
-        <header className='flex items-center justify-between'>
-          <PortalBrandMark
-            branding={portal.branding}
-            fallbackName={brandName}
-          />
+      <div className='relative min-h-svh bg-surface pb-6'>
+        <PortalBrandBar portal={portal}>
           <ThemeSwitcher />
-        </header>
+        </PortalBrandBar>
 
         <div
           className='flex items-center justify-center py-10'
@@ -135,7 +131,7 @@ export default function PortalLogin({
               showSocial={auth.signInType}
               tenantId={portal.tenantId || undefined}
               branding={{
-                name: brandName,
+                name: portal.name?.trim() || brandName,
               }}
               socialProviders={
                 socialProviders.length > 0 ? socialProviders : undefined
@@ -291,11 +287,10 @@ export default function PortalLogin({
   }
 
   return (
-    <div className='relative min-h-svh bg-surface p-6'>
-      <header className='flex items-center justify-between'>
-        <PortalBrandMark branding={portal.branding} fallbackName={brandName} />
+    <div className='relative min-h-svh bg-surface pb-6'>
+      <PortalBrandBar portal={portal}>
         <ThemeSwitcher />
-      </header>
+      </PortalBrandBar>
 
       <div
         className='flex items-center justify-center py-10'
