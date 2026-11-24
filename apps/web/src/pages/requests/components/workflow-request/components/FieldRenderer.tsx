@@ -63,6 +63,7 @@ import {
   isStructuredCurrencyValue,
   normalizeScannedValue,
   normalizeStoredMultiSelectValue,
+  pruneStaleSelectValue,
   resolveRuntimeFieldType,
   selectOptionStoredValue,
   updateCurrencyFieldValue,
@@ -1218,6 +1219,57 @@ const FieldRendererBase = ({
     readOnly,
     ruleLocked,
     autoFillSuppressed,
+    onChange,
+  ])
+
+  // A master select filtered by a parent / condition field: once that parent
+  // changes (not on first load) and the new options arrive, a pick that is no
+  // longer offered is cleared, so the stale value stops showing and the
+  // single-option auto-select above can fill the new one.
+  const masterDepValues = [
+    parentValue,
+    ...masterConditions.map((c) => c.value),
+  ].filter((v) => v !== undefined && v !== null && v !== '')
+  const masterDepKey = masterInfo.enabled
+    ? JSON.stringify([parentValue ?? '', masterConditionsKey])
+    : ''
+  const prevMasterDep = useRef({
+    hadValue: masterDepValues.length > 0,
+    key: masterDepKey,
+  })
+  const masterDepChanged = useRef(false)
+  useEffect(() => {
+    const prev = prevMasterDep.current
+    if (prev.key === masterDepKey) return
+    if (prev.hadValue) masterDepChanged.current = true
+    prevMasterDep.current = {
+      hadValue: masterDepValues.length > 0,
+      key: masterDepKey,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [masterDepKey])
+  useEffect(() => {
+    if (!masterDepChanged.current || isMasterLoading) return
+    masterDepChanged.current = false
+    if (readOnly || ruleLocked || autoFillSuppressed) return
+    if (runtimeType !== 'SINGLE_SELECT' && runtimeType !== 'MULTI_SELECT') {
+      return
+    }
+    const next = pruneStaleSelectValue(
+      value,
+      masterFieldOptions,
+      runtimeType === 'MULTI_SELECT',
+    )
+    if (next !== undefined) onChange(next)
+  }, [
+    masterDepKey,
+    isMasterLoading,
+    masterFieldOptions,
+    value,
+    readOnly,
+    ruleLocked,
+    autoFillSuppressed,
+    runtimeType,
     onChange,
   ])
 
