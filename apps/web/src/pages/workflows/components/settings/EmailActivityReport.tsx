@@ -1,10 +1,14 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
 import { agentDisplayName, sortAgents } from '@/api/v6/agentActivity'
-import { type EmailActivityItem, listEmailActivity } from '@/api/v6/emailIntake'
+import {
+  type EmailActivityItem,
+  listEmailActivity,
+  reprocessEmailActivity,
+} from '@/api/v6/emailIntake'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -13,6 +17,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import Modal from '@/components/base/Modal'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
+import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
 import AgentRunsView from './AgentRunsView'
 
@@ -517,7 +522,30 @@ function ActivityRow({
 }) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const style = GROUP_STYLE[groupOf(row.status)]
+  // Reprocess only shows on an email that failed (all or some of its tickets).
+  const canReprocess = groupOf(row.status) === 'failed'
+  const reprocess = useMutation({
+    mutationFn: () => reprocessEmailActivity(row.workflowId, row.folder),
+    onError: (err) =>
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : t`Could not reprocess this email.`,
+        variant: 'error',
+      }),
+    onSuccess: ({ queued }) => {
+      showToast({
+        message: t`Reprocess started: ${queued} ticket(s) queued again.`,
+        variant: 'success',
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['email-intake', 'activity'],
+      })
+    },
+  })
   return (
     <div
       className='grid w-full grid-cols-[150px_minmax(0,1.2fr)_minmax(0,1.6fr)_130px_140px] items-center gap-3 border-b border-gray-3/60 px-4 py-2.5 text-left text-13 last:border-b-0'
@@ -554,6 +582,19 @@ function ActivityRow({
               </button>
             ))
           : row.ticketsCreated}
+        {canReprocess ? (
+          <Button
+            color='gray'
+            disabled={reprocess.isPending || reprocess.isSuccess}
+            icon='lucide:rotate-ccw'
+            label={t`Reprocess`}
+            loading={reprocess.isPending}
+            size='xs'
+            title={t`Start this email's failed tickets again`}
+            variant='outline'
+            onClick={() => reprocess.mutate()}
+          />
+        ) : null}
       </span>
     </div>
   )

@@ -29,4 +29,24 @@ public sealed class MjbUsAgentJobClient : IMjbUsAgentJobClient
             $"{MjbUsAgent.ClassificationLabel} queued");
         return jobId;
     }
+
+    public async Task<string> ScheduleAsync(
+        MjbUsAgentJobArgs args,
+        TimeSpan delay,
+        string label,
+        CancellationToken cancellationToken = default)
+    {
+        var tenantDisplay = await _tenantDisplay.ResolveAsync(args.TenantId, cancellationToken);
+        var jobId = delay > TimeSpan.Zero
+            ? BackgroundJob.Schedule<RunMjbUsAgentJob>(job => job.Execute(tenantDisplay, args, null), delay)
+            : BackgroundJob.Enqueue<RunMjbUsAgentJob>(job => job.Execute(tenantDisplay, args, null));
+        await _progress.RegisterQueuedAsync(
+            jobId,
+            args.TenantId,
+            args.WorkflowId,
+            args.InstanceId,
+            cancellationToken,
+            label);
+        return jobId;
+    }
 }

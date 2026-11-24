@@ -11,6 +11,7 @@ using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Application.Workflows.Commands.MoveToNextStep;
 using SaaSApp.Workflow.Domain.Entities;
+using SaaSApp.Workflow.Domain.Enums;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -38,6 +39,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
     private readonly AgentsChatOptions _agentsChat;
     private readonly ILogger<MjbUsAgentPipelineService> _logger;
     private readonly IWorkflowJsonStorageService _workflowJson;
+    private readonly IMjbUsAgentJobClient _jobs;
 
     public MjbUsAgentPipelineService(
         IHttpClientFactory httpClientFactory,
@@ -48,9 +50,11 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         IWorkflowApAgentMoveNextService agentValidation,
         IOptions<AgentsChatOptions> agentsChat,
         ILogger<MjbUsAgentPipelineService> logger,
-        IWorkflowJsonStorageService workflowJson)
+        IWorkflowJsonStorageService workflowJson,
+        IMjbUsAgentJobClient jobs)
     {
         _workflowJson = workflowJson;
+        _jobs = jobs;
         _httpClientFactory = httpClientFactory;
         _repository = repository;
         _connectionProvider = connectionProvider;
@@ -85,51 +89,132 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             activityId = await MoveByReviewAsync(
                 args, steps, activityId, "Submit", fields, formId, "MJB mail", cancellationToken)
                 ?? activityId;
+            current = steps.FirstOrDefault(step => MjbUsAgent.SameActivity(step, activityId));
         }
 
-        await ReportAsync(hangfireJobId, "PROCESSING", $"{MjbUsAgent.ClassificationLabel} started", 15, cancellationToken);
-        using var classificationDoc = await PostJsonAsync(chatUrl, BuildClassificationBody(args, activityId), cancellationToken);
-        var classification = Unwrap(classificationDoc.RootElement);
-        await SaveAgentJsonAsync(args, steps, activityId, classification, formId, cancellationToken);
-        CopyAgentFields(classification, fields);
-        var invoice = IsInvoice(classification);
-        var ocrText = ReadString(classification, "ocr_text");
-        var documentType = ReadNested(classification, "classification", "documentType") ?? "UNKNOWN";
+        // A retry that comes after the step was already finished (by another retry) does nothing,
+        // so a file is never uploaded twice.
+        if (current != null
+            && await _repository.GetInstanceByIdAsync(args.InstanceId, cancellationToken) is { } instance
+            && WorkflowStepTransitionHelper.FindStepInstance(instance, current.Id) is { } stepInstance
+            && stepInstance.Status is StepInstanceStatus.Completed or StepInstanceStatus.Skipped)
+        {
+            _logger.LogInformation(
+                "MJB_US job for {InstanceId}: step {Step} is already done; nothing to run.", args.InstanceId, current.Name);
+            await ReportAsync(hangfireJobId, "COMPLETED", $"{current.Name} was already done", 100, cancellationToken);
+            return;
+        }
+
+        // A retry starts at the step where the request stopped and reuses what the earlier steps saved.
+        var stage = current == null ? MjbUsAgent.Classification : MjbUsAgent.Kind(current);
+        if (stage is not (MjbUsAgent.Ocr or MjbUsAgent.Ftp))
+            stage = MjbUsAgent.Classification;
+
+        var documentType = "UNKNOWN";
+        string? ocrText = null;
         JsonElement ocr = default;
         var pythonFailed = false;
+        // Automatic tries already used for the step this job starts at; a step that works resets it.
+        var attempt = args.Attempt;
 
-        if (!invoice || string.IsNullOrWhiteSpace(ocrText))
+        if (stage == MjbUsAgent.Classification)
         {
-            pythonFailed = true;
-            if (invoice && string.IsNullOrWhiteSpace(ocrText))
+            await ReportAsync(hangfireJobId, "PROCESSING", $"{MjbUsAgent.ClassificationLabel} started", 15, cancellationToken);
+            var (classification, callError) = await CallAgentAsync(
+                chatUrl, BuildClassificationBody(args, activityId), MjbUsAgent.ClassificationLabel, args, cancellationToken);
+            if (callError != null)
             {
-                MjbUsForm.Set(fields, MjbUsForm.ClassificationStatus, MjbUsForm.ClassificationStatusId, MjbUsForm.StatusFailed);
-                MjbUsForm.Set(
-                    fields,
-                    MjbUsForm.ErrorCode,
-                    MjbUsForm.ErrorCodeId,
-                    "Classification did not return OCR text.");
+                // The call broke: the request stays on Classification, tries again by itself, then waits for Retry.
+                await SaveAgentJsonAsync(
+                    args, steps, activityId,
+                    FailureJson("Classification Status", MjbUsForm.StatusFailed, callError),
+                    formId, cancellationToken);
+                await RetryLaterOrStopAsync(
+                    args, attempt, hangfireJobId, activityId, MjbUsAgent.ClassificationLabel, callError,
+                    MjbRetry.AgentDelays, cancellationToken);
+                return;
             }
 
-            MjbUsForm.Set(fields, MjbUsForm.RequestStatus, MjbUsForm.RequestStatusId, MjbUsForm.RequestForceClose);
-            activityId = await MoveByReviewAsync(
-                args, steps, activityId, "Failed", fields, formId, "MJB classification", cancellationToken)
-                ?? activityId;
+            attempt = 0;
+            await SaveAgentJsonAsync(args, steps, activityId, classification, formId, cancellationToken);
+            CopyAgentFields(classification, fields);
+            var invoice = IsInvoice(classification);
+            ocrText = ReadString(classification, "ocr_text");
+            documentType = ReadNested(classification, "classification", "documentType") ?? "UNKNOWN";
+
+            if (!invoice || string.IsNullOrWhiteSpace(ocrText))
+            {
+                // Not an invoice, or no OCR text: the file goes to FTP Unprocessed.
+                pythonFailed = true;
+                if (invoice && string.IsNullOrWhiteSpace(ocrText))
+                {
+                    MjbUsForm.Set(fields, MjbUsForm.ClassificationStatus, MjbUsForm.ClassificationStatusId, MjbUsForm.StatusFailed);
+                    MjbUsForm.Set(
+                        fields,
+                        MjbUsForm.ErrorCode,
+                        MjbUsForm.ErrorCodeId,
+                        "Classification did not return OCR text.");
+                }
+
+                MjbUsForm.Set(fields, MjbUsForm.RequestStatus, MjbUsForm.RequestStatusId, MjbUsForm.RequestForceClose);
+                activityId = await MoveByReviewAsync(
+                    args, steps, activityId, "Failed", fields, formId, "MJB classification", cancellationToken)
+                    ?? activityId;
+                stage = MjbUsAgent.Ftp;
+            }
+            else
+            {
+                activityId = await MoveByReviewAsync(
+                    args, steps, activityId, "SUCCEEDED", fields, formId, "MJB classification", cancellationToken)
+                    ?? activityId;
+                stage = MjbUsAgent.Ocr;
+            }
         }
         else
         {
-            activityId = await MoveByReviewAsync(
-                args, steps, activityId, "SUCCEEDED", fields, formId, "MJB classification", cancellationToken)
-                ?? activityId;
+            var saved = await ReadSavedAgentJsonAsync(args, steps, MjbUsAgent.Classification, cancellationToken);
+            if (saved is { } classification)
+            {
+                CopyAgentFields(classification, fields);
+                ocrText = ReadString(classification, "ocr_text");
+                documentType = ReadNested(classification, "classification", "documentType") ?? "UNKNOWN";
+                pythonFailed = !IsInvoice(classification);
+            }
+            else
+            {
+                pythonFailed = true;
+            }
 
+            if (stage == MjbUsAgent.Ocr && string.IsNullOrWhiteSpace(ocrText))
+                throw new InvalidOperationException("The classification result of this request was not found, so OCR cannot run again.");
+        }
+
+        if (stage == MjbUsAgent.Ocr)
+        {
             await ReportAsync(hangfireJobId, "PROCESSING", $"{MjbUsAgent.OcrLabel} started", 45, cancellationToken);
-            using var ocrDoc = await PostJsonAsync(chatUrl, BuildOcrBody(args, activityId, ocrText, documentType), cancellationToken);
-            ocr = Unwrap(ocrDoc.RootElement).Clone();
+            var (result, callError) = await CallAgentAsync(
+                chatUrl, BuildOcrBody(args, activityId, ocrText!, documentType), MjbUsAgent.OcrLabel, args, cancellationToken);
+            if (callError != null)
+            {
+                // The call broke: the request stays on OCR, tries again by itself, then waits for Retry.
+                await SaveAgentJsonAsync(
+                    args, steps, activityId,
+                    FailureJson("Extraction Status", MjbUsForm.StatusFailed, callError),
+                    formId, cancellationToken);
+                await RetryLaterOrStopAsync(
+                    args, attempt, hangfireJobId, activityId, MjbUsAgent.OcrLabel, callError,
+                    MjbRetry.AgentDelays, cancellationToken);
+                return;
+            }
+
+            attempt = 0;
+            ocr = result;
             await SaveAgentJsonAsync(args, steps, activityId, ocr, formId, cancellationToken);
             CopyAgentFields(ocr, fields);
             var ocrReview = IsSucceeded(ocr, "Extraction Status") ? "SUCCEEDED" : "Failed";
             if (!string.Equals(ocrReview, "SUCCEEDED", StringComparison.OrdinalIgnoreCase))
             {
+                // OCR ran but could not read the file: retrying gives the same answer, so it goes to FTP Unprocessed.
                 pythonFailed = true;
                 MjbUsForm.Set(fields, MjbUsForm.RequestStatus, MjbUsForm.RequestStatusId, MjbUsForm.RequestForceClose);
             }
@@ -138,15 +223,92 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
                 args, steps, activityId, ocrReview, fields, formId, "MJB OCR", cancellationToken)
                 ?? activityId;
         }
+        else if (await ReadSavedAgentJsonAsync(args, steps, MjbUsAgent.Ocr, cancellationToken) is { } savedOcr)
+        {
+            // FTP retry: the OCR result saved earlier.
+            ocr = savedOcr;
+            CopyAgentFields(ocr, fields);
+            if (!IsSucceeded(ocr, "Extraction Status"))
+                pythonFailed = true;
+        }
+        else
+        {
+            pythonFailed = true;
+        }
 
-        await ReportAsync(hangfireJobId, "PROCESSING", $"{MjbUsAgent.FtpLabel} started", 75, cancellationToken);
+        await RunFtpAsync(
+            args, attempt, hangfireJobId, chatUrl, steps, activityId, formId, fields, ocr, documentType, pythonFailed,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// A step that broke: queues the next automatic try of the same step, or, when none is left (or waiting cannot
+    /// fix it), fails the job. The request then stays on that step and the report offers Retry.
+    /// </summary>
+    private async Task RetryLaterOrStopAsync(
+        MjbUsAgentJobArgs args,
+        int attempt,
+        string hangfireJobId,
+        string activityId,
+        string what,
+        string error,
+        IReadOnlyList<TimeSpan> delays,
+        CancellationToken cancellationToken)
+    {
+        if (MjbRetry.NextDelay(attempt, error, delays) is { } wait)
+        {
+            var next = attempt + 1;
+            var label = $"{what} failed; retry {next} of {delays.Count} in {wait.TotalMinutes:0} min";
+            var retryJobId = await _jobs.ScheduleAsync(
+                args with { ActivityId = activityId, Attempt = next },
+                wait,
+                label,
+                cancellationToken);
+            _logger.LogWarning(
+                "MJB {Step} failed for {InstanceId}: {Error}. Retry {Attempt} queued as job {JobId}.",
+                what,
+                args.InstanceId,
+                error,
+                next,
+                retryJobId);
+            await ReportAsync(hangfireJobId, "COMPLETED", label, 100, cancellationToken);
+            return;
+        }
+
+        // No try left: the request stays on this step and waits for Retry in the Agent Activity report.
+        throw new InvalidOperationException(error);
+    }
+
+    /// <summary>
+    /// Uploads the file over SFTP. Success closes the request (Workflow Success). A failed upload leaves the request
+    /// on its FTP step, saves the reason, and tries again by itself after 1, 5 and 15 minutes unless the error cannot
+    /// be fixed by waiting. When no try is left, the job fails so the request can be retried from the report.
+    /// </summary>
+    private async Task RunFtpAsync(
+        MjbUsAgentJobArgs args,
+        int attempt,
+        string hangfireJobId,
+        string chatUrl,
+        IReadOnlyList<WorkflowStep> steps,
+        string activityId,
+        string formId,
+        Dictionary<string, string> fields,
+        JsonElement ocr,
+        string documentType,
+        bool pythonFailed,
+        CancellationToken cancellationToken)
+    {
+        var started = attempt > 0
+            ? $"{MjbUsAgent.FtpLabel} retry {attempt} of {MjbRetry.FtpDelays.Length} started"
+            : $"{MjbUsAgent.FtpLabel} started";
+        await ReportAsync(hangfireJobId, "PROCESSING", started, 75, cancellationToken);
         // The FTP step's own settings (connection + folder) win; without them, the shared "FTP" connector as before.
         var target = await ReadFtpTargetAsync(args.WorkflowId, activityId, cancellationToken);
         var connector = (target?.ConnectorId is { } chosen
                 ? await LoadConnectorAsync(chosen, cancellationToken)
                 : null)
             ?? await EnsureFtpConnectorAsync(args.UserId, cancellationToken);
-        using var ftpDoc = await PostJsonAsync(
+        var (ftp, callError) = await CallAgentAsync(
             chatUrl,
             BuildFtpBody(
                 args,
@@ -156,20 +318,111 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
                 connector,
                 target?.RemotePath,
                 await ReadRequestNoAsync(args.WorkflowId, args.InstanceId, cancellationToken)),
+            MjbUsAgent.FtpLabel,
+            args,
             cancellationToken);
-        var ftp = Unwrap(ftpDoc.RootElement);
+        if (callError != null)
+            ftp = FailureJson("FTP status", MjbUsForm.FtpQueued, callError);
         await SaveAgentJsonAsync(args, steps, activityId, ftp, formId, cancellationToken);
         CopyAgentFields(ftp, fields);
         var ftpStatus = MapFtpStatus(ReadString(ftp, "FTP status") ?? ReadString(ftp, "FTP Status"));
         MjbUsForm.Set(fields, MjbUsForm.FtpStatus, MjbUsForm.FtpStatusId, ftpStatus);
-        var ftpError = ReadString(ftp, "ERROR") ?? ReadString(ftp, "ERROR CODE");
-        if (!string.IsNullOrWhiteSpace(ftpError))
-            MjbUsForm.Set(fields, MjbUsForm.ErrorCode, MjbUsForm.ErrorCodeId, ftpError);
-        if (!pythonFailed && string.Equals(ftpStatus, MjbUsForm.FtpSuccess, StringComparison.OrdinalIgnoreCase))
+
+        if (!string.Equals(ftpStatus, MjbUsForm.FtpSuccess, StringComparison.OrdinalIgnoreCase))
+        {
+            var error = callError
+                ?? ReadString(ftp, "ERROR")
+                ?? ReadString(ftp, "ERROR CODE")
+                ?? "The file was not uploaded.";
+            // The request stays on the FTP step (not Workflow Success): automatic tries, then Retry in the report.
+            await RetryLaterOrStopAsync(
+                args, attempt, hangfireJobId, activityId, "FTP upload", $"FTP upload failed: {error}",
+                MjbRetry.FtpDelays, cancellationToken);
+            return;
+        }
+
+        if (!pythonFailed)
             MjbUsForm.Set(fields, MjbUsForm.RequestStatus, MjbUsForm.RequestStatusId, MjbUsForm.RequestSuccess);
 
         await MoveByReviewAsync(args, steps, activityId, "SUCCESS", fields, formId, "MJB FTP", cancellationToken);
         await ReportAsync(hangfireJobId, "COMPLETED", $"{MjbUsAgent.FtpLabel} completed", 100, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls one agent. When the call itself breaks (agents service down, time-out, error reply, unreadable body),
+    /// returns the reason instead of throwing, so the request still moves on.
+    /// </summary>
+    private async Task<(JsonElement Result, string? Error)> CallAgentAsync(
+        string chatUrl,
+        string body,
+        string label,
+        MjbUsAgentJobArgs args,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var doc = await PostJsonAsync(chatUrl, body, cancellationToken);
+            return (Unwrap(doc.RootElement).Clone(), null);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+            && ex is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException)
+        {
+            _logger.LogWarning(ex, "MJB {Agent} call failed for instance {InstanceId}.", label, args.InstanceId);
+            var message = ex is TaskCanceledException ? "no answer in time" : ex.Message;
+            if (message.Length > 300)
+                message = message[..300];
+            return (default, $"{label} call failed: {message}");
+        }
+    }
+
+    /// <summary>What is saved for an agent that could not be reached: its status and the reason.</summary>
+    internal static JsonElement FailureJson(string statusName, string status, string error) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, string>
+        {
+            [statusName] = status,
+            ["ERROR"] = error,
+            ["ERROR CODE"] = error
+        });
+
+    /// <summary>The latest response saved for one earlier step of this request (<paramref name="kind"/>), if any.</summary>
+    private async Task<JsonElement?> ReadSavedAgentJsonAsync(
+        MjbUsAgentJobArgs args,
+        IReadOnlyList<WorkflowStep> steps,
+        string kind,
+        CancellationToken cancellationToken)
+    {
+        var step = MjbUsAgent.FindStep(steps, kind);
+        if (step == null || string.IsNullOrWhiteSpace(step.StageType))
+            return null;
+        try
+        {
+            var connectionString = _connectionProvider.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return null;
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            // The suffix comes from a Guid, so it is only hex characters.
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT agent_response FROM workflow.agent_data_validation_{args.WorkflowId.ToString("N")[..8]}
+                WHERE process_id = @Id AND upper(type) = upper(@Type) AND NOT coalesce(is_deleted, false)
+                  AND agent_response IS NOT NULL
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                connection);
+            cmd.Parameters.AddWithValue("@Id", args.InstanceId);
+            cmd.Parameters.AddWithValue("@Type", step.StageType.Trim());
+            if (await cmd.ExecuteScalarAsync(cancellationToken) is not string json || string.IsNullOrWhiteSpace(json))
+                return null;
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.Clone();
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or JsonException)
+        {
+            _logger.LogWarning(ex, "MJB: saved {Kind} result of {InstanceId} could not be read.", kind, args.InstanceId);
+            return null;
+        }
     }
 
     /// <summary>

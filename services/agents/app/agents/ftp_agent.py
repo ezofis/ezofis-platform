@@ -176,6 +176,7 @@ class FtpAgent:
                 "lineItems": map_line_items(ocr_json.get("line_items")),
             },
             "deliveredAt": delivered_at,
+            "remoteDir": remote_dir,
             "ERROR": error,
         }
         folder = "processed" if processed else "unprocessed"
