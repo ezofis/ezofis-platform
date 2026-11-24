@@ -1,0 +1,1 @@
+{ "name": "Expense check", "purpose": "Check expense claims against the travel policy.", "accepts": ["documents", "text"] }

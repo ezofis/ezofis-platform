@@ -1,0 +1,24 @@
+{
+  "id": "message-triage",
+  "title": "Message triage",
+  "summary": "Sorts incoming messages into reply, forward or needs a person.",
+  "category": "Messages",
+  "accepts": [
+    "text"
+  ],
+  "gives_back": [
+    "The decision",
+    "A short reason"
+  ],
+  "what_it_does": "Reads a message and decides what should happen to it. When it is not sure, it asks a person.",
+  "sample_content": true,
+  "instructions": "You triage incoming messages. Decide whether the message needs a reply, should be forwarded, or needs a person to look at it.",
+  "counts": {
+    "skills": 1,
+    "rules": 1,
+    "checks": 0,
+    "tools": 1,
+    "tables": 0
+  },
+  "suggested_slug": "message-triage"
+}

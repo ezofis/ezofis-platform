@@ -1,0 +1,31 @@
+{
+  "templates": [
+    {
+      "id": "message-triage",
+      "title": "Message triage",
+      "summary": "Sorts incoming messages into reply, forward or needs a person.",
+      "category": "Messages",
+      "accepts": [
+        "text"
+      ],
+      "gives_back": [
+        "The decision",
+        "A short reason"
+      ]
+    },
+    {
+      "id": "document-summary",
+      "title": "Document summary",
+      "summary": "Summarises a document in a few sentences.",
+      "category": "Documents",
+      "accepts": [
+        "documents",
+        "text"
+      ],
+      "gives_back": [
+        "A summary",
+        "Whether a person should read it"
+      ]
+    }
+  ]
+}

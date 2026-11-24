@@ -1,0 +1,16 @@
+{
+  "agent": {
+    "slug": "support-message-triage",
+    "name": "Support message triage",
+    "purpose": "Sorts incoming messages into reply, forward or needs a person.",
+    "kind": "classify",
+    "status": "draft",
+    "current_version": null,
+    "current_version_id": null,
+    "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
+    "updated_at": "2026-11-24T07:40:00Z"
+  },
+  "version": { "id": "5b7c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4", "number": 1, "state": "draft" },
+  "etag": "v1-00112233aabbccdd",
+  "template": { "id": "message-triage" }
+}

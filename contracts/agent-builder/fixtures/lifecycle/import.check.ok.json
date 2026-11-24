@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "slug": "leave-request-check",
+  "name": "Leave request check",
+  "purpose": "Checks a leave request against the policy.",
+  "kind": "decide",
+  "found": { "skills": 0, "rules": 0, "checks": 0, "tools": 1, "tables": 0 },
+  "slug_taken": false,
+  "suggested_slug": null,
+  "issues": [],
+  "warnings": []
+}
