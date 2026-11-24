@@ -395,6 +395,18 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
       if (!settings.workflowInitiator) delete settings.subWorkflowName
     }
 
+    // FTP step: its own connection (connector id only, never the password) and remote folder.
+    if (toolType === NODE_TOOL_TYPE.FTP_AGENT) {
+      const ftpConnectorId = String(data.connectorId || data.connection || '')
+      settings.connectorId = ftpConnectorId
+      settings.ftpAgent = {
+        ...(settings.ftpAgent || {}),
+        connectionLabel: data.connectionLabel || '',
+        connectorId: ftpConnectorId,
+        remotePath: String(data.path || ''),
+      }
+    }
+
     // Clean up internal UI fields
     settings.toolType = toolType || data.toolType
     delete settings.icon

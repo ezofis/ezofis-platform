@@ -1,14 +1,16 @@
 import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNodes, useReactFlow } from '@xyflow/react'
 import { useEffect, useMemo, useState } from 'react'
-import { connectorApi } from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
+import { createFtpConnection } from '@/api/v6/ftpConnection'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
+import { NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 
@@ -80,6 +82,7 @@ export default function FTPAgentSettingsPanel({
 }: Readonly<{
   node: Node
 }>) {
+  const { t } = useLingui()
   const { setNodes } = useReactFlow()
   const liveNodes = useNodes()
 
@@ -97,6 +100,58 @@ export default function FTPAgentSettingsPanel({
       ),
     )
   }
+
+  /** One connection per step: kept as connectorId (saved with the workflow) and shown by its name. */
+  const chooseConnection = (id: string, label: string) => {
+    setNodes((nodes) =>
+      nodes.map((n) =>
+        n.id === currentNode?.id
+          ? {
+              ...n,
+              data: {
+                ...n.data,
+                connection: id,
+                connectionLabel: label,
+                connectorId: id,
+              },
+            }
+          : n,
+      ),
+    )
+  }
+
+  // The other FTP step (Processed / Unprocessed) usually uses the same server: pick its connection when this
+  // step has none yet. Only the folder then differs.
+  const siblingConnection = useMemo(() => {
+    if (nodeData.connection || nodeData.connectorId) return null
+    type FtpNodeData = {
+      connection?: string
+      connectionLabel?: string
+      connectorId?: string
+      toolType?: string
+    }
+    const other = liveNodes.find((n) => {
+      const data = n.data as FtpNodeData
+      return (
+        n.id !== currentNode?.id &&
+        data?.toolType === NODE_TOOL_TYPE.FTP_AGENT &&
+        Boolean(data?.connectorId || data?.connection)
+      )
+    })
+    if (!other) return null
+    const data = other.data as FtpNodeData
+    return {
+      id: String(data.connectorId || data.connection),
+      label: String(data.connectionLabel || ''),
+    }
+  }, [currentNode?.id, liveNodes, nodeData.connection, nodeData.connectorId])
+
+  useEffect(() => {
+    if (siblingConnection)
+      chooseConnection(siblingConnection.id, siblingConnection.label)
+    // chooseConnection only writes this node; running it again for the same sibling is not needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siblingConnection?.id])
 
   const [isConnectionOpen, setIsConnectionOpen] = useState(false)
   const [isCreatingConnection, setIsCreatingConnection] = useState(false)
@@ -223,28 +278,25 @@ export default function FTPAgentSettingsPanel({
     if (isConnecting) return
     setIsConnecting(true)
 
-    const credentialJson = {
-      host: formData.host,
-      password: formData.password,
-      port: formData.port,
-      protocol: formData.protocol.name,
-      username: formData.username,
-    }
-
-    const input = {
-      connectorType: 'FTP',
-      credentialJson: JSON.stringify(credentialJson),
-      dynamicCredentialJson: '',
-      name: formData.name,
-      responseBody: '',
-      responseStatus: '',
-      responseStatusCode: '',
-    }
-
-    const { error, payload } = await connectorApi.addConnector(input)
-
-    if (error) {
-      showToast({ message: error, variant: 'error' })
+    let saved: { id: string; name: string }
+    try {
+      // Saved as a connector (password encrypted by the API); the workflow keeps only its id.
+      saved = await createFtpConnection({
+        host: formData.host,
+        name: formData.name,
+        password: formData.password,
+        port: Number.parseInt(formData.port, 10) || 22,
+        protocol: formData.protocol.name,
+        username: formData.username,
+      })
+    } catch (error) {
+      showToast({
+        message:
+          error instanceof Error
+            ? error.message
+            : t`Could not save the connection.`,
+        variant: 'error',
+      })
       setIsConnecting(false)
       return
     }
@@ -252,10 +304,7 @@ export default function FTPAgentSettingsPanel({
     // Invalidate query to refresh list
     queryClient.invalidateQueries({ queryKey: ['connections', 'FTP'] })
 
-    // Update current choice
-    const newValue = payload?.id || payload || `ftp-${Date.now()}`
-    updateNodeData('connection', String(newValue))
-    updateNodeData('connectionLabel', formData.name)
+    chooseConnection(saved.id, saved.name)
 
     setIsCreatingConnection(false)
     setIsConnectionOpen(false)
@@ -277,7 +326,7 @@ export default function FTPAgentSettingsPanel({
         >
           <div className='flex flex-col gap-2.5 py-1'>
             <div className='flex items-center gap-2.5 px-1 pb-1'>
-              <Icon className='text-blue-10 h-4 w-4' name='lucide:server' />
+              <Icon className='h-4 w-4 text-blue-10' name='lucide:server' />
               <div className='flex flex-col space-y-1'>
                 <span className='text-13 font-medium text-gray-12'>
                   Connection Details
@@ -382,7 +431,7 @@ export default function FTPAgentSettingsPanel({
                               </span>
                               <fieldset
                                 aria-labelledby='protocol-label'
-                                className='bg-surface-muted/50 flex rounded-lg border border-gray-2/50 p-1 shadow-inner'
+                                className='flex rounded-lg border border-gray-2/50 bg-surface-muted/50 p-1 shadow-inner'
                               >
                                 {protocolOptions.map((opt) => (
                                   <button
@@ -551,11 +600,7 @@ export default function FTPAgentSettingsPanel({
                                     : 'font-normal text-gray-13 hover:bg-gray-2',
                                 )}
                                 onClick={() => {
-                                  updateNodeData('connection', option.value)
-                                  updateNodeData(
-                                    'connectionLabel',
-                                    option.label,
-                                  )
+                                  chooseConnection(option.value, option.label)
                                   setIsConnectionOpen(false)
                                 }}
                               >
