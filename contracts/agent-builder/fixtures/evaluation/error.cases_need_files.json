@@ -1,0 +1,1 @@
+{ "error": "cases_need_files", "detail": "These cases use sample files, which cannot be evaluated yet: Scanned invoice. Remove the files from them or leave them out of the evaluation.", "cases": ["Scanned invoice"] }

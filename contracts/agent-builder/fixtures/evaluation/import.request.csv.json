@@ -1,0 +1,1 @@
+{ "format": "csv", "check": true, "content": "name,message,expected,tags,important,amount\nSmall order,Order 3 chairs,approve,smoke,yes,450\nBig order,Order 40 desks,reject,,no,52000\n" }

@@ -805,6 +805,9 @@ async def lifespan(app: FastAPI):
     _ab_runs = getattr(app.state, "agent_builder_async_runs", None)
     if _ab_runs is not None:
         await _ab_runs.shutdown()
+    _ab_evals = getattr(app.state, "agent_builder_eval_jobs", None)
+    if _ab_evals is not None:
+        await _ab_evals.shutdown()
 
     if _report_agent_v2_app is not None:
         await report_agent_v2.shutdown(_report_agent_v2_app)
@@ -844,6 +847,8 @@ from app.agent_builder.draft_api import router as agent_builder_draft_router  # 
 from app.agent_builder.workflow_copy_api import router as agent_builder_workflow_copy_router  # noqa: E402
 from app.agent_builder.run_panel_api import router as agent_builder_run_panel_router  # noqa: E402
 from app.agent_builder.settings_api import router as agent_builder_settings_router  # noqa: E402
+from app.agent_builder.eval_api import router as agent_builder_eval_router  # noqa: E402
+from app.agent_builder.try_api import router as agent_builder_try_router  # noqa: E402
 from app.agent_builder.staff_setup import router as agent_builder_staff_setup_router  # noqa: E402
 
 app.include_router(agent_builder_runs_router)
@@ -856,6 +861,8 @@ app.include_router(agent_builder_formula_router)
 app.include_router(agent_builder_connector_tools_router)
 app.include_router(agent_builder_data_router)
 app.include_router(agent_builder_run_panel_router)
+app.include_router(agent_builder_eval_router)
+app.include_router(agent_builder_try_router)
 app.include_router(agent_builder_staff_setup_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)

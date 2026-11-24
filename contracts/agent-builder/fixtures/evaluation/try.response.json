@@ -1,0 +1,6 @@
+{ "try": { "session": "3f6c2a9e-5d84-4c1b-a0f2-7e9d1b4c8a55", "turn": 1,
+  "ran": { "target": "draft", "version": { "id": "0f1c2d3e-aaaa-4bbb-8ccc-0123456789ab", "number": 4, "state": "draft" }, "label": "Running your draft (version 4), not live yet." },
+  "status": "done", "summary": "The agent answered: approve.", "output": { "decision": "approve", "summary": "Within the limit." },
+  "checks": [ { "text": "The amount is at most the limit for this department.", "ok": true, "severity": "error" } ],
+  "steps": [ "Looked up the limit for the Office department.", "Gave its answer." ], "follow_up_allowed": true, "expires_in_minutes": 30,
+  "admin": { "run_id": "7b1d0c52-0000-4000-8000-000000000001", "tokens_in": 1800, "tokens_out": 120, "ms": 4200, "model": "tenant default" } } }

@@ -1,0 +1,6 @@
+{ "case": { "id": "7a8b9c0d-1111-4222-8333-444455556666", "name": "Large desk order", "important": false }, "result": "different",
+  "expected": { "decision": "reject" }, "got": { "decision": "approve" },
+  "summary": "It answered approve where you expected reject.",
+  "reasons": [ "It answered approve where you expected reject." ],
+  "steps": [ "Looked up the limit for the Office department.", "Checked that the amount is at most the limit.", "Gave its answer." ],
+  "suggestion": { "text": "Check the limit table and the instructions: the amount is above the limit for this department.", "tab": "tables" } }

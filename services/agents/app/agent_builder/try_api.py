@@ -1,0 +1,239 @@
+"""Try it: an interactive test of an agent (Agents module A1a; contract: contracts/agent-builder/evaluation-api.md, section Try it).
+
+One call runs the agent once on what the person typed (and sample files they uploaded) and answers in plain language: the output, which checks
+passed or failed, the steps taken. The run is a test run: no workflow, no ticket, only the run record is written. ``target`` says which version:
+the open draft (default) or the published one; the server returns ``ran`` with the sentence the screen shows. Token, time, model and run id are in
+one ``admin`` key that the .NET API removes for everyone but a Tenant Admin or staff.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent_builder import step_sentences
+from app.agent_builder.api import RunBody, _body, _prepare_run_inputs, build_runner, get_actor, get_repo
+from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
+from app.agent_builder.eval_api import _agent_or_404, _clean_expected, _clean_notes, _fail, _log, _tags, case_view, store_for
+from app.agent_builder.files import current_run_files
+from app.agent_builder.run_panel_api import _clean_inputs, _clean_name
+from app.agent_builder.try_sessions import MAX_TURNS, TTL_S, Turn, TrySession, conversation, sessions_for
+from app.llm.gateway_admin import require_key
+
+logger = logging.getLogger("orchestrator.agent_builder")
+
+router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-try"], dependencies=[Depends(require_key)])
+
+# Trying an agent costs a model run, like a test run: it needs ``create``. Saving the case needs ``edit``.
+DEFAULT_ROUTE_ACTIONS.update({"try_run": ["create"]})
+ENDPOINT_ROUTES.update({"tryapi_start": "try_run", "tryapi_turn": "try_run", "tryapi_end": "try_run", "tryapi_save_case": "eval_write"})
+
+DEFAULT_SET = "Saved from Try it"
+RUN_SOURCE = {"kind": "test", "node": "try"}
+
+
+class TryBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Optional[str] = Field(default=None, max_length=20000)
+    fields: Optional[dict[str, Any]] = None
+    files: Optional[list[dict[str, Any]]] = None
+    target: str = "draft"
+
+
+class TurnBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Optional[str] = Field(default=None, max_length=20000)
+    fields: Optional[dict[str, Any]] = None
+    files: Optional[list[dict[str, Any]]] = None
+
+
+class SaveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    test_set: str = DEFAULT_SET
+    turn: Optional[int] = None
+    expected: Any = None
+    important: Optional[bool] = None
+    notes: Optional[str] = None
+
+
+def _given(message: Optional[str], fields: Optional[dict[str, Any]], files: Optional[list[dict[str, Any]]]) -> dict[str, Any]:
+    given: dict[str, Any] = {}
+    if message and message.strip():
+        given["message"] = message
+    if fields:
+        given["fields"] = fields
+    if files:
+        given["files"] = files
+    if not given:
+        raise HTTPException(status_code=422, detail={"error": "invalid", "detail": "Type a message, fill in a field or add a file to try the agent."})
+    return given
+
+
+async def _target_version(store: Any, agent: dict[str, Any], target: str) -> dict[str, Any]:
+    if target not in ("draft", "published"):
+        raise HTTPException(status_code=422, detail={"error": "invalid", "detail": "target must be draft or published"})
+    versions = await store.list_versions(str(agent["id"]))
+    if target == "published":
+        live = str(agent.get("current_version_id") or "")
+        v = next((v for v in versions if str(v["id"]) == live), None)
+        if v is None:
+            raise _fail(409, "no_published_version", "This agent has not been published yet. Try the draft instead.")
+        return v
+    head = versions[0] if versions else None
+    if head is None or head["state"] != "draft":
+        raise _fail(409, "no_draft", "There are no unpublished changes to try. Try the published version instead.")
+    return head
+
+
+def ran_view(target: str, v: dict[str, Any]) -> dict[str, Any]:
+    n = v["number"]
+    label = (f"Running your draft (version {n}), not live yet." if target == "draft"
+             else f"Running the published version ({n}), live. This is a test: no ticket is created.")
+    return {"target": target, "version": {"id": str(v["id"]), "number": n, "state": v["state"]}, "label": label}
+
+
+def checks_from_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The checks of the final attempt, one line each. Earlier attempts (before a repair) are not shown."""
+    last = next((s for s in reversed(steps) if s.get("kind") == "validator"), None)
+    if last is None:
+        return []
+    resp = last.get("response") if isinstance(last.get("response"), dict) else {}
+    issues = [i for i in (resp.get("issues") or []) if isinstance(i, dict)]
+    if not issues:
+        return [{"text": "All checks passed.", "ok": resp.get("accepted") is not False, "severity": "error"}]
+    out = []
+    for i in issues:
+        warn = i.get("severity") == "warn"
+        out.append({"text": step_sentences._issue_text(i), "ok": False, "severity": "warning" if warn else "error"})  # noqa: SLF001
+    return out
+
+
+def _summary(status: str, output: Optional[dict[str, Any]], checks: list[dict[str, Any]]) -> str:
+    if status == "failed":
+        return "The agent could not finish this test. Nothing was changed. Try again."
+    decision = (output or {}).get("decision") if isinstance(output, dict) else None
+    head = "The agent sent this to a person to review." if status == "needs_review" else (f"The agent answered: {decision}." if isinstance(decision, str) else "The agent answered.")
+    bad = [c for c in checks if not c["ok"] and c["severity"] == "error"]
+    return head + (f" {len(bad)} check{'s' if len(bad) != 1 else ''} failed." if bad else "")
+
+
+async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, repo: Any, session: TrySession, version: dict[str, Any],
+                    given: dict[str, Any], agent: dict[str, Any]) -> dict[str, Any]:
+    inputs = dict(given)
+    if session.turns:
+        inputs["conversation"] = conversation(session)
+    body = RunBody(version_id=str(version["id"]), inputs=inputs, source=RUN_SOURCE)
+    run_inputs, run_files, overrides, refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
+    token = current_run_files.set(run_files)
+    try:
+        env = await build_runner(request, repo).run_version(str(version["id"]), run_inputs, correlation_id=f"try-{session.id}", overrides=overrides,
+                                                            extra_refs=refs)
+    finally:
+        current_run_files.reset(token)
+    raw = env.get("status")
+    status = "done" if raw == "succeeded" else "needs_review" if raw == "review" else "failed"
+    output = env.get("output") if status != "failed" else None
+    steps: list[dict[str, Any]] = []
+    if env.get("run_id"):
+        try:
+            steps = await store.list_run_steps(str(env["run_id"]))
+        except Exception:  # noqa: BLE001 - the answer is still useful without its steps
+            steps = []
+    checks = checks_from_steps(steps)
+    session.turns.append(Turn(inputs=given, output=output, status=status))
+    u = env.get("usage") or {}
+    _log("agent_try_run", tenant_id, actor, agent=agent["slug"], target=session.target, agent_version=version["number"], turn=len(session.turns), status=status)
+    return {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
+            "summary": _summary(status, output, checks), "output": output, "checks": checks,
+            "steps": [x for x in (step_sentences.sentence_for_step(s) for s in steps) if x][:40],
+            "follow_up_allowed": len(session.turns) < MAX_TURNS, "expires_in_minutes": TTL_S // 60,
+            "admin": {"run_id": env.get("run_id"), "tokens_in": u.get("tokens_in"), "tokens_out": u.get("tokens_out"), "ms": u.get("latency_ms"),
+                      "model": env.get("model")}}
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/draft/try")
+async def tryapi_start(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    body = await _body(request, TryBody)
+    store = store_for(repo)
+    agent = await _agent_or_404(store, slug)
+    if agent.get("status") == "archived":
+        raise _fail(409, "archived", "This agent is archived.")
+    given = _given(body.message, body.fields, body.files)
+    version = await _target_version(store, agent, body.target)
+    sessions = sessions_for(request.app.state)
+    if sessions.full():
+        raise HTTPException(status_code=429, detail={"error": "too_many_tries", "detail": "Too many tests are open. Try again in a minute."}, headers={"Retry-After": "30"})
+    session = sessions.start(tenant_id, actor.id, slug, body.target, str(version["id"]))
+    try:
+        return {"try": await _run_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
+    except Exception:
+        sessions.end(session.id)
+        raise
+
+
+def _session_or_404(request: Request, tenant_id: str, actor: Actor, slug: str, session_id: str) -> TrySession:
+    s = sessions_for(request.app.state).get(session_id, tenant_id, actor.id, slug)
+    if s is None:
+        raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."})
+    return s
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}/turns")
+async def tryapi_turn(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    body = await _body(request, TurnBody)
+    store = store_for(repo)
+    agent = await _agent_or_404(store, slug)
+    session = _session_or_404(request, tenant_id, actor, slug, session_id)
+    if len(session.turns) >= MAX_TURNS:
+        raise _fail(422, "invalid", "This test has reached its limit. Start a new one.")
+    given = _given(body.message, body.fields, body.files)
+    from app.agent_builder.store import NotFoundError
+
+    try:
+        version = await store.get_version(session.version_id)
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."}) from None
+    return {"try": await _run_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
+
+
+@router.delete("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}")
+async def tryapi_end(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    await _agent_or_404(store_for(repo), slug)
+    s = sessions_for(request.app.state).get(session_id, tenant_id, actor.id, slug)
+    if s is not None:
+        sessions_for(request.app.state).end(session_id)
+    return {"ended": True}
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}/save-case", status_code=201)
+async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    body = await _body(request, SaveBody)
+    store = store_for(repo)
+    agent = await _agent_or_404(store, slug)
+    session = _session_or_404(request, tenant_id, actor, slug, session_id)
+    n = body.turn if body.turn is not None else len(session.turns)
+    if not 1 <= n <= len(session.turns):
+        raise HTTPException(status_code=422, detail={"error": "invalid", "detail": "There is no such turn in this test."})
+    turn = session.turns[n - 1]
+    name = _clean_name(body.name, "name")
+    set_name = _clean_name(body.test_set or DEFAULT_SET, "test_set")
+    inputs = _clean_inputs(turn.inputs)
+    expected = _clean_expected(body.expected)
+    if expected is None and isinstance(turn.output, dict) and isinstance(turn.output.get("decision"), str):
+        expected = {"decision": turn.output["decision"]}
+    target = await store.find_test_set(str(agent["id"]), set_name)
+    created = target is None
+    if target is None:
+        target = await store.create_test_set(str(agent["id"]), name=set_name, description="", created_by=actor.id)
+    if any(c["name"] == name for c in await store.list_test_cases(str(target["id"]))):
+        raise _fail(409, "case_exists", "A test case with this name is already in the set.")
+    c = await store.add_test_case(str(target["id"]), name=name, inputs=inputs, expected_accepted=expected, tags=_tags([], body.important),
+                                  source="try_it", notes=_clean_notes(body.notes))
+    _log("agent_try_case_saved", tenant_id, actor, agent=slug, test_set=str(target["id"]), case=str(c["id"]))
+    return {"test_set": {"id": str(target["id"]), "name": target["name"], "created": created}, "case": case_view(c)}
