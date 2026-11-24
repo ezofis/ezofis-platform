@@ -2,7 +2,7 @@
 
 Used by the Evaluation tab and the gate bar of the Agents module. Everything the screen needs comes from these routes: the browser holds no rules. Each route is one call an MCP tool can make later with the same permission check. All paths are under `/api/agent-builder` (the .NET API; the browser never calls the agents service). JSON is snake_case, like the other agent-builder routes. Fixtures: `contracts/agent-builder/fixtures/evaluation/`.
 
-Additive: no existing route or field changes. `GET agents/{slug}/test-sets` and `POST agents/{slug}/test-cases` keep their shape (`run-panel-api.md`).
+The answers are passed through from the agents service as they are (snake_case, not re-cased). Additive: no existing route or field changes. `GET agents/{slug}/test-sets` and `POST agents/{slug}/test-cases` keep their shape (`run-panel-api.md`).
 
 ## Words and rules
 
@@ -30,7 +30,7 @@ Every write is audited: the .NET controller logs `Agent Builder write` (route, a
 | `DELETE test-sets/{id}` | → `{deleted: true, cases_deleted: n}`. 409 `set_in_use` when an evaluation used it (the evidence of a version stays) |
 | `GET test-sets/{id}/cases` | → `{test_set, cases: [case]}` (cases with inputs and expected; `edit` needed) |
 | `POST test-sets/{id}/cases` | `{name, inputs, expected?, tags?, important?, notes?}` → `201 {case}`. 409 `case_exists` |
-| `GET test-cases/{id}` / `PATCH` / `DELETE` | `case` / `{name?, inputs?, expected?, tags?, important?, notes?}` → `{case}` / `{deleted: true}` |
+| `GET test-cases/{id}` / `PATCH` / `DELETE` | `case` / `{name?, inputs?, expected?, tags?, important?, notes?}` → `{case}` / `{deleted: true}`. DELETE answers 409 `case_in_use` when an evaluation used the case (it stays as evidence; edit it instead) |
 | `POST test-sets/{id}/import` | `{format: "json"\|"csv", content: "<text>", check?: bool}` → `{check, created, skipped, problems:[{row,message}], cases?}`. With `check: true` nothing is stored |
 
 `inputs`: `message` (text), `fields` (flat object of text/number/yes-no); the run panel's `files` and `ticket` are accepted but cannot be evaluated yet. Limits: 500 cases per set, 100 000 bytes of inputs and 400 000 of expected output per case, names 1 to 80 characters.
