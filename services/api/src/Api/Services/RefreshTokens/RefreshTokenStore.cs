@@ -24,10 +24,10 @@ public sealed class RefreshTokenStore : IRefreshTokenStore
         const string sql = """
             INSERT INTO auth."RefreshToken" (
                 "Id", "TenantId", "UserId", "TokenHash", "FamilyId", "FamilyCreatedAtUtc", "CreatedAtUtc", "ExpiresAtUtc",
-                "LastUsedAtUtc", "RevokedAtUtc", "ReplacedById", "LoggedFrom", "UserAgent", "IpAddress")
+                "LastUsedAtUtc", "RevokedAtUtc", "ReplacedById", "LoggedFrom", "UserAgent", "IpAddress", "Amr")
             VALUES (
                 @Id, @TenantId, @UserId, @TokenHash, @FamilyId, @FamilyCreatedAtUtc, @CreatedAtUtc, @ExpiresAtUtc,
-                NULL, NULL, NULL, @LoggedFrom, @UserAgent, @IpAddress);
+                NULL, NULL, NULL, @LoggedFrom, @UserAgent, @IpAddress, @Amr);
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("@Id", token.Id);
@@ -41,6 +41,7 @@ public sealed class RefreshTokenStore : IRefreshTokenStore
         command.Parameters.AddWithValue("@LoggedFrom", (object?)token.LoggedFrom ?? DBNull.Value);
         command.Parameters.AddWithValue("@UserAgent", (object?)token.UserAgent ?? DBNull.Value);
         command.Parameters.AddWithValue("@IpAddress", (object?)token.IpAddress ?? DBNull.Value);
+        command.Parameters.AddWithValue("@Amr", (object?)token.Amr ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -49,7 +50,7 @@ public sealed class RefreshTokenStore : IRefreshTokenStore
         await using var connection = await OpenAsync(cancellationToken);
         const string sql = """
             SELECT "Id", "TenantId", "UserId", "TokenHash", "FamilyId", "FamilyCreatedAtUtc", "CreatedAtUtc", "ExpiresAtUtc",
-                   "LastUsedAtUtc", "RevokedAtUtc", "ReplacedById", "LoggedFrom", "UserAgent", "IpAddress"
+                   "LastUsedAtUtc", "RevokedAtUtc", "ReplacedById", "LoggedFrom", "UserAgent", "IpAddress", "Amr"
             FROM auth."RefreshToken"
             WHERE "TenantId" = @TenantId AND "TokenHash" = @TokenHash
             LIMIT 1;
@@ -69,7 +70,8 @@ public sealed class RefreshTokenStore : IRefreshTokenStore
             reader.IsDBNull(10) ? null : reader.GetGuid(10),
             reader.IsDBNull(11) ? null : reader.GetString(11),
             reader.IsDBNull(12) ? null : reader.GetString(12),
-            reader.IsDBNull(13) ? null : reader.GetString(13));
+            reader.IsDBNull(13) ? null : reader.GetString(13),
+            reader.IsDBNull(14) ? null : reader.GetString(14));
     }
 
     public async Task<bool> MarkRotatedAsync(Guid id, Guid replacedById, DateTime nowUtc, CancellationToken cancellationToken)
@@ -148,8 +150,11 @@ public sealed class RefreshTokenStore : IRefreshTokenStore
                 "ReplacedById"       uuid NULL,
                 "LoggedFrom"         varchar(32) NULL,
                 "UserAgent"          varchar(512) NULL,
-                "IpAddress"          varchar(64) NULL
+                "IpAddress"          varchar(64) NULL,
+                "Amr"                varchar(64) NULL
             );
+
+            ALTER TABLE auth."RefreshToken" ADD COLUMN IF NOT EXISTS "Amr" varchar(64) NULL;
 
             CREATE UNIQUE INDEX IF NOT EXISTS "UX_RefreshToken_TokenHash" ON auth."RefreshToken" ("TokenHash");
             CREATE INDEX IF NOT EXISTS "IX_RefreshToken_Family" ON auth."RefreshToken" ("TenantId", "FamilyId");

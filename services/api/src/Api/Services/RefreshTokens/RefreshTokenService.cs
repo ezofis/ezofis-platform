@@ -20,7 +20,8 @@ public sealed record RefreshTokenRecord(
     Guid? ReplacedById,
     string? LoggedFrom,
     string? UserAgent,
-    string? IpAddress);
+    string? IpAddress,
+    string? Amr = null);
 
 public interface IRefreshTokenStore
 {
@@ -43,14 +44,15 @@ public interface IRefreshTokenStore
 public sealed record IssuedRefreshToken(string Token, int ExpiresInSeconds);
 
 /// <summary>Result of presenting a refresh token: the user it belongs to and its replacement, or why it was refused.</summary>
-public sealed record RefreshRotation(Guid UserId, IssuedRefreshToken Next);
+public sealed record RefreshRotation(Guid UserId, IssuedRefreshToken Next, IReadOnlyList<string>? Amr = null);
 
 public interface IRefreshTokenService
 {
     bool Enabled { get; }
 
     /// <summary>A new token chain for a sign-in, or null when refresh tokens are off or the sign-in is not from the mobile app.</summary>
-    Task<IssuedRefreshToken?> IssueForSignInAsync(Guid tenantId, Guid userId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken);
+    /// <param name="amr">How the sign-in was done (see <see cref="SaaSApp.Security.AuthenticationMethods"/>); kept with the chain so every refresh carries the same, never more.</param>
+    Task<IssuedRefreshToken?> IssueForSignInAsync(Guid tenantId, Guid userId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken, IReadOnlyList<string>? amr = null);
 
     /// <summary>
     /// Swaps a refresh token for a new one (rotation). Returns null when the token is unknown, expired, revoked or
@@ -84,13 +86,14 @@ public sealed class RefreshTokenService : IRefreshTokenService
     public bool Enabled => _options.Enabled;
 
     public async Task<IssuedRefreshToken?> IssueForSignInAsync(
-        Guid tenantId, Guid userId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken)
+        Guid tenantId, Guid userId, string? loggedFrom, string? userAgent, string? ipAddress, CancellationToken cancellationToken,
+        IReadOnlyList<string>? amr = null)
     {
         if (!_options.Enabled || !IsMobile(loggedFrom))
             return null;
 
         var now = Now();
-        var (record, token) = NewRecord(tenantId, userId, Guid.NewGuid(), now, now, MobileClient, userAgent, ipAddress);
+        var (record, token) = NewRecord(tenantId, userId, Guid.NewGuid(), now, now, MobileClient, userAgent, ipAddress, SaaSApp.Security.AuthenticationMethods.Serialize(amr));
         await _store.InsertAsync(record, cancellationToken);
         return Issued(token, record, now);
     }
@@ -122,7 +125,7 @@ public sealed class RefreshTokenService : IRefreshTokenService
             return null;
         }
 
-        var (next, nextToken) = NewRecord(tenantId, current.UserId, current.FamilyId, current.FamilyCreatedAtUtc, now, current.LoggedFrom, userAgent, ipAddress);
+        var (next, nextToken) = NewRecord(tenantId, current.UserId, current.FamilyId, current.FamilyCreatedAtUtc, now, current.LoggedFrom, userAgent, ipAddress, current.Amr);
         await _store.InsertAsync(next, cancellationToken);
         if (!await _store.MarkRotatedAsync(current.Id, next.Id, now, cancellationToken))
         {
@@ -131,7 +134,7 @@ public sealed class RefreshTokenService : IRefreshTokenService
             return null;
         }
 
-        return new RefreshRotation(current.UserId, Issued(nextToken, next, now));
+        return new RefreshRotation(current.UserId, Issued(nextToken, next, now), SaaSApp.Security.AuthenticationMethods.Parse(current.Amr));
     }
 
     public async Task RevokeAsync(Guid tenantId, string token, CancellationToken cancellationToken)
@@ -160,7 +163,7 @@ public sealed class RefreshTokenService : IRefreshTokenService
     private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
 
     private (RefreshTokenRecord Record, string Token) NewRecord(
-        Guid tenantId, Guid userId, Guid familyId, DateTime familyCreatedAtUtc, DateTime now, string? loggedFrom, string? userAgent, string? ipAddress)
+        Guid tenantId, Guid userId, Guid familyId, DateTime familyCreatedAtUtc, DateTime now, string? loggedFrom, string? userAgent, string? ipAddress, string? amr)
     {
         var token = Base64Url(RandomNumberGenerator.GetBytes(TokenBytes));
         var sliding = now.AddDays(Math.Max(1, _options.SlidingDays));
@@ -169,7 +172,7 @@ public sealed class RefreshTokenService : IRefreshTokenService
             Guid.NewGuid(), tenantId, userId, Hash(token), familyId, familyCreatedAtUtc, now,
             sliding < absolute ? sliding : absolute,
             LastUsedAtUtc: null, RevokedAtUtc: null, ReplacedById: null,
-            loggedFrom, Truncate(userAgent, 512), Truncate(ipAddress, 64));
+            loggedFrom, Truncate(userAgent, 512), Truncate(ipAddress, 64), amr);
         return (record, token);
     }
 

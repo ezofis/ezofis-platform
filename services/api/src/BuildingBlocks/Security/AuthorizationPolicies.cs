@@ -51,6 +51,7 @@ public static class AuthorizationPolicies
         }
 
         services.AddSingleton<IAuthorizationHandler, PlatformStaffHandler>();
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, PlatformStaffResultHandler>();
         return services;
     }
 }

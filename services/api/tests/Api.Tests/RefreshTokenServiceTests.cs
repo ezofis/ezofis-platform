@@ -232,6 +232,47 @@ public class RefreshTokenServiceTests
         Assert.IsType<NotFoundResult>(await controller.RevokeRefresh(new RefreshTokenRequest("x"), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Refresh_keeps_the_two_step_record_of_the_sign_in_across_rotations()
+    {
+        var (service, store, _) = Create();
+        var first = await service.IssueForSignInAsync(
+            Tenant, User, "MOBILE", null, null, CancellationToken.None, SaaSApp.Security.AuthenticationMethods.PasswordAndSecondStep);
+
+        var second = await service.RotateAsync(Tenant, first!.Token, null, null, CancellationToken.None);
+        var third = await service.RotateAsync(Tenant, second!.Next.Token, null, null, CancellationToken.None);
+
+        Assert.Equal(new[] { "pwd", "otp", "mfa" }, second.Amr);
+        Assert.Equal(new[] { "pwd", "otp", "mfa" }, third!.Amr);
+        Assert.All(store.Rows, r => Assert.Equal("pwd,otp,mfa", r.Amr));
+    }
+
+    [Fact]
+    public async Task Refresh_never_upgrades_a_password_only_sign_in()
+    {
+        var (service, store, _) = Create();
+        var first = await service.IssueForSignInAsync(
+            Tenant, User, "MOBILE", null, null, CancellationToken.None, SaaSApp.Security.AuthenticationMethods.PasswordOnly);
+
+        var second = await service.RotateAsync(Tenant, first!.Token, null, null, CancellationToken.None);
+
+        Assert.Equal(new[] { "pwd" }, second!.Amr);
+        Assert.All(store.Rows, r => Assert.Equal("pwd", r.Amr));
+        Assert.False(SaaSApp.Security.AuthenticationMethods.Parse(store.Rows[^1].Amr).Contains("mfa"));
+    }
+
+    [Fact]
+    public async Task Refresh_of_a_sign_in_with_no_record_adds_none()
+    {
+        var (service, store, _) = Create();
+        var first = await service.IssueForSignInAsync(Tenant, User, "MOBILE", null, null, CancellationToken.None);
+
+        var second = await service.RotateAsync(Tenant, first!.Token, null, null, CancellationToken.None);
+
+        Assert.Empty(second!.Amr!);
+        Assert.All(store.Rows, r => Assert.Null(r.Amr));
+    }
+
     private sealed class FixedTenant(Guid id) : SaaSApp.MultiTenancy.ITenantProvider
     {
         public Guid? GetTenantId() => id;
