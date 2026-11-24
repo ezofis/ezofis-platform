@@ -14,8 +14,9 @@ from app.config import Settings, get_settings
 logger = logging.getLogger("orchestrator.tools.folder_mover")
 
 TOOL_ID = "folder_mover"
-PROCESSED_DIR = "/OCR_Process/processed"
-UNPROCESSED_DIR = "/OCR_Process/Unprocessed"
+# Used when the workflow's FTP step has no folder set.
+PROCESSED_DIR = "/UAT/OCR_Process/Processed"
+UNPROCESSED_DIR = "/UAT/OCR_Process/Unprocessed"
 NO_FILES_ERROR = "At least one file with a name and content is required."
 NOT_CONFIGURED_ERROR = (
     "SFTP server is missing: send sftp_host / sftp_username / sftp_password, "
