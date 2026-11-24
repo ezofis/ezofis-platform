@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -517,6 +518,22 @@ public sealed class FormController : ControllerBase
                 .ToList();
             if (portalScope == null || keys.Count == 0 || !keys.All(portalScope.Allows))
                 return Forbid();
+
+            // The portal signs in with this master form: the visitor only sees their own rows.
+            if (portalScope.OwnerColumn != null)
+            {
+                var email = User.FindFirstValue("email")
+                    ?? User.FindFirstValue(ClaimTypes.Email)
+                    ?? User.FindFirstValue(JwtRegisteredClaimNames.Email);
+                if (string.IsNullOrWhiteSpace(email))
+                    return Forbid();
+                request = request with
+                {
+                    Filters = (request.Filters ?? [])
+                        .Append(new FormEntryColumnFilter(ColumnName: portalScope.OwnerColumn, ColumnValue: email.Trim()))
+                        .ToList()
+                };
+            }
         }
 
         try

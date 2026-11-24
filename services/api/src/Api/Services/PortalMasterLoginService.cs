@@ -137,7 +137,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         EnsureNotLocked(throttleKey);
         RegisterFailure(throttleKey);
 
-        var entry = await FindEntryAsync(config, username, cancellationToken);
+        var entry = await FindEntryAsync(config, username, cancellationToken, allowSameEmailRows: true);
         if (entry == null || !IsActive(entry))
             return; // same answer as for a known user, so usernames cannot be probed
 
@@ -164,7 +164,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         var throttleKey = ThrottleKey(tenantId, portalId, username);
         EnsureNotLocked(throttleKey);
 
-        var entry = await FindEntryAsync(config, username, cancellationToken);
+        var entry = await FindEntryAsync(config, username, cancellationToken, allowSameEmailRows: true);
         var email = entry != null && IsActive(entry) ? ResolveEmail(username, entry) : null;
         if (entry == null || email == null || !await ConsumeOtpAsync(email, otp.Trim(), cancellationToken))
         {
@@ -395,8 +395,13 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
 
     // ---------------------------------------------------------------- master form lookup
 
+    // allowSameEmailRows (OTP sign-in only): a master form can hold several rows for one
+    // person (one per order line). The code only goes to the email on those rows, so
+    // several matches are accepted when every row has the same email. Password sign-in
+    // keeps the one-row rule.
     private async Task<Dictionary<string, object?>?> FindEntryAsync(
-        MasterConfig config, string username, CancellationToken cancellationToken)
+        MasterConfig config, string username, CancellationToken cancellationToken,
+        bool allowSameEmailRows = false)
     {
         var result = await _formEntries.GetEntriesByColumnAsync(
             config.FormId,
@@ -413,9 +418,20 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         var matches = result.Entries
             .Where(e => ReadEntryValue(e, config.UsernameField)
                 .Equals(username.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Take(2)
             .ToList();
-        return matches.Count == 1 ? matches[0] : null;
+        if (matches.Count == 1)
+            return matches[0];
+        if (!allowSameEmailRows || matches.Count == 0)
+            return null;
+
+        var active = matches.Where(IsActive).ToList();
+        if (active.Count == 0)
+            return null;
+        var emails = active
+            .Select(e => ResolveEmail(username, e))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return emails.Count == 1 && emails[0] != null ? active[0] : null;
     }
 
     private static string ReadEntryValue(IReadOnlyDictionary<string, object?> entry, string key)

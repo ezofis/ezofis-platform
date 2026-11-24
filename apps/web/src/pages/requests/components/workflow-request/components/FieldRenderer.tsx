@@ -11,13 +11,13 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputDateTime from '@/components/base/inputs/InputDateTime'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputRichText from '@/components/base/inputs/InputRichText'
-import RichTextView from '@/components/base/inputs/RichTextView'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import InputTime from '@/components/base/inputs/InputTime'
+import RichTextView from '@/components/base/inputs/RichTextView'
 import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
@@ -27,6 +27,7 @@ import {
 } from '@/pages/form-builder/components/common/RuntimeComplexFieldRenderer'
 import { executeSearchFieldSync } from '@/pages/form-builder/helpers/searchFieldSync'
 import { getPendingUploadSource } from '@/pages/form-builder/helpers/uploadFillLock'
+import { getActivePortalAccessToken } from '@/pages/portal/stores/usePortalSessionStore'
 import {
   getFileIcon,
   getFileIconClasses,
@@ -48,7 +49,6 @@ import {
   facetsToFieldOptions,
   fetchMasterFormColumnOptions,
   type FieldOption,
-  getMasterTableParent,
   findFieldOption,
   getConfiguredFieldOptions,
   getDateTimeLimits,
@@ -57,6 +57,7 @@ import {
   getFieldOptions,
   getFileExtension,
   getMasterFormInfo,
+  getMasterTableParent,
   isFieldReadOnly,
   isFieldRequired,
   isStructuredCurrencyValue,
@@ -1254,8 +1255,19 @@ const FieldRendererBase = ({
       />
     ) : null
 
+  // Portal: a master select narrowed to the visitor's own rows that has only
+  // one value (e.g. their supplier) is filled in for them and locked.
+  const portalSingleLocked =
+    masterInfo.enabled &&
+    runtimeType === 'SINGLE_SELECT' &&
+    Boolean(getActivePortalAccessToken()) &&
+    selectOptions.length === 1 &&
+    value !== undefined &&
+    value !== null &&
+    value !== ''
+
   const common = {
-    disabled: readOnly,
+    disabled: readOnly || portalSingleLocked,
     error,
     label: general.hideLabel ? undefined : effectiveLabel,
     placeholder: general.placeholder,
@@ -1524,7 +1536,7 @@ const FieldRendererBase = ({
             <div className='min-w-0 flex-1'>
               <InputSelect
                 {...common}
-                clearable={!readOnly}
+                clearable={!readOnly && !portalSingleLocked}
                 creatable={allowAddNew}
                 createOptionLabel={(query) => t`Add "${query}"`}
                 loading={isOptionsLoading}

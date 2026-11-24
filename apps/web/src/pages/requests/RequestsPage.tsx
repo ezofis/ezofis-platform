@@ -18,6 +18,7 @@ import showToast from '@/components/base/toast/showToast'
 import PageEmptyState from '@/components/common/PageEmptyState'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import { isPortalOnlyStart } from '@/pages/portal/helpers/portalWorkflowAccess'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
 import useAuthUserStore from '@/stores/authUserStore'
 import type {
@@ -1238,6 +1239,14 @@ const RequestsPage = () => {
     setPendingOpenNewRequest,
   ])
 
+  const isPortalOnlyWorkflow = useMemo(() => {
+    if (!selectedWorkflow || isAccountsPayable) return false
+    const startBlock = extractBlocks(selectedWorkflow).find(
+      (b: any) => String(b.type || '').toUpperCase() === 'START',
+    )
+    return isPortalOnlyStart(startBlock?.settings)
+  }, [isAccountsPayable, selectedWorkflow])
+
   useEffect(() => {
     if (!pendingNewWorkflowId || showAllWorkflows) return
     if (
@@ -1247,8 +1256,17 @@ const RequestsPage = () => {
       return
     }
     setPendingNewWorkflowId(null)
+    // Portal-only workflows are started from the portal: stay on the list.
+    if (isPortalOnlyWorkflow) {
+      showToast({
+        message: t`This workflow is open to portal users only. Start new requests from the portal.`,
+        variant: 'warning',
+      })
+      return
+    }
     openNewRequest('request')
   }, [
+    isPortalOnlyWorkflow,
     openNewRequest,
     pendingNewWorkflowId,
     selectedWorkflow?.id,
@@ -1352,6 +1370,8 @@ const RequestsPage = () => {
     if (!startBlock || !startBlock.settings) return true
 
     const settings = startBlock.settings
+    // Portal-only workflows are started from the portal, not here.
+    if (isPortalOnlyStart(settings)) return false
     const allowedUsers: string[] = Array.isArray(settings.users)
       ? settings.users
       : []
@@ -1994,7 +2014,18 @@ const RequestsPage = () => {
       }
     }
 
-    if (canCreateNewRequest) {
+    if (isPortalOnlyWorkflow) {
+      buttons.push({
+        color: 'gray',
+        disabled: true,
+        icon: 'tabler:world',
+        id: 'portal-only',
+        label: t`Start from portal`,
+        tooltip: t`This workflow is open to portal users only. Start new requests from the portal.`,
+        variant: 'outline',
+        onClick: () => {},
+      })
+    } else if (canCreateNewRequest) {
       buttons.push({
         color: 'primary',
         icon: 'tabler:plus',
@@ -2011,6 +2042,7 @@ const RequestsPage = () => {
     return buttons
   }, [
     canCreateNewRequest,
+    isPortalOnlyWorkflow,
     canShowWatchEmail,
     connectedWatchEmail,
     handleCancelConnectWatchEmail,

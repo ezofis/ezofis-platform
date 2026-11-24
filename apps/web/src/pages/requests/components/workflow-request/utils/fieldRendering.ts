@@ -5,7 +5,6 @@
 import dayjs from 'dayjs'
 import formApi from '@/api/form/form'
 import { evaluateFormRules } from '@/pages/form-builder/helpers/ruleEngine'
-
 import {
   computeTableColumnTotals,
   ensureNormalizedRuntimeFormJson,
@@ -37,14 +36,14 @@ import {
   hasMeaningfulTableRows,
 } from '@/pages/form-builder/helpers/tableColumnDefaults'
 import { getSessionTableUser } from '@/pages/form-builder/helpers/tableColumnUser'
-import { getCurrentFormUser } from '@/utils/currentFormUser'
-import { parseFlexibleDate } from '@/utils/parseDate'
 import {
   getDateFieldDefault,
   getFileNameWithoutExtension,
   isFilenameField,
   sortIndexingFields,
 } from '@/pages/requests/utils/repoFolderMetadata'
+import { getCurrentFormUser } from '@/utils/currentFormUser'
+import { parseFlexibleDate } from '@/utils/parseDate'
 
 export {
   computeTableColumnTotals,
@@ -769,7 +768,10 @@ export const buildMasterConditions = (
       )
       const alreadyInChained = chained.some((c) => {
         const mcLower = c.masterColumn.trim().toLowerCase()
-        return mcLower === colLower || cleanStr(c.masterColumn).toLowerCase() === colClean
+        return (
+          mcLower === colLower ||
+          cleanStr(c.masterColumn).toLowerCase() === colClean
+        )
       })
       if (!alreadyInExplicit && !alreadyInChained) {
         chained.push({ masterColumn: colStr, value: val })
@@ -780,13 +782,21 @@ export const buildMasterConditions = (
   }
 
   console.log('[buildMasterConditions] for field:', field.label || field.id, {
-    explicit,
     chained,
+    explicit,
     result: [...explicit, ...chained],
   })
 
   return [...explicit, ...chained]
 }
+
+// Master column types whose cells hold several values (split into options).
+const MULTI_VALUE_MASTER_TYPES = new Set([
+  'CHECKBOX',
+  'MULTI_SELECT',
+  'MULTIPLE_CHOICE',
+  'USERS',
+])
 
 export const fetchMasterFormColumnOptions = async (
   masterFormId: string,
@@ -797,6 +807,11 @@ export const fetchMasterFormColumnOptions = async (
   conditions?: Array<{ masterColumn: string; value: any }>,
 ): Promise<FieldOption[]> => {
   if (!masterFormId) return []
+  // Only multi-value master columns hold several values in one cell. Text
+  // like "NN, INC & SUBSIDIARIES" must stay one option, not split at commas.
+  let masterColumnIsMulti = false
+  const splitMasterValue = (value: string): string[] =>
+    masterColumnIsMulti ? splitStoredSelectValues(value) : [value]
 
   try {
     let formFields: any[] = []
@@ -808,9 +823,9 @@ export const fetchMasterFormColumnOptions = async (
       formApi.getFormDataById(masterFormId),
     )
     console.log('[fetchMasterFormColumnOptions] Master Form Def Response:', {
-      masterFormId,
-      masterFormColumn,
       formDefRes,
+      masterFormColumn,
+      masterFormId,
     })
     if (formDefRes.data) {
       let fJson = formDefRes.data.formJson || formDefRes.data._json
@@ -844,6 +859,9 @@ export const fetchMasterFormColumnOptions = async (
         f.label?.trim().toLowerCase() ===
           columnKeyOrLabel?.trim().toLowerCase() ||
         f.name?.trim().toLowerCase() === columnKeyOrLabel?.trim().toLowerCase(),
+    )
+    masterColumnIsMulti = MULTI_VALUE_MASTER_TYPES.has(
+      String(matchedField?.type || '').toUpperCase(),
     )
 
     if (matchedField) {
@@ -968,17 +986,17 @@ export const fetchMasterFormColumnOptions = async (
     )
 
     console.log('[MASTERDBG] inputs', {
-      masterFormId,
-      masterFormColumn,
-      parentValue,
-      parentMasterColumn,
-      showAllData,
-      conditions,
       candidateKeys: Array.from(candidateKeys),
       conditionKeys: activeConditions.map((c) => ({
         keys: Array.from(c.keys),
         values: Array.from(c.values),
       })),
+      conditions,
+      masterFormColumn,
+      masterFormId,
+      parentMasterColumn,
+      parentValue,
+      showAllData,
     })
 
     if (hasParentFilter && targetParentSet.size === 0 && !showAllData) {
@@ -1056,8 +1074,9 @@ export const fetchMasterFormColumnOptions = async (
     if (conditionsToApply.some((c) => c.rawValues.length > 1)) {
       byColumnFailed = true
     }
-    const filterKey = (filters: { columnName: string; columnValue: string }[]) =>
-      filters.map((f) => `${f.columnName}=${f.columnValue}`).join('&')
+    const filterKey = (
+      filters: { columnName: string; columnValue: string }[],
+    ) => filters.map((f) => `${f.columnName}=${f.columnValue}`).join('&')
     if (byColumnFailed) {
       // skip the by-column call
     } else if (
@@ -1117,7 +1136,7 @@ export const fetchMasterFormColumnOptions = async (
     if (!byColumnFailed && serverValues !== null) {
       for (const raw of serverValues as unknown[]) {
         for (const rawStr of extractScalarStrings(raw)) {
-          for (const item of splitStoredSelectValues(rawStr)) {
+          for (const item of splitMasterValue(rawStr)) {
             const itemStr = item.trim()
             if (itemStr) uniqueValues.add(itemStr)
           }
@@ -1267,7 +1286,7 @@ export const fetchMasterFormColumnOptions = async (
       if (val !== undefined && val !== null && val !== '') {
         const extractedStrings = extractScalarStrings(val)
         for (const rawStr of extractedStrings) {
-          const splitVals = splitStoredSelectValues(rawStr)
+          const splitVals = splitMasterValue(rawStr)
           for (const item of splitVals) {
             const itemStr = item.trim()
             if (itemStr) uniqueValues.add(itemStr)
@@ -1277,11 +1296,11 @@ export const fetchMasterFormColumnOptions = async (
     }
 
     console.log('[MASTERDBG] result', {
-      masterFormColumn,
       entries: rawEntries.length,
+      masterFormColumn,
+      options: uniqueValues.size,
       passedConditions: dbgPassedConditions,
       passedParent: dbgPassedParent,
-      options: uniqueValues.size,
       sampleEntryKeys: Object.keys(rawEntries[0] || {}).slice(0, 40),
     })
     const finalOptions = Array.from(uniqueValues).map((v) => ({
@@ -2140,7 +2159,12 @@ const ocrItemName = (raw?: string): string => {
 // The TYPE half of an OCR "Name,TYPE" item name, e.g. "DATE".
 const ocrItemType = (raw?: string): string => {
   const comma = (raw || '').indexOf(',')
-  return comma > 0 ? raw!.slice(comma + 1).trim().toUpperCase() : ''
+  return comma > 0
+    ? raw!
+        .slice(comma + 1)
+        .trim()
+        .toUpperCase()
+    : ''
 }
 
 const OCR_DATE_TYPES = new Set(['DATE', 'DATE_TIME'])
