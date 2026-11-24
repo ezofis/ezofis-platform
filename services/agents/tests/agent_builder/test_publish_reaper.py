@@ -21,6 +21,12 @@ from tests.agent_builder.conftest import needs_db
 from tests.agent_builder.eval_data import qualifier_case
 from tests.agent_builder.eval_support import TOY_QUALIFIER, CaseClient, decide
 
+@pytest.fixture(autouse=True)
+def _small_first_version_minimum(monkeypatch):
+    """These tests evaluate one or two cases. The first-version minimum (default 5, decision 4) has its own tests in test_a1b_settings.py."""
+    monkeypatch.setattr(config._base_settings(), "agent_builder_publish_min_cases", 1, raising=False)
+
+
 A, B = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
 
 
@@ -358,6 +364,13 @@ async def test_startup_sweep_over_catalog_reaps_without_touching_schema_less_ten
 
 
 # ---------------------------------------------------- per-agent policy and drift (PG)
+async def lower_account_rules(repo):
+    from app.agent_builder import settings_api
+    from app.agent_builder.api_common import ACTIONS, Actor
+
+    await settings_api.apply_changes(repo, Actor(id="admin@example.com", role="tenant_admin", perms=frozenset(ACTIONS)), {"important_cases": 0.3, "correct_decisions": 0.0})
+
+
 @needs_db
 async def test_publish_policy_endpoint_roundtrip_validation_audit_and_scope(c, pool):
     repo, v = await draft(pool)
@@ -365,6 +378,7 @@ async def test_publish_policy_endpoint_roundtrip_validation_audit_and_scope(c, p
     url = f"{base()}/agents/{slug}/publish-policy"
     j = (await c.get(url, headers=hdr())).json()
     assert j["policy"] == {} and j["effective"]["min_critical_pass_rate"] == {"value": 1.0, "source": "server default"}
+    await lower_account_rules(repo)  # an agent can only tighten the account rules (decision 4)
     r = await c.put(url, json={"min_critical_pass_rate": 0.59, "min_overall_match": None}, headers=hdr(actor="admin@example.com"))
     assert r.status_code == 200, r.text
     p = r.json()["policy"]
@@ -389,6 +403,7 @@ async def test_gate_uses_the_agent_threshold_and_reports_it(c, pool):
     url = f"{base()}/agent-versions/{v['id']}/publish"
     r = await c.post(url, json={}, headers=hdr())
     assert r.status_code == 409 and any("(server default)" in x for x in r.json()["detail"]["reasons"])
+    await lower_account_rules(repo)  # an agent can only tighten the account rules (decision 4)
     await c.put(f"{base()}/agents/{slug}/publish-policy", json={"min_critical_pass_rate": 0.4, "min_overall_match": 0.6}, headers=hdr())
     r = await c.post(url, json={}, headers=hdr())
     assert r.status_code == 409 and any("overall match 50% is below the required 60% (agent)" in x for x in r.json()["detail"]["reasons"])

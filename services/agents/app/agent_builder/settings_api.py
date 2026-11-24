@@ -86,7 +86,11 @@ async def load_rules(repo: Any, server: Optional[dict[str, Any]] = None) -> Opti
     if _pool(repo) is None:
         return None
     view = thresholds_view(await _stored(repo), server if server is not None else server_thresholds())
-    return {"min_critical_pass_rate": view["important_cases"], "min_overall_match": view["correct_decisions"], "min_cases": view["min_cases"]}
+
+    def named(v: dict[str, Any]) -> dict[str, Any]:  # the publish gate and its reasons have always called the non-tenant source "server default"
+        return {**v, "source": "server default"} if v["source"] == "default" else v
+
+    return {"min_critical_pass_rate": named(view["important_cases"]), "min_overall_match": named(view["correct_decisions"]), "min_cases": named(view["min_cases"])}
 
 
 async def tenant_gate(repo: Any) -> dict[str, Any]:

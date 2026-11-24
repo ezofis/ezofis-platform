@@ -133,7 +133,7 @@ async def test_a_change_is_stored_logged_and_null_puts_a_value_back():
     assert await settings_api.apply_changes(repo, admin(), {"important_cases": 0.8}) == {}  # nothing changed: no log entry
     assert len(repo.store[settings_api.KEY_LOG]) == 1
     await settings_api.apply_changes(repo, admin(), {"important_cases": None})
-    assert (await settings_api.load_rules(repo, SERVER))["min_critical_pass_rate"] == {"value": 1.0, "source": "default"}
+    assert (await settings_api.load_rules(repo, SERVER))["min_critical_pass_rate"] == {"value": 1.0, "source": "server default"}
     assert len(repo.store[settings_api.KEY_LOG]) == 2
 
 
@@ -327,3 +327,9 @@ def test_the_contract_fixtures_are_valid_json_with_the_documented_keys():
         assert set(d["gate"]) == {"enabled", "source", "new_agents", "agents_without_gate"}
     split = fixture("role-split.dry-run.json")
     assert split["applied"] is False and split["summary"]["actions_removed"] == sum(len(r["remove"]) for r in split["roles"])
+
+
+def test_the_case_count_falls_back_to_the_per_kind_blocks_of_a_finished_evaluation():
+    done = {"summary": {"a": {"cases": 3}, "b": {"cases": 2}}}  # the runner's final summary keeps only the per-kind blocks
+    assert first_version_reasons(done, 5) == []
+    assert "used 5" in first_version_reasons(done, 6)[0]

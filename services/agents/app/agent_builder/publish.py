@@ -118,7 +118,10 @@ def first_version_reasons(summary: dict[str, Any], min_cases: int) -> list[str]:
     """Plain reasons why an evaluation is too thin for the first version of an agent (empty = fine)."""
     out: list[str] = []
     n = summary.get("cases")
-    if not isinstance(n, int) or isinstance(n, bool):
+    if not isinstance(n, int) or isinstance(n, bool):  # the finished summary keeps the per-kind blocks; the kinds partition the cases
+        blocks = [b for b in (summary.get("summary") or {}).values() if isinstance(b, dict) and isinstance(b.get("cases"), int)]
+        n = sum(b["cases"] for b in blocks) if blocks else None
+    if n is None:
         out.append("the evaluation did not record how many test cases it used, so the minimum cannot be checked; run it again")
     elif n < min_cases:
         missing = min_cases - n

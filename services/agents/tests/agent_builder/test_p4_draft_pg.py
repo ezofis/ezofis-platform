@@ -100,7 +100,8 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     await make_live(pool)
     v = await view(c)
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
-    assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False}
+    assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False,
+                         "gate_off_for_agent": True, "gate_scope": "default"}
     assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
@@ -244,7 +245,8 @@ async def test_saving_the_same_content_writes_no_version(c, pool):
 async def test_gate_on_keeps_a_draft_until_published_and_never_changes_the_live_version(c, pool):
     await make_live(pool)
     r = await c.put(base() + "/settings", json={"evaluation_gate": True}, headers=hdr())
-    assert r.status_code == 200 and r.json() == {"evaluation_gate": True, "source": "tenant", "mode": "draft", "tenant_value": True, "server_default": False}
+    assert r.status_code == 200 and r.json() == {"evaluation_gate": True, "source": "tenant", "mode": "draft", "tenant_value": True, "server_default": False,
+                                                              "gate_off_for_agent": False, "gate_scope": "tenant"}
     v = await view(c)
     r1 = await put(c, "instructions", "Draft text one.", v["etag"])
     assert r1.status_code == 200, r1.text

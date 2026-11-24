@@ -1,12 +1,30 @@
 {
-  "policy": {"min_critical_pass_rate": null, "min_overall_match": 0.95},
+  "policy": {
+    "min_critical_pass_rate": null,
+    "min_overall_match": 0.95
+  },
   "tenant_defaults": {
-    "min_critical_pass_rate": {"value": 1.0, "source": "default"},
-    "min_overall_match": {"value": 0.9, "source": "default"}
+    "min_critical_pass_rate": {
+      "value": 1.0,
+      "source": "server default"
+    },
+    "min_overall_match": {
+      "value": 0.9,
+      "source": "server default"
+    }
   },
   "effective": {
-    "min_critical_pass_rate": {"value": 1.0, "source": "default"},
-    "min_overall_match": {"value": 0.95, "source": "agent"},
-    "max_failed_rate": {"value": 0.0, "source": "server default"}
+    "min_critical_pass_rate": {
+      "value": 1.0,
+      "source": "server default"
+    },
+    "min_overall_match": {
+      "value": 0.95,
+      "source": "agent"
+    },
+    "max_failed_rate": {
+      "value": 0.0,
+      "source": "server default"
+    }
   }
 }
