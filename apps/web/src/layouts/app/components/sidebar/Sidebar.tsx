@@ -3,6 +3,7 @@ import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useLicensePending from '@/hooks/useLicensePending'
 import useStaffAccess from '@/hooks/useStaffAccess'
+import useAgentsModule from '@/pages/agents/useAgentsModule'
 import authUserStore from '@/stores/authUserStore'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 import type { Menus } from '../../types'
@@ -18,6 +19,8 @@ const Sidebar = () => {
   // EZOFIS platform staff only: the API decides, so a customer's admin never sees this entry.
   const { isStaff } = useStaffAccess()
   const licensePending = useLicensePending()
+  // Hidden until the server reports features.agents_module for this account.
+  const { visible: showAgents } = useAgentsModule()
 
   const menus: Menus = [
     {
@@ -34,6 +37,9 @@ const Sidebar = () => {
           permissionKey: 'workflow-inbox',
           route: '/requests',
         },
+        ...(showAgents
+          ? [{ icon: 'lucide:bot', label: t`Agents`, route: '/agents' }]
+          : []),
         {
           icon: 'lucide:folder',
           label: t`Folders`,
