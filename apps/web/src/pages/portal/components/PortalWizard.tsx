@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PortalWorkflowViewFormat } from '@/pages/settings/helpers/portalConfigStorage'
 import { uploadForOcr } from '@/api/v6/folder/folder'
 import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
+import { getWorkflowRequestDraft } from '@/api/v6/workflowRequestDrafts'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -88,7 +89,9 @@ import {
   type PortalWizardSource,
 } from '../helpers/portalWizardLoad'
 import { getStartActionLabel } from '../helpers/portalWorkflowAccess'
+import { usePortalDraftAutoSave } from '../hooks/usePortalDraftAutoSave'
 import PortalDocumentUpload from './PortalDocumentUpload'
+import PortalDraftSaveStatus from './PortalDraftSaveStatus'
 import { PortalDetailSkeleton } from './PortalLayoutSkeleton'
 import { notifyPortalSuccess } from './PortalSuccessCelebration'
 
@@ -107,6 +110,10 @@ type PendingOcrFile = {
 }
 
 type PortalWizardProps = {
+  // Reopen this saved draft instead of starting a new submission
+  draftId?: string
+  // Portal the submission is made from (drafts are listed per portal)
+  portalId?: string
   // Portal setting: Same as workflow, Document & Form, Form or Document
   viewFormat?: PortalWorkflowViewFormat
   workflowId: string
@@ -153,6 +160,8 @@ const readRequestNo = (data: unknown): string | null => {
 }
 
 const PortalWizard = ({
+  draftId,
+  portalId,
   viewFormat,
   workflowId,
   workflowName,
@@ -189,24 +198,52 @@ const PortalWizard = ({
   // Document view hides the form; it comes back when required fields are left
   const [revealForm, setRevealForm] = useState(false)
   const [preparingFieldId, setPreparingFieldId] = useState<string | null>(null)
+  // The draft this submission auto-saves to: the one reopened, or a new id
+  const [activeDraft, setActiveDraft] = useState<{
+    id: string
+    version: number
+  } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setLoadError('')
-    void loadPortalWizard(workflowId, workflowName)
-      .then((result) => {
+    setActiveDraft(null)
+    void Promise.all([
+      loadPortalWizard(workflowId, workflowName),
+      draftId ? getWorkflowRequestDraft(draftId) : Promise.resolve(null),
+    ])
+      .then(([result, savedDraft]) => {
         if (cancelled) return
+        const restored =
+          savedDraft?.data && savedDraft.data.status === 'DRAFT'
+            ? savedDraft.data
+            : null
+        if (draftId && !restored) {
+          showToast({
+            message: t`This draft is no longer available. Starting a new submission.`,
+            variant: 'info',
+          })
+        }
         setSource(result)
         setRevealForm(false)
         // Seed the form's configured defaults (user email/name, today's date,
         // single-option selects, table starting rows, calculated fields) the
         // same way the in-app new request does.
+        const seeded = hydrateFormModel(result.panels, null, {
+          formRules: result.formRules,
+          initialDefaults: buildInitialFormModel(result.panels),
+        })
+        // A reopened draft brings back what the user typed, over the defaults
         setAnswers(
-          hydrateFormModel(result.panels, null, {
-            formRules: result.formRules,
-            initialDefaults: buildInitialFormModel(result.panels),
-          }),
+          restored
+            ? { ...seeded, ...(restored.formValues as AnswerMap) }
+            : seeded,
+        )
+        setActiveDraft(
+          restored
+            ? { id: restored.id, version: restored.version }
+            : { id: crypto.randomUUID(), version: 0 },
         )
         setFiles([])
         setExtraFiles([])
@@ -234,7 +271,7 @@ const PortalWizard = ({
     return () => {
       cancelled = true
     }
-  }, [t, workflowId, workflowName])
+  }, [draftId, t, workflowId, workflowName])
 
   const panels = useMemo(() => source?.panels || [], [source])
   // Same rule as the in-app new request: the document upload is only for
@@ -253,6 +290,16 @@ const PortalWizard = ({
     [source, viewFormat],
   )
   const needsDocumentSection = viewParts.showDocument
+
+  // Auto-save what the user types as a draft, so they can leave and come back
+  const draftSave = usePortalDraftAutoSave({
+    draftId: activeDraft?.id ?? null,
+    enabled: Boolean(source) && !loading,
+    initialVersion: activeDraft?.version ?? 0,
+    portalId,
+    values: answers,
+    workflowId: source?.workflowId || workflowId,
+  })
   const showFormSections = viewParts.showForm || revealForm
   const documentTitle =
     source?.fileFields[0]?.label ||
@@ -1146,6 +1193,7 @@ const PortalWizard = ({
           if (commentError) {
             showToast({ message: commentError, variant: 'error' })
           }
+          await draftSave.markSubmitted(apInstanceId)
           onSubmitted()
         }
         return
@@ -1328,12 +1376,14 @@ const PortalWizard = ({
       )
       if (error) throw new Error(String(error))
 
+      const startedInstanceId = readStartedInstanceId(data)
       const commentError = await postPendingComments(
-        readStartedInstanceId(data),
+        startedInstanceId,
         pendingComments,
       )
       notifyRequestCreated(readRequestNo(data))
       if (commentError) showToast({ message: commentError, variant: 'error' })
+      await draftSave.markSubmitted(startedInstanceId)
       onSubmitted()
     } catch (error) {
       console.error(error)
@@ -1564,6 +1614,7 @@ const PortalWizard = ({
           )}
         >
           <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
+            <PortalDraftSaveStatus status={draftSave.status} />
             {needsDocumentSection ? (
               <div className='scroll-mt-3' id={PORTAL_SECTION_DOCUMENT}>
                 <PortalDocumentUpload

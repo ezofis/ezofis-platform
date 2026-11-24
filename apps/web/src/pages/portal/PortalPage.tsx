@@ -465,6 +465,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   } else if (view === 'wizard' && selectedWorkflowId) {
     content = (
       <PortalWizard
+        portalId={portalId}
         viewFormat={portal?.workflowViewFormat}
         workflowId={selectedWorkflowId}
         workflowName={selectedWorkflowName}
