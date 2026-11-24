@@ -1144,7 +1144,8 @@ const PortalWizard = ({
                 repositoryId: String(source.repositoryId),
               }
             : null)
-        if (pending && needsDocumentSection) stagedPrimary = await stagePrimaryFile(pending)
+        if (pending && needsDocumentSection)
+          stagedPrimary = await stagePrimaryFile(pending)
         extraAttachments = await stageExtraFiles()
         setStaging(false)
       }
@@ -1182,7 +1183,10 @@ const PortalWizard = ({
             formModel[fieldId] = {
               fileId: data.fileId,
               fileName: value.fileName,
-              repositoryId: data.repositoryId || value.repositoryId || String(source.repositoryId),
+              repositoryId:
+                data.repositoryId ||
+                value.repositoryId ||
+                String(source.repositoryId),
             }
           }
         }
@@ -1214,15 +1218,21 @@ const PortalWizard = ({
                   if (!fileObj || typeof fileObj !== 'object') return fileObj
                   if (fileObj.fileId || !fileObj.rawFile) return fileObj
 
-                  const { data, error } = await uploadAndIndexApi.uploadWithOcr({
-                    fields: repoFieldHints,
-                    file: fileObj.rawFile,
-                    metadata: repoMetadataFor(formModel, fileObj.fileName || fileObj.name),
-                    ocrFieldList: fileObj.ocrFieldList,
-                    ocrJson: fileObj.ocrJson,
-                    ocrText: extractOcrText(fileObj.ocrJson),
-                    repositoryId: fileObj.repositoryId || String(source.repositoryId),
-                  })
+                  const { data, error } = await uploadAndIndexApi.uploadWithOcr(
+                    {
+                      fields: repoFieldHints,
+                      file: fileObj.rawFile,
+                      metadata: repoMetadataFor(
+                        formModel,
+                        fileObj.fileName || fileObj.name,
+                      ),
+                      ocrFieldList: fileObj.ocrFieldList,
+                      ocrJson: fileObj.ocrJson,
+                      ocrText: extractOcrText(fileObj.ocrJson),
+                      repositoryId:
+                        fileObj.repositoryId || String(source.repositoryId),
+                    },
+                  )
                   if (error || !data?.fileId) {
                     throw new Error(
                       error ||
@@ -1233,12 +1243,17 @@ const PortalWizard = ({
                     fileId: data.fileId,
                     fileName: fileObj.fileName || fileObj.name,
                     fileSize: fileObj.fileSize ?? fileObj.size,
-                    repositoryId: data.repositoryId || fileObj.repositoryId || String(source.repositoryId),
+                    repositoryId:
+                      data.repositoryId ||
+                      fileObj.repositoryId ||
+                      String(source.repositoryId),
                   }
                 }
 
                 if (Array.isArray(cellVal)) {
-                  const hasUnstaged = cellVal.some((item) => item?.rawFile && !item?.fileId)
+                  const hasUnstaged = cellVal.some(
+                    (item) => item?.rawFile && !item?.fileId,
+                  )
                   if (hasUnstaged) {
                     const stagedList = []
                     for (const item of cellVal) {
@@ -1247,7 +1262,10 @@ const PortalWizard = ({
                     nextRow[colKey] = stagedList
                     rowUpdated = true
                   }
-                } else if ((cellVal as any).rawFile && !(cellVal as any).fileId) {
+                } else if (
+                  (cellVal as any).rawFile &&
+                  !(cellVal as any).fileId
+                ) {
                   nextRow[colKey] = await stageCellFile(cellVal)
                   rowUpdated = true
                 }
@@ -1561,6 +1579,7 @@ const PortalWizard = ({
                     formModel={portalFormModel}
                     hasAttemptedSubmit={attemptedSubmit}
                     hiddenFieldIds={hiddenFileFieldIds}
+                    layout={source.layout}
                     missingMandatoryFieldIds={missingMandatoryFieldIds}
                     panels={formPanels}
                     preparingFieldId={preparingFieldId}
