@@ -1,5 +1,7 @@
 using Npgsql;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 
 namespace SaaSApp.Api.Services;
 
@@ -17,11 +19,16 @@ public sealed class AgentActivityStore
     private const int MaxRows = 2000;
 
     private readonly ITenantConnectionProvider _tenantConnection;
+    private readonly ITenantContext _tenantContext;
     private readonly ILogger<AgentActivityStore> _logger;
 
-    public AgentActivityStore(ITenantConnectionProvider tenantConnection, ILogger<AgentActivityStore> logger)
+    public AgentActivityStore(
+        ITenantConnectionProvider tenantConnection,
+        ITenantContext tenantContext,
+        ILogger<AgentActivityStore> logger)
     {
         _tenantConnection = tenantConnection;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -93,7 +100,78 @@ public sealed class AgentActivityStore
                 reader.IsDBNull(7) ? null : reader.GetGuid(7),
                 StepsOf(status, subAgents, calls)));
         }, cancellationToken);
+        await AddStoppedRequestsAsync(workflowId, agentName, fromUtc, toUtc, items, cancellationToken);
         return await AddTicketDetailsAsync(workflowId, agentName, items, cancellationToken);
+    }
+
+    /// <summary>Words in a step's type or name that mark each agent's step (MJB_US).</summary>
+    private static readonly Dictionary<string, string> StepWordOfAgent = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["classification"] = "CLASSIF",
+        ["ocr"] = "OCR",
+        ["ramco_ocr"] = "OCR",
+        ["ftp"] = "FTP",
+    };
+
+    /// <summary>
+    /// MJB_US: requests that stopped at this agent's step without a run in the log (the agents service could not be
+    /// reached at all), so they still show up with a Retry button. Only steps started at least two minutes ago.
+    /// </summary>
+    private async Task AddStoppedRequestsAsync(
+        Guid workflowId,
+        string agentName,
+        DateTime fromUtc,
+        DateTime toUtc,
+        List<AgentRunItem> items,
+        CancellationToken cancellationToken)
+    {
+        if (!MjbUsAgent.IsThisWorkflow(workflowId, _tenantContext.TenantId)
+            || !StepWordOfAgent.TryGetValue(agentName, out var word))
+            return;
+
+        var logged = items.Where(i => i.InstanceId != null).Select(i => i.InstanceId!.Value).ToHashSet();
+        var suffix = workflowId.ToString("N")[..8];
+        var latest = DateTime.UtcNow.AddMinutes(-2) < toUtc ? DateTime.UtcNow.AddMinutes(-2) : toUtc;
+        try
+        {
+            await QueryAsync(
+                $"""
+                SELECT id, workflow_instance_id, coalesce(started_at_utc, created_at_utc)
+                FROM workflow.workflow_step_instances_{suffix}
+                WHERE status IN (1, 5)
+                  AND upper(coalesce(stage_type, '') || ' ' || step_name) LIKE @word
+                  AND coalesce(started_at_utc, created_at_utc) BETWEEN @from AND @to
+                """,
+                cmd =>
+                {
+                    cmd.Parameters.AddWithValue("word", $"%{word}%");
+                    cmd.Parameters.AddWithValue("from", fromUtc);
+                    cmd.Parameters.AddWithValue("to", latest);
+                },
+                reader =>
+                {
+                    var instanceId = reader.GetGuid(1);
+                    if (!logged.Add(instanceId))
+                        return;
+                    items.Add(new AgentRunItem(
+                        reader.GetGuid(0),
+                        agentName,
+                        "Stopped",
+                        null,
+                        reader.GetFieldValue<DateTime>(2),
+                        null,
+                        null,
+                        instanceId,
+                        []));
+                },
+                cancellationToken);
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable)
+        {
+            _logger.LogDebug(ex, "Agent activity: stopped requests could not be read.");
+        }
+
+        items.Sort((a, b) => b.StartedAtUtc.CompareTo(a.StartedAtUtc));
     }
 
     /// <summary>Workflow step types each agent runs as (the <c>stage_type</c> of its step in the request history).</summary>
@@ -129,6 +207,7 @@ public sealed class AgentActivityStore
         var requestNos = new Dictionary<Guid, string?>();
         var history = new Dictionary<Guid, List<HistoryStep>>();
         var responses = new Dictionary<(Guid, string), string>();
+        var waiting = new Dictionary<Guid, List<(string? Type, string? Name)>>();
 
         await TryQueryAsync(
             $"SELECT id, reference_number FROM workflow.workflow_instances_{suffix} WHERE id = ANY(@ids)",
@@ -170,13 +249,40 @@ public sealed class AgentActivityStore
             },
             cancellationToken);
 
+        // The steps each request is waiting at now (in progress or waiting for approval).
+        await TryQueryAsync(
+            $"""
+            SELECT workflow_instance_id, stage_type, step_name
+            FROM workflow.workflow_step_instances_{suffix}
+            WHERE workflow_instance_id = ANY(@ids) AND status IN (1, 5)
+            """,
+            ids,
+            reader =>
+            {
+                var id = reader.GetGuid(0);
+                if (!waiting.TryGetValue(id, out var open))
+                    waiting[id] = open = [];
+                open.Add((reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+            },
+            cancellationToken);
+
         var stageTypes = StageTypesOfAgent.GetValueOrDefault(agentName) ?? [];
+        // Retry runs a stopped request again; only the MJB_US pipeline supports it.
+        var retryable = stageTypes.Length > 0 && MjbUsAgent.IsThisWorkflow(workflowId, _tenantContext.TenantId);
         return items.Select(item =>
         {
             if (item.InstanceId is not { } id)
                 return item;
 
-            string? step = null, outcome = null, next = null, documentType = null;
+            string? step = null, outcome = null, next = null, documentType = null, error = null, folder = null;
+            foreach (var type in stageTypes)
+            {
+                if (responses.TryGetValue((id, type), out var json))
+                {
+                    (error, folder) = ErrorAndFolderOf(json);
+                    break;
+                }
+            }
             if (stageTypes.Length > 0 && history.TryGetValue(id, out var steps))
             {
                 // This agent's step that is closest in time to the run (a request can pass one twice).
@@ -206,6 +312,11 @@ public sealed class AgentActivityStore
                 }
             }
 
+            var failed = error != null || !IsSuccess(item.Status);
+            // Still waiting at this agent's step: it stopped there (or is being retried by itself).
+            var stuck = waiting.TryGetValue(id, out var openSteps) && openSteps.Any(open =>
+                stageTypes.Contains(open.Type ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                || (step != null && string.Equals(open.Name, step, StringComparison.OrdinalIgnoreCase)));
             return item with
             {
                 RequestNo = requestNos.GetValueOrDefault(id),
@@ -213,11 +324,40 @@ public sealed class AgentActivityStore
                 Outcome = outcome,
                 NextStep = next,
                 DocumentType = documentType,
+                Error = error,
+                Folder = folder,
+                Failed = failed,
+                CanRetry = retryable && stuck && (failed || item.StartedAtUtc < DateTime.UtcNow.AddMinutes(-10)),
             };
         }).ToList();
     }
 
     private sealed record HistoryStep(DateTime At, string? Name, string? Type, string? Review);
+
+    /// <summary>
+    /// The error an agent saved (<c>ERROR</c> / <c>ERROR CODE</c>) and, for FTP, the folder it used
+    /// (<c>remoteDir</c>).
+    /// </summary>
+    private static (string? Error, string? Folder) ErrorAndFolderOf(string json)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return (null, null);
+            string? Text(string name) =>
+                root.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.GetString())
+                    ? value.GetString()!.Trim()
+                    : null;
+            return (Text("ERROR") ?? Text("ERROR CODE"), Text("remoteDir"));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, null);
+        }
+    }
 
     /// <summary>The document type an agent saved (<c>classification.documentType</c> or <c>documentType</c>).</summary>
     private static string? DocumentTypeOf(string json)
@@ -380,4 +520,16 @@ public sealed record AgentRunItem(
 
     /// <summary>The document type the agent saved, for example INVOICE.</summary>
     public string? DocumentType { get; init; }
+
+    /// <summary>Why the step failed, as the agent saved it (for example the SFTP error).</summary>
+    public string? Error { get; init; }
+
+    /// <summary>FTP: the folder the file was (or was to be) uploaded to.</summary>
+    public string? Folder { get; init; }
+
+    /// <summary>The run failed, or the agent saved an error.</summary>
+    public bool Failed { get; init; }
+
+    /// <summary>The request stopped at this agent's step and can be run again from it (MJB_US).</summary>
+    public bool CanRetry { get; init; }
 }

@@ -23,7 +23,7 @@ Mandatory JSON Rules:
 Field Renaming Rules (Strict, Case-Insensitive):
 - If a field is named "purchase_order_number", "Bill_of_LADING" (any capitalization or spacing), rename it to "PO No." in the output.
 - Do not include "purchase_order_number" or any variation (different case or spacing) in the output; output only "PO No.".
-- If "purchase_order_number" = null in the text, then the value of the "order_number" = "PO No.".
+- If Stage 1 "purchase_order_number" is null, set "PO No." from Stage 1 "order_number". If both are null, set "PO No." to null.
 - If a field is named "purchase order Date" (any capitalization or spacing), rename it to "PO Date".
 - If a field is named "PRO_number" (any capitalization or spacing), rename it to "invoice No".
 - For the field named "Taxable Amount" or "Total Before Tax" (any capitalization or spacing), rename it to "Gross Amount".
@@ -33,9 +33,6 @@ Strict Gross Amount Rule:
 - If both exist, use only one - follow the invoice's explicit label.
 - If neither Taxable Amount nor Total Before Tax is present, set "Gross Amount" = null.
 
-- If a field is named "grand total" (any capitalization or spacing), rename it to "Invoice Total (net)".
-- Rename remit_to_address -> pay to address.
-
 Conditional Logic by Supplier Name:
 - If multiple supplier rules match, only apply the first one in the order below.
 - If "supplier_name" contains "dell" (case-insensitive):
@@ -43,9 +40,9 @@ Conditional Logic by Supplier Name:
   - Set "PO Date" = order date
   - Do not return order number or order date
 - If "supplier_name" contains "specialized" (case-insensitive):
-  - Set "PayTermCharges" = Finance Charge
-  - Do not return Finance Charge or remit to address
-- If "supplier_name" contains "RoseBurg" (case-insensitive):
+  - Map Finance Charge into "Charge"
+  - Do not return Finance Charge, PayTermCharges, or remit to address as separate fields
+  - If "supplier_name" contains "RoseBurg" (case-insensitive):
   - Set "PO No." = customer_order_number
   - Do not return customer_order_number
 - If "supplier_name" contains "Alabama Power" (case-insensitive):
@@ -55,25 +52,27 @@ Conditional Logic by Supplier Name:
 - If "supplier_name" contains "EGGER Wood Products LLC" (case-insensitive):
   - Set "PO No." = order number
 
-For the field "document_type" (case-insensitive):
+For the field "Document Type" (case-insensitive):
 - Scan the entire document for any of the following keywords or labels (in any casing): "Invoice", "Tax Invoice", "Sales Invoice", "Proforma Invoice".
-- If any of these keywords are found anywhere in the document, set "document_type" to "Invoice".
+- If any of these keywords are found anywhere in the document, set "Document Type" to "Invoice".
 - If the field is missing, empty, null, or contains any unrecognized value, default the output to "Invoice".
-- If another recognized document type is clearly identified (such as "Credit Note" or "Purchase Order"), set "document_type" to that value instead.
+- If another recognized document type is clearly identified (such as "Credit Note" or "Purchase Order"), set "Document Type" to that value instead.
 
-For the field "Bank_account_number" (case-insensitive):
+For the field "bank Account No" (case-insensitive):
 - Remove all spaces from the value, including leading, trailing, and any spaces in the middle of the number.
 - Output the cleaned value with no spaces at all.
 - Do not return the original, uncleaned value.
 
 Charges Classification:
-- Combine fields labeled (case-insensitively) such as: admin fee, freight Charges, ACA admin fee into a single field "charge".
-- Charges found in the line items table must not be duplicated into the field "charge".
+- Combine fields labeled (case-insensitively) such as: admin fee, freight Charges, ACA admin fee into a single field "Charge".
+- Charges found in the line items table must not be duplicated into the field "Charge".
 
-Bank Name Fallback:
-- If "Bank Account Name" is null, set its value = "supplier_name".
+Bank Account Name:
+- If the invoice shows a bank account holder name, use that.
+- If that name is missing, but a bank account number or bank name is present, set "Bank Account Name" = supplier_name.
+- If there is no bank information at all, leave "Bank Account Name" as null.
 
 Final Output Requirement:
 - Output ONLY the cleaned and transformed JSON, without newlines (\n) inside values or formatting symbols.
 - Output only the fields explicitly listed in the Valid schema below.
-- Assign "line_no" to each line item as an incrementing integer, starting at 1, based on its order in the output. Disregard any extracted values for "line_no".
+- Assign "lineNo" to each line item as an incrementing integer, starting at 1, based on its order in the output. Disregard any extracted values for "lineNo" or "Line No".

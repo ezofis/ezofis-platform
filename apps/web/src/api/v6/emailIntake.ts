@@ -189,6 +189,17 @@ export const downloadEmailActivityEml = async (
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/** Reprocess button: starts the tickets of a failed email again from its saved .eml. */
+export const reprocessEmailActivity = (workflowId: string, folder: string) =>
+  request<{ queued: number }>(
+    {
+      method: 'POST',
+      params: { folder },
+      url: `${BASE_URL}/workflows/${workflowId}/activity/reprocess`,
+    },
+    'Could not reprocess this email.',
+  )
+
 export const disconnectEmailIntakeMailbox = (mailboxId: string) =>
   request<void>(
     { method: 'DELETE', url: `${BASE_URL}/mailboxes/${mailboxId}` },

@@ -648,6 +648,22 @@ public sealed class EmailIngestController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Admin report: Reprocess a failed email. Starts its tickets again from the saved .eml; tickets that were
+    /// already created are kept.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [HttpPost("workflows/{workflowId:guid}/activity/reprocess")]
+    public Task<IActionResult> ReprocessEmail(
+        Guid workflowId,
+        [FromQuery] string folder,
+        CancellationToken cancellationToken) =>
+        RunForTenant(async tenantId => new
+        {
+            queued = await _services.GetRequiredService<SaaSApp.Workflow.Infrastructure.Services.EmailIntakeEmlService>()
+                .ReprocessAsync(tenantId, workflowId, folder, CurrentUserId, cancellationToken)
+        });
+
     /// <summary>Email Intake mailboxes (Mail Connect), optionally for one workflow.</summary>
     [HttpGet("intake/mailboxes")]
     [ProducesResponseType(typeof(IReadOnlyList<EmailIngestMailboxDto>), StatusCodes.Status200OK)]

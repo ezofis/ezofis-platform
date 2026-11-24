@@ -25,11 +25,18 @@ NOT_CONFIGURED_ERROR = (
 
 
 def _folder(value: Any) -> Optional[str]:
-    """A remote folder as an absolute POSIX path ("processed" → "/processed"); None when empty or unsafe."""
-    text = str(value or "").strip().replace("\\", "/")
-    if not text or ".." in text.split("/"):
+    """A remote folder as an absolute POSIX path ("processed" → "/processed"); None when empty or unsafe.
+
+    Spaces around each folder name are dropped, so " /UAT/ Processed /" and "/UAT/Processed" are the same folder
+    (a stray space would otherwise create a second, look-alike folder on the server).
+    """
+    parts = [p.strip() for p in str(value or "").replace("\\", "/").split("/")]
+    parts = [p for p in parts if p]
+    if ".." in parts:
         return None
-    return "/" + text.strip("/") if text.strip("/") else "/"
+    if not parts:
+        return "/" if str(value or "").strip() else None
+    return "/" + "/".join(parts)
 
 
 def resolve_sftp(settings: Settings, overrides: Optional[dict[str, Any]] = None) -> dict[str, Any]:

@@ -282,7 +282,7 @@ def test_classification_uses_client_prompt_from_skills_folder(client, monkeypatc
     assert "Many files are an invoice PLUS attachments." in system
     assert "Invoice or credit note anywhere in the OCR → INVOICE or CREDIT_NOTE." in system
     assert "INVOICE, CREDIT_NOTE, STATEMENT, TERMS, BOL, PACKING_LIST, BLANK, OTHER" in system
-    assert '{"label":"...","confidence":0.0,"reason":"..."}' in system
+    assert '{"label":"...","reason":"..."}' in system
 
 
 def test_classification_credit_note_is_not_an_invoice(client, monkeypatch):

@@ -34,6 +34,7 @@ public sealed class EmailIntakeEmlService
     private readonly WorkflowEmailDispatcher _dispatcher;
     private readonly IOptions<EmailIngestOptions> _options;
     private readonly EmailIntakeStatusStore _status;
+    private readonly IEmailIntakeActivityService _activity;
     private readonly ILogger<EmailIntakeEmlService> _logger;
 
     public EmailIntakeEmlService(
@@ -43,9 +44,11 @@ public sealed class EmailIntakeEmlService
         WorkflowEmailDispatcher dispatcher,
         IOptions<EmailIngestOptions> options,
         EmailIntakeStatusStore status,
+        IEmailIntakeActivityService activity,
         ILogger<EmailIntakeEmlService> logger)
     {
         _status = status;
+        _activity = activity;
         _options = options;
         _oauth = oauth;
         _httpClientFactory = httpClientFactory;
@@ -190,6 +193,95 @@ public sealed class EmailIntakeEmlService
             throw;
         }
     }
+
+    /// <summary>
+    /// Reprocess button of the Email activity report: starts the tickets of a failed email again from its saved
+    /// .eml. Tickets that were already created are kept (each ticket starts only once). Returns how many tickets
+    /// were queued again.
+    /// </summary>
+    public async Task<int> ReprocessAsync(
+        Guid tenantId,
+        Guid workflowId,
+        string folder,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var detail = await _activity.GetDetailJsonAsync(tenantId, workflowId, folder, cancellationToken)
+            ?? throw new KeyNotFoundException("This email's record was not found.");
+        var status = JsonSerializer.Deserialize<EmailIntakeStatus>(detail, StatusJson)
+            ?? throw new InvalidOperationException("This email's record could not be read.");
+        if (status.Status is not (EmailIntakeStatus.Failed or EmailIntakeStatus.PartlyFailed))
+            throw new InvalidOperationException("Only an email that failed can be reprocessed.");
+        if (!_options.Value.IntakeStartTickets)
+            throw new InvalidOperationException("Tickets are turned off (EmailIngest:IntakeStartTickets=false).");
+        var eml = await _activity.GetEmlAsync(tenantId, workflowId, folder, cancellationToken)
+            ?? throw new KeyNotFoundException("The email file was not found.");
+
+        var headers = WorkflowEmailDispatcher.ReadHeaders(eml);
+        var messageId = status.Email.MessageId
+            ?? headers.MessageId
+            ?? WorkflowEmailWebhookRules.ReadHeader(eml, "Message-ID");
+        var statusPath = EmailIntakeStatusStore.PathFor(folder.Trim().TrimEnd('/'));
+        var receivedUtc = status.ReceivedAtUtc == default
+            ? DateTime.UtcNow
+            : DateTime.SpecifyKind(status.ReceivedAtUtc, DateTimeKind.Utc);
+        var email = new IncomingEmail(
+            TenantId: tenantId,
+            WorkflowId: workflowId,
+            Source: string.IsNullOrWhiteSpace(status.Source) ? "gmail" : status.Source,
+            EventKey: WorkflowEmailWebhookRules.EventKey(workflowId, messageId, eml),
+            Eml: eml,
+            EmlUrl: null,
+            EmlFileName: EmlFileName(headers.Subject),
+            From: headers.From,
+            Subject: headers.Subject,
+            MessageId: messageId,
+            ReceivedUnix: new DateTimeOffset(receivedUtc).ToUnixTimeSeconds(),
+            ActorUserId: actorUserId,
+            Attachments: WorkflowEmailDispatcher.ReadAttachments(eml),
+            StatusPath: statusPath);
+
+        var (settings, plan) = await _dispatcher.PlanAsync(email, cancellationToken);
+        var planned = WorkflowEmailDispatcher.PlannedTickets(email, plan);
+        var created = status.Tickets
+            .Where(t => t.Status == EmailIntakeStatusTicket.CreatedState)
+            .Select(t => t.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var again = planned.Count(t => !created.Contains(t.Key));
+        if (again == 0)
+            throw new InvalidOperationException("Every ticket of this email was already created.");
+
+        await _status.UpdateAsync(tenantId, statusPath, current =>
+        {
+            current.Error = null;
+            current.Decision = plan.Reason;
+            foreach (var (key, file) in planned)
+            {
+                var ticket = current.Tickets.FirstOrDefault(t => t.Key == key);
+                if (ticket == null)
+                {
+                    current.Tickets.Add(new EmailIntakeStatusTicket { Key = key, File = file, UpdatedAtUtc = DateTime.UtcNow });
+                }
+                else if (ticket.Status != EmailIntakeStatusTicket.CreatedState)
+                {
+                    ticket.Status = EmailIntakeStatusTicket.QueuedState;
+                    ticket.Error = null;
+                    ticket.UpdatedAtUtc = DateTime.UtcNow;
+                }
+            }
+
+            current.Recompute();
+            current.Log($"Reprocess requested: {again} ticket(s) queued again.");
+        }, cancellationToken);
+
+        // Tickets that were already created keep their claim, so their jobs start nothing.
+        _dispatcher.Queue(email, settings, plan);
+        _logger.LogInformation(
+            "Email intake: reprocess of {Folder} queued {Count} ticket(s) again.", folder, again);
+        return again;
+    }
+
+    private static readonly JsonSerializerOptions StatusJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>Senders of Google / Microsoft account sign-in and security notices.</summary>
     private static readonly HashSet<string> AccountNoticeSenders = new(StringComparer.OrdinalIgnoreCase)

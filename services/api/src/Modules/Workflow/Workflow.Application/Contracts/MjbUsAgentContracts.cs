@@ -16,11 +16,32 @@ public sealed record MjbUsAgentJobArgs(
     string? ReceivedAt,
     string? MessageId,
     string? RepositoryId = null,
-    string? FormId = null);
+    string? FormId = null,
+    int Attempt = 0);
 
 public interface IMjbUsAgentJobClient
 {
     Task<string> EnqueueAsync(MjbUsAgentJobArgs args, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs the job again from the step in <see cref="MjbUsAgentJobArgs.ActivityId"/> after <paramref name="delay"/>
+    /// (at once when zero). <paramref name="label"/> is the progress message shown while it waits.
+    /// </summary>
+    Task<string> ScheduleAsync(
+        MjbUsAgentJobArgs args,
+        TimeSpan delay,
+        string label,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Retry button of the Agent Activity report: runs the MJB request again from the agent step where it stopped
+/// (Classification, OCR or FTP). Uses what the earlier steps saved, so the email is not needed again.
+/// </summary>
+public interface IMjbUsAgentRetryService
+{
+    /// <summary>Queues the retry and returns the job id. Throws <see cref="InvalidOperationException"/> when the request cannot be retried.</summary>
+    Task<string> RetryAsync(Guid workflowId, Guid instanceId, Guid? actorUserId, CancellationToken cancellationToken = default);
 }
 
 public interface IMjbUsAgentPipelineService

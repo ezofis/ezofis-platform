@@ -18,8 +18,16 @@ export interface AgentRunItem {
   startedAtUtc: string
   status: string
   steps: AgentRunStep[]
+  /** The request stopped at this agent's step and can be run again from it (MJB_US). */
+  canRetry?: boolean
   /** The document type the agent saved, e.g. INVOICE. */
   documentType?: null | string
+  /** Why the step failed, as the agent saved it (e.g. the SFTP error). */
+  error?: null | string
+  /** The run failed, or the agent saved an error. */
+  failed?: boolean
+  /** FTP: the folder the file was (or was to be) uploaded to. */
+  folder?: null | string
   /** The step the request went to next, e.g. "OCR Agent" or "FTP Unprocessed". */
   nextStep?: null | string
   /** How this agent's step ended in the request, e.g. SUCCEEDED or Failed. */
@@ -90,6 +98,17 @@ export const listAgentRuns = (
       url: `/agent-activity/workflows/${workflowId}/runs`,
     },
     'Could not load the agent runs.',
+  )
+
+/** Retry button: runs a stopped request again from the agent step it is waiting at. */
+export const retryAgentRun = (workflowId: string, instanceId: string) =>
+  request<{ jobId: string }>(
+    {
+      data: { instanceId },
+      method: 'POST',
+      url: `/agent-activity/workflows/${workflowId}/runs/retry`,
+    },
+    'Could not retry this request.',
   )
 
 /** Display names for the agents' technical names; others are shown in title case. */

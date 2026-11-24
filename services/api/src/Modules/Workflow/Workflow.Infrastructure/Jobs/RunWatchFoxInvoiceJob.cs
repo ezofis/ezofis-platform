@@ -42,7 +42,8 @@ public sealed class RunWatchFoxInvoiceJob
         _logger = logger;
     }
 
-    [AutomaticRetry(Attempts = 2)]
+    // A ticket that could not be started is tried again after 1 and 5 minutes; then the email shows Reprocess.
+    [AutomaticRetry(Attempts = MjbRetry.EmailTicketAttempts, DelaysInSeconds = new[] { 60, 300 })]
     [JobDisplayName("WatchFox invoice")]
     public async Task Execute(WatchFoxInvoiceJobArgs args, PerformContext? context)
     {
@@ -113,9 +114,17 @@ public sealed class RunWatchFoxInvoiceJob
             _logger.LogError(ex, "WatchFox invoice job failed for {EventKey}.", args.EventKey);
             await ReleaseClaimAsync(args.EventKey);
             // Hangfire retries the job; a later success replaces this with "Created".
+            // While Hangfire still has a try left the ticket shows as waiting, so Reprocess is offered only at the end.
+            var retriesLeft = (context?.GetJobParameter<int>("RetryCount") ?? MjbRetry.EmailTicketAttempts)
+                < MjbRetry.EmailTicketAttempts;
             if (!string.IsNullOrWhiteSpace(args.StatusPath))
                 await _status.SetTicketAsync(
-                    args.TenantId, args.StatusPath, args.EventKey, EmailIntakeStatusTicket.FailedState, null, ex.Message);
+                    args.TenantId,
+                    args.StatusPath,
+                    args.EventKey,
+                    retriesLeft ? EmailIntakeStatusTicket.QueuedState : EmailIntakeStatusTicket.FailedState,
+                    null,
+                    retriesLeft ? $"{ex.Message} (trying again)" : ex.Message);
             throw;
         }
     }

@@ -1,12 +1,18 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { Option } from '@/types/option'
-import { type AgentRunItem, listAgentRuns } from '@/api/v6/agentActivity'
+import {
+  type AgentRunItem,
+  listAgentRuns,
+  retryAgentRun,
+} from '@/api/v6/agentActivity'
+import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
 
 interface Props {
@@ -25,7 +31,7 @@ const ABOVE_MODAL = 30010
 const groupOf = (status: string): StatusGroup => {
   const value = status.toLowerCase()
   if (['done', 'ok', 'succeeded', 'success'].includes(value)) return 'success'
-  if (/fail|error|reject|timeout/.test(value)) return 'failed'
+  if (/fail|error|reject|timeout|stopped/.test(value)) return 'failed'
   return 'other'
 }
 
@@ -93,10 +99,12 @@ const pretty = (value: string) => {
 }
 
 /**
- * The run's result as the workflow saw it: how this agent's step ended in the request (Succeeded / Failed), or the
- * agent call's own status when the request history has no step for it.
+ * The run's result as the workflow saw it: Failed when the agent saved an error (for example the SFTP upload
+ * failed), else how this agent's step ended in the request (Succeeded / Failed), or the agent call's own status
+ * when the request history has no step for it.
  */
-const resultOf = (run: AgentRunItem) => run.outcome || run.status
+const resultOf = (run: AgentRunItem) =>
+  run.failed && run.error ? 'Failed' : run.outcome || run.status
 
 /**
  * One agent's tab in the Agent Activity report: its runs in this workflow by date (up to 31 days). Each step of
@@ -109,6 +117,8 @@ export default function AgentRunsView({
 }: Props) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [retried, setRetried] = useState<string[]>([])
   const [from, setFrom] = useState(() =>
     isoDay(new Date(Date.now() - 6 * 86400000)),
   )
@@ -141,6 +151,26 @@ export default function AgentRunsView({
       ),
   })
 
+  const retry = useMutation({
+    mutationFn: (instanceId: string) => retryAgentRun(workflowId, instanceId),
+    onError: (err) =>
+      showToast({
+        message:
+          err instanceof Error ? err.message : t`Could not retry this request.`,
+        variant: 'error',
+      }),
+    onSuccess: (_, instanceId) => {
+      setRetried((ids) => [...ids, instanceId])
+      showToast({
+        message: t`Retry started. Refresh in a minute to see the result.`,
+        variant: 'success',
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['agent-activity', 'runs', workflowId],
+      })
+    },
+  })
+
   const stepColumns = useMemo(() => stepColumnsOf(runs), [runs])
   const shown = runs.filter(
     (run) => status === 'all' || groupOf(resultOf(run)) === status,
@@ -154,7 +184,9 @@ export default function AgentRunsView({
   // Extra columns only when some run has them (they come from the request's history).
   const hasStep = runs.some((run) => run.workflowStep)
   const hasDocumentType = runs.some((run) => run.documentType)
-  const hasNext = runs.some((run) => run.nextStep)
+  const hasNext = runs.some((run) => run.nextStep || run.folder)
+  // The Retry column only appears when some failed request can be run again.
+  const hasRetry = runs.some((run) => run.canRetry)
 
   const statusOptions: Option[] = [
     { id: 'all', name: t`All results` },
@@ -191,10 +223,11 @@ export default function AgentRunsView({
         run.workflowStep,
         pretty(resultOf(run)),
         run.documentType,
-        run.nextStep,
+        [run.nextStep, run.folder].filter(Boolean).join(' · '),
         ...stepColumns.map((step) => stepStatus(run, step) ?? ''),
         run.finishedAtUtc ? new Date(run.finishedAtUtc).toLocaleString() : '',
-        run.errorType ??
+        run.error ??
+          run.errorType ??
           run.steps?.map((step) => step.error).find(Boolean) ??
           '',
       ]
@@ -336,6 +369,7 @@ export default function AgentRunsView({
                     </th>
                   ))}
                   <th className='px-4 py-3 whitespace-nowrap'>{t`Completed at`}</th>
+                  {hasRetry ? <th className='px-4 py-3' /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -384,11 +418,20 @@ export default function AgentRunsView({
                       <StatusText
                         status={resultOf(run)}
                         title={
-                          run.outcome
+                          run.error ??
+                          (run.outcome
                             ? `${t`Agent call`}: ${run.status}`
-                            : run.errorType
+                            : run.errorType)
                         }
                       />
+                      {run.failed && run.error ? (
+                        <p
+                          className='max-w-[280px] truncate text-11 text-red-11'
+                          title={run.error}
+                        >
+                          {run.error}
+                        </p>
+                      ) : null}
                     </td>
                     {hasDocumentType ? (
                       <td className='px-4 py-2.5 text-gray-12'>
@@ -410,6 +453,15 @@ export default function AgentRunsView({
                         ) : (
                           <span className='text-gray-8'>—</span>
                         )}
+                        {run.folder ? (
+                          <span
+                            className='flex items-center gap-1 text-11 text-gray-10'
+                            title={t`SFTP folder`}
+                          >
+                            <Icon className='size-3' name='lucide:folder' />
+                            {run.folder}
+                          </span>
+                        ) : null}
                       </td>
                     ) : null}
                     {stepColumns.map((step) => (
@@ -423,6 +475,32 @@ export default function AgentRunsView({
                     <td className='px-4 py-2.5 text-gray-11'>
                       {formatWhen(run.finishedAtUtc)}
                     </td>
+                    {hasRetry ? (
+                      <td className='px-4 py-2.5'>
+                        {run.canRetry && run.instanceId ? (
+                          <Button
+                            color='gray'
+                            icon='lucide:rotate-ccw'
+                            label={t`Retry`}
+                            size='xs'
+                            title={t`Run this request again from this step`}
+                            variant='outline'
+                            disabled={
+                              retried.includes(run.instanceId) ||
+                              (retry.isPending &&
+                                retry.variables === run.instanceId)
+                            }
+                            loading={
+                              retry.isPending &&
+                              retry.variables === run.instanceId
+                            }
+                            onClick={() =>
+                              run.instanceId && retry.mutate(run.instanceId)
+                            }
+                          />
+                        ) : null}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

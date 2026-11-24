@@ -224,6 +224,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IMjbUsMailWorkflowStarter, MjbUsMailWorkflowStarter>();
         services.AddScoped<IMjbUsAgentPipelineService, MjbUsAgentPipelineService>();
         services.AddScoped<IMjbUsAgentJobClient, MjbUsAgentJobClient>();
+        services.AddScoped<IMjbUsAgentRetryService, MjbUsAgentRetryService>();
         services.AddScoped<RunMjbUsAgentJob>();
         services.AddHttpClient(nameof(QuanticsFormSyncService), client =>
         {

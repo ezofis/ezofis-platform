@@ -1,7 +1,7 @@
 """File Preparation tool — renames the document and the invoice JSON to the unique ref.
 
 Produces up to two files: `{ref}{ext}` (the document, when given) and `{ref}.json`.
-The JSON is the FTP contract shape when valid, the extraction as received when not.
+The JSON is the client format (see `ftp_json`) for both the processed and the unprocessed folder.
 """
 from __future__ import annotations
 
@@ -10,17 +10,7 @@ import mimetypes
 import posixpath
 from typing import Any, Optional
 
-from app.classification_skills.contract import numeric_id
-from app.tools.invoice_mapping import (
-    FTP_AGENT_NAME,
-    document_type as _document_type,
-    extraction_confidence,
-    map_invoice_header,
-    map_line_items,
-    now_iso,
-    remark as _remark,
-    safe_name,
-)
+from app.tools.invoice_mapping import remark as _remark, safe_name
 from app.tools.invoice_scorer import invoice_parts
 
 TOOL_ID = "file_preparation"
@@ -44,41 +34,29 @@ def unique_ref(
     return safe_name(str(ref))
 
 
-def invoice_contract(ocr_json: dict[str, Any], job: dict[str, Any], null_ratio: float) -> dict[str, Any]:
-    """FTP contract shape: source / environment / extraction with mapped header + line items."""
+def ftp_json(
+    ocr_json: dict[str, Any],
+    *,
+    remarks: Optional[dict[str, Any]],
+    ref: str,
+    source_name: str,
+) -> dict[str, Any]:
+    """The JSON file uploaded next to the document (client format):
+
+    {"OCRresult": {"invoice_header": {...}, "line_items": [...]}, "unique_ref_no", "Email_from",
+    "Email_subject", "received_filename"}. The OCR result is passed on exactly as the OCR agent returned it
+    (all its fields, no renaming). `unique_ref_no` is the request number.
+    """
     header, items = invoice_parts(ocr_json)
-    extraction = ocr_json.get("extraction") if isinstance(ocr_json.get("extraction"), dict) else {}
-    flat = {
-        "invoice_header": dict(header),
-        "line_items": items,
-        "confidence": ocr_json.get("confidence", extraction.get("confidence")),
-    }
-    remarks = job.get("remarks")
-    blob_path = job.get("filepath")
-    source_name = posixpath.basename((blob_path or job.get("filename") or "").replace("\\", "/"))
     return {
-        "agent": FTP_AGENT_NAME,
-        "documentType": _document_type(job, header),
-        "processedAt": now_iso(),
-        "source": {
-            "blobPath": blob_path or job.get("filename"),
-            "fileName": _remark(remarks, "Received Filename") or source_name or None,
-            "emailFrom": _remark(remarks, "From", "emailFrom"),
-            "emailSubject": _remark(remarks, "Email_Subject", "emailSubject", "Subject"),
+        "OCRresult": {
+            "invoice_header": dict(header),
+            "line_items": list(items),
         },
-        "environment": {
-            "envType": job.get("env_type"),
-            "tenantId": numeric_id(job.get("tenant_id")),
-            "workflowId": numeric_id(job.get("workflow_id")),
-            "repositoryId": numeric_id(job.get("repository_id")),
-            "instanceId": job.get("instance_id"),
-        },
-        "extraction": {
-            "model": job.get("model_display"),
-            "confidence": extraction_confidence(flat, null_ratio),
-            "invoiceHeader": map_invoice_header(header),
-            "lineItems": map_line_items(items),
-        },
+        "unique_ref_no": _remark(remarks, "Request No", "request_no", "requestNo") or ref,
+        "Email_from": _remark(remarks, "From", "emailFrom", "Email_from"),
+        "Email_subject": _remark(remarks, "Email_Subject", "emailSubject", "Subject", "Email_subject"),
+        "received_filename": _remark(remarks, "Received Filename", "received_filename") or source_name or None,
     }
 
 
@@ -118,19 +96,8 @@ def prepare_files(
     ocr_json = ocr_json if isinstance(ocr_json, dict) else {}
     source_name = posixpath.basename((filepath or filename or "").replace("\\", "/"))
     ref = unique_ref(remarks=remarks, source_name=source_name, instance_id=instance_id)
-    job = {
-        "remarks": remarks,
-        "filepath": filepath,
-        "filename": filename,
-        "tenant_id": tenant_id,
-        "workflow_id": workflow_id,
-        "repository_id": repository_id,
-        "instance_id": instance_id,
-        "env_type": env_type,
-        "document_type": document_type,
-        "model_display": model_display,
-    }
-    content = invoice_contract(ocr_json, job, null_ratio) if valid else ocr_json
+    # Same shape for the processed and the unprocessed folder.
+    content = ftp_json(ocr_json, remarks=remarks, ref=ref, source_name=source_name)
     json_bytes = json.dumps(content, ensure_ascii=False, indent=2).encode("utf-8")
 
     files: list[dict[str, Any]] = []
