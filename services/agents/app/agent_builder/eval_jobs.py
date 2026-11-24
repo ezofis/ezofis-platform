@@ -143,7 +143,7 @@ async def start_evaluation(*, repo: Any, runner: Any, jobs: EvalJobs, version: d
             created.set_result(rec)
 
     extras = {"set_ids": [str(s["id"]) for s in sets], "started_by": actor, "source": "evaluation_api",
-              "case_ids": [c.case_id for c in cases], "total": len(cases) * repeats}
+              "case_ids": [c.case_id for c in cases], "total": len(cases) * repeats, "cases": len(cases)}
     hooked = _HookedRepo(repo, extras, on_created)
     eval_runner = StoredCasesRunner(hooked, runner, first_set=sets[0], prepare=prepare_case_inputs)
 

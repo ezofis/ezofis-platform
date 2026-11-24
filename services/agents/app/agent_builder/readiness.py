@@ -5,8 +5,8 @@ evaluation the publish route reads and judges it with the same ``publish.judge``
 short sentences with a stable ``code``, and two rules the publish gate does not know yet are added here (the share of correct decisions as the
 person sees it, the important cases, and the minimum number of cases for a first version).
 
-The pass rules come through ONE small interface (:func:`load_rules`). Today it returns the defaults below; the Settings slice (A1b) replaces the
-provider with the tenant's stored values (:func:`set_rules_provider`). An agent's own publish policy can only make the rules stricter.
+The pass rules come through ONE small interface (:func:`load_rules`). It returns the account's stored values (Settings slice, A1b) or the defaults below; tests may replace the
+provider (:func:`set_rules_provider`; the default reads ``settings_api.load_rules``). An agent's own publish policy can only make the rules stricter.
 """
 from __future__ import annotations
 
@@ -32,7 +32,15 @@ RulesProvider = Callable[[Any, str], Awaitable[GateRules]]
 
 
 async def _default_rules(repo: Any, tenant_id: str) -> GateRules:
-    return GateRules()
+    """The account's rules from the Settings slice (``settings_api.load_rules``); the plain defaults for a repository without a database."""
+    from app.agent_builder import settings_api
+    from app.agent_builder.api import server_thresholds
+
+    tenant = await settings_api.load_rules(repo, server_thresholds())
+    if tenant is None:
+        return GateRules()
+    return GateRules(correct_decisions=float(tenant["min_overall_match"]["value"]), important_cases=float(tenant["min_critical_pass_rate"]["value"]),
+                     minimum_cases=int(tenant["min_cases"]["value"]))
 
 
 _provider: RulesProvider = _default_rules
@@ -63,7 +71,10 @@ _JUDGE_PATTERNS: list[tuple[re.Pattern[str], str, Optional[str]]] = [
     (re.compile(r"skipped|could not be stored|token cap|runner failure"), "evaluation_incomplete",
      "The last evaluation did not finish every test. Run it again."),
     (re.compile(r"not completed"), "evaluation_failed", "The last evaluation did not finish. Run it again."),
-    (re.compile(r"critical pass rate|overall match"), "", None),  # replaced by the meters below
+    (re.compile(r"first version needs at least"), "too_few_cases", "The last evaluation used too few test cases for a first version. Add test cases and run the evaluation again."),
+    (re.compile(r"did not record how many"), "cannot_verify", "The last evaluation cannot be checked against the minimum number of cases. Run the evaluation again."),
+    (re.compile(r"did not run cleanly"), "evaluation_incomplete", "Some test cases did not run cleanly. Fix or remove them, then run the evaluation again."),
+    (re.compile(r"critical pass rate|overall match"), "", None),  # said by the meters below
     (re.compile(r"no critical cases"), "no_cases", "None of the cases says what the right decision is. Give each case an expected decision."),
 ]
 
@@ -145,7 +156,7 @@ def _eval_view(er: dict[str, Any], out_of_date: bool) -> dict[str, Any]:
 
 
 async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: bool, rules: GateRules) -> dict[str, Any]:
-    from app.agent_builder.publish import effective_thresholds, judge
+    from app.agent_builder.publish import judge
     from app.agent_builder.revisions import resolve_resource_revisions
 
     agent_id = str(agent["id"])
@@ -191,19 +202,21 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
         elif cases:
             reasons.append({"code": "no_evaluation", "text": "The agent has not been evaluated since it last changed. Run the evaluation.", "action": "run_evaluation"})
     else:
-        thresholds = effective_thresholds(
-            {"min_critical_pass_rate": rules.correct_decisions, "min_overall_match": None}, {"max_failed_rate": 0.0, "min_critical_pass_rate": rules.correct_decisions})
+        from app.agent_builder.api import server_thresholds
+        from app.agent_builder.publish import account_rules
+
+        thresholds, publish_rules = await account_rules(repo, agent, server_thresholds())  # exactly what the publish route uses
         try:
             current = await resolve_resource_revisions(repo, head)
         except Exception:  # noqa: BLE001
             current = None
-        technical, _evidence = judge(completed, head, thresholds=thresholds, current_resources=current)
+        technical, evidence = judge(completed, head, thresholds=thresholds, current_resources=current, rules=publish_rules)
         judged = plain_judge_reasons(technical)
         stale = any(r["code"] in ("evaluation_out_of_date", "data_changed", "cannot_verify") for r in judged)
         evaluation = _eval_view(completed, stale)
         results = await repo.list_eval_results(str(completed["id"]))
         meters = meters_from_results(results, tags, rules, case_count=len(cases))
-        reasons += judged
+        reasons += [j for j in judged if j['code'] not in {r['code'] for r in reasons}]
         if not stale and not any(r["code"] in ("no_cases",) for r in judged):
             cd, ic = meters["correct_decisions"], meters["important_cases"]
             if not cd["ok"]:
