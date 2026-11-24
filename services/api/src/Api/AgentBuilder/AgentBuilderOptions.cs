@@ -68,6 +68,12 @@ public static class AgentBuilderRoutes
     public const string CopiesRead = "copies.read";
     public const string CopiesWrite = "copies.write";
     public const string CopiesPromote = "copies.promote";
+    // Agents module settings and publish rules (contracts/agent-builder/settings-api.md). Everyone who can view reads the rules; changing them is manage.
+    public const string SettingsRead = "settings.read";
+    public const string SettingsWrite = "settings.write";
+    public const string PolicyRead = "policy.read";
+    public const string PolicyWrite = "policy.write";
+    public const string StaffRoleSplit = "staff.role-split";
 
     public static readonly IReadOnlyDictionary<string, string> DefaultActions = new Dictionary<string, string>
     {
@@ -89,5 +95,10 @@ public static class AgentBuilderRoutes
         [CopiesRead] = "edit",
         [CopiesWrite] = "edit",
         [CopiesPromote] = "edit",
+        [SettingsRead] = "view",
+        [SettingsWrite] = "manage",
+        [PolicyRead] = "manage",
+        [PolicyWrite] = "manage",
+        [StaffRoleSplit] = "manage",
     };
 }
