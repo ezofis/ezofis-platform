@@ -16,4 +16,6 @@ public sealed record UserProfileLookupDto(
     string Email,
     string DisplayName,
     string? FirstName = null,
-    string? LastName = null);
+    string? LastName = null,
+    /// <summary>users.Users Role; <c>ExternalUser</c> is a portal visitor.</summary>
+    string? Role = null);

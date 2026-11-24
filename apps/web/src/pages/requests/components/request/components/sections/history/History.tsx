@@ -33,6 +33,8 @@ type HistoryRow = {
   status?: string
   // V6 Real-time properties
   title?: string
+  // Action done from a portal (performer is a portal visitor)
+  viaPortal?: boolean
 }
 
 import requestStore from '@/pages/requests/stores/useRequestStore'
@@ -83,6 +85,8 @@ const pickActor = (h: HistoryRow) => {
 
   if (isApAgentNode) return 'AI Agent'
 
+  // Done from a portal: show the portal visitor who acted
+  if (h.viaPortal && h.performedByUserName) return h.performedByUserName
   if (h.actionUser) return h.actionUser
   if (h.performedByUserName) return h.performedByUserName
   if (h.agentType) {
@@ -262,6 +266,11 @@ const renderChildStep = (row: HistoryRow) => {
               }
             />
             <span>{actor}</span>
+            {row.viaPortal ? (
+              <span className='rounded-full bg-cyan-3 px-1.5 py-px text-[11px] font-semibold text-cyan-11'>
+                {t`Portal`}
+              </span>
+            ) : null}
           </span>
           {date && (
             <>
@@ -714,6 +723,11 @@ export default function History({
                         }
                       />
                       <span>{actor}</span>
+                      {h.viaPortal ? (
+                        <span className='rounded-full bg-cyan-3 px-1.5 py-px text-[11px] font-semibold text-cyan-11'>
+                          {t`Portal`}
+                        </span>
+                      ) : null}
                     </span>
                     <span className='text-gray-6'>·</span>
                     <span>{date}</span>
