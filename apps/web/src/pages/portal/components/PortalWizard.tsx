@@ -6,6 +6,8 @@ import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
 import { getWorkflowRequestDraft } from '@/api/v6/workflowRequestDrafts'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
+import Drawer from '@/components/base/Drawer'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
@@ -70,8 +72,6 @@ import {
   formPanelSectionId,
   getInitiateNodeLabel,
   PORTAL_FORM_WRAPPER_CLASS,
-  PORTAL_SECTION_ATTACHMENTS,
-  PORTAL_SECTION_COMMENTS,
   PORTAL_SECTION_DOCUMENT,
 } from '../helpers/portalDetail'
 import {
@@ -128,6 +128,7 @@ type PortalWizardProps = {
       submitLabel: string
       submitting: boolean
       title: string
+      onOpenPanel?: (panel: 'attachments' | 'comments') => void
       onSubmit: () => void
     } | null,
   ) => void
@@ -197,6 +198,10 @@ const PortalWizard = ({
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   // Document view hides the form; it comes back when required fields are left
   const [revealForm, setRevealForm] = useState(false)
+  // Attachments / Comments drawer, opened from the portal top bar
+  const [openPanel, setOpenPanel] = useState<'attachments' | 'comments' | null>(
+    null,
+  )
   const [preparingFieldId, setPreparingFieldId] = useState<string | null>(null)
   // Set by the user's first key press or click in the form (see auto-save)
   const [userEdited, setUserEdited] = useState(false)
@@ -1422,6 +1427,7 @@ const PortalWizard = ({
       submitLabel,
       submitting,
       title: wizardTitle,
+      onOpenPanel: setOpenPanel,
       onSubmit: () => {
         void handleSubmitRef.current()
       },
@@ -1680,51 +1686,66 @@ const PortalWizard = ({
                 {t`No form panels found for this request.`}
               </div>
             ) : null}
-
-            <div
-              className='scroll-mt-3 rounded-xl border border-gray-3 bg-gray-0 p-6 shadow-2xs transition-shadow hover:shadow-sm'
-              id={PORTAL_SECTION_ATTACHMENTS}
-            >
-              <div className='mb-3 text-15 font-semibold text-gray-13'>
-                {t`Attachments`}
-              </div>
-              {processing &&
-              extraFiles.length > 0 &&
-              preparingFieldId === null ? (
-                <div className='flex min-h-44 flex-col items-center justify-center gap-3 rounded-xl border border-gray-4 bg-gray-1'>
-                  <Icon
-                    className='size-8 animate-spin text-primary-9'
-                    name='tabler:loader-2'
-                  />
-                  <p className='text-13 font-medium text-gray-11'>
-                    {processingText || t`Extracting data from the document…`}
-                  </p>
-                </div>
-              ) : (
-                <CompactDropzone
-                  accept={DOCUMENT_ACCEPT}
-                  helperText={t`Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 10 MB`}
-                  loadingText={t`Extracting data from the document…`}
-                  multiple
-                  onFiles={handleExtraFiles}
-                />
-              )}
-              {renderFileList(extraFiles, removeExtraFile)}
-            </div>
-
-            <div
-              className='scroll-mt-3 rounded-xl transition-shadow'
-              id={PORTAL_SECTION_COMMENTS}
-            >
-              <CommentsPanel
-                comments={comments}
-                draft={commentDraft}
-                onDraftChange={setCommentDraft}
-                onSend={addComment}
-              />
-            </div>
           </div>
         </div>
+        {/* Attachments and Comments open from the top bar's icons */}
+        <Drawer
+          opened={openPanel !== null}
+          width={420}
+          onClose={() => setOpenPanel(null)}
+        >
+          <div className='flex h-full flex-col'>
+            <div className='flex items-center justify-between gap-3 border-b border-gray-3 px-5 py-4'>
+              <span className='text-15 font-semibold text-gray-13'>
+                {openPanel === 'comments' ? t`Comments` : t`Attachments`}
+              </span>
+              <IconButton
+                ariaLabel={t`Close`}
+                color='gray'
+                icon='tabler:x'
+                size='sm'
+                variant='ghost'
+                onClick={() => setOpenPanel(null)}
+              />
+            </div>
+            <div className='min-h-0 flex-1 overflow-y-auto p-5'>
+              {openPanel === 'comments' ? (
+                <CommentsPanel
+                  comments={comments}
+                  draft={commentDraft}
+                  onDraftChange={setCommentDraft}
+                  onSend={addComment}
+                />
+              ) : (
+                <>
+                  {processing &&
+                  extraFiles.length > 0 &&
+                  preparingFieldId === null ? (
+                    <div className='flex min-h-44 flex-col items-center justify-center gap-3 rounded-xl border border-gray-4 bg-gray-1'>
+                      <Icon
+                        className='size-8 animate-spin text-primary-9'
+                        name='tabler:loader-2'
+                      />
+                      <p className='text-13 font-medium text-gray-11'>
+                        {processingText ||
+                          t`Extracting data from the document…`}
+                      </p>
+                    </div>
+                  ) : (
+                    <CompactDropzone
+                      accept={DOCUMENT_ACCEPT}
+                      helperText={t`Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 10 MB`}
+                      loadingText={t`Extracting data from the document…`}
+                      multiple
+                      onFiles={handleExtraFiles}
+                    />
+                  )}
+                  {renderFileList(extraFiles, removeExtraFile)}
+                </>
+              )}
+            </div>
+          </div>
+        </Drawer>
       </WorkflowTableUploadContext.Provider>
     </WorkflowRepositoryIdContext.Provider>
   )

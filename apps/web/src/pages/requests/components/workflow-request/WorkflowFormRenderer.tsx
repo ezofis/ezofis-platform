@@ -1067,7 +1067,7 @@ const WorkflowFormRenderer = ({
       className={
         disableOwnScroll
           ? 'w-full max-w-full min-w-0 px-3 py-3'
-          : 'w-full max-w-full min-w-0 overflow-x-hidden px-4 py-3'
+          : 'w-full max-w-full min-w-0 overflow-x-clip px-4 py-3'
       }
     >
       <div className='scroll-mt-3' ref={stepTopRef} />
@@ -1165,7 +1165,9 @@ const WorkflowFormRenderer = ({
                         data-portal-section={activeStep.value}
                         id={activeStep.value}
                         className={cn(
-                          'min-w-0 overflow-hidden rounded-xl border border-gray-3 bg-gray-0 shadow-2xs',
+                          // overflow-clip (not hidden) keeps the rounded corners
+                          // without trapping the sticky Back / Next footer
+                          'min-w-0 overflow-clip rounded-xl border border-gray-3 bg-gray-0 shadow-2xs',
                           meta.errorCount > 0 && '!border-red-6',
                         )}
                       >
@@ -1179,38 +1181,50 @@ const WorkflowFormRenderer = ({
                         <div className='min-w-0 overflow-hidden border-t border-gray-3 px-4 py-3'>
                           {renderVisibleFields(activeStep.visibleFields)}
                         </div>
+                        {hasSteps ? (
+                          // Back / Next sit in the card, under a divider. Next
+                          // waits until this section's required fields are filled.
+                          // Stays at the bottom of the screen while a long
+                          // section scrolls, like the section list on the left
+                          <div className='sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-gray-3 bg-gray-0/95 px-4 py-3 backdrop-blur-sm'>
+                            <Button
+                              color='gray'
+                              disabled={currentStep === 0}
+                              icon='tabler:arrow-left'
+                              label={t`Back`}
+                              size='sm'
+                              variant='outline'
+                              onClick={() => goToStep(currentStep - 1)}
+                            />
+                            {isLastStep ? (
+                              // Nothing to submit when the request has no action buttons.
+                              viewOnly ? null : (
+                                <span className='text-12 font-medium text-gray-9'>
+                                  {t`Last section — review and submit`}
+                                </span>
+                              )
+                            ) : (
+                              <Button
+                                label={t`Next`}
+                                size='sm'
+                                suffixIcon='tabler:arrow-right'
+                                disabled={
+                                  meta.completedCount < meta.requiredCount
+                                }
+                                title={
+                                  meta.completedCount < meta.requiredCount
+                                    ? t`Fill the required fields to continue`
+                                    : undefined
+                                }
+                                onClick={() => goToStep(currentStep + 1)}
+                              />
+                            )}
+                          </div>
+                        ) : null}
                       </div>
                     )
                   })()}
                 </AnimateFadeIn>
-                {hasSteps && (
-                  <div className='mt-3 flex items-center justify-between gap-3'>
-                    <Button
-                      color='gray'
-                      disabled={currentStep === 0}
-                      icon='tabler:arrow-left'
-                      label={t`Back`}
-                      size='sm'
-                      variant='outline'
-                      onClick={() => goToStep(currentStep - 1)}
-                    />
-                    {isLastStep ? (
-                      // Nothing to submit when the request has no action buttons.
-                      viewOnly ? null : (
-                        <span className='text-12 font-medium text-gray-9'>
-                          {t`Last section — review and submit`}
-                        </span>
-                      )
-                    ) : (
-                      <Button
-                        label={t`Next`}
-                        size='sm'
-                        suffixIcon='tabler:arrow-right'
-                        onClick={() => goToStep(currentStep + 1)}
-                      />
-                    )}
-                  </div>
-                )}
               </div>
             </div>
           </div>

@@ -107,6 +107,10 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     title: string
   } | null>(null)
   const wizardSubmitRef = useRef<() => void>(() => {})
+  // The wizard's Attachments / Comments drawer opener (set by the wizard)
+  const wizardOpenPanelRef = useRef<
+    ((panel: 'attachments' | 'comments') => void) | undefined
+  >(undefined)
   // Attachment / comment counts for the header shortcuts on the wizard and
   // the request detail
   const [sectionCounts, setSectionCounts] = useState({
@@ -133,10 +137,14 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         submitLabel: string
         submitting: boolean
         title: string
+        onOpenPanel?: (panel: 'attachments' | 'comments') => void
         onSubmit: () => void
       } | null,
     ) => {
-      if (chrome) wizardSubmitRef.current = chrome.onSubmit
+      if (chrome) {
+        wizardSubmitRef.current = chrome.onSubmit
+        wizardOpenPanelRef.current = chrome.onOpenPanel
+      }
       setWizardChrome((prev) => {
         if (!chrome) return prev ? null : prev
         if (
@@ -614,7 +622,8 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
               attachmentCount: sectionCounts.attachments,
               canSubmit: Boolean(wizardChrome?.canSubmit),
               commentCount: sectionCounts.comments,
-              showSectionButtons: Boolean(wizardChrome?.isFormInitiated),
+              // Attachments / Comments always open from the top bar
+              showSectionButtons: true,
               stageLabel: wizardChrome?.stageLabel,
               submitLabel: wizardChrome?.submitLabel,
               submitting: Boolean(wizardChrome?.submitting),
@@ -623,6 +632,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
                 selectedWorkflowName ||
                 t`New Submission`,
               onCancel: () => setView('home'),
+              onOpenPanel: (panel) => wizardOpenPanelRef.current?.(panel),
               onSubmit: () => wizardSubmitRef.current(),
             }
           : null

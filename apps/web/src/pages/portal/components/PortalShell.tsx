@@ -20,7 +20,6 @@ import {
   isPortalHeaderColor,
 } from '../helpers/portalHeaderTheme'
 import PortalBackButton from './PortalBackButton'
-import PortalBrandMark from './PortalBrandMark'
 
 /** Request-level info for the wizard / detail header. */
 export type PortalHeaderInfo = {
@@ -63,6 +62,8 @@ type PortalWizardHeader = {
   submitting: boolean
   title: string
   onCancel: () => void
+  // Opens Attachments / Comments in the side drawer (instead of scrolling)
+  onOpenPanel?: (panel: 'attachments' | 'comments') => void
   onSubmit: () => void
 }
 
@@ -84,7 +85,13 @@ export default function PortalShell({
   const headerColor = isPortalHeaderColor(portal.branding?.headerColor)
     ? portal.branding.headerColor
     : ''
-  const onDark = headerColor ? isDarkHeaderColor(headerColor) : false
+  // Banner text color: the one chosen, else white on a dark banner
+  const headerTextColor = isPortalHeaderColor(portal.branding?.headerTextColor)
+    ? portal.branding.headerTextColor
+    : headerColor && isDarkHeaderColor(headerColor)
+      ? '#ffffff'
+      : ''
+  const onDark = Boolean(headerTextColor)
   const headerLogo = portal.branding?.headerLogo || ''
   const portalTitle = portal.name?.trim() || brandName
 
@@ -99,51 +106,49 @@ export default function PortalShell({
       {/* Header stays pinned while the page scrolls (respects the notch). */}
       <AnimateFadeIn className={cn('shrink-0', !fill && 'sticky top-0 z-30')}>
         <header
-          style={headerColor ? { backgroundColor: headerColor } : undefined}
           className={cn(
             'flex min-h-14 items-center border-b px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:py-3 lg:px-8',
             headerColor
               ? 'border-transparent'
               : 'border-gray-4 bg-surface/95 backdrop-blur',
-            onDark && 'text-white',
           )}
+          style={{
+            ...(headerColor ? { backgroundColor: headerColor } : {}),
+            ...(headerTextColor ? { color: headerTextColor } : {}),
+          }}
         >
           {/* Full width on every view, as on the request pages */}
           <div className='mx-auto flex w-full items-center justify-between gap-3'>
-            {headerLogo ? (
-              <div className='flex min-w-0 items-center gap-3'>
+            {/* The portal's own logo (if any) and name; never the EZOFIS mark */}
+            <div className='flex min-w-0 items-center gap-3'>
+              {headerLogo ? (
                 <img
                   alt=''
                   className='h-9 w-auto max-w-40 shrink-0 object-contain object-left'
                   src={headerLogo}
                 />
-                <span
-                  className={cn(
-                    'truncate text-15 font-semibold',
-                    onDark ? 'text-white' : 'text-gray-13',
-                  )}
-                >
-                  {portalTitle}
-                </span>
-              </div>
-            ) : (
-              <PortalBrandMark
-                branding={portal.branding}
-                fallbackName={brandName}
-              />
-            )}
+              ) : null}
+              <span
+                className={cn(
+                  'truncate text-15 font-semibold',
+                  onDark ? 'text-inherit' : 'text-gray-13',
+                )}
+              >
+                {portalTitle}
+              </span>
+            </div>
             <div className='flex min-w-0 items-center gap-2 sm:gap-3'>
               <span
                 className={cn(
                   'hidden min-w-0 items-center gap-2 text-13 sm:inline-flex',
-                  onDark ? 'text-white/85' : 'text-gray-10',
+                  onDark ? 'text-inherit opacity-85' : 'text-gray-10',
                 )}
               >
                 <Icon
                   name='lucide:user'
                   className={cn(
                     'size-4 shrink-0',
-                    onDark ? 'text-white/70' : 'text-gray-9',
+                    onDark ? 'text-inherit opacity-70' : 'text-gray-9',
                   )}
                 />
                 <span className='truncate'>{email}</span>
@@ -159,7 +164,7 @@ export default function PortalShell({
               </span>
               <IconButton
                 ariaLabel={t`Sign out`}
-                className={cn('size-11 sm:hidden', onDark && '!text-white')}
+                className={cn('size-11 sm:hidden', onDark && '!text-inherit')}
                 color='gray'
                 icon='lucide:log-out'
                 size='md'
@@ -175,7 +180,7 @@ export default function PortalShell({
                 className={cn(
                   'max-sm:hidden',
                   onDark &&
-                    '!border-white/40 !bg-transparent !text-white hover:!bg-white/10',
+                    '!border-current/40 !bg-transparent !text-inherit hover:!bg-current/10',
                 )}
                 onClick={onSignOut}
               />
@@ -187,11 +192,12 @@ export default function PortalShell({
           <div className='border-b border-gray-4 bg-surface px-4 py-3 sm:px-6 lg:px-8'>
             <div
               className={cn(
-                'mx-auto flex items-center justify-between gap-3',
+                // Three columns so the stage trail sits in the screen's centre
+                'mx-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3',
                 contentWidth,
               )}
             >
-              <div className='flex min-w-0 flex-1 items-center gap-3'>
+              <div className='flex min-w-0 items-center gap-3'>
                 <PortalBackButton label={t`Back`} onClick={wizard.onCancel} />
                 {/* The current stage (the workflow's start step), falling
                     back to the workflow name */}
@@ -202,17 +208,18 @@ export default function PortalShell({
                   {wizard.stageLabel || wizard.title}
                 </h1>
               </div>
-              {headerInfo?.stageTrail.length ? (
-                <div className='hidden min-w-0 flex-auto items-center justify-center md:flex'>
+              <div className='hidden min-w-0 items-center justify-center md:flex'>
+                {headerInfo?.stageTrail.length ? (
                   <StageTrail items={headerInfo.stageTrail} />
-                </div>
-              ) : null}
-              <div className='flex shrink-0 items-center gap-2 sm:gap-3'>
+                ) : null}
+              </div>
+              <div className='col-start-3 flex shrink-0 items-center justify-end gap-2 sm:gap-3'>
                 <PortalBudget value={headerInfo?.budget} />
                 {wizard.showSectionButtons ? (
                   <PortalSectionButtons
                     attachmentCount={wizard.attachmentCount}
                     commentCount={wizard.commentCount}
+                    onOpen={wizard.onOpenPanel}
                   />
                 ) : null}
                 <Button
@@ -230,7 +237,7 @@ export default function PortalShell({
             {/* Phones: actions wrap onto their own row instead of overflowing. */}
             <div
               className={cn(
-                'mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2',
+                'relative mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2',
                 contentWidth,
               )}
             >
@@ -252,8 +259,11 @@ export default function PortalShell({
                 ) : null}
               </div>
               {headerInfo?.stageTrail.length ? (
-                <div className='hidden min-w-0 flex-auto items-center justify-center lg:flex'>
-                  <StageTrail items={headerInfo.stageTrail} />
+                // Centred on the screen, whatever sits left and right of it
+                <div className='pointer-events-none absolute inset-x-0 hidden items-center justify-center lg:flex'>
+                  <div className='pointer-events-auto max-w-[40%] min-w-0'>
+                    <StageTrail items={headerInfo.stageTrail} />
+                  </div>
                 </div>
               ) : null}
               {/* Budget + section shortcuts stay on the request-number row,
@@ -344,10 +354,12 @@ function PortalSectionButtons({
   attachmentCount = 0,
   commentCount = 0,
   showHistory = false,
+  onOpen,
 }: {
   attachmentCount?: number
   commentCount?: number
   showHistory?: boolean
+  onOpen?: (panel: 'attachments' | 'comments') => void
 }) {
   const { t } = useLingui()
   const buttons = [
@@ -382,7 +394,15 @@ function PortalSectionButtons({
             aria-label={button.label}
             className='relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-gray-10 transition-all hover:bg-gray-3 hover:text-gray-12 active:scale-95 active:bg-gray-4 sm:size-9'
             type='button'
-            onClick={() => scrollToPortalSection(button.id)}
+            onClick={() => {
+              if (onOpen && button.id === PORTAL_SECTION_ATTACHMENTS) {
+                onOpen('attachments')
+              } else if (onOpen && button.id === PORTAL_SECTION_COMMENTS) {
+                onOpen('comments')
+              } else {
+                scrollToPortalSection(button.id)
+              }
+            }}
           >
             <Icon className='size-4.5' name={button.icon} />
             {button.count > 0 ? (

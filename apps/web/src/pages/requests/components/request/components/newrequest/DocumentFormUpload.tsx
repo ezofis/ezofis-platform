@@ -152,10 +152,12 @@ const DocumentFormUpload = ({
     workflow?.workflowJson?.settings?.general ||
     {}
   const workflowName = workflow?.name || general?.name || t`Workflow`
-  const workflowDescription =
-    workflow?.description ||
-    general?.description ||
-    t`Upload a document to start this workflow.`
+  // With the e-form on offer, the line under the title says both ways to start
+  const workflowDescription = onUseForm
+    ? t`Upload a document, or start with the e-form instead.`
+    : workflow?.description ||
+      general?.description ||
+      t`Upload a document to start this workflow.`
 
   const agentProcesses = useMemo(() => {
     const catalog: Record<
@@ -407,8 +409,6 @@ const DocumentFormUpload = ({
                   {(formPreviewFields.length
                     ? formPreviewFields
                     : [
-                        { label: t`Field`, type: '' },
-                        { label: t`Field`, type: '' },
                         { label: t`Field`, type: '' },
                       ]
                   ).map((field, index) => (

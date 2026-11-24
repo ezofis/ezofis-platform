@@ -1190,6 +1190,7 @@ function PortalSetup({
                 <PortalBrandingFields
                   headerColor={draftPortal.branding?.headerColor}
                   headerLogo={draftPortal.branding?.headerLogo}
+                  headerTextColor={draftPortal.branding?.headerTextColor}
                   onChange={(next) =>
                     onChange({
                       ...draftPortal,

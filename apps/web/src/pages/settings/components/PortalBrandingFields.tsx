@@ -13,7 +13,60 @@ const LOGO_MAX_WIDTH = 480
 type Props = {
   headerColor?: string
   headerLogo?: string
-  onChange: (next: { headerColor?: string; headerLogo?: string }) => void
+  headerTextColor?: string
+  // Only the changed values; the page merges them into the portal branding
+  onChange: (next: {
+    headerColor?: string
+    headerLogo?: string
+    headerTextColor?: string
+  }) => void
+}
+
+// One color swatch + hex, opening the system color picker; Reset clears it
+const ColorPick = ({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (hex: string) => void
+}) => {
+  const { t } = useLingui()
+  return (
+    <div className='flex items-center gap-2'>
+      <label className='relative flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition hover:border-primary-6 active:scale-[0.99]'>
+        <span
+          className='size-8 shrink-0 rounded-md border border-gray-4 bg-surface shadow-sm'
+          style={value ? { backgroundColor: value } : undefined}
+        />
+        <span className='min-w-0 flex-1'>
+          <span className='block text-13/5 font-semibold text-gray-12'>
+            {label}
+          </span>
+          <span className='block font-mono text-12/5 text-gray-10'>
+            {value || t`Default`}
+          </span>
+        </span>
+        <input
+          aria-label={label}
+          className='absolute inset-0 cursor-pointer opacity-0'
+          type='color'
+          value={value || '#ffffff'}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      </label>
+      {value ? (
+        <Button
+          color='gray'
+          label={t`Reset`}
+          size='sm'
+          variant='ghost'
+          onClick={() => onChange('')}
+        />
+      ) : null}
+    </div>
+  )
 }
 
 const shrinkLogo = (dataUrl: string) =>
@@ -41,10 +94,16 @@ const shrinkLogo = (dataUrl: string) =>
   })
 
 // Portal Configuration → banner color and logo shown on this portal only
-const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
+const PortalBrandingFields = ({
+  headerColor,
+  headerLogo,
+  headerTextColor,
+  onChange,
+}: Props) => {
   const { t } = useLingui()
   const inputRef = useRef<HTMLInputElement>(null)
   const color = isPortalHeaderColor(headerColor) ? headerColor : ''
+  const textColor = isPortalHeaderColor(headerTextColor) ? headerTextColor : ''
 
   const readFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -68,7 +127,7 @@ const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
     reader.onload = () => {
       if (typeof reader.result !== 'string') return
       shrinkLogo(reader.result)
-        .then((logo) => onChange({ headerColor: color, headerLogo: logo }))
+        .then((logo) => onChange({ headerLogo: logo }))
         .catch(() =>
           showToast({
             message: t`This image could not be read. Try another file.`,
@@ -87,44 +146,17 @@ const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
           {t`Shown in the portal's top bar with the portal name. Leave empty to use your company branding.`}
         </p>
       </div>
-      <div className='grid gap-3 md:grid-cols-2'>
-        <div className='flex items-center gap-2'>
-          <label className='relative flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition hover:border-primary-6 active:scale-[0.99]'>
-            <span
-              className='size-8 shrink-0 rounded-md border border-gray-4 bg-surface shadow-sm'
-              style={color ? { backgroundColor: color } : undefined}
-            />
-            <span className='min-w-0 flex-1'>
-              <span className='block text-13/5 font-semibold text-gray-12'>
-                {t`Banner color`}
-              </span>
-              <span className='block font-mono text-12/5 text-gray-10'>
-                {color || t`Default`}
-              </span>
-            </span>
-            <input
-              aria-label={t`Banner color`}
-              className='absolute inset-0 cursor-pointer opacity-0'
-              type='color'
-              value={color || '#ffffff'}
-              onChange={(event) =>
-                onChange({
-                  headerColor: event.currentTarget.value,
-                  headerLogo,
-                })
-              }
-            />
-          </label>
-          {color ? (
-            <Button
-              color='gray'
-              label={t`Reset`}
-              size='sm'
-              variant='ghost'
-              onClick={() => onChange({ headerColor: '', headerLogo })}
-            />
-          ) : null}
-        </div>
+      <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-3'>
+        <ColorPick
+          label={t`Banner color`}
+          value={color}
+          onChange={(hex) => onChange({ headerColor: hex })}
+        />
+        <ColorPick
+          label={t`Banner text color`}
+          value={textColor}
+          onChange={(hex) => onChange({ headerTextColor: hex })}
+        />
 
         <div className='flex items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5'>
           <span className='flex h-8 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-4 bg-gray-2'>
@@ -154,7 +186,7 @@ const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
               label={t`Remove`}
               size='sm'
               variant='ghost'
-              onClick={() => onChange({ headerColor: color, headerLogo: '' })}
+              onClick={() => onChange({ headerLogo: '' })}
             />
           ) : null}
           <input

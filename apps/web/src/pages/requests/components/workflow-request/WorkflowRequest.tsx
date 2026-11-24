@@ -47,9 +47,6 @@ import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import AttachmentsPanel from './components/AttachmentsPanel'
 import CommentsPanel from './components/CommentsPanel'
-import InitiateEntryChoice, {
-  type InitiateEntryMode,
-} from './components/InitiateEntryChoice'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
@@ -260,7 +257,8 @@ const WorkflowRequest = ({
     () => offersFormOnInitiate(workflow),
     [workflow],
   )
-  const [entryMode, setEntryMode] = useState<InitiateEntryMode>('upload')
+  // Document & Form with Show form on initiate: the upload page, or the e-form
+  const [entryMode, setEntryMode] = useState<'form' | 'upload'>('upload')
   const isUsingFormEntry = offersFormEntry && entryMode === 'form'
   const isDocumentForm = initiateType === 'DOCUMENTFORM' && !isUsingFormEntry
   // Attachments / Comments header shortcuts: only for form-initiated workflows
@@ -971,17 +969,11 @@ const WorkflowRequest = ({
         !isFieldHidden(field) &&
         !stageHiddenFieldIds.has(String(field.id || '')),
     )
-    .slice(0, 4)
+    .slice(0, 1)
     .map((field) => ({
       label: String(field.label),
       type: String(field.type || ''),
     }))
-
-  const showEntryChoice =
-    offersFormEntry &&
-    uploadedFiles.length === 0 &&
-    !createdInstanceId &&
-    !isStartingAgentWorkflow
 
   const subWorkflowActions =
     subWorkflow.canInitiate || pendingSubProcesses.length > 0 ? (
@@ -1041,16 +1033,6 @@ const WorkflowRequest = ({
                   : undefined
               }
             />
-
-            {/* The upload page offers the e-form itself; only the form needs a way back */}
-            {showEntryChoice &&
-            entryMode === 'form' &&
-            !isLoadingForm &&
-            !loadError ? (
-              <InitiateEntryChoice
-                onBackToUpload={() => setEntryMode('upload')}
-              />
-            ) : null}
 
             {isLoadingForm ? (
               <AnimateFadeIn className='flex flex-1 flex-col items-center justify-center gap-3'>
