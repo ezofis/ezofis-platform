@@ -23,16 +23,24 @@ NOT_CONFIGURED_ERROR = (
 )
 
 
+def _folder(value: Any) -> Optional[str]:
+    """A remote folder as an absolute POSIX path ("processed" → "/processed"); None when empty or unsafe."""
+    text = str(value or "").strip().replace("\\", "/")
+    if not text or ".." in text.split("/"):
+        return None
+    return "/" + text.strip("/") if text.strip("/") else "/"
+
+
 def resolve_sftp(settings: Settings, overrides: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    """SFTP connection: given values win, FTP_* settings fill the rest. Folders are fixed."""
+    """SFTP connection: given values win, FTP_* settings fill the rest. Folders: given ones, else the fixed defaults."""
     o = {k: v for k, v in (overrides or {}).items() if v not in (None, "")}
     return {
         "host": str(o.get("host") or settings.ftp_host or "").strip(),
         "port": int(o.get("port") or settings.ftp_sftp_port),
         "username": o.get("username") or settings.ftp_username,
         "password": o.get("password") or settings.ftp_password,
-        "processed_dir": PROCESSED_DIR,
-        "unprocessed_dir": UNPROCESSED_DIR,
+        "processed_dir": _folder(o.get("processed_dir")) or PROCESSED_DIR,
+        "unprocessed_dir": _folder(o.get("unprocessed_dir")) or UNPROCESSED_DIR,
         "timeout": settings.ftp_timeout_seconds,
     }
 

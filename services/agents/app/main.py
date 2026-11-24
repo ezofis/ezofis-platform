@@ -3599,6 +3599,9 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
                 "port": p.sftp_port,
                 "username": p.sftp_username,
                 "password": p.sftp_password,
+                # Folders set on the workflow's FTP step (else the fixed defaults).
+                "processed_dir": p.sftp_processed_dir,
+                "unprocessed_dir": p.sftp_unprocessed_dir,
             }
     runtime_fallback = resolve_preset_overrides(runtime_models.fallback_preset_id) if runtime_models.fallback_preset_id else None
     runtime_fallback2 = resolve_preset_overrides(getattr(runtime_models, "fallback2_preset_id", None)) if getattr(runtime_models, "fallback2_preset_id", None) else None
