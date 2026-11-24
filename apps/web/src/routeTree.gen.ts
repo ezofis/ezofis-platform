@@ -92,6 +92,8 @@ import { Route as StoriesToastRouteImport } from './routes/stories/toast'
 import { Route as StoriesTooltipRouteImport } from './routes/stories/tooltip'
 import { Route as StoriesTypographyRouteImport } from './routes/stories/typography'
 import { Route as WorkflowBuilderWorkflowIdRouteImport } from './routes/workflow-builder/$workflowId'
+import { Route as AppAgentsIndexRouteImport } from './routes/_app/agents/index'
+import { Route as AppAgentsSettingsRouteImport } from './routes/_app/agents/settings'
 import { Route as AppFoldersCompareRouteImport } from './routes/_app/folders_.compare'
 import { Route as AppMyAccountChar123SlugChar125RouteImport } from './routes/_app/my-account.{-$slug}'
 import { Route as AppReportsReportIdRouteImport } from './routes/_app/reports_.$reportId'
@@ -104,6 +106,10 @@ import { Route as AuthSetupIndexRouteImport } from './routes/_auth/setup/index'
 import { Route as AuthSignInIndexRouteImport } from './routes/_auth/sign-in/index'
 import { Route as AuthSignUpIndexRouteImport } from './routes/_auth/sign-up/index'
 import { Route as PortalsTenantIdPortalIdRouteImport } from './routes/portals_.$tenantId.$portalId'
+import { Route as AppAgentsSlugIndexRouteImport } from './routes/_app/agents/$slug/index'
+import { Route as AppAgentsSlugTabRouteImport } from './routes/_app/agents/$slug/$tab'
+import { Route as AppAgentsNewIndexRouteImport } from './routes/_app/agents/new/index'
+import { Route as AppAgentsNewModeRouteImport } from './routes/_app/agents/new/$mode'
 import { Route as AppFormsFormIdEntriesRouteImport } from './routes/_app/forms_.$formId.entries'
 
 const EncryptedNameRoute = EncryptedNameRouteImport.update({
@@ -523,6 +529,16 @@ const WorkflowBuilderWorkflowIdRoute =
     path: '/workflow-builder/$workflowId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppAgentsSettingsRoute = AppAgentsSettingsRouteImport.update({
+  id: '/agents/settings',
+  path: '/agents/settings',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppFoldersCompareRoute = AppFoldersCompareRouteImport.update({
   id: '/folders_/compare',
   path: '/folders/compare',
@@ -583,6 +599,26 @@ const PortalsTenantIdPortalIdRoute = PortalsTenantIdPortalIdRouteImport.update({
   id: '/portals_/$tenantId/$portalId',
   path: '/portals/$tenantId/$portalId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAgentsSlugIndexRoute = AppAgentsSlugIndexRouteImport.update({
+  id: '/agents/$slug/',
+  path: '/agents/$slug/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppAgentsSlugTabRoute = AppAgentsSlugTabRouteImport.update({
+  id: '/agents/$slug/$tab',
+  path: '/agents/$slug/$tab',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppAgentsNewIndexRoute = AppAgentsNewIndexRouteImport.update({
+  id: '/agents/new/',
+  path: '/agents/new/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppAgentsNewModeRoute = AppAgentsNewModeRouteImport.update({
+  id: '/agents/new/$mode',
+  path: '/agents/new/$mode',
+  getParentRoute: () => AppRouteRoute,
 } as any)
 const AppFormsFormIdEntriesRoute = AppFormsFormIdEntriesRouteImport.update({
   id: '/forms_/$formId/entries',
@@ -672,10 +708,12 @@ export interface FileRoutesByFullPath {
   '/form-builder/': typeof FormBuilderIndexRoute
   '/on-boarding/': typeof OnBoardingIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/agents/settings': typeof AppAgentsSettingsRoute
   '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
+  '/agents/': typeof AppAgentsIndexRoute
   '/forgot-password/': typeof AuthForgotPasswordIndexRoute
   '/login/': typeof AuthLoginIndexRoute
   '/newuser/': typeof AuthNewuserIndexRoute
@@ -684,7 +722,11 @@ export interface FileRoutesByFullPath {
   '/setup/': typeof AuthSetupIndexRoute
   '/sign-in/': typeof AuthSignInIndexRoute
   '/sign-up/': typeof AuthSignUpIndexRoute
+  '/agents/$slug/$tab': typeof AppAgentsSlugTabRoute
+  '/agents/new/$mode': typeof AppAgentsNewModeRoute
   '/forms/$formId/entries': typeof AppFormsFormIdEntriesRoute
+  '/agents/$slug/': typeof AppAgentsSlugIndexRoute
+  '/agents/new/': typeof AppAgentsNewIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
@@ -767,10 +809,12 @@ export interface FileRoutesByTo {
   '/form-builder': typeof FormBuilderIndexRoute
   '/on-boarding': typeof OnBoardingIndexRoute
   '/stories': typeof StoriesIndexRoute
+  '/agents/settings': typeof AppAgentsSettingsRoute
   '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
+  '/agents': typeof AppAgentsIndexRoute
   '/forgot-password': typeof AuthForgotPasswordIndexRoute
   '/login': typeof AuthLoginIndexRoute
   '/newuser': typeof AuthNewuserIndexRoute
@@ -779,7 +823,11 @@ export interface FileRoutesByTo {
   '/setup': typeof AuthSetupIndexRoute
   '/sign-in': typeof AuthSignInIndexRoute
   '/sign-up': typeof AuthSignUpIndexRoute
+  '/agents/$slug/$tab': typeof AppAgentsSlugTabRoute
+  '/agents/new/$mode': typeof AppAgentsNewModeRoute
   '/forms/$formId/entries': typeof AppFormsFormIdEntriesRoute
+  '/agents/$slug': typeof AppAgentsSlugIndexRoute
+  '/agents/new': typeof AppAgentsNewIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -866,10 +914,12 @@ export interface FileRoutesById {
   '/form-builder/': typeof FormBuilderIndexRoute
   '/on-boarding/': typeof OnBoardingIndexRoute
   '/stories/': typeof StoriesIndexRoute
+  '/_app/agents/settings': typeof AppAgentsSettingsRoute
   '/_app/folders_/compare': typeof AppFoldersCompareRoute
   '/_app/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/_app/reports_/$reportId': typeof AppReportsReportIdRoute
   '/portals_/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
+  '/_app/agents/': typeof AppAgentsIndexRoute
   '/_auth/forgot-password/': typeof AuthForgotPasswordIndexRoute
   '/_auth/login/': typeof AuthLoginIndexRoute
   '/_auth/newuser/': typeof AuthNewuserIndexRoute
@@ -878,7 +928,11 @@ export interface FileRoutesById {
   '/_auth/setup/': typeof AuthSetupIndexRoute
   '/_auth/sign-in/': typeof AuthSignInIndexRoute
   '/_auth/sign-up/': typeof AuthSignUpIndexRoute
+  '/_app/agents/$slug/$tab': typeof AppAgentsSlugTabRoute
+  '/_app/agents/new/$mode': typeof AppAgentsNewModeRoute
   '/_app/forms_/$formId/entries': typeof AppFormsFormIdEntriesRoute
+  '/_app/agents/$slug/': typeof AppAgentsSlugIndexRoute
+  '/_app/agents/new/': typeof AppAgentsNewIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -964,10 +1018,12 @@ export interface FileRouteTypes {
     | '/form-builder/'
     | '/on-boarding/'
     | '/stories/'
+    | '/agents/settings'
     | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/portals/$tenantId/$portalId'
+    | '/agents/'
     | '/forgot-password/'
     | '/login/'
     | '/newuser/'
@@ -976,7 +1032,11 @@ export interface FileRouteTypes {
     | '/setup/'
     | '/sign-in/'
     | '/sign-up/'
+    | '/agents/$slug/$tab'
+    | '/agents/new/$mode'
     | '/forms/$formId/entries'
+    | '/agents/$slug/'
+    | '/agents/new/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1059,10 +1119,12 @@ export interface FileRouteTypes {
     | '/form-builder'
     | '/on-boarding'
     | '/stories'
+    | '/agents/settings'
     | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/portals/$tenantId/$portalId'
+    | '/agents'
     | '/forgot-password'
     | '/login'
     | '/newuser'
@@ -1071,7 +1133,11 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/sign-up'
+    | '/agents/$slug/$tab'
+    | '/agents/new/$mode'
     | '/forms/$formId/entries'
+    | '/agents/$slug'
+    | '/agents/new'
   id:
     | '__root__'
     | '/_app'
@@ -1157,10 +1223,12 @@ export interface FileRouteTypes {
     | '/form-builder/'
     | '/on-boarding/'
     | '/stories/'
+    | '/_app/agents/settings'
     | '/_app/folders_/compare'
     | '/_app/my-account/{-$slug}'
     | '/_app/reports_/$reportId'
     | '/portals_/$tenantId/$portalId'
+    | '/_app/agents/'
     | '/_auth/forgot-password/'
     | '/_auth/login/'
     | '/_auth/newuser/'
@@ -1169,7 +1237,11 @@ export interface FileRouteTypes {
     | '/_auth/setup/'
     | '/_auth/sign-in/'
     | '/_auth/sign-up/'
+    | '/_app/agents/$slug/$tab'
+    | '/_app/agents/new/$mode'
     | '/_app/forms_/$formId/entries'
+    | '/_app/agents/$slug/'
+    | '/_app/agents/new/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1774,6 +1846,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkflowBuilderWorkflowIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/agents/': {
+      id: '/_app/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AppAgentsIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/agents/settings': {
+      id: '/_app/agents/settings'
+      path: '/agents/settings'
+      fullPath: '/agents/settings'
+      preLoaderRoute: typeof AppAgentsSettingsRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/folders_/compare': {
       id: '/_app/folders_/compare'
       path: '/folders/compare'
@@ -1858,6 +1944,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalsTenantIdPortalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/agents/$slug/': {
+      id: '/_app/agents/$slug/'
+      path: '/agents/$slug'
+      fullPath: '/agents/$slug/'
+      preLoaderRoute: typeof AppAgentsSlugIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/agents/$slug/$tab': {
+      id: '/_app/agents/$slug/$tab'
+      path: '/agents/$slug/$tab'
+      fullPath: '/agents/$slug/$tab'
+      preLoaderRoute: typeof AppAgentsSlugTabRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/agents/new/': {
+      id: '/_app/agents/new/'
+      path: '/agents/new'
+      fullPath: '/agents/new/'
+      preLoaderRoute: typeof AppAgentsNewIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/agents/new/$mode': {
+      id: '/_app/agents/new/$mode'
+      path: '/agents/new/$mode'
+      fullPath: '/agents/new/$mode'
+      preLoaderRoute: typeof AppAgentsNewModeRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/forms_/$formId/entries': {
       id: '/_app/forms_/$formId/entries'
       path: '/forms/$formId/entries'
@@ -1885,10 +1999,16 @@ interface AppRouteRouteChildren {
   AppWorkflowChatRoute: typeof AppWorkflowChatRoute
   AppWorkflowsRoute: typeof AppWorkflowsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAgentsSettingsRoute: typeof AppAgentsSettingsRoute
   AppFoldersCompareRoute: typeof AppFoldersCompareRoute
   AppMyAccountChar123SlugChar125Route: typeof AppMyAccountChar123SlugChar125Route
   AppReportsReportIdRoute: typeof AppReportsReportIdRoute
+  AppAgentsIndexRoute: typeof AppAgentsIndexRoute
+  AppAgentsSlugTabRoute: typeof AppAgentsSlugTabRoute
+  AppAgentsNewModeRoute: typeof AppAgentsNewModeRoute
   AppFormsFormIdEntriesRoute: typeof AppFormsFormIdEntriesRoute
+  AppAgentsSlugIndexRoute: typeof AppAgentsSlugIndexRoute
+  AppAgentsNewIndexRoute: typeof AppAgentsNewIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
@@ -1908,10 +2028,16 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppWorkflowChatRoute: AppWorkflowChatRoute,
   AppWorkflowsRoute: AppWorkflowsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAgentsSettingsRoute: AppAgentsSettingsRoute,
   AppFoldersCompareRoute: AppFoldersCompareRoute,
   AppMyAccountChar123SlugChar125Route: AppMyAccountChar123SlugChar125Route,
   AppReportsReportIdRoute: AppReportsReportIdRoute,
+  AppAgentsIndexRoute: AppAgentsIndexRoute,
+  AppAgentsSlugTabRoute: AppAgentsSlugTabRoute,
+  AppAgentsNewModeRoute: AppAgentsNewModeRoute,
   AppFormsFormIdEntriesRoute: AppFormsFormIdEntriesRoute,
+  AppAgentsSlugIndexRoute: AppAgentsSlugIndexRoute,
+  AppAgentsNewIndexRoute: AppAgentsNewIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
