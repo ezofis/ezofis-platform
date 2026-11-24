@@ -28,6 +28,9 @@ export type PortalBrandingSnapshot = {
     light?: Record<string, string>
   }
   favicon?: string
+  // Portal Configuration → Branding: this portal's own top bar color and logo
+  headerColor?: string
+  headerLogo?: string
   logo?: string
 }
 

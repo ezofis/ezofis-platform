@@ -15,6 +15,10 @@ import {
   PORTAL_SECTION_HISTORY,
   scrollToPortalSection,
 } from '../helpers/portalDetail'
+import {
+  isDarkHeaderColor,
+  isPortalHeaderColor,
+} from '../helpers/portalHeaderTheme'
 import PortalBackButton from './PortalBackButton'
 import PortalBrandMark from './PortalBrandMark'
 
@@ -76,6 +80,13 @@ export default function PortalShell({
   const brandName =
     portal.branding?.brandName?.trim() || portal.name || 'EZOFIS'
   const contentWidth = fill ? 'w-full' : 'max-w-6xl'
+  // Portal Configuration → Branding: bar color, logo + portal name
+  const headerColor = isPortalHeaderColor(portal.branding?.headerColor)
+    ? portal.branding.headerColor
+    : ''
+  const onDark = headerColor ? isDarkHeaderColor(headerColor) : false
+  const headerLogo = portal.branding?.headerLogo || ''
+  const portalTitle = portal.name?.trim() || brandName
 
   return (
     <div
@@ -87,18 +98,53 @@ export default function PortalShell({
     >
       {/* Header stays pinned while the page scrolls (respects the notch). */}
       <AnimateFadeIn className={cn('shrink-0', !fill && 'sticky top-0 z-30')}>
-        <header className='flex min-h-14 items-center border-b border-gray-4 bg-surface/95 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur sm:px-6 sm:py-3 lg:px-8'>
+        <header
+          style={headerColor ? { backgroundColor: headerColor } : undefined}
+          className={cn(
+            'flex min-h-14 items-center border-b px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:py-3 lg:px-8',
+            headerColor
+              ? 'border-transparent'
+              : 'border-gray-4 bg-surface/95 backdrop-blur',
+            onDark && 'text-white',
+          )}
+        >
           {/* Full width on every view, as on the request pages */}
           <div className='mx-auto flex w-full items-center justify-between gap-3'>
-            <PortalBrandMark
-              branding={portal.branding}
-              fallbackName={brandName}
-            />
+            {headerLogo ? (
+              <div className='flex min-w-0 items-center gap-3'>
+                <img
+                  alt=''
+                  className='h-9 w-auto max-w-40 shrink-0 object-contain object-left'
+                  src={headerLogo}
+                />
+                <span
+                  className={cn(
+                    'truncate text-15 font-semibold',
+                    onDark ? 'text-white' : 'text-gray-13',
+                  )}
+                >
+                  {portalTitle}
+                </span>
+              </div>
+            ) : (
+              <PortalBrandMark
+                branding={portal.branding}
+                fallbackName={brandName}
+              />
+            )}
             <div className='flex min-w-0 items-center gap-2 sm:gap-3'>
-              <span className='hidden min-w-0 items-center gap-2 text-13 text-gray-10 sm:inline-flex'>
+              <span
+                className={cn(
+                  'hidden min-w-0 items-center gap-2 text-13 sm:inline-flex',
+                  onDark ? 'text-white/85' : 'text-gray-10',
+                )}
+              >
                 <Icon
-                  className='size-4 shrink-0 text-gray-9'
                   name='lucide:user'
+                  className={cn(
+                    'size-4 shrink-0',
+                    onDark ? 'text-white/70' : 'text-gray-9',
+                  )}
                 />
                 <span className='truncate'>{email}</span>
               </span>
@@ -113,7 +159,7 @@ export default function PortalShell({
               </span>
               <IconButton
                 ariaLabel={t`Sign out`}
-                className='size-11 sm:hidden'
+                className={cn('size-11 sm:hidden', onDark && '!text-white')}
                 color='gray'
                 icon='lucide:log-out'
                 size='md'
@@ -121,12 +167,16 @@ export default function PortalShell({
                 onClick={onSignOut}
               />
               <Button
-                className='max-sm:hidden'
                 color='gray'
                 icon='lucide:log-out'
                 label={t`Sign out`}
                 size='sm'
                 variant='outline'
+                className={cn(
+                  'max-sm:hidden',
+                  onDark &&
+                    '!border-white/40 !bg-transparent !text-white hover:!bg-white/10',
+                )}
                 onClick={onSignOut}
               />
             </div>

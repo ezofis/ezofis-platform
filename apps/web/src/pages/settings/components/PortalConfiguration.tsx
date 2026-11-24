@@ -63,6 +63,7 @@ import {
   useSettingsTablePagination,
   useSettingsTableSearch,
 } from '../helpers/settingsDataTable'
+import PortalBrandingFields from './PortalBrandingFields'
 import SettingsFormSection from './SettingsFormSection'
 import SettingsPageHeader from './SettingsPageHeader'
 import SettingsSelectedChips from './SettingsSelectedChips'
@@ -1182,6 +1183,18 @@ function PortalSetup({
                   value={draftPortal.description}
                   onChange={(value) =>
                     onChange({ ...draftPortal, description: value })
+                  }
+                />
+              </AnimateFadeIn>
+              <AnimateFadeIn delay={0.2}>
+                <PortalBrandingFields
+                  headerColor={draftPortal.branding?.headerColor}
+                  headerLogo={draftPortal.branding?.headerLogo}
+                  onChange={(next) =>
+                    onChange({
+                      ...draftPortal,
+                      branding: { ...draftPortal.branding, ...next },
+                    })
                   }
                 />
               </AnimateFadeIn>
