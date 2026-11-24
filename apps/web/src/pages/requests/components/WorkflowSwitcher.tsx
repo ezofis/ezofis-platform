@@ -13,10 +13,13 @@ import { workflowDotClass } from '../utils/workflowColors'
 
 type WorkflowSwitcherProps = {
   isAllWorkflows: boolean
+  // Just choose a workflow (portal New Submission): no "All Workflows" item
+  // and no inbox counts
+  pickOnly?: boolean
   value: Option | null
   workflows: Option[]
   onSelect: (workflow: Option) => void
-  onSelectAll: () => void
+  onSelectAll?: () => void
 }
 
 /**
@@ -26,6 +29,7 @@ type WorkflowSwitcherProps = {
  */
 export default function WorkflowSwitcher({
   isAllWorkflows,
+  pickOnly = false,
   value,
   workflows,
   onSelect,
@@ -34,7 +38,7 @@ export default function WorkflowSwitcher({
   const { t } = useLingui()
   const [opened, setOpened] = useState(false)
   const [query, setQuery] = useState('')
-  const inbox = useAllWorkflowsInbox()
+  const inbox = useAllWorkflowsInbox(!pickOnly)
 
   const countById = useMemo(() => {
     const map = new Map<string, { overdue: number; total: number }>()
@@ -69,7 +73,8 @@ export default function WorkflowSwitcher({
         .toLowerCase()
         .includes(needle),
   )
-  const showAll = !needle || t`All Workflows`.toLowerCase().includes(needle)
+  const showAll =
+    !pickOnly && (!needle || t`All Workflows`.toLowerCase().includes(needle))
 
   const close = () => {
     setOpened(false)
@@ -77,7 +82,7 @@ export default function WorkflowSwitcher({
   }
 
   const countBadge = (count: number | undefined, overdue = 0) =>
-    inbox.isLoading ? (
+    pickOnly ? null : inbox.isLoading ? (
       <span className='h-3 w-5 animate-pulse rounded bg-gray-4' />
     ) : (
       <span className='flex shrink-0 items-center gap-2'>
@@ -119,7 +124,9 @@ export default function WorkflowSwitcher({
             />
           )}
           <span className='min-w-0 flex-1 truncate text-left font-medium'>
-            {isAllWorkflows ? t`All Workflows` : value?.name || t`Select`}
+            {isAllWorkflows
+              ? t`All Workflows`
+              : value?.name || (pickOnly ? t`Select workflow` : t`Select`)}
           </span>
           {selectedTotal > 0 ? (
             <Tooltip
@@ -172,7 +179,7 @@ export default function WorkflowSwitcher({
               trailing={countBadge(inbox.data?.totalCount, overdueTotal)}
               onClick={() => {
                 close()
-                onSelectAll()
+                onSelectAll?.()
               }}
             />
           ) : null}
