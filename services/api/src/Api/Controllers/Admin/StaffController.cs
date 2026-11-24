@@ -21,6 +21,7 @@ public sealed class StaffController : ControllerBase
     {
         new StaffSection("ai-gateway", "AI gateway", "Models, fallback, smart retries, governance and how requests were routed"),
         new StaffSection("tenants", "Tenants and models", "Per customer: the model and fallback route of each inference point, a Burgr sample run, and the customer's gateway policy"),
+        new StaffSection("license", "License Center", "Customers, entities and deployments; generate signed license keys; approvals and key history"),
     };
 
     [HttpGet("me")]

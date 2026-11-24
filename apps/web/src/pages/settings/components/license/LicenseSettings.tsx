@@ -10,6 +10,8 @@ import workflowsApiV6, {
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
+import { useCurrentLicense } from '@/features/license/api'
+import UpgradeDialog from '@/features/license/UpgradeDialog'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import {
   type LicenseResourceCategory,
@@ -20,9 +22,6 @@ import SettingsPageHeader from '../SettingsPageHeader'
 import LicenseRecentResources from './LicenseRecentResources'
 import LicenseStatsRow from './LicenseStatsRow'
 import LicenseTrialBanner from './LicenseTrialBanner'
-import LicenseUpgradeScreen from './LicenseUpgradeScreen'
-
-type Screen = 'overview' | 'upgrade'
 
 const extractRepositoriesData = (raw: unknown): any[] => {
   if (!raw) return []
@@ -77,7 +76,8 @@ const extractWorkflowsData = (raw: unknown): any[] => {
 
 export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui()
-  const [screen, setScreen] = useState<Screen>('overview')
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const { data: license } = useCurrentLicense()
   const [selectedCategory, setSelectedCategory] =
     useState<LicenseResourceCategory>('users')
 
@@ -146,30 +146,62 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
         ? workflowsResponse.length
         : base.workflowsCount
 
+    // Plan, seats and trial dates come from the License Module (api/license/current).
+    const fromLicense = license
+      ? (() => {
+          const end = license.termEnd
+            ? new Date(`${license.termEnd}T23:59:59Z`)
+            : null
+          const start = license.termStart
+            ? new Date(`${license.termStart}T00:00:00Z`)
+            : null
+          const day = 86_400_000
+          const length =
+            start && end
+              ? Math.max(1, Math.round((end.getTime() - start.getTime()) / day))
+              : base.trialLengthDays
+          const left = end
+            ? Math.max(0, Math.ceil((end.getTime() - Date.now()) / day))
+            : base.daysRemaining
+          return {
+            daysRemaining: left,
+            planType: (license.isTrial
+              ? 'trial'
+              : 'production') as typeof base.planType,
+            trialDay: Math.min(length, Math.max(1, length - left)),
+            trialExpiryDate: license.termEnd ?? base.trialExpiryDate,
+            trialLengthDays: length,
+            trialStartDate: license.termStart ?? base.trialStartDate,
+            usersLimit: license.maxUsers,
+          }
+        })()
+      : {}
+
     return {
       ...base,
+      ...fromLicense,
       filesCount: liveFilesCount,
       foldersCount: liveFoldersCount,
       usersCount: liveUsersCount,
       workflowsCount: liveWorkflowsCount,
     }
-  }, [summary, usersResponse, repositoriesResponse, workflowsResponse])
+  }, [summary, license, usersResponse, repositoriesResponse, workflowsResponse])
 
   const isTrial =
     resolvedSummary.planType === 'trial' || !resolvedSummary.planType
   const daysRemaining = resolvedSummary.daysRemaining ?? 12
 
   const topbarAction = useMemo(() => {
-    if (!isTrial || screen !== 'overview') return null
+    if (!isTrial) return null
     const actionColor: 'red' | 'primary' =
       daysRemaining <= 7 ? 'red' : 'primary'
     return {
       color: actionColor,
       icon: 'lucide:arrow-up',
-      label: t`Upgrade to Production`,
-      onClick: () => setScreen('upgrade'),
+      label: t`Upgrade`,
+      onClick: () => setUpgradeOpen(true),
     }
-  }, [isTrial, screen, daysRemaining, t])
+  }, [isTrial, daysRemaining, t])
   useSettingsTopbarAction(topbarAction)
 
   const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
@@ -182,28 +214,10 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
     })
   }
 
-  const handleUpgraded = () => {
-    setScreen('overview')
-    showToast({
-      message: t`Your workspace is now on Production.`,
-      variant: 'success',
-    })
-  }
-
-  if (screen === 'upgrade') {
-    return (
-      <LicenseUpgradeScreen
-        summary={resolvedSummary}
-        onBack={() => setScreen('overview')}
-        onUpgraded={handleUpgraded}
-      />
-    )
-  }
-
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden bg-surface'>
       <SettingsPageHeader
-        description={t`View trial usage summary and upgrade to production.`}
+        description={t`Your plan, usage and upgrade options.`}
         title={t`License & Subscription`}
         onBack={onBack}
       />
@@ -211,7 +225,10 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain'>
         <div className='flex flex-col gap-4 px-4 py-4'>
           <AnimateSlideUp>
-            <LicenseTrialBanner summary={resolvedSummary} />
+            <LicenseTrialBanner
+              planName={license?.isPaid ? license.planName : undefined}
+              summary={resolvedSummary}
+            />
           </AnimateSlideUp>
 
           <AnimateSlideUp delay={0.08}>
@@ -229,13 +246,13 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
             >
               <div>
                 <span className='inline-flex items-center rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[10px] font-bold tracking-wide text-white uppercase'>
-                  {t`Zero-Downtime Transition`}
+                  {t`Keep everything`}
                 </span>
                 <div className='mt-2 text-15 font-semibold text-white'>
-                  {t`Ready to go live? Upgrade to Production.`}
+                  {t`Ready to continue? Choose your plan.`}
                 </div>
                 <div className='mt-1 max-w-[48ch] text-[12.5px] leading-relaxed text-white/90'>
-                  {t`Choose how your trial workflows, folders, users, and requests carry over — keep everything, keep configurations only, or start clean.`}
+                  {t`Your workflows, folders, users and requests stay exactly as they are. Starter, Business or Enterprise, no payment needed now.`}
                 </div>
               </div>
               <div className='flex flex-wrap items-center gap-2.5'>
@@ -250,10 +267,10 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 <Button
                   className='bg-white font-semibold text-primary-11 hover:bg-white/90'
                   icon='lucide:arrow-up'
-                  label={t`Upgrade to Production`}
+                  label={t`Upgrade`}
                   size='md'
                   variant='solid'
-                  onClick={() => setScreen('upgrade')}
+                  onClick={() => setUpgradeOpen(true)}
                 />
               </div>
             </AnimateSlideUp>
@@ -271,6 +288,13 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
           </AnimateSlideUp>
         </div>
       </div>
+      <UpgradeDialog
+        opened={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        onUpgraded={() =>
+          showToast({ message: t`Your plan is active.`, variant: 'success' })
+        }
+      />
     </div>
   )
 }

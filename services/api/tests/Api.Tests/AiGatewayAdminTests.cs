@@ -368,6 +368,6 @@ public class AiGatewayAdminTests
     [Fact]
     public void TheStaffConsole_ListsOnlyWhatWorks()
     {
-        Assert.Equal(new[] { "ai-gateway", "tenants" }, StaffController.Sections.Select(s => s.Id));
+        Assert.Equal(new[] { "ai-gateway", "tenants", "license" }, StaffController.Sections.Select(s => s.Id));
     }
 }
