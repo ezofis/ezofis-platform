@@ -48,12 +48,12 @@ public static class LicenseCertificate
     private static readonly XColor GreenDark = XColor.FromArgb(21, 128, 61);
     private static readonly XColor GreenSoft = XColor.FromArgb(240, 253, 244);
 
-    private const string Sans = "Arial";
-    private const string Mono = "Courier New";
+    private const string Sans = EzofisFontResolver.Sans;
+    private const string Mono = EzofisFontResolver.Mono;
 
     public static byte[] Build(LicenseCertificateModel m, byte[]? logoPng)
     {
-        try { GlobalFontSettings.UseWindowsFontsUnderWindows = true; } catch { /* resolver already set */ }
+        EzofisFontResolver.Install();
 
         using var doc = new PdfDocument();
         doc.Info.Title = $"EZOFIS License Certificate {m.CertificateNo}";
