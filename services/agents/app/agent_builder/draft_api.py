@@ -118,16 +118,25 @@ async def _agent_or_404(repo: Any, slug: str) -> dict[str, Any]:
     return agent
 
 
-async def save_mode(repo: Any) -> dict[str, Any]:
-    """Whether Save publishes at once: the tenant setting ``evaluation_gate`` when set, else the server default
-    (``AGENT_BUILDER_SAVE_REQUIRES_EVALUATION``, off)."""
-    from app.agent_builder.store.draft_repo import SETTING_EVALUATION_GATE, DraftRepository
+async def save_mode(repo: Any, agent: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Whether Save publishes at once: the tenant setting ``evaluation_gate`` when set; else, for an agent that started gated (created or imported
+    through the Agents module, ``settings_api.stamp_new_agent``), on; else the server default (``AGENT_BUILDER_SAVE_REQUIRES_EVALUATION``, off).
+    With ``agent`` the answer also says ``gate_off_for_agent`` and ``gate_scope`` (``tenant``, ``agent`` or ``default``) so the UI can suggest
+    turning the gate on."""
+    from app.agent_builder.store.draft_repo import SETTING_AGENT_GATE_PREFIX, SETTING_EVALUATION_GATE, DraftRepository
 
+    drafts = DraftRepository(repo)
     server = bool(getattr(get_settings(), "agent_builder_save_requires_evaluation", False))
-    tenant = await DraftRepository(repo).get_setting(SETTING_EVALUATION_GATE)
+    tenant = await drafts.get_setting(SETTING_EVALUATION_GATE)
     gate = server if tenant is None else bool(tenant)
-    return {"evaluation_gate": gate, "source": "server" if tenant is None else "tenant", "mode": "draft" if gate else "live",
-            "tenant_value": None if tenant is None else bool(tenant), "server_default": server}
+    scope = "default" if tenant is None else "tenant"
+    if tenant is None and agent is not None and await drafts.get_setting(SETTING_AGENT_GATE_PREFIX + str(agent["id"])) is not None:
+        gate, scope = True, "agent"
+    out = {"evaluation_gate": gate, "source": "server" if tenant is None else "tenant", "mode": "draft" if gate else "live",
+           "tenant_value": None if tenant is None else bool(tenant), "server_default": server}
+    if agent is not None:
+        out.update({"gate_off_for_agent": not gate, "gate_scope": scope})
+    return out
 
 
 def _version_view(v: dict[str, Any], live_id: Optional[str] = None) -> dict[str, Any]:
@@ -337,7 +346,7 @@ async def _editor_view(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
     sections = {s: await section_value(repo, head, s) for s in READ_SECTIONS}
     return {"agent": {"slug": agent["slug"], "name": agent["name"], "kind": agent["kind"]}, "etag": etag_of(head),
             "head": _version_view(head, agent.get("current_version_id")), "live": _version_view(live, agent.get("current_version_id")) if live else None,
-            "pending_draft": head["state"] == "draft", "save": await save_mode(repo), "writable_sections": list(WRITE_SECTIONS), "sections": sections}
+            "pending_draft": head["state"] == "draft", "save": await save_mode(repo, agent), "writable_sections": list(WRITE_SECTIONS), "sections": sections}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft")
@@ -461,7 +470,7 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
         if found:
             raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
     drafts = DraftRepository(repo)
-    mode = await save_mode(repo)
+    mode = await save_mode(repo, agent)
     publish = not mode["evaluation_gate"]
     publish_issues: list[str] = []
     if publish:
@@ -515,8 +524,7 @@ async def draft_rollback(tenant_id: str, slug: str, request: Request, actor: Act
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft/settings")
 async def draft_settings_get(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
-    await _agent_or_404(repo, slug)
-    return await save_mode(repo)
+    return await save_mode(repo, await _agent_or_404(repo, slug))
 
 
 @router.put("/tenants/{tenant_id}/agents/{slug}/draft/settings")
@@ -528,4 +536,4 @@ async def draft_settings_put(tenant_id: str, slug: str, request: Request, actor:
     agent = await _agent_or_404(repo, slug)
     await DraftRepository(repo).set_setting(str(agent["id"]), SETTING_EVALUATION_GATE, body.evaluation_gate, actor=actor.id, actor_role=actor.role)
     logger.info("agent_draft_settings_set", extra={"tenant_id": tenant_id, "agent": slug, "evaluation_gate": body.evaluation_gate, "actor": actor.id, "actor_role": actor.role})
-    return await save_mode(repo)
+    return await save_mode(repo, agent)

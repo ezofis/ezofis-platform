@@ -35,6 +35,8 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "draft_write": ["edit"],           # PUT /agents/{slug}/draft/sections/{s}, POST /agents/{slug}/draft/rollback
     "data_read": ["edit"],             # GET /agents/{slug}/data/... (tables, rules, documents: returns customer data)
     "data_write": ["edit"],            # POST/PUT/DELETE /agents/{slug}/data/... (every Save = a new resource revision, audited)
+    "settings_read": ["view"],         # GET /settings (the account's publish rules and gate; every user may read the rules their agent is judged by)
+    "settings_write": ["manage"],      # PUT /settings (thresholds, minimum cases, gate; audited)
     "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
     "copy_read": ["edit"],             # GET /agents/{slug}/workflow-copies, /workflow-copies/{slug}
     "copy_write": ["edit"],            # POST /agents/{slug}/workflow-copies, /workflow-copies/{slug}/update-from-shared|clone|archive
@@ -73,6 +75,7 @@ ENDPOINT_ROUTES: dict[str, str] = {
     "import_agent": "agent_import", "install_starter_agents": "starter_install",
     "draft_get": "draft_read", "draft_get_section": "draft_read", "draft_history": "draft_read", "draft_diff": "draft_read", "draft_audit": "draft_read",
     "draft_settings_get": "draft_read", "draft_put_section": "draft_write", "draft_rollback": "draft_write", "draft_settings_put": "draft_settings_write",
+    "settings_get": "settings_read", "settings_put": "settings_write",
     "data_overview": "data_read",
     "data_templates": "data_read",
     "tables_list": "data_read",

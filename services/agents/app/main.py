@@ -843,12 +843,14 @@ from app.agent_builder.data_api import router as agent_builder_data_router  # no
 from app.agent_builder.draft_api import router as agent_builder_draft_router  # noqa: E402
 from app.agent_builder.workflow_copy_api import router as agent_builder_workflow_copy_router  # noqa: E402
 from app.agent_builder.run_panel_api import router as agent_builder_run_panel_router  # noqa: E402
+from app.agent_builder.settings_api import router as agent_builder_settings_router  # noqa: E402
 from app.agent_builder.staff_setup import router as agent_builder_staff_setup_router  # noqa: E402
 
 app.include_router(agent_builder_runs_router)
 app.include_router(agent_builder_catalog_router)
 app.include_router(agent_builder_draft_router)
 app.include_router(agent_builder_workflow_copy_router)
+app.include_router(agent_builder_settings_router)
 app.include_router(agent_builder_checks_router)
 app.include_router(agent_builder_formula_router)
 app.include_router(agent_builder_connector_tools_router)

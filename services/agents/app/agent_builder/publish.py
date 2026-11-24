@@ -10,9 +10,11 @@ checks, against the database:
   reaches ``min_overall_match`` (when set), and runner failures stay within ``max_failed_rate``;
 * the resource revisions (rule books, price books, documents) the evaluation used are the ones the version resolves to now.
 
-Thresholds: the agent's own ``publish_policy`` (set by the tenant admin through the publish-policy endpoint) wins; a null field
-falls back to the server default (``AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE``, ``..._MIN_OVERALL_MATCH``, ``..._MAX_FAILED_RATE``).
-The evidence returned (and stored in the version's audit meta) names the threshold that applied and where it came from.
+Thresholds: the account's defaults (Settings > Agent Builder, ``settings_api``; else the server defaults
+``AGENT_BUILDER_PUBLISH_MIN_CRITICAL_PASS_RATE``, ``..._MIN_OVERALL_MATCH``, ``..._MAX_FAILED_RATE``) apply to every agent. The agent's own
+``publish_policy`` can only TIGHTEN them: the larger of the two counts (decision 4). Called without the account defaults
+(``tenant=None``) the agent's value wins, as before. The first version of an agent also needs the minimum number of test cases
+(``rules``). The evidence returned (and stored in the version's audit meta) names the threshold that applied and where it came from.
 """
 from __future__ import annotations
 
@@ -25,10 +27,18 @@ class PublishGateError(Exception):
         self.reasons = reasons
 
 
-def effective_thresholds(policy: Optional[dict[str, Any]], server: dict[str, Any]) -> dict[str, Any]:
+def effective_thresholds(policy: Optional[dict[str, Any]], server: dict[str, Any], tenant: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """``tenant`` (optional) is ``{"min_critical_pass_rate": {"value", "source"}, "min_overall_match": {...}}`` from ``settings_api``: the account
+    defaults. With it the agent's value counts only when it is larger (tighten only); without it the agent's value wins."""
     policy = policy or {}
 
     def pick(key: str) -> dict[str, Any]:
+        if tenant is not None and key in tenant:
+            base = dict(tenant[key])
+            mine = policy.get(key)
+            if mine is not None and (base.get("value") is None or float(mine) > float(base["value"])):
+                return {"value": float(mine), "source": "agent"}
+            return base
         if policy.get(key) is not None:
             return {"value": float(policy[key]), "source": "agent"}
         v = server.get(key)
@@ -38,8 +48,12 @@ def effective_thresholds(policy: Optional[dict[str, Any]], server: dict[str, Any
             "max_failed_rate": {"value": float(server.get("max_failed_rate") or 0.0), "source": "server default"}}
 
 
-def judge(eval_run: dict[str, Any], version: dict[str, Any], *, thresholds: dict[str, Any], current_resources: Optional[dict[str, Any]]) -> tuple[list[str], dict[str, Any]]:
-    """Returns ``(reasons it fails, evidence)``. No reasons = the gate passes."""
+def judge(eval_run: dict[str, Any], version: dict[str, Any], *, thresholds: dict[str, Any], current_resources: Optional[dict[str, Any]],
+          rules: Optional[dict[str, Any]] = None) -> tuple[list[str], dict[str, Any]]:
+    """Returns ``(reasons it fails, evidence)``. No reasons = the gate passes.
+
+    ``rules`` (optional, ``{"min_cases": int, "first_version": bool}``): for the FIRST version of an agent the evaluation must have run at
+    least ``min_cases`` cases and every case must have run without runner or validator failures. Without ``rules`` nothing changes."""
     from app.agent_builder.revisions import drift
 
     min_rate = thresholds["min_critical_pass_rate"]["value"]
@@ -93,9 +107,26 @@ def judge(eval_run: dict[str, Any], version: dict[str, Any], *, thresholds: dict
         reasons.append(f"overall match {shown} is below the required {min_overall:.0%} ({thresholds['min_overall_match']['source']})")
     if not judged:
         reasons.append("the evaluation has no critical cases to judge")
+    if rules and rules.get("first_version") and rules.get("min_cases"):
+        reasons += first_version_reasons(s, int(rules["min_cases"]))
     evidence = {"eval_run_id": str(eval_run.get("id")), "worst_critical_pass_rate": worst, "overall_match": overall, "thresholds": thresholds,
                 "cases": s.get("cases"), "repeats": eval_run.get("repeat_n"), "resource_revisions": recorded}
     return reasons, evidence
+
+
+def first_version_reasons(summary: dict[str, Any], min_cases: int) -> list[str]:
+    """Plain reasons why an evaluation is too thin for the first version of an agent (empty = fine)."""
+    out: list[str] = []
+    n = summary.get("cases")
+    if not isinstance(n, int) or isinstance(n, bool):
+        out.append("the evaluation did not record how many test cases it used, so the minimum cannot be checked; run it again")
+    elif n < min_cases:
+        missing = min_cases - n
+        out.append(f"the first version needs at least {min_cases} test cases and this evaluation used {n}; add {missing} more test case{'s' if missing != 1 else ''} and run it again")
+    bad = summary.get("validator_failures") or 0
+    if bad:
+        out.append(f"{bad} test case{'s' if bad != 1 else ''} did not run cleanly (a check failed while running it); fix or remove {'them' if bad != 1 else 'it'} and run the evaluation again")
+    return out
 
 
 async def check_gate(repo: Any, version: dict[str, Any], *, evaluation_id: Optional[str], server: dict[str, Any]) -> dict[str, Any]:
@@ -114,12 +145,25 @@ async def check_gate(repo: Any, version: dict[str, Any], *, evaluation_id: Optio
             raise PublishGateError(["no completed evaluation exists for this version; run the evaluation first"])
         er = runs[0]  # the latest one decides, as the design says (not the best one)
     agent = await repo.get_agent(str(version["agent_id"]))
-    thresholds = effective_thresholds(agent.get("publish_policy"), server)
+    thresholds, rules = await account_rules(repo, agent, server)
     try:
         current = await resolve_resource_revisions(repo, version)
     except Exception:  # noqa: BLE001
         current = None
-    reasons, evidence = judge(er, version, thresholds=thresholds, current_resources=current)
+    reasons, evidence = judge(er, version, thresholds=thresholds, current_resources=current, rules=rules)
     if reasons:
         raise PublishGateError(reasons)
     return evidence
+
+
+async def account_rules(repo: Any, agent: dict[str, Any], server: dict[str, Any]) -> tuple[dict[str, Any], Optional[dict[str, Any]]]:
+    """The thresholds the gate uses for this agent (account defaults tightened by the agent's own policy) and the first-version rule.
+    A repository without a database pool (a unit-test fake) gets the plain server thresholds and no first-version rule."""
+    from app.agent_builder import settings_api
+
+    if getattr(repo, "_pool", None) is None:
+        return effective_thresholds(agent.get("publish_policy"), server), None
+    tenant = await settings_api.load_rules(repo, server)
+    thresholds = effective_thresholds(agent.get("publish_policy"), server, tenant)
+    first = not any(v.get("published_at") or v.get("state") in ("published", "retired") for v in await repo.list_versions(str(agent["id"])))
+    return thresholds, {"min_cases": tenant["min_cases"]["value"], "first_version": first}

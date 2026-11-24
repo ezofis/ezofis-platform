@@ -18,6 +18,7 @@ from typing import Any, Optional
 from app.agent_builder.store.repo import AgentBuilderRepository, NotFoundError, _j, _row, _rows
 
 SETTING_EVALUATION_GATE = "evaluation_gate"
+SETTING_AGENT_GATE_PREFIX = "agent_gate:"  # + agent id: the agent started gated (created or imported through the Agents module); settings_api
 
 
 class StaleEtagError(Exception):
