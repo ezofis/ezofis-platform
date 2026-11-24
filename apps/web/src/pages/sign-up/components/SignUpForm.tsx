@@ -270,7 +270,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
       <IconIllustrated icon='tabler:user-plus' />
       <Title
         className='text-center'
-        description={t`Full access for 7 days. Upgrade any time and keep everything you set up.`}
+        description={t`Upgrade any time. Everything you set up is kept.`}
         level={1}
         title={t`Start your free 7-day trial`}
       />
