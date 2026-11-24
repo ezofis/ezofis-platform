@@ -93,6 +93,10 @@ async def test_create_blank_makes_a_valid_draft_and_audits(c, pool):
     assert out["agent"]["slug"] == "expense-check" and out["agent"]["status"] == "draft" and out["agent"]["current_version"] is None
     assert out["version"]["number"] == 1 and out["version"]["state"] == "draft"
     repo = AgentBuilderRepository(pool, A)
+    from app.agent_builder.store.draft_repo import SETTING_AGENT_GATE_PREFIX, DraftRepository
+
+    stamped = await DraftRepository(repo).get_setting(SETTING_AGENT_GATE_PREFIX + str((await repo.find_agent_by_slug("expense-check"))["id"]))
+    assert stamped is True  # a new agent starts with the evaluation gate on
     d = (await repo.get_version(out["version"]["id"]))["definition"]
     assert "Check expense claims" in d["instructions"] and d["inputs"]["documents"] == ["ticket.attachments"] and "read_document" in d["tools"]
     rows = await audit_rows(pool)
