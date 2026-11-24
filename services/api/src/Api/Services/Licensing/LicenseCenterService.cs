@@ -115,6 +115,35 @@ public sealed class LicenseCenterService(
         return d;
     }
 
+    /// <summary>
+    /// The tenant's Cloud deployment, creating customer + entity + deployment from the tenant when it has none
+    /// (self-serve upgrade). Ops can later move it under the right customer.
+    /// </summary>
+    public async Task<LaDeployment> EnsureDeploymentAsync(Tenant tenant, string actor, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var existing = await db.LaDeployments.AsNoTracking().FirstOrDefaultAsync(d => d.TenantId == tenant.Id, ct);
+        if (existing != null) return existing;
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var customerId = $"CU-{await NextAsync(db, "la_customer_seq", ct)}";
+        db.LaCustomers.Add(new LaCustomer
+        {
+            CustomerId = customerId, Name = tenant.Name, ContactEmail = tenant.Email, CreatedAt = now, CreatedBy = actor,
+        });
+        var entityId = $"EN-{customerId[3..]}-01";
+        db.LaEntities.Add(new LaEntity { EntityId = entityId, CustomerId = customerId, LegalName = tenant.Name, CreatedAt = now });
+        var d = new LaDeployment
+        {
+            DeploymentId = $"DP-{await NextAsync(db, "la_deployment_seq", ct):000000}", EntityId = entityId,
+            Mode = LicenseDeploymentMode.Cloud, TenantId = tenant.Id, CreatedAt = now,
+        };
+        db.LaDeployments.Add(d);
+        Audit(db, actor, "SELF_SERVE_DEPLOYMENT", null, d.DeploymentId, new { tenantId = tenant.Id, customerId });
+        await db.SaveChangesAsync(ct);
+        return d;
+    }
+
     // ───────── keys ─────────
     public async Task<KeyPreview> PreviewAsync(KeyRequest req, string actor, CancellationToken ct)
     {
@@ -126,7 +155,7 @@ public sealed class LicenseCenterService(
     /// Validates and creates the key. Below the approval limits it is signed at once (ISSUED, code returned once);
     /// above them it waits in Approvals (PENDING_APPROVAL, no code yet).
     /// </summary>
-    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct)
+    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct, bool skipApproval = false)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var preview = await BuildAsync(db, req, actor, ct);
@@ -145,7 +174,7 @@ public sealed class LicenseCenterService(
         db.LaLicenseKeys.Add(key);
 
         string? code = null;
-        if (preview.ApprovalReasons.Count > 0)
+        if (preview.ApprovalReasons.Count > 0 && !skipApproval)
         {
             db.LaApprovals.Add(new LaApproval
             {
@@ -160,7 +189,7 @@ public sealed class LicenseCenterService(
             Audit(db, actor, "KEY_ISSUED", keyId, key.DeploymentId, null);
         }
         await db.SaveChangesAsync(ct);
-        return new KeyIssueResult(key, code, [], preview.ApprovalReasons);
+        return new KeyIssueResult(key, code, [], skipApproval ? [] : preview.ApprovalReasons);
     }
 
     public async Task<(LaLicenseKey Key, string? Code)> DecideAsync(Guid approvalId, bool approve, string? comment, string actor, CancellationToken ct)
@@ -207,7 +236,7 @@ public sealed class LicenseCenterService(
         var key = await db.LaLicenseKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct) ?? throw new LicenseCenterException("Key not found.", 404);
         if (key.Status is LicenseKeyStatus.Revoked or LicenseKeyStatus.Rejected) throw new LicenseCenterException("The key is already cancelled.", 409);
         key.Status = LicenseKeyStatus.Revoked; key.RevokedAt = clock.GetUtcNow().UtcDateTime; key.RevokedBy = actor; key.RevokeReason = reason.Trim();
-        key.CodeHash = null;
+        // The code hash stays so the customer sees "cancelled" (LIC_REVOKED), not "invalid".
         var pending = await db.LaApprovals.Where(x => x.KeyId == keyId && x.Status == LicenseApprovalStatus.Pending).ToListAsync(ct);
         foreach (var p in pending) { p.Status = LicenseApprovalStatus.Rejected; p.DecidedBy = actor; p.DecidedAt = key.RevokedAt; p.Comment = "Key revoked"; }
         Audit(db, actor, "KEY_REVOKED", keyId, key.DeploymentId, new { reason });

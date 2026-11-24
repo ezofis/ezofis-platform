@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS license_authority.la_license_keys (
   code_hash             varchar(128),                    -- HMAC-SHA256(server pepper, normalised activation code); code itself never stored
   status                varchar(24) NOT NULL CHECK (status IN ('PENDING_APPROVAL','REJECTED','ISSUED','ACTIVATED','REVOKED','SUPERSEDED')),
   order_ref             varchar(64),
-  source                varchar(24) NOT NULL DEFAULT 'LICENSE_CENTER', -- LICENSE_CENTER | MOVE_TO_APP
+  source                varchar(24) NOT NULL DEFAULT 'LICENSE_CENTER', -- LICENSE_CENTER | SELF_UPGRADE | MOVE_TO_APP
   activation_window_end date,
   created_by            varchar(256) NOT NULL,
   created_at            timestamptz NOT NULL DEFAULT now(),
