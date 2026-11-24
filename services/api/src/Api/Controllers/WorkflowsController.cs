@@ -499,7 +499,7 @@ public sealed class WorkflowsController : ControllerBase
         try
         {
             var result = await _agentSteps.RerunAsync(
-                new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote),
+                new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote, request.ExcludeDocIds, request.NewDocIds),
                 cancellationToken);
             if (!await CanSeeRunInternalsAsync(cancellationToken))
                 return Ok(AgentRunVisibility.RerunForViewer(result));
@@ -3194,7 +3194,7 @@ public record ExtractEmlAttachmentsRequest(Guid? RepositoryId = null, Guid? Item
 
 /// <summary>Activity id of the step the ticket is currently on (same convention as move-next).</summary>
 public record FtlRegenerateRequest(string ActivityId);
-public record AgentRerunBody(string ActivityId, bool ConfirmMove = false, AgentRerunOverrides? Overrides = null);
+public record AgentRerunBody(string ActivityId, bool ConfirmMove = false, AgentRerunOverrides? Overrides = null, IReadOnlyList<string>? ExcludeDocIds = null, IReadOnlyList<string>? NewDocIds = null);
 public record AgentRerunOverrides([property: JsonPropertyName("node_note")] string? NodeNote = null);
 public record FtlClientFieldRequest(string FieldId, string? Value);
 

@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import dayjs from 'dayjs'
+import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import type { WorkflowOption } from '@/pages/requests/types'
 import Icon from '@/components/base/icon/Icon'
@@ -530,7 +531,19 @@ const GenericGridCard = ({
           name='tabler:chevron-right'
         />
       </div>
-      {showSubProcesses && <SubProcessRows rows={subProcesses} />}
+      <AnimatePresence initial={false}>
+        {showSubProcesses && (
+          <motion.div
+            animate={{ height: 'auto', opacity: 1 }}
+            className='overflow-hidden'
+            exit={{ height: 0, opacity: 0 }}
+            initial={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <SubProcessRows rows={subProcesses} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

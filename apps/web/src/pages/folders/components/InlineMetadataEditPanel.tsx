@@ -56,7 +56,9 @@ export function InlineMetadataEditPanel({
         </div>
       ) : fields.length ? (
         <fieldset
-          className='space-y-4 p-4 disabled:opacity-70'
+          // min-w-0: a fieldset is min-content wide by default, so a wide table field would
+          // stretch it past the panel and its own horizontal scroll would never kick in.
+          className='min-w-0 space-y-4 p-4 disabled:opacity-70'
           disabled={saving}
         >
           {fields.map((field) => (

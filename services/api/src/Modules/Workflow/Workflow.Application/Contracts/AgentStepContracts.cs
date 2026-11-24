@@ -34,7 +34,11 @@ public sealed record AgentRerunRequest(
     Guid InstanceId,
     string ActivityId,
     bool ConfirmMove = false,
-    string? NodeNote = null);
+    string? NodeNote = null,
+    /// <summary>Attachment ids the user unticked in the re-run dialog: these are left out of the run's inputs. Null/empty = use all.</summary>
+    IReadOnlyList<string>? ExcludeDocIds = null,
+    /// <summary>Attachment ids flagged as added since the last run (the ones with a tick box). Used only to record which the user included.</summary>
+    IReadOnlyList<string>? NewDocIds = null);
 
 public sealed record AgentRerunMapping(
     IReadOnlyList<string> Written,
