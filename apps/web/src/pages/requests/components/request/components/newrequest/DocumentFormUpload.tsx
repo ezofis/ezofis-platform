@@ -273,7 +273,7 @@ const DocumentFormUpload = ({
         <div
           className={
             onUseForm
-              ? 'grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]'
+              ? 'grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]'
               : 'w-full max-w-3xl'
           }
         >
