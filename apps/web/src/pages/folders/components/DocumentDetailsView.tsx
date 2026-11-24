@@ -1,3 +1,4 @@
+import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   ArrowLeft,
@@ -325,6 +326,58 @@ const lineItemStickyClass = (index: number, kind: 'th' | 'td') => {
   return 'min-w-[120px]'
 }
 
+/** API section holding the folder's TABLE fields (value = rows as a JSON array). */
+const TABLES_SECTION_KEY = 'tables'
+
+type TableFieldView = {
+  columns: string[]
+  key: string
+  label: string
+  rows: Array<Record<string, unknown>>
+}
+
+/** Rows of a TABLE field value: a JSON array of row objects, or `{ data: [...] }`. */
+const parseTableRows = (value: unknown): Array<Record<string, unknown>> => {
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return []
+    }
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray((parsed as { data?: unknown })?.data)
+      ? (parsed as { data: unknown[] }).data
+      : []
+  return list.filter(
+    (row): row is Record<string, unknown> =>
+      Boolean(row) && typeof row === 'object' && !Array.isArray(row),
+  )
+}
+
+const buildTableFields = (
+  data: null | WorkspaceDocumentDetail,
+): TableFieldView[] => {
+  const sections = Array.isArray(data?.DetailsRow) ? data.DetailsRow : []
+  const section = sections.find((s) => s.sectionKey === TABLES_SECTION_KEY)
+  return (section?.fields || [])
+    .map((field) => {
+      const rows = parseTableRows(field?.value)
+      const columns = Array.from(
+        new Set(rows.flatMap((row) => Object.keys(row))),
+      )
+      return {
+        columns,
+        key: String(field?.key || field?.label || ''),
+        label: String(field?.label || field?.key || ''),
+        rows,
+      }
+    })
+    .filter((table) => table.rows.length > 0 && table.columns.length > 0)
+}
+
 // "Form Details" goes above "System Info"; without a System Info card it is last.
 const withFormCard = (
   cards: DetailCard[],
@@ -352,7 +405,10 @@ const buildInfoCards = (
 
   return sections
     .filter(
-      (section) => Array.isArray(section.fields) && section.fields.length > 0,
+      (section) =>
+        section.sectionKey !== TABLES_SECTION_KEY &&
+        Array.isArray(section.fields) &&
+        section.fields.length > 0,
     )
     .map((section, index) => ({
       iconKey: sectionIconMap[section.sectionKey || ''] || 'fileText',
@@ -2131,6 +2187,8 @@ export function DocumentDetailsView({
     () => (lineItems[0] ? Object.keys(lineItems[0]) : []),
     [lineItems],
   )
+  // The folder's own TABLE fields (e.g. "Line Items"), one table card each.
+  const tableFields = useMemo(() => buildTableFields(data), [data])
   const hasValidFileUrl = Boolean(previewUrl) && !fileLoadFailed
   const resolvedPreviewKind =
     previewKind ||
@@ -3451,6 +3509,59 @@ export function DocumentDetailsView({
                 </div>
               </Card>
             ) : null}
+
+            {tableFields.map((table) => (
+              <Card
+                className={`overflow-hidden p-0 ${forceSigning ? 'shrink-0' : ''}`}
+                key={table.key}
+              >
+                <div className='flex items-center justify-between border-b border-gray-3 px-5 py-4'>
+                  <h3 className='text-[15px] font-semibold text-gray-13'>
+                    {table.label}
+                  </h3>
+                  <span className='text-[12px] text-gray-10'>
+                    {plural(table.rows.length, {
+                      other: '# rows',
+                      one: '# row',
+                    })}
+                  </span>
+                </div>
+                <div className='ez-scrollbar max-h-[min(42vh,360px)] overflow-auto overscroll-contain'>
+                  <table className='w-max min-w-full border-separate border-spacing-0 text-[13px]'>
+                    <thead>
+                      <tr className='text-left text-gray-10'>
+                        {table.columns.map((key, index) => (
+                          <th
+                            key={key}
+                            className={`sticky top-0 z-30 border-b border-gray-3 px-3 py-3 text-left text-[12px] font-semibold tracking-wide whitespace-nowrap text-gray-10 ${lineItemStickyClass(index, 'th')} ${
+                              index < 2 ? 'z-40' : ''
+                            }`}
+                          >
+                            {key}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {table.rows.map((row, rowIndex) => (
+                        <tr className='group text-gray-13' key={rowIndex}>
+                          {table.columns.map((key, index) => (
+                            <td
+                              className={`border-b border-gray-3 px-3 py-3 font-medium whitespace-nowrap group-last:border-b-0 ${lineItemStickyClass(index, 'td')}`}
+                              key={`${rowIndex}-${key}`}
+                            >
+                              <span className='block truncate'>
+                                {toDisplayValue(row?.[key])}
+                              </span>
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            ))}
 
             {!forceSigning ? (
               <>

@@ -86,7 +86,11 @@ export const buildInfoCards = (
 
   return sections
     .filter(
-      (section) => Array.isArray(section.fields) && section.fields.length > 0,
+      (section) =>
+        // Folder TABLE fields are shown as tables, not as text rows.
+        section.sectionKey !== 'tables' &&
+        Array.isArray(section.fields) &&
+        section.fields.length > 0,
     )
     .map((section, index) => ({
       iconKey: sectionIconMap[section.sectionKey || ''] || 'fileText',
@@ -124,11 +128,7 @@ const GENERIC_BLOB_TYPES = new Set([
 ])
 
 export type DocumentPreviewKind =
-  | 'image'
-  | 'office'
-  | 'pdf'
-  | 'tiff'
-  | 'unsupported'
+  'image' | 'office' | 'pdf' | 'tiff' | 'unsupported'
 
 export const OFFICE_EXTENSIONS = new Set([
   'doc',

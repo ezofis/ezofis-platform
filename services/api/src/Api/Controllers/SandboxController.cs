@@ -13,7 +13,8 @@ namespace SaaSApp.Api.Controllers;
 /// <summary>Sandbox / Live: trial status, one-time extension, go-live request and switching between the pair.</summary>
 [ApiController]
 [Route("api/sandbox")]
-[Authorize]
+// TenantUser accepts every sign-in type; a bare [Authorize] only tries the default (Entra) scheme and rejects EZOFIS logins.
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
 public sealed class SandboxController(SandboxService sandbox, ITenantProvider tenantProvider, ILogger<SandboxController> logger) : ControllerBase
 {
     /// <summary>Environment, trial days left, lock and go-live state of the current tenant.</summary>

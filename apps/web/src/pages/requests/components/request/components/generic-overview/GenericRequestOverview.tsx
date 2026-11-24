@@ -75,6 +75,7 @@ import Attachments from '../sections/attachment/Attachments'
 import Comments from '../sections/comment/Comments'
 import History from '../sections/history/History'
 import AgentDetailPlaceholder from './AgentDetailPlaceholder'
+import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import AgentSummaryBoxes, {
   type AgentBlock,
   formatAgentDisplayLabel,
@@ -1789,7 +1790,48 @@ const GenericRequestOverview = ({
               : 'flex h-full min-h-0 flex-1 overflow-hidden'
           }
         >
-          {rawWorkflowData?.name === 'Document Approval' ? (
+          {isStageFormView(blockSettings) ? (
+            // Stage set to "Form View": the whole form, full width, nothing else.
+            <ScrollArea className='flex-1' height='100%'>
+              <div className='animate-in fade-in mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pt-4 pb-6 duration-300'>
+                <TaskRequirements
+                  attachmentCount={attachments.length}
+                  checklistChecked={checklistChecked}
+                  checklistItems={checklistItems}
+                  documentRequired={documentRequired}
+                  signatureConfirmed={signatureConfirmed}
+                  userSignatureRequired={userSignatureRequired}
+                  onChecklistToggle={onChecklistToggle}
+                  onSignatureToggle={onSignatureToggle}
+                />
+                <WorkflowFormRenderer
+                  attachments={attachments}
+                  currentActivityId={currentActivityId}
+                  disableOwnScroll={true}
+                  formModel={formModel}
+                  hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
+                  hiddenFieldIds={hiddenFieldIds}
+                  instanceId={instanceId}
+                  layout={formLayout}
+                  panels={panels}
+                  preparePhase={preparePhase}
+                  preparingFieldId={preparingFieldId}
+                  readOnlyFieldIds={readOnlyFieldIds}
+                  repositoryId={repositoryId}
+                  stageEditableFieldIds={stageEditableFieldIds}
+                  viewOnly={viewOnly}
+                  missingMandatoryFieldIds={
+                    missingMandatoryFieldIds.size > 0
+                      ? missingMandatoryFieldIds
+                      : undefined
+                  }
+                  onFieldChange={onFieldChange}
+                  onOpenAttachment={openAttachmentFromForm}
+                  onRequestUpload={viewOnly ? undefined : handleRequestUpload}
+                />
+              </div>
+            </ScrollArea>
+          ) : rawWorkflowData?.name === 'Document Approval' ? (
             <DocumentApprovalSplitLayout
               attachments={attachments}
               formModel={formModel}

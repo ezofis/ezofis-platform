@@ -37,6 +37,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
     private readonly IWorkflowApAgentMoveNextService _agentValidation;
     private readonly AgentsChatOptions _agentsChat;
     private readonly ILogger<MjbUsAgentPipelineService> _logger;
+    private readonly IWorkflowJsonStorageService _workflowJson;
 
     public MjbUsAgentPipelineService(
         IHttpClientFactory httpClientFactory,
@@ -46,8 +47,10 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         IApAgentJobProgressService progress,
         IWorkflowApAgentMoveNextService agentValidation,
         IOptions<AgentsChatOptions> agentsChat,
-        ILogger<MjbUsAgentPipelineService> logger)
+        ILogger<MjbUsAgentPipelineService> logger,
+        IWorkflowJsonStorageService workflowJson)
     {
+        _workflowJson = workflowJson;
         _httpClientFactory = httpClientFactory;
         _repository = repository;
         _connectionProvider = connectionProvider;
@@ -137,10 +140,22 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         }
 
         await ReportAsync(hangfireJobId, "PROCESSING", $"{MjbUsAgent.FtpLabel} started", 75, cancellationToken);
-        var connector = await EnsureFtpConnectorAsync(args.UserId, cancellationToken);
+        // The FTP step's own settings (connection + folder) win; without them, the shared "FTP" connector as before.
+        var target = await ReadFtpTargetAsync(args.WorkflowId, activityId, cancellationToken);
+        var connector = (target?.ConnectorId is { } chosen
+                ? await LoadConnectorAsync(chosen, cancellationToken)
+                : null)
+            ?? await EnsureFtpConnectorAsync(args.UserId, cancellationToken);
         using var ftpDoc = await PostJsonAsync(
             chatUrl,
-            BuildFtpBody(args, activityId, ocr, documentType, connector),
+            BuildFtpBody(
+                args,
+                activityId,
+                ocr,
+                documentType,
+                connector,
+                target?.RemotePath,
+                await ReadRequestNoAsync(args.WorkflowId, args.InstanceId, cancellationToken)),
             cancellationToken);
         var ftp = Unwrap(ftpDoc.RootElement);
         await SaveAgentJsonAsync(args, steps, activityId, ftp, formId, cancellationToken);
@@ -336,10 +351,23 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         return Wrap("ramco_ocr", $"ocr-{args.InstanceId:N}", payload);
     }
 
-    private string BuildFtpBody(MjbUsAgentJobArgs args, string activityId, JsonElement ocr, string documentType, FtpConnector connector)
+    private string BuildFtpBody(
+        MjbUsAgentJobArgs args,
+        string activityId,
+        JsonElement ocr,
+        string documentType,
+        FtpConnector connector,
+        string? remotePath,
+        string? requestNo)
     {
         var payload = TrackingPayload(args, activityId);
         payload["agent"] = "FTP";
+        if (!string.IsNullOrWhiteSpace(remotePath))
+        {
+            // The step is the folder: FTP Processed and FTP Unprocessed each send to the folder set on them.
+            payload["sftpProcessedDir"] = remotePath;
+            payload["sftpUnprocessedDir"] = remotePath;
+        }
         payload["blobPath"] = args.BlobPath;
         payload["model"] = FtpModel;
         payload["documentType"] = documentType;
@@ -356,13 +384,24 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         payload["ocr_json"] = BuildOcrJson(ocr);
         payload["remarks"] = new Dictionary<string, object?>
         {
-            ["unique ref no"] = string.IsNullOrWhiteSpace(args.MessageId) ? args.InstanceId.ToString("N") : args.MessageId,
+            // The agent names both uploaded files after this: 20261124_071602_REQ-53.pdf / .json (UTC time of the upload).
+            ["unique ref no"] = UploadFileName(
+                DateTime.UtcNow,
+                !string.IsNullOrWhiteSpace(requestNo)
+                    ? requestNo
+                    : string.IsNullOrWhiteSpace(args.MessageId) ? args.InstanceId.ToString("N") : args.MessageId),
+            ["Request No"] = requestNo,
+            ["Message ID"] = args.MessageId,
             ["From"] = args.FromEmail,
             ["Email_Subject"] = args.Subject,
             ["Received Filename"] = args.FileName
         };
         return Wrap("ftp", $"ftp-{args.InstanceId:N}", payload);
     }
+
+    /// <summary>Name of the uploaded PDF and JSON without extension: <c>yyyyMMdd_HHmmss_{reference}</c>, UTC.</summary>
+    internal static string UploadFileName(DateTime utcNow, string reference) =>
+        $"{utcNow.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture)}_{reference.Trim()}";
 
     private static Dictionary<string, object?> TrackingPayload(MjbUsAgentJobArgs args, string activityId) =>
         new()
@@ -395,6 +434,78 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             ["invoice_header"] = header,
             ["line_items"] = lines
         };
+    }
+
+    /// <summary>The connection and folder saved on this FTP step in the workflow builder, if any.</summary>
+    private async Task<WorkflowFtpJson.FtpTarget?> ReadFtpTargetAsync(
+        Guid workflowId,
+        string activityId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var json = await _workflowJson.GetWorkflowJsonAsync(workflowId, cancellationToken);
+            return WorkflowFtpJson.TryRead(json, activityId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "MJB FTP: could not read the FTP step settings of workflow {WorkflowId}.", workflowId);
+            return null;
+        }
+    }
+
+    /// <summary>The request number (e.g. REQ-53) of the ticket; null when it cannot be read.</summary>
+    private async Task<string?> ReadRequestNoAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connectionString = _connectionProvider.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString))
+                return null;
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            // The suffix comes from a Guid, so it is only hex characters.
+            await using var cmd = new NpgsqlCommand(
+                $"SELECT reference_number FROM workflow.workflow_instances_{workflowId.ToString("N")[..8]} WHERE id = @Id",
+                connection);
+            cmd.Parameters.AddWithValue("@Id", instanceId);
+            var value = await cmd.ExecuteScalarAsync(cancellationToken) as string;
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "MJB FTP: request number of {InstanceId} could not be read.", instanceId);
+            return null;
+        }
+    }
+
+    /// <summary>The connector chosen on the FTP step; null (with a warning) when it no longer exists.</summary>
+    private async Task<FtpConnector?> LoadConnectorAsync(Guid connectorId, CancellationToken cancellationToken)
+    {
+        var connectionString = _connectionProvider.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        const string sql = """
+            SELECT "Id", "Name", "ProviderCode", "ConfigJson"
+            FROM dbo."connector"
+            WHERE "Id" = @Id AND "IsDeleted" = false
+            LIMIT 1;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", connectorId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        if (await reader.ReadAsync(cancellationToken))
+        {
+            return new FtpConnector(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3));
+        }
+
+        _logger.LogWarning("MJB FTP: connector {ConnectorId} set on the FTP step was not found; using the FTP connector.", connectorId);
+        return null;
     }
 
     private async Task<FtpConnector> EnsureFtpConnectorAsync(Guid userId, CancellationToken cancellationToken)

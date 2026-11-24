@@ -10,10 +10,11 @@ import {
   evaluateFormRules,
   resetRuleDrivenValues,
 } from '@/pages/form-builder/helpers/ruleEngine'
+import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
 import { findLatestRelatedAttachment } from '@/pages/requests/utils/attachmentVersions'
 import { getFieldAttachmentMap } from '@/pages/requests/utils/fieldAttachmentMap'
-import type { FormRuntimeLayout } from './utils/formLayout'
 import cn from '@/utils/cn'
+import type { FormRuntimeLayout } from './utils/formLayout'
 import ExtractedFieldCell from './components/ExtractedFieldCell'
 import FieldRenderer from './components/FieldRenderer'
 import MasterFillSync from './components/MasterFillSync'
@@ -28,21 +29,13 @@ import {
   isFieldRequired,
   resolveRuntimeFieldType,
 } from './utils/fieldRendering'
-import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
+import { getFirstReceivedAttachment } from './utils/gmailFormAttachment'
 import {
   WorkflowAttachmentsContext,
   WorkflowOpenAttachmentContext,
 } from './WorkflowNameContext'
-import { getFirstReceivedAttachment } from './utils/gmailFormAttachment'
 
 const STAGE_PAGE_SIZE = 8
-
-function stageWindowStart(activeIndex: number, total: number) {
-  if (total <= STAGE_PAGE_SIZE || activeIndex < 0) return 0
-  const maxStart = total - STAGE_PAGE_SIZE
-  const centered = activeIndex - Math.floor((STAGE_PAGE_SIZE - 1) / 2)
-  return Math.min(Math.max(0, centered), maxStart)
-}
 
 export function WorkflowStageBar({
   currentActivityId,
@@ -51,10 +44,10 @@ export function WorkflowStageBar({
   currentActivityId?: string
   stages: {
     id: string
-    label: string
     isCondition?: boolean
     isEnd?: boolean
     isSuccess?: boolean
+    label: string
     status?: 'done' | 'current' | 'future'
   }[]
 }) {
@@ -94,7 +87,7 @@ export function WorkflowStageBar({
         <div className='flex h-6 shrink-0 items-center'>
           <button
             aria-label={t`Previous stages`}
-            className='flex size-8 items-center justify-center rounded-lg  transition-colors hover:bg-primary-5 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
+            className='flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-primary-5 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
             disabled={start === 0}
             type='button'
             onClick={() => setStart((value) => Math.max(0, value - 1))}
@@ -130,10 +123,7 @@ export function WorkflowStageBar({
             const isCondition = Boolean(stage.isCondition) && !done && !current
 
             return (
-              <div
-                className='flex min-w-0 flex-1 flex-col'
-                key={stage.id}
-              >
+              <div className='flex min-w-0 flex-1 flex-col' key={stage.id}>
                 <div className='flex w-full items-center'>
                   <div
                     className={cn(
@@ -166,7 +156,10 @@ export function WorkflowStageBar({
                       {done || isEndSuccess ? (
                         <Icon className='size-3.5' name='tabler:check' />
                       ) : isCondition ? (
-                        <Icon className='size-3.5 text-primary-11' name='tabler:git-branch' />
+                        <Icon
+                          className='size-3.5 text-primary-11'
+                          name='tabler:git-branch'
+                        />
                       ) : (
                         index + 1
                       )}
@@ -212,7 +205,7 @@ export function WorkflowStageBar({
         <div className='flex h-6 shrink-0 items-center'>
           <button
             aria-label={t`Next stages`}
-            className='flex size-8 items-center justify-center rounded-lg  transition-colors hover:bg-primary-5 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
+            className='flex size-8 items-center justify-center rounded-lg transition-colors hover:bg-primary-5 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
             disabled={start >= maxStart}
             type='button'
             onClick={() => setStart((value) => Math.min(maxStart, value + 1))}
@@ -223,6 +216,13 @@ export function WorkflowStageBar({
       ) : null}
     </div>
   )
+}
+
+function stageWindowStart(activeIndex: number, total: number) {
+  if (total <= STAGE_PAGE_SIZE || activeIndex < 0) return 0
+  const maxStart = total - STAGE_PAGE_SIZE
+  const centered = activeIndex - Math.floor((STAGE_PAGE_SIZE - 1) / 2)
+  return Math.min(Math.max(0, centered), maxStart)
 }
 
 const EXTRACTED_FALLBACK_TYPES = new Set([
@@ -282,8 +282,6 @@ interface Props {
   preparingFieldId?: string | null
   // AP-style dense label/value grid (click-to-edit) instead of Input cards.
   presentation?: 'default' | 'extracted'
-  // Bumped on every submit click — reopens sections that hold errors.
-  submitAttempt?: number
   // Field ids the current acting user can see but not edit, from the same
   // Security & Form Access settings (formEditAccess / formEditControls).
   readOnlyFieldIds?: Set<string>
@@ -294,12 +292,14 @@ interface Props {
   stageEditableFieldIds?: Set<string>
   stages?: {
     id: string
-    label: string
     isCondition?: boolean
     isEnd?: boolean
     isSuccess?: boolean
+    label: string
     status?: 'done' | 'current' | 'future'
   }[]
+  // Bumped on every submit click — reopens sections that hold errors.
+  submitAttempt?: number
   viewOnly?: boolean
   getPanelValue?: (panel: any, index: number) => string
   onAddAttachments?: (files: File[]) => void
@@ -358,7 +358,9 @@ const WorkflowFormRenderer = ({
   const firstFileFieldId = useMemo(() => {
     const fileFieldIds = panels.flatMap((panel: any) =>
       (panel.fields || [])
-        .filter((field: any) => FILE_FIELD_TYPES.has(resolveRuntimeFieldType(field)))
+        .filter((field: any) =>
+          FILE_FIELD_TYPES.has(resolveRuntimeFieldType(field)),
+        )
         .map((field: any) => field.id || field.jsonId),
     )
     return fileFieldIds[0] || null
@@ -447,7 +449,10 @@ const WorkflowFormRenderer = ({
   const handleFieldChangeWithCascade = (fieldId: string, value: any) => {
     onFieldChange(fieldId, value)
     const isFilled = (v: any) =>
-      v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)
+      v !== undefined &&
+      v !== null &&
+      v !== '' &&
+      !(Array.isArray(v) && !v.length)
     const cleared: string[] = []
     // Children were derived from the parent's previous value. If the parent
     // was empty (e.g. auto-filled when a stage opens it) there is nothing
@@ -552,9 +557,9 @@ const WorkflowFormRenderer = ({
   const fieldHasError = (field: any) =>
     Boolean(
       missingMandatoryFieldIds?.has(String(field.id)) ||
-        (field.jsonId && missingMandatoryFieldIds?.has(String(field.jsonId))) ||
-        validationErrors[String(field.id)] ||
-        (field.jsonId && validationErrors[String(field.jsonId)]),
+      (field.jsonId && missingMandatoryFieldIds?.has(String(field.jsonId))) ||
+      validationErrors[String(field.id)] ||
+      (field.jsonId && validationErrors[String(field.jsonId)]),
     )
 
   // Non-exclusive accordion: every section starts open (sections that load
@@ -620,7 +625,8 @@ const WorkflowFormRenderer = ({
         ({ value }) => value === withErrors[0],
       )
       if (errorStep >= 0) goToStep(errorStep)
-    } else setOpenPanels((prev) => Array.from(new Set([...prev, ...withErrors])))
+    } else
+      setOpenPanels((prev) => Array.from(new Set([...prev, ...withErrors])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitAttempt])
 
@@ -667,11 +673,14 @@ const WorkflowFormRenderer = ({
                 if (!hasAttemptedSubmit) return undefined
                 const richErr =
                   validationErrors[String(field.id)] ||
-                  (field.jsonId ? validationErrors[String(field.jsonId)] : undefined)
+                  (field.jsonId
+                    ? validationErrors[String(field.jsonId)]
+                    : undefined)
                 if (richErr) return richErr
                 if (
                   missingMandatoryFieldIds?.has(String(field.id)) ||
-                  (field.jsonId && missingMandatoryFieldIds?.has(String(field.jsonId)))
+                  (field.jsonId &&
+                    missingMandatoryFieldIds?.has(String(field.jsonId)))
                 )
                   return t`This field is required.`
                 return undefined
@@ -684,13 +693,15 @@ const WorkflowFormRenderer = ({
                   field={field}
                   key={field.id}
                   readOnly={isReadOnly}
+                  value={formModel[field.id] ?? ''}
                   source={
                     formModel[field.id] != null && formModel[field.id] !== ''
                       ? 'ocr'
                       : 'ocr'
                   }
-                  value={formModel[field.id] ?? ''}
-                  onChange={(value) => handleFieldChangeWithCascade(field.id, value)}
+                  onChange={(value) =>
+                    handleFieldChangeWithCascade(field.id, value)
+                  }
                 />
               )
             })}
@@ -712,27 +723,32 @@ const WorkflowFormRenderer = ({
                 key={field.id}
               >
                 <FieldRenderer
+                  autoFillSuppressed={field.id in autoFillSuppressed}
                   fallbackAttachments={attachmentsByField[field.id]}
-                  latestAttachmentFor={latestAttachmentFor}
                   field={field}
                   formModel={formModel}
                   formViewOnly={Boolean(viewOnly)}
+                  latestAttachmentFor={latestAttachmentFor}
                   panels={panels}
                   preparePhase={preparePhase}
                   repoFieldHints={repoFieldHints}
                   repositoryId={repositoryId}
-                  autoFillSuppressed={field.id in autoFillSuppressed}
                   ruleLocked={Boolean(evaluatedFieldStates[field.id]?.disabled)}
+                  syncReadOnly={Boolean(viewOnly)}
                   value={formModel[field.id]}
+                  viewOnly={isFieldEffectiveReadOnly}
                   error={(() => {
                     if (!hasAttemptedSubmit) return undefined
                     const richErr =
                       validationErrors[String(field.id)] ||
-                      (field.jsonId ? validationErrors[String(field.jsonId)] : undefined)
+                      (field.jsonId
+                        ? validationErrors[String(field.jsonId)]
+                        : undefined)
                     if (richErr) return richErr
                     if (
                       missingMandatoryFieldIds?.has(String(field.id)) ||
-                      (field.jsonId && missingMandatoryFieldIds?.has(String(field.jsonId)))
+                      (field.jsonId &&
+                        missingMandatoryFieldIds?.has(String(field.jsonId)))
                     )
                       return t`This field is required.`
                     return undefined
@@ -741,10 +757,10 @@ const WorkflowFormRenderer = ({
                     Boolean(preparePhase) &&
                     preparingFieldId === String(field.id)
                   }
-                  syncReadOnly={Boolean(viewOnly)}
-                  viewOnly={isFieldEffectiveReadOnly}
                   onAddAttachments={onAddAttachments}
-                  onChange={(value) => handleFieldChangeWithCascade(field.id, value)}
+                  onChange={(value) =>
+                    handleFieldChangeWithCascade(field.id, value)
+                  }
                   onOcrFieldList={onOcrFieldList}
                   onOpenAttachment={onOpenAttachment}
                   onRequestUpload={
@@ -787,27 +803,32 @@ const WorkflowFormRenderer = ({
               )}
             >
               <FieldRenderer
+                autoFillSuppressed={field.id in autoFillSuppressed}
                 fallbackAttachments={attachmentsByField[field.id]}
-                latestAttachmentFor={latestAttachmentFor}
                 field={field}
                 formModel={formModel}
                 formViewOnly={Boolean(viewOnly)}
+                latestAttachmentFor={latestAttachmentFor}
                 panels={panels}
                 preparePhase={preparePhase}
                 repoFieldHints={repoFieldHints}
                 repositoryId={repositoryId}
-                autoFillSuppressed={field.id in autoFillSuppressed}
                 ruleLocked={Boolean(evaluatedFieldStates[field.id]?.disabled)}
+                syncReadOnly={Boolean(viewOnly)}
                 value={formModel[field.id]}
+                viewOnly={isFieldEffectiveReadOnly}
                 error={(() => {
                   if (!hasAttemptedSubmit) return undefined
                   const richErr =
                     validationErrors[String(field.id)] ||
-                    (field.jsonId ? validationErrors[String(field.jsonId)] : undefined)
+                    (field.jsonId
+                      ? validationErrors[String(field.jsonId)]
+                      : undefined)
                   if (richErr) return richErr
                   if (
                     missingMandatoryFieldIds?.has(String(field.id)) ||
-                    (field.jsonId && missingMandatoryFieldIds?.has(String(field.jsonId)))
+                    (field.jsonId &&
+                      missingMandatoryFieldIds?.has(String(field.jsonId)))
                   )
                     return t`This field is required.`
                   return undefined
@@ -815,15 +836,15 @@ const WorkflowFormRenderer = ({
                 isPreparing={
                   Boolean(preparePhase) && preparingFieldId === String(field.id)
                 }
-                syncReadOnly={Boolean(viewOnly)}
-                viewOnly={isFieldEffectiveReadOnly}
-                onChange={(value) => handleFieldChangeWithCascade(field.id, value)}
+                onAddAttachments={onAddAttachments}
+                onChange={(value) =>
+                  handleFieldChangeWithCascade(field.id, value)
+                }
                 onMultiFieldChange={(patch) => {
                   Object.entries(patch).forEach(([fId, val]) => {
                     handleFieldChangeWithCascade(fId, val)
                   })
                 }}
-                onAddAttachments={onAddAttachments}
                 onOcrFieldList={onOcrFieldList}
                 onOpenAttachment={onOpenAttachment}
                 onRequestUpload={
@@ -868,7 +889,10 @@ const WorkflowFormRenderer = ({
     <div className='flex items-center justify-between gap-3'>
       <div className='flex items-center gap-3'>
         <div className='flex size-11 shrink-0 items-center justify-center rounded-sm bg-[var(--primary-1)]'>
-          <Icon className='size-4 text-[var(--primary-9)]' name='tabler:forms' />
+          <Icon
+            className='size-4 text-[var(--primary-9)]'
+            name='tabler:forms'
+          />
         </div>
         <div className='flex flex-col gap-0.5'>
           <span>{panel.settings?.title || `Section ${panelIndex + 1}`}</span>
@@ -914,10 +938,7 @@ const WorkflowFormRenderer = ({
 
   const stageBar =
     stages && stages.length > 0 ? (
-      <WorkflowStageBar
-        currentActivityId={currentActivityId}
-        stages={stages}
-      />
+      <WorkflowStageBar currentActivityId={currentActivityId} stages={stages} />
     ) : null
 
   if (hidePanels) {
@@ -926,50 +947,52 @@ const WorkflowFormRenderer = ({
         <WorkflowOpenAttachmentContext.Provider value={onOpenAttachment}>
           <div
             className={
-            disableOwnScroll
-              ? cn(
-                  'w-full max-w-full min-w-0 px-4 py-4',
-                  presentation === 'extracted' && 'p-4',
-                )
-              : cn(
-                  'w-full max-w-full min-w-0 overflow-x-hidden',
-                  presentation === 'extracted' ? 'px-4 pt-2 pb-4' : 'px-4 pt-3 pb-6',
-                )
-          }
-        >
-          {stageBar}
-          {hiddenFillSyncs}
-          <AnimateFadeIn delay={0.1}>
-            <div className='flex flex-col gap-6'>
-              {panels.map((panel: any, panelIndex: number) => {
-                const visibleFields = (panel.fields || []).filter(
-                  (field: any) => {
-                    const state = evaluatedFieldStates[field.id]
-                    const isHiddenByRule = state
-                      ? !state.visible
-                      : isFieldHidden(field)
-                    return (
-                      !isHiddenByRule &&
-                      !hiddenFieldIds?.has(field.id) &&
-                      field.type !== 'DIVIDER'
-                    )
-                  },
-                )
-                if (visibleFields.length === 0) return null
+              disableOwnScroll
+                ? cn(
+                    'w-full max-w-full min-w-0 px-4 py-4',
+                    presentation === 'extracted' && 'p-4',
+                  )
+                : cn(
+                    'w-full max-w-full min-w-0 overflow-x-hidden',
+                    presentation === 'extracted'
+                      ? 'px-4 pt-2 pb-4'
+                      : 'px-4 pt-3 pb-6',
+                  )
+            }
+          >
+            {stageBar}
+            {hiddenFillSyncs}
+            <AnimateFadeIn delay={0.1}>
+              <div className='flex flex-col gap-6'>
+                {panels.map((panel: any, panelIndex: number) => {
+                  const visibleFields = (panel.fields || []).filter(
+                    (field: any) => {
+                      const state = evaluatedFieldStates[field.id]
+                      const isHiddenByRule = state
+                        ? !state.visible
+                        : isFieldHidden(field)
+                      return (
+                        !isHiddenByRule &&
+                        !hiddenFieldIds?.has(field.id) &&
+                        field.type !== 'DIVIDER'
+                      )
+                    },
+                  )
+                  if (visibleFields.length === 0) return null
 
-                return (
-                  <div className='min-w-0' key={panel.id || panelIndex}>
-                    {renderVisibleFields(visibleFields)}
-                  </div>
-                )
-              })}
-            </div>
-          </AnimateFadeIn>
-        </div>
-      </WorkflowOpenAttachmentContext.Provider>
-    </WorkflowAttachmentsContext.Provider>
-  )
-}
+                  return (
+                    <div className='min-w-0' key={panel.id || panelIndex}>
+                      {renderVisibleFields(visibleFields)}
+                    </div>
+                  )
+                })}
+              </div>
+            </AnimateFadeIn>
+          </div>
+        </WorkflowOpenAttachmentContext.Provider>
+      </WorkflowAttachmentsContext.Provider>
+    )
+  }
 
   const content = (
     <div
@@ -993,7 +1016,8 @@ const WorkflowFormRenderer = ({
             control: 'rounded-xl px-3 py-1.5 transition-colors hover:bg-gray-1',
             item: 'mb-2 h-auto min-w-0 overflow-hidden rounded-xl border border-gray-3 bg-gray-0 shadow-2xs transition-shadow hover:shadow-sm',
             label: 'py-0 text-13 font-bold tracking-tight text-gray-13',
-            panel: 'h-auto min-w-0 overflow-hidden border-t border-gray-3 px-4 py-3',
+            panel:
+              'h-auto min-w-0 overflow-hidden border-t border-gray-3 px-4 py-3',
           }}
           onChange={(value) => {
             if (!exclusive) {
@@ -1008,10 +1032,13 @@ const WorkflowFormRenderer = ({
 
             return (
               <Accordion.Item
-                className={cn('scroll-mt-3', meta.errorCount > 0 && '!border-red-6')}
                 data-portal-section={value}
                 key={panel.id || panelIndex}
                 value={value}
+                className={cn(
+                  'scroll-mt-3',
+                  meta.errorCount > 0 && '!border-red-6',
+                )}
               >
                 <span
                   className='block h-px'
@@ -1046,129 +1073,168 @@ const WorkflowFormRenderer = ({
       <div className='scroll-mt-3' ref={stepTopRef} />
       {stageBar}
       {hiddenFillSyncs}
-      {visiblePanels.length > 1 && (
-        <div className='mb-3 flex flex-col gap-2.5'>
-          <div className='flex items-center justify-between gap-3'>
-            <span className='text-11 font-semibold tracking-wider text-gray-10 uppercase'>
-              {t`Step ${currentStep + 1} of ${visiblePanels.length}`}
-            </span>
-            <span className='text-11 font-medium text-gray-9'>
-              {Math.round(((currentStep + 1) / visiblePanels.length) * 100)}%
-            </span>
-          </div>
-          <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
-            <div
-              className='h-full rounded-full bg-primary-9 transition-all duration-500'
-              style={{
-                width: `${((currentStep + 1) / visiblePanels.length) * 100}%`,
-              }}
-            />
-          </div>
-          <div className='custom-scrollbar flex gap-1.5 overflow-x-auto pb-1'>
-            {visiblePanels.map(({ panel, panelIndex, visibleFields }, idx) => {
-              const meta = getPanelMeta(visibleFields)
-              const isActive = idx === currentStep
-              const isComplete =
-                !isActive &&
-                meta.requiredCount > 0 &&
-                meta.completedCount === meta.requiredCount
-              return (
-                <button
-                  key={panel.id || panelIndex}
-                  type='button'
-                  className={cn(
-                    'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-12 font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary-6 active:scale-[0.98]',
-                    // A section with missing mandatory fields stays red even
-                    // when it is the open one (a stronger red marks it as open).
-                    isActive && meta.errorCount > 0
-                      ? 'border-red-8 bg-red-2 text-red-11 focus-visible:ring-red-6'
-                      : isActive
-                        ? 'border-primary-6 bg-primary-1 text-primary-11'
-                        : meta.errorCount > 0
-                          ? 'border-red-6 bg-surface text-red-9 hover:bg-red-1'
-                          : 'border-gray-3 bg-surface text-gray-11 hover:border-primary-5 hover:text-gray-13',
-                  )}
-                  onClick={() => goToStep(idx)}
-                >
-                  <span
-                    className={cn(
-                      'flex size-5 items-center justify-center rounded-full text-11 font-bold',
-                      meta.errorCount > 0
-                        ? 'bg-red-9 text-white'
-                        : isActive
-                          ? 'bg-primary-9 text-white'
-                          : isComplete
-                            ? 'bg-green-9 text-white'
-                            : 'bg-gray-3 text-gray-11',
-                    )}
-                  >
-                    {meta.errorCount > 0 ? (
-                      <Icon className='size-3' name='tabler:exclamation-mark' />
-                    ) : isComplete ? (
-                      <Icon className='size-3' name='tabler:check' />
-                    ) : (
-                      idx + 1
-                    )}
-                  </span>
-                  <span className='max-w-40 truncate'>
-                    {panel.settings?.title || `Section ${panelIndex + 1}`}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-      <AnimateFadeIn delay={0.05} key={activeStep.value}>
-        {(() => {
-          const meta = getPanelMeta(activeStep.visibleFields)
-          return (
-            <div
-              data-portal-section={activeStep.value}
-              id={activeStep.value}
-              className={cn(
-                'min-w-0 overflow-hidden rounded-xl border border-gray-3 bg-gray-0 shadow-2xs',
-                meta.errorCount > 0 && '!border-red-6',
+      {(() => {
+        const hasSteps = visiblePanels.length > 1
+        const stepNumber = currentStep + 1
+        const stepTotal = visiblePanels.length
+        const progress = Math.round(
+          ((currentStep + 1) / visiblePanels.length) * 100,
+        )
+        const stepNav = hasSteps ? (
+          // Section list: a vertical list on the left when the pane is wide
+          // enough, a scrollable row above the section when it is narrow.
+          <nav
+            aria-label={t`Form sections`}
+            className='flex min-w-0 flex-col gap-2.5 @2xl:sticky @2xl:top-3 @2xl:max-h-[calc(100dvh-7.5rem)] @2xl:w-60 @2xl:shrink-0 @2xl:rounded-xl @2xl:border @2xl:border-gray-3 @2xl:bg-gray-0 @2xl:p-2.5'
+          >
+            <div className='flex items-center justify-between gap-3 @2xl:px-1'>
+              <span className='text-11 font-semibold tracking-wider text-gray-10 uppercase'>
+                {t`Step ${stepNumber} of ${stepTotal}`}
+              </span>
+              <span className='text-11 font-medium text-gray-9'>
+                {progress}%
+              </span>
+            </div>
+            <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
+              <div
+                className='h-full rounded-full bg-primary-9 transition-all duration-500'
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <div className='custom-scrollbar flex gap-1.5 overflow-x-auto pb-1 @2xl:-mr-1.5 @2xl:min-h-0 @2xl:flex-1 @2xl:flex-col @2xl:gap-1 @2xl:overflow-x-hidden @2xl:overflow-y-auto @2xl:pr-1.5 @2xl:pb-0'>
+              {visiblePanels.map(
+                ({ panel, panelIndex, visibleFields }, idx) => {
+                  const meta = getPanelMeta(visibleFields)
+                  const isActive = idx === currentStep
+                  const isComplete =
+                    !isActive &&
+                    meta.requiredCount > 0 &&
+                    meta.completedCount === meta.requiredCount
+                  const sectionNumber = panelIndex + 1
+                  const title =
+                    panel.settings?.title || t`Section ${sectionNumber}`
+                  return (
+                    <button
+                      aria-current={isActive ? 'step' : undefined}
+                      key={panel.id || panelIndex}
+                      title={title}
+                      type='button'
+                      className={cn(
+                        'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-12 font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary-6 active:scale-[0.98] @2xl:w-full @2xl:py-2',
+                        // A section with missing mandatory fields stays red even
+                        // when it is the open one (a stronger red marks it as open).
+                        isActive && meta.errorCount > 0
+                          ? 'border-red-8 bg-red-2 text-red-11 focus-visible:ring-red-6'
+                          : isActive
+                            ? 'border-primary-6 bg-primary-1 text-primary-11'
+                            : meta.errorCount > 0
+                              ? 'border-red-6 bg-surface text-red-9 hover:bg-red-1'
+                              : 'border-gray-3 bg-surface text-gray-11 hover:border-primary-5 hover:text-gray-13 @2xl:border-transparent @2xl:bg-transparent @2xl:hover:bg-surface',
+                      )}
+                      onClick={() => goToStep(idx)}
+                    >
+                      <span
+                        className={cn(
+                          'flex size-5 shrink-0 items-center justify-center rounded-full text-11 font-bold',
+                          meta.errorCount > 0
+                            ? 'bg-red-9 text-white'
+                            : isActive
+                              ? 'bg-primary-9 text-white'
+                              : isComplete
+                                ? 'bg-green-9 text-white'
+                                : 'bg-gray-3 text-gray-11',
+                        )}
+                      >
+                        {meta.errorCount > 0 ? (
+                          <Icon
+                            className='size-3'
+                            name='tabler:exclamation-mark'
+                          />
+                        ) : isComplete ? (
+                          <Icon className='size-3' name='tabler:check' />
+                        ) : (
+                          idx + 1
+                        )}
+                      </span>
+                      <span className='max-w-40 min-w-0 truncate @2xl:max-w-none @2xl:flex-1'>
+                        {title}
+                      </span>
+                      {meta.requiredCount > 0 ? (
+                        <span className='text-10 hidden shrink-0 font-semibold text-gray-9 @2xl:inline'>
+                          {meta.completedCount}/{meta.requiredCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  )
+                },
               )}
-            >
-              <div className='px-3 py-1.5 text-13 font-bold tracking-tight text-gray-13'>
-                {renderPanelHeader(activeStep.panel, activeStep.panelIndex, meta)}
-              </div>
-              <div className='min-w-0 overflow-hidden border-t border-gray-3 px-4 py-3'>
-                {renderVisibleFields(activeStep.visibleFields)}
+            </div>
+          </nav>
+        ) : null
+        return (
+          <div className='@container'>
+            <div className='flex min-w-0 flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:gap-4'>
+              {stepNav}
+              <div className='min-w-0 flex-1'>
+                <AnimateFadeIn delay={0.05} key={activeStep.value}>
+                  {(() => {
+                    const meta = getPanelMeta(activeStep.visibleFields)
+                    return (
+                      <div
+                        data-portal-section={activeStep.value}
+                        id={activeStep.value}
+                        className={cn(
+                          'min-w-0 overflow-hidden rounded-xl border border-gray-3 bg-gray-0 shadow-2xs',
+                          meta.errorCount > 0 && '!border-red-6',
+                        )}
+                      >
+                        <div className='px-3 py-1.5 text-13 font-bold tracking-tight text-gray-13'>
+                          {renderPanelHeader(
+                            activeStep.panel,
+                            activeStep.panelIndex,
+                            meta,
+                          )}
+                        </div>
+                        <div className='min-w-0 overflow-hidden border-t border-gray-3 px-4 py-3'>
+                          {renderVisibleFields(activeStep.visibleFields)}
+                        </div>
+                      </div>
+                    )
+                  })()}
+                </AnimateFadeIn>
+                {hasSteps && (
+                  <div className='mt-3 flex items-center justify-between gap-3'>
+                    <Button
+                      color='gray'
+                      disabled={currentStep === 0}
+                      icon='tabler:arrow-left'
+                      label={t`Back`}
+                      size='sm'
+                      variant='outline'
+                      onClick={() => goToStep(currentStep - 1)}
+                    />
+                    {isLastStep ? (
+                      // Nothing to submit when the request has no action buttons.
+                      viewOnly ? null : (
+                        <span className='text-12 font-medium text-gray-9'>
+                          {t`Last section — review and submit`}
+                        </span>
+                      )
+                    ) : (
+                      <Button
+                        label={t`Next`}
+                        size='sm'
+                        suffixIcon='tabler:arrow-right'
+                        onClick={() => goToStep(currentStep + 1)}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             </div>
-          )
-        })()}
-      </AnimateFadeIn>
-      {visiblePanels.length > 1 && (
-        <div className='mt-3 flex items-center justify-between gap-3'>
-          <Button
-            color='gray'
-            disabled={currentStep === 0}
-            icon='tabler:arrow-left'
-            label={t`Back`}
-            size='sm'
-            variant='outline'
-            onClick={() => goToStep(currentStep - 1)}
-          />
-          {isLastStep ? (
-            // Nothing to submit when the request has no action buttons.
-            viewOnly ? null : (
-              <span className='text-12 font-medium text-gray-9'>
-                {t`Last section — review and submit`}
-              </span>
-            )
-          ) : (
-            <Button
-              label={t`Next`}
-              size='sm'
-              suffixIcon='tabler:arrow-right'
-              onClick={() => goToStep(currentStep + 1)}
-            />
-          )}
-        </div>
-      )}
+          </div>
+        )
+      })()}
     </div>
   ) : (
     content

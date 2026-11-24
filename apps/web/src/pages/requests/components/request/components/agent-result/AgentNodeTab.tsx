@@ -122,9 +122,12 @@ const AgentNodeTab = ({
       ? rerun.outcome
       : null
 
-  const onConfirm = (confirmMove: boolean) => {
+  const onConfirm = (
+    confirmMove: boolean,
+    docs: { excludeDocIds: string[]; newDocIds: string[] },
+  ) => {
     setConfirmOpen(false)
-    rerun.start(confirmMove)
+    rerun.start(confirmMove, docs)
   }
 
   if (isLoading && !env) {
@@ -145,26 +148,62 @@ const AgentNodeTab = ({
 
   if (!env) {
     // Pre-conversion ticket: show the old built-in agent's original result instead of an empty tab.
-    if (!nodeIsCurrent && legacyReply) {
-      return <AgentLegacyResult nodeName={nodeName} reply={legacyReply} />
-    }
+    const showsLegacy = !nodeIsCurrent && Boolean(legacyReply)
     return (
-      <div
-        className='flex items-center gap-2 p-4 text-13 text-gray-11'
-        role='status'
-      >
-        {nodeIsCurrent ? (
-          <>
-            <Icon
-              className='size-4 animate-spin'
-              icon='lucide:loader-circle'
-              aria-hidden
-            />
-            {t`${nodeName} is starting. The result appears here when it is ready.`}
-          </>
+      <div className='flex flex-col gap-3 p-4' data-testid='agent-node-empty'>
+        {showsLegacy && legacyReply ? (
+          <AgentLegacyResult nodeName={nodeName} reply={legacyReply} />
         ) : (
-          t`${nodeName} has not produced a result for this request.`
+          <div
+            className='flex items-center gap-2 text-13 text-gray-11'
+            role='status'
+          >
+            {nodeIsCurrent || rerun.running ? (
+              <>
+                <Icon
+                  className='size-4 animate-spin'
+                  icon='lucide:loader-circle'
+                  aria-hidden
+                />
+                {rerun.running
+                  ? t`${nodeName} is running. The result appears here when it is ready.`
+                  : t`${nodeName} is starting. The result appears here when it is ready.`}
+              </>
+            ) : (
+              t`${nodeName} has not produced a result for this request.`
+            )}
+          </div>
         )}
+        {rerun.running && live ? (
+          <AgentActivityList
+            name={nodeName}
+            startedAt={live.startedAt}
+            steps={live.steps}
+          />
+        ) : null}
+        {canEdit && !working ? (
+          <div>
+            <Button
+              color='gray'
+              icon='lucide:play'
+              label={showsLegacy ? t`Re-run` : t`Run`}
+              size='sm'
+              variant='outline'
+              onClick={() => setConfirmOpen(true)}
+            />
+          </div>
+        ) : null}
+        <AgentRerunDialog
+          attachments={attachments}
+          firstRun={!showsLegacy}
+          lastRunAt={run?.createdAt}
+          nodeIsCurrent={nodeIsCurrent}
+          nodeName={nodeName}
+          opened={confirmOpen}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={onConfirm}
+          onOpenAttachments={onOpenAttachments}
+        />
       </div>
     )
   }

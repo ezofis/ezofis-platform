@@ -12,6 +12,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
+import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import {
   extractFormControls,
@@ -25,6 +26,7 @@ import AgentInstructionSection from './common/AgentInstructionSection'
 import AgentKnowledgeEditor from './common/AgentKnowledgeEditor'
 import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
+import AgentScopeSection from './common/AgentScopeSection'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
 import AgentToolsSection from './common/AgentToolsSection'
@@ -37,8 +39,9 @@ import SettingsSection from './common/SettingsSection'
 export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   const { t } = useLingui()
   const ctx = useAgentNode(node)
-  const { agent, outgoing, summary, update, versions } = ctx
+  const { agent, outgoing, repoint, summary, update, versions } = ctx
   const agents = usePublishedAgents()
+  const workflowCopy = useAgentWorkflowCopy(agent.agentSlug).copy
   const workflowFormId = useWorkflowStore((s) => s.form)
   const formId = agent.form?.formId || String(workflowFormId || '')
   const formQuery = useQuery({
@@ -174,7 +177,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                   agent.agentSlug
                     ? (agentOptions.find((o) => o.id === agent.agentSlug) ?? {
                         id: agent.agentSlug,
-                        name: agent.agentSlug,
+                        name: workflowCopy?.copyName || agent.agentSlug,
                       })
                     : null
                 }
@@ -186,6 +189,17 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 </p>
               ) : null}
             </SettingCard>
+
+            {agent.agentSlug ? (
+              <AgentScopeSection
+                agentSlug={agent.agentSlug}
+                agentName={
+                  agentOptions.find((o) => o.id === agent.agentSlug)?.name ||
+                  agent.agentSlug
+                }
+                onRepoint={repoint}
+              />
+            ) : null}
 
             <SettingCard
               description={t`Which published version of the agent runs`}

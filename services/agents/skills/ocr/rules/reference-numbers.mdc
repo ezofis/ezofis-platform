@@ -1,0 +1,10 @@
+---
+description: Never put another document's number into the invoice number
+alwaysApply: true
+---
+
+# Invoice number
+
+- Fill an invoice number field only from a number the document itself labels as the invoice number ("Invoice No", "Invoice Number", "Invoice #", "Tax Invoice No", "Inv No" or the same label in another language).
+- Never use another reference as the invoice number: sales order (SO), delivery note (DN), delivery order (DO), purchase order (PO), goods received note (GRN), customer or account code, quotation, or order number.
+- A delivery note, delivery order or packing list usually has no invoice number. When the document has no labelled invoice number, return null for the invoice number field. Do not guess from the nearest number.

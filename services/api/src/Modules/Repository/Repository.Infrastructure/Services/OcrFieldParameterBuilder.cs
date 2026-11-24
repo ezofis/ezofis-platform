@@ -16,7 +16,11 @@ internal static class OcrFieldParameterBuilder
     {
         if (!string.IsNullOrWhiteSpace(fieldsJson))
         {
-            var fromInput = ParseFieldsInput(fieldsJson);
+            // The repository's table fields go to OCR as table parameters (with their columns),
+            // never also as a single text value.
+            var fromInput = ParseFieldsInput(fieldsJson)
+                .Where(line => !IsTableParameterLine(line, repo))
+                .ToList();
             if (fromInput.Count > 0)
                 return fromInput;
         }
@@ -32,6 +36,10 @@ internal static class OcrFieldParameterBuilder
             .ToList();
     }
 
+    /// <summary>
+    /// One entry per table field: <c>{ "Line Items": ["Description", "Quantity", …] }</c>,
+    /// with the column names set in the field's options (<c>{"columns":[{"name":…}]}</c>).
+    /// </summary>
     public static IReadOnlyList<Dictionary<string, IReadOnlyList<string>>> BuildTableParameters(RepositoryDetailDto? repo)
     {
         if (repo == null)
@@ -39,11 +47,67 @@ internal static class OcrFieldParameterBuilder
 
         return repo.Fields
             .Where(f => IsTableDataType(f.DataType))
+            .OrderBy(f => f.Level)
+            .ThenBy(f => f.OrderId ?? int.MaxValue)
             .Select(f => new Dictionary<string, IReadOnlyList<string>>
             {
-                [f.Name] = Array.Empty<string>()
+                [f.Name] = ReadTableColumnNames(f.OptionsJson)
             })
             .ToList();
+    }
+
+    /// <summary>Column names from a table field's options JSON, in order; empty when none are set.</summary>
+    public static IReadOnlyList<string> ReadTableColumnNames(string? optionsJson)
+    {
+        if (string.IsNullOrWhiteSpace(optionsJson))
+            return Array.Empty<string>();
+
+        try
+        {
+            using var doc = JsonDocument.Parse(optionsJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("columns", out var columns)
+                || columns.ValueKind != JsonValueKind.Array)
+                return Array.Empty<string>();
+
+            var names = new List<string>();
+            foreach (var column in columns.EnumerateArray())
+            {
+                var name = column.ValueKind switch
+                {
+                    JsonValueKind.String => column.GetString(),
+                    JsonValueKind.Object when column.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String
+                        => n.GetString(),
+                    _ => null
+                };
+                if (!string.IsNullOrWhiteSpace(name)
+                    && !names.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase))
+                    names.Add(name.Trim());
+            }
+
+            return names;
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    public static bool IsTableDataType(string? dataType) =>
+        string.Equals(dataType?.Trim(), "TABLE", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTableParameterLine(string line, RepositoryDetailDto? repo)
+    {
+        var comma = line.IndexOf(',');
+        var name = (comma > 0 ? line[..comma] : line).Trim();
+        var type = comma > 0 ? line[(comma + 1)..].Trim() : string.Empty;
+        if (string.Equals(type, "TABLE", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return repo?.Fields.Any(f =>
+            IsTableDataType(f.DataType)
+            && (string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(f.SqlColumnName, name, StringComparison.OrdinalIgnoreCase))) == true;
     }
 
     private static List<string> ParseFieldsInput(string fieldsJson)
@@ -220,7 +284,4 @@ internal static class OcrFieldParameterBuilder
             _ => "SHORT_TEXT"
         };
     }
-
-    private static bool IsTableDataType(string? dataType) =>
-        string.Equals(dataType, "TABLE", StringComparison.OrdinalIgnoreCase);
 }

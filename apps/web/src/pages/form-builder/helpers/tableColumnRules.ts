@@ -80,3 +80,37 @@ export function getRowCellRuleStates(
 
   return states
 }
+
+/**
+ * Cells to empty after the given columns of a row were edited: targets of a
+ * "Lock when the value does not match" rule (`notEqual`) on an edited column
+ * that are now locked but were editable before. Such a cell only applies to
+ * the matching value (e.g. "Custom size" for "Other"), so its old value
+ * would otherwise be kept, uneditable, under a value it no longer belongs to.
+ * Plain "lock when it matches" rules keep their values: they protect them.
+ */
+export function getCellsClearedByRules(
+  columns: any[],
+  prevRow: Record<string, any> | undefined,
+  nextRow: Record<string, any>,
+  editedColumnIds: string[],
+): string[] {
+  const edited = new Set(editedColumnIds)
+  const before = getRowCellRuleStates(columns, prevRow)
+  const after = getRowCellRuleStates(columns, nextRow)
+  const cleared = new Set<string>()
+  for (const source of columns) {
+    if (!edited.has(source?.id)) continue
+    const rules = source?.settings?.validation?.readonlySettings
+    if (!Array.isArray(rules)) continue
+    for (const rule of rules) {
+      if (!rule?.notEqual || !Array.isArray(rule.controls)) continue
+      for (const target of rule.controls) {
+        const id = String(target)
+        if (id === source.id || edited.has(id)) continue
+        if (after[id]?.readOnly && !before[id]?.readOnly) cleared.add(id)
+      }
+    }
+  }
+  return [...cleared]
+}

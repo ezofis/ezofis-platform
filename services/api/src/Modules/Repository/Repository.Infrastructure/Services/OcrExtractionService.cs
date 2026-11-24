@@ -40,7 +40,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
         if (fileBytes.Length == 0)
             throw new ArgumentException("File is empty.");
 
-        if (parameters.Count == 0)
+        if (parameters.Count == 0 && tableParameters is not { Count: > 0 })
             throw new ArgumentException("At least one OCR parameter is required in fields.");
 
         var apiUrl = _agentsChat.ResolveChatUrl();

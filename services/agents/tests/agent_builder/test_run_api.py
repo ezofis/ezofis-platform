@@ -385,12 +385,12 @@ def test_subsystem_and_tenant_health(client):
     h = client.get("/internal/agent-builder/health", headers={"X-Gateway-Key": GATEWAY_KEY})
     assert h.status_code == 200
     j = h.json()
-    assert j["validator_engine"] is True and j["schema"]["mode"] == "lazy" and j["schema"]["latest_migration"].startswith("0006")
+    assert j["validator_engine"] is True and j["schema"]["mode"] == "lazy" and j["schema"]["latest_migration"].startswith("0007")
     assert "tenant_databases_unavailable" in j["problems"] and j["status"] == "degraded"  # the test app has no tenant pools
     assert j["async_runs"]["limit"] == 2
     assert client.get("/internal/agent-builder/health", headers={"X-Gateway-Key": "bad"}).status_code == 401
     t = client.get(BASE + "/health", headers=hdr()).json()
-    assert t["status"] == "ok" and t["schema_version"].startswith("0006") and t["stale_running"] == 0
+    assert t["status"] == "ok" and t["schema_version"].startswith("0007") and t["stale_running"] == 0
     assert client.get(BASE + "/health", headers=hdr(tenant=OTHER)).status_code == 403
     assert "appuser" not in h.text and GATEWAY_KEY not in h.text
 

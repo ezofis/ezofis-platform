@@ -29,10 +29,12 @@ Errors: 401 no token; 403 `{"error": "forbidden", "action": "edit"}` (missing ac
 | `GET /api/users/roles/{id}/agent-actions` | Admin policy | - | `roleAgentActions` (`role-agent-actions.response.json`) | owner P2-D (UsersController) |
 | `PUT /api/users/roles/{id}/agent-actions` | Admin policy | `{actions: ["view", ...]}` (subset of `PermissionActions`) | same | role create/update payloads also accept `actions: {"agent-builder": [..]}` |
 | `GET /api/workflows/{wf}/instances/{inst}/agent-runs` | view | `?activityId=` | `instanceAgentRuns` (`instance-agent-runs.response.json`; newest attempt per node, `run` = envelope) | owner P2-B (reads stored runs through `IAgentRunClient`/the stored run ids on the step); the ticket view polls it while a node is running |
-| `POST /api/workflows/{wf}/instances/{inst}/agent/rerun` | edit | `{activityId, confirmMove?: false, overrides?}` | `rerun` (`rerun.response.json`) | new run, attempt+1; re-maps with protected-field rules; the step moves only when the ticket is currently on that node AND `confirmMove` is true |
+| `POST /api/workflows/{wf}/instances/{inst}/agent/rerun` | edit | `{activityId, confirmMove?: false, overrides?, excludeDocIds?, newDocIds?}` | `rerun` (`rerun.response.json`) | new run, attempt+1; re-maps with protected-field rules; the step moves only when the ticket is currently on that node AND `confirmMove` is true. `excludeDocIds` = attachment ids the user unticked (left out of inputs); `newDocIds` = ids flagged as added since the last run (used to record which the user included, as a ticket comment) |
 
 ## Default route -> action table (configuration)
 `status`: none; list/versions/summary/runs/instance-agent-runs: `view`; test-files/test-runs: `create`; mapping suggest/validate, rerun: `edit`; `runs?detail=full`: `view`+`manage`; publish, rollback: `view`; roles `agent-actions`: Admin policy.
 
 ## Audit
 Every write route (test-runs, publish, rollback, rerun, role action changes) logs `userId`, tenant, route, target ids and correlation id (never inputs, documents or outputs).
+
+Edit scope of an agent step (an own copy of an agent per workflow; list, make, update from shared, promote, clone, archive): see `workflow-copy-api.md`. Route keys `copies.read`, `copies.write`, `copies.promote` (defaults `edit`; promote also needs a Tenant Admin or staff).

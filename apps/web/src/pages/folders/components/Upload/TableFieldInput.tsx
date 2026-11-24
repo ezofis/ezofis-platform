@@ -66,6 +66,28 @@ const safeParseRows = (
   }
 }
 
+/** Column names set on the folder's table field: optionsJson `{"columns":[{"name":…}]}`. */
+const readConfiguredColumns = (field: unknown): string[] => {
+  let options: unknown = (field as null | { optionsJson?: unknown })
+    ?.optionsJson
+  if (typeof options === 'string') {
+    try {
+      options = JSON.parse(options)
+    } catch {
+      return []
+    }
+  }
+  const columns = (options as null | { columns?: unknown })?.columns
+  if (!Array.isArray(columns)) return []
+  return columns
+    .map((c: unknown) =>
+      String(
+        typeof c === 'string' ? c : ((c as { name?: unknown })?.name ?? ''),
+      ).trim(),
+    )
+    .filter(Boolean)
+}
+
 export default function TableFieldInput({
   className,
   disabled = false,
@@ -101,6 +123,12 @@ export default function TableFieldInput({
       field.columns.length > 0
     ) {
       cols = field.columns.map((c: any) => String(c.name || c.key || c))
+    } else {
+      // Folder table field: its configured columns first, then any extra keys in the rows.
+      const configured = readConfiguredColumns(field)
+      if (configured.length > 0) {
+        cols = Array.from(new Set([...configured, ...parsed.columns]))
+      }
     }
 
     return { initialCols: cols, initialRows: parsed.rows }

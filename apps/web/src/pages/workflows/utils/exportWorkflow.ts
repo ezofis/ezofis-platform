@@ -9,6 +9,8 @@ import { serializeBusinessHours } from './businessHours'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { resolvePoSource } from './poSourceConfig'
 import { serializeSlaSettings } from './slaSettings'
+import { normalizeInitiateUsing } from './validateWorkflowSettings'
+import { normalizeVisibilityMode } from './visibilityMode'
 import { getDefaultShortName } from './workflowShortName'
 
 const mapToolTypeToLegacyType = (
@@ -155,6 +157,8 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
       settings.formSecureControls = data.formSecureControls.map((r: any) => ({
         formFields: Array.isArray(r.formFields) ? r.formFields : [],
         userId: String(r.userId ?? ''),
+        // Visible Fields > Action ("Hide selected" / "Show only selected").
+        visibilityMode: normalizeVisibilityMode(r.visibilityMode),
       }))
     }
 
@@ -391,6 +395,18 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
       if (!settings.workflowInitiator) delete settings.subWorkflowName
     }
 
+    // FTP step: its own connection (connector id only, never the password) and remote folder.
+    if (toolType === NODE_TOOL_TYPE.FTP_AGENT) {
+      const ftpConnectorId = String(data.connectorId || data.connection || '')
+      settings.connectorId = ftpConnectorId
+      settings.ftpAgent = {
+        ...(settings.ftpAgent || {}),
+        connectionLabel: data.connectionLabel || '',
+        connectorId: ftpConnectorId,
+        remotePath: String(data.path || ''),
+      }
+    }
+
     // Clean up internal UI fields
     settings.toolType = toolType || data.toolType
     delete settings.icon
@@ -531,6 +547,10 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         shortName:
           storeState.workflowShortName?.trim() ||
           getDefaultShortName(storeState.workflowName),
+        // Only Document & Form workflows offer the Upload | Use form choice.
+        showFormOnInitiate:
+          normalizeInitiateUsing(storeState.initiateUsing) ===
+            'DOCUMENT_FORM' && Boolean(storeState.showFormOnInitiate),
         slaRules: [],
         slaSettings: {
           emailNotify: true,

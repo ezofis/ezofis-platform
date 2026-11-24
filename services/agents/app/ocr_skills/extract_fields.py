@@ -12,6 +12,7 @@ from app.agents.ocr_helpers import parse_parameter_entries
 from app.llm.adapter import LLMAdapterError
 from app.ocr_skills import rules
 from app.ocr_skills.ground_fields import fill_null_fields
+from app.ocr_skills.reference_guard import clear_wrong_invoice_numbers
 
 SKILL_ID = "extract_fields"
 
@@ -88,6 +89,8 @@ async def run(
         max_recommended_fields=max_recommended_fields,
     )
     fields = fill_null_fields(fields, ocr_text)
+    # A delivery note has no invoice number: never keep an SO/DN/PO number (or a guess) there.
+    fields = clear_wrong_invoice_numbers(fields, ocr_text)
     return {
         "ocrResult": fields,
         "tableResult": table_result,
