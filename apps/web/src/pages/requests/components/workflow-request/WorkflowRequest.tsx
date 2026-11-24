@@ -971,7 +971,7 @@ const WorkflowRequest = ({
         !isFieldHidden(field) &&
         !stageHiddenFieldIds.has(String(field.id || '')),
     )
-    .slice(0, 4)
+    .slice(0, 1)
     .map((field) => ({
       label: String(field.label),
       type: String(field.type || ''),
