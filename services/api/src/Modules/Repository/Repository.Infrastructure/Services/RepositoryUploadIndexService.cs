@@ -174,6 +174,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             ocr.OcrFieldList,
             filename);
 
+        // Table fields (line items): rows from the OCR tableResult, as a JSON array per table field.
+        ocrFieldList = OcrTableResultMapper.Merge(ocrFieldList, ocr.RawJson, repo.Fields);
+
         return new UploadForOcrResult(ocr.RawJson, ocrFieldList, ocr.OcrText);
     }
 
