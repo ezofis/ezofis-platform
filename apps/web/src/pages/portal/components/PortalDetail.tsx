@@ -452,6 +452,7 @@ export default function PortalDetail({
                 <WorkflowFormRenderer
                   formModel={formModel}
                   instanceId={instanceId}
+                  layout={source?.layout}
                   panels={panels}
                   readOnlyFieldIds={readOnlyFieldIds}
                   repositoryId={resolvedRepositoryId}

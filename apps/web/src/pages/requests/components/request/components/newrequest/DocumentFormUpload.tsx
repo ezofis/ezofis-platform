@@ -37,7 +37,12 @@ interface FlowRule {
 interface Props {
   isUploading: boolean
   workflow: WorkflowLike
+  // A few of the form's fields, previewed on the e-form card
+  formPreviewFields?: { label: string; type: string }[]
   onFilesSelected: (files: FileList | null) => void
+  // Set when the workflow also lets users fill the form instead (Show form on
+  // initiate): the e-form card appears next to the drop zone
+  onUseForm?: () => void
 }
 
 interface WorkflowLike {
@@ -132,9 +137,11 @@ const orderBlocks = (blocks: FlowBlock[], rules: FlowRule[]) => {
 }
 
 const DocumentFormUpload = ({
+  formPreviewFields = [],
   isUploading,
   workflow,
   onFilesSelected,
+  onUseForm,
 }: Props) => {
   const { t } = useLingui()
   const invoiceInputRef = useRef<HTMLInputElement>(null)
@@ -262,82 +269,172 @@ const DocumentFormUpload = ({
           </p>
         </AnimateSlideUp>
 
-        {/* Upload Zone */}
-        <AnimateSlideUp className='relative z-10 w-full max-w-3xl' delay={0.1}>
-          <div className='group relative overflow-hidden rounded-xl border border-[var(--gray-3)] bg-surface p-2 shadow-sm transition-all duration-500 hover:shadow-md'>
-            <div className='pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-xl opacity-0 transition-opacity duration-700 group-hover:opacity-100'>
-              <div className='absolute inset-0 h-1/2 w-full animate-[scan_3s_linear_infinite] bg-gradient-to-b from-transparent via-[var(--primary-2)]/20 to-transparent' />
+        {/* Upload zone, with the e-form next to it when the workflow offers one */}
+        <div
+          className={
+            onUseForm
+              ? 'grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]'
+              : 'w-full max-w-3xl'
+          }
+        >
+          <AnimateSlideUp className='relative z-10 w-full' delay={0.1}>
+            <div className='group relative h-full rounded-2xl bg-surface p-2 shadow-sm transition-all duration-500 hover:-translate-y-0.5 hover:shadow-md'>
+              <button
+                aria-label={t`Upload document`}
+                type='button'
+                className={[
+                  'relative z-10 flex h-full min-h-[200px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl px-6 py-6 text-center transition-all duration-500 ease-out',
+                  isDragOver
+                    ? 'scale-[0.99] bg-[var(--primary-1)]'
+                    : 'bg-surface hover:bg-[var(--primary-1)]/40',
+                  isUploading ? 'pointer-events-none opacity-60' : '',
+                ].join(' ')}
+                onClick={() => invoiceInputRef.current?.click()}
+                onDragLeave={() => setIsDragOver(false)}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDragOver(true)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setIsDragOver(false)
+                  handleFiles(e.dataTransfer.files)
+                }}
+              >
+                {/* Rounded dashed border */}
+                <svg
+                  className='pointer-events-none absolute inset-0 h-full w-full overflow-visible'
+                  aria-hidden
+                >
+                  <rect
+                    height='calc(100% - 2px)'
+                    rx='12'
+                    strokeDasharray='8 7'
+                    strokeLinecap='round'
+                    strokeWidth='2'
+                    width='calc(100% - 2px)'
+                    x='1'
+                    y='1'
+                    className={[
+                      'fill-none stroke-[var(--primary-5)] transition-colors duration-300 group-hover:stroke-[var(--primary-7)]',
+                      isDragOver ? 'stroke-[var(--primary-8)]' : '',
+                    ].join(' ')}
+                  />
+                </svg>
+
+                {isUploading ? (
+                  <div className='flex flex-col items-center gap-3 py-2'>
+                    <div className='flex size-14 items-center justify-center rounded-full bg-[var(--primary-1)]'>
+                      <Icon
+                        className='size-7 animate-spin text-[var(--primary-9)]'
+                        name='tabler:loader-2'
+                      />
+                    </div>
+                    <div className='text-center'>
+                      <h2 className='text-base font-bold text-[var(--gray-13)]'>
+                        {t`Uploading & Processing...`}
+                      </h2>
+                      <p className='mt-1 max-w-[280px] truncate text-xs font-semibold text-[var(--gray-10)]'>
+                        {t`Please wait while we extract data...`}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <AnimateStagger className='flex flex-col items-center gap-3'>
+                    <div className='relative flex size-16 items-center justify-center'>
+                      {/* Soft pulse behind the floating cloud */}
+                      <span className='absolute inset-0 rounded-2xl bg-[var(--primary-3)] opacity-0 [animation-duration:2.4s] group-hover:animate-ping group-hover:opacity-40' />
+                      <span className='ez-upload-float relative flex size-16 items-center justify-center rounded-2xl bg-[var(--primary-2)] shadow-sm transition-transform duration-500 group-hover:scale-110'>
+                        <Icon
+                          className='size-8 text-[var(--primary-9)]'
+                          name='tabler:cloud-upload'
+                        />
+                      </span>
+                    </div>
+                    <div className='text-center'>
+                      <h2 className='text-base font-semibold tracking-tight text-[var(--gray-13)]'>
+                        {isDragOver
+                          ? t`Release to upload`
+                          : t`Drop your file here, or`}{' '}
+                        {isDragOver ? null : (
+                          <span className='text-[var(--primary-9)] underline-offset-4 group-hover:underline'>
+                            {t`browse`}
+                          </span>
+                        )}
+                      </h2>
+                      <p className='mt-1 text-xs font-medium text-[var(--gray-9)]'>
+                        {t`PDF, Word, Excel, PowerPoint, images · Max 50 MB`}
+                      </p>
+                    </div>
+                  </AnimateStagger>
+                )}
+
+                <input
+                  accept={DOCUMENT_ACCEPT}
+                  className='hidden'
+                  ref={invoiceInputRef}
+                  type='file'
+                  onChange={(e) => handleFiles(e.target.files)}
+                />
+              </button>
             </div>
+          </AnimateSlideUp>
 
-            <button
-              aria-label={t`Upload document`}
-              type='button'
-              className={[
-                'relative z-10 flex min-h-[140px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-[var(--primary-4)] px-8 py-6 text-center transition-all duration-500 ease-out sm:min-h-[128px]',
-                isDragOver
-                  ? 'scale-[0.99] border-[var(--primary-6)] bg-[var(--primary-1)]'
-                  : 'bg-surface hover:border-[var(--primary-5)] hover:bg-[var(--primary-1)]/30',
-                isUploading ? 'pointer-events-none opacity-60' : '',
-              ].join(' ')}
-              onClick={() => invoiceInputRef.current?.click()}
-              onDragLeave={() => setIsDragOver(false)}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setIsDragOver(true)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                setIsDragOver(false)
-                handleFiles(e.dataTransfer.files)
-              }}
-            >
-              {isUploading ? (
-                <div className='flex flex-col items-center gap-3 py-2'>
-                  <div className='flex size-14 items-center justify-center rounded-full bg-[var(--primary-1)]'>
-                    <Icon
-                      className='size-7 animate-spin text-[var(--primary-9)]'
-                      name='tabler:loader-2'
-                    />
-                  </div>
-                  <div className='text-center'>
-                    <h2 className='text-base font-bold text-[var(--gray-13)]'>
-                      {t`Uploading & Processing...`}
-                    </h2>
-                    <p className='mt-1 max-w-[280px] truncate text-xs font-semibold text-[var(--gray-10)]'>
-                      {t`Please wait while we extract data...`}
-                    </p>
-                  </div>
+          {onUseForm ? (
+            <AnimateSlideUp className='w-full' delay={0.18}>
+              <button
+                className='group flex h-full w-full flex-col gap-4 rounded-2xl border border-[var(--gray-3)] bg-surface p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-5)] hover:shadow-md active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
+                disabled={isUploading}
+                type='button'
+                onClick={onUseForm}
+              >
+                <div className='flex items-start gap-3'>
+                  <span className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-2)] text-[var(--primary-9)] transition-transform duration-300 group-hover:rotate-6'>
+                    <Icon className='size-5' name='lucide:file-pen-line' />
+                  </span>
+                  <span className='min-w-0'>
+                    <span className='block text-15 font-semibold text-[var(--gray-13)]'>
+                      {t`Fill the e-form`}
+                    </span>
+                    <span className='block text-12 text-[var(--gray-10)]'>
+                      {t`No document? Type the details straight into the form.`}
+                    </span>
+                  </span>
                 </div>
-              ) : (
-                <AnimateStagger className='flex flex-col items-center gap-3'>
-                  <div className='flex size-14 items-center justify-center rounded-2xl bg-[var(--primary-1)] shadow-sm transition-all duration-500 group-hover:scale-105'>
-                    <Icon
-                      className='size-7 text-[var(--primary-9)]'
-                      name='tabler:cloud-upload'
-                    />
-                  </div>
-                  <div className='text-center'>
-                    <h2 className='text-base font-medium tracking-tight text-[var(--gray-13)]'>
-                      {t`Drop your file here, or`}{' '}
-                      <span className='text-[var(--primary-9)]'>{t`browse`}</span>
-                    </h2>
-                    <p className='text-xs font-medium text-[var(--gray-9)]'>
-                      {t`Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 50 MB`}
-                    </p>
-                  </div>
-                </AnimateStagger>
-              )}
 
-              <input
-                accept={DOCUMENT_ACCEPT}
-                className='hidden'
-                ref={invoiceInputRef}
-                type='file'
-                onChange={(e) => handleFiles(e.target.files)}
-              />
-            </button>
-          </div>
-        </AnimateSlideUp>
+                {/* A peek at the form itself */}
+                <div className='flex flex-1 flex-col gap-2.5 rounded-xl border border-[var(--gray-3)] bg-[var(--gray-1)] p-3.5'>
+                  {(formPreviewFields.length
+                    ? formPreviewFields
+                    : [
+                        { label: t`Field`, type: '' },
+                        { label: t`Field`, type: '' },
+                        { label: t`Field`, type: '' },
+                      ]
+                  ).map((field, index) => (
+                    <div
+                      className='flex flex-col gap-1'
+                      key={`${field.label}-${index}`}
+                    >
+                      <span className='truncate text-[11px] font-medium text-[var(--gray-11)]'>
+                        {field.label}
+                      </span>
+                      <span className='h-7 rounded-md border border-[var(--gray-4)] bg-surface transition-colors duration-300 group-hover:border-[var(--primary-4)]' />
+                    </div>
+                  ))}
+                </div>
+
+                <span className='flex items-center justify-end gap-1 text-13 font-semibold text-[var(--primary-9)]'>
+                  {t`Open the form`}
+                  <Icon
+                    className='size-4 transition-transform duration-300 group-hover:translate-x-1'
+                    name='lucide:arrow-right'
+                  />
+                </span>
+              </button>
+            </AnimateSlideUp>
+          ) : null}
+        </div>
 
         {agentProcesses.length > 0 && (
           <div
@@ -389,9 +486,14 @@ const DocumentFormUpload = ({
         )}
       </div>
       <style>{`
-        @keyframes scan {
-            0% { transform: translateY(-100%); }
-            100% { transform: translateY(200%); }
+        @keyframes ez-upload-float {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-6px); }
+        }
+        .ez-upload-float { animation: ez-upload-float 2.6s ease-in-out infinite paused; }
+        .group:hover .ez-upload-float { animation-play-state: running; }
+        @media (prefers-reduced-motion: reduce) {
+          .ez-upload-float { animation: none; }
         }
       `}</style>
     </AnimateFadeIn>

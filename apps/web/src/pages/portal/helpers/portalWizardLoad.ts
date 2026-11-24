@@ -3,6 +3,10 @@ import formApi from '@/api/form/form'
 import workflowsApiV6, { type V6WorkflowDetail } from '@/api/v6/workflows'
 import folderApi from '@/pages/folders/api/folderApi'
 import { ensureNormalizedRuntimeFormJson } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
+import {
+  type FormRuntimeLayout,
+  resolveFormLayout,
+} from '@/pages/requests/components/workflow-request/utils/formLayout'
 import { isAccountsPayableWorkflow } from '@/pages/requests/utils/workflow.utils'
 import {
   collectFormPanels,
@@ -20,6 +24,8 @@ export type PortalWizardSource = {
   // Form rules (conditional logic, formulas), as the in-app new request reads them
   formRules: any[]
   isAccountsPayable: boolean
+  // Form Settings → Form Layout, read the same way as the in-app request
+  layout: FormRuntimeLayout
   panels: FormPanel[]
   questionPanels: PortalQuestionPanel[]
   questions: PortalFormQuestion[]
@@ -100,6 +106,7 @@ export const loadPortalWizard = async (
     fileFields: parseFileFields(formJson),
     formRules: ensureNormalizedRuntimeFormJson(formJson).rules,
     isAccountsPayable: isPayable,
+    layout: resolveFormLayout(formJson),
     panels: normalizeFormPanels(collectFormPanels(formJson)),
     questionPanels,
     questions,
