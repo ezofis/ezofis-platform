@@ -39,7 +39,9 @@
     "source": "server",
     "mode": "live",
     "tenant_value": null,
-    "server_default": false
+    "server_default": false,
+    "gate_off_for_agent": true,
+    "gate_scope": "default"
   },
   "writable_sections": [
     "instructions",

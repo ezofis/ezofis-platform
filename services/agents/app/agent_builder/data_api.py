@@ -236,7 +236,7 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
         raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues][:20]) from None
     if dry_run:
         return {"changed": True, "live": None}
-    mode = await save_mode(repo)
+    mode = await save_mode(repo, agent)
     publish = not mode["evaluation_gate"]
     issues = [observability.clip(str(i), 300) for i in await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})][:20] if publish else []
     verb = "Added" if (present and not new_name) else ("Removed" if not new_name else "Renamed")
@@ -317,7 +317,7 @@ async def _store_table(repo: Any, agent: dict[str, Any], actor: Actor, name: str
                        template: Optional[dict[str, Any]], operation: str, extra_meta: Optional[dict[str, Any]] = None, detail: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     data = DataRepository(repo)
     lookup, keys = de.to_lookup(name, model)
-    mode = await save_mode(repo)
+    mode = await save_mode(repo, agent)
     editor_meta = {"columns": model["columns"], "key_columns": model["key_columns"], "alias_columns": model["alias_columns"], **({"template": template["id"]} if template else {})}
     try:
         return await data.save_revision(
@@ -334,7 +334,7 @@ async def _store_rules(repo: Any, agent: dict[str, Any], actor: Actor, name: str
                        operation: str, prose_of: Optional[str], extra_meta: Optional[dict[str, Any]] = None, detail: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     data = DataRepository(repo)
     stored = de.rules_to_stored(rows)
-    mode = await save_mode(repo)
+    mode = await save_mode(repo, agent)
     try:
         return await data.save_revision(
             str(agent["id"]), name, "rulebook", expected=expected, activate=not mode["evaluation_gate"], content_hash=de.hash_model({"r": rows, "p": prose_of and "keep"}),
@@ -426,7 +426,7 @@ async def data_overview(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
         if any(r.get("source_file_ref") != "editor" for r in revs) or kind == "document":
             docs.append({"name": name, "kind": kind, "live_revision": entry["live_revision"], "revisions": len(revs), "newest": _revision_view(newest)})
     return {"tables": sorted(tables, key=lambda x: x["name"]), "rule_sets": sorted(rules, key=lambda x: x["name"]), "documents": sorted(docs, key=lambda x: x["name"]),
-            "templates": [{"id": t["id"], "title": t["title"], "description": t["description"]} for t in de.TEMPLATES.values()], "save": await save_mode(repo)}
+            "templates": [{"id": t["id"], "title": t["title"], "description": t["description"]} for t in de.TEMPLATES.values()], "save": await save_mode(repo, agent)}
 
 
 @router.get(BASE + "/templates")
@@ -753,7 +753,7 @@ async def data_rollback(tenant_id: str, slug: str, collection: str, name: str, r
     src = await data.revision(aid, name, body.revision)
     if src is None or src["parsed_state"] != "parsed":
         raise HTTPException(status_code=404, detail="Revision not found.")
-    mode = await save_mode(repo)
+    mode = await save_mode(repo, agent)
     meta = {"rolled_back_from": body.revision}
     if (src.get("meta") or {}).get("editor"):
         meta["editor"] = src["meta"]["editor"]

@@ -650,6 +650,11 @@ async def rollback_agent(tenant_id: str, slug: str, request: Request, actor: Act
     return {"version": _version_view(created)}
 
 
+def _tenant_defaults(tenant: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """The account's values for the two per-agent fields (None for a repository without a pool)."""
+    return None if tenant is None else {k: tenant[k] for k in ("min_critical_pass_rate", "min_overall_match")}
+
+
 @router.get("/tenants/{tenant_id}/agents/{slug}/publish-policy")
 async def get_publish_policy(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     from app.agent_builder.publish import effective_thresholds
@@ -657,8 +662,11 @@ async def get_publish_policy(tenant_id: str, slug: str, actor: Actor = Depends(g
     agent = await repo.find_agent_by_slug(slug)
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent not found.")
+    from app.agent_builder import settings_api
+
     policy = agent.get("publish_policy") or {}
-    return {"policy": policy, "effective": effective_thresholds(policy, server_thresholds())}
+    tenant = await settings_api.load_rules(repo, server_thresholds())
+    return {"policy": policy, "tenant_defaults": _tenant_defaults(tenant), "effective": effective_thresholds(policy, server_thresholds(), tenant)}
 
 
 @router.put("/tenants/{tenant_id}/agents/{slug}/publish-policy")
@@ -683,7 +691,15 @@ async def set_publish_policy(tenant_id: str, slug: str, request: Request, actor:
     agent = await repo.find_agent_by_slug(slug)
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent not found.")
+    from app.agent_builder import settings_api
+
+    tenant = await settings_api.load_rules(repo, server_thresholds())
+    for name, label in (("min_critical_pass_rate", "important cases"), ("min_overall_match", "correct decisions")):  # decision 4: tighten only
+        v, floor = getattr(body, name), None if tenant is None else tenant[name]["value"]
+        if v is not None and floor is not None and v < float(floor):
+            raise HTTPException(status_code=422, detail={"error": "looser_than_tenant", "field": name, "minimum": float(floor),
+                                                         "detail": f"An agent can ask for more than the account default, not less. The account default for {label} is {float(floor):.0%}."})
     policy = await repo.set_publish_policy(str(agent["id"]), body.model_dump(), actor=actor.id)
     logger.info("agent_publish_policy_set", extra={"tenant_id": tenant_id, "agent": slug, "actor": actor.id, "actor_role": actor.role,
                                                    "min_critical_pass_rate": body.min_critical_pass_rate, "min_overall_match": body.min_overall_match})
-    return {"policy": policy, "effective": effective_thresholds(policy, server_thresholds())}
+    return {"policy": policy, "tenant_defaults": _tenant_defaults(tenant), "effective": effective_thresholds(policy, server_thresholds(), tenant)}

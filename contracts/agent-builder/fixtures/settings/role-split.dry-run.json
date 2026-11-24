@@ -1,0 +1,12 @@
+{
+  "mode": "dry_run",
+  "applied": false,
+  "tenant_id": "11111111-1111-1111-1111-111111111111",
+  "roles": [
+    {"role": "Admin", "kind": "admin", "current": ["approve","create","delete","edit","export","manage","view"], "after": ["approve","create","delete","edit","export","manage","view"], "remove": [], "action": "none", "reason": "Admin roles keep every action."},
+    {"role": "TenantAdmin", "kind": "admin", "current": ["approve","create","delete","edit","export","manage","view"], "after": ["approve","create","delete","edit","export","manage","view"], "remove": [], "action": "none", "reason": "Admin roles keep every action."},
+    {"role": "TenantUser", "kind": "editor", "current": ["approve","create","delete","edit","export","manage","view"], "after": ["approve","create","edit","export","view"], "remove": ["delete","manage"], "action": "remove", "reason": "Only admin roles hold manage and delete."},
+    {"role": "Reviewers", "kind": "custom", "current": ["approve","create","delete","edit","export","manage","view"], "after": ["approve","create","delete","edit","export","manage","view"], "remove": [], "action": "none", "reason": "Custom roles are never changed; an admin can change them in Settings > Roles."}
+  ],
+  "summary": {"roles_changed": 1, "actions_removed": 2, "custom_roles_untouched": 1}
+}

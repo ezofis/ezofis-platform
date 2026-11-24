@@ -1,0 +1,12 @@
+{
+  "gate": {"enabled": false, "source": "default", "new_agents": true, "agents_without_gate": 2},
+  "thresholds": {
+    "correct_decisions": {"value": 0.9, "source": "default"},
+    "important_cases": {"value": 1.0, "source": "default"},
+    "min_cases": {"value": 5, "source": "default"}
+  },
+  "can_change": true,
+  "updated_at": null,
+  "updated_by": null,
+  "recent_changes": []
+}

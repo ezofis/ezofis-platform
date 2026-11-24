@@ -17,7 +17,9 @@
     "mode": "live",
     "server_default": false,
     "source": "server",
-    "tenant_value": null
+    "tenant_value": null,
+    "gate_off_for_agent": true,
+    "gate_scope": "default"
   },
   "tables": [
     {

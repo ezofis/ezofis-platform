@@ -24,7 +24,7 @@ Flag, tenant allow-list and caller action are checked as for the other routes (`
 | `GET agents/{slug}/draft/history` | `drafts.read` | | `{versions:[...]}` newest first |
 | `GET agents/{slug}/draft/diff?from=&to=` | `drafts.read` | | diff; default: the head against the version before it |
 | `POST agents/{slug}/draft/rollback` | `drafts.write` | `{version, note?, etag, discard_pending_draft?}` | `rollback.response.json` |
-| `GET agents/{slug}/draft/settings` | `drafts.read` | | `{evaluation_gate, source, mode, tenant_value, server_default}` |
+| `GET agents/{slug}/draft/settings` | `drafts.read` | | `{evaluation_gate, source, mode, tenant_value, server_default, gate_off_for_agent, gate_scope}` |
 | `PUT agents/{slug}/draft/settings` | `drafts.settings` (`manage`) | `{evaluation_gate: true\|false\|null}` | same as GET |
 | `GET agents/{slug}/draft/audit?limit=` | `drafts.read` | | `{entries:[{id, at, action, section, version_number, actor, actor_role, note, outcome, detail}]}` newest first |
 
@@ -61,7 +61,7 @@ Refusals (agents bodies are under `detail`; the .NET API sends the `detail` obje
 | 403 | `forbidden` | missing action |
 
 ## 6. Save = live: how it is configured
-`save` in every view and save answer: `{evaluation_gate, source: tenant|server, mode: live|draft, tenant_value, server_default}`. Default (no setting): `AGENT_BUILDER_SAVE_REQUIRES_EVALUATION=false` (agents service environment variable, default false) so **Save is live**. A tenant switches the gate with `PUT .../draft/settings {"evaluation_gate": true}` (stored in the tenant database, `agents.tenant_setting`, audited; `null` returns to the server default). The existing publish gate (`AGENT_BUILDER_PUBLISH_GATE`) is independent: it still guards `POST agent-versions/{id}/publish` for drafts.
+`save` in every view and save answer: `{evaluation_gate, source: tenant|server, mode: live|draft, tenant_value, server_default, gate_off_for_agent, gate_scope: tenant|agent|default}` (the last two added by the Agents module, see `settings-api.md`: the gate is per agent, an agent made through the module starts gated). Default (no setting): `AGENT_BUILDER_SAVE_REQUIRES_EVALUATION=false` (agents service environment variable, default false) so **Save is live**. A tenant switches the gate with `PUT .../draft/settings {"evaluation_gate": true}` (stored in the tenant database, `agents.tenant_setting`, audited; `null` returns to the server default). The existing publish gate (`AGENT_BUILDER_PUBLISH_GATE`) is independent: it still guards `POST agent-versions/{id}/publish` for drafts.
 
 ## 7. History, diff, rollback, audit
 * `history`: every version with who/when/note/state. `diff`: `{from, to, changed, instructions:{changed, diff (unified text)}, skills|rules:{changed, added, removed, changed_items:[{name, fields, body_diff}], reordered}, other_sections_changed:[...]}`; 404 `no_previous_version` for the first version.

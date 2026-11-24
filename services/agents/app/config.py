@@ -235,6 +235,8 @@ class Settings(BaseSettings):
     agent_builder_publish_gate: bool = True
     agent_builder_publish_min_critical_pass_rate: float = 1.0
     agent_builder_publish_max_failed_rate: float = 0.0
+    # The first version of an agent needs an evaluation of at least this many test cases (account default; Settings > Agent Builder overrides it).
+    agent_builder_publish_min_cases: int = 5
     agent_builder_publish_min_overall_match: Optional[float] = None
     # Draft/save control plane (P4-0): default for "does a Save need a passing evaluation before it goes live". False = Save publishes at once.
     # A tenant overrides it with the tenant setting `evaluation_gate` (PUT .../draft-settings).

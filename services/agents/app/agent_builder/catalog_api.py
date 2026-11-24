@@ -178,6 +178,10 @@ async def import_agent(tenant_id: str, request: Request, actor: Actor = Depends(
     except (ImmutableVersionError, NotFoundError, ValueError) as exc:
         raise HTTPException(status_code=409, detail=observability.clip(str(exc), 300)) from None
     warnings = definition_warnings(definition)
+    if version["number"] == 1:  # a new agent made through the module starts with the evaluation gate on (settings_api, decision 1)
+        from app.agent_builder import settings_api
+
+        await settings_api.stamp_new_agent(repo, str(version["agent_id"]))
     logger.info("agent_definition_imported", extra={"tenant_id": tenant_id, "agent": definition.agent, "agent_version": version["number"], "actor": actor.id, "actor_role": actor.role})
     out: dict[str, Any] = {"version": _version_view(version)}
     if warnings:

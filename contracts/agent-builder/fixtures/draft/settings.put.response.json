@@ -3,5 +3,7 @@
   "source": "tenant",
   "mode": "draft",
   "tenant_value": true,
-  "server_default": false
+  "server_default": false,
+  "gate_off_for_agent": false,
+  "gate_scope": "tenant"
 }

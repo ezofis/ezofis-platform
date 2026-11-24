@@ -1,0 +1,1 @@
+{"error": "invalid", "issues": [{"path": "correct_decisions", "message": "Use a number between 0 and 1, for example 0.9 for 90%."}]}
