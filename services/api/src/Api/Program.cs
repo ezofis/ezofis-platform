@@ -98,6 +98,7 @@ builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
 builder.Services.AddScoped<IPortalJsonService, PortalJsonService>();
 builder.Services.AddScoped<IFolderCreationDraftService, FolderCreationDraftService>();
+builder.Services.AddScoped<IWorkflowRequestDraftService, WorkflowRequestDraftService>();
 builder.Services.AddScoped<IUserCreationDraftService, UserCreationDraftService>();
 builder.Services.AddScoped<IReportBuilderDraftService, ReportBuilderDraftService>();
 builder.Services.AddScoped<IDashboardSchemaService, DashboardSchemaService>();
