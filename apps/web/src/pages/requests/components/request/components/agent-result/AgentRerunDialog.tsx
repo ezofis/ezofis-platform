@@ -56,8 +56,12 @@ const AgentRerunDialog = ({
   const newCount = newDocs.length
   const idOf = (d: RerunDoc) => (d.id == null ? '' : String(d.id))
   const newDocIds = newDocs.map(idOf).filter((id) => id.length > 0)
-  const excludeDocIds = newDocIds.filter((id) => excluded.has(id))
-  const includedNewCount = newCount - excludeDocIds.length
+  // Any document the user unticked is left out of the run, not only newly-added ones.
+  const excludeDocIds = docs
+    .map(idOf)
+    .filter((id) => id.length > 0 && excluded.has(id))
+  const includedNewCount =
+    newCount - newDocIds.filter((id) => excluded.has(id)).length
 
   return (
     <Modal opened={opened} width={460} onClose={onCancel}>
@@ -88,11 +92,11 @@ const AgentRerunDialog = ({
               />
               {t`Documents this run will use (${docCount})`}
             </div>
-            <ul className='mt-2 max-h-40 space-y-1 overflow-y-auto'>
+            <ul className='mt-3 max-h-48 space-y-3 overflow-y-auto'>
               {docs.map((d, i) => {
                 const isNew = newIds.has(docKey(d, i))
                 const id = idOf(d)
-                const checkable = isNew && id.length > 0
+                const checkable = id.length > 0
                 return (
                   <li
                     className='flex items-center justify-between gap-2 text-12 text-gray-11'
@@ -115,7 +119,7 @@ const AgentRerunDialog = ({
                       <span className='truncate'>{d.name || t`Document`}</span>
                     )}
                     {isNew ? (
-                      <span className='bg-accent-3 text-accent-11 shrink-0 rounded-md px-1.5 py-0.5 text-11 font-medium'>
+                      <span className='bg-accent-3 text-accent-11 shrink-0 rounded-md px-2 py-0.5 text-10 font-semibold uppercase tracking-wide'>
                         {t`New`}
                       </span>
                     ) : null}
@@ -124,10 +128,12 @@ const AgentRerunDialog = ({
               })}
             </ul>
             {newCount > 0 ? (
-              <p className='text-accent-11 mt-2 text-11'>
+              <p className='text-accent-11 mt-3 text-11'>
                 {includedNewCount === newCount
-                  ? t`${newCount} document(s) added since the last run will be included. Untick any you do not want used.`
-                  : t`${includedNewCount} of ${newCount} newly added document(s) will be included.`}
+                  ? newCount === 1
+                    ? t`1 document added since the last run will be included. Untick any you do not want used.`
+                    : t`${newCount} documents added since the last run will be included. Untick any you do not want used.`
+                  : t`${includedNewCount} of ${newCount} newly added documents will be included.`}
               </p>
             ) : null}
           </div>

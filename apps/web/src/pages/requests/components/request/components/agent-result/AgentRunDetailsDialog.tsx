@@ -69,7 +69,7 @@ const AgentRunDetailsDialog = ({
         {lines.length === 0 ? (
           <p className='text-13 text-gray-10'>{t`No steps were recorded for this run.`}</p>
         ) : (
-          <ol className='flex flex-col gap-1.5' data-testid='run-steps'>
+          <ol className='flex flex-col gap-2.5' data-testid='run-steps'>
             {lines.map((line, index) => {
               const tone = toneIcon[line.tone] ?? toneIcon.neutral
               return (

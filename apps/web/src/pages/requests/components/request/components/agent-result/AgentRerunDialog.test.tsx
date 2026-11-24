@@ -120,11 +120,33 @@ describe('AgentRerunDialog documents', () => {
         onConfirm={onConfirm}
       />,
     )
-    // only the new document is tickable; untick it
+    // every document is tickable; untick the new one
     fireEvent.click(screen.getByRole('checkbox', { name: 'new.pdf' }))
     fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
     expect(onConfirm).toHaveBeenCalledWith(false, {
       excludeDocIds: ['b'],
+      newDocIds: ['b'],
+    })
+  })
+
+  it('every document has a checkbox and an existing one can be excluded too', () => {
+    const onConfirm = vi.fn()
+    renderWithProviders(
+      <AgentRerunDialog
+        {...base}
+        attachments={twoDocs}
+        lastRunAt='2026-11-20T10:00:00Z'
+        onConfirm={onConfirm}
+      />,
+    )
+    // both the existing and the newly added document are tickable
+    expect(screen.getByRole('checkbox', { name: 'old.pdf' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'new.pdf' })).toBeTruthy()
+    // untick the existing (non-new) document
+    fireEvent.click(screen.getByRole('checkbox', { name: 'old.pdf' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run' }))
+    expect(onConfirm).toHaveBeenCalledWith(false, {
+      excludeDocIds: ['a'],
       newDocIds: ['b'],
     })
   })
