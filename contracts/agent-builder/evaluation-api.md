@@ -1,0 +1,96 @@
+# Evaluation API (Agents module, slice A1a)
+
+Used by the Evaluation tab and the gate bar of the Agents module. Everything the screen needs comes from these routes: the browser holds no rules. Each route is one call an MCP tool can make later with the same permission check. All paths are under `/api/agent-builder` (the .NET API; the browser never calls the agents service). JSON is snake_case, like the other agent-builder routes. Fixtures: `contracts/agent-builder/fixtures/evaluation/`.
+
+Additive: no existing route or field changes. `GET agents/{slug}/test-sets` and `POST agents/{slug}/test-cases` keep their shape (`run-panel-api.md`).
+
+## Words and rules
+
+- **Test set**: a named list of **cases** of one agent. **Case**: what is given to the agent (`inputs`), what a person expects it to decide (`expected`, for example `{"decision": "approve"}`), tags, notes.
+- A case tagged `important` is an **important case**. Cases are `dev` cases; the API creates only dev cases. **Holdout** cases (hidden until a gate run) are not part of the first release: they are never listed or run for a normal user, only an admin sees them in lists.
+- **Correct decisions** = the share of all runs whose decision matched the expected one. **Important cases** = the share of runs of important cases that matched. Defaults of the pass rules (from the Settings slice, read through one small interface until that merges): correct decisions 90%, important cases 100%, at least 5 cases for a first version. An agent's own publish policy may only tighten them.
+- **Plain language.** No model names, token counts, cost figures, run ids or raw traces in anything a normal user receives. Everything technical is inside one object, `admin`, which the .NET API removes unless the caller is a Tenant Admin or EZOFIS staff. Admin-only: `admin` blocks, holdout cases, the cost in estimates.
+- A case in the first release may carry a typed `message` and typed `fields` only. A case that uses sample files or a ticket can be saved (from the run panel) but cannot be evaluated yet: starting an evaluation answers 422 `cases_need_files` and names those cases.
+
+## Permissions
+
+| Route | Needs |
+|---|---|
+| all `test-sets`, `test-cases`, `evaluations/estimate`, start, cancel, results, `why` | `edit` (route keys `drafts.read` / `drafts.write`) |
+| `GET agents/{slug}/evaluations`, `GET .../publish-readiness` | `view` (route key `agents.list`); the answer holds no case text |
+
+Every write is audited: the .NET controller logs `Agent Builder write` (route, agent, status, who) and the agents service logs `agent_eval_*` events with the actor.
+
+## Test sets and cases
+
+| Route | Body / answer |
+|---|---|
+| `POST agents/{slug}/test-sets` | `{name, description?}` → `201 {test_set}`. 409 `set_exists` |
+| `PATCH test-sets/{id}` | `{name?, description?}` → `{test_set}` |
+| `DELETE test-sets/{id}` | → `{deleted: true, cases_deleted: n}`. 409 `set_in_use` when an evaluation used it (the evidence of a version stays) |
+| `GET test-sets/{id}/cases` | → `{test_set, cases: [case]}` (cases with inputs and expected; `edit` needed) |
+| `POST test-sets/{id}/cases` | `{name, inputs, expected?, tags?, important?, notes?}` → `201 {case}`. 409 `case_exists` |
+| `GET test-cases/{id}` / `PATCH` / `DELETE` | `case` / `{name?, inputs?, expected?, tags?, important?, notes?}` → `{case}` / `{deleted: true}` |
+| `POST test-sets/{id}/import` | `{format: "json"\|"csv", content: "<text>", check?: bool}` → `{check, created, skipped, problems:[{row,message}], cases?}`. With `check: true` nothing is stored |
+
+`inputs`: `message` (text), `fields` (flat object of text/number/yes-no); the run panel's `files` and `ticket` are accepted but cannot be evaluated yet. Limits: 500 cases per set, 100 000 bytes of inputs and 400 000 of expected output per case, names 1 to 80 characters.
+
+Import formats. `json`: a list of `{name, message?, fields?, expected?, tags?, important?, notes?}` (or `{cases: [...]}`). `csv`: header row with `name`, `message`, `expected` (the decision text; stored as `{"decision": ...}`), optional `tags` (semicolon separated), `important` (yes/no), `notes`; every other column becomes a typed field. A bad row is reported in `problems` and skipped; the rest is created (all-or-nothing is not offered).
+
+`case` view: `{id, test_set_id, name, inputs, expected, tags, important, notes, source, kind: "dev"|"holdout", created_at}` (`kind` shows only for an admin).
+
+## Estimate before a run
+
+`POST agents/{slug}/evaluations/estimate` body `{sets?: [id], repeats?: 1..5, version_id?}`. Defaults: every set of the agent, 1 repeat, the open draft (or the live version when there is no draft).
+
+Everyone receives `{cases, runs, version: {id, number, state}, time_text, cases_need_files: [name], ready: bool, problems: [text]}`; `time_text` is plain ("about a minute"). Only an admin also receives `admin: {basis, tokens_total: {low, typical, high}, tokens_per_run, cap_total, within_cap, warnings}`. The cap comes from the tenant's settings (default 30 million tokens). Starting does not need a prior estimate call.
+
+## Start, progress, results
+
+`POST agents/{slug}/evaluations` body `{version_id?, sets?, repeats?}` → `202 {evaluation: {id, state: "running", progress: {done, total}}}`. Runs as a background job in the agents service; the screen polls `GET`. Errors: 409 `evaluation_running` (one at a time per agent), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations`.
+
+`GET agents/{slug}/evaluations?limit=` → `{evaluations: [summary]}`, newest first, `view`.
+
+`GET agents/{slug}/evaluations/{id}` → `{evaluation}`:
+
+```
+state            running | completed | stopped | failed | cancelled
+progress         {done, total}
+version          {id, number, state}
+started_at, finished_at
+out_of_date      true when the agent changed after this evaluation ran
+meters           {correct_decisions, important_cases, cases}   same shape as publish-readiness
+cases            one row per case: {case_id, name, important, result: right|different|not_run|error, runs, runs_right, why_short}
+admin            {tokens_used, latency, model_calls, cap_reached}          admin only
+```
+
+`POST agents/{slug}/evaluations/{id}/cancel` → `{evaluation}` (a stopped evaluation is never usable for publishing).
+
+### Why a case passed or failed
+
+`GET agents/{slug}/evaluations/{id}/cases/{case_id}` → `{case: {id, name, important}, expected, got, result, summary, reasons: [text], steps: [text], suggestion: {text, tab} | null, admin?}`.
+
+`summary` and `reasons` are plain sentences ("It answered *reject* where you expected *approve*."). `steps` are the plain run-record sentences (`step_sentences`), never raw prompts. `suggestion.tab` is `instructions`, `skills`, `tables` or `checks`: where to look; it is never applied automatically. `admin` holds the run id and the technical detail.
+
+## Publish readiness
+
+`GET agents/{slug}/publish-readiness` → one object the gate bar shows as it is:
+
+```
+state        blocked | passing | published
+can_publish  bool        true only when state is passing
+headline     one plain sentence
+version      {id, number, state}      the version that would be published (or the live one)
+reasons      [{code, text, action}]   empty unless blocked; action: add_cases | run_evaluation | fix_cases | null
+meters       {correct_decisions: {value, threshold, ok}, important_cases: {value, threshold, ok, count}, cases: {count, minimum, ok}}
+evaluation   {id, state, finished_at, out_of_date} | null
+gate_enabled bool        false when the server runs without the gate (then state is passing and says so)
+```
+
+Reason codes: `no_evaluation`, `evaluation_running`, `evaluation_out_of_date`, `evaluation_incomplete`, `evaluation_failed`, `correct_decisions_low`, `important_cases_wrong`, `too_few_cases`, `no_cases`, `data_changed`, `cannot_verify`. The texts come from the same `publish.judge()` the publish route uses (rewritten in plain words, one `code` per reason) plus the minimum-cases rule. The publish route's own 409 `publish_gate_failed` carries the technical reasons; the screen shows these instead.
+
+State `published` means the agent has no open draft: the live version is the head. The minimum-cases rule applies only to an agent that has never been published.
+
+## Errors
+
+`{error, detail?}` with the existing codes: 403 `forbidden`, 404, 409, 413, 422 `invalid` (`detail` is one plain sentence). Agent not found: 404.

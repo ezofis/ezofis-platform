@@ -1,0 +1,4 @@
+{ "cases": 6, "runs": 6, "version": { "id": "0f1c2d3e-aaaa-4bbb-8ccc-0123456789ab", "number": 4, "state": "draft" }, "time_text": "about a minute",
+  "cases_need_files": [], "ready": true, "problems": [],
+  "admin": { "basis": "model", "tokens_total": { "low": 60000, "typical": 120000, "high": 240000 }, "tokens_per_run": { "low": 10000, "typical": 20000, "high": 40000 },
+             "cap_total": 30000000, "within_cap": { "low": true, "typical": true, "high": true }, "warnings": [] } }

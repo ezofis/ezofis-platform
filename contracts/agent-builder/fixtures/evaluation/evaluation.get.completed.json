@@ -1,0 +1,7 @@
+{ "evaluation": { "id": "c2f9a6e4-7d41-4e0a-9b52-6d1f7f3b2e10", "state": "completed", "progress": { "done": 6, "total": 6 },
+  "version": { "id": "0f1c2d3e-aaaa-4bbb-8ccc-0123456789ab", "number": 4, "state": "draft" }, "started_at": "2026-11-24T09:05:00+00:00", "finished_at": "2026-11-24T09:06:10+00:00",
+  "out_of_date": false,
+  "meters": { "correct_decisions": { "value": 0.8333, "threshold": 0.9, "ok": false }, "important_cases": { "value": 1.0, "threshold": 1.0, "ok": true, "count": 2 },
+              "cases": { "count": 6, "minimum": 5, "ok": true } },
+  "cases": [ { "case_id": "9d3e51a0-3b0b-4c86-8f55-4a7d9b0a7c01", "name": "Small office order", "important": true, "result": "right", "runs": 1, "runs_right": 1, "why_short": "Decided approve, as expected." },
+             { "case_id": "7a8b9c0d-1111-4222-8333-444455556666", "name": "Large desk order", "important": false, "result": "different", "runs": 1, "runs_right": 0, "why_short": "Decided approve; expected reject." } ] } }

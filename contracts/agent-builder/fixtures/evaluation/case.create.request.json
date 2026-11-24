@@ -1,0 +1,2 @@
+{ "name": "Small office order", "inputs": { "message": "Please approve 3 office chairs for 450 EUR.", "fields": { "amount": 450 } },
+  "expected": { "decision": "approve" }, "tags": ["smoke"], "important": true, "notes": "Below the limit" }
