@@ -130,6 +130,55 @@ public sealed partial class AgentBuilderController
         !IsSlug(slug) ? NotFound()
             : await EvaluationProxy(AgentBuilderRoutes.AgentsList, HttpMethod.Get, $"agents/{slug}/publish-readiness", null, "publish-readiness", slug, cancellationToken);
 
+    // ------------------------------------------------------------------------------------------------ try it
+
+    /// <summary>Tries the agent once on a typed input and sample files (the open draft by default, or the published version). A test run: no ticket.</summary>
+    [HttpPost("agents/{slug}/draft/try")]
+    public async Task<IActionResult> TryStart(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : TryBodyProblem(request) is { } bad ? bad
+            : await EvaluationProxy(AgentBuilderRoutes.TestRuns, HttpMethod.Post, $"agents/{slug}/draft/try", request.GetRawText(), "try.start", slug, cancellationToken);
+
+    /// <summary>A follow-up in the same try session.</summary>
+    [HttpPost("agents/{slug}/draft/try/{session}/turns")]
+    public async Task<IActionResult> TryTurn(string slug, string session, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) || !Guid.TryParse(session, out var id) ? NotFound()
+            : TryBodyProblem(request) is { } bad ? bad
+            : await EvaluationProxy(AgentBuilderRoutes.TestRuns, HttpMethod.Post, $"agents/{slug}/draft/try/{id:D}/turns", request.GetRawText(), "try.turn", id.ToString("D"), cancellationToken);
+
+    /// <summary>Ends a try session.</summary>
+    [HttpDelete("agents/{slug}/draft/try/{session}")]
+    public async Task<IActionResult> TryEnd(string slug, string session, CancellationToken cancellationToken) =>
+        !IsSlug(slug) || !Guid.TryParse(session, out var id) ? NotFound()
+            : await EvaluationProxy(AgentBuilderRoutes.TestRuns, HttpMethod.Delete, $"agents/{slug}/draft/try/{id:D}", null, "try.end", id.ToString("D"), cancellationToken);
+
+    /// <summary>Saves a turn of a try session as a test case (the answer the person marks as right is the expected decision).</summary>
+    [HttpPost("agents/{slug}/draft/try/{session}/save-case")]
+    public async Task<IActionResult> TrySaveCase(string slug, string session, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
+        !IsSlug(slug) || !Guid.TryParse(session, out var id) ? NotFound()
+            : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
+            : await EvaluationProxy(AgentBuilderRoutes.DraftsWrite, HttpMethod.Post, $"agents/{slug}/draft/try/{id:D}/save-case", request.GetRawText(), "try.save-case", id.ToString("D"), cancellationToken);
+
+    /// <summary>The body must be an object; sample files must be paths this API issued (<c>POST test-files</c>), at most <see cref="MaxTestFiles"/>.</summary>
+    private IActionResult? TryBodyProblem(JsonElement request)
+    {
+        if (request.ValueKind != JsonValueKind.Object)
+            return BadRequest(new { error = "body_required" });
+        if (request.TryGetProperty("files", out var files) && files.ValueKind != JsonValueKind.Null)
+        {
+            if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() > MaxTestFiles)
+                return BadRequest(new { error = "files_invalid" });
+            foreach (var f in files.EnumerateArray())
+            {
+                var path = f.ValueKind == JsonValueKind.Object && f.TryGetProperty("blob_path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                if (!IsTestFilePath(path))
+                    return BadRequest(new { error = "files_invalid" });
+            }
+        }
+
+        return null;
+    }
+
     // ------------------------------------------------------------------------------------------------ plumbing
 
     private async Task<IActionResult> EvaluationProxy(

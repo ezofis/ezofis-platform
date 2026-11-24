@@ -848,6 +848,7 @@ from app.agent_builder.workflow_copy_api import router as agent_builder_workflow
 from app.agent_builder.run_panel_api import router as agent_builder_run_panel_router  # noqa: E402
 from app.agent_builder.settings_api import router as agent_builder_settings_router  # noqa: E402
 from app.agent_builder.eval_api import router as agent_builder_eval_router  # noqa: E402
+from app.agent_builder.try_api import router as agent_builder_try_router  # noqa: E402
 from app.agent_builder.staff_setup import router as agent_builder_staff_setup_router  # noqa: E402
 
 app.include_router(agent_builder_runs_router)
@@ -861,6 +862,7 @@ app.include_router(agent_builder_connector_tools_router)
 app.include_router(agent_builder_data_router)
 app.include_router(agent_builder_run_panel_router)
 app.include_router(agent_builder_eval_router)
+app.include_router(agent_builder_try_router)
 app.include_router(agent_builder_staff_setup_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)

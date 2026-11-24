@@ -42,6 +42,10 @@ public class AgentBuilderEvaluationTests
         ("get", new[] { "edit" }, c => c.GetEvaluation("ftl-qualify", EvalId, default), HttpMethod.Get, $"agents/ftl-qualify/evaluations/{EvalId}"),
         ("cancel", new[] { "edit" }, c => c.CancelEvaluation("ftl-qualify", EvalId, default), HttpMethod.Post, $"agents/ftl-qualify/evaluations/{EvalId}/cancel"),
         ("why", new[] { "edit" }, c => c.EvaluationCase("ftl-qualify", EvalId, CaseId, default), HttpMethod.Get, $"agents/ftl-qualify/evaluations/{EvalId}/cases/{CaseId}"),
+        ("try start", new[] { "create" }, c => c.TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default), HttpMethod.Post, "agents/ftl-qualify/draft/try"),
+        ("try turn", new[] { "create" }, c => c.TryTurn("ftl-qualify", EvalId, Obj("{\"message\":\"hi\"}"), default), HttpMethod.Post, $"agents/ftl-qualify/draft/try/{EvalId}/turns"),
+        ("try end", new[] { "create" }, c => c.TryEnd("ftl-qualify", EvalId, default), HttpMethod.Delete, $"agents/ftl-qualify/draft/try/{EvalId}"),
+        ("try save case", new[] { "edit" }, c => c.TrySaveCase("ftl-qualify", EvalId, Obj("{\"name\":\"n\"}"), default), HttpMethod.Post, $"agents/ftl-qualify/draft/try/{EvalId}/save-case"),
         ("readiness", new[] { "view" }, c => c.PublishReadiness("ftl-qualify", default), HttpMethod.Get, "agents/ftl-qualify/publish-readiness"),
     };
 
@@ -141,6 +145,26 @@ public class AgentBuilderEvaluationTests
         Assert.Equal(400, StatusOf(await d.CreateTestSet("ftl-qualify", Obj("[]"), default)));
         Assert.Equal(400, StatusOf(await d.StartEvaluation("ftl-qualify", Obj("\"x\""), default)));
         Assert.Empty(none.Calls);
+    }
+
+    [Fact]
+    public async Task Try_OnlyAcceptsFilesThisApiIssued_AndHidesCostFromAnEditor()
+    {
+        var none = new RecordingClient();
+        var c = Controller(none, new FakeAuthorizer(false, "view", "create"));
+        Assert.Equal(400, StatusOf(await c.TryStart("ftl-qualify", Obj("{\"files\":[{\"name\":\"a\",\"blob_path\":\"../secret\"}]}"), default)));
+        Assert.Equal(400, StatusOf(await c.TryStart("ftl-qualify", Obj("{\"files\":\"x\"}"), default)));
+        Assert.Equal(400, StatusOf(await c.TryStart("ftl-qualify", Obj("[]"), default)));
+        Assert.Equal(404, StatusOf(await c.TryTurn("ftl-qualify", "nope", Obj(), default)));
+        Assert.Empty(none.Calls);
+
+        var answer = "{\"try\":{\"status\":\"done\",\"summary\":\"s\",\"admin\":{\"run_id\":\"r\",\"tokens_in\":5}}}";
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, answer) };
+        var plain = Body(await Controller(client, new FakeAuthorizer(false, "view", "create")).TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default));
+        Assert.DoesNotContain("admin", plain);
+        Assert.DoesNotContain("tokens", plain);
+        var admin = Body(await Controller(client, FakeAuthorizer.AsTenantAdmin("view", "create")).TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default));
+        Assert.Contains("\"tokens_in\":5", admin);
     }
 
     [Fact]
