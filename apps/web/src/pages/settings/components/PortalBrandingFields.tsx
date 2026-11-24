@@ -40,7 +40,7 @@ const shrinkLogo = (dataUrl: string) =>
     image.src = dataUrl
   })
 
-// Portal Configuration → top bar color and logo shown on this portal only
+// Portal Configuration → banner color and logo shown on this portal only
 const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
   const { t } = useLingui()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -96,14 +96,14 @@ const PortalBrandingFields = ({ headerColor, headerLogo, onChange }: Props) => {
             />
             <span className='min-w-0 flex-1'>
               <span className='block text-13/5 font-semibold text-gray-12'>
-                {t`Top bar color`}
+                {t`Banner color`}
               </span>
               <span className='block font-mono text-12/5 text-gray-10'>
                 {color || t`Default`}
               </span>
             </span>
             <input
-              aria-label={t`Top bar color`}
+              aria-label={t`Banner color`}
               className='absolute inset-0 cursor-pointer opacity-0'
               type='color'
               value={color || '#ffffff'}

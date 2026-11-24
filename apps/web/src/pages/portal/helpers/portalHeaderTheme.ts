@@ -1,4 +1,4 @@
-// Portal top bar color chosen in Portal Configuration → Branding.
+// Portal banner color chosen in Portal Configuration → Branding.
 
 export const isPortalHeaderColor = (value: unknown): value is string =>
   typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
