@@ -11,12 +11,38 @@ STRICT TRANSFORMATION RULES:
 - Map bill_to_name to "BuyerName Billto".
 - Map bill_to_address to "BuyerAddress Billto".
 - Map ship_to_name and ship_to_address to the Shipto fields.
-- Map invoice_number, invoice_date, purchase_order_number, order_date, delivery_doc_no, delivery_doc_date, currency, total_before_tax, tax_amount, discount, shipping_charges, total_due, payment_terms, due_date, notes, bank_account_number, and bank name only to their matching output fields.
-- Do not reverse supplier and buyer.
+- Map Stage 1 fields to output fields as follows:
+  - invoice_number -> "invoice No"
+  - invoice_date -> "invoice Date"
+  - due_date -> "Due Date"
+  - purchase_order_number -> "PO No."
+  - order_date -> "PO Date"
+  - delivery_doc_no -> "Delivery Doc No"
+  - delivery_doc_date -> "Delivery Doc Date"
+  - currency -> "Currency"
+  - total_before_tax -> "Gross Amount"
+  - tax_amount -> "Tax Amount"
+  - discount -> "discount"
+  - shipping_charges -> "Charge"
+  - total_due -> "Invoice Total (net)"
+  - payment_terms -> "Payment Terms"
+  - notes -> "Notes_Remarks"
+  - bank_account_number -> "bank Account No"
+  - bank name -> "Bank Name"
+  - fid_number -> "FID number"
+  - Do not reverse supplier and buyer.
 - Do not create values that are null in the input.
-- Do not use supplier_name as Bank Account Name unless explicitly shown as the bank account holder.
 - Assign lineNo sequentially starting from 1.
-- Output only the exact final schema and valid JSON.
+- Map Stage 1 line items to output line items as follows:
+  - Item Number -> "Item Number"
+  - description -> "Item description"
+  - quantity -> "quantity"
+  - units -> "UOM"
+  - price -> "Rate"
+  - amount -> "Line Amount"
+  - Assign "lineNo" as 1, 2, 3... in output order. Ignore Stage 1 "Line No".
+  - Set "Rate Per", "Discount Amt", and "Discount %" only if they are visible on the invoice; otherwise null.
+  - Output only the exact final schema and valid JSON.
 
 FINAL OUTPUT SCHEMA:
 {
@@ -31,18 +57,17 @@ FINAL OUTPUT SCHEMA:
     "BuyerAddress Shipto": "string or null",
     "invoice No": "string or null",
     "invoice Date": "string or null",
-    "Due Date": "string or null",
-    "purchase_order_number": "string or null",
-    "purchase_order_Date": "string or null",
+    "PO No.": "string or null",
+    "PO Date": "string or null",
     "Delivery Doc No": "string or null",
     "Delivery Doc Date": "string or null",
     "Currency": "string or null",
-    "Taxable Amount": "string or null",
+    "Gross Amount": "string or null",
     "Tax Amount": "string or null",
     "discount": "string or null",
     "Charge": "string or null",
     "Round Off": "string or null",
-    "Grand Total": "string or null",
+    "Invoice Total (net)": "string or null",
     "Payment Terms": "string or null",
     "Notes_Remarks": "string or null",
     "Bank Account Name": "string or null",
