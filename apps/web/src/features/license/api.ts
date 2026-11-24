@@ -50,13 +50,38 @@ export type LicenseStateSnapshot = {
 export type LicenseStatus =
   'ACTIVE' | 'EXPIRED' | 'GRACE' | 'READ_ONLY' | 'TRIAL'
 
+/** POST license/upgrade: a plan key was issued for this workspace (not applied yet). The code is shown once. */
+export type UpgradeIssued = {
+  activationCode: string
+  keyId: string
+  plan: LicensePlanCode
+  users: number
+}
+
 export type UpgradePlan = 'Business' | 'Enterprise' | 'Starter'
 
+/** POST license/apply: the key is active. */
 export type UpgradeResult = {
   after: LicenseStateSnapshot
   before: LicenseStateSnapshot
   keyId: string
   license: CurrentLicense
+}
+
+/** Names from license_authority.la_feature_catalogue. */
+export const FEATURE_NAMES: Record<string, string> = {
+  ADV_AUDIT: 'Advanced audit & retention',
+  API_ACCESS: 'API access & ERP connectors',
+  CAPTURE_STATION: 'Capture Station (PC-based scanning)',
+  MULTI_AGENT: 'Multi-agent workflows',
+  PORTAL: 'External portals',
+  SSO_SAML: 'SSO / SAML',
+  STORAGE_GB: 'Extra EZOFIS-hosted storage',
+}
+
+export const featureLabel = (f: { code: string; qty: number }) => {
+  const name = FEATURE_NAMES[f.code] ?? f.code
+  return f.qty > 1 ? `${name} ×${f.qty}` : name
 }
 
 export const licenseQueryKey = ['license', 'current'] as const
@@ -73,9 +98,9 @@ export const useCurrentLicense = (enabled = true) =>
     staleTime: 60_000,
   })
 
-/** Self-serve upgrade from the trial: issues and applies the plan key at once (no payment yet). */
+/** Self-serve upgrade: issues a plan key for this workspace and returns its activation code (applied separately). */
 export const upgradeLicense = async (plan: UpgradePlan, users: number) =>
-  (await axiosV6.post<UpgradeResult>('license/upgrade', { plan, users })).data
+  (await axiosV6.post<UpgradeIssued>('license/upgrade', { plan, users })).data
 
 export const previewLicenseKey = async (body: {
   code?: string

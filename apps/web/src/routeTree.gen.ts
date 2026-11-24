@@ -29,6 +29,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as AppTasksRouteImport } from './routes/_app/tasks'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
+import { Route as AppUpgradeRouteImport } from './routes/_app/upgrade'
 import { Route as AppWorkflowChatRouteImport } from './routes/_app/workflow-chat'
 import { Route as AppWorkflowsRouteImport } from './routes/_app/workflows'
 import { Route as EmbedDashboardRouteImport } from './routes/embed/dashboard'
@@ -201,6 +202,11 @@ const AppTasksRoute = AppTasksRouteImport.update({
 const AppTrashRoute = AppTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppUpgradeRoute = AppUpgradeRouteImport.update({
+  id: '/upgrade',
+  path: '/upgrade',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppWorkflowChatRoute = AppWorkflowChatRouteImport.update({
@@ -603,6 +609,7 @@ export interface FileRoutesByFullPath {
   '/staff': typeof AppStaffRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
+  '/upgrade': typeof AppUpgradeRoute
   '/workflow-chat': typeof AppWorkflowChatRoute
   '/workflows': typeof AppWorkflowsRoute
   '/embed/dashboard': typeof EmbedDashboardRoute
@@ -697,6 +704,7 @@ export interface FileRoutesByTo {
   '/staff': typeof AppStaffRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
+  '/upgrade': typeof AppUpgradeRoute
   '/workflow-chat': typeof AppWorkflowChatRoute
   '/workflows': typeof AppWorkflowsRoute
   '/embed/dashboard': typeof EmbedDashboardRoute
@@ -794,6 +802,7 @@ export interface FileRoutesById {
   '/_app/staff': typeof AppStaffRoute
   '/_app/tasks': typeof AppTasksRoute
   '/_app/trash': typeof AppTrashRoute
+  '/_app/upgrade': typeof AppUpgradeRoute
   '/_app/workflow-chat': typeof AppWorkflowChatRoute
   '/_app/workflows': typeof AppWorkflowsRoute
   '/embed/dashboard': typeof EmbedDashboardRoute
@@ -892,6 +901,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/tasks'
     | '/trash'
+    | '/upgrade'
     | '/workflow-chat'
     | '/workflows'
     | '/embed/dashboard'
@@ -986,6 +996,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/tasks'
     | '/trash'
+    | '/upgrade'
     | '/workflow-chat'
     | '/workflows'
     | '/embed/dashboard'
@@ -1082,6 +1093,7 @@ export interface FileRouteTypes {
     | '/_app/staff'
     | '/_app/tasks'
     | '/_app/trash'
+    | '/_app/upgrade'
     | '/_app/workflow-chat'
     | '/_app/workflows'
     | '/embed/dashboard'
@@ -1319,6 +1331,13 @@ declare module '@tanstack/react-router' {
       path: '/trash'
       fullPath: '/trash'
       preLoaderRoute: typeof AppTrashRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/upgrade': {
+      id: '/_app/upgrade'
+      path: '/upgrade'
+      fullPath: '/upgrade'
+      preLoaderRoute: typeof AppUpgradeRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/workflow-chat': {
@@ -1862,6 +1881,7 @@ interface AppRouteRouteChildren {
   AppStaffRoute: typeof AppStaffRoute
   AppTasksRoute: typeof AppTasksRoute
   AppTrashRoute: typeof AppTrashRoute
+  AppUpgradeRoute: typeof AppUpgradeRoute
   AppWorkflowChatRoute: typeof AppWorkflowChatRoute
   AppWorkflowsRoute: typeof AppWorkflowsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -1884,6 +1904,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppStaffRoute: AppStaffRoute,
   AppTasksRoute: AppTasksRoute,
   AppTrashRoute: AppTrashRoute,
+  AppUpgradeRoute: AppUpgradeRoute,
   AppWorkflowChatRoute: AppWorkflowChatRoute,
   AppWorkflowsRoute: AppWorkflowsRoute,
   AppIndexRoute: AppIndexRoute,

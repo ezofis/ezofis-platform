@@ -59,9 +59,9 @@ public sealed class LicenseController(
     public sealed record UpgradeRequest(string Plan, int Users);
 
     /// <summary>
-    /// Self-serve upgrade from the trial: issues a PLAN_ACTIVATION key for this tenant (no sales approval) and
-    /// applies it at once. The workspace becomes paid and the trial lock is cleared; data is kept.
-    /// Payment is not collected yet (later step).
+    /// Self-serve upgrade from the trial: issues a PLAN_ACTIVATION key for this tenant (no sales approval) and returns
+    /// its activation code, shown once. Nothing changes yet: the admin applies the code in License &amp; Subscription
+    /// (POST preview, then POST apply), the same way as a key sent by EZOFIS. Payment happens outside the app.
     /// </summary>
     [HttpPost("upgrade")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
@@ -86,25 +86,12 @@ public sealed class LicenseController(
             Actor, LicenseKeySource.SelfUpgrade, ct, skipApproval: true);
         if (issued.Errors.Count > 0)
             return UnprocessableEntity(new { error = issued.Errors[0].Message, errors = issued.Errors });
-
-        LicenseApplyResult result;
-        try
+        if (string.IsNullOrEmpty(issued.ActivationCode))
         {
-            result = await apply.ApplyAsync(tenantId, issued.Key.SignedToken!, Actor, ct);
+            logger.LogWarning("Self-serve key {KeyId} for {TenantId} has no activation code.", issued.Key.KeyId, tenantId);
+            return UnprocessableEntity(new { error = "The license key could not be created. Try again." });
         }
-        catch
-        {
-            await center.RevokeAsync(issued.Key.KeyId, "Self-serve upgrade failed while applying", "system", CancellationToken.None);
-            throw;
-        }
-        if (!result.Ok)
-        {
-            logger.LogWarning("Self-serve key {KeyId} was issued but not applied to {TenantId}: {Error}", issued.Key.KeyId, tenantId, result.Errors[0].Message);
-            await center.RevokeAsync(issued.Key.KeyId, $"Self-serve upgrade could not be applied: {result.Errors[0].Code}", "system", ct);
-            return UnprocessableEntity(new { error = result.Errors[0].Message, errors = result.Errors });
-        }
-        ForgetLocks(tenantId, result);
-        return Ok(new { keyId = issued.Key.KeyId, before = result.Before, after = result.After, license = await apply.GetCurrentAsync(tenantId, ct) });
+        return Ok(new { keyId = issued.Key.KeyId, activationCode = issued.ActivationCode, plan, users = req.Users });
     }
 
     /// <summary>Activation code (EZV6-…) or the content of a .lic file.</summary>

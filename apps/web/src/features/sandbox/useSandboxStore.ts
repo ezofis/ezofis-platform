@@ -26,7 +26,6 @@ type Store = {
   pushTarget: null | { id: string; kind: PushKind; name: string }
   status: SandboxStatus | null
   switching: boolean
-  upgradeOpen: boolean
   /** "See what you built" after the trial ended: read only, no ended screen. */
   viewOnly: boolean
   closeChooser: () => void
@@ -35,14 +34,12 @@ type Store = {
   load: () => Promise<void>
   loadItemStates: (kind: PushKind, force?: boolean) => Promise<void>
   /**
-   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings): opens the license
-   * module's Upgrade dialog (features/license/UpgradeDialog: automatic key, sets the tenant paid).
+   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings): opens the /upgrade
+   * plan page (features/license/UpgradePlans: issues and applies the key at once, sets the tenant paid).
    */
   openUpgrade: () => void
   setOpen: (
-    patch: Partial<
-      Pick<Store, 'chooserOpen' | 'progressOpen' | 'upgradeOpen' | 'viewOnly'>
-    >,
+    patch: Partial<Pick<Store, 'chooserOpen' | 'progressOpen' | 'viewOnly'>>,
   ) => void
   setPushTarget: (target: Store['pushTarget']) => void
   setStatus: (status: SandboxStatus) => void
@@ -72,7 +69,6 @@ const useSandboxStore = create<Store>()((set, get) => ({
   pushTarget: null,
   status: null,
   switching: false,
-  upgradeOpen: false,
   viewOnly: false,
 
   closeChooser: () => {
@@ -113,7 +109,12 @@ const useSandboxStore = create<Store>()((set, get) => ({
     if (data) set((s) => ({ itemStates: { ...s.itemStates, [kind]: data } }))
   },
 
-  openUpgrade: () => set({ upgradeOpen: true }),
+  openUpgrade: () => {
+    // Lazy import: the router imports the route tree, which imports this store.
+    void import('@/lib/tanstack-router/router').then(({ router }) =>
+      router.navigate({ to: '/upgrade' }),
+    )
+  },
 
   /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
   switchTo: async (target, remember) => {

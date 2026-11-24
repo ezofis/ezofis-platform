@@ -10,8 +10,9 @@ import workflowsApiV6, {
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
-import { useCurrentLicense } from '@/features/license/api'
-import UpgradeDialog from '@/features/license/UpgradeDialog'
+import { featureLabel, useCurrentLicense } from '@/features/license/api'
+import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import {
   type LicenseResourceCategory,
@@ -76,7 +77,8 @@ const extractWorkflowsData = (raw: unknown): any[] => {
 
 export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui()
-  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const openUpgrade = useSandboxStore((s) => s.openUpgrade)
+  const [applyOpen, setApplyOpen] = useState(false)
   const { data: license } = useCurrentLicense()
   const [selectedCategory, setSelectedCategory] =
     useState<LicenseResourceCategory>('users')
@@ -199,9 +201,9 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       color: actionColor,
       icon: 'lucide:arrow-up',
       label: t`Upgrade`,
-      onClick: () => setUpgradeOpen(true),
+      onClick: openUpgrade,
     }
-  }, [isTrial, daysRemaining, t])
+  }, [isTrial, daysRemaining, t, openUpgrade])
   useSettingsTopbarAction(topbarAction)
 
   const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
@@ -219,6 +221,15 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       <SettingsPageHeader
         description={t`Your plan, usage and upgrade options.`}
         title={t`License & Subscription`}
+        actions={
+          <Button
+            icon='lucide:key-round'
+            label={t`Apply license key`}
+            size='md'
+            variant='outline'
+            onClick={() => setApplyOpen(true)}
+          />
+        }
         onBack={onBack}
       />
 
@@ -238,6 +249,42 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
               onSelectCategory={setSelectedCategory}
             />
           </AnimateSlideUp>
+
+          {license ? (
+            <AnimateSlideUp delay={0.12}>
+              <div className='rounded-xl border border-gray-3 bg-[var(--surface)] p-4'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div>
+                    <div className='text-15 font-semibold text-gray-13'>
+                      {t`${license.planName} plan`}
+                      <span className='ml-2 rounded-full bg-gray-3 px-2 py-0.5 text-11 font-medium text-gray-11'>
+                        {license.status}
+                      </span>
+                    </div>
+                    <div className='mt-0.5 text-12 text-gray-10'>
+                      {license.termEnd
+                        ? t`${license.maxUsers} named users · until ${new Date(license.termEnd).toLocaleDateString()}`
+                        : t`${license.maxUsers} named users`}
+                    </div>
+                  </div>
+                  <span className='font-mono text-11 text-gray-10'>
+                    {t`Tenant ID`} {license.tenantId}
+                  </span>
+                </div>
+                <div className='mt-3 text-12 font-medium text-gray-11'>{t`What's included`}</div>
+                <ul className='mt-1.5 grid gap-1 text-13 text-gray-12 sm:grid-cols-2'>
+                  <li>✓ {t`Folders, forms and workflows`}</li>
+                  <li>✓ {t`AI document processing`}</li>
+                  {license.canCreateSandbox && (
+                    <li>✓ {t`Sandbox for testing changes`}</li>
+                  )}
+                  {license.features.map((f) => (
+                    <li key={f.code}>✓ {featureLabel(f)}</li>
+                  ))}
+                </ul>
+              </div>
+            </AnimateSlideUp>
+          ) : null}
 
           {isTrial ? (
             <AnimateSlideUp
@@ -270,7 +317,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                   label={t`Upgrade`}
                   size='md'
                   variant='solid'
-                  onClick={() => setUpgradeOpen(true)}
+                  onClick={openUpgrade}
                 />
               </div>
             </AnimateSlideUp>
@@ -288,12 +335,12 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
           </AnimateSlideUp>
         </div>
       </div>
-      <UpgradeDialog
-        opened={upgradeOpen}
-        onClose={() => setUpgradeOpen(false)}
-        onUpgraded={() =>
-          showToast({ message: t`Your plan is active.`, variant: 'success' })
+      <ApplyLicenseKeyDialog
+        opened={applyOpen}
+        onApplied={() =>
+          showToast({ message: t`Your license is active.`, variant: 'success' })
         }
+        onClose={() => setApplyOpen(false)}
       />
     </div>
   )

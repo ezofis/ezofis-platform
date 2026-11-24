@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
+import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
-import UpgradeDialog from '@/features/license/UpgradeDialog'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -371,8 +371,10 @@ const SandboxOverlays = () => {
   const load = useSandboxStore((s) => s.load)
   const status = useSandboxStore((s) => s.status)
   const viewOnly = useSandboxStore((s) => s.viewOnly)
-  const upgradeOpen = useSandboxStore((s) => s.upgradeOpen)
-  const setOpen = useSandboxStore((s) => s.setOpen)
+  // The trial-ended screen stays off the Upgrade page, so a view-only trial can upgrade.
+  const onUpgradePage = useRouterState({
+    select: (s) => s.location.pathname === '/upgrade',
+  })
   const progressOpen = useSandboxStore((s) => s.progressOpen)
   const chooserOpen = useSandboxStore((s) => s.chooserOpen)
   const isAuthenticated = authUserStore((s) => s.isAuthenticated)
@@ -391,18 +393,9 @@ const SandboxOverlays = () => {
   if (!status) return null
   return (
     <>
-      {status.locked && !viewOnly && !upgradeOpen && <TrialEndedScreen />}
+      {status.locked && !viewOnly && !onUpgradePage && <TrialEndedScreen />}
       {chooserOpen && <EnvChooser />}
       {progressOpen && <CreateProgressScreen />}
-      <UpgradeDialog
-        opened={upgradeOpen}
-        onClose={() => setOpen({ upgradeOpen: false })}
-        onUpgraded={() => {
-          // Paid now: the trial chip, lock and view-only mode go away; Create sandbox may appear.
-          setOpen({ upgradeOpen: false, viewOnly: false })
-          void load()
-        }}
-      />
       <PushToAppDialog />
     </>
   )
