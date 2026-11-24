@@ -57,6 +57,7 @@ import {
   buildRepoFieldDescriptors,
   getMissingMandatoryFieldIds,
   getRepoFieldValue,
+  isFieldHidden,
   stringifyFieldValue,
   syntheticFieldId,
   withoutRequestNumberMandatory,
@@ -960,6 +961,22 @@ const WorkflowRequest = ({
   }
 
   // The choice stays until a document is being processed or the request exists.
+  // A few of the form's fields, previewed on the e-form card of the upload page
+  const formPreviewFields = panels
+    .flatMap((panel) => panel.fields || [])
+    // Only what the form will show: not hidden by the form or the start stage
+    .filter(
+      (field) =>
+        String(field.label || '').trim() &&
+        !isFieldHidden(field) &&
+        !stageHiddenFieldIds.has(String(field.id || '')),
+    )
+    .slice(0, 4)
+    .map((field) => ({
+      label: String(field.label),
+      type: String(field.type || ''),
+    }))
+
   const showEntryChoice =
     offersFormEntry &&
     uploadedFiles.length === 0 &&
@@ -1025,8 +1042,14 @@ const WorkflowRequest = ({
               }
             />
 
-            {showEntryChoice && !isLoadingForm && !loadError ? (
-              <InitiateEntryChoice value={entryMode} onChange={setEntryMode} />
+            {/* The upload page offers the e-form itself; only the form needs a way back */}
+            {showEntryChoice &&
+            entryMode === 'form' &&
+            !isLoadingForm &&
+            !loadError ? (
+              <InitiateEntryChoice
+                onBackToUpload={() => setEntryMode('upload')}
+              />
             ) : null}
 
             {isLoadingForm ? (
@@ -1128,6 +1151,7 @@ const WorkflowRequest = ({
                   !createdInstanceId &&
                   !isStartingAgentWorkflow ? (
                     <DocumentFormUpload
+                      formPreviewFields={formPreviewFields}
                       workflow={workflow}
                       isUploading={
                         isUploadingAttachment ||
@@ -1141,6 +1165,9 @@ const WorkflowRequest = ({
                           addAttachment(files)
                         }
                       }}
+                      onUseForm={
+                        offersFormEntry ? () => setEntryMode('form') : undefined
+                      }
                     />
                   ) : isDocumentForm &&
                     (uploadedFiles.length > 0 ||
