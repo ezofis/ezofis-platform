@@ -34,70 +34,62 @@ export default function LicenseTrialBanner({ planName, summary }: Props) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-gray-3 p-5 shadow-[var(--shadow-sm)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)]',
+        'flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-gray-3 px-4 py-3',
         isTrial
           ? 'bg-gradient-to-r from-surface via-surface to-orange-2'
           : 'bg-surface',
       )}
     >
-      <div className='flex flex-wrap items-start justify-between gap-6'>
-        <div className='flex items-center gap-3'>
-          <span className='flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary-9 to-secondary-9 text-white'>
-            <KeyRound size={19} strokeWidth={2} />
-          </span>
-          <div>
-            <div className='flex items-center gap-2'>
-              <span className='font-poppins text-16 font-semibold text-text-primary'>
-                {isTrial
-                  ? t`Trial Plan`
-                  : planName
-                    ? t`${planName} Plan`
-                    : t`Production Plan`}
+      <div className='flex min-w-0 items-center gap-3'>
+        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary-9 to-secondary-9 text-white'>
+          <KeyRound size={16} strokeWidth={2} />
+        </span>
+        <div className='min-w-0'>
+          <div className='flex items-center gap-2'>
+            <span className='text-14 font-semibold text-text-primary'>
+              {isTrial
+                ? t`Trial Plan`
+                : planName
+                  ? t`${planName} Plan`
+                  : t`Production Plan`}
+            </span>
+            {isTrial ? (
+              <span className='rounded-full border border-orange-6 bg-orange-3 px-2 py-px text-[10px] font-bold tracking-wide text-orange-11 uppercase'>
+                {t`Trial`}
               </span>
-              {isTrial ? (
-                <span className='rounded-full border border-orange-6 bg-orange-3 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-orange-11 uppercase'>
-                  {t`Trial`}
-                </span>
-              ) : (
-                <span className='rounded-full border border-green-6 bg-green-3 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-green-11 uppercase'>
-                  {t`Active`}
-                </span>
-              )}
-            </div>
-            <div className='mt-0.5 text-12 text-text-muted'>
-              {t`Started ${startDate} · Expires ${expiryDate}`}
-            </div>
+            ) : (
+              <span className='rounded-full border border-green-6 bg-green-3 px-2 py-px text-[10px] font-bold tracking-wide text-green-11 uppercase'>
+                {t`Active`}
+              </span>
+            )}
+          </div>
+          <div className='text-12 text-text-muted'>
+            {t`Started ${startDate} · Expires ${expiryDate}`}
           </div>
         </div>
-
-        {isTrial ? (
-          <div className='text-right'>
-            <div className='font-poppins text-[26px] leading-none font-semibold text-orange-11'>
-              {summary.daysRemaining}
-            </div>
-            <div className='mt-1 text-11 tracking-wide text-text-muted uppercase'>
-              {t`days remaining in evaluation`}
-            </div>
-          </div>
-        ) : null}
       </div>
 
       {isTrial ? (
-        <div className='mt-5'>
-          <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-2'>
-            <div
-              className='h-full rounded-full bg-gradient-to-r from-orange-9 to-red-9 transition-all duration-700 ease-out'
-              style={{ width: `${percentUsed}%` }}
-            />
+        <div className='flex min-w-[220px] flex-1 items-center gap-4'>
+          <div className='min-w-0 flex-1'>
+            <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
+              <div
+                className='h-full rounded-full bg-gradient-to-r from-orange-9 to-red-9 transition-all duration-700 ease-out'
+                style={{ width: `${percentUsed}%` }}
+              />
+            </div>
+            <div className='mt-1 flex justify-between text-11 text-text-muted'>
+              <span>{t`Day ${trialDay} of ${trialLengthDays}`}</span>
+              <span>{t`${percentUsed}% used`}</span>
+            </div>
           </div>
-          <div className='mt-1.5 flex items-center justify-between text-11 text-text-muted'>
-            <span>{t`Day ${trialDay} of ${trialLengthDays}`}</span>
-            <span>
-              <b className='font-semibold text-text-secondary'>
-                {percentUsed}%
-              </b>{' '}
-              {t`of trial period used`}
-            </span>
+          <div className='shrink-0 text-right'>
+            <div className='text-20 leading-none font-semibold text-orange-11'>
+              {summary.daysRemaining}
+            </div>
+            <div className='mt-0.5 text-[10px] tracking-wide text-text-muted uppercase'>
+              {t`days left`}
+            </div>
           </div>
         </div>
       ) : null}

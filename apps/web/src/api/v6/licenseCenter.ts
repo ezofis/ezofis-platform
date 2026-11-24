@@ -5,8 +5,12 @@ import { axiosV6 } from '../axios'
 export type KeyCreated = {
   activationCode: null | string
   approvalReasons: string[]
+  email: KeyEmail | null
   key: LicenseKey
 }
+
+/** Result of emailing a new code to the customer's admin (null when no code was issued). */
+export type KeyEmail = { error: null | string; sentTo: null | string }
 
 export type KeyPreview = {
   approvalReasons: string[]
@@ -200,6 +204,12 @@ export type LicenseTenantRow = {
 
 const base = 'admin/license'
 
+/** Keys waiting for approval (all) and how many of them are customers' own upgrade requests. */
+export type LicensePending = { approvals: number; customerRequests: number }
+
+export const getLicensePending = async (): Promise<LicensePending> =>
+  (await axiosV6.get<LicensePending>(`${base}/pending`)).data
+
 export const getLicenseCatalogue = async (): Promise<LicenseCatalogue> =>
   (await axiosV6.get<LicenseCatalogue>(`${base}/catalogue`)).data
 
@@ -263,7 +273,7 @@ export const getLicenseKeys = async (params: {
 
 export const regenerateLicenseCode = async (keyId: string) =>
   (
-    await axiosV6.post<{ activationCode: string }>(
+    await axiosV6.post<{ activationCode: string; email: KeyEmail | null }>(
       `${base}/keys/${keyId}/regenerate-code`,
     )
   ).data
@@ -302,8 +312,9 @@ export const decideLicenseApproval = async (
   comment?: string,
 ) =>
   (
-    await axiosV6.post<{ activationCode: null | string; key: LicenseKey }>(
-      `${base}/approvals/${approvalId}/decide`,
-      { approve, comment },
-    )
+    await axiosV6.post<{
+      activationCode: null | string
+      email: KeyEmail | null
+      key: LicenseKey
+    }>(`${base}/approvals/${approvalId}/decide`, { approve, comment })
   ).data

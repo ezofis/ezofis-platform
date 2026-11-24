@@ -35,6 +35,7 @@ export const statusLabels: Record<LicenseKeyStatus, string> = {
 
 export const approvalReasonLabels: Record<string, string> = {
   CREDITS_OVER_LIMIT: 'Credits above the limit',
+  CUSTOMER_REQUEST: 'Customer request from the app',
   ENTERPRISE: 'Enterprise plan',
   FAIR_USAGE: 'Fair Usage',
   TERM_OVER_1Y: 'Term longer than 1 year',

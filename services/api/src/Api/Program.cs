@@ -92,6 +92,7 @@ builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.ILicenseVerifier>(s
 builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.LicenseCodeService>();
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseApprovalOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseApprovalOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseCenterService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseKeyMailer>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseApplyService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));

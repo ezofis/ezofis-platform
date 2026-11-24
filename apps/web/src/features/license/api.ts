@@ -50,15 +50,20 @@ export type LicenseStateSnapshot = {
 export type LicenseStatus =
   'ACTIVE' | 'EXPIRED' | 'GRACE' | 'READ_ONLY' | 'TRIAL'
 
-/** POST license/upgrade: a plan key was issued for this workspace (not applied yet). The code is shown once. */
-export type UpgradeIssued = {
-  activationCode: string
+export type UpgradePlan = 'Business' | 'Enterprise' | 'Starter'
+
+/**
+ * A customer's upgrade request (POST license/upgrade, GET license/request). EZOFIS staff approve and sign it in the
+ * License Center, then email the activation code: pending, then approved (code sent) or rejected.
+ */
+export type UpgradeRequestView = {
+  approvedAt: null | string
   keyId: string
   plan: LicensePlanCode
+  requestedAt: string
+  status: 'approved' | 'pending' | 'rejected'
   users: number
 }
-
-export type UpgradePlan = 'Business' | 'Enterprise' | 'Starter'
 
 /** POST license/apply: the key is active. */
 export type UpgradeResult = {
@@ -98,9 +103,23 @@ export const useCurrentLicense = (enabled = true) =>
     staleTime: 60_000,
   })
 
-/** Self-serve upgrade: issues a plan key for this workspace and returns its activation code (applied separately). */
-export const upgradeLicense = async (plan: UpgradePlan, users: number) =>
-  (await axiosV6.post<UpgradeIssued>('license/upgrade', { plan, users })).data
+export const upgradeRequestQueryKey = ['license', 'request'] as const
+
+/** Request upgrade: sends the chosen plan to EZOFIS (License Center, Approvals). No key is created for the customer. */
+export const requestUpgrade = async (plan: UpgradePlan, users: number) =>
+  (await axiosV6.post<UpgradeRequestView>('license/upgrade', { plan, users }))
+    .data
+
+/** The workspace's latest upgrade request that is not applied yet, or null. */
+export const useUpgradeRequest = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: upgradeRequestQueryKey,
+    staleTime: 30_000,
+    queryFn: async () =>
+      (await axiosV6.get<null | UpgradeRequestView>('license/request')).data ||
+      null,
+  })
 
 export const previewLicenseKey = async (body: {
   code?: string

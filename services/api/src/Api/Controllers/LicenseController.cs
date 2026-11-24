@@ -25,6 +25,7 @@ public sealed class LicenseController(
     LicenseApplyService apply,
     LicenseCenterService center,
     LicenseCodeService codes,
+    LicenseKeyMailer mailer,
     SandboxService sandbox,
     ILogger<LicenseController> logger) : ControllerBase
 {
@@ -59,9 +60,10 @@ public sealed class LicenseController(
     public sealed record UpgradeRequest(string Plan, int Users);
 
     /// <summary>
-    /// Self-serve upgrade from the trial: issues a PLAN_ACTIVATION key for this tenant (no sales approval) and returns
-    /// its activation code, shown once. Nothing changes yet: the admin applies the code in License &amp; Subscription
-    /// (POST preview, then POST apply), the same way as a key sent by EZOFIS. Payment happens outside the app.
+    /// "Request upgrade" from the trial (License Module spec: EZOFIS issues every key; the customer cannot create one).
+    /// Records the chosen plan and users as a PLAN_ACTIVATION key waiting in License Center → Approvals. EZOFIS staff
+    /// approve and sign it, then send the activation code; the admin applies it in License &amp; Subscription.
+    /// A newer request replaces an older one still waiting. Payment happens outside the app.
     /// </summary>
     [HttpPost("upgrade")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
@@ -77,21 +79,50 @@ public sealed class LicenseController(
             tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
         if (tenant == null) return NotFound();
         if (tenant.Environment == TenantEnvironment.Sandbox)
-            return BadRequest(new { error = "Upgrade from your App workspace, not the sandbox." });
+            return BadRequest(new { error = "Request the upgrade from your App workspace, not the sandbox." });
 
         var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
-        var issued = await center.CreateKeyAsync(
+        await center.CancelPendingRequestsAsync(deployment.DeploymentId, Actor, ct);
+        var created = await center.CreateKeyAsync(
             new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: plan, Users: req.Users,
-                CreditMode: LicenseCreditMode.Metered, OrderRef: "SELF-SERVE"),
-            Actor, LicenseKeySource.SelfUpgrade, ct, skipApproval: true);
-        if (issued.Errors.Count > 0)
-            return UnprocessableEntity(new { error = issued.Errors[0].Message, errors = issued.Errors });
-        if (string.IsNullOrEmpty(issued.ActivationCode))
+                CreditMode: LicenseCreditMode.Metered, OrderRef: "CUSTOMER-REQUEST"),
+            Actor, LicenseKeySource.SelfUpgrade, ct, requireApprovalReason: CustomerRequestReason);
+        if (created.Errors.Count > 0)
+            return UnprocessableEntity(new { error = created.Errors[0].Message, errors = created.Errors });
+        logger.LogInformation("Upgrade request {KeyId} for {TenantId}: {Plan}, {Users} users.", created.Key.KeyId, tenantId, plan, req.Users);
+        await mailer.SendRequestEmailsAsync(created.Key.KeyId, Actor, ct);
+        return Ok(RequestView(created.Key));
+    }
+
+    /// <summary>Approval reason shown to staff on a customer's own request.</summary>
+    public const string CustomerRequestReason = "CUSTOMER_REQUEST";
+
+    /// <summary>The latest upgrade request of this workspace that is not applied yet (null when there is none).</summary>
+    [HttpGet("request")]
+    public async Task<IActionResult> LatestRequest(CancellationToken ct)
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var key = await (from k in db.LaLicenseKeys.AsNoTracking()
+                         join d in db.LaDeployments.AsNoTracking() on k.DeploymentId equals d.DeploymentId
+                         where d.TenantId == tenantId && k.Source == LicenseKeySource.SelfUpgrade
+                         orderby k.CreatedAt descending
+                         select k).FirstOrDefaultAsync(ct);
+        if (key == null || key.Status is not (LicenseKeyStatus.PendingApproval or LicenseKeyStatus.Issued or LicenseKeyStatus.Rejected))
+            return Ok(null);
+        return Ok(RequestView(key));
+    }
+
+    private static object RequestView(LaLicenseKey k)
+    {
+        var p = JsonSerializer.Deserialize<LicensePayload>(k.PayloadJson, LicenseFormat.Json)!;
+        var status = k.Status switch
         {
-            logger.LogWarning("Self-serve key {KeyId} for {TenantId} has no activation code.", issued.Key.KeyId, tenantId);
-            return UnprocessableEntity(new { error = "The license key could not be created. Try again." });
-        }
-        return Ok(new { keyId = issued.Key.KeyId, activationCode = issued.ActivationCode, plan, users = req.Users });
+            LicenseKeyStatus.PendingApproval => "pending",
+            LicenseKeyStatus.Issued => "approved",
+            _ => "rejected",
+        };
+        return new { keyId = k.KeyId, plan = p.Plan, users = p.Users, status, requestedAt = k.CreatedAt, approvedAt = k.IssuedAt };
     }
 
     /// <summary>Activation code (EZV6-…) or the content of a .lic file.</summary>

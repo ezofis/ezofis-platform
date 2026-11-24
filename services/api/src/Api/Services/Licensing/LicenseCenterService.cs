@@ -153,9 +153,10 @@ public sealed class LicenseCenterService(
 
     /// <summary>
     /// Validates and creates the key. Below the approval limits it is signed at once (ISSUED, code returned once);
-    /// above them it waits in Approvals (PENDING_APPROVAL, no code yet).
+    /// above them it waits in Approvals (PENDING_APPROVAL, no code yet). <paramref name="requireApprovalReason"/>
+    /// sends it to Approvals whatever its size (a customer's own request: EZOFIS staff issue every key).
     /// </summary>
-    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct, bool skipApproval = false)
+    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct, string? requireApprovalReason = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var preview = await BuildAsync(db, req, actor, ct);
@@ -173,15 +174,18 @@ public sealed class LicenseCenterService(
         };
         db.LaLicenseKeys.Add(key);
 
+        var reasons = requireApprovalReason == null
+            ? preview.ApprovalReasons.ToList()
+            : preview.ApprovalReasons.Prepend(requireApprovalReason).ToList();
         string? code = null;
-        if (preview.ApprovalReasons.Count > 0 && !skipApproval)
+        if (reasons.Count > 0)
         {
             db.LaApprovals.Add(new LaApproval
             {
-                ApprovalId = Guid.NewGuid(), KeyId = keyId, Reasons = preview.ApprovalReasons.ToArray(),
+                ApprovalId = Guid.NewGuid(), KeyId = keyId, Reasons = reasons.ToArray(),
                 Status = LicenseApprovalStatus.Pending, RequestedBy = actor, RequestedAt = clock.GetUtcNow().UtcDateTime,
             });
-            Audit(db, actor, "KEY_REQUESTED", keyId, key.DeploymentId, new { reasons = preview.ApprovalReasons });
+            Audit(db, actor, "KEY_REQUESTED", keyId, key.DeploymentId, new { reasons });
         }
         else
         {
@@ -189,7 +193,32 @@ public sealed class LicenseCenterService(
             Audit(db, actor, "KEY_ISSUED", keyId, key.DeploymentId, null);
         }
         await db.SaveChangesAsync(ct);
-        return new KeyIssueResult(key, code, [], skipApproval ? [] : preview.ApprovalReasons);
+        return new KeyIssueResult(key, code, [], reasons);
+    }
+
+    /// <summary>
+    /// A newer customer request replaces the older ones still waiting: their keys and approvals are rejected, so staff
+    /// see one request per workspace.
+    /// </summary>
+    public async Task CancelPendingRequestsAsync(string deploymentId, string actor, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var keys = await db.LaLicenseKeys
+            .Where(k => k.DeploymentId == deploymentId && k.Source == LicenseKeySource.SelfUpgrade && k.Status == LicenseKeyStatus.PendingApproval)
+            .ToListAsync(ct);
+        if (keys.Count == 0) return;
+        var ids = keys.Select(k => k.KeyId).ToList();
+        var now = clock.GetUtcNow().UtcDateTime;
+        foreach (var a in await db.LaApprovals.Where(a => ids.Contains(a.KeyId) && a.Status == LicenseApprovalStatus.Pending).ToListAsync(ct))
+        {
+            a.Status = LicenseApprovalStatus.Rejected; a.DecidedBy = actor; a.DecidedAt = now; a.Comment = "Replaced by a newer request";
+        }
+        foreach (var k in keys)
+        {
+            k.Status = LicenseKeyStatus.Rejected;
+            Audit(db, actor, "REQUEST_REPLACED", k.KeyId, deploymentId, null);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<(LaLicenseKey Key, string? Code)> DecideAsync(Guid approvalId, bool approve, string? comment, string actor, CancellationToken ct)

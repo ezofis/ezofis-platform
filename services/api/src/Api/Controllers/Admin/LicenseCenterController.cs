@@ -19,6 +19,7 @@ namespace SaaSApp.Api.Controllers.Admin;
 [LicenseCenterErrors]
 public sealed class LicenseCenterController(
     LicenseCenterService center,
+    LicenseKeyMailer mailer,
     IDbContextFactory<CatalogDbContext> dbFactory) : ControllerBase
 {
     private string Actor =>
@@ -143,7 +144,8 @@ public sealed class LicenseCenterController(
     {
         var r = await center.CreateKeyAsync(req, Actor, LicenseKeySource.LicenseCenter, ct);
         if (r.Errors.Count > 0) return UnprocessableEntity(new { errors = r.Errors });
-        return Ok(new { key = KeyRow(r.Key), activationCode = r.ActivationCode, approvalReasons = r.ApprovalReasons });
+        var email = r.ActivationCode == null ? null : await mailer.SendAsync(r.Key.KeyId, r.ActivationCode, Actor, ct);
+        return Ok(new { key = KeyRow(r.Key), activationCode = r.ActivationCode, approvalReasons = r.ApprovalReasons, email });
     }
 
     [HttpGet("keys")]
@@ -180,15 +182,33 @@ public sealed class LicenseCenterController(
         return File(Encoding.UTF8.GetBytes(LicenseFile.Write(k.SignedToken)), "application/octet-stream", name);
     }
 
+    /// <summary>A new code for an issued key (the old one stops working); it is emailed to the customer like a new key.</summary>
     [HttpPost("keys/{keyId}/regenerate-code")]
-    public async Task<IActionResult> RegenerateCode(string keyId, CancellationToken ct) =>
-        Ok(new { activationCode = await center.RegenerateCodeAsync(keyId, Actor, ct) });
+    public async Task<IActionResult> RegenerateCode(string keyId, CancellationToken ct)
+    {
+        var code = await center.RegenerateCodeAsync(keyId, Actor, ct);
+        return Ok(new { activationCode = code, email = await mailer.SendAsync(keyId, code, Actor, ct) });
+    }
 
     public sealed record RevokeRequest(string Reason);
 
     [HttpPost("keys/{keyId}/revoke")]
     public async Task<IActionResult> Revoke(string keyId, [FromBody] RevokeRequest req, CancellationToken ct) =>
         Ok(KeyRow(await center.RevokeAsync(keyId, req.Reason, Actor, ct)));
+
+    /// <summary>Counts for the staff console badges: keys waiting for approval, and how many are customer requests.</summary>
+    [HttpGet("pending")]
+    public async Task<IActionResult> Pending(CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var pending = db.LaApprovals.AsNoTracking().Where(a => a.Status == LicenseApprovalStatus.Pending);
+        var approvals = await pending.CountAsync(ct);
+        var requests = await (from a in pending
+                              join k in db.LaLicenseKeys.AsNoTracking() on a.KeyId equals k.KeyId
+                              where k.Source == LicenseKeySource.SelfUpgrade
+                              select a).CountAsync(ct);
+        return Ok(new { approvals, customerRequests = requests });
+    }
 
     // ───────── approvals ─────────
     [HttpGet("approvals")]
@@ -214,7 +234,8 @@ public sealed class LicenseCenterController(
     public async Task<IActionResult> Decide(Guid approvalId, [FromBody] DecideRequest req, CancellationToken ct)
     {
         var (key, code) = await center.DecideAsync(approvalId, req.Approve, req.Comment, Actor, ct);
-        return Ok(new { key = KeyRow(key), activationCode = code });
+        var email = code == null ? null : await mailer.SendAsync(key.KeyId, code, Actor, ct);
+        return Ok(new { key = KeyRow(key), activationCode = code, email });
     }
 
     private static object KeyRow(LaLicenseKey k) => new

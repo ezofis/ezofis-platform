@@ -10,6 +10,7 @@ import {
   getLicenseApprovals,
   getLicenseCustomers,
   getLicenseKeys,
+  type KeyEmail,
   type LicenseApprovalRow,
 } from '@/api/v6/licenseCenter'
 import Alert from '@/components/base/Alert'
@@ -185,9 +186,11 @@ const ApprovalsTab = () => {
     row: LicenseApprovalRow
   } | null>(null)
   const [comment, setComment] = useState('')
-  const [issued, setIssued] = useState<{ code: string; keyId: string } | null>(
-    null,
-  )
+  const [issued, setIssued] = useState<{
+    code: string
+    email: KeyEmail | null
+    keyId: string
+  } | null>(null)
 
   const approvals = useQuery({
     queryKey: ['license-center', 'approvals'],
@@ -202,7 +205,11 @@ const ApprovalsTab = () => {
       setComment('')
       void queryClient.invalidateQueries({ queryKey: ['license-center'] })
       if (r.activationCode)
-        setIssued({ code: r.activationCode, keyId: r.key.keyId })
+        setIssued({
+          code: r.activationCode,
+          email: r.email,
+          keyId: r.key.keyId,
+        })
       else showToast({ message: t`Key rejected.`, variant: 'success' })
     },
   })
@@ -311,6 +318,7 @@ const ApprovalsTab = () => {
         {issued && (
           <IssuedCode
             code={issued.code}
+            email={issued.email}
             keyId={issued.keyId}
             onClose={() => setIssued(null)}
           />

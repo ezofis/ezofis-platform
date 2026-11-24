@@ -3,8 +3,8 @@ import UpgradePlans from '@/features/license/UpgradePlans'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 
 /**
- * /upgrade: the plan page (Starter / Business / Enterprise). Upgrading issues and applies the license key at once,
- * so nothing has to be typed in. Reachable while the trial is view only.
+ * /upgrade: the full-page plan screen (Starter / Business / Enterprise). Issues the license key and activates it
+ * in one step. Reachable while the trial is view only.
  */
 const UpgradePage = () => {
   const navigate = useNavigate()
@@ -18,7 +18,7 @@ const UpgradePage = () => {
   }
 
   return (
-    <div className='h-full overflow-auto p-4 md:p-8'>
+    <div className='flex min-h-0 flex-1 flex-col'>
       <UpgradePlans
         onClose={leave}
         onUpgraded={() => {

@@ -8,7 +8,6 @@ import workflowsApiV6, {
   createPublishedWorkflowBrowsePayload,
 } from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
-import showToast from '@/components/base/toast/showToast'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
 import { featureLabel, useCurrentLicense } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
@@ -78,7 +77,12 @@ const extractWorkflowsData = (raw: unknown): any[] => {
 export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui()
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
-  const [applyOpen, setApplyOpen] = useState(false)
+  // The license email's "Apply license key" button links here with ?apply=1: open the box at once.
+  const [applyOpen, setApplyOpen] = useState(
+    () =>
+      new URLSearchParams(globalThis.location?.search ?? '').get('apply') ===
+      '1',
+  )
   const { data: license } = useCurrentLicense()
   const [selectedCategory, setSelectedCategory] =
     useState<LicenseResourceCategory>('users')
@@ -234,7 +238,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       />
 
       <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain'>
-        <div className='flex flex-col gap-4 px-4 py-4'>
+        <div className='flex flex-col gap-3 px-4 py-4'>
           <AnimateSlideUp>
             <LicenseTrialBanner
               planName={license?.isPaid ? license.planName : undefined}
@@ -252,7 +256,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
 
           {license ? (
             <AnimateSlideUp delay={0.12}>
-              <div className='rounded-xl border border-gray-3 bg-[var(--surface)] p-4'>
+              <div className='rounded-xl border border-gray-3 bg-[var(--surface)] px-4 py-3'>
                 <div className='flex flex-wrap items-center justify-between gap-2'>
                   <div>
                     <div className='text-15 font-semibold text-gray-13'>
@@ -271,15 +275,21 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                     {t`Tenant ID`} {license.tenantId}
                   </span>
                 </div>
-                <div className='mt-3 text-12 font-medium text-gray-11'>{t`What's included`}</div>
-                <ul className='mt-1.5 grid gap-1 text-13 text-gray-12 sm:grid-cols-2'>
-                  <li>✓ {t`Folders, forms and workflows`}</li>
-                  <li>✓ {t`AI document processing`}</li>
-                  {license.canCreateSandbox && (
-                    <li>✓ {t`Sandbox for testing changes`}</li>
-                  )}
-                  {license.features.map((f) => (
-                    <li key={f.code}>✓ {featureLabel(f)}</li>
+                <ul className='mt-2.5 flex flex-wrap gap-1.5 text-12 text-gray-12'>
+                  {[
+                    t`Folders, forms and workflows`,
+                    t`AI document processing`,
+                    ...(license.canCreateSandbox
+                      ? [t`Sandbox for testing changes`]
+                      : []),
+                    ...license.features.map((f) => featureLabel(f)),
+                  ].map((item) => (
+                    <li
+                      className='rounded-full border border-gray-3 bg-gray-2 px-2.5 py-0.5'
+                      key={item}
+                    >
+                      ✓ {item}
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -288,17 +298,14 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
 
           {isTrial ? (
             <AnimateSlideUp
-              className='flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary-9/30 bg-gradient-to-r from-primary-11 via-primary-9 to-primary-10 p-5 shadow-[var(--shadow-md)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lg)]'
+              className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-9/30 bg-gradient-to-r from-primary-11 via-primary-9 to-primary-10 px-4 py-3'
               delay={0.16}
             >
               <div>
-                <span className='inline-flex items-center rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[10px] font-bold tracking-wide text-white uppercase'>
-                  {t`Keep everything`}
-                </span>
-                <div className='mt-2 text-15 font-semibold text-white'>
+                <div className='text-14 font-semibold text-white'>
                   {t`Ready to continue? Choose your plan.`}
                 </div>
-                <div className='mt-1 max-w-[48ch] text-[12.5px] leading-relaxed text-white/90'>
+                <div className='mt-0.5 text-12 text-white/90'>
                   {t`Your workflows, folders, users and requests stay exactly as they are. Starter, Business or Enterprise, no payment needed now.`}
                 </div>
               </div>
@@ -337,9 +344,6 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       </div>
       <ApplyLicenseKeyDialog
         opened={applyOpen}
-        onApplied={() =>
-          showToast({ message: t`Your license is active.`, variant: 'success' })
-        }
         onClose={() => setApplyOpen(false)}
       />
     </div>

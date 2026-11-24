@@ -127,6 +127,11 @@ export default function SettingsMain() {
       sessionPermissions,
     )
   const [activePage, setActivePage] = useState<string>(() => {
+    // A link straight to a page (e.g. ?page=license&apply=1 from the license email) wins over the last page used.
+    const linked = new URLSearchParams(globalThis.location?.search ?? '').get(
+      'page',
+    )
+    if (linked && SETTINGS_PAGES.has(linked)) return linked
     try {
       const stored = sessionStorage.getItem('ezofis_settings_state')
       if (stored) {
