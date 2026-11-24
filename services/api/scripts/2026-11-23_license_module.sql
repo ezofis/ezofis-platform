@@ -188,20 +188,24 @@ CREATE TABLE IF NOT EXISTS license.lic_audit_log (
 CREATE INDEX IF NOT EXISTS ix_lic_audit_tenant ON license.lic_audit_log(tenant_id, at DESC);
 
 -- ───────────────────────── backfill ─────────────────────────
--- Paid App tenants: legacy Business, no end date, seats = max(25, current members).
--- Trial / expired App tenants: Trial with their current trial end. Sandboxes are skipped.
+-- Legacy = paid, or created before trial tracking started (2026-11-20): those are existing customers
+-- still marked 'trial' only because nobody ran mark-paid. They get Business, Active, no end date,
+-- seats = max(25, current members), so enforcement never locks them. Adjust the cutoff by hand if needed.
+-- Newer trial / expired App tenants get Trial with their trial end. Sandboxes are skipped.
 INSERT INTO license.lic_subscription (tenant_id, plan, status, max_users, term_start, term_end, is_legacy)
 SELECT t."Id",
-       CASE WHEN t."SubscriptionStatus" = 'paid' THEN 'BUSINESS' ELSE 'TRIAL' END,
-       CASE WHEN t."SubscriptionStatus" = 'paid' THEN 'ACTIVE'
+       CASE WHEN l.legacy THEN 'BUSINESS' ELSE 'TRIAL' END,
+       CASE WHEN l.legacy THEN 'ACTIVE'
             WHEN t."SubscriptionStatus" = 'expired' OR t."TrialEndsAtUtc" < now() THEN 'EXPIRED'
             ELSE 'TRIAL' END,
-       CASE WHEN t."SubscriptionStatus" = 'paid'
+       CASE WHEN l.legacy
             THEN GREATEST(25, (SELECT count(*) FROM catalog."UserTenants" u WHERE u."TenantId" = t."Id"))::int
             ELSE 5 END,
        t."CreatedAtUtc"::date,
-       CASE WHEN t."SubscriptionStatus" = 'paid' THEN NULL ELSE t."TrialEndsAtUtc"::date END,
+       CASE WHEN l.legacy THEN NULL ELSE t."TrialEndsAtUtc"::date END,
        true
 FROM catalog."Tenants" t
+CROSS JOIN LATERAL (SELECT t."SubscriptionStatus" = 'paid'
+                        OR t."CreatedAtUtc" < timestamp with time zone '2026-11-20 00:00:00+00' AS legacy) l
 WHERE t."Environment" <> 'sandbox'
 ON CONFLICT (tenant_id) DO NOTHING;
