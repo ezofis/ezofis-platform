@@ -31,6 +31,7 @@ export type PortalBrandingSnapshot = {
   // Portal Configuration → Branding: this portal's own top bar color and logo
   headerColor?: string
   headerLogo?: string
+  headerTextColor?: string
   logo?: string
 }
 
