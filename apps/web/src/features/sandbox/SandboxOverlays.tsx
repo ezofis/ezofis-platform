@@ -2,7 +2,9 @@ import { useLingui } from '@lingui/react/macro'
 import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import Logo from '@/components/common/Logo'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -35,6 +37,13 @@ const daysUntil = (iso?: null | string) =>
       )
     : 0
 
+/** EZOFIS logo in the top-left corner of the full-screen sandbox screens. */
+const Brand = () => (
+  <div className='sbx-brand'>
+    <Logo />
+  </div>
+)
+
 /** "Your 7-day trial has ended": upgrade, request 7 more days (once), see what you built (view only). */
 const TrialEndedScreen = () => {
   const { t } = useLingui()
@@ -63,6 +72,7 @@ const TrialEndedScreen = () => {
 
   return (
     <div aria-modal='true' className='sbx-full' role='dialog'>
+      <Brand />
       <div className='sbx-fcard'>
         <div
           className='sbx-ic'
@@ -218,6 +228,101 @@ const EnvChooser = () => {
   )
 }
 
+/** "Create your sandbox?": says exactly what will happen; nothing starts until the admin clicks Proceed. */
+const ConfirmCreateScreen = () => {
+  const { t } = useLingui()
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const createSandbox = useSandboxStore((s) => s.createSandbox)
+  const [busy, setBusy] = useState(false)
+
+  const proceed = async () => {
+    setBusy(true)
+    const error = await createSandbox()
+    setBusy(false)
+    if (error) showToast({ message: error, variant: 'error' })
+  }
+  const cancel = () => setOpen({ confirmCreateOpen: false })
+
+  const steps = [
+    {
+      icon: 'lucide:database',
+      text: t`A separate sandbox database is set up for your workspace.`,
+      title: t`Create a sandbox database`,
+    },
+    {
+      icon: 'lucide:users',
+      text: t`Your users get access with the same login. No new invites.`,
+      title: t`Add your users`,
+    },
+    {
+      icon: 'lucide:copy',
+      text: t`Workflows, forms and folders are copied as they are now.`,
+      title: t`Copy your setup`,
+    },
+    {
+      icon: 'lucide:link-2',
+      text: t`Switch between App and Sandbox from the top bar and push tested changes to App.`,
+      title: t`Link App and Sandbox`,
+    },
+  ]
+
+  return (
+    <div aria-modal='true' className='sbx-full' role='dialog'>
+      <Brand />
+      <div className='sbx-fcard sbx-confirm'>
+        <div className='sbx-confirm-ic'>
+          <Icon name='lucide:flask-conical' />
+        </div>
+        <h3>{t`Create your sandbox?`}</h3>
+        <p>{t`A safe copy of your App's setup to build and test changes. Here is what will happen:`}</p>
+        <ol className='sbx-confirm-steps'>
+          {steps.map((s, i) => (
+            <li key={s.title}>
+              <span className='n'>{i + 1}</span>
+              <span className='ic'>
+                <Icon name={s.icon} />
+              </span>
+              <span>
+                <b>{s.title}</b>
+                <small>{s.text}</small>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className='sbx-confirm-keep'>
+          <Icon name='lucide:shield-check' />
+          <span>
+            <b>{t`Your App is not changed.`}</b>{' '}
+            {t`Documents and requests are not copied and stay in App.`}
+          </span>
+        </div>
+        <div className='sbx-confirm-acts'>
+          <Button
+            className='justify-center'
+            color='gray'
+            disabled={busy}
+            label={t`Cancel`}
+            size='xl'
+            variant='outline'
+            onClick={cancel}
+          />
+          <Button
+            className='justify-center'
+            label={t`Proceed and create sandbox`}
+            loading={busy}
+            size='xl'
+            suffixIcon='lucide:arrow-right'
+            onClick={proceed}
+          />
+        </div>
+        <small className='text-center text-12 text-gray-10'>
+          {t`Takes about a minute. You can follow each step on the next screen.`}
+        </small>
+      </div>
+    </div>
+  )
+}
+
 /** Create sandbox progress (reads catalog.TenantJobs), then "Open Sandbox". */
 const CreateProgressScreen = () => {
   const { t } = useLingui()
@@ -256,6 +361,13 @@ const CreateProgressScreen = () => {
   const failed = job?.status === 'failed'
   // Shown progress climbs smoothly to the server's progress, so every step visibly completes.
   const [shown, setShown] = useState(0)
+  // Reopened from the top bar: start at the server's progress instead of replaying every step.
+  const [seeded, setSeeded] = useState(false)
+  useEffect(() => {
+    if (seeded || !job) return
+    setSeeded(true)
+    if (job.status === 'running' && job.progress > 10) setShown(job.progress)
+  }, [job, seeded])
   useEffect(() => {
     if (failed || shown >= target) return
     const id = setTimeout(() => setShown((v) => Math.min(target, v + 5)), 120)
@@ -270,6 +382,7 @@ const CreateProgressScreen = () => {
 
   return (
     <div aria-modal='true' className='sbx-full' role='dialog'>
+      <Brand />
       <div className='sbx-fcard'>
         <div
           className='sbx-ic'
@@ -351,6 +464,17 @@ const CreateProgressScreen = () => {
             onCreateRequest={openSandbox}
           />
         )}
+        {!done && !failed && (
+          <Button
+            className='justify-center'
+            color='gray'
+            icon='lucide:minimize-2'
+            label={t`Run in background`}
+            size='md'
+            variant='outline'
+            onClick={() => setOpen({ bgCreating: true, progressOpen: false })}
+          />
+        )}
         {failed && (
           <Button
             className='justify-center'
@@ -366,6 +490,72 @@ const CreateProgressScreen = () => {
   )
 }
 
+/**
+ * Create sandbox running in the background: polls the job, then says when the sandbox is ready (or failed).
+ * Also picks up a job that is still running after a page reload.
+ */
+const BackgroundCreateWatcher = () => {
+  const { t } = useLingui()
+  const bgCreating = useSandboxStore((s) => s.bgCreating)
+  const progressOpen = useSandboxStore((s) => s.progressOpen)
+  const canCreate = useSandboxStore(
+    (s) => s.status?.environment === 'live' && s.status.canCreateSandbox,
+  )
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const load = useSandboxStore((s) => s.load)
+
+  // After a reload: a create job still running → keep following it in the background.
+  useEffect(() => {
+    if (!canCreate || progressOpen || bgCreating) return
+    let alive = true
+    void getSandboxJob().then(({ data }) => {
+      if (alive && (data?.status === 'running' || data?.status === 'queued'))
+        setOpen({ bgCreating: true })
+    })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canCreate])
+
+  useEffect(() => {
+    if (!bgCreating || progressOpen) return
+    let alive = true
+    const tick = async () => {
+      const { data } = await getSandboxJob()
+      if (!alive) return
+      if (data?.status === 'done') {
+        setOpen({ bgCreating: false })
+        await load()
+        showToast({
+          message: t`Your sandbox is ready. Switch to it from the App menu in the top bar.`,
+          variant: 'success',
+        })
+        return
+      }
+      if (data?.status === 'failed' || !data) {
+        setOpen({ bgCreating: false })
+        await load()
+        if (data)
+          showToast({
+            message:
+              data.error ||
+              t`Creating the sandbox failed. Nothing was changed in your App.`,
+            variant: 'error',
+          })
+        return
+      }
+      setTimeout(() => void tick(), 3000)
+    }
+    void tick()
+    return () => {
+      alive = false
+    }
+  }, [bgCreating, progressOpen, load, setOpen, t])
+
+  return null
+}
+
 /** Mounted once in the app shell: loads the sandbox status and shows the sandbox screens. */
 const SandboxOverlays = () => {
   const load = useSandboxStore((s) => s.load)
@@ -376,12 +566,28 @@ const SandboxOverlays = () => {
     select: (s) => s.location.pathname === '/upgrade',
   })
   const progressOpen = useSandboxStore((s) => s.progressOpen)
+  const confirmCreateOpen = useSandboxStore((s) => s.confirmCreateOpen)
   const chooserOpen = useSandboxStore((s) => s.chooserOpen)
   const isAuthenticated = authUserStore((s) => s.isAuthenticated)
 
+  const tenantId = authUserStore((s) => s.session?.tenantId)
   useEffect(() => {
     if (isAuthenticated) void load()
-  }, [isAuthenticated, load])
+  }, [isAuthenticated, tenantId, load])
+
+  // Right after sign-up the first call can run before the workspace exists and come back empty. Keep asking
+  // (every 5 s, for up to 2 minutes) until the status arrives, so the trial chip and Upgrade show up.
+  const hasStatus = status != null
+  useEffect(() => {
+    if (!isAuthenticated || hasStatus) return
+    let tries = 0
+    const id = setInterval(() => {
+      tries += 1
+      if (tries > 24) clearInterval(id)
+      else void load()
+    }, 5000)
+    return () => clearInterval(id)
+  }, [isAuthenticated, hasStatus, load])
 
   // Keep the days-left chip honest on long sessions.
   useEffect(() => {
@@ -395,7 +601,9 @@ const SandboxOverlays = () => {
     <>
       {status.locked && !viewOnly && !onUpgradePage && <TrialEndedScreen />}
       {chooserOpen && <EnvChooser />}
+      {confirmCreateOpen && !progressOpen && <ConfirmCreateScreen />}
       {progressOpen && <CreateProgressScreen />}
+      <BackgroundCreateWatcher />
       <PushToAppDialog />
     </>
   )

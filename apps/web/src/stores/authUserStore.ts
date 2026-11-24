@@ -205,10 +205,26 @@ const authUserStore = create<Store>()((set) => {
       })),
     setDefaultView: (view) => set(() => ({ defaultView: view })),
     setIdentity: (identity) =>
-      set(() => ({
-        identity,
-        isAuthenticated: isV6Identity(identity),
-      })),
+      set((state) => {
+        // A new login for another organization (sign-up, sign-in, switch) makes the saved session stale: it would
+        // carry the old organization's user id (e.g. onboarding saved answers for a user that no longer exists).
+        const nextTenant = (identity as { tenantId?: string } | null)?.tenantId
+        const sessionTenant = state.session?.tenantId
+        const stale =
+          Boolean(state.session) &&
+          (!identity ||
+            (nextTenant != null &&
+              sessionTenant != null &&
+              String(nextTenant) !== String(sessionTenant)))
+        if (stale && globalThis.window !== undefined) {
+          globalThis.localStorage.removeItem('session')
+        }
+        return {
+          identity,
+          isAuthenticated: isV6Identity(identity),
+          ...(stale ? { session: null } : {}),
+        }
+      }),
     setPreferenceId: (id) => set(() => ({ preferenceId: id })),
     setProfileMenu: (menus) => set(() => ({ profileMenus: menus })),
 
@@ -307,11 +323,15 @@ if (globalThis.window !== undefined) {
     }
   }
 
+  // Another tab changed the sign-in. Only a removed identity is a sign-out. A new identity (e.g. App ⇄ Sandbox
+  // switch: identity replaced, session removed, page reloaded) must not sign this tab out: that removed the identity
+  // for every tab, so the switching tab reloaded signed out. Follow the switch instead.
   globalThis.window.addEventListener('storage', (event) => {
-    if (event.key === 'identity' || event.key === 'session') {
-      if (!event.newValue) {
-        authUserStore.getState().resetAuthState()
-      }
+    if (event.key !== 'identity') return
+    if (!event.newValue) {
+      authUserStore.getState().resetAuthState()
+    } else if (event.oldValue && event.newValue !== event.oldValue) {
+      globalThis.location.reload()
     }
   })
 

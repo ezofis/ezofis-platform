@@ -26,7 +26,8 @@ export const SandboxRight = () => {
   const setOpen = useSandboxStore((s) => s.setOpen)
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
   const switchTo = useSandboxStore((s) => s.switchTo)
-  const createSandbox = useSandboxStore((s) => s.createSandbox)
+  const askCreateSandbox = useSandboxStore((s) => s.askCreateSandbox)
+  const bgCreating = useSandboxStore((s) => s.bgCreating)
   if (!status) return null
 
   const isSandbox = status.environment === 'sandbox'
@@ -45,10 +46,7 @@ export const SandboxRight = () => {
     const error = await switchTo(target)
     if (error) showToast({ message: error, variant: 'error' })
   }
-  const doCreate = async () => {
-    const error = await createSandbox()
-    if (error) showToast({ message: error, variant: 'error' })
-  }
+  const doCreate = askCreateSandbox
 
   let chip = null
   if (status.isTrial && viewOnly) {
@@ -82,6 +80,20 @@ export const SandboxRight = () => {
   } else if (isSandbox) {
     chip = <span className='sbx-note'>{t`Changes here do not affect App`}</span>
   }
+
+  if (bgCreating)
+    chip = (
+      <button
+        className='sbx-chip sbx-bg'
+        title={t`Show progress`}
+        type='button'
+        onClick={() => setOpen({ bgCreating: false, progressOpen: true })}
+      >
+        <span className='sbx-spin' />
+        <b>{t`Creating sandbox…`}</b>
+        <span className='sbx-bg-link'>{t`View`}</span>
+      </button>
+    )
 
   const envLabel = isSandbox ? t`Sandbox` : t`App`
   return (

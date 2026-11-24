@@ -17,7 +17,11 @@ const CHOICE_KEY = 'ezofis-env-choice'
 const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
 
 type Store = {
+  /** Create sandbox keeps running after the progress screen is closed ("Run in background"). */
+  bgCreating: boolean
   chooserOpen: boolean
+  /** "Create a sandbox?" screen: says what will happen; Proceed starts it. */
+  confirmCreateOpen: boolean
   /** Per kind: item id → new | changed | same (as App). */
   itemStates: Partial<Record<PushKind, Record<string, ItemState>>>
   /** Create sandbox progress screen. */
@@ -28,6 +32,8 @@ type Store = {
   switching: boolean
   /** "See what you built" after the trial ended: read only, no ended screen. */
   viewOnly: boolean
+  /** Opens the "Create a sandbox?" confirm screen (every Create sandbox button goes through it). */
+  askCreateSandbox: () => void
   closeChooser: () => void
   /** Starts Create sandbox and opens the progress screen. Returns an error text or ''. */
   createSandbox: () => Promise<string>
@@ -39,7 +45,16 @@ type Store = {
    */
   openUpgrade: () => void
   setOpen: (
-    patch: Partial<Pick<Store, 'chooserOpen' | 'progressOpen' | 'viewOnly'>>,
+    patch: Partial<
+      Pick<
+        Store,
+        | 'bgCreating'
+        | 'chooserOpen'
+        | 'confirmCreateOpen'
+        | 'progressOpen'
+        | 'viewOnly'
+      >
+    >,
   ) => void
   setPushTarget: (target: Store['pushTarget']) => void
   setStatus: (status: SandboxStatus) => void
@@ -63,13 +78,17 @@ export const getRememberedEnv = () =>
 const inFlight = new Set<PushKind>()
 
 const useSandboxStore = create<Store>()((set, get) => ({
+  bgCreating: false,
   chooserOpen: false,
+  confirmCreateOpen: false,
   itemStates: {},
   progressOpen: false,
   pushTarget: null,
   status: null,
   switching: false,
   viewOnly: false,
+
+  askCreateSandbox: () => set({ confirmCreateOpen: true }),
 
   closeChooser: () => {
     safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
@@ -79,27 +98,16 @@ const useSandboxStore = create<Store>()((set, get) => ({
   createSandbox: async () => {
     const { data, error } = await createSandbox()
     if (!data) return error
-    set({ progressOpen: true })
+    set({ confirmCreateOpen: false, progressOpen: true })
     return ''
   },
 
   load: async () => {
     const { data } = await getSandboxStatus()
     if (!data) return
+    // Sign-in always lands in the App; the sandbox is opened only from the App ⇄ Sandbox switcher in the top bar.
+    // No "Where do you want to go?" screen and no automatic switch to a remembered environment.
     set({ status: data })
-    // One login for both: users who can use both pick where to go once per browser session.
-    const shown = safe(
-      () => sessionStorage.getItem(CHOOSER_SHOWN_KEY) === '1',
-      true,
-    )
-    if (!data.canSwitch || shown) return
-    const remembered = getRememberedEnv()
-    if (remembered && remembered !== data.environment) {
-      safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
-      await get().switchTo(remembered)
-      return
-    }
-    if (!remembered) set({ chooserOpen: true })
   },
   loadItemStates: async (kind, force) => {
     if (inFlight.has(kind) || (!force && get().itemStates[kind])) return

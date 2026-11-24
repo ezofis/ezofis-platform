@@ -1,7 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
 import Button from '@/components/base/button/Button'
-import showToast from '@/components/base/toast/showToast'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
@@ -30,19 +28,11 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
   const { t } = useLingui()
   const status = useSandboxStore((s) => s.status)
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
-  const createSandbox = useSandboxStore((s) => s.createSandbox)
+  const askCreateSandbox = useSandboxStore((s) => s.askCreateSandbox)
   const switchTo = useSandboxStore((s) => s.switchTo)
-  const [busy, setBusy] = useState(false)
   if (!status) return null
   const isSandbox = status.environment === 'sandbox'
   const paired = !!status.pairedTenantId
-
-  const create = async () => {
-    setBusy(true)
-    const error = await createSandbox()
-    setBusy(false)
-    if (error) showToast({ message: error, variant: 'error' })
-  }
 
   let action = null
   if (status.isTrial || (!paired && !status.canCreateSandbox && !isSandbox))
@@ -58,10 +48,9 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
     action = (
       <Button
         label={t`Create sandbox`}
-        loading={busy}
         size='md'
         variant='solid'
-        onClick={create}
+        onClick={askCreateSandbox}
       />
     )
   else if (!isSandbox && status.canSwitch)

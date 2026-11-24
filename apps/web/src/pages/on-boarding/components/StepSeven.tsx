@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { savePreQuestions } from '@/api/apiRouter'
+import { refreshUserSession } from '@/api/v6/auth'
 import InputRadioCard from '@/components/base/inputs/InputRadioCard'
 import showToast from '@/components/base/toast/showToast'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -82,7 +83,10 @@ const StepSeven = () => {
         })),
       }
 
-      const userId = authUserStore.getState().session?.id
+      // Ask the API who is signed in: a session saved earlier in this browser can belong to another
+      // organization (signed up again after the old one was removed) and carry a user id that no longer exists.
+      const fresh = await refreshUserSession()
+      const userId = fresh.data?.id ?? authUserStore.getState().session?.id
       if (!userId) {
         throw new Error('User session not found')
       }
