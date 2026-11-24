@@ -158,7 +158,21 @@ async def create_with_draft(repo: Any, actor: Actor, definition: Any, *, name: s
     except (ImmutableVersionError, NotFoundError, ValueError):
         await repo._pool.execute("DELETE FROM agents.agent WHERE id = $1::uuid AND tenant_id = $2", str(agent["id"]), repo.tenant_id)  # noqa: SLF001
         raise refuse(409, "conflict", detail="The agent could not be saved. Nothing was created.") from None
+    await _stamp_gate(repo, agent)
     return agent, version
+
+
+async def _stamp_gate(repo: Any, agent: dict[str, Any]) -> None:
+    """A new agent starts with the evaluation gate on (slice A1b, ``settings_api.stamp_new_agent``). Covers create, import and template install.
+    The module may not be merged yet (then nothing happens), and a failure here never loses the agent: it is a draft either way."""
+    try:
+        from app.agent_builder.settings_api import stamp_new_agent
+    except ImportError:
+        return
+    try:
+        await stamp_new_agent(repo, str(agent["id"]))
+    except Exception:  # noqa: BLE001
+        logger.warning("agent_gate_stamp_failed", extra={"tenant_id": repo.tenant_id, "agent": agent.get("slug")})
 
 
 def blank_definition(slug: str, name: str, purpose: str, accepts: list[str]) -> dict[str, Any]:
