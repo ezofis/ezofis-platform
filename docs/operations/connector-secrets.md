@@ -80,6 +80,19 @@ POST /api/admin/tenants/encrypt-connector-secrets-all                     # dry 
 POST /api/admin/tenants/encrypt-connector-secrets-all?apply=true          # writes, all active tenants
 ```
 
+### How the "all tenants" runs behave (small database servers)
+
+Every `*-all` staff endpoint (`encrypt-connector-secrets-all`, `ensure-pilot-user-all`) is built for a small Postgres server (B1ms, about 40 usable connections):
+
+- **One tenant at a time.** No parallel work. Each tenant database is opened with pooling off, so its connections are closed when that tenant is done. The shared pools used by live requests are not touched.
+- **Pause between tenants**: `AdminTenantRun:PauseBetweenTenantsMs` (default 200).
+- **Retry** a tenant up to `AdminTenantRun:MaxRetries` times (default 3), waiting 1 s, 2 s, 4 s (`AdminTenantRun:RetryBaseDelayMs`), when Postgres answers 53300 (too many connections) or the pool is exhausted. Other errors are not retried.
+- **A failed tenant does not stop the run.** Its row has `error` (exception type), `errorDetail` (`type`, a short `message` with host/user/password removed, `sqlState`) and `attempts`.
+- **Counts** in the result (additive; older callers still work): `processed`, `retried` (tenants that needed more than one attempt), `failed`, and `unknownTenantIds` (ids in `onlyTenantIds` that are not active tenants).
+- **Re-run only the failed ones**: add `onlyTenantIds=<id>,<id>,...` (comma separated) to the same call.
+
+Production advice: if in doubt, run it one tenant at a time with `onlyTenantIds=<one id>` (or the single-tenant route), outside busy hours, dry run first. Check `failed: 0` before moving on, and re-run the failed ids with `onlyTenantIds`.
+
 Result (per tenant): `keyConfigured`, `applied`, `connectorsScanned`, `connectorsWithPlainSecrets`, `plainSecretFields`, `fieldsEncrypted`, `connectorsSkippedChanged`, `byProvider[]`.
 
 Order after deploying this change, per environment:

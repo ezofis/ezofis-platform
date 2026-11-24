@@ -22,13 +22,16 @@ public sealed class TenantsController : ControllerBase
     private readonly IEzfbEntryIdMigrationService _ezfbEntryIdMigration;
     private readonly ITenantPilotUserProvisioningService _pilotUserProvisioning;
     private readonly IConnectorSecretMigrationService _connectorSecretMigration;
+    private readonly TenantBatchRunner _batchRunner;
 
     public TenantsController(
         IDbContextFactory<CatalogDbContext> catalogFactory,
         IEzfbEntryIdMigrationService ezfbEntryIdMigration,
         ITenantPilotUserProvisioningService pilotUserProvisioning,
-        IConnectorSecretMigrationService connectorSecretMigration)
+        IConnectorSecretMigrationService connectorSecretMigration,
+        IConfiguration configuration)
     {
+        _batchRunner = new TenantBatchRunner(TenantBatchOptions.From(configuration));
         _connectorSecretMigration = connectorSecretMigration;
         _catalogFactory = catalogFactory;
         _ezfbEntryIdMigration = ezfbEntryIdMigration;
@@ -157,75 +160,113 @@ public sealed class TenantsController : ControllerBase
         return Ok(await _connectorSecretMigration.MigrateTenantAsync(tenant.ConnectionString, apply, cancellationToken));
     }
 
-    /// <summary>Same as <c>{id}/encrypt-connector-secrets</c> for every active tenant: counts per tenant. Dry run unless <c>apply=true</c>.</summary>
+    /// <summary>
+    /// Same as <c>{id}/encrypt-connector-secrets</c> for every active tenant: counts per tenant. Dry run unless <c>apply=true</c>.
+    /// Tenants are processed strictly one at a time, with a pause between them (small database servers).
+    /// <c>onlyTenantIds</c> (comma separated) limits the run, to re-run the failed ones.
+    /// </summary>
     [HttpPost("encrypt-connector-secrets-all")]
     [ProducesResponseType(typeof(EncryptConnectorSecretsAllResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> EncryptConnectorSecretsAll([FromQuery] bool apply = false, CancellationToken cancellationToken = default)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> EncryptConnectorSecretsAll(
+        [FromQuery] bool apply = false, [FromQuery] string? onlyTenantIds = null, CancellationToken cancellationToken = default)
     {
-        await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
-        var tenants = await context.Tenants
-            .AsNoTracking()
-            .Where(t => t.IsActive && t.ConnectionString != null && t.ConnectionString != "")
-            .Select(t => new { t.Id, t.Name, t.ConnectionString })
-            .ToListAsync(cancellationToken);
+        var (tenants, unknown, bad) = await LoadTenantsAsync(onlyTenantIds, cancellationToken);
+        if (bad != null)
+            return bad;
 
-        var results = new List<EncryptConnectorSecretsTenantResult>(tenants.Count);
-        foreach (var tenant in tenants)
-        {
-            try
-            {
-                var result = await _connectorSecretMigration.MigrateTenantAsync(tenant.ConnectionString!, apply, cancellationToken);
-                results.Add(new EncryptConnectorSecretsTenantResult(tenant.Id, tenant.Name, result, null));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // One tenant with an unreachable database must not stop the rest. The message can carry a
-                // connection detail, so only the exception type is returned.
-                results.Add(new EncryptConnectorSecretsTenantResult(tenant.Id, tenant.Name, null, ex.GetType().Name));
-            }
-        }
+        var summary = await _batchRunner.RunAsync<ConnectorSecretMigrationResult>(
+            tenants,
+            (_, connectionString, ct) => _connectorSecretMigration.MigrateTenantAsync(connectionString, apply, ct),
+            cancellationToken);
 
-        return Ok(new EncryptConnectorSecretsAllResult(apply, tenants.Count, results));
+        var results = summary.Outcomes
+            .Select(o => new EncryptConnectorSecretsTenantResult(
+                o.TenantId, o.TenantName, o.Result, o.Error?.Type, o.Error, o.Attempts))
+            .ToList();
+
+        return Ok(new EncryptConnectorSecretsAllResult(
+            apply, tenants.Count, results, summary.Processed, summary.Retried, summary.Failed, unknown));
     }
 
-    /// <summary>Ensure pilot user for every active tenant in the catalog.</summary>
+    /// <summary>
+    /// Ensure pilot user for every active tenant in the catalog. One tenant at a time; <c>onlyTenantIds</c> (comma separated) limits the run.
+    /// </summary>
     [HttpPost("ensure-pilot-user-all")]
     [ProducesResponseType(typeof(EnsurePilotUserAllResult), StatusCodes.Status200OK)]
-    public async Task<IActionResult> EnsurePilotUserAll(CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> EnsurePilotUserAll(
+        [FromQuery] string? onlyTenantIds = null, CancellationToken cancellationToken = default)
     {
+        var (tenants, unknown, bad) = await LoadTenantsAsync(onlyTenantIds, cancellationToken);
+        if (bad != null)
+            return bad;
+
+        var summary = await _batchRunner.RunAsync<TenantPilotUserEnsureResult>(
+            tenants,
+            (tenant, connectionString, ct) => _pilotUserProvisioning.EnsurePilotUserAsync(
+                tenant.Id,
+                connectionString,
+                cancellationToken: ct,
+                rotatePassword: true),
+            cancellationToken);
+
+        var ensured = summary.Outcomes.Where(o => o.Result != null).Select(o => o.Result!).ToList();
+        var errors = summary.Outcomes
+            .Where(o => o.Failed)
+            .Select(o => new TenantBatchFailure(o.TenantId, o.TenantName, o.Error!, o.Attempts))
+            .ToList();
+
+        return Ok(new EnsurePilotUserAllResult(
+            tenants.Count, ensured.Count, ensured, summary.Processed, summary.Retried, summary.Failed, errors, unknown));
+    }
+
+    private async Task<(List<TenantBatchItem> Tenants, IReadOnlyList<Guid> Unknown, IActionResult? Bad)> LoadTenantsAsync(
+        string? onlyTenantIds, CancellationToken cancellationToken)
+    {
+        if (!TenantBatchRunner.TryParseTenantIds(onlyTenantIds, out var only, out var invalid))
+            return ([], [], BadRequest(new { error = $"onlyTenantIds must be comma separated tenant ids; '{invalid}' is not one." }));
+
         await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
-        var tenants = await context.Tenants
+        var rows = await context.Tenants
             .AsNoTracking()
             .Where(t => t.IsActive && t.ConnectionString != null && t.ConnectionString != "")
-            .Select(t => new { t.Id, t.ConnectionString })
+            .OrderBy(t => t.Name)
+            .Select(t => new TenantBatchItem(t.Id, t.Name, t.ConnectionString!))
             .ToListAsync(cancellationToken);
 
-        var results = new List<TenantPilotUserEnsureResult>(tenants.Count);
-        foreach (var tenant in tenants)
+        IReadOnlyList<Guid> unknown = [];
+        if (only != null)
         {
-            var ensured = await _pilotUserProvisioning.EnsurePilotUserAsync(
-                tenant.Id,
-                tenant.ConnectionString!,
-                cancellationToken: cancellationToken,
-                rotatePassword: true);
-            if (ensured != null)
-                results.Add(ensured);
+            var known = rows.Select(r => r.Id).ToHashSet();
+            unknown = only.Where(id => !known.Contains(id)).ToList();
+            rows = rows.Where(r => only.Contains(r.Id)).ToList();
         }
 
-        return Ok(new EnsurePilotUserAllResult(tenants.Count, results.Count, results));
+        return (rows, unknown, null);
     }
 }
 
+/// <summary><c>Error</c> is the exception type (as before); <c>ErrorDetail</c> and <c>Attempts</c> are additive.</summary>
 public sealed record EncryptConnectorSecretsTenantResult(
-    Guid TenantId, string? TenantName, ConnectorSecretMigrationResult? Result, string? Error);
+    Guid TenantId, string? TenantName, ConnectorSecretMigrationResult? Result, string? Error,
+    TenantBatchError? ErrorDetail = null, int Attempts = 1);
 
 public sealed record EncryptConnectorSecretsAllResult(
-    bool ApplyRequested, int TenantCount, IReadOnlyList<EncryptConnectorSecretsTenantResult> Tenants);
+    bool ApplyRequested, int TenantCount, IReadOnlyList<EncryptConnectorSecretsTenantResult> Tenants,
+    int Processed = 0, int Retried = 0, int Failed = 0, IReadOnlyList<Guid>? UnknownTenantIds = null);
+
+public sealed record TenantBatchFailure(Guid TenantId, string? TenantName, TenantBatchError Error, int Attempts);
 
 public sealed record EnsurePilotUserAllResult(
     int TenantCount,
     int EnsuredCount,
-    IReadOnlyList<TenantPilotUserEnsureResult> Results);
+    IReadOnlyList<TenantPilotUserEnsureResult> Results,
+    int Processed = 0,
+    int Retried = 0,
+    int Failed = 0,
+    IReadOnlyList<TenantBatchFailure>? Errors = null,
+    IReadOnlyList<Guid>? UnknownTenantIds = null);
 
 /// <summary>Request to register a tenant in the catalog. Create DB and run migrations first.</summary>
 public record RegisterTenantRequest(Guid Id, string Name, string ConnectionString);
