@@ -384,10 +384,12 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         payload["ocr_json"] = BuildOcrJson(ocr);
         payload["remarks"] = new Dictionary<string, object?>
         {
-            // The agent names the uploaded files after this: REQ-53.pdf and REQ-53.json.
-            ["unique ref no"] = !string.IsNullOrWhiteSpace(requestNo)
-                ? requestNo
-                : string.IsNullOrWhiteSpace(args.MessageId) ? args.InstanceId.ToString("N") : args.MessageId,
+            // The agent names both uploaded files after this: 20261124_071602_REQ-53.pdf / .json (UTC time of the upload).
+            ["unique ref no"] = UploadFileName(
+                DateTime.UtcNow,
+                !string.IsNullOrWhiteSpace(requestNo)
+                    ? requestNo
+                    : string.IsNullOrWhiteSpace(args.MessageId) ? args.InstanceId.ToString("N") : args.MessageId),
             ["Request No"] = requestNo,
             ["Message ID"] = args.MessageId,
             ["From"] = args.FromEmail,
@@ -396,6 +398,10 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         };
         return Wrap("ftp", $"ftp-{args.InstanceId:N}", payload);
     }
+
+    /// <summary>Name of the uploaded PDF and JSON without extension: <c>yyyyMMdd_HHmmss_{reference}</c>, UTC.</summary>
+    internal static string UploadFileName(DateTime utcNow, string reference) =>
+        $"{utcNow.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture)}_{reference.Trim()}";
 
     private static Dictionary<string, object?> TrackingPayload(MjbUsAgentJobArgs args, string activityId) =>
         new()
