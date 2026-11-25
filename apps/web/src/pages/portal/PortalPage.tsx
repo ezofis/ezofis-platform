@@ -546,12 +546,14 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         drafts={drafts}
         error={draftsState.error}
         loading={!draftsState.loaded || draftsState.loading}
+        workflows={fallbackSummaries}
         workflowNames={
           new Map(fallbackSummaries.map((wf) => [String(wf.id), wf.name]))
         }
         onDeleteDraft={deleteDraft}
         onNewSubmission={() => startNewSubmission('')}
         onOpenDraft={openDraft}
+        onStartWorkflow={(id) => startNewSubmission(id)}
       />
     )
   }
