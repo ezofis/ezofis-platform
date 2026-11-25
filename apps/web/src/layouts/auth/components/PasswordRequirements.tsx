@@ -5,8 +5,6 @@ import Icon from '@/components/base/icon/Icon'
 
 interface Props {
   password: string
-  /** Two columns, with the long last rule on its own row. Default: one. */
-  columns?: 1 | 2
 }
 
 export const requirementsConfig = [
@@ -27,7 +25,7 @@ export const getRequirementsConfig = (_: (descriptor: any) => string) =>
     label: _(req.label),
   }))
 
-const PasswordRequirements = ({ columns = 1, password }: Props) => {
+const PasswordRequirements = ({ password }: Props) => {
   const { i18n, t } = useLingui()
   const requirements = useMemo(
     () =>
@@ -43,19 +41,14 @@ const PasswordRequirements = ({ columns = 1, password }: Props) => {
     <div className='space-y-2 text-13 text-gray-10'>
       <div className='font-medium text-gray-11'>{t`Must contain:`}</div>
 
-      <ul
-        role='list'
-        className={
-          columns === 2 ? 'grid grid-cols-2 gap-x-4 gap-y-2' : 'space-y-2'
-        }
-      >
+      <ul className='space-y-2' role='list'>
         {requirements.map(({ id, isValid, label }) => (
           <li
             key={id}
             role='listitem'
             className={`flex items-center gap-x-2 transition-all duration-200 ${
               isValid ? 'font-semibold text-success-main' : 'text-gray-9'
-            } ${columns === 2 && id === requirements.length ? 'col-span-2' : ''}`}
+            }`}
           >
             <Icon
               className={isValid ? 'text-success-main' : 'text-gray-6'}

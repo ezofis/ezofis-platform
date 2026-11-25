@@ -276,7 +276,7 @@ const ResetPasswordPage = () => {
                 setError(null)
               }}
             />
-            <PasswordRequirements columns={2} password={password} />
+            <PasswordRequirements password={password} />
             <InputPassword
               label='Confirm password'
               value={confirmPassword}
