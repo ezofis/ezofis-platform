@@ -123,49 +123,53 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         }
       />
 
-      <InputPin
-        // label={`Please enter the OTP sent to '${email}'`}
-        aria-label='One time code'
-        inputMode='numeric'
-        // placeholder='enter your otp'
-        length={6}
-        value={otpValue as string}
-        autoFocus
-        // maxLength={6}
-        onChange={(v) => setOtpValue(v)}
-        onComplete={(v) => verifyOtp(v)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') verifyOtp()
-        }}
-      />
-
-      <Button
-        className='w-full justify-center'
-        label='Verify'
-        loading={verifyLoading}
-        onClick={() => verifyOtp()}
-      />
-
-      {error && <Alert text={error} variant='primary' />}
-
-      <Button
-        className='w-full justify-center'
-        disabled={elapsed !== 0}
-        label={elapsed !== 0 ? resendLabel : t`Resend code`}
-        loading={loading}
-        variant='ghost'
-        onClick={resendOtp}
-      />
-
-      {onBack && (
-        <Button
-          className='-mt-4 w-full justify-center'
-          color='gray'
-          label='Try with a different email'
-          variant='ghost'
-          onClick={onBack}
+      <div className='flex flex-col gap-4'>
+        <InputPin
+          // label={`Please enter the OTP sent to '${email}'`}
+          aria-label='One time code'
+          inputMode='numeric'
+          // placeholder='enter your otp'
+          length={6}
+          value={otpValue as string}
+          autoFocus
+          // maxLength={6}
+          onChange={(v) => setOtpValue(v)}
+          onComplete={(v) => verifyOtp(v)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') verifyOtp()
+          }}
         />
-      )}
+
+        <Button
+          className='w-full justify-center'
+          label='Verify'
+          loading={verifyLoading}
+          onClick={() => verifyOtp()}
+        />
+
+        {error && <Alert text={error} variant='primary' />}
+
+        <div className='flex flex-col gap-1'>
+          <Button
+            className='w-full justify-center'
+            disabled={elapsed !== 0}
+            label={elapsed !== 0 ? resendLabel : t`Resend code`}
+            loading={loading}
+            variant='ghost'
+            onClick={resendOtp}
+          />
+
+          {onBack && (
+            <Button
+              className='w-full justify-center'
+              color='gray'
+              label='Try with a different email'
+              variant='ghost'
+              onClick={onBack}
+            />
+          )}
+        </div>
+      </div>
     </>
   )
 }
