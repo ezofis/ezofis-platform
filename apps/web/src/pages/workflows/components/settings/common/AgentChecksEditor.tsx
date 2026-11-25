@@ -20,6 +20,8 @@ interface Props {
   slug: string
   /** Read-only checks of the published version, shown when the editor cannot load. */
   fallback?: Array<{ id: string; message?: string; severity: string }>
+  /** Show the per-step "make this warning an error" switch. Off outside a workflow step. */
+  nodeSeverity?: boolean
   update: (patch: (prev: AgentNodeSettings) => AgentNodeSettings) => void
 }
 
@@ -31,6 +33,7 @@ interface Props {
 export default function AgentChecksEditor({
   agent,
   fallback = [],
+  nodeSeverity = true,
   slug,
   update,
 }: Props) {
@@ -138,23 +141,25 @@ export default function AgentChecksEditor({
                   {c.plain?.text || c.message}
                 </span>
               </button>
-              <div
-                className='flex shrink-0 items-center gap-1'
-                title={t`Severity at this node`}
-              >
-                <InputSwitch
-                  checked={strict}
-                  disabled={c.severity === 'error' || !c.id}
-                  onChange={(checked) =>
-                    update((prev) => {
-                      const next = { ...prev.validatorOverrides }
-                      if (checked) next[c.id] = 'error'
-                      else delete next[c.id]
-                      return { ...prev, validatorOverrides: next }
-                    })
-                  }
-                />
-              </div>
+              {nodeSeverity ? (
+                <div
+                  className='flex shrink-0 items-center gap-1'
+                  title={t`Severity at this node`}
+                >
+                  <InputSwitch
+                    checked={strict}
+                    disabled={c.severity === 'error' || !c.id}
+                    onChange={(checked) =>
+                      update((prev) => {
+                        const next = { ...prev.validatorOverrides }
+                        if (checked) next[c.id] = 'error'
+                        else delete next[c.id]
+                        return { ...prev, validatorOverrides: next }
+                      })
+                    }
+                  />
+                </div>
+              ) : null}
               <IconButton
                 ariaLabel={t`Delete check`}
                 icon='lucide:trash-2'
@@ -173,9 +178,11 @@ export default function AgentChecksEditor({
           </div>
         )
       })}
-      <p className='text-11 text-gray-9'>
-        {t`The switch makes a warning an error at this node only; it is never looser than the agent's own errors. Checks themselves change for every workflow that uses this agent.`}
-      </p>
+      {nodeSeverity ? (
+        <p className='text-11 text-gray-9'>
+          {t`The switch makes a warning an error at this node only; it is never looser than the agent's own errors. Checks themselves change for every workflow that uses this agent.`}
+        </p>
+      ) : null}
       <div className='flex flex-wrap gap-2'>
         <Button
           icon='lucide:plus'

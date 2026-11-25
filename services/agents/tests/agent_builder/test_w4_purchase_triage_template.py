@@ -90,7 +90,8 @@ def output(ref, decision=None, total=None):
     decision = decision or expected
     out = {"decision": decision, "category": category, "total": amount if total is None else total, "currency": "USD",
            "items": [{"description": d, "quantity": q, "unit_price": p} for d, q, p in items],
-           "reasons": [f"Sample reason for {ref}."], "summary": f"{ref}: {decision}."}
+           "reasons": [f"Sample reason for {ref}."] if ref != "PR-1012" else ["Split order: the combined total of the three requests is 1260.00."],
+           "summary": f"{ref}: {decision}."}
     if decision == "ask_for_info":
         out["missing"] = ["A detail the request needs"]
     return out
@@ -121,7 +122,7 @@ def test_definition_formula_tool_and_checks_compile_with_no_code_of_its_own():
     assert set(d.output.routing.map) == DECISIONS and d.on_failure.outcome == "needs_review"
     assert check_formula_tools(d) == []
     assert check_definition_validators(d, known_rule_ids=set(), known_tables={TABLE}) == []
-    assert {v.id for v in d.validators} == {"PT-WITHIN-LIMIT", "PT-ITEMS-ADD-UP", "PT-REASONS", "PT-SAYS-WHAT-IS-MISSING"}
+    assert {v.id for v in d.validators} == {"PT-WITHIN-LIMIT", "PT-ITEMS-ADD-UP", "PT-MISMATCH-ASKS", "PT-REASONS", "PT-SAYS-WHAT-IS-MISSING"}
 
 
 def test_sample_table_and_cases_are_generic_and_well_formed():
@@ -283,7 +284,8 @@ def test_the_items_must_add_up_before_an_approval(world):
     import_cases(c)
     ev = evaluate(c)
     assert [x["name"] for x in ev["cases"] if x["result"] != "right"] == ["Office supplies under the limit"]
-    assert failed_checks(c, ev, "Office supplies under the limit") == {"PT-ITEMS-ADD-UP"}
+    fails = failed_checks(c, ev, "Office supplies under the limit")  # with two failures the step reads "PT-ITEMS-ADD-UP) and 1 more"
+    assert len(fails) == 1 and next(iter(fails)).startswith("PT-ITEMS-ADD-UP")
 
 
 # ------------------------------------------------------------------------------------------------------------- install (real database)

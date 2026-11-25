@@ -532,10 +532,13 @@ public static partial class AgentUseBuilder
         var labels = (formControls ?? Array.Empty<AgentUseFormControl>()).ToDictionary(c => c.Id, c => c.Label, StringComparer.OrdinalIgnoreCase);
         var outputs = mapping.Select(m => new AgentUseOutput(m.Path, m.ControlJsonId, labels.TryGetValue(m.ControlJsonId, out var l) ? l : m.ControlJsonId)).ToList();
 
-        // The new step, in the same key style as the step it follows, half-way between that step and the next one.
+        // The new step, in the same key style as the step it follows: half-way between that step and the next one across, and one row
+        // below both, so it never lands on top of either card (cards are about 300 px wide and 90 px high in the editor).
         var pascal = IsPascal(after);
-        var left = ((Num(after, "left") ?? 0) + (target != null ? Num(target, "left") ?? 0 : (Num(after, "left") ?? 0) + 250)) / 2;
-        var top = ((Num(after, "top") ?? 0) + (target != null ? Num(target, "top") ?? 0 : Num(after, "top") ?? 0)) / 2 + 60;
+        var afterLeft = Num(after, "left") ?? 0;
+        var afterTop = Num(after, "top") ?? 0;
+        var left = (afterLeft + (target != null ? Num(target, "left") ?? 0 : afterLeft + 400)) / 2;
+        var top = Math.Max(afterTop, target != null ? Num(target, "top") ?? 0 : afterTop) + 160;
         var settings = new JsonObject
         {
             [pascal ? "Label" : "label"] = stepName,

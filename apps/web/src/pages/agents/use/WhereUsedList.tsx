@@ -77,17 +77,25 @@ export default function WhereUsedList({ slug }: { slug: string }) {
                     label={group.rows[0].workflowLive ? t`Published` : t`Draft`}
                   />
                 </div>
-                {group.rows.map((row) => (
-                  <p className='text-12 text-gray-11' key={row.stepId}>
-                    <span className='font-medium text-gray-12'>
-                      {row.stepName}
-                    </span>
-                    {' · '}
-                    {versionText(row)}
-                    {' · '}
-                    <span data-scope={row.scope}>{scopeText(row)}</span>
-                  </p>
-                ))}
+                {group.rows.map((row, i) => {
+                  const stepNumber = i + 1
+                  return (
+                    <p className='text-12 text-gray-11' key={row.stepId}>
+                      <span className='font-medium text-gray-12'>
+                        {row.stepName}
+                        {/* Two steps with the same name in one workflow: number them so the lines differ. */}
+                        {group.rows.filter((r) => r.stepName === row.stepName)
+                          .length > 1
+                          ? ` (${t`step ${stepNumber}`})`
+                          : ''}
+                      </span>
+                      {' · '}
+                      {versionText(row)}
+                      {' · '}
+                      <span data-scope={row.scope}>{scopeText(row)}</span>
+                    </p>
+                  )
+                })}
               </li>
             ))}
           </ul>

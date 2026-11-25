@@ -20,7 +20,12 @@ export default function ChecksTab({ slug }: AgentTabProps) {
       iconClassName='text-green-10'
       title={t`Checks`}
     >
-      <AgentChecksEditor agent={node} slug={slug} update={setNode} />
+      <AgentChecksEditor
+        agent={node}
+        nodeSeverity={false}
+        slug={slug}
+        update={setNode}
+      />
     </SettingCard>
   )
 }

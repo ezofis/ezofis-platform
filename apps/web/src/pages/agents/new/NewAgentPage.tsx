@@ -411,6 +411,11 @@ const NewAgentPage = ({ mode }: Props) => {
 
   return (
     <div className='space-y-4 p-6'>
+      {!mode ? (
+        <Link className='text-13 text-primary-11 hover:underline' to='/agents'>
+          {t`← Back to agents`}
+        </Link>
+      ) : null}
       <Title
         description={t`Pick how you want to start. You can change everything later.`}
         level={1}

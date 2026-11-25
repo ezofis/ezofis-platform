@@ -318,7 +318,7 @@ def test_estimate_is_a_dry_run_with_low_typical_high_and_cap_warning():
     cases = [qcase(f"c{i}", "qualify") for i in range(4)]
     est = estimate_eval(d, cases, EvalSettings(repeats=3, max_tokens_total=10_000_000), input_chars={"c0": 100_000})
     assert est["runs"] == 12 and est["tokens_total"]["low"] < est["tokens_total"]["typical"] < est["tokens_total"]["high"]
-    assert est["calls_per_run"] == {"low": 2, "typical": 5, "high": 3 + 1 + 2} and est["within_cap"] == {"low": True, "typical": True, "high": True}
+    assert est["calls_per_run"] == {"low": 2, "typical": 3, "high": 3 + 1 + 2} and est["within_cap"] == {"low": True, "typical": True, "high": True}
     assert est["tokens_per_run"]["typical"] * est["runs"] <= est["tokens_total"]["typical"] + est["runs"]
     big = estimate_eval(d, cases, EvalSettings(repeats=3, max_tokens_total=1000))
     assert big["within_cap"]["low"] is False and big["warnings"] and "WARNING" in render_estimate(big)

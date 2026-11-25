@@ -103,10 +103,15 @@ def estimate_eval(definition: AgentDefinition, cases: list[EvalCase], settings: 
     schema = definition.output.json_schema or {"type": "object"}
     system_tokens = len(build_system_prompt(definition, {}, {}, schema)) // CHARS_PER_TOKEN
     p = definition.model.params
-    growth, out_per_call = 2500, 450
-    calls = {"low": 2, "typical": min(p.max_tool_rounds, 4) + 2, "high": p.max_tool_rounds + definition.on_failure.max_repairs + 2}
+    out_per_call = 450
+    # Typical: one tool round and the answer, plus a repair now and then (measured on small agents: 2 calls). High stays the worst case.
+    calls = {"low": 2, "typical": min(p.max_tool_rounds, 2) + 1, "high": p.max_tool_rounds + definition.on_failure.max_repairs + 2}
 
-    def run_tokens(n_calls: int, prompt: int) -> int:
+    def growth_for(inline_tokens: int) -> int:
+        """Tokens a tool round adds: small for short requests, up to 2500 for long documents read in parts."""
+        return min(2500, 400 + inline_tokens // 4)
+
+    def run_tokens(n_calls: int, prompt: int, growth: int) -> int:
         return sum(prompt + i * growth for i in range(n_calls)) + n_calls * out_per_call
 
     per_case: dict[str, dict[str, int]] = {}
@@ -117,7 +122,7 @@ def estimate_eval(definition: AgentDefinition, cases: list[EvalCase], settings: 
         prompt = system_tokens + inline // CHARS_PER_TOKEN + 300
         est = {}
         for k, n in calls.items():
-            t = run_tokens(n, prompt) + (extra_reads if k != "low" else extra_reads // 2) * max(1, n // 2)
+            t = run_tokens(n, prompt, growth_for(inline // CHARS_PER_TOKEN)) + (extra_reads if k != "low" else extra_reads // 2) * max(1, n // 2)
             if p.token_budget:
                 t = min(t, p.token_budget + out_per_call)
             est[k] = int(t)

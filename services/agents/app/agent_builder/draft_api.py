@@ -380,8 +380,13 @@ async def draft_history(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
     from app.agent_builder.store.draft_repo import DraftRepository
 
     agent = await _agent_or_404(repo, slug)
+    from app.agent_builder.overview import owner_label
+
     rows = await DraftRepository(repo).history(str(agent["id"]))
-    return {"versions": [_version_view(v, agent.get("current_version_id")) for v in rows]}
+    out = [_version_view(v, agent.get("current_version_id")) for v in rows]
+    for view in out:  # who saved it, as a person reads it: "You" / "EZOFIS", never a raw user id
+        view["saved_by"] = owner_label({"owner": view.get("saved_by")}, actor.id)
+    return {"versions": out}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft/diff")
