@@ -290,21 +290,29 @@ const ResetPasswordPage = () => {
         )}
 
         {requiresConsent && (
-          <InputCheckbox
-            checked={acceptedTerms}
-            error={consentError}
-            label={
-              <Trans>
-                I agree to the{' '}
-                <LegalLink href={TERMS_URL}>Terms and Conditions</LegalLink> and{' '}
-                <LegalLink href={PRIVACY_URL}>Privacy Policy</LegalLink>.
-              </Trans>
-            }
-            onChange={(checked) => {
-              setAcceptedTerms(checked)
-              if (checked) setConsentError(undefined)
-            }}
-          />
+          <div className='space-y-2'>
+            <InputCheckbox
+              checked={acceptedTerms}
+              error={consentError}
+              label={
+                <Trans>
+                  I agree to the{' '}
+                  <LegalLink href={TERMS_URL}>Terms and Conditions</LegalLink>{' '}
+                  and <LegalLink href={PRIVACY_URL}>Privacy Policy</LegalLink>.
+                </Trans>
+              }
+              onChange={(checked) => {
+                setAcceptedTerms(checked)
+                if (checked) setConsentError(undefined)
+              }}
+            />
+            {/* InputCheckbox only uses `error` for its red border, so the message is shown here. */}
+            {consentError && (
+              <p className='text-13 text-red-9' role='alert'>
+                {consentError}
+              </p>
+            )}
+          </div>
         )}
       </div>
 
