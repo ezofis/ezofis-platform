@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Npgsql;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
@@ -196,7 +197,7 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
                 var first = g.First();
                 var changes = g.Select(ToChangeDto).ToList();
                 var description = string.Join("; ", changes.Select(c =>
-                    $"{c.Field}: {c.OldValue ?? "(empty)"} → {c.NewValue ?? "(empty)"}"));
+                    $"{c.Field}: {FormatMetadataValue(c.OldValue)} → {FormatMetadataValue(c.NewValue)}"));
                 return new RepositoryItemTimelineEventDto(
                     g.Key,
                     "metadata",
@@ -208,6 +209,48 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
                     IsDerived: false,
                     MetadataChanges: changes);
             });
+
+    /// <summary>
+    /// Timeline text for one value. Table fields are stored as JSON (a row array, or
+    /// <c>{"data": [...]}</c>); show those as a row count instead of the raw JSON.
+    /// </summary>
+    internal static string FormatMetadataValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return "(empty)";
+
+        var text = value.Trim();
+        if (text[0] is not ('[' or '{'))
+            return text;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("data", out var data)
+                && data.ValueKind == JsonValueKind.Array)
+                root = data;
+            if (root.ValueKind != JsonValueKind.Array)
+                return text;
+
+            var rows = root.EnumerateArray().Count(HasAnyValue);
+            return rows == 0 ? "(empty)" : rows == 1 ? "1 row" : $"{rows} rows";
+        }
+        catch (JsonException)
+        {
+            return text;
+        }
+    }
+
+    private static bool HasAnyValue(JsonElement row) => row.ValueKind switch
+    {
+        JsonValueKind.Object => row.EnumerateObject().Any(p => HasAnyValue(p.Value)),
+        JsonValueKind.Array => row.EnumerateArray().Any(HasAnyValue),
+        JsonValueKind.String => !string.IsNullOrWhiteSpace(row.GetString()),
+        JsonValueKind.Null or JsonValueKind.Undefined => false,
+        _ => true,
+    };
 
     private static RepositoryItemMetadataChangeDto ToChangeDto(RepositoryItemMetadataHistoryStore.HistoryRow row) =>
         new(row.FieldName, row.ColumnName, row.OldValue, row.NewValue);

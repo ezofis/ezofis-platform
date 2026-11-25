@@ -205,6 +205,22 @@ public sealed class WorkflowTicketSearchService : IWorkflowTicketSearchService
         var index = 0;
         foreach (var filter in filters)
         {
+            // Inbox search box with no column picked: match the term in the request
+            // number or in any form field (invoice no, PO no, supplier, ...).
+            if (string.Equals(filter.Criteria?.Trim(), AnyFieldCriteria, StringComparison.OrdinalIgnoreCase))
+            {
+                var term = GetScalarValue(filter.Value)?.Trim();
+                if (string.IsNullOrEmpty(term))
+                    continue;
+                var anyParam = $"@p{index++}";
+                var anyParts = new List<string> { $"CAST(wi.reference_number AS text) ILIKE {anyParam}" };
+                foreach (var anyColumn in ResolveAllControlColumns(controls, ezfbColumns))
+                    anyParts.Add($"CAST(e.\"{EscapeColumn(anyColumn)}\" AS text) ILIKE {anyParam}");
+                ezfbWhereParts.Add($"({string.Join(" OR ", anyParts)})");
+                filterParameters.Add(new NpgsqlParameter(anyParam, $"%{term}%"));
+                continue;
+            }
+
             if (!TryResolveColumn(filter.Criteria, controls, ezfbColumns, titles, out var column))
                 throw new ArgumentException($"Unknown filter field '{filter.Criteria}'.");
 
@@ -930,6 +946,24 @@ public sealed class WorkflowTicketSearchService : IWorkflowTicketSearchService
 
         value = default;
         return false;
+    }
+
+    /// <summary>Filter criteria that searches the request number and every form field.</summary>
+    private const string AnyFieldCriteria = "__any__";
+
+    private static List<string> ResolveAllControlColumns(
+        IReadOnlyList<FormControlRow> controls,
+        IReadOnlySet<string> ezfbColumns)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var control in controls)
+        {
+            if (EzfbColumnNaming.TryResolveEzfbColumn(
+                    control.ColumnName, control.Name, control.JsonId, ezfbColumns, out var column)
+                && !string.Equals(column, "item_id", StringComparison.OrdinalIgnoreCase))
+                columns.Add(column);
+        }
+        return columns.ToList();
     }
 
     private static bool TryResolveColumn(
