@@ -6,6 +6,7 @@ import axios, {
 import { isAuthEntryPath, reloadToSignIn } from '../lib/branding/session'
 import usePortalSessionStore, {
   getActivePortalAccessToken,
+  getActivePortalTenantId,
   getPortalIdFromPathname,
 } from '../pages/portal/stores/usePortalSessionStore'
 import authUserStore from '../stores/authUserStore'
@@ -120,6 +121,10 @@ axiosV6.interceptors.request.use(
 
       if (accessToken) {
         config.headers.set('Authorization', `Bearer ${accessToken}`)
+      }
+      const portalTenantId = portalToken ? getActivePortalTenantId() : undefined
+      if (portalTenantId) {
+        config.headers.set('X-Tenant-Id', portalTenantId)
       }
     }
 

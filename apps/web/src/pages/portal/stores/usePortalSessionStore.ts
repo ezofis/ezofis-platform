@@ -57,4 +57,14 @@ export const getActivePortalAccessToken = () => {
   return String(token || '').trim() || undefined
 }
 
+// Tenant of the signed-in portal session. Portal requests must use it, not the
+// main app's tenant (the same browser may also be signed in to another tenant).
+export const getActivePortalTenantId = () => {
+  if (typeof window === 'undefined') return undefined
+  const portalId = getPortalIdFromPathname(window.location.pathname)
+  if (!portalId) return undefined
+  const session = usePortalSessionStore.getState().sessions[portalId]
+  return String(session?.tenantId || '').trim() || undefined
+}
+
 export default usePortalSessionStore

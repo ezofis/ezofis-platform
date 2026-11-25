@@ -34,8 +34,8 @@ const ColorPick = ({
 }) => {
   const { t } = useLingui()
   return (
-    <div className='flex items-center gap-2'>
-      <label className='relative flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition hover:border-primary-6 active:scale-[0.99]'>
+    <div className='flex min-h-14 items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition hover:border-primary-6'>
+      <label className='relative flex min-w-0 flex-1 cursor-pointer items-center gap-3'>
         <span
           className='size-8 shrink-0 rounded-md border border-gray-4 bg-surface shadow-sm'
           style={value ? { backgroundColor: value } : undefined}
@@ -58,6 +58,7 @@ const ColorPick = ({
       </label>
       {value ? (
         <Button
+          className='shrink-0'
           color='gray'
           label={t`Reset`}
           size='sm'
@@ -146,7 +147,7 @@ const PortalBrandingFields = ({
           {t`Shown in the portal's top bar with the portal name. Leave empty to use your company branding.`}
         </p>
       </div>
-      <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-3'>
+      <div className='grid gap-3 md:grid-cols-2'>
         <ColorPick
           label={t`Banner color`}
           value={color}
@@ -158,7 +159,7 @@ const PortalBrandingFields = ({
           onChange={(hex) => onChange({ headerTextColor: hex })}
         />
 
-        <div className='flex items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5'>
+        <div className='flex min-h-14 items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition hover:border-primary-6 md:col-span-2'>
           <span className='flex h-8 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-4 bg-gray-2'>
             {headerLogo ? (
               <img
@@ -174,6 +175,7 @@ const PortalBrandingFields = ({
             {t`Logo`}
           </span>
           <Button
+            className='shrink-0'
             color='gray'
             label={headerLogo ? t`Replace` : t`Upload`}
             size='sm'
@@ -182,6 +184,7 @@ const PortalBrandingFields = ({
           />
           {headerLogo ? (
             <Button
+              className='shrink-0'
               color='gray'
               label={t`Remove`}
               size='sm'
