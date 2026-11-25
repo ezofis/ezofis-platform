@@ -27,6 +27,7 @@ const ResetPasswordPage = () => {
   // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
   const requiresConsent = !isWhiteLabel
   const { signUpUserData, setSignUpUserData } = authUserStore()
+  const accountEmail = signUpUserData.email
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
   const isSocial = useMemo(
@@ -215,8 +216,8 @@ const ResetPasswordPage = () => {
         level={1}
         title={t`Complete setup`}
         description={
-          signUpUserData.email
-            ? t`Almost done. This creates your account for ${signUpUserData.email}.`
+          accountEmail
+            ? t`Almost done. This creates your account for ${accountEmail}.`
             : t`Tell us a little about you to activate your workspace.`
         }
       />

@@ -21,6 +21,7 @@ export function CompleteSetupScreen() {
   // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
   const requiresConsent = !useIsWhiteLabel()
   const { signUpUserData, setSignUpUserData } = authUserStore()
+  const accountEmail = signUpUserData.email
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
   const isSocial = useMemo(
@@ -109,7 +110,7 @@ export function CompleteSetupScreen() {
         // login must not look the tenants up and pick one.
         if (!tenantId) {
           setError(
-            'Your account was created, but its organization could not be identified. Please sign in.',
+            t`Your account was created, but we couldn't find its workspace. Sign in to continue.`,
           )
           setLoading(false)
           return
@@ -160,14 +161,14 @@ export function CompleteSetupScreen() {
         void navigate({ params: { token }, to: '/on-boarding/$token' })
       } else {
         setError(
-          'Failed to complete account setup. Please contact the EZOFIS team.',
+          t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
         )
         setLoading(false)
       }
     } catch (err) {
       console.error(err)
       setError(
-        'Failed to complete account setup. Please contact the EZOFIS team.',
+        t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
       setLoading(false)
     }
@@ -182,13 +183,15 @@ export function CompleteSetupScreen() {
     <AuthHeroShell>
       <form className='flex flex-col' onSubmit={handleSubmit}>
         <div className='mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent-primary'>
-          <Icon className='size-7' name='Lock' />
+          <Icon className='size-7' name='UserCheck' />
         </div>
         <h2 className='text-center text-16 font-semibold text-text-primary'>
           Complete setup
         </h2>
         <p className='mt-1.5 text-center text-12 text-text-muted'>
-          Complete your profile to activate your workspace
+          {accountEmail
+            ? t`Almost done. This creates your account for ${accountEmail}.`
+            : t`Tell us a little about you to activate your workspace.`}
         </p>
 
         <div className='mt-5 flex flex-col gap-3'>
@@ -216,7 +219,7 @@ export function CompleteSetupScreen() {
           />
           <AppInput
             autoComplete='organization'
-            label='Organisation'
+            label={t`Company name`}
             name='organisation'
             placeholder='Acme Inc.'
             value={organisation}
@@ -344,7 +347,7 @@ export function CompleteSetupScreen() {
           type='submit'
           fullWidth
         >
-          Create Account
+          {t`Create account`}
         </AppButton>
       </form>
     </AuthHeroShell>

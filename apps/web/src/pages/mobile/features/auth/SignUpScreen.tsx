@@ -1,5 +1,5 @@
 import { useMsal } from '@azure/msal-react'
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
@@ -44,6 +44,7 @@ export function SignUpScreen({
   setEmail,
   onContinueEmail,
 }: SignUpScreenProps) {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
   const { instance: msalInstance } = useMsal()
@@ -60,7 +61,9 @@ export function SignUpScreen({
 
   const showTenantExists = (existingEmail: string) => {
     setTenantEmail(existingEmail)
-    setError('Tenant is already exists, Please change the Email for signup')
+    setError(
+      t`An account with this email already exists. Use a different email, or sign in instead.`,
+    )
   }
 
   const handleEmailSendOtp = async () => {
@@ -97,14 +100,14 @@ export function SignUpScreen({
         return
       }
       if (status && status >= 400) {
-        setError('Unable to send OTP')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
 
-      showToast({ message: 'OTP sent successfully', variant: 'default' })
+      showToast({ message: t`Code sent to your email`, variant: 'default' })
       onContinueEmail()
     } catch (e: unknown) {
-      setError(errorMessage(e) || 'Unable to send OTP')
+      setError(errorMessage(e) || t`We couldn't send the code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -304,17 +307,18 @@ export function SignUpScreen({
         {error ? (
           <p className='mt-3 rounded-xl bg-red-2 px-3 py-2 text-12 text-error-main'>
             {tenantEmail ? (
-              <>
-                Tenant is already exists, Please change the Email for signup or{' '}
+              <Trans>
+                An account with this email already exists. Use a different
+                email, or{' '}
                 <Link
                   className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
                   search={{ email: tenantEmail }}
                   to='/sign-in'
                 >
-                  click here
-                </Link>{' '}
-                to continue the sign in
-              </>
+                  sign in instead
+                </Link>
+                .
+              </Trans>
             ) : (
               error
             )}
