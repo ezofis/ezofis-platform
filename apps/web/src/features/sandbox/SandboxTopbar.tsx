@@ -7,6 +7,35 @@ import './sandbox.css'
 export const useIsSandbox = () =>
   useSandboxStore((s) => s.status?.environment === 'sandbox')
 
+/**
+ * Mobile layout (no top bar): a slim orange bar on top inside a sandbox, so it is always clear where you are,
+ * with Switch to App and Push to App.
+ */
+export const SandboxMobileBar = () => {
+  const { t } = useLingui()
+  const isSandbox = useIsSandbox()
+  const switchTo = useSandboxStore((s) => s.switchTo)
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const appSetUp = useSandboxStore((s) => s.status?.appSetUp !== false)
+  if (!isSandbox) return null
+  return (
+    <div className='sbx-mbar'>
+      <span className='sbx-pill'>{t`SANDBOX`}</span>
+      <span className='sbx-mbar-note'>{t`Not your live App`}</span>
+      {!appSetUp && (
+        <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
+          {t`Push to App`}
+        </button>
+      )}
+      {appSetUp && (
+        <button type='button' onClick={() => void switchTo('live')}>
+          {t`Switch to App`}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** Left of the top bar: SANDBOX label, only inside a real sandbox. */
 export const SandboxMark = () => {
   const { t } = useLingui()

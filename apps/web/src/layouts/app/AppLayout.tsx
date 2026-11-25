@@ -6,6 +6,7 @@ import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
+import { SandboxMobileBar } from '@/features/sandbox/SandboxTopbar'
 import BrandingSync from '@/lib/branding/BrandingSync'
 import {
   isSignInReloadPending,
@@ -150,6 +151,7 @@ const AppLayout = ({ children }: Props) => {
     return (
       <div className='flex min-h-dvh flex-col bg-surface-secondary'>
         <BrandingSync />
+        <SandboxMobileBar />
         <div className='flex h-dvh min-h-0 flex-1 flex-col overflow-hidden'>
           {children}
         </div>

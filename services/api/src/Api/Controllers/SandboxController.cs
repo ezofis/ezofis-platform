@@ -27,7 +27,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         return status is null ? NotFound() : Ok(status);
     }
 
-    /// <summary>"Request 7 more days": once per trial App, also after the trial ended.</summary>
+    /// <summary>"Request 7 more days": once per trial App, also after the trial ended. From a sandbox it extends the App.</summary>
     [HttpPost("extend")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     public async Task<IActionResult> Extend(CancellationToken ct)
@@ -37,7 +37,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         return error is null ? Ok(await sandbox.GetStatusAsync(tenantId, Email(), ct)) : BadRequest(new { error });
     }
 
-    /// <summary>"Create sandbox" (App on a paid plan): creates the sandbox in the background. Poll GET job.</summary>
+    /// <summary>"Create sandbox" (any App: open trial or paid plan): creates the sandbox in the background. Poll GET job.</summary>
     [HttpPost("create")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(TenantJobView), StatusCodes.Status202Accepted)]
@@ -122,6 +122,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             var result = await copier.PushAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id, Email() ?? "", kind, request.Id.Trim(), ct);
             if (result.Workflows + result.Forms + result.Folders == 0)
                 return NotFound(new { error = $"That {kind} was not found in the sandbox." });
+            await MarkAppSetUpAsync(app.ConnectionString, ct);
             logger.LogInformation("Pushed {Kind} {Id} from sandbox {Sandbox} to App {App} by {Email}.", kind, request.Id, sbx.Id, app.Id, Email());
             return Ok(result);
         }
@@ -130,6 +131,99 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             logger.LogError(ex, "Push of {Kind} {Id} to App failed.", kind, request.Id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Push to App failed. Nothing was changed in App." });
         }
+    }
+
+    /// <summary>
+    /// Push everything to App, step 1: what would move. Per kind, the sandbox items that are new (not in App) or
+    /// changed (setup differs from App). Items that are the same as App are left out.
+    /// </summary>
+    [HttpGet("push-all-preview")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(typeof(PushAllPreview), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PushAllPreview(
+        [FromServices] IDbContextFactory<CatalogDbContext> catalogFactory,
+        [FromServices] SandboxSetupCopier copier,
+        CancellationToken ct)
+    {
+        var (pair, error) = await SandboxPairAsync(catalogFactory, ct);
+        if (pair is not var (sbx, app)) return error!;
+        var changes = await ChangesAsync(copier, sbx, app, ct);
+        return Ok(new PushAllPreview(
+            Count(changes, "workflow", "new"), Count(changes, "workflow", "changed"),
+            Count(changes, "folder", "new"), Count(changes, "folder", "changed"),
+            Count(changes, "form", "new"), Count(changes, "form", "changed")));
+    }
+
+    /// <summary>
+    /// Push everything to App: every new or changed workflow, folder and form (and what they use) goes to App in one
+    /// run. Setup only; documents and requests in App are not touched.
+    /// </summary>
+    [HttpPost("push-all")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(typeof(SetupCopyResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> PushAll(
+        [FromServices] IDbContextFactory<CatalogDbContext> catalogFactory,
+        [FromServices] SandboxSetupCopier copier,
+        CancellationToken ct)
+    {
+        var (pair, error) = await SandboxPairAsync(catalogFactory, ct);
+        if (pair is not var (sbx, app)) return error!;
+        var changes = await ChangesAsync(copier, sbx, app, ct);
+        string[] Ids(string kind) => changes.TryGetValue(kind, out var m) ? m.Where(x => x.Value != "same").Select(x => x.Key).ToArray() : [];
+        var (w, r, f) = (Ids("workflow"), Ids("folder"), Ids("form"));
+        if (w.Length + r.Length + f.Length == 0)
+            return Ok(new SetupCopyResult(0, 0, 0, 0, 0, ["App already has everything from the sandbox."]));
+        try
+        {
+            var result = await copier.PushManyAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id, Email() ?? "", w, r, f, ct);
+            await MarkAppSetUpAsync(app.ConnectionString, ct);
+            logger.LogInformation("Pushed everything from sandbox {Sandbox} to App {App} by {Email}: {Workflows} workflows, {Folders} folders, {Forms} forms.",
+                sbx.Id, app.Id, Email(), w.Length, r.Length, f.Length);
+            return Ok(result);
+        }
+        catch (Exception ex) when (ex is Npgsql.PostgresException or InvalidOperationException)
+        {
+            logger.LogError(ex, "Push everything to App failed for sandbox {Sandbox}.", sbx.Id);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Push to App failed. Nothing was changed in App." });
+        }
+    }
+
+    /// <summary>
+    /// Setup pushed from the sandbox: the App's users skip the Accounts Payable setup wizard (users.Configuration = 1),
+    /// as a sandbox made from a set-up App does. Without this the App would ask for the setup that was just pushed.
+    /// </summary>
+    private static async Task MarkAppSetUpAsync(string appConnectionString, CancellationToken ct)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new Npgsql.NpgsqlCommand("UPDATE users.\"Users\" SET \"Configuration\" = 1 WHERE \"Configuration\" = 0", conn);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static int Count(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> changes, string kind, string state) =>
+        changes.TryGetValue(kind, out var m) ? m.Count(x => x.Value == state) : 0;
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> ChangesAsync(
+        SandboxSetupCopier copier, SaaSApp.Catalog.Entities.Tenant sbx, SaaSApp.Catalog.Entities.Tenant app, CancellationToken ct)
+    {
+        var result = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+        foreach (var kind in new[] { "folder", "form", "workflow" })
+            result[kind] = await copier.ItemStatesAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id, Email() ?? "", kind, ct);
+        return result;
+    }
+
+    /// <summary>The current tenant as a sandbox and its App, or the error to return.</summary>
+    private async Task<((SaaSApp.Catalog.Entities.Tenant Sandbox, SaaSApp.Catalog.Entities.Tenant App)? Pair, IActionResult? Error)> SandboxPairAsync(
+        IDbContextFactory<CatalogDbContext> catalogFactory, CancellationToken ct)
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return (null, BadRequest(new { error = "Tenant not resolved." }));
+        await using var db = await catalogFactory.CreateDbContextAsync(ct);
+        var sbx = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+        if (sbx is null || sbx.Environment != SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox || sbx.PairedTenantId is not { } appId)
+            return (null, BadRequest(new { error = "Push to App works in a sandbox of an App." }));
+        var app = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == appId && t.IsActive, ct);
+        if (app is null) return (null, NotFound(new { error = "The App is not available." }));
+        return ((sbx, app), null);
     }
 
     /// <summary>Latest Create sandbox job of the current tenant (null when none).</summary>
@@ -197,6 +291,10 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
 }
 
 public sealed record SandboxPushRequest(string? Kind, string? Id);
+
+/// <summary>Push everything to App: how many sandbox items are new / changed compared with App, per kind.</summary>
+public sealed record PushAllPreview(
+    int NewWorkflows, int ChangedWorkflows, int NewFolders, int ChangedFolders, int NewForms, int ChangedForms);
 
 public sealed record TenantJobView(Guid Id, string Kind, string Status, string? Step, int Progress, string? Error, DateTime CreatedAtUtc, DateTime? FinishedAtUtc)
 {

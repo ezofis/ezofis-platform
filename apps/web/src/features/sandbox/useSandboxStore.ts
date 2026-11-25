@@ -24,8 +24,12 @@ type Store = {
   confirmCreateOpen: boolean
   /** Per kind: item id → new | changed | same (as App). */
   itemStates: Partial<Record<PushKind, Record<string, ItemState>>>
+  /** New account that chose "start in Sandbox": a short "getting ready" screen, then straight into the sandbox. */
+  preparingOpen: boolean
   /** Create sandbox progress screen. */
   progressOpen: boolean
+  /** "Push everything to App" dialog (sandbox). */
+  pushAllOpen: boolean
   /** Item waiting for the Push to App confirm dialog. */
   pushTarget: null | { id: string; kind: PushKind; name: string }
   status: SandboxStatus | null
@@ -51,14 +55,21 @@ type Store = {
         | 'bgCreating'
         | 'chooserOpen'
         | 'confirmCreateOpen'
+        | 'preparingOpen'
         | 'progressOpen'
+        | 'pushAllOpen'
         | 'viewOnly'
       >
     >,
   ) => void
   setPushTarget: (target: Store['pushTarget']) => void
   setStatus: (status: SandboxStatus) => void
-  switchTo: (target: SandboxEnvironment, remember?: boolean) => Promise<string>
+  /** Swaps to the paired tenant and reloads the app at `path` (default "/"). */
+  switchTo: (
+    target: SandboxEnvironment,
+    remember?: boolean,
+    path?: string,
+  ) => Promise<string>
 }
 
 const safe = <T>(fn: () => T, fallback: T): T => {
@@ -82,7 +93,9 @@ const useSandboxStore = create<Store>()((set, get) => ({
   chooserOpen: false,
   confirmCreateOpen: false,
   itemStates: {},
+  preparingOpen: false,
   progressOpen: false,
+  pushAllOpen: false,
   pushTarget: null,
   status: null,
   switching: false,
@@ -118,6 +131,11 @@ const useSandboxStore = create<Store>()((set, get) => ({
   },
 
   openUpgrade: () => {
+    // Upgrading belongs to the App: from a sandbox, switch to the App and open the Upgrade page there.
+    if (get().status?.environment === 'sandbox') {
+      void get().switchTo('live', false, '/upgrade')
+      return
+    }
     // Lazy import: the router imports the route tree, which imports this store.
     void import('@/lib/tanstack-router/router').then(({ router }) =>
       router.navigate({ to: '/upgrade' }),
@@ -125,7 +143,7 @@ const useSandboxStore = create<Store>()((set, get) => ({
   },
 
   /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
-  switchTo: async (target, remember) => {
+  switchTo: async (target, remember, path) => {
     safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
     if (remember)
       safe(() => localStorage.setItem(CHOICE_KEY, target), undefined)
@@ -143,7 +161,7 @@ const useSandboxStore = create<Store>()((set, get) => ({
     setToLocalStorage(identity, 'identity')
     setToLocalStorage(String(data.tenantId), 'tenantId', 'STRING')
     safe(() => localStorage.removeItem('session'), undefined)
-    globalThis.location.assign('/')
+    globalThis.location.assign(path ?? '/')
     return ''
   },
 

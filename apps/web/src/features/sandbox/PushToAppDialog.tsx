@@ -20,6 +20,7 @@ const PushToAppDialog = () => {
   const target = useSandboxStore((s) => s.pushTarget)
   const setPushTarget = useSandboxStore((s) => s.setPushTarget)
   const loadItemStates = useSandboxStore((s) => s.loadItemStates)
+  const load = useSandboxStore((s) => s.load)
   const [items, setItems] = useState<null | PushPreviewItem[]>(null)
   const [phase, setPhase] = useState<'done' | 'pushing' | 'ready'>('ready')
 
@@ -61,6 +62,7 @@ const PushToAppDialog = () => {
     setPhase('done')
     for (const k of ['workflow', 'form', 'folder'] as const)
       void loadItemStates(k, true)
+    void load() // the App has setup now: Switch to App appears
     setTimeout(() => setPushTarget(null), 1800)
   }
 

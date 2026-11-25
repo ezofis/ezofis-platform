@@ -74,6 +74,16 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             _ => throw new ArgumentException("Kind must be workflow, folder or form.")
         };
 
+    /// <summary>
+    /// Push everything to App: copy the given workflows, folders and forms (and what they use) in one run, updating the
+    /// App's copies (same ids, upsert; nothing deleted).
+    /// </summary>
+    public Task<SetupCopyResult> PushManyAsync(
+        string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail,
+        IReadOnlyCollection<string> workflowIds, IReadOnlyCollection<string> folderIds, IReadOnlyCollection<string> formIds,
+        CancellationToken ct) =>
+        RunAsync(sandboxConn, sandboxTenantId, appConn, appTenantId, ownerEmail, workflowIds, folderIds, formIds, true, ct);
+
     private async Task<SetupCopyResult> RunAsync(
         string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail,
         IReadOnlyCollection<string> workflowNames, IReadOnlyCollection<string> folderNames, IReadOnlyCollection<string> formIds,
