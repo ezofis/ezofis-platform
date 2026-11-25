@@ -36,7 +36,13 @@ export const loadOverviewWorkflow = async (
   workflowId: string,
   workflowName?: string,
 ): Promise<LoadedOverviewWorkflow> => {
-  const workflowRes = await workflowsApiV6.getWorkflowById(workflowId)
+  // Several callers load the same workflow at once (the page, the All
+  // Workflows cards, the short-name lookups). Without skipCancellation the
+  // client aborts the earlier identical GET, and the aborted caller would
+  // fail with "No workflow found".
+  const workflowRes = await workflowsApiV6.getWorkflowById(workflowId, {
+    skipCancellation: true,
+  })
   if (workflowRes.error || !workflowRes.data) {
     throw new Error(workflowRes.error || 'Failed to load workflow')
   }
