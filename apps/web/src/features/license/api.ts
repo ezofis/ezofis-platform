@@ -168,9 +168,26 @@ export type BillingConfig = {
   status: null | string
 }
 
+/** What was paid, for the success page's receipt. Amounts in cents. */
+export type CheckoutPayment = {
+  amountTotal: number
+  cardBrand: null | string
+  cardLast4: null | string
+  currency: string
+  email: null | string
+  invoiceNumber: null | string
+  nextAmount: null | number
+  nextPaymentAt: null | string
+  paidAt: null | string
+  receiptUrl: null | string
+}
+
 export type CheckoutStatus = {
+  /** The Starter key issued and applied for this payment. */
+  keyId: null | string
   license: CurrentLicense | null
   message: null | string
+  payment: CheckoutPayment | null
   /** pending: Stripe has not confirmed yet · activating: another call is issuing the key · active · failed · expired */
   state: 'activating' | 'active' | 'expired' | 'failed' | 'pending'
 }

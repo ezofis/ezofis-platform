@@ -38,8 +38,14 @@ public sealed class StripeBillingException(string message, int status = 400) : E
     public int Status { get; } = status;
 }
 
+/// <summary>What the customer paid, for the success page's receipt.</summary>
+public sealed record CheckoutPayment(
+    long AmountTotal, string Currency, string? Email, string? InvoiceNumber, string? ReceiptUrl,
+    DateTime? PaidAt, DateTime? NextPaymentAt, long? NextAmount, string? CardBrand, string? CardLast4);
+
 /// <summary>Where a Checkout payment stands for the success page.</summary>
-public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null);
+public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
+    CheckoutPayment? Payment = null, string? KeyId = null);
 
 /// <summary>
 /// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode ($210/month for 10 users, plus the
@@ -61,6 +67,7 @@ public sealed class StripeBillingService(
     public const string Actor = "stripe";
     private const string Claimed = "CLAIMED";
     private readonly StripeBillingOptions _o = options.Value;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     public bool IsConfigured => _o.IsConfigured;
 
@@ -164,7 +171,10 @@ public sealed class StripeBillingService(
     {
         var client = Client();
         var session = await new StripeCheckout.SessionService(client).GetAsync(sessionId,
-            new StripeCheckout.SessionGetOptions { Expand = ["subscription"] }, cancellationToken: ct);
+            new StripeCheckout.SessionGetOptions
+            {
+                Expand = ["subscription", "subscription.default_payment_method", "invoice"],
+            }, cancellationToken: ct);
         if (!Guid.TryParse(session.ClientReferenceId, out var tenantId))
             throw new StripeBillingException("This payment does not belong to a workspace.", 404);
         if (expectedTenantId is { } expected && expected != tenantId)
@@ -174,6 +184,7 @@ public sealed class StripeBillingService(
 
         var sub = session.Subscription;
         var periodEnd = sub?.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
+        var payment = PaymentOf(session, periodEnd);
         var now = clock.GetUtcNow().UtcDateTime;
 
         // Make sure the row exists and records the subscription, then claim the right to issue the key.
@@ -204,27 +215,29 @@ public sealed class StripeBillingService(
             if (claimed == 0)
             {
                 return keyId == Claimed
-                    ? new CheckoutStatus("activating")
-                    : new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct));
+                    ? new CheckoutStatus("activating", Payment: payment)
+                    : new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
             }
         }
 
         try
         {
-            keyId = await IssueAndApplyAsync(tenantId, session, periodEnd, ct);
+            keyId = await IssueAndApplyAsync(tenantId, session, periodEnd, payment, ct);
             await SetRowAsync(tenantId, b => { b.KeyId = keyId; b.LastError = null; }, ct);
-            return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct));
+            return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Stripe activation failed for tenant {TenantId}, session {SessionId}.", tenantId, sessionId);
             await SetRowAsync(tenantId, b => { b.KeyId = null; b.LastError = ex.Message; }, ct);
             return new CheckoutStatus("failed",
-                "Your payment went through, but the plan could not be activated automatically. EZOFIS has been told and will activate it for you.");
+                "Your payment went through, but the plan could not be activated automatically. EZOFIS has been told and will activate it for you.",
+                Payment: payment);
         }
     }
 
-    private async Task<string> IssueAndApplyAsync(Guid tenantId, StripeCheckout.Session session, DateTime? periodEnd, CancellationToken ct)
+    private async Task<string> IssueAndApplyAsync(Guid tenantId, StripeCheckout.Session session, DateTime? periodEnd,
+        CheckoutPayment payment, CancellationToken ct)
     {
         Tenant tenant;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
@@ -246,12 +259,52 @@ public sealed class StripeBillingService(
         if (!applied.Ok) throw new InvalidOperationException(applied.Errors[0].Message);
         sandbox.ForgetLock(tenantId);
 
-        var mail = await mailer.SendAsync(created.Key.KeyId, code, Actor, ct);
+        var mail = await mailer.SendAsync(created.Key.KeyId, code, Actor, ct, await ReceiptAsync(session, payment, ct));
         if (mail.Error != null) logger.LogWarning("Starter key {KeyId}: certificate email not sent: {Error}", created.Key.KeyId, mail.Error);
         logger.LogInformation("Stripe: Starter key {KeyId} issued and applied to {TenantId} (subscription {SubscriptionId}).",
             created.Key.KeyId, tenantId, session.SubscriptionId);
         return created.Key.KeyId;
     }
+
+    /// <summary>Amount, receipt and card of a paid Checkout session (invoice expanded).</summary>
+    private CheckoutPayment PaymentOf(StripeCheckout.Session session, DateTime? periodEnd)
+    {
+        var invoice = session.Invoice;
+        var pm = session.Subscription?.DefaultPaymentMethod; // the card Checkout saved for the monthly payments
+        return new CheckoutPayment(
+            AmountTotal: session.AmountTotal ?? invoice?.AmountPaid ?? 0,
+            Currency: (session.Currency ?? _o.Currency).ToUpperInvariant(),
+            Email: session.CustomerDetails?.Email,
+            InvoiceNumber: invoice?.Number,
+            ReceiptUrl: invoice?.HostedInvoiceUrl,
+            PaidAt: invoice?.StatusTransitions?.PaidAt ?? invoice?.Created,
+            NextPaymentAt: periodEnd,
+            NextAmount: string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            CardBrand: pm?.Card?.Brand,
+            CardLast4: pm?.Card?.Last4);
+    }
+
+    /// <summary>The receipt for the activation email: amounts plus Stripe's invoice PDF (when it can be downloaded).</summary>
+    private async Task<PaymentReceipt> ReceiptAsync(StripeCheckout.Session session, CheckoutPayment payment, CancellationToken ct)
+    {
+        byte[]? pdf = null;
+        if (session.Invoice?.InvoicePdf is { } pdfUrl)
+        {
+            try { pdf = await Http.GetByteArrayAsync(pdfUrl, ct); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                logger.LogWarning(ex, "Stripe receipt PDF for {InvoiceId} could not be downloaded; the email links to it instead.", session.InvoiceId);
+            }
+        }
+        return new PaymentReceipt(
+            Money(payment.AmountTotal, payment.Currency), payment.InvoiceNumber, payment.ReceiptUrl, pdf,
+            payment.NextPaymentAt is { } next ? DateOnly.FromDateTime(next) : null,
+            payment.NextAmount is { } n ? Money(n, payment.Currency) : null);
+    }
+
+    private static string Money(long cents, string currency) =>
+        (currency.Equals("USD", StringComparison.OrdinalIgnoreCase) ? "$" : currency.ToUpperInvariant() + " ")
+        + (cents / 100m).ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Stripe Customer Portal (card, invoices, cancel at period end) for a workspace that pays in Stripe.</summary>
     public async Task<string> CreatePortalAsync(Guid tenantId, string returnBase, CancellationToken ct)

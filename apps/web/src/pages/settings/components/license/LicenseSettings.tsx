@@ -8,6 +8,7 @@ import workflowsApiV6, {
   createPublishedWorkflowBrowsePayload,
 } from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
 import {
   featureLabel,
@@ -248,13 +249,24 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 onClick={() => portal.mutate()}
               />
             )}
-            <Button
-              icon='lucide:key-round'
-              label={t`Apply license key`}
-              size='md'
-              variant='outline'
-              onClick={() => setApplyOpen(true)}
-            />
+            {billing.data?.hasSubscription ? (
+              // Bought online: the key was applied automatically, nothing to paste.
+              <span
+                className='inline-flex h-9 items-center gap-1.5 rounded-lg border border-green-6 bg-green-2 px-3 text-13 font-medium text-green-11'
+                title={t`Your license key was applied automatically when you paid. The certificate and receipt are in your email.`}
+              >
+                <Icon name='lucide:badge-check' />
+                {t`License key applied`}
+              </span>
+            ) : (
+              <Button
+                icon='lucide:key-round'
+                label={t`Apply license key`}
+                size='md'
+                variant='outline'
+                onClick={() => setApplyOpen(true)}
+              />
+            )}
           </span>
         }
         onBack={onBack}
