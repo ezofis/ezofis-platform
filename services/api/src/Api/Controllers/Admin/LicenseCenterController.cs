@@ -246,6 +246,7 @@ public sealed class LicenseCenterController(
         hasCode = k.CodeHash != null,
         hasToken = k.SignedToken != null,
         payload = JsonDocument.Parse(k.PayloadJson).RootElement,
+        requestContact = k.RequestContactJson is { } rc ? JsonDocument.Parse(rc).RootElement : (JsonElement?)null,
     };
 }
 

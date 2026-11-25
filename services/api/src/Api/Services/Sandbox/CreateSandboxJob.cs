@@ -8,7 +8,7 @@ using SaaSApp.Catalog.Persistence;
 namespace SaaSApp.Api.Services.Sandbox;
 
 /// <summary>
-/// "Create sandbox" for a paid Business or Enterprise App. Started in-process at once by SandboxService; a Hangfire run
+/// "Create sandbox" for an App on a paid plan (Starter, Business or Enterprise). Started in-process at once by SandboxService; a Hangfire run
 /// on the tenant-ops queue is only the backup. Creates the sandbox tenant with its own DB (no trial), copies every App
 /// user with their password, copies ALL the App's setup (workflows, forms, folders; no documents) and links
 /// App ⇄ Sandbox. Each step is safe to rerun: the sandbox tenant id is fixed in the payload and reused.

@@ -13,7 +13,7 @@ public interface ITenantPlanProvider
 
 /// <summary>
 /// Reads the license module's current license (GET api/license/current): a sandbox is allowed for an ACTIVE or GRACE
-/// Business / Enterprise plan. Tenants without a license row fall back to catalog.Tenants inside the license service.
+/// Starter / Business / Enterprise plan. Tenants without a license row fall back to catalog.Tenants inside the license service.
 /// </summary>
 public sealed class LicenseTenantPlanProvider(LicenseApplyService licenses) : ITenantPlanProvider
 {

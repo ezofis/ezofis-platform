@@ -250,6 +250,24 @@ const ApprovalsTab = () => {
                 {formatDate(row.approval.requestedAt)}
                 {row.key.orderRef && ` · ${row.key.orderRef}`}
               </div>
+              {row.key.requestContact && (
+                <div className='text-12 text-gray-12'>
+                  {t`Contact`}: {row.key.requestContact.orgName} ·{' '}
+                  <a
+                    className='text-primary-9 hover:underline'
+                    href={`tel:${row.key.requestContact.phone}`}
+                  >
+                    {row.key.requestContact.phone}
+                  </a>{' '}
+                  ·{' '}
+                  <a
+                    className='text-primary-9 hover:underline'
+                    href={`mailto:${row.key.requestContact.email}`}
+                  >
+                    {row.key.requestContact.email}
+                  </a>
+                </div>
+              )}
             </div>
             <div className='flex gap-2'>
               <Button

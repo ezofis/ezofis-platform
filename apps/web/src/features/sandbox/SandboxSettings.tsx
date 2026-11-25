@@ -21,7 +21,7 @@ const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
 )
 
 /**
- * Settings → Sandbox. Trial App: trial state and Upgrade. Paid Business / Enterprise App: Create sandbox (once).
+ * Settings → Sandbox. Trial App: trial state and Upgrade. Paid App (Starter, Business or Enterprise): Create sandbox (once).
  * App with a sandbox, or inside the sandbox: the pair and Open Sandbox / Back to App.
  */
 const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
@@ -69,7 +69,7 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
   else if (status.canCreateSandbox)
     intro = t`Create a sandbox to test changes safely. It starts as a copy of your App's setup (workflows, forms and folders) with the same users. Documents are not copied.`
   else if (!paired && !isSandbox)
-    intro = t`A sandbox comes with the Business and Enterprise plans.`
+    intro = t`A sandbox comes with every paid plan, from Starter up.`
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
