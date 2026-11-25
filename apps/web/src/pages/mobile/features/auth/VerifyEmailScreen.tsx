@@ -230,10 +230,6 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       >
         {elapsed !== 0 ? resendLabel : t`Resend code`}
       </AppButton>
-
-      <p className='mt-3 text-center text-11 text-text-muted'>
-        {t`Can't find the email? Check your spam or junk folder.`}
-      </p>
     </AuthHeroShell>
   )
 }
