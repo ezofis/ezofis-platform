@@ -3,6 +3,7 @@ import { useLocation } from '@tanstack/react-router'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import SandboxTip from '@/features/sandbox/SandboxTip'
 import {
   SandboxMark,
   SandboxRight,
@@ -126,7 +127,11 @@ const Topbar = () => {
             onClick={topbarAction.onClick}
           />
         ) : null}
-        <UserMenu />
+        {/* The one-time sandbox tip points at the profile menu, so it sits in the same box. */}
+        <div className='relative'>
+          <UserMenu />
+          {isGuestShare ? null : <SandboxTip />}
+        </div>
       </div>
     </header>
   )
