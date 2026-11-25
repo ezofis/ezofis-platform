@@ -11,25 +11,19 @@ import { axiosV6 } from '../axios'
 
 const BASE = '/agent-builder'
 
-export type TryTarget = 'draft' | 'published'
-
-export type TryStatus = 'done' | 'failed' | 'needs_review'
-
-export interface TryCheck {
-  ok: boolean
-  severity: 'error' | 'warning'
-  text: string
+export interface SavedTryCase {
+  caseId: string
+  caseName: string
+  testSet: { created: boolean; id: string; name: string }
 }
 
-export interface TryFile {
-  blobPath: string
+export interface SaveTryCaseBody {
   name: string
-}
-
-export interface TryInput {
-  fields?: Record<string, unknown>
-  files?: TryFile[]
-  message?: string
+  expected?: unknown
+  important?: boolean
+  notes?: string
+  testSet?: string
+  turn?: number
 }
 
 export interface TryAdmin {
@@ -60,19 +54,31 @@ export interface TryAnswer {
   admin?: TryAdmin
 }
 
-export interface SaveTryCaseBody {
-  name: string
-  expected?: unknown
-  important?: boolean
-  notes?: string
-  testSet?: string
-  turn?: number
+export interface TryCheck {
+  ok: boolean
+  severity: 'error' | 'warning'
+  text: string
 }
 
-export interface SavedTryCase {
-  caseId: string
-  caseName: string
-  testSet: { created: boolean; id: string; name: string }
+export type TryErrorCode =
+  | 'case_exists'
+  | 'forbidden'
+  | 'invalid'
+  | 'no_draft'
+  | 'no_published_version'
+  | 'session_expired'
+  | 'too_many_tries'
+  | 'unknown'
+
+export interface TryFile {
+  blobPath: string
+  name: string
+}
+
+export interface TryInput {
+  fields?: Record<string, unknown>
+  files?: TryFile[]
+  message?: string
 }
 
 /** What the agent accepts, read from the summary of its newest version. */
@@ -87,15 +93,9 @@ export interface TryInputs {
   versionId?: string
 }
 
-export type TryErrorCode =
-  | 'case_exists'
-  | 'forbidden'
-  | 'invalid'
-  | 'no_draft'
-  | 'no_published_version'
-  | 'session_expired'
-  | 'too_many_tries'
-  | 'unknown'
+export type TryStatus = 'done' | 'failed' | 'needs_review'
+
+export type TryTarget = 'draft' | 'published'
 
 const KNOWN: TryErrorCode[] = [
   'case_exists',
@@ -171,8 +171,7 @@ export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
         text: str(x.text),
       }
     }),
-    expiresInMinutes:
-      num(t.expires_in_minutes ?? t.expiresInMinutes) ?? 30,
+    expiresInMinutes: num(t.expires_in_minutes ?? t.expiresInMinutes) ?? 30,
     followUpAllowed: (t.follow_up_allowed ?? t.followUpAllowed) === true,
     output: t.output && Object.keys(output).length ? output : null,
     ran: {
@@ -199,7 +198,10 @@ const wireInput = (input: TryInput) => {
   if (input.fields && Object.keys(input.fields).length)
     out.fields = input.fields
   if (input.files?.length)
-    out.files = input.files.map((f) => ({ blob_path: f.blobPath, name: f.name }))
+    out.files = input.files.map((f) => ({
+      blob_path: f.blobPath,
+      name: f.name,
+    }))
   return out
 }
 
@@ -215,28 +217,6 @@ const call = async <T>(fn: () => Promise<T>): Promise<T> => {
 }
 
 export const agentTryApi = {
-  /** Turn 1 of a new session. `target` defaults to the draft on the server. */
-  start(slug: string, input: TryInput, target: TryTarget = 'draft') {
-    return call(async () => {
-      const { data } = await axiosV6.post(tryPath(slug), {
-        ...wireInput(input),
-        target,
-      })
-      return normalizeTryAnswer(data)
-    })
-  },
-
-  /** A follow-up turn in the same session (same target and version). */
-  turn(slug: string, session: string, input: TryInput) {
-    return call(async () => {
-      const { data } = await axiosV6.post(
-        `${tryPath(slug)}/${encodeURIComponent(session)}/turns`,
-        wireInput(input),
-      )
-      return normalizeTryAnswer(data)
-    })
-  },
-
   /** Ends the session. Never throws: an ended or expired session is fine. */
   async end(slug: string, session: string) {
     try {
@@ -274,6 +254,28 @@ export const agentTryApi = {
           name: str(set.name),
         },
       } satisfies SavedTryCase
+    })
+  },
+
+  /** Turn 1 of a new session. `target` defaults to the draft on the server. */
+  start(slug: string, input: TryInput, target: TryTarget = 'draft') {
+    return call(async () => {
+      const { data } = await axiosV6.post(tryPath(slug), {
+        ...wireInput(input),
+        target,
+      })
+      return normalizeTryAnswer(data)
+    })
+  },
+
+  /** A follow-up turn in the same session (same target and version). */
+  turn(slug: string, session: string, input: TryInput) {
+    return call(async () => {
+      const { data } = await axiosV6.post(
+        `${tryPath(slug)}/${encodeURIComponent(session)}/turns`,
+        wireInput(input),
+      )
+      return normalizeTryAnswer(data)
     })
   },
 
