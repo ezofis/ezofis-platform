@@ -66,3 +66,23 @@ export const endsSession = (code: TryErrorCode) => code === 'session_expired'
 
 export const formatSeconds = (ms: null | number) =>
   ms == null ? '' : (Math.round(ms / 100) / 10).toFixed(1)
+
+/** A test case's typed fields as the text boxes show them (the reverse of `fieldsFromValues`). */
+export const valuesFromFields = (fields: unknown): Record<string, string> => {
+  const out: Record<string, string> = {}
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return out
+  for (const [key, v] of Object.entries(fields as Record<string, unknown>)) {
+    if (v == null) continue
+    out[key] = typeof v === 'object' ? JSON.stringify(v) : String(v)
+  }
+  return out
+}
+
+/** Field boxes to show: the agent's own inputs first, then any other field a prefilled case carries. */
+export const fieldsToShow = (
+  agentFields: string[],
+  values: Record<string, string>,
+) => [
+  ...agentFields,
+  ...Object.keys(values).filter((k) => !agentFields.includes(k)),
+]

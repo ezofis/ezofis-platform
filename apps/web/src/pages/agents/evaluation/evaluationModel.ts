@@ -139,3 +139,50 @@ export const FINISHED_STATES: EvaluationState[] = [
 
 /** The tabs a "Why?" suggestion may point at (the server sends one of these). */
 export const SUGGESTION_TABS = ['checks', 'instructions', 'skills', 'tables']
+
+// ------------------------------------------------------------------ import
+
+/**
+ * Sample files for "Import cases", in the formats the import route reads
+ * (contracts/agent-builder/evaluation-api.md, "Import formats"). Every other
+ * CSV column becomes a field.
+ */
+export const IMPORT_SAMPLES = {
+  csv:
+    'name,message,expected,tags,important,notes,amount\n' +
+    'Small office order,Please approve 3 office chairs.,approve,smoke,yes,Below the limit,450\n' +
+    'Large desk order,Order 40 standing desks.,reject,,no,Above the limit,52000\n',
+  json: `${JSON.stringify(
+    [
+      {
+        expected: 'approve',
+        fields: { amount: 450 },
+        important: true,
+        message: 'Please approve 3 office chairs.',
+        name: 'Small office order',
+        notes: 'Below the limit',
+        tags: ['smoke'],
+      },
+      {
+        expected: 'reject',
+        fields: { amount: 52000 },
+        message: 'Order 40 standing desks.',
+        name: 'Large desk order',
+      },
+    ],
+    null,
+    2,
+  )}\n`,
+} as const
+
+/** A `data:` link for a sample file (no object URL to revoke, nothing to clean up). */
+export const sampleHref = (format: keyof typeof IMPORT_SAMPLES) =>
+  `data:${format === 'csv' ? 'text/csv' : 'application/json'};charset=utf-8,${encodeURIComponent(IMPORT_SAMPLES[format])}`
+
+/** The import format a file name suggests, or null when it suggests none. */
+export const formatOfFile = (name: string): 'csv' | 'json' | null =>
+  /\.json$/i.test(name) ? 'json' : /\.(csv|txt)$/i.test(name) ? 'csv' : null
+
+/** The expected decision of an imported row, as text. */
+export const expectedText = (expected: null | Record<string, unknown>) =>
+  expected?.decision == null ? '' : String(expected.decision)

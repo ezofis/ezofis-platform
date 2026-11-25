@@ -48,6 +48,11 @@ def effective_thresholds(policy: Optional[dict[str, Any]], server: dict[str, Any
             "max_failed_rate": {"value": float(server.get("max_failed_rate") or 0.0), "source": "server default"}}
 
 
+def is_partial(eval_run: dict[str, Any]) -> bool:
+    """A run of a few named cases (``cases`` filter): shown on the Evaluation tab, never the evaluation that decides publishing."""
+    return bool((eval_run.get("summary") or {}).get("partial"))
+
+
 def judge(eval_run: dict[str, Any], version: dict[str, Any], *, thresholds: dict[str, Any], current_resources: Optional[dict[str, Any]],
           rules: Optional[dict[str, Any]] = None) -> tuple[list[str], dict[str, Any]]:
     """Returns ``(reasons it fails, evidence)``. No reasons = the gate passes.
@@ -78,6 +83,8 @@ def judge(eval_run: dict[str, Any], version: dict[str, Any], *, thresholds: dict
             reasons.append("a resource changed while the evaluation was running; run it again")
     if eval_run.get("status") != "completed":
         reasons.append(f"the evaluation is {eval_run.get('status')}, not completed")
+    if s.get("partial"):
+        reasons.append("the evaluation ran only some named test cases; run the whole evaluation")
     if s.get("skipped"):
         reasons.append(f"{s['skipped']} evaluation run(s) were skipped")
     if s.get("store_errors"):
@@ -143,7 +150,7 @@ async def check_gate(repo: Any, version: dict[str, Any], *, evaluation_id: Optio
         except NotFoundError:
             raise PublishGateError(["the evaluation does not exist for this tenant"]) from None
     else:
-        runs = [r for r in await repo.list_eval_runs_for_version(version["id"]) if r.get("status") == "completed"]
+        runs = [r for r in await repo.list_eval_runs_for_version(version["id"]) if r.get("status") == "completed" and not is_partial(r)]
         if not runs:
             raise PublishGateError(["no completed evaluation exists for this version; run the evaluation first"])
         er = runs[0]  # the latest one decides, as the design says (not the best one)

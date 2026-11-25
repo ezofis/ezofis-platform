@@ -156,7 +156,7 @@ def _eval_view(er: dict[str, Any], out_of_date: bool) -> dict[str, Any]:
 
 
 async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: bool, rules: GateRules) -> dict[str, Any]:
-    from app.agent_builder.publish import judge
+    from app.agent_builder.publish import is_partial, judge
     from app.agent_builder.revisions import resolve_resource_revisions
 
     agent_id = str(agent["id"])
@@ -178,8 +178,9 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
     first_version = not agent.get("current_version_id")
     reasons: list[dict[str, Any]] = []
 
-    runs = await repo.list_eval_runs_for_version(str(head["id"]))
-    running = next((r for r in runs if r.get("status") == "running"), None)
+    all_runs = await repo.list_eval_runs_for_version(str(head["id"]))
+    runs = [r for r in all_runs if not is_partial(r)]  # a run of a few named cases never decides (publish.check_gate skips it too)
+    running = next((r for r in all_runs if r.get("status") == "running"), None)
     completed = next((r for r in runs if r.get("status") == "completed"), None)
     latest = runs[0] if runs else None
 

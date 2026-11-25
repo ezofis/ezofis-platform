@@ -15,6 +15,7 @@ import {
   normalizeCase,
   normalizeEstimate,
   normalizeEvaluation,
+  normalizeImport,
   normalizeReadinessMeters,
   normalizeWhy,
   toEvalError,
@@ -104,6 +105,24 @@ describe('agentEvaluation normalizers', () => {
   })
 })
 
+describe('agentEvaluation import and partial runs', () => {
+  it('reads the problems of an import check', () => {
+    const r = normalizeImport(fixture('import.response.problems.json'))
+    expect(r).toMatchObject({ check: true, skipped: 2, wouldCreate: 1 })
+    expect(r.problems.map((p) => p.row)).toEqual([2, 3])
+    expect(r.preview.map((p) => p.row)).toEqual([1])
+  })
+
+  it('reads the partial flag of an evaluation', () => {
+    expect(
+      normalizeEvaluation({ evaluation: { id: 'e', partial: true } }).partial,
+    ).toBe(true)
+    expect(
+      normalizeEvaluation(fixture('evaluation.get.completed.json')).partial,
+    ).toBe(false)
+  })
+})
+
 describe('agentEvaluation errors', () => {
   it('reads the code, the plain sentence and the named cases', () => {
     const e = toEvalError(
@@ -150,6 +169,7 @@ describe('agentEvaluation calls', () => {
     expect(http.post).toHaveBeenLastCalledWith(
       '/agent-builder/agents/triage/evaluations',
       {
+        cases: undefined,
         repeats: undefined,
         version_id: 'v1',
         sets: undefined,
@@ -207,6 +227,62 @@ describe('agentEvaluation calls', () => {
       '/agent-builder/agents/triage/evaluations/e1/cancel',
       {},
     )
+  })
+
+  it('runs named cases only, reads one case and imports', async () => {
+    http.post.mockResolvedValue({
+      data: fixture('evaluation.start.response.json'),
+    })
+    const body = fixture('evaluation.start.request.cases.json') as {
+      cases: string[]
+    }
+    await agentEvaluationApi.start('triage', { cases: body.cases })
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/agent-builder/agents/triage/evaluations',
+      {
+        cases: body.cases,
+        repeats: undefined,
+        version_id: undefined,
+        sets: undefined,
+      },
+    )
+    http.post.mockResolvedValue({
+      data: fixture('estimate.response.user.json'),
+    })
+    const est = await agentEvaluationApi.estimate('triage', { cases: ['c1'] })
+    expect(est.partial).toBe(false)
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/agent-builder/agents/triage/evaluations/estimate',
+      expect.objectContaining({ cases: ['c1'] }),
+    )
+
+    http.get.mockResolvedValue({ data: fixture('case.get.json') })
+    const one = await agentEvaluationApi.getCase('c 1')
+    expect(one.inputs).toEqual({
+      fields: { amount: 450 },
+      message: 'Please approve 3 office chairs for 450 EUR.',
+    })
+    expect(http.get).toHaveBeenLastCalledWith('/agent-builder/test-cases/c%201')
+
+    http.post.mockResolvedValue({ data: fixture('import.response.json') })
+    const checked = await agentEvaluationApi.importCases('s1', {
+      check: true,
+      content: 'name\nA\n',
+      format: 'csv',
+    })
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/agent-builder/test-sets/s1/import',
+      { check: true, content: 'name\nA\n', format: 'csv' },
+    )
+    expect(checked.wouldCreate).toBe(2)
+    expect(checked.preview[0]).toEqual({
+      expected: { decision: 'approve' },
+      important: true,
+      inputs: { fields: { amount: 450 }, message: 'Order 3 chairs' },
+      name: 'Small order',
+      row: 1,
+      tags: ['smoke'],
+    })
   })
 
   it('turns a refusal into an EvalError', async () => {

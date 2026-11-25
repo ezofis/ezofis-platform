@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     deleteSet: vi.fn(),
     estimate: vi.fn(),
     get: vi.fn(),
+    importCases: vi.fn(),
     list: vi.fn(),
     listCases: vi.fn(),
     listSets: vi.fn(),
@@ -42,12 +43,15 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
     params,
+    search,
     ...p
   }: {
     children: React.ReactNode
     params: { tab: string }
+    search?: { case?: string }
   }) => (
     <a
+      data-case={search?.case}
       data-tab={params.tab}
       data-testid={(p as { 'data-testid'?: string })['data-testid']}
       href='#'
@@ -76,6 +80,7 @@ import {
   normalizeCase,
   normalizeEstimate,
   normalizeEvaluation,
+  normalizeImport,
   normalizeReadinessMeters,
   normalizeWhy,
 } from '@/api/v6/agentEvaluation'
@@ -132,6 +137,11 @@ describe('EvaluationTab', () => {
       screen.getByTestId('eval-try-7a8b9c0d-1111-4222-8333-444455556666')
         .dataset.tab,
     ).toBe('try')
+    // the failed case opens Try it filled with that case's input
+    expect(
+      screen.getByTestId('eval-try-7a8b9c0d-1111-4222-8333-444455556666')
+        .dataset.case,
+    ).toBe('7a8b9c0d-1111-4222-8333-444455556666')
     expect(
       screen.queryByTestId('eval-try-9d3e51a0-3b0b-4c86-8f55-4a7d9b0a7c01'),
     ).toBeNull()
@@ -213,6 +223,119 @@ describe('EvaluationTab', () => {
     const error = await screen.findByTestId('eval-start-error')
     expect(error.textContent).toMatch(/These cases use sample files/)
     expect(error.textContent).toMatch(/Scanned invoice/)
+  })
+
+  it('runs one case, and says a partial run does not count for publishing', async () => {
+    mocks.api.start.mockResolvedValue(
+      normalizeEvaluation(fx('evaluation.start.response.json')),
+    )
+    renderTab()
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId(`eval-case-run-${CASE.id}`))
+    })
+    expect(mocks.api.start).toHaveBeenCalledWith('triage', {
+      cases: [CASE.id],
+      versionId: undefined,
+    })
+    cleanup()
+
+    mocks.api.get.mockResolvedValue({ ...completed(), partial: true })
+    renderTab()
+    expect((await screen.findByTestId('eval-partial')).textContent).toMatch(
+      /does not count for publishing/,
+    )
+  })
+
+  it('offers no case run for a case that uses files', async () => {
+    mocks.api.listCases.mockResolvedValue([
+      { ...CASE, inputs: { files: [{ name: 'a.pdf' }] } },
+    ])
+    renderTab()
+    await screen.findByTestId(`eval-case-${CASE.id}`)
+    expect(screen.queryByTestId(`eval-case-run-${CASE.id}`)).toBeNull()
+  })
+
+  it('imports cases: check with preview and row problems, then import', async () => {
+    mocks.api.importCases.mockImplementation(
+      (_set: string, body: { check: boolean }) =>
+        Promise.resolve(
+          body.check
+            ? normalizeImport(fx('import.response.problems.json'))
+            : {
+                ...normalizeImport(fx('import.response.problems.json')),
+                check: false,
+                created: 1,
+                preview: [],
+              },
+        ),
+    )
+    renderTab()
+    fireEvent.click(await screen.findByTestId('eval-import-open'))
+    const sample = screen.getByTestId('eval-import-sample-csv')
+    expect(sample.getAttribute('download')).toBe('test-cases-sample.csv')
+    expect(decodeURIComponent(sample.getAttribute('href') ?? '')).toMatch(
+      /^data:text\/csv;charset=utf-8,name,message,expected/,
+    )
+    expect(
+      screen.getByTestId('eval-import-sample-json').getAttribute('download'),
+    ).toBe('test-cases-sample.json')
+    expect(
+      (screen.getByTestId('eval-import-check') as HTMLButtonElement).disabled,
+    ).toBe(true)
+    fireEvent.change(screen.getByLabelText('Or paste the cases'), {
+      target: { value: 'name,message,expected\nSmall order,hi,approve\n' },
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('eval-import-check'))
+    })
+    expect(mocks.api.importCases).toHaveBeenLastCalledWith('set-1', {
+      check: true,
+      content: 'name,message,expected\nSmall order,hi,approve\n',
+      format: 'csv',
+    })
+    expect(
+      (await screen.findByTestId('eval-import-counts')).textContent,
+    ).toMatch(/1 cases will be added. 2 rows will be skipped./)
+    expect(screen.getByTestId('eval-import-problem-2').textContent).toMatch(
+      /Row 2: name must be/,
+    )
+    expect(screen.getByTestId('eval-import-row-1').textContent).toMatch(
+      /Small order.*Expects: approve/,
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('eval-import-save'))
+    })
+    expect(mocks.api.importCases).toHaveBeenLastCalledWith(
+      'set-1',
+      expect.objectContaining({ check: false }),
+    )
+    expect((await screen.findByTestId('eval-import-done')).textContent).toMatch(
+      /Added 1 test cases. Skipped 2 rows./,
+    )
+    // the case list is read again
+    await waitFor(() => expect(mocks.api.listCases).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows a refusal of the whole import in plain words', async () => {
+    mocks.api.importCases.mockRejectedValue(
+      new EvalError('invalid', 422, 'The text is not valid JSON.'),
+    )
+    renderTab()
+    fireEvent.click(await screen.findByTestId('eval-import-open'))
+    fireEvent.click(screen.getByText('JSON'))
+    fireEvent.change(screen.getByLabelText('Or paste the cases'), {
+      target: { value: '[' },
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('eval-import-check'))
+    })
+    expect(mocks.api.importCases).toHaveBeenLastCalledWith(
+      'set-1',
+      expect.objectContaining({ format: 'json' }),
+    )
+    expect((await screen.findByTestId('eval-import-error')).textContent).toBe(
+      'The text is not valid JSON.',
+    )
   })
 
   it('adds, edits and deletes a case through the API', async () => {

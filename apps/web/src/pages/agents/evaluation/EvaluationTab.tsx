@@ -30,7 +30,7 @@ const POLL_MS = 2000
 /**
  * The Evaluation tab (design 3.3 and 3.4): the gate, not the playground. The
  * meters against the account's pass rules, the test sets and cases, a run of
- * every case (or one set) on the draft or the published version, progress,
+ * every case (or one set, or one case) on the draft or the published version, progress,
  * the result per case with "Why?", and a way to Try it on a wrong case.
  * Every number, rule and sentence comes from the evaluation API.
  */
@@ -138,7 +138,8 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
   const runsDone = evaluation?.progress.done ?? 0
   const runsTotal = evaluation?.progress.total ?? 0
 
-  const run = (sets?: string[]) => start.mutate({ versionId, sets })
+  const run = (scope: Pick<EvalRunBody, 'cases' | 'sets'> = {}) =>
+    start.mutate({ versionId, ...scope })
 
   const targetOptions = [
     { id: 'draft', name: t`Your draft` },
@@ -303,6 +304,14 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
                 </span>
               </div>
             ) : null}
+            {evaluation.partial ? (
+              <p
+                className='rounded-md border border-gray-4 bg-gray-2 p-2 text-12 text-gray-11'
+                data-testid='eval-partial'
+              >
+                {t`Only some test cases ran, so this run does not count for publishing. Run all cases before you publish.`}
+              </p>
+            ) : null}
             {evaluation.outOfDate ? (
               <p
                 className='rounded-md border border-orange-4 bg-orange-2 p-2 text-12 text-orange-12'
@@ -333,7 +342,8 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
           canEdit={canEdit}
           canRun={!running && !start.isPending}
           slug={slug}
-          onRunSet={(setId) => run([setId])}
+          onRunCase={(caseId) => run({ cases: [caseId] })}
+          onRunSet={(setId) => run({ sets: [setId] })}
         />
       ) : null}
     </div>

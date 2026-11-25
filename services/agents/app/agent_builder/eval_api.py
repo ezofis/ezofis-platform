@@ -46,6 +46,7 @@ ENDPOINT_ROUTES.update({
 MAX_CASES_PER_SET = 500
 MAX_REPEATS = 5
 MAX_IMPORT_BYTES = 1_000_000
+MAX_IMPORT_PREVIEW = 50
 SECONDS_PER_RUN = 30
 
 
@@ -394,7 +395,7 @@ async def evalapi_import(tenant_id: str, set_id: str, request: Request, actor: A
                 raise HTTPException(status_code=422, detail="the case has no message and no fields")
             if len(ready) >= room:
                 raise HTTPException(status_code=422, detail=f"the set is full ({MAX_CASES_PER_SET} cases)")
-            ready.append({"name": name, "inputs": inputs, "expected": _clean_expected(r.get("expected")),
+            ready.append({"row": i, "name": name, "inputs": inputs, "expected": _clean_expected(r.get("expected")),
                           "tags": _tags([str(t).strip() for t in (r.get("tags") or [])], r.get("important") if isinstance(r.get("important"), bool) else _yes(r.get("important"))),
                           "notes": _clean_notes(r.get("notes") if isinstance(r.get("notes"), str) else None)})
             seen.add(name)
@@ -403,6 +404,9 @@ async def evalapi_import(tenant_id: str, set_id: str, request: Request, actor: A
     result: dict[str, Any] = {"check": body.check, "created": 0, "skipped": len(problems), "problems": problems[:50]}
     if body.check:
         result["would_create"] = len(ready)
+        # what each good row would become, as the server read it (the screen shows this; it never parses the file itself)
+        result["preview"] = [{"row": r["row"], "name": r["name"], "inputs": r["inputs"], "expected": r["expected"],
+                              "important": readiness.is_important(r["tags"]), "tags": [t for t in r["tags"] if t != "important"]} for r in ready[:MAX_IMPORT_PREVIEW]]
         return result
     created = []
     for r in ready:
@@ -419,6 +423,7 @@ class EstimateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sets: Optional[list[str]] = None
+    cases: Optional[list[str]] = None
     repeats: int = 1
     version_id: Optional[str] = None
 
@@ -457,10 +462,29 @@ def time_text(runs: int, concurrency: int = eval_jobs.DEFAULT_CONCURRENCY) -> st
     return f"about {round(seconds / 60)} minutes"
 
 
-async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]], version_id: Optional[str], repeats: int) -> dict[str, Any]:
+MAX_CASE_FILTER = 500
+
+
+def _pick_cases(pairs: list[tuple[dict[str, Any], dict[str, Any]]], wanted: Optional[list[str]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Only the named cases (``cases`` filter). Every id must be a dev case of the chosen sets: a holdout case or another agent's case is 404."""
+    if wanted is None:
+        return pairs
+    if not wanted:
+        raise _fail(422, "invalid", "Name at least one test case, or leave the case list out to run every case.")
+    if len(wanted) > MAX_CASE_FILTER:
+        raise _fail(422, "invalid", f"At most {MAX_CASE_FILTER} test cases can be named.")
+    ids = {_uuid(w, "case id") for w in wanted}
+    chosen = [(s, c) for s, c in pairs if str(c["id"]) in ids]
+    if len(chosen) != len(ids):
+        raise HTTPException(status_code=404, detail="Test case not found.")
+    return chosen
+
+
+async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]], version_id: Optional[str], repeats: int,
+                body_cases: Optional[list[str]] = None) -> dict[str, Any]:
     version = await _target_version(store, agent, version_id)
     sets = await _select_sets(store, str(agent["id"]), body_sets)
-    pairs = await _cases_of(store, sets)  # holdout cases are never run in this release
+    pairs = _pick_cases(await _cases_of(store, sets), body_cases)  # holdout cases are never run in this release
     rows = [c for _s, c in pairs]
     need_files = [c["name"] for c in rows if eval_jobs.needs_files(c)]
     runnable = [(s, c) for s, c in pairs if not eval_jobs.needs_files(c)]
@@ -471,7 +495,8 @@ async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]
         problems.append("None of the cases says what the right decision is. Give each case an expected decision.")
     if need_files:
         problems.append("These cases use sample files, which cannot be evaluated yet: " + ", ".join(need_files[:10]) + ".")
-    return {"version": version, "sets": sets, "runnable": runnable, "need_files": need_files, "problems": problems, "repeats": repeats}
+    return {"version": version, "sets": sets, "runnable": runnable, "need_files": need_files, "problems": problems, "repeats": repeats,
+            "partial": body_cases is not None}
 
 
 @router.post("/tenants/{tenant_id}/agents/{slug}/evaluations/estimate")
@@ -484,11 +509,12 @@ async def evalapi_estimate(tenant_id: str, slug: str, request: Request, actor: A
     repeats = _repeats(body.repeats)
     store = store_for(repo)
     agent = await _agent_or_404(store, slug)
-    plan = await _plan(store, agent, body.sets, body.version_id, repeats)
+    plan = await _plan(store, agent, body.sets, body.version_id, repeats, body.cases)
     runs = len(plan["runnable"]) * repeats
     rules = await readiness.load_rules(store, tenant_id)
     out: dict[str, Any] = {"cases": len(plan["runnable"]), "runs": runs, "version": _version_view(plan["version"]), "time_text": time_text(runs) if runs else "no time",
-                           "cases_need_files": plan["need_files"], "ready": not plan["problems"] and runs > 0, "problems": plan["problems"]}
+                           "cases_need_files": plan["need_files"], "ready": not plan["problems"] and runs > 0, "problems": plan["problems"],
+                           "partial": plan["partial"]}
     if plan["runnable"]:
         cases = [eval_jobs.case_to_eval_case(c, s["name"]) for s, c in plan["runnable"]]
         settings = EvalSettings(repeats=repeats)
@@ -505,6 +531,7 @@ class StartBody(BaseModel):
 
     version_id: Optional[str] = None
     sets: Optional[list[str]] = None
+    cases: Optional[list[str]] = None
     repeats: int = 1
 
 
@@ -534,7 +561,7 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
     agent = await _agent_or_404(store, slug)
     if agent.get("status") == "archived":
         raise _fail(409, "archived", "This agent is archived.")
-    plan = await _plan(store, agent, body.sets, body.version_id, repeats)
+    plan = await _plan(store, agent, body.sets, body.version_id, repeats, body.cases)
     if plan["need_files"]:
         raise _fail(422, "cases_need_files", plan["problems"][-1], cases=plan["need_files"][:50])
     if not plan["runnable"] or plan["problems"]:
@@ -548,7 +575,8 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
     used_sets = [s for s in plan["sets"] if any(str(c["test_set_id"]) == str(s["id"]) for _s, c in plan["runnable"])] or plan["sets"][:1]
     try:
         rec = await eval_jobs.start_evaluation(repo=repo, runner=build_runner(request, repo), jobs=jobs, version=plan["version"], sets=used_sets, cases=cases,
-                                               repeats=repeats, max_tokens_total=rules.max_evaluation_tokens, actor=actor.id, tenant_id=tenant_id, slug=slug)
+                                               repeats=repeats, max_tokens_total=rules.max_evaluation_tokens, actor=actor.id, tenant_id=tenant_id, slug=slug,
+                                               partial=plan["partial"])
     except RuntimeError as exc:
         if str(exc) == "full":
             raise HTTPException(status_code=429, detail={"error": "too_many_evaluations", "detail": "Too many evaluations are running. Try again in a minute."},
@@ -556,8 +584,9 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
         raise HTTPException(status_code=503, detail={"error": "evaluation_not_started", "detail": "The evaluation could not be started. Nothing was changed."}) from None
     except EvalSetupError as exc:
         raise _fail(422, "invalid", str(exc)) from None
-    _log("agent_eval_started", tenant_id, actor, agent=slug, evaluation=str(rec["id"]), agent_version=plan["version"]["number"], cases=len(cases), repeats=repeats)
-    return {"evaluation": {"id": str(rec["id"]), "state": "running", "progress": {"done": 0, "total": len(cases) * repeats}}}
+    _log("agent_eval_started", tenant_id, actor, agent=slug, evaluation=str(rec["id"]), agent_version=plan["version"]["number"], cases=len(cases), repeats=repeats,
+         partial=plan["partial"])
+    return {"evaluation": {"id": str(rec["id"]), "state": "running", "progress": {"done": 0, "total": len(cases) * repeats}, "partial": plan["partial"]}}
 
 
 # ------------------------------------------------------------------ results
@@ -642,7 +671,7 @@ async def _evaluation_view(store: Any, tenant_id: str, agent: dict[str, Any], er
         meters = readiness.meters_from_results(results, {k: v.get("tags") for k, v in cases.items()}, rules, case_count=len(cases))
     cost = s.get("cost") or {}
     return {"id": str(er["id"]), "state": state, "progress": {"done": done, "total": max(total, done)}, "version": _version_view(version),
-            "started_at": _iso(er.get("started_at")), "finished_at": _iso(er.get("finished_at")), "out_of_date": out_of_date, "meters": meters,
+            "started_at": _iso(er.get("started_at")), "finished_at": _iso(er.get("finished_at")), "out_of_date": out_of_date, "meters": meters, "partial": bool(s.get("partial")),
             "cases": await _case_rows(store, er, results, cases),
             "admin": {"tokens_used": s.get("tokens_used"), "latency": cost.get("latency_ms"), "cap_reached": bool(s.get("cap_reached")),
                       "holdout_cases": 0, "repeats": er.get("repeat_n")}}
@@ -660,7 +689,8 @@ async def evalapi_list(tenant_id: str, slug: str, limit: int = 10, actor: Actor 
         done = len(await store.list_eval_results(str(er["id"])))
         out.append({"id": str(er["id"]), "state": eval_state(er), "version": _version_view(version), "started_at": _iso(er.get("started_at")),
                     "finished_at": _iso(er.get("finished_at")), "progress": {"done": done, "total": int(s.get("total") or done)},
-                    "out_of_date": bool(s.get("version_content_hash") and s["version_content_hash"] != version.get("content_hash"))})
+                    "out_of_date": bool(s.get("version_content_hash") and s["version_content_hash"] != version.get("content_hash")),
+                    "partial": bool(s.get("partial"))})
     return {"evaluations": out}
 
 

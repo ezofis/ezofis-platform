@@ -213,10 +213,16 @@ def test_import_csv_check_then_create_and_json(world):
     assert checked["would_create"] == 2 and checked["created"] == 0 and checked["problems"] == []
     assert_shape(fx("import.response.json"), checked)
     assert c.get(f"{BASE}/test-sets/{sid}/cases", headers=H).json()["cases"] == []
+    assert [(r["row"], r["name"], r["important"], r["tags"]) for r in checked["preview"]] == [(1, "Small order", True, ["smoke"]), (2, "Big order", False, [])]
+    assert checked["preview"][0]["inputs"] == {"message": "Order 3 chairs", "fields": {"amount": 450}} and checked["preview"][1]["expected"] == {"decision": "reject"}
+    bad = c.post(f"{BASE}/test-sets/{sid}/import", json={"format": "csv", "check": True, "content": "name,message,expected\nA,hi,approve\n,x,y\nA,dup,y\n"}, headers=H).json()
+    assert_shape(fx("import.response.problems.json"), bad)
+    assert bad["would_create"] == 1 and [p["row"] for p in bad["problems"]] == [2, 3] and [r["row"] for r in bad["preview"]] == [1]
     csv_text = "name,message,expected,tags,important,amount\nSmall,Order 3 chairs,approve,smoke;x,yes,450\nBig,Order 40 desks,reject,,no,52000.5\n,no name,approve,,,\nSmall,dup,approve,,,\n"
     made = c.post(f"{BASE}/test-sets/{sid}/import", json={"format": "csv", "content": csv_text}, headers=H).json()
     assert made["created"] == 2 and made["skipped"] == 2 and {p["row"] for p in made["problems"]} == {3, 4}
     small = next(x for x in made["cases"] if x["name"] == "Small")
+    assert "preview" not in made
     assert small["expected"] == {"decision": "approve"} and small["important"] and small["inputs"]["fields"] == {"amount": 450} and small["tags"][:2] == ["smoke", "x"]
     js = c.post(f"{BASE}/test-sets/{sid}/import", json={"format": "json", "content": json.dumps([{"name": "J1", "message": "hi", "expected": "approve"}, {"message": "x"}])}, headers=H).json()
     assert js["created"] == 1 and js["problems"][0]["row"] == 2
@@ -375,6 +381,55 @@ def test_start_refusals_and_single_evaluation_at_a_time(world):
     cancelled = c.post(f"{AGENT}/evaluations/{row['id']}/cancel", headers=H).json()["evaluation"]
     assert cancelled["state"] == "cancelled"
     assert c.post(AGENT + "/evaluations", json={}, headers=H).status_code == 202
+
+
+def test_cases_filter_runs_only_named_cases_and_never_decides_publishing(world):
+    import asyncio
+
+    from app.agent_builder.api import server_thresholds
+    from app.agent_builder.publish import PublishGateError, check_gate
+
+    plans = {n: [decide("qualify")] for n in NAMES}
+    plans["delta"] = [decide("disqualify")]
+    plans["alpha"] = [decide("qualify")] * 3  # two partial runs and one full run
+    plans["zulu"] = [decide("qualify")]
+    c = world(plans)
+    sid = add_cases(c)
+    ids = {x["name"]: x["id"] for x in c.get(f"{BASE}/test-sets/{sid}/cases", headers=H).json()["cases"]}
+
+    est = c.post(AGENT + "/evaluations/estimate", json=fx("estimate.request.cases.json") | {"cases": [ids["alpha"]]}, headers=EDITOR).json()
+    assert est["cases"] == 1 and est["runs"] == 1 and est["ready"] and est["partial"] is True
+    assert c.post(AGENT + "/evaluations/estimate", json={}, headers=H).json()["partial"] is False
+    # unknown id, an id of another set when a set is named, an empty list, a malformed id
+    assert c.post(AGENT + "/evaluations/estimate", json={"cases": [c.repo._id()]}, headers=H).status_code == 404
+    other = add_cases(c, names=["zulu"], set_name="Other")
+    assert c.post(AGENT + "/evaluations", json={"sets": [other], "cases": [ids["alpha"]]}, headers=H).status_code == 404
+    assert c.post(AGENT + "/evaluations", json={"cases": []}, headers=H).json()["detail"]["error"] == "invalid"
+    assert c.post(AGENT + "/evaluations", json={"cases": ["nope"]}, headers=H).status_code == 422
+
+    # a partial run alone: the gate still asks for an evaluation
+    started = c.post(AGENT + "/evaluations", json=fx("evaluation.start.request.cases.json") | {"cases": [ids["alpha"]]}, headers=EDITOR)
+    assert started.status_code == 202 and started.json()["evaluation"]["progress"]["total"] == 1 and started.json()["evaluation"]["partial"] is True
+    assert_shape(fx("evaluation.start.response.json"), started.json())
+    part = wait_done(c, started.json()["evaluation"]["id"])
+    assert part["state"] == "completed" and part["partial"] is True and [x["name"] for x in part["cases"]] == ["alpha"]
+    assert part["cases"][0]["result"] == "right"
+    assert c.get(AGENT + "/evaluations", headers=VIEWER).json()["evaluations"][0]["partial"] is True
+    assert [r["code"] for r in c.get(AGENT + "/publish-readiness", headers=VIEWER).json()["reasons"]] == ["no_evaluation"]
+
+    # the full run (80%) decides; a later passing partial run does not make it passing
+    full = run_eval(c)
+    assert full["partial"] is False
+    part2 = c.post(AGENT + "/evaluations", json={"cases": [ids["alpha"]]}, headers=EDITOR).json()["evaluation"]
+    wait_done(c, part2["id"])
+    ready = c.get(AGENT + "/publish-readiness", headers=VIEWER).json()
+    assert ready["state"] == "blocked" and ready["evaluation"]["id"] == full["id"] and [r["code"] for r in ready["reasons"]] == ["correct_decisions_low"]
+
+    # the publish gate refuses a partial run named explicitly
+    version = c.repo.versions[c.draft]
+    with pytest.raises(PublishGateError) as err:
+        asyncio.run(check_gate(c.repo, version, evaluation_id=part2["id"], server=server_thresholds()))
+    assert any("only some named test cases" in r for r in err.value.reasons)
 
 
 def test_used_cases_and_sets_are_kept_as_evidence(world):

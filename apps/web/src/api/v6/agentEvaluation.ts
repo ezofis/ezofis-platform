@@ -83,6 +83,8 @@ export type EvalErrorCode =
 export interface EvalEstimate {
   cases: number
   casesNeedFiles: string[]
+  /** True when only named cases would run (never counts for publishing). */
+  partial: boolean
   problems: string[]
   ready: boolean
   runs: number
@@ -93,6 +95,27 @@ export interface EvalEstimate {
     tokensTypical: null | number
     withinCap: boolean | null
   }
+}
+
+export type EvalImportFormat = 'csv' | 'json'
+
+/** One good row of an import check, as the server read it. */
+export interface EvalImportPreviewRow {
+  expected: null | Record<string, unknown>
+  important: boolean
+  inputs: EvalCaseInputs
+  name: string
+  row: number
+  tags: string[]
+}
+
+export interface EvalImportResult {
+  check: boolean
+  created: number
+  preview: EvalImportPreviewRow[]
+  problems: { message: string; row: number }[]
+  skipped: number
+  wouldCreate: number
 }
 
 export interface EvalMeter {
@@ -110,6 +133,8 @@ export interface EvalMeters {
 }
 
 export interface EvalRunBody {
+  /** Only these case ids (a partial run: shown, never used for publishing). */
+  cases?: string[]
   repeats?: number
   /** Omit for the open draft (or the live version when there is no draft). */
   versionId?: string
@@ -129,6 +154,8 @@ export interface Evaluation {
   id: string
   meters: EvalMeters | null
   outOfDate: boolean
+  /** Only named cases ran: it never counts for publishing. */
+  partial: boolean
   progress: { done: number; total: number }
   startedAt: null | string
   state: EvaluationState
@@ -340,6 +367,7 @@ export const normalizeEvaluation = (raw: unknown): Evaluation => {
     id: str(e.id),
     meters: normalizeMeters(e.meters),
     outOfDate: e.out_of_date === true,
+    partial: e.partial === true,
     progress: {
       done: Number(progress.done) || 0,
       total: Number(progress.total) || 0,
@@ -367,6 +395,7 @@ export const normalizeEstimate = (raw: unknown): EvalEstimate => {
       : undefined,
     cases: Number(r.cases) || 0,
     casesNeedFiles: list(r.cases_need_files).map(str),
+    partial: r.partial === true,
     problems: list(r.problems).map(str).filter(Boolean),
     ready: r.ready === true,
     runs: Number(r.runs) || 0,
@@ -416,6 +445,32 @@ export const normalizeReadinessMeters = (raw: unknown): ReadinessMeters => {
   }
 }
 
+export const normalizeImport = (raw: unknown): EvalImportResult => {
+  const r = rec(raw)
+  return {
+    check: r.check === true,
+    created: Number(r.created) || 0,
+    preview: list(r.preview).map((p) => {
+      const x = rec(p)
+      const expected = rec(x.expected)
+      return {
+        expected: Object.keys(expected).length ? expected : null,
+        important: x.important === true,
+        inputs: rec(x.inputs) as EvalCaseInputs,
+        name: str(x.name),
+        row: Number(x.row) || 0,
+        tags: list(x.tags).map(str),
+      }
+    }),
+    problems: list(r.problems).map((p) => ({
+      message: str(rec(p).message),
+      row: Number(rec(p).row) || 0,
+    })),
+    skipped: Number(r.skipped) || 0,
+    wouldCreate: Number(r.would_create) || 0,
+  }
+}
+
 const caseWire = (body: Partial<EvalCaseBody>) => {
   const out: Record<string, unknown> = {}
   if (body.name !== undefined) out.name = body.name
@@ -428,6 +483,7 @@ const caseWire = (body: Partial<EvalCaseBody>) => {
 }
 
 const runWire = (body: EvalRunBody) => ({
+  cases: body.cases?.length ? body.cases : undefined,
   repeats: body.repeats,
   version_id: body.versionId || undefined,
   sets: body.sets?.length ? body.sets : undefined,
@@ -487,6 +543,18 @@ export const agentEvaluationApi = {
       )
       return normalizeEvaluation(data)
     }),
+  /** Import cases from CSV or JSON text; `check: true` only reads them and stores nothing. */
+  importCases: (
+    setId: string,
+    body: { check: boolean; content: string; format: EvalImportFormat },
+  ) =>
+    call(async () => {
+      const { data } = await axiosV6.post(
+        `${BASE}/test-sets/${id(setId)}/import`,
+        body,
+      )
+      return normalizeImport(data)
+    }),
   list: (slug: string, limit = 10) =>
     call(async () => {
       const { data } = await axiosV6.get(`${agentPath(slug)}/evaluations`, {
@@ -494,13 +562,13 @@ export const agentEvaluationApi = {
       })
       return list(rec(data).evaluations).map(normalizeEvaluation)
     }),
-
   // cases
   listCases: (setId: string) =>
     call(async () => {
       const { data } = await axiosV6.get(`${BASE}/test-sets/${id(setId)}/cases`)
       return list(rec(data).cases).map(normalizeCase)
     }),
+
   // test sets
   listSets: (slug: string) =>
     call(async () => {
@@ -537,7 +605,6 @@ export const agentEvaluationApi = {
       )
       return normalizeTestSet(rec(data).test_set)
     }),
-
   why: (slug: string, evaluationId: string, caseId: string) =>
     call(async () => {
       const { data } = await axiosV6.get(
@@ -545,10 +612,19 @@ export const agentEvaluationApi = {
       )
       return normalizeWhy(data)
     }),
+
+  /** One case with its inputs (needs `edit`); used to fill Try it from a case. */
+  getCase: (caseId: string) =>
+    call(async () => {
+      const { data } = await axiosV6.get(`${BASE}/test-cases/${id(caseId)}`)
+      return normalizeCase(rec(data).case)
+    }),
 }
 
 export const agentEvaluationKeys = {
   all: (slug: string) => ['agent-builder', 'evaluation', slug] as const,
+  case: (caseId: string) =>
+    ['agent-builder', 'evaluation', 'case', caseId] as const,
   cases: (slug: string, setId: string) =>
     ['agent-builder', 'evaluation', slug, 'cases', setId] as const,
   estimate: (slug: string, versionId: string) =>

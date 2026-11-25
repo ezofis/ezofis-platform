@@ -14,6 +14,7 @@ import InputSegmentedControl from '@/components/base/inputs/InputSegmentedContro
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Skeleton from '@/components/base/Skeleton'
+import EvalImport from './EvalImport'
 import {
   type CaseForm,
   caseToForm,
@@ -31,18 +32,26 @@ interface FormProps {
 
 interface Props {
   canEdit: boolean
-  /** Starts an evaluation of one set; disabled while one runs. */
+  /** Starts an evaluation of one set or one case; disabled while one runs. */
   canRun: boolean
   slug: string
+  onRunCase: (caseId: string) => void
   onRunSet: (setId: string) => void
 }
 
 /** Test sets and their cases: list, add, edit, delete (all through the evaluation API). */
-export default function EvalCases({ canEdit, canRun, slug, onRunSet }: Props) {
+export default function EvalCases({
+  canEdit,
+  canRun,
+  slug,
+  onRunCase,
+  onRunSet,
+}: Props) {
   const { t } = useLingui()
   const errorText = useEvalErrorText()
   const [chosen, setChosen] = useState<null | string>(null)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const sets = useQuery({
     queryKey: agentEvaluationKeys.sets(slug),
     retry: false,
@@ -102,6 +111,7 @@ export default function EvalCases({ canEdit, canRun, slug, onRunSet }: Props) {
           onChange={(o) => {
             setChosen(String(o.id))
             setAdding(false)
+            setImporting(false)
           }}
         />
       )}
@@ -118,7 +128,13 @@ export default function EvalCases({ canEdit, canRun, slug, onRunSet }: Props) {
             {cases.data?.length ? (
               <ul className='divide-y divide-gray-4 rounded-xl border border-gray-4'>
                 {cases.data.map((c) => (
-                  <CaseLine canEdit={canEdit} item={c} key={c.id} slug={slug} />
+                  <CaseLine
+                    canEdit={canEdit}
+                    item={c}
+                    key={c.id}
+                    slug={slug}
+                    onRun={canRun ? () => onRunCase(c.id) : undefined}
+                  />
                 ))}
               </ul>
             ) : (
@@ -133,15 +149,33 @@ export default function EvalCases({ canEdit, canRun, slug, onRunSet }: Props) {
                   setId={current.id}
                   onDone={() => setAdding(false)}
                 />
-              ) : (
-                <Button
-                  color='primary'
-                  data-testid='eval-add-case'
-                  icon='lucide:plus'
-                  label={t`Add test case`}
-                  size='sm'
-                  onClick={() => setAdding(true)}
+              ) : importing ? (
+                <EvalImport
+                  key={current.id}
+                  set={current}
+                  slug={slug}
+                  onDone={() => setImporting(false)}
                 />
+              ) : (
+                <div className='flex flex-wrap gap-2'>
+                  <Button
+                    color='primary'
+                    data-testid='eval-add-case'
+                    icon='lucide:plus'
+                    label={t`Add test case`}
+                    size='sm'
+                    onClick={() => setAdding(true)}
+                  />
+                  <Button
+                    color='gray'
+                    data-testid='eval-import-open'
+                    icon='lucide:upload'
+                    label={t`Import cases`}
+                    size='sm'
+                    variant='outline'
+                    onClick={() => setImporting(true)}
+                  />
+                </div>
               )
             ) : null}
           </>
@@ -260,10 +294,13 @@ function CaseLine({
   canEdit,
   item,
   slug,
+  onRun,
 }: {
   canEdit: boolean
   item: EvalCase
   slug: string
+  /** Runs only this case; absent while an evaluation runs. */
+  onRun?: () => void
 }) {
   const { t } = useLingui()
   const client = useQueryClient()
@@ -309,6 +346,17 @@ function CaseLine({
         </span>
         {canEdit && mode === 'view' ? (
           <>
+            {onRun && !files ? (
+              <Button
+                color='gray'
+                data-testid={`eval-case-run-${item.id}`}
+                icon='lucide:play'
+                label={t`Run this case`}
+                size='xs'
+                variant='outline'
+                onClick={onRun}
+              />
+            ) : null}
             <Button
               color='gray'
               data-testid={`eval-case-edit-${item.id}`}
