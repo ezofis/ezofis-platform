@@ -429,6 +429,15 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
           />
         </div>
 
+        <div className='mt-3 text-right'>
+          <Link
+            className='text-12 font-semibold text-accent-primary transition-opacity hover:opacity-90'
+            to='/forgot-password'
+          >
+            Forgot password?
+          </Link>
+        </div>
+
         {error ? (
           <p className='mt-3 rounded-xl bg-red-2 px-3 py-2 text-12 text-error-main'>
             {error}

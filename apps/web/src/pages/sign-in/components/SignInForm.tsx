@@ -1152,19 +1152,25 @@ const SignInForm = ({
           </div>
 
           {/* Remember / Forgot (mirrors Vue's conditional forgot; here always on except AD) */}
-          {!checkAdLogin && (showForgotPassword ?? checkForgot) && (
+          {!checkAdLogin && (showForgotPassword ?? true) && (
             <div
               className={cn(
-                'flex items-center justify-between gap-4',
+                'flex items-center gap-4',
+                (showForgotPassword ?? checkForgot)
+                  ? 'justify-between'
+                  : 'justify-end',
                 branding ? 'mt-5' : 'mt-3',
               )}
             >
-              <InputCheckbox
-                checked={rememberMe}
-                label={t`Keep me logged in`}
-                labelClassName='text-gray'
-                onChange={(v) => setRememberMe(Boolean(v))}
-              />
+              {/* "Keep me logged in" keeps its old rule; the forgot link is for everyone. */}
+              {(showForgotPassword ?? checkForgot) && (
+                <InputCheckbox
+                  checked={rememberMe}
+                  label={t`Keep me logged in`}
+                  labelClassName='text-gray'
+                  onChange={(v) => setRememberMe(Boolean(v))}
+                />
+              )}
 
               <button
                 className='font-inherit cursor-pointer border-0 bg-transparent p-0 text-gray-11 underline outline-none hover:text-gray-12'
