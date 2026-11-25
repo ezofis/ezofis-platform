@@ -17,6 +17,7 @@
     <EmbeddedResource Include="Contracts\service-routes.json" LogicalName="service-routes.json" />
     <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
     <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="SaaSApp.Api.Tests" />
   </ItemGroup>
 
   <ItemGroup>

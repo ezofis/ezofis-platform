@@ -59,11 +59,22 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "repository",
+            "repository-storage-v1",
             connectionString,
-            "SELECT 1 FROM information_schema.tables WHERE table_name = 'Repositories' AND table_schema = 'repository'",
+            RepositorySchemaMarkerSql,
             applySchema,
             cancellationToken);
+
+    /// <summary>
+    /// The repository schema is complete only with cloud storage in it: storage bindings (StorageProviders.ConnectorId)
+    /// and folder storage switches. Tenants created before those existed fail this and get the base schema again.
+    /// </summary>
+    internal const string RepositorySchemaMarkerSql = """
+        SELECT 1
+        WHERE EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'repository' AND table_name = 'Repositories')
+          AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'repository' AND table_name = 'StorageProviders' AND column_name = 'ConnectorId')
+          AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'repository' AND table_name = 'StorageSwitches')
+        """;
 
     public static Task EnsureActivityLogSchemaAsync(
         Guid tenantId,
