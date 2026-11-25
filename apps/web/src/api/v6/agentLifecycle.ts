@@ -41,8 +41,12 @@ export interface AgentTemplateItem {
   description: string
   id: string
   name: string
+  /** What it reads, for example `text` or `documents`. */
+  accepts?: string[]
   by?: string
   comingSoon?: boolean
+  /** What it gives back, in plain words. */
+  givesBack?: string[]
   tag?: string
 }
 
@@ -54,6 +58,8 @@ export interface CreateAgentInput {
 
 export interface CreatedAgent {
   slug: string
+  /** Template installs: the sample tables and test cases that came with the copy. */
+  samples?: { tables: string[]; testCases: number }
 }
 
 export interface ImportCheckResult {
@@ -96,8 +102,13 @@ export const normalizeStatus = (value: unknown): AgentLifecycleStatus => {
 }
 
 export const normalizeOverviewItem = (raw: Raw): AgentOverviewItem => {
-  const rate = pick(raw, 'reviewRate', 'review_rate')
-  const version = pick(raw, 'latestVersion', 'latest_version')
+  const share = pick(raw, 'reviewRate', 'review_rate')
+  // The server sends a share (0-1, lifecycle-api.md); the list shows whole percent.
+  const rate = typeof share === 'number' ? share * 100 : null
+  const version =
+    pick(raw, 'draftVersion', 'draft_version') ??
+    pick(raw, 'currentVersion', 'current_version') ??
+    pick(raw, 'latestVersion', 'latest_version')
   const changesWaiting = Boolean(pick(raw, 'changesWaiting', 'changes_waiting'))
   let status = normalizeStatus(raw?.status)
   if (status === 'live' && changesWaiting) status = 'live_changes_waiting'
@@ -116,14 +127,39 @@ export const normalizeOverviewItem = (raw: Raw): AgentOverviewItem => {
   }
 }
 
-export const normalizeTemplate = (raw: Raw): AgentTemplateItem => ({
-  by: raw?.by ? String(raw.by) : undefined,
-  comingSoon: Boolean(pick(raw, 'comingSoon', 'coming_soon')),
-  description: String(raw?.description ?? ''),
-  id: String(raw?.id ?? ''),
-  name: String(raw?.name ?? ''),
-  tag: raw?.tag ? String(raw.tag) : undefined,
-})
+const strings = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.map(String) : undefined
+
+/** The server sends `title`, `summary`, `category` and `gives_back` (lifecycle-api.md); older shapes are still read. */
+export const normalizeTemplate = (raw: Raw): AgentTemplateItem => {
+  const tag = raw?.category ?? raw?.tag
+  return {
+    accepts: strings(raw?.accepts),
+    by: raw?.by ? String(raw.by) : undefined,
+    comingSoon: Boolean(pick(raw, 'comingSoon', 'coming_soon')),
+    description: String(raw?.summary ?? raw?.description ?? ''),
+    givesBack: strings(pick(raw, 'givesBack', 'gives_back')),
+    id: String(raw?.id ?? ''),
+    name: String(raw?.title ?? raw?.name ?? ''),
+    tag: tag ? String(tag) : undefined,
+  }
+}
+
+/** Create, import and install answer `{ agent: { slug, ... }, ... }`. */
+export const createdAgentFrom = (data: Raw): CreatedAgent => {
+  const samples = data?.template?.samples
+  return {
+    slug: String(data?.agent?.slug ?? data?.slug ?? ''),
+    ...(samples
+      ? {
+          samples: {
+            tables: strings(samples.tables) ?? [],
+            testCases: Number(pick(samples, 'testCases', 'test_cases') ?? 0),
+          },
+        }
+      : {}),
+  }
+}
 
 const asStrings = (v: unknown): string[] =>
   Array.isArray(v)
@@ -168,7 +204,7 @@ export const createAgent = async (
     method: 'POST',
     url: `${BASE}/agents`,
   })
-  return { slug: String(data?.slug ?? '') }
+  return createdAgentFrom(data)
 }
 
 export const checkAgentImport = async (
@@ -193,7 +229,7 @@ export const importAgent = async (
     method: 'POST',
     url: `${BASE}/agents/import`,
   })
-  return { slug: String(data?.slug ?? '') }
+  return createdAgentFrom(data)
 }
 
 export const getAgentTemplates = async (): Promise<AgentTemplateItem[]> => {
@@ -209,22 +245,48 @@ export const getAgentTemplates = async (): Promise<AgentTemplateItem[]> => {
 export const installAgentTemplate = async (
   id: string,
   name?: string,
+  slug?: string,
 ): Promise<CreatedAgent> => {
   const { data } = await axiosV6({
-    data: name ? { name } : {},
+    data: { ...(name ? { name } : {}), ...(slug ? { slug } : {}) },
     headers: tenantHeaders(),
     method: 'POST',
     url: `${BASE}/templates/${encodeURIComponent(id)}/install`,
   })
-  return { slug: String(data?.slug ?? '') }
+  return createdAgentFrom(data)
 }
 
-/** Plain-language message from a failed call; never shows a status code. */
+type ErrorBody = {
+  detail?: unknown
+  error?: string
+  message?: string
+  suggested_slug?: string
+  suggestedSlug?: string
+}
+
+const errorBody = (e: unknown): ErrorBody | string | undefined =>
+  (e as { response?: { data?: ErrorBody | string } })?.response?.data
+
+/**
+ * Plain-language message from a failed call: the server's sentence (`detail`
+ * or `message`), never a status code or an error code such as `slug_exists`.
+ */
 export const lifecycleErrorText = (e: unknown, fallback: string) => {
-  const err = e as {
-    response?: { data?: { error?: string; message?: string } | string }
-  }
-  const d = err?.response?.data
-  const text = typeof d === 'string' ? d : (d?.error ?? d?.message)
-  return text && !/^\d+$/.test(text) ? text : fallback
+  const d = errorBody(e)
+  const text =
+    typeof d === 'string'
+      ? d
+      : typeof d?.detail === 'string'
+        ? d.detail
+        : (d?.message ?? d?.error)
+  return text && !/^\d+$/.test(text) && !/^[a-z]+(_[a-z]+)+$/.test(text)
+    ? text
+    : fallback
+}
+
+/** The free name the server offers when the chosen one is taken (409 `slug_exists`), else null. */
+export const suggestedSlugOf = (e: unknown): null | string => {
+  const d = errorBody(e)
+  if (!d || typeof d === 'string' || d.error !== 'slug_exists') return null
+  return d.suggested_slug ?? d.suggestedSlug ?? null
 }

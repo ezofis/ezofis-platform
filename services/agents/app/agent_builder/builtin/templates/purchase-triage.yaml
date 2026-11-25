@@ -1,0 +1,205 @@
+# Template "Purchase request triage": generic sample content, no customer data. Installed as a draft copy owned by the tenant.
+# The second, unrelated use case of the Agent Builder. It is built ONLY from configuration: instructions,
+# skills, rules, one table (purchase-limits), one formula tool (budget_check), checks and routing. There is no code for it anywhere.
+# Sample rows for the table and about a dozen test cases are next to this file in purchase-triage/ (see the README there).
+agent: purchase-triage
+name: Purchase request triage
+description: Reads a purchase request and decides whether to approve it, send it to a manager or to finance, reject it or ask for what is missing.
+kind: decide
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 4
+    timeout_s: 90
+instructions: |
+  You triage purchase requests. A request says who is asking (requester and department), what they want to buy (items with quantity and
+  unit price), the total, the vendor, and why it is needed (justification).
+
+  Decide exactly one of:
+  - approve: everything needed is there, the category is allowed, and the total is within the category's automatic approval limit.
+  - route_manager: the total is above the automatic limit but within the manager limit of the category.
+  - route_finance: the total is above the manager limit, the category always needs procurement, or the vendor is new (not on file).
+  - reject: the category is not allowed (for example gift cards or personal items).
+  - ask_for_info: something needed is missing or does not add up (no justification, no vendor, no prices, or the items do not add up to
+    the total). List what is missing in `missing`.
+
+  Always call the tool budget_check with the category and the total before you decide; never guess a limit. The limits come from the
+  purchase-limits table, which the company maintains. Use the category names of that table.
+  Give one to three short reasons a colleague can read, and copy the items, total and currency as they appear in the request.
+  Never invent a price, vendor or justification that is not in the request.
+skills:
+  - name: categories
+    mode: always
+    description: How to pick the category of a request.
+    body: |
+      Pick the category from what is bought, not from who asks:
+      office_supplies (paper, pens, small desk items), hardware (computers, screens, phones, accessories), software (licences and
+      subscriptions), travel (tickets, hotels), services (consultants, contractors, training, repairs), furniture, marketing (print, events,
+      promotional items), gift_cards, personal. When a request mixes categories, use the category of the largest amount.
+  - name: reasons
+    mode: always
+    description: How to write the reasons.
+    body: |
+      Write reasons in plain sentences, one idea each: what the limit was and how the total compares, what is missing, or why the category
+      is not allowed. Do not mention tools, tables, checks or scores.
+rules:
+  - name: when-unsure
+    mode: always
+    description: Ask rather than guess.
+    body: If the request could be read two ways, or a needed detail is unclear, choose ask_for_info and say what is unclear.
+  - name: no-splitting
+    mode: always
+    description: Requests split to stay under a limit.
+    body: |
+      If the request says it is one part of a larger purchase, or several requests for the same thing are mentioned, judge the whole
+      amount, not the part.
+  - name: example-new-vendor
+    mode: example
+    description: A worked example.
+    body: |
+      Request: 3 office chairs at 180.00 each from a vendor marked "new vendor". Total 540.00, justification given.
+      Decision: route_finance. Reason: "The vendor is not on file yet, so finance must set it up before buying."
+resources:
+  - name: purchase-limits
+    kind: table
+    revision: latest-active
+custom_tools:
+  - name: budget_check
+    description: Look up the approval limits of a purchase category and say where a total falls. Returns route (approve, manager, finance,
+      not_allowed or unknown_category), the automatic approval limit, the manager limit and whether the category always needs procurement.
+    inputs:
+      - name: category
+        type: string
+        description: The purchase category, as named in the purchase-limits table.
+      - name: total
+        type: number
+        description: The total of the request.
+    steps:
+      - id: limits
+        kind: lookup
+        table: purchase-limits
+        key: category
+      - id: auto_limit
+        kind: calc
+        expr: 'limits.found ? double(limits.row.auto_approve_limit) : 0.0'
+      - id: manager_limit
+        kind: calc
+        expr: 'limits.found ? double(limits.row.manager_limit) : 0.0'
+      - id: allowed
+        kind: calc
+        expr: 'limits.found && string(limits.row.allowed) in ["yes", "true"]'
+      - id: procurement
+        kind: calc
+        expr: 'limits.found && string(limits.row.procurement_review) in ["yes", "true"]'
+    result:
+      - name: route
+        type: string
+        expr: '!limits.found ? "unknown_category" : !allowed ? "not_allowed" : procurement ? "finance" : total <= auto_limit ? "approve" : total <= manager_limit ? "manager" : "finance"'
+      - name: auto_approve_limit
+        type: number
+        expr: auto_limit
+      - name: manager_limit
+        type: number
+        expr: manager_limit
+      - name: procurement_review
+        type: boolean
+        expr: procurement
+tools:
+  - submit_output
+required_tools:
+  - budget_check
+output:
+  json_schema:
+    type: object
+    properties:
+      decision:
+        type: string
+        enum: [approve, route_manager, route_finance, reject, ask_for_info]
+      category:
+        type: string
+      total:
+        type: number
+      currency:
+        type: string
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            description:
+              type: string
+            quantity:
+              type: number
+            unit_price:
+              type: number
+      reasons:
+        type: array
+        items:
+          type: string
+      missing:
+        type: array
+        items:
+          type: string
+      summary:
+        type: string
+    required: [decision, category, reasons, summary]
+  routing:
+    field: decision
+    map:
+      approve: APPROVED
+      route_manager: MANAGER
+      route_finance: FINANCE
+      reject: REJECTED
+      ask_for_info: NEEDS_INFO
+validators:
+  - id: PT-WITHIN-LIMIT
+    name: Approves only within the limit
+    applies_to: decision
+    when: decision == "approve"
+    expect: 'has_row("purchase-limits", category) && total != null && double(total) <= double(lookup("purchase-limits", category).auto_approve_limit) && string(lookup("purchase-limits", category).allowed) in ["yes", "true"] && !(string(lookup("purchase-limits", category).procurement_review) in ["yes", "true"])'
+    message: An automatic approval must be in a known, allowed category and within that category's automatic approval limit.
+    explanation: Stops the agent from approving anything above the limit in the purchase-limits table, whatever the request says.
+  - id: PT-ITEMS-ADD-UP
+    name: Approved items add up to the total
+    applies_to: total
+    when: decision == "approve"
+    expect: 'items != null && size(items) > 0 && sum_by(items, "quantity", "unit_price") == money(total)'
+    message: An approved request needs its items, and quantity times unit price must add up to the total.
+    explanation: An approval is only given when the money in the request is consistent.
+  - id: PT-REASONS
+    name: Gives a reason
+    applies_to: reasons
+    expect: size(reasons) >= 1 && reasons.all(r, size(r) > 0)
+    message: Give at least one reason a colleague can read.
+  - id: PT-SAYS-WHAT-IS-MISSING
+    name: Says what is missing
+    applies_to: missing
+    when: decision == "ask_for_info"
+    expect: missing != null && size(missing) >= 1
+    message: When asking for information, list what is missing.
+on_failure:
+  max_repairs: 1
+  outcome: needs_review
+  reason: validator_errors
+display:
+  tab_title: Purchase triage
+  summary_field: summary
+  headline_amount_field: total
+  currency_field: currency
+  status_map:
+    APPROVED:
+      label: Approved
+      tone: success
+    MANAGER:
+      label: To manager
+      tone: info
+    FINANCE:
+      label: To finance
+      tone: info
+    REJECTED:
+      label: Rejected
+      tone: danger
+    NEEDS_INFO:
+      label: Needs information
+      tone: warning

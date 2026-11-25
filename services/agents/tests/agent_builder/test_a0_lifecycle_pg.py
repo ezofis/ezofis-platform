@@ -310,6 +310,9 @@ def test_every_template_loads_and_ships_no_customer_content():
 
     for tid in templates_api.TEMPLATES:
         d = load_definition(templates_api.load_template(tid))
-        assert d.agent == tid and not d.rulebooks and not d.resources, tid
+        assert d.agent == tid and not d.rulebooks, tid
+        # A template may declare tables only when it ships invented sample rows for each (installed with it), so the copy can run at once.
+        tables = {r.name for r in d.resources if r.kind == "table"}
+        assert {r.name for r in d.resources} == tables and set(templates_api.sample_tables(tid, tables)) == tables, tid
         text = (templates_api.TEMPLATES_DIR / f"{tid}.yaml").read_text(encoding="utf-8").lower()
         assert "ftl" not in text and "quote" not in text

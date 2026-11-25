@@ -17,6 +17,7 @@ import { Route as EmbedRouteRouteImport } from './routes/embed/route'
 import { Route as MsalRedirectRouteImport } from './routes/msal-redirect'
 import { Route as StoriesRouteRouteImport } from './routes/stories/route'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAgentsRouteRouteImport } from './routes/_app/agents/route'
 import { Route as AppFoldersRouteImport } from './routes/_app/folders'
 import { Route as AppFormsRouteImport } from './routes/_app/forms'
 import { Route as AppHelpCenterRouteImport } from './routes/_app/help-center'
@@ -148,6 +149,11 @@ const StoriesRouteRoute = StoriesRouteRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppAgentsRouteRoute = AppAgentsRouteRouteImport.update({
+  id: '/agents',
+  path: '/agents',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppFoldersRoute = AppFoldersRouteImport.update({
@@ -530,14 +536,14 @@ const WorkflowBuilderWorkflowIdRoute =
     getParentRoute: () => rootRouteImport,
   } as any)
 const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
-  id: '/agents/',
-  path: '/agents/',
-  getParentRoute: () => AppRouteRoute,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppAgentsSettingsRoute = AppAgentsSettingsRouteImport.update({
-  id: '/agents/settings',
-  path: '/agents/settings',
-  getParentRoute: () => AppRouteRoute,
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppFoldersCompareRoute = AppFoldersCompareRouteImport.update({
   id: '/folders_/compare',
@@ -601,24 +607,24 @@ const PortalsTenantIdPortalIdRoute = PortalsTenantIdPortalIdRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAgentsSlugIndexRoute = AppAgentsSlugIndexRouteImport.update({
-  id: '/agents/$slug/',
-  path: '/agents/$slug/',
-  getParentRoute: () => AppRouteRoute,
+  id: '/$slug/',
+  path: '/$slug/',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppAgentsSlugTabRoute = AppAgentsSlugTabRouteImport.update({
-  id: '/agents/$slug/$tab',
-  path: '/agents/$slug/$tab',
-  getParentRoute: () => AppRouteRoute,
+  id: '/$slug/$tab',
+  path: '/$slug/$tab',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppAgentsNewIndexRoute = AppAgentsNewIndexRouteImport.update({
-  id: '/agents/new/',
-  path: '/agents/new/',
-  getParentRoute: () => AppRouteRoute,
+  id: '/new/',
+  path: '/new/',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppAgentsNewModeRoute = AppAgentsNewModeRouteImport.update({
-  id: '/agents/new/$mode',
-  path: '/agents/new/$mode',
-  getParentRoute: () => AppRouteRoute,
+  id: '/new/$mode',
+  path: '/new/$mode',
+  getParentRoute: () => AppAgentsRouteRoute,
 } as any)
 const AppFormsFormIdEntriesRoute = AppFormsFormIdEntriesRouteImport.update({
   id: '/forms_/$formId/entries',
@@ -633,6 +639,7 @@ export interface FileRoutesByFullPath {
   '/$encryptedName': typeof EncryptedNameRoute
   '/auth': typeof AuthRoute
   '/msal-redirect': typeof MsalRedirectRoute
+  '/agents': typeof AppAgentsRouteRouteWithChildren
   '/folders': typeof AppFoldersRoute
   '/forms': typeof AppFormsRoute
   '/help-center': typeof AppHelpCenterRoute
@@ -838,6 +845,7 @@ export interface FileRoutesById {
   '/$encryptedName': typeof EncryptedNameRoute
   '/auth': typeof AuthRoute
   '/msal-redirect': typeof MsalRedirectRoute
+  '/_app/agents': typeof AppAgentsRouteRouteWithChildren
   '/_app/folders': typeof AppFoldersRoute
   '/_app/forms': typeof AppFormsRoute
   '/_app/help-center': typeof AppHelpCenterRoute
@@ -943,6 +951,7 @@ export interface FileRouteTypes {
     | '/$encryptedName'
     | '/auth'
     | '/msal-redirect'
+    | '/agents'
     | '/folders'
     | '/forms'
     | '/help-center'
@@ -1147,6 +1156,7 @@ export interface FileRouteTypes {
     | '/$encryptedName'
     | '/auth'
     | '/msal-redirect'
+    | '/_app/agents'
     | '/_app/folders'
     | '/_app/forms'
     | '/_app/help-center'
@@ -1319,6 +1329,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/agents': {
+      id: '/_app/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AppAgentsRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/folders': {
@@ -1848,17 +1865,17 @@ declare module '@tanstack/react-router' {
     }
     '/_app/agents/': {
       id: '/_app/agents/'
-      path: '/agents'
+      path: '/'
       fullPath: '/agents/'
       preLoaderRoute: typeof AppAgentsIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/agents/settings': {
       id: '/_app/agents/settings'
-      path: '/agents/settings'
+      path: '/settings'
       fullPath: '/agents/settings'
       preLoaderRoute: typeof AppAgentsSettingsRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/folders_/compare': {
       id: '/_app/folders_/compare'
@@ -1946,31 +1963,31 @@ declare module '@tanstack/react-router' {
     }
     '/_app/agents/$slug/': {
       id: '/_app/agents/$slug/'
-      path: '/agents/$slug'
+      path: '/$slug'
       fullPath: '/agents/$slug/'
       preLoaderRoute: typeof AppAgentsSlugIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/agents/$slug/$tab': {
       id: '/_app/agents/$slug/$tab'
-      path: '/agents/$slug/$tab'
+      path: '/$slug/$tab'
       fullPath: '/agents/$slug/$tab'
       preLoaderRoute: typeof AppAgentsSlugTabRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/agents/new/': {
       id: '/_app/agents/new/'
-      path: '/agents/new'
+      path: '/new'
       fullPath: '/agents/new/'
       preLoaderRoute: typeof AppAgentsNewIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/agents/new/$mode': {
       id: '/_app/agents/new/$mode'
-      path: '/agents/new/$mode'
+      path: '/new/$mode'
       fullPath: '/agents/new/$mode'
       preLoaderRoute: typeof AppAgentsNewModeRouteImport
-      parentRoute: typeof AppRouteRoute
+      parentRoute: typeof AppAgentsRouteRoute
     }
     '/_app/forms_/$formId/entries': {
       id: '/_app/forms_/$formId/entries'
@@ -1982,7 +1999,30 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppAgentsRouteRouteChildren {
+  AppAgentsSettingsRoute: typeof AppAgentsSettingsRoute
+  AppAgentsIndexRoute: typeof AppAgentsIndexRoute
+  AppAgentsSlugTabRoute: typeof AppAgentsSlugTabRoute
+  AppAgentsNewModeRoute: typeof AppAgentsNewModeRoute
+  AppAgentsSlugIndexRoute: typeof AppAgentsSlugIndexRoute
+  AppAgentsNewIndexRoute: typeof AppAgentsNewIndexRoute
+}
+
+const AppAgentsRouteRouteChildren: AppAgentsRouteRouteChildren = {
+  AppAgentsSettingsRoute: AppAgentsSettingsRoute,
+  AppAgentsIndexRoute: AppAgentsIndexRoute,
+  AppAgentsSlugTabRoute: AppAgentsSlugTabRoute,
+  AppAgentsNewModeRoute: AppAgentsNewModeRoute,
+  AppAgentsSlugIndexRoute: AppAgentsSlugIndexRoute,
+  AppAgentsNewIndexRoute: AppAgentsNewIndexRoute,
+}
+
+const AppAgentsRouteRouteWithChildren = AppAgentsRouteRoute._addFileChildren(
+  AppAgentsRouteRouteChildren,
+)
+
 interface AppRouteRouteChildren {
+  AppAgentsRouteRoute: typeof AppAgentsRouteRouteWithChildren
   AppFoldersRoute: typeof AppFoldersRoute
   AppFormsRoute: typeof AppFormsRoute
   AppHelpCenterRoute: typeof AppHelpCenterRoute
@@ -1999,19 +2039,14 @@ interface AppRouteRouteChildren {
   AppWorkflowChatRoute: typeof AppWorkflowChatRoute
   AppWorkflowsRoute: typeof AppWorkflowsRoute
   AppIndexRoute: typeof AppIndexRoute
-  AppAgentsSettingsRoute: typeof AppAgentsSettingsRoute
   AppFoldersCompareRoute: typeof AppFoldersCompareRoute
   AppMyAccountChar123SlugChar125Route: typeof AppMyAccountChar123SlugChar125Route
   AppReportsReportIdRoute: typeof AppReportsReportIdRoute
-  AppAgentsIndexRoute: typeof AppAgentsIndexRoute
-  AppAgentsSlugTabRoute: typeof AppAgentsSlugTabRoute
-  AppAgentsNewModeRoute: typeof AppAgentsNewModeRoute
   AppFormsFormIdEntriesRoute: typeof AppFormsFormIdEntriesRoute
-  AppAgentsSlugIndexRoute: typeof AppAgentsSlugIndexRoute
-  AppAgentsNewIndexRoute: typeof AppAgentsNewIndexRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
+  AppAgentsRouteRoute: AppAgentsRouteRouteWithChildren,
   AppFoldersRoute: AppFoldersRoute,
   AppFormsRoute: AppFormsRoute,
   AppHelpCenterRoute: AppHelpCenterRoute,
@@ -2028,16 +2063,10 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppWorkflowChatRoute: AppWorkflowChatRoute,
   AppWorkflowsRoute: AppWorkflowsRoute,
   AppIndexRoute: AppIndexRoute,
-  AppAgentsSettingsRoute: AppAgentsSettingsRoute,
   AppFoldersCompareRoute: AppFoldersCompareRoute,
   AppMyAccountChar123SlugChar125Route: AppMyAccountChar123SlugChar125Route,
   AppReportsReportIdRoute: AppReportsReportIdRoute,
-  AppAgentsIndexRoute: AppAgentsIndexRoute,
-  AppAgentsSlugTabRoute: AppAgentsSlugTabRoute,
-  AppAgentsNewModeRoute: AppAgentsNewModeRoute,
   AppFormsFormIdEntriesRoute: AppFormsFormIdEntriesRoute,
-  AppAgentsSlugIndexRoute: AppAgentsSlugIndexRoute,
-  AppAgentsNewIndexRoute: AppAgentsNewIndexRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

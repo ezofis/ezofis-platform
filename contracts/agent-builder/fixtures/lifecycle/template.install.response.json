@@ -12,5 +12,5 @@
   },
   "version": { "id": "5b7c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4", "number": 1, "state": "draft" },
   "etag": "v1-00112233aabbccdd",
-  "template": { "id": "message-triage" }
+  "template": { "id": "message-triage", "samples": { "tables": [], "test_cases": 0 } }
 }

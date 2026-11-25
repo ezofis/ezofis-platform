@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 
@@ -21,6 +21,8 @@ vi.mock('@/api/v6/agentLifecycle', () => ({
 }))
 
 import type { AgentOverviewItem } from '@/api/v6/agentLifecycle'
+import { dismissKey, rememberGuideDismissed } from '../guide/guideModel'
+import useAgentGuide from '../guide/useAgentGuide'
 import AgentsListPage from './AgentsListPage'
 
 const renderPage = () => renderWithProviders(<AgentsListPage />)
@@ -60,6 +62,8 @@ describe('AgentsListPage', () => {
       can: () => true,
     }
     mocks.overview.mockReset()
+    localStorage.clear()
+    useAgentGuide.setState({ open: false, slug: null, step: 0 })
   })
   it('shows rows with plain status text', async () => {
     mocks.overview.mockResolvedValue(sample)
@@ -101,5 +105,34 @@ describe('AgentsListPage', () => {
     mocks.overview.mockResolvedValue([])
     renderPage()
     expect(await screen.findByText('View only')).toBeTruthy()
+  })
+  it('opens the guide for a first-time person on the empty list', async () => {
+    mocks.overview.mockResolvedValue([])
+    renderPage()
+    expect(await screen.findByText('No agents yet')).toBeTruthy()
+    await waitFor(() => expect(useAgentGuide.getState().open).toBe(true))
+  })
+  it('does not open the guide again after "Don\'t show again", but the button still does', async () => {
+    rememberGuideDismissed(dismissKey(null, null), true)
+    mocks.overview.mockResolvedValue([])
+    renderPage()
+    expect(
+      await screen.findByText('Guide me through my first agent'),
+    ).toBeTruthy()
+    expect(useAgentGuide.getState().open).toBe(false)
+    fireEvent.click(screen.getByText('Guide me through my first agent'))
+    expect(useAgentGuide.getState().open).toBe(true)
+  })
+  it('never opens the guide for someone who cannot create agents', async () => {
+    mocks.module = {
+      isLoading: false,
+      visible: true as boolean,
+      can: () => false,
+    }
+    mocks.overview.mockResolvedValue([])
+    renderPage()
+    expect(await screen.findByText('View only')).toBeTruthy()
+    expect(useAgentGuide.getState().open).toBe(false)
+    expect(screen.queryByText('Guide me through my first agent')).toBeNull()
   })
 })

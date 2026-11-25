@@ -11,6 +11,7 @@ import {
   type ImportCheckResult,
   installAgentTemplate,
   lifecycleErrorText,
+  suggestedSlugOf,
 } from '@/api/v6/agentLifecycle'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
@@ -221,23 +222,47 @@ const TemplateGallery = () => {
   const goToDraft = useGoToDraft()
   const [picked, setPicked] = useState<string | null>(null)
   const [error, setError] = useState('')
+  /** The name is taken: the server offers a free one; nothing is ever overwritten. */
+  const [taken, setTaken] = useState<null | { id: string; slug: string }>(null)
   const templates = useQuery({
     queryFn: getAgentTemplates,
     queryKey: ['agent-templates'],
     retry: false,
   })
   const install = useMutation({
-    mutationFn: (id: string) => installAgentTemplate(id),
-    onError: (e) =>
+    mutationFn: (v: { id: string; slug?: string }) =>
+      installAgentTemplate(v.id, undefined, v.slug),
+    onError: (e, v) => {
+      const free = suggestedSlugOf(e)
+      if (free) {
+        setTaken({ id: v.id, slug: free })
+        return
+      }
       setError(
         lifecycleErrorText(
           e,
           t`We could not add the template. Nothing was changed.`,
         ),
-      ),
-    onMutate: () => setError(''),
-    onSuccess: (r) => goToDraft(r.slug),
+      )
+    },
+    onMutate: () => {
+      setError('')
+      setTaken(null)
+    },
+    onSuccess: (r) => {
+      const tables = r.samples?.tables.length ?? 0
+      const cases = r.samples?.testCases ?? 0
+      showToast({
+        message:
+          tables || cases
+            ? t`Your copy is ready, with ${tables} sample tables and ${cases} test cases. Try it, then run the evaluation.`
+            : t`Your copy is ready. Try it, then add test cases.`,
+        variant: 'success',
+      })
+      goToDraft(r.slug)
+    },
   })
+  const freeName = taken?.slug
   if (templates.isLoading) return <Skeleton className='h-32' />
   if (templates.isError)
     return (
@@ -249,6 +274,12 @@ const TemplateGallery = () => {
   return (
     <div className='space-y-3'>
       {error && <Alert text={error} variant='red' />}
+      {templates.data?.length === 0 && (
+        <Alert
+          text={t`No templates are available yet. Start from blank instead; you can add rules and tables step by step.`}
+          variant='primary'
+        />
+      )}
       <div className='grid gap-3 md:grid-cols-2'>
         {(templates.data ?? []).map((tpl) => (
           <div
@@ -260,6 +291,26 @@ const TemplateGallery = () => {
               {tpl.tag && <Badge color='violet' label={tpl.tag} />}
             </div>
             <p className='text-13 text-gray-11'>{tpl.description}</p>
+            {tpl.givesBack && tpl.givesBack.length > 0 && (
+              <p className='text-12 text-gray-11'>
+                <span className='font-medium text-gray-12'>{t`Gives back:`}</span>{' '}
+                {tpl.givesBack.join(' · ')}
+              </p>
+            )}
+            {taken?.id === tpl.id && freeName && (
+              <div className='space-y-2'>
+                <Alert
+                  text={t`You already have an agent with this name. We never overwrite it. You can make the copy under the name ${freeName} instead.`}
+                  variant='primary'
+                />
+                <Button
+                  label={t`Create it as ${freeName}`}
+                  loading={install.isPending}
+                  size='sm'
+                  onClick={() => install.mutate({ id: tpl.id, slug: freeName })}
+                />
+              </div>
+            )}
             {picked === tpl.id ? (
               <div className='space-y-2'>
                 <p className='text-13 text-gray-12'>
@@ -270,7 +321,7 @@ const TemplateGallery = () => {
                     label={t`Create my copy`}
                     loading={install.isPending}
                     size='sm'
-                    onClick={() => install.mutate(tpl.id)}
+                    onClick={() => install.mutate({ id: tpl.id })}
                   />
                   <Button
                     color='gray'

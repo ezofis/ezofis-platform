@@ -26,11 +26,11 @@ describe('normalizeOverviewItem', () => {
       'draft',
     )
   })
-  it('reads camelCase too', () => {
+  it('reads camelCase too, and turns the server share into percent', () => {
     expect(
-      normalizeOverviewItem({ reviewRate: 3, slug: 'x', status: 'live' })
+      normalizeOverviewItem({ reviewRate: 0.03, slug: 'x', status: 'live' })
         .reviewRate,
-    ).toBe(3)
+    ).toBeCloseTo(3)
   })
 })
 

@@ -1,0 +1,10 @@
+category,auto_approve_limit,manager_limit,allowed,procurement_review,notes
+office_supplies,250,2000,yes,no,"Paper, pens and small desk items"
+hardware,500,5000,yes,no,"Computers, screens, phones and accessories"
+software,0,0,yes,yes,Licences and subscriptions always go through procurement
+travel,300,3000,yes,no,"Tickets and hotels"
+services,0,10000,yes,no,"Consultants, contractors, training and repairs"
+furniture,300,3000,yes,no,"Desks, chairs and storage"
+marketing,500,5000,yes,no,"Print, events and promotional items"
+gift_cards,0,0,no,no,Not bought through purchase requests
+personal,0,0,no,no,Personal items are not company purchases
