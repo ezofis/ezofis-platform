@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { agentUseApi, agentUseKeys } from '@/api/v6/agentUse'
 import Button from '@/components/base/button/Button'
 import InputText from '@/components/base/inputs/InputText'
+import { agentDraftKey } from '@/pages/workflows/hooks/useAgentDraftEditor'
 import UseResult from './UseResult'
 import useUseErrorText from './useUseErrorText'
 
@@ -19,8 +20,12 @@ export default function StartNewWorkflow({ slug }: { slug: string }) {
   const [name, setName] = useState('')
   const create = useMutation({
     mutationFn: () => agentUseApi.newWorkflow(slug, name),
+    // The header's "Used by N workflows" comes from the draft: refresh both.
     onSuccess: () =>
-      client.invalidateQueries({ queryKey: agentUseKeys.whereUsed(slug) }),
+      Promise.all([
+        client.invalidateQueries({ queryKey: agentUseKeys.whereUsed(slug) }),
+        client.invalidateQueries({ queryKey: agentDraftKey(slug) }),
+      ]),
   })
   const made = create.data
   const madeTitle = () => {

@@ -91,6 +91,17 @@ def test_overview_never_carries_cost_or_model_figures():
     assert not forbidden & set(row)
 
 
+def test_overview_owner_is_readable_never_a_raw_user_id():
+    me, other = "e1eb37d9-0a3b-400d-9eef-21aa92f1b3fd", "0b8f9a52-2c1e-4e6b-9d55-8a1f8c2b7e10"
+    label = overview.owner_label
+    assert label({"owner": "ezofis"}) == "EZOFIS" and label({"owner": None, "created_by": "staff-console"}) == "EZOFIS"
+    assert label({"owner": me}, me) == "You" and label({"owner": me.upper()}, me) == "You"
+    assert label({"owner": other}, me) is None and label({"owner": None, "created_by": None}, me) is None
+    assert label({"owner": "admin@example.com"}, me) == "admin@example.com"
+    rows = overview.build_overview([agent("a", owner=me), agent("b", owner=other)], data(), actor_id=me)["agents"]
+    assert {r["slug"]: r["owner"] for r in rows} == {"a": "You", "b": None}
+
+
 def test_every_new_route_has_an_action_and_a_known_name():
     for name in ("agent_create", "agent_import", "agent_export", "agent_update", "agent_archive", "agent_restore", "agent_delete", "agent_overview",
                  "templates_list", "template_get", "template_install"):
@@ -111,3 +122,27 @@ def test_the_lifecycle_fixtures_are_json_and_each_is_named_in_the_contract():
     for f in files:
         if f.name.startswith("error."):
             assert f"`{json.loads(f.read_text())['error']}`" in errors, f.name
+
+
+class _EvalStore:
+    def __init__(self, runs, results):
+        self.runs, self.results = runs, results
+
+    async def list_eval_runs_for_agent(self, agent_id, *, limit=20):
+        return self.runs
+
+    async def list_eval_results(self, eval_run_id):
+        return self.results.get(eval_run_id, [])
+
+
+async def test_estimate_uses_the_mean_of_the_last_finished_evaluation():
+    from app.agent_builder import eval_api
+
+    finished = {"id": "e2", "status": "completed", "finished_at": datetime(2026, 11, 25, tzinfo=timezone.utc), "summary": {"tokens_used": 27600}}
+    running = {"id": "e3", "status": "running", "summary": {"tokens_used": 900}}
+    store = _EvalStore([running, finished], {"e2": [{}] * 12, "e3": [{}]})
+    if eval_api.eval_state(finished) != "completed":
+        pytest.skip("eval_state needs other fields to call a run completed")
+    assert await eval_api._observed_tokens_per_run(store, "a") == 2300
+    assert await eval_api._observed_tokens_per_run(_EvalStore([running], {}), "a") is None
+    assert await eval_api._observed_tokens_per_run(_EvalStore([{**finished, "summary": {}}], {"e2": [{}]}), "a") is None

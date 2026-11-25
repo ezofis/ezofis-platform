@@ -243,9 +243,9 @@ public static partial class AgentUseBuilder
         var blocks = new JsonArray
         {
             Block(StartId, "START", "Start", "form_submission", 80, 200, "#2BCCBA", "mdi-form-select", new JsonArray(user), start: true),
-            Block(agentId, "AGENT", agent.Name, "agent", 330, 200, "#A65EEA", "mdi-robot-outline", new JsonArray(), agentNode: node),
-            Block(ReviewId, "INTERNAL_ACTOR", "Review", "manual_user", 580, 200, "#A65EEA", "mdi-account-check-outline", new JsonArray(user)),
-            Block(EndId, "END", "End", "end", 830, 200, "#A65EEA", "mdi-flag-checkered", new JsonArray()),
+            Block(agentId, "AGENT", agent.Name, "agent", 480, 200, "#A65EEA", "mdi-robot-outline", new JsonArray(), agentNode: node),
+            Block(ReviewId, "INTERNAL_ACTOR", "Review", "manual_user", 880, 200, "#A65EEA", "mdi-account-check-outline", new JsonArray(user)),
+            Block(EndId, "END", "End", "end", 1280, 200, "#A65EEA", "mdi-flag-checkered", new JsonArray()),
         };
         var rules = new JsonArray
         {

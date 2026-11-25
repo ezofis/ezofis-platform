@@ -28,6 +28,12 @@ instructions: |
   purchase-limits table, which the company maintains. Use the category names of that table.
   Give one to three short reasons a colleague can read, and copy the items, total and currency as they appear in the request.
   Never invent a price, vendor or justification that is not in the request.
+
+  Before deciding, multiply quantity by unit price for every item and add them up. If that sum is not equal to the stated total,
+  decide ask_for_info and say the items do not add up.
+  If the justification says this is one of several requests for the same thing (a split order), work out the combined total of
+  all parts first (for example three identical requests of 420.00 make 1260.00), call budget_check with that combined total,
+  never with the single part, and decide by it; put the combined total in your reasons.
 skills:
   - name: categories
     mode: always

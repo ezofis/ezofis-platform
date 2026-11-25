@@ -13,6 +13,7 @@ import {
 import { workflowsApiV6 } from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import { agentDraftKey } from '@/pages/workflows/hooks/useAgentDraftEditor'
 import { stepOptions } from './useItModel'
 import UseResult from './UseResult'
 import useUseErrorText from './useUseErrorText'
@@ -68,7 +69,11 @@ export default function AddToWorkflow({ slug }: { slug: string }) {
     onSuccess: async () => {
       setRules([])
       setAskLive(false)
-      await client.invalidateQueries({ queryKey: agentUseKeys.whereUsed(slug) })
+      // The header's "Used by N workflows" comes from the draft: refresh both.
+      await Promise.all([
+        client.invalidateQueries({ queryKey: agentUseKeys.whereUsed(slug) }),
+        client.invalidateQueries({ queryKey: agentDraftKey(slug) }),
+      ])
     },
   })
 

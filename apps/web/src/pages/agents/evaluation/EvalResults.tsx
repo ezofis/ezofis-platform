@@ -18,6 +18,20 @@ import useEvalErrorText from './useEvalErrorText'
 const show = (v: unknown) =>
   v == null ? '–' : typeof v === 'string' ? v : JSON.stringify(v, null, 2)
 
+/** The agent's own reasons and summary, when its answer has them (shown as plain text before the raw answer). */
+const plainAnswer = (v: unknown): { reasons: string[]; summary: string } => {
+  if (!v || typeof v !== 'object' || Array.isArray(v))
+    return { reasons: [], summary: '' }
+  const o = v as Record<string, unknown>
+  const reasons = Array.isArray(o.reasons)
+    ? o.reasons.filter((r): r is string => typeof r === 'string' && !!r.trim())
+    : []
+  return {
+    reasons,
+    summary: typeof o.summary === 'string' ? o.summary : '',
+  }
+}
+
 /** Per-case results of one evaluation: wrong cases first, each with "Why?" and a way to Try it. */
 export default function EvalResults({
   evaluation,
@@ -147,20 +161,44 @@ function CaseWhy({
             ))}
         </ul>
       ) : null}
-      <div className='grid gap-2 sm:grid-cols-2'>
-        <div>
-          <div className='text-12 text-gray-10'>{t`Expected`}</div>
-          <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
-            {show(w.expected)}
-          </pre>
+      {(() => {
+        const plain = plainAnswer(w.got)
+        return plain.summary || plain.reasons.length ? (
+          <div
+            className='space-y-1 rounded-md bg-gray-2 p-2 text-12 text-gray-12'
+            data-testid='eval-why-plain'
+          >
+            <div className='text-gray-10'>{t`What the agent said`}</div>
+            {plain.summary ? <p>{plain.summary}</p> : null}
+            {plain.reasons.length ? (
+              <ul className='list-disc space-y-0.5 pl-5'>
+                {plain.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null
+      })()}
+      <details>
+        <summary className='cursor-pointer text-12 text-gray-11 hover:text-gray-12'>
+          {t`Show the full answer`}
+        </summary>
+        <div className='mt-1 grid gap-2 sm:grid-cols-2'>
+          <div>
+            <div className='text-12 text-gray-10'>{t`Expected`}</div>
+            <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
+              {show(w.expected)}
+            </pre>
+          </div>
+          <div>
+            <div className='text-12 text-gray-10'>{t`The agent answered`}</div>
+            <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
+              {show(w.got)}
+            </pre>
+          </div>
         </div>
-        <div>
-          <div className='text-12 text-gray-10'>{t`The agent answered`}</div>
-          <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
-            {show(w.got)}
-          </pre>
-        </div>
-      </div>
+      </details>
       {w.steps.length ? (
         <details>
           <summary className='cursor-pointer text-12 text-gray-11 hover:text-gray-12'>

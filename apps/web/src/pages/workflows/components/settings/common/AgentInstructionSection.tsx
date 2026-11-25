@@ -17,10 +17,14 @@ interface Props {
   instructions: string
   /** Note kept on this node only. */
   note: string
+  /** Start expanded (the Agents module's Instructions tab has nothing else to show). */
+  defaultOpen?: boolean
   /** Why editing is off (loading, no agent chosen, or API not ready). */
   disabledReason?: string
   /** `disabledReason` is a failed load: shown as an error and the editor is hidden. */
   failed?: boolean
+  /** Show the per-node note. Off outside a workflow step, where there is no node. */
+  showNote?: boolean
   /** Model rewrite; undefined means the service does not offer it yet. */
   improve?: (text: string) => Promise<string>
   onInstructions: (value: string) => void
@@ -28,16 +32,18 @@ interface Props {
 }
 
 export default function AgentInstructionSection({
+  defaultOpen = false,
   disabledReason,
   failed,
   improve,
   instructions,
   note,
+  showNote = true,
   onInstructions,
   onNote,
 }: Props) {
   const { t } = useLingui()
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(defaultOpen)
   const [busy, setBusy] = useState(false)
   const [improveFailed, setImproveFailed] = useState(false)
   const [proposal, setProposal] = useState<string | null>(null)
@@ -166,20 +172,22 @@ export default function AgentInstructionSection({
           </SettingCard>
         )}
 
-        <SettingCard
-          description={t`Applies to this step only, in this workflow. It is added after the agent's instruction. The instruction above applies to every workflow that uses this agent.`}
-          icon='lucide:sticky-note'
-          iconClassName='text-orange-10'
-          title={t`Note for this node`}
-        >
-          <InputTextarea
-            aria-label={t`Note for this node`}
-            maxLength={NOTE_LIMIT}
-            rows={3}
-            value={note}
-            onChange={onNote}
-          />
-        </SettingCard>
+        {showNote ? (
+          <SettingCard
+            description={t`Applies to this step only, in this workflow. It is added after the agent's instruction. The instruction above applies to every workflow that uses this agent.`}
+            icon='lucide:sticky-note'
+            iconClassName='text-orange-10'
+            title={t`Note for this node`}
+          >
+            <InputTextarea
+              aria-label={t`Note for this node`}
+              maxLength={NOTE_LIMIT}
+              rows={3}
+              value={note}
+              onChange={onNote}
+            />
+          </SettingCard>
+        ) : null}
       </div>
     </SettingsSection>
   )

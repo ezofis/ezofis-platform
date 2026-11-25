@@ -10,6 +10,7 @@ computed here, from the run store, so the web only draws it: status label, wheth
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -71,7 +72,26 @@ def status_label(agent: dict[str, Any], *, draft_number: Optional[int], publishe
     return "draft"
 
 
-def agent_row(agent: dict[str, Any], data: dict[str, dict[str, dict[str, Any]]]) -> dict[str, Any]:
+_EZOFIS_OWNERS = {"ezofis", "staff-console"}
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def owner_label(agent: dict[str, Any], actor_id: Optional[str] = None) -> Optional[str]:
+    """Who owns the agent, as a person reads it: "EZOFIS" for agents EZOFIS installed, "You" for the caller's own, never a raw
+    user id (this service stores ids, not names); another person's id gives None and the list shows a dash."""
+    raw = str(agent.get("owner") or agent.get("created_by") or "").strip()
+    if not raw:
+        return None
+    if raw.lower() in _EZOFIS_OWNERS:
+        return "EZOFIS"
+    if actor_id and raw.lower() == actor_id.strip().lower():
+        return "You"
+    if _UUID_RE.match(raw):
+        return None
+    return raw
+
+
+def agent_row(agent: dict[str, Any], data: dict[str, dict[str, dict[str, Any]]], actor_id: Optional[str] = None) -> dict[str, Any]:
     aid = str(agent["id"])
     ver = data["versions"].get(aid, {})
     draft_number, published_number = ver.get("draft_number"), ver.get("published_number")
@@ -86,7 +106,7 @@ def agent_row(agent: dict[str, Any], data: dict[str, dict[str, dict[str, Any]]])
         "draft_version": draft_number, "changes_waiting": label == "live_changes_waiting",
         "last_run_at": _iso(last["started_at"]) if last else None, "last_run_outcome": last.get("outcome") if last else None,
         "runs_30d": runs, "review_rate": rate, "needs_attention": rate is not None and rate > ATTENTION_THRESHOLD and label != "archived",
-        "owner": agent.get("owner") or agent.get("created_by"), "icon": KIND_ICONS.get(agent.get("kind")), "updated_at": _iso(agent.get("updated_at")),
+        "owner": owner_label(agent, actor_id), "icon": KIND_ICONS.get(agent.get("kind")), "updated_at": _iso(agent.get("updated_at")),
     }
 
 
@@ -99,9 +119,10 @@ def _matches(row: dict[str, Any], flt: str) -> bool:
             "needs_attention": row["needs_attention"]}[flt]
 
 
-def build_overview(agents: list[dict[str, Any]], data: dict[str, dict[str, dict[str, Any]]], *, flt: str = "all", q: str = "") -> dict[str, Any]:
+def build_overview(agents: list[dict[str, Any]], data: dict[str, dict[str, dict[str, Any]]], *, flt: str = "all", q: str = "",
+                   actor_id: Optional[str] = None) -> dict[str, Any]:
     needle = q.strip().lower()
-    rows = [agent_row(a, data) for a in agents]
+    rows = [agent_row(a, data, actor_id) for a in agents]
     if needle:
         rows = [r for r in rows if needle in r["name"].lower() or needle in r["purpose"].lower()]
     rows.sort(key=lambda r: r["updated_at"] or "", reverse=True)
@@ -120,5 +141,5 @@ async def agent_overview(tenant_id: str, filter: str = "all", q: str = "", actor
 
     copies = await copy_agent_ids_of(repo)
     agents = [a for a in await repo.list_agents() if str(a["id"]) not in copies]
-    return build_overview(agents, await fetch_overview_data(repo), flt=filter, q=q[:Q_MAX])
+    return build_overview(agents, await fetch_overview_data(repo), flt=filter, q=q[:Q_MAX], actor_id=actor.id)
 

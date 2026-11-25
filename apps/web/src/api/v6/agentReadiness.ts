@@ -89,6 +89,8 @@ export const getPublishReadiness = async (
   const { data } = await axiosV6({
     headers: tenantHeaders(),
     method: 'GET',
+    // The Evaluation tab reads the same URL at the same time; keep both calls.
+    skipCancellation: true,
     url: `${BASE}/agents/${encodeURIComponent(slug)}/publish-readiness`,
   })
   return normalizeReadiness(data ?? {})

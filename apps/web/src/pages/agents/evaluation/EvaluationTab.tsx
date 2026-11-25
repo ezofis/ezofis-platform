@@ -133,7 +133,9 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
 
   const estimateCases = estimate.data?.cases ?? 0
   const estimateTime = estimate.data?.timeText ?? ''
-  const estimateTokens = estimate.data?.admin?.tokensTypical ?? null
+  const estimateTokensRaw = estimate.data?.admin?.tokensTypical ?? null
+  const estimateTokens =
+    estimateTokensRaw == null ? null : estimateTokensRaw.toLocaleString()
   const versionNumber = evaluation?.version?.number ?? 0
   const runsDone = evaluation?.progress.done ?? 0
   const runsTotal = evaluation?.progress.total ?? 0

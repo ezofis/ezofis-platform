@@ -578,7 +578,13 @@ export const agentEvaluationApi = {
   /** Publish readiness with the meters and the account's thresholds. */
   readiness: (slug: string) =>
     call(async () => {
-      const { data } = await axiosV6.get(`${agentPath(slug)}/publish-readiness`)
+      // The gate bar asks the same URL at the same moment under its own key;
+      // without this the shared de-duplication cancels one of the two calls
+      // and this tab shows "Could not load the pass rules".
+      const { data } = await axiosV6.get(
+        `${agentPath(slug)}/publish-readiness`,
+        { skipCancellation: true },
+      )
       return normalizeReadinessMeters(data)
     }),
   start: (slug: string, body: EvalRunBody = {}) =>
