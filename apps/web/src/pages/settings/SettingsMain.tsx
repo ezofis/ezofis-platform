@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Code2,
   FileBarChart2,
+  FileStack,
   FileText,
   FlaskConical,
   FolderOpen,
@@ -42,6 +43,7 @@ import FormConfiguration from './components/FormConfiguration'
 import GroupManagement from './components/GroupManagement'
 import LicenseSettings from './components/license/LicenseSettings'
 import ManageUser from './components/ManageUser'
+import PdfTemplatesSettings from './components/pdf-templates/PdfTemplatesSettings'
 import PortalConfiguration from './components/PortalConfiguration'
 import RolesPermissions from './components/RolesPermissions'
 import WorkflowConfiguration from './components/WorkflowConfiguration'
@@ -72,6 +74,7 @@ const SETTINGS_PAGES = new Set([
   'form-configuration',
   'group-management',
   'license',
+  'pdf-templates',
   'playground',
   'portal-configuration',
   'report-builder',
@@ -89,6 +92,7 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'portal-configuration',
   'report-builder',
   'agent-builder',
+  'pdf-templates',
   'delegation',
 ]
 
@@ -110,6 +114,7 @@ const PLATFORM_SETTINGS_KEYS = [
 const SETTINGS_PAGE_PERMISSIONS: Record<string, string[]> = {
   'folder-configuration': ['folder-create'],
   'form-configuration': ['form'],
+  'pdf-templates': ['workflow'],
   'portal-configuration': ['portal'],
   'report-builder': ['report-builder'],
   'workflow-configuration': ['workflow'],
@@ -265,6 +270,17 @@ export default function SettingsMain() {
     )
   }
 
+  if (activePage === 'pdf-templates') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <PdfTemplatesSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
   if (activePage === 'delegation') {
     return (
       <SettingsDetailShell>
@@ -389,6 +405,13 @@ function SettingsLanding({
         icon: Bot,
         key: 'agent-builder',
         title: t`Agent Builder`,
+      },
+      {
+        description: t`Design quote, invoice and letter templates for workflow documents.`,
+        icon: FileStack,
+        key: 'pdf-templates',
+        permissionKeys: ['workflow'],
+        title: t`Document Designer`,
       },
       {
         description: t`Choose backup users so workflow requests keep moving while someone is on leave.`,

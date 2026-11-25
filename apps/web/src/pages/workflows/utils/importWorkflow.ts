@@ -584,6 +584,13 @@ export const importWorkflow = (
         // End node - finished requests can be re-initiated
         reprocess: block.settings?.reprocess,
         ...(templateJsonString ? { templateJson: templateJsonString } : {}),
+        // Saved PDF template the Document Generator design came from (Settings › PDF Templates).
+        ...(block.settings?.pdfTemplateId
+          ? {
+              pdfTemplateId: String(block.settings.pdfTemplateId),
+              pdfTemplateName: String(block.settings.pdfTemplateName || ''),
+            }
+          : {}),
         actedActivityBlockId: block.settings?.actedActivityBlockId ?? null,
         // Manual User - Checklist
         checklistItems: Array.isArray(block.settings?.checklistItems)

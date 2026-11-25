@@ -237,6 +237,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowConditionRouter, WorkflowConditionRouter>();
         services.AddScoped<IWorkflowConnectorRunner, WorkflowConnectorRunner>();
         services.AddScoped<IWorkflowDelegationService, WorkflowDelegationService>();
+        services.AddScoped<IPdfTemplateService, PdfTemplateService>();
         services.AddScoped<IWorkflowSubProcessService, WorkflowSubProcessService>();
 
         services.AddHttpClient(nameof(FieldMappingService), client =>
