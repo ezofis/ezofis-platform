@@ -105,10 +105,35 @@ export const useCurrentLicense = (enabled = true) =>
 
 export const upgradeRequestQueryKey = ['license', 'request'] as const
 
-/** Request upgrade: sends the chosen plan to EZOFIS (License Center, Approvals). No key is created for the customer. */
-export const requestUpgrade = async (plan: UpgradePlan, users: number) =>
-  (await axiosV6.post<UpgradeRequestView>('license/upgrade', { plan, users }))
-    .data
+/** Who EZOFIS sales should contact about an upgrade request. */
+export type RequestContact = { email: string; orgName: string; phone: string }
+
+/**
+ * Request upgrade: sends the chosen plan and the contact to EZOFIS (License Center, Approvals, and an email to sales).
+ * No key is created for the customer. Starter is always 10 users; the API fixes that.
+ */
+export const requestUpgrade = async (
+  plan: UpgradePlan,
+  users: number,
+  contact: RequestContact,
+) =>
+  (
+    await axiosV6.post<UpgradeRequestView>('license/upgrade', {
+      plan,
+      users,
+      ...contact,
+    })
+  ).data
+
+/** Prefill for the request form: the last request's contact, else the workspace name and the admin's email. */
+export const useRequestContact = (enabled: boolean) =>
+  useQuery({
+    enabled,
+    queryKey: ['license', 'request-contact'] as const,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await axiosV6.get<RequestContact>('license/request-contact')).data,
+  })
 
 /** The workspace's latest upgrade request that is not applied yet, or null. */
 export const useUpgradeRequest = (enabled = true) =>

@@ -108,8 +108,9 @@ public sealed class LicenseKeyMailer(
     }
 
     /// <summary>
-    /// A customer sent an upgrade request: tells the customer's admin it was received, and tells EZOFIS staff
-    /// (config <c>Licensing:Notify:Emails</c>, else <c>PlatformStaff:Emails</c>) that it waits in Approvals.
+    /// A customer sent an upgrade request: tells the customer's admin it was received, and tells EZOFIS sales and staff
+    /// (config <c>Licensing:Sales:Emails</c> plus <c>Licensing:Notify:Emails</c>, else <c>PlatformStaff:Emails</c>) that
+    /// it waits in Approvals, with the contact details the admin gave.
     /// Never throws: the request is saved whatever happens to the emails.
     /// </summary>
     public async Task SendRequestEmailsAsync(string keyId, string requestedBy, CancellationToken ct)
@@ -137,6 +138,7 @@ public sealed class LicenseKeyMailer(
             var reasons = await db.LaApprovals.AsNoTracking().Where(a => a.KeyId == keyId)
                 .OrderByDescending(a => a.RequestedAt).Select(a => a.Reasons).FirstOrDefaultAsync(ct) ?? [];
             var appUrl = AppUrl();
+            var contact = UpgradeContact.FromJson(key.RequestContactJson);
 
             // 1. Customer: "we received your request"
             var customerTo = FirstEmail(requestedBy, tenant?.Email, customer.ContactEmail);
@@ -169,10 +171,12 @@ public sealed class LicenseKeyMailer(
                     "A customer asked to upgrade from the app. It is waiting in License Center → Approvals.",
                     Rows(("Request", key.KeyId), ("Customer", $"{customer.Name} ({customer.CustomerId})"), ("Workspace", workspace),
                         ("Tenant ID", dep.TenantId?.ToString() ?? "–"), ("Requested by", requestedBy), ("Plan", plan), ("Named users", users),
-                        ("Needs approval for", string.Join(", ", reasons.Select(ReasonLabel)))),
+                        ("Needs approval for", string.Join(", ", reasons.Select(ReasonLabel))),
+                        ("Organisation", contact?.OrgName ?? "–"), ("Contact email", contact?.Email ?? "–"),
+                        ("Phone", contact?.Phone ?? "–")),
                     Button(link, "Open Approvals") +
                     "<p style=\"margin:10px 0 0\">Approve and sign it to email the activation code and certificate to the customer, or reject it.</p>",
-                    "You're receiving this email because you are on the EZOFIS license staff list."), ct);
+                    "You're receiving this email because you are on the EZOFIS sales or license staff list."), ct);
                 await AuditAsync(key, requestedBy, "REQUEST_STAFF_NOTIFIED", new { to = staff }, ct);
             }
         }
@@ -188,7 +192,8 @@ public sealed class LicenseKeyMailer(
             s.GetChildren().Select(c => c.Value?.Trim()).Where(v => !string.IsNullOrEmpty(v) && v.Contains('@')).Select(v => v!).ToList();
         var list = Read(configuration.GetSection("Licensing:Notify:Emails"));
         if (list.Count == 0) list = Read(configuration.GetSection("PlatformStaff:Emails"));
-        return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return Read(configuration.GetSection("Licensing:Sales:Emails")).Concat(list)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static string ReasonLabel(string r) => r switch

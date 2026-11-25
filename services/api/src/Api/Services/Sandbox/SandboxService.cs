@@ -55,14 +55,14 @@ public sealed record SandboxStatus(
     bool IsTrial,
     // Current plan name from the license, null when unknown.
     string? Plan,
-    // App on an active Business or Enterprise license that has no sandbox yet.
+    // App on an active paid license (Starter, Business or Enterprise) that has no sandbox yet.
     bool CanCreateSandbox);
 
 /// <summary>Stored in TenantJobs.PayloadJson. SandboxTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
 public sealed record CreateSandboxPayload(Guid SandboxTenantId);
 
 /// <summary>
-/// Trial App state (days left, view-only lock, one extension, reminders) and "Create sandbox" for paid Business and
+/// Trial App state (days left, view-only lock, one extension, reminders) and "Create sandbox" for paid Starter, Business and
 /// Enterprise Apps (catalog.Tenants only).
 /// </summary>
 public sealed class SandboxService(
@@ -123,7 +123,7 @@ public sealed class SandboxService(
             IsTrialApp(t), plan?.Plan, CanCreateSandbox(t, plan));
     }
 
-    /// <summary>The license decides the plan (active Business / Enterprise); the App must not have a sandbox yet.</summary>
+    /// <summary>The license decides the plan (active Starter, Business or Enterprise); the App must not have a sandbox yet.</summary>
     private static bool CanCreateSandbox(Tenant t, TenantPlan? plan) =>
         t.Environment == TenantEnvironment.Live && t.PairedTenantId == null && plan is { CanCreateSandbox: true };
 
@@ -150,7 +150,7 @@ public sealed class SandboxService(
     }
 
     /// <summary>
-    /// "Create sandbox": for a paid Business or Enterprise App without a sandbox. Queues a create-sandbox job and starts
+    /// "Create sandbox": for an App on a paid plan (Starter, Business or Enterprise) without a sandbox. Queues a create-sandbox job and starts
     /// it at once. A retry after a failed run reuses the sandbox tenant id, so no half-made tenant is left behind.
     /// Returns (job, null) or (null, error).
     /// </summary>
@@ -164,8 +164,8 @@ public sealed class SandboxService(
         var plan = await plans.GetPlanAsync(t, ct);
         if (!plan.CanCreateSandbox)
             return (null, IsTrialApp(t)
-                ? "Upgrade first. A sandbox comes with the Business and Enterprise plans."
-                : "A sandbox comes with an active Business or Enterprise plan.");
+                ? "Upgrade first. A sandbox comes with every paid plan."
+                : "A sandbox comes with an active Starter, Business or Enterprise plan.");
 
         // A run that has not finished within 15 minutes is treated as stopped (e.g. the app restarted mid-run).
         var stale = DateTime.UtcNow.AddMinutes(-15);

@@ -1,13 +1,10 @@
-import type { AxiosError } from 'axios'
 import { useLingui } from '@lingui/react/macro'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { getV6ApiErrorMessage } from '@/api/v6/auth'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import {
-  requestUpgrade,
   type UpgradePlan,
   upgradeRequestQueryKey,
   type UpgradeResult,
@@ -15,13 +12,17 @@ import {
   useUpgradeRequest,
 } from './api'
 import ApplyLicenseKeyDialog from './ApplyLicenseKeyDialog'
+import RequestPlanDialog from './RequestPlanDialog'
 import './license.css'
+
+/** Starter is a flat 10 named users (the API fixes it to 10). */
+const STARTER_USERS = 10
 
 /** Same limits as the plan catalogue (license_authority.la_plan_catalogue); the API checks them again. */
 export const PLAN_USERS: Record<UpgradePlan, { max?: number; min: number }> = {
   Business: { min: 25 },
   Enterprise: { min: 100 },
-  Starter: { max: 10, min: 1 },
+  Starter: { max: STARTER_USERS, min: STARTER_USERS },
 }
 
 const PLAN_NAMES: Record<string, UpgradePlan> = {
@@ -48,81 +49,85 @@ type Props = {
 
 /**
  * Upgrade plans (the /upgrade page). Following the License Module spec, EZOFIS issues every key: the admin picks
- * Starter / Business / Enterprise and the number of users and sends a request. It waits in License Center,
- * Approvals; staff approve and sign it and email the activation code, which the admin applies here or in
- * Settings, License & Subscription. A newer request replaces one still waiting. Payment happens outside the app.
+ * Starter (selected first; a flat 10 users) / Business (from 25 users) / Enterprise (from 100), then gives the contact
+ * for EZOFIS sales (organisation, phone, email) and sends a request. It waits in License Center, Approvals; staff
+ * approve and sign it and email the activation code, which the admin applies here or in Settings, License &
+ * Subscription. A newer request replaces one still waiting. Payment happens outside the app (Stripe for Starter
+ * comes in phase 2).
  */
 const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const current = useCurrentLicense(true)
   const request = useUpgradeRequest(true)
-  const [plan, setPlan] = useState<UpgradePlan>('Business')
-  const [users, setUsers] = useState(25)
+  const [plan, setPlan] = useState<UpgradePlan>('Starter')
+  const [picked, setPicked] = useState(false)
   const [sent, setSent] = useState(false)
   const [applyOpen, setApplyOpen] = useState(false)
+  const [requestOpen, setRequestOpen] = useState(false)
   const inUse = current.data?.usersInUse ?? 1
-  const limits = PLAN_USERS[plan]
-  const validation =
-    users < limits.min
-      ? t`${plan} starts at ${limits.min} users.`
-      : limits.max && users > limits.max
-        ? t`Starter allows up to 10 users. Choose Business for more.`
-        : null
+  const starterTooSmall = inUse > STARTER_USERS
+  // No users stepper: Starter is 10 users; Business / Enterprise start at their minimum (or today's count, if
+  // higher) and EZOFIS sales confirms the final number.
+  const users =
+    plan === 'Starter' ? STARTER_USERS : Math.max(PLAN_USERS[plan].min, inUse)
 
-  const send = useMutation({
-    mutationFn: () => requestUpgrade(plan, users),
-    onSuccess: (r) => {
-      queryClient.setQueryData(upgradeRequestQueryKey, r)
-      setSent(true)
-    },
-  })
-  const serverError = send.error
-    ? getV6ApiErrorMessage(
-        (send.error as AxiosError).response?.data,
-        t`The request could not be sent. Try again.`,
-      )
-    : null
+  // Starter is selected first, unless more people already use the workspace than Starter includes.
+  useEffect(() => {
+    if (!picked && starterTooSmall && plan === 'Starter') setPlan('Business')
+  }, [picked, starterTooSmall, plan])
+
+  const validation =
+    plan === 'Starter' && starterTooSmall
+      ? t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`
+      : null
 
   const close = () => {
-    send.reset()
     setSent(false)
     onClose()
   }
 
   const cards: {
+    /** Ribbon on top of the card. */
+    badge?: string
     credits: string
     desc: string
     features: string[]
     icon: string
     id: UpgradePlan
-    popular?: boolean
+    price: string
+    priceNote: string
     users: string
   }[] = [
     {
+      badge: t`Best for small teams`,
       credits: t`1,500 AI credits / month`,
       desc: t`For small teams getting started`,
       features: [
         t`Folders, forms and workflows`,
         t`AI document processing`,
         t`Credits shared by all users`,
+        t`Sandbox for testing changes`,
       ],
       icon: 'lucide:sparkles',
       id: 'Starter',
-      users: t`Up to 10 users`,
+      price: t`$210 / month`,
+      priceNote: t`10 users × $21 · $1,750 one-time setup, non-refundable`,
+      users: t`10 users included`,
     },
     {
+      badge: t`Most popular`,
       credits: t`60,000+ AI credits / year`,
       desc: t`For growing teams that automate more`,
       features: [
         t`Everything in Starter`,
         t`Multi-agent workflows`,
         t`API access and ERP connectors`,
-        t`Sandbox for testing changes`,
       ],
       icon: 'lucide:briefcase-business',
       id: 'Business',
-      popular: true,
+      price: t`Custom quote`,
+      priceNote: t`EZOFIS sales prepares your offer`,
       users: t`From 25 users`,
     },
     {
@@ -136,6 +141,8 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
       ],
       icon: 'lucide:building-2',
       id: 'Enterprise',
+      price: t`Custom quote`,
+      priceNote: t`EZOFIS sales prepares your offer`,
       users: t`From 100 users`,
     },
   ]
@@ -155,10 +162,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
         <h1>{title}</h1>
         <p>{text}</p>
       </div>
-      <span className='lic-free'>
-        <Icon name='lucide:shield-check' />
-        {t`No payment needed now`}
-      </span>
     </header>
   )
 
@@ -275,7 +278,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                 className={cn(
                   'pc-card',
                   plan === c.id && 'on',
-                  c.popular && 'pop',
+                  c.badge && 'pop',
                 )}
               >
                 <input
@@ -283,17 +286,11 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                   name='licPlan'
                   type='radio'
                   onChange={() => {
+                    setPicked(true)
                     setPlan(c.id)
-                    const r = PLAN_USERS[c.id]
-                    setUsers((n) =>
-                      Math.min(r.max ?? Infinity, Math.max(n, r.min, inUse)),
-                    )
-                    send.reset()
                   }}
                 />
-                {c.popular && (
-                  <span className='pc-badge'>{t`Most popular`}</span>
-                )}
+                {c.badge && <span className='pc-badge'>{c.badge}</span>}
                 <div className='pc-top'>
                   <span className='pc-ic'>
                     <Icon name={c.icon} />
@@ -305,6 +302,10 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                 <div className='pc-title'>
                   <b className='pc-name'>{c.id}</b>
                   <span className='pc-desc'>{c.desc}</span>
+                </div>
+                <div className='pc-price'>
+                  <b>{c.price}</b>
+                  <span>{c.priceNote}</span>
                 </div>
                 <div className='pc-stats'>
                   <span>
@@ -328,42 +329,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
             ))}
           </div>
 
-          <div className='pc-users'>
-            <div>
-              <b>{t`Number of users`}</b>
-              <span>{t`${inUse} people use this workspace today. You can add more later.`}</span>
-            </div>
-            <div className='pc-step'>
-              <button
-                aria-label={t`Fewer users`}
-                disabled={users <= 1}
-                type='button'
-                onClick={() => setUsers((n) => Math.max(1, n - 1))}
-              >
-                <Icon name='lucide:minus' />
-              </button>
-              <input
-                aria-label={t`Number of users`}
-                min={1}
-                type='number'
-                value={users}
-                onChange={(e) =>
-                  setUsers(Math.max(1, Number(e.target.value) || 1))
-                }
-              />
-              <button
-                aria-label={t`More users`}
-                type='button'
-                onClick={() => setUsers((n) => n + 1)}
-              >
-                <Icon name='lucide:plus' />
-              </button>
-            </div>
-          </div>
-
-          {(validation ?? serverError) && (
-            <div className='lic-error'>{validation ?? serverError}</div>
-          )}
+          {validation && <div className='lic-error'>{validation}</div>}
         </main>
       </div>
 
@@ -375,12 +341,15 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
             </span>
             <div>
               <b>{t`${plan} · ${users} users`}</b>
-              <span>{t`EZOFIS reviews your request and emails your activation code.`}</span>
+              <span>
+                {plan === 'Starter'
+                  ? t`$210 / month + $1,750 one-time setup. EZOFIS reviews your request and emails your activation code.`
+                  : t`EZOFIS sales contacts you, then emails your activation code.`}
+              </span>
             </div>
           </div>
           <span className='flex shrink-0 gap-2'>
             <Button
-              disabled={send.isPending}
               label={t`Cancel`}
               size='md'
               variant='outline'
@@ -388,7 +357,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
             />
             <Button
               disabled={Boolean(validation)}
-              loading={send.isPending}
               size='md'
               suffixIcon='lucide:arrow-right'
               label={
@@ -397,12 +365,23 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                   : t`Request ${plan} plan`
               }
               onClick={() => {
-                if (!validation) send.mutate()
+                if (!validation) setRequestOpen(true)
               }}
             />
           </span>
         </div>
       </footer>
+      <RequestPlanDialog
+        opened={requestOpen}
+        plan={plan}
+        users={users}
+        onClose={() => setRequestOpen(false)}
+        onSent={(r) => {
+          queryClient.setQueryData(upgradeRequestQueryKey, r)
+          setRequestOpen(false)
+          setSent(true)
+        }}
+      />
       {applyDialog}
     </div>
   )

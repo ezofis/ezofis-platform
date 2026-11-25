@@ -91,6 +91,12 @@ public sealed class LaLicenseKey
     public DateTime? RevokedAt { get; set; }
     public string? RevokedBy { get; set; }
     public string? RevokeReason { get; set; }
+
+    /// <summary>
+    /// Contact details a customer gave with an upgrade request (organisation name, phone, email; JSON). Kept out of the
+    /// signed payload. Null for keys staff created. Column request_contact.
+    /// </summary>
+    public string? RequestContactJson { get; set; }
 }
 
 /// <summary>Approval request for a key above the set limits. license_authority.la_approvals.</summary>

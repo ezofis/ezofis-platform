@@ -116,6 +116,8 @@ export type LicenseKey = {
   orderRef: null | string
   payload: LicensePayload
   planCode: null | string
+  /** Contact the customer gave with an upgrade request; null for keys staff created. */
+  requestContact: null | { email: string; orgName: string; phone: string }
   revokedAt: null | string
   revokedBy: null | string
   revokeReason: null | string

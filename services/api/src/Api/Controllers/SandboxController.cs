@@ -37,7 +37,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         return error is null ? Ok(await sandbox.GetStatusAsync(tenantId, Email(), ct)) : BadRequest(new { error });
     }
 
-    /// <summary>"Create sandbox" (paid Business / Enterprise App): creates the sandbox in the background. Poll GET job.</summary>
+    /// <summary>"Create sandbox" (App on a paid plan): creates the sandbox in the background. Poll GET job.</summary>
     [HttpPost("create")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(TenantJobView), StatusCodes.Status202Accepted)]

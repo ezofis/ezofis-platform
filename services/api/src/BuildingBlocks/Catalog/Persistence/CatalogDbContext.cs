@@ -313,6 +313,7 @@ public sealed class CatalogDbContext : DbContext
             e.ToTable("la_license_keys", La, t => t.ExcludeFromMigrations());
             e.HasKey(x => x.KeyId);
             e.Property(x => x.PayloadJson).HasColumnName("payload").HasColumnType("jsonb");
+            e.Property(x => x.RequestContactJson).HasColumnName("request_contact").HasColumnType("jsonb");
         });
         modelBuilder.Entity<LaApproval>(e => { e.ToTable("la_approvals", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.ApprovalId); });
         modelBuilder.Entity<LaAuditEntry>(e =>
