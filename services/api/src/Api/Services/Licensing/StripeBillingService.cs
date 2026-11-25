@@ -1,0 +1,491 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SaaSApp.Api.Services.Sandbox;
+using SaaSApp.Catalog.Entities;
+using SaaSApp.Catalog.Persistence;
+using Stripe;
+using StripeCheckout = Stripe.Checkout;
+using StripePortal = Stripe.BillingPortal;
+
+namespace SaaSApp.Api.Services.Licensing;
+
+/// <summary>Stripe settings (section "Stripe"). Keys live in git-ignored settings / app secrets, never in git.</summary>
+public sealed class StripeBillingOptions
+{
+    public const string SectionName = "Stripe";
+
+    public bool Enabled { get; set; }
+    /// <summary>sk_test_… / rk_test_… (or live, in production only).</summary>
+    public string? SecretKey { get; set; }
+    /// <summary>whsec_… of the webhook endpoint (or of `stripe listen` locally).</summary>
+    public string? WebhookSecret { get; set; }
+    public string Currency { get; set; } = "usd";
+    /// <summary>Starter: 10 users × $21 = $210 per month, in cents. Used when no price id is set.</summary>
+    public long StarterMonthlyCents { get; set; } = 21_000;
+    /// <summary>One-time setup fee, in cents ($1,750). Charged once per workspace, not refundable.</summary>
+    public long StarterSetupCents { get; set; } = 175_000;
+    /// <summary>Optional Stripe Price ids instead of the amounts above (price_…).</summary>
+    public string? StarterMonthlyPriceId { get; set; }
+    public string? StarterSetupPriceId { get; set; }
+    /// <summary>Stripe Tax on Checkout (needs Stripe Tax set up in the account).</summary>
+    public bool AutomaticTax { get; set; }
+
+    public bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(SecretKey);
+}
+
+public sealed class StripeBillingException(string message, int status = 400) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>What the customer paid, for the success page's receipt.</summary>
+public sealed record CheckoutPayment(
+    long AmountTotal, string Currency, string? Email, string? InvoiceNumber, string? ReceiptUrl,
+    DateTime? PaidAt, DateTime? NextPaymentAt, long? NextAmount, string? CardBrand, string? CardLast4);
+
+/// <summary>Where a Checkout payment stands for the success page.</summary>
+public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
+    CheckoutPayment? Payment = null, string? KeyId = null);
+
+/// <summary>
+/// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode ($210/month for 10 users, plus the
+/// one-time $1,750 setup fee on the first invoice). When the payment succeeds the Starter key is issued, applied to
+/// the workspace and emailed with the certificate, without staff approval. The success page and the webhook both
+/// call <see cref="ActivateAsync"/>; a claim on the billing row makes sure only one of them issues the key.
+/// Renewals extend the term; failed payments put the license in grace; a cancelled subscription expires it.
+/// </summary>
+public sealed class StripeBillingService(
+    IOptions<StripeBillingOptions> options,
+    IDbContextFactory<CatalogDbContext> dbFactory,
+    LicenseCenterService center,
+    LicenseApplyService apply,
+    LicenseKeyMailer mailer,
+    SandboxService sandbox,
+    TimeProvider clock,
+    ILogger<StripeBillingService> logger)
+{
+    public const string Actor = "stripe";
+    private const string Claimed = "CLAIMED";
+    private readonly StripeBillingOptions _o = options.Value;
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    public bool IsConfigured => _o.IsConfigured;
+
+    private StripeClient Client() => _o.IsConfigured
+        ? new StripeClient(_o.SecretKey)
+        : throw new StripeBillingException("Online payment is not set up yet. Request the plan instead.", 503);
+
+    /// <summary>Starts Checkout for Starter and returns the Stripe-hosted payment page URL.</summary>
+    public async Task<string> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
+    {
+        var client = Client();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct)
+            ?? throw new StripeBillingException("Workspace not found.", 404);
+        if (tenant.Environment == TenantEnvironment.Sandbox)
+            throw new StripeBillingException("Upgrade from your App workspace, not the sandbox.");
+        var current = await apply.GetCurrentAsync(tenantId, ct);
+        if (current is { IsPaid: true, Status: LicenseSubscriptionStatus.Active or LicenseSubscriptionStatus.Grace })
+            throw new StripeBillingException("This workspace already has a paid plan.", 409);
+        var inUse = current?.UsersInUse ?? 0;
+        if (inUse > LicensePlanLimits.StarterUsers)
+            throw new StripeBillingException($"{inUse} people use this workspace. Starter includes {LicensePlanLimits.StarterUsers} users; choose Business.");
+
+        var row = await db.LaBillingSubscriptions.FirstOrDefaultAsync(b => b.TenantId == tenantId, ct);
+        if (row is { Status: "active" or "past_due" or "trialing" } && row.KeyId is not null and not Claimed)
+            throw new StripeBillingException("This workspace already has a Stripe subscription.", 409);
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (row == null)
+        {
+            var customer = await new CustomerService(client).CreateAsync(new CustomerCreateOptions
+            {
+                Name = tenant.Name,
+                Email = adminEmail,
+                Metadata = new() { ["tenant_id"] = tenantId.ToString() },
+            }, new RequestOptions { IdempotencyKey = $"ezofis-customer-{tenantId}" }, ct);
+            row = new LaBillingSubscription
+            {
+                TenantId = tenantId, StripeCustomerId = customer.Id, PlanCode = LicensePlanCode.Starter,
+                Status = "checkout", CreatedAt = now, UpdatedAt = now,
+            };
+            db.LaBillingSubscriptions.Add(row);
+        }
+
+        var lines = new List<StripeCheckout.SessionLineItemOptions>
+        {
+            string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId)
+                ? new()
+                {
+                    Quantity = 1,
+                    PriceData = new()
+                    {
+                        Currency = _o.Currency, UnitAmount = _o.StarterMonthlyCents,
+                        Recurring = new() { Interval = "month" },
+                        ProductData = new() { Name = "EZOFIS Starter (10 users)" },
+                    },
+                }
+                : new() { Quantity = 1, Price = _o.StarterMonthlyPriceId },
+        };
+        if (!row.SetupFeePaid)
+        {
+            lines.Add(string.IsNullOrWhiteSpace(_o.StarterSetupPriceId)
+                ? new()
+                {
+                    Quantity = 1,
+                    PriceData = new()
+                    {
+                        Currency = _o.Currency, UnitAmount = _o.StarterSetupCents,
+                        ProductData = new() { Name = "EZOFIS Starter setup (one-time, non-refundable)" },
+                    },
+                }
+                : new() { Quantity = 1, Price = _o.StarterSetupPriceId });
+        }
+
+        var session = await new StripeCheckout.SessionService(client).CreateAsync(new StripeCheckout.SessionCreateOptions
+        {
+            Mode = "subscription",
+            Customer = row.StripeCustomerId,
+            ClientReferenceId = tenantId.ToString(),
+            LineItems = lines,
+            Metadata = new() { ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter },
+            SubscriptionData = new() { Metadata = new() { ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter } },
+            SuccessUrl = $"{returnBase}/upgrade/success?session_id={{CHECKOUT_SESSION_ID}}",
+            CancelUrl = $"{returnBase}/upgrade?cancelled=1",
+            AutomaticTax = _o.AutomaticTax ? new() { Enabled = true } : null,
+            CustomerUpdate = _o.AutomaticTax ? new() { Address = "auto", Name = "auto" } : null,
+        }, cancellationToken: ct);
+
+        row.LastCheckoutSessionId = session.Id;
+        row.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Stripe Checkout {SessionId} started for tenant {TenantId}.", session.Id, tenantId);
+        return session.Url;
+    }
+
+    /// <summary>
+    /// Success page and webhook: once the Checkout session is paid, issue the Starter key, apply it and email it.
+    /// Safe to call many times; only the first caller issues the key.
+    /// </summary>
+    public async Task<CheckoutStatus> ActivateAsync(string sessionId, Guid? expectedTenantId, CancellationToken ct)
+    {
+        var client = Client();
+        var session = await new StripeCheckout.SessionService(client).GetAsync(sessionId,
+            new StripeCheckout.SessionGetOptions
+            {
+                Expand = ["subscription", "subscription.default_payment_method", "invoice"],
+            }, cancellationToken: ct);
+        if (!Guid.TryParse(session.ClientReferenceId, out var tenantId))
+            throw new StripeBillingException("This payment does not belong to a workspace.", 404);
+        if (expectedTenantId is { } expected && expected != tenantId)
+            throw new StripeBillingException("This payment belongs to another workspace.", 403);
+        if (session.Status != "complete" || session.PaymentStatus != "paid")
+            return new CheckoutStatus(session.Status == "expired" ? "expired" : "pending");
+
+        var sub = session.Subscription;
+        var periodEnd = sub?.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
+        var payment = PaymentOf(session, periodEnd);
+        var now = clock.GetUtcNow().UtcDateTime;
+
+        // Make sure the row exists and records the subscription, then claim the right to issue the key.
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var row = await db.LaBillingSubscriptions.FirstOrDefaultAsync(b => b.TenantId == tenantId, ct);
+            if (row == null)
+            {
+                row = new LaBillingSubscription { TenantId = tenantId, StripeCustomerId = session.CustomerId, CreatedAt = now };
+                db.LaBillingSubscriptions.Add(row);
+            }
+            row.StripeSubscriptionId = session.SubscriptionId;
+            row.LastCheckoutSessionId = session.Id;
+            row.Status = sub?.Status ?? "active";
+            row.CurrentPeriodEnd = periodEnd;
+            row.SetupFeePaid = true;
+            row.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        string? keyId;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var claimed = await db.LaBillingSubscriptions
+                .Where(b => b.TenantId == tenantId && b.KeyId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(b => b.KeyId, Claimed), ct);
+            keyId = await db.LaBillingSubscriptions.AsNoTracking().Where(b => b.TenantId == tenantId).Select(b => b.KeyId).FirstAsync(ct);
+            if (claimed == 0)
+            {
+                return keyId == Claimed
+                    ? new CheckoutStatus("activating", Payment: payment)
+                    : new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
+            }
+        }
+
+        try
+        {
+            keyId = await IssueAndApplyAsync(tenantId, session, periodEnd, payment, ct);
+            await SetRowAsync(tenantId, b => { b.KeyId = keyId; b.LastError = null; }, ct);
+            return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Stripe activation failed for tenant {TenantId}, session {SessionId}.", tenantId, sessionId);
+            await SetRowAsync(tenantId, b => { b.KeyId = null; b.LastError = ex.Message; }, ct);
+            return new CheckoutStatus("failed",
+                "Your payment went through, but the plan could not be activated automatically. EZOFIS has been told and will activate it for you.",
+                Payment: payment);
+        }
+    }
+
+    private async Task<string> IssueAndApplyAsync(Guid tenantId, StripeCheckout.Session session, DateTime? periodEnd,
+        CheckoutPayment payment, CancellationToken ct)
+    {
+        Tenant tenant;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+            tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var termEnd = periodEnd is { } pe ? DateOnly.FromDateTime(pe) : today.AddMonths(1);
+        var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
+        var created = await center.CreateKeyAsync(
+            new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: LicensePlanCode.Starter,
+                Users: LicensePlanLimits.StarterUsers, CreditMode: LicenseCreditMode.Metered,
+                TermStart: today, TermEnd: termEnd, OrderRef: session.SubscriptionId),
+            Actor, LicenseKeySource.Stripe, ct);
+        if (created.Errors.Count > 0) throw new InvalidOperationException(created.Errors[0].Message);
+        if (created.ActivationCode is not { } code || created.Key.SignedToken is not { } token)
+            throw new InvalidOperationException($"Key {created.Key.KeyId} needs approval ({string.Join(", ", created.ApprovalReasons)}).");
+
+        var applied = await apply.ApplyAsync(tenantId, token, Actor, ct);
+        if (!applied.Ok) throw new InvalidOperationException(applied.Errors[0].Message);
+        sandbox.ForgetLock(tenantId);
+
+        var mail = await mailer.SendAsync(created.Key.KeyId, code, Actor, ct, await ReceiptAsync(session, payment, ct));
+        if (mail.Error != null) logger.LogWarning("Starter key {KeyId}: certificate email not sent: {Error}", created.Key.KeyId, mail.Error);
+        logger.LogInformation("Stripe: Starter key {KeyId} issued and applied to {TenantId} (subscription {SubscriptionId}).",
+            created.Key.KeyId, tenantId, session.SubscriptionId);
+        return created.Key.KeyId;
+    }
+
+    /// <summary>Amount, receipt and card of a paid Checkout session (invoice expanded).</summary>
+    private CheckoutPayment PaymentOf(StripeCheckout.Session session, DateTime? periodEnd)
+    {
+        var invoice = session.Invoice;
+        var pm = session.Subscription?.DefaultPaymentMethod; // the card Checkout saved for the monthly payments
+        return new CheckoutPayment(
+            AmountTotal: session.AmountTotal ?? invoice?.AmountPaid ?? 0,
+            Currency: (session.Currency ?? _o.Currency).ToUpperInvariant(),
+            Email: session.CustomerDetails?.Email,
+            InvoiceNumber: invoice?.Number,
+            ReceiptUrl: invoice?.HostedInvoiceUrl,
+            PaidAt: invoice?.StatusTransitions?.PaidAt ?? invoice?.Created,
+            NextPaymentAt: periodEnd,
+            NextAmount: string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            CardBrand: pm?.Card?.Brand,
+            CardLast4: pm?.Card?.Last4);
+    }
+
+    /// <summary>The receipt for the activation email: amounts plus Stripe's invoice PDF (when it can be downloaded).</summary>
+    private async Task<PaymentReceipt> ReceiptAsync(StripeCheckout.Session session, CheckoutPayment payment, CancellationToken ct)
+    {
+        byte[]? pdf = null;
+        if (session.Invoice?.InvoicePdf is { } pdfUrl)
+        {
+            try { pdf = await Http.GetByteArrayAsync(pdfUrl, ct); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                logger.LogWarning(ex, "Stripe receipt PDF for {InvoiceId} could not be downloaded; the email links to it instead.", session.InvoiceId);
+            }
+        }
+        return new PaymentReceipt(
+            Money(payment.AmountTotal, payment.Currency), payment.InvoiceNumber, payment.ReceiptUrl, pdf,
+            payment.NextPaymentAt is { } next ? DateOnly.FromDateTime(next) : null,
+            payment.NextAmount is { } n ? Money(n, payment.Currency) : null);
+    }
+
+    private static string Money(long cents, string currency) =>
+        (currency.Equals("USD", StringComparison.OrdinalIgnoreCase) ? "$" : currency.ToUpperInvariant() + " ")
+        + (cents / 100m).ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Stripe Customer Portal (card, invoices, cancel at period end) for a workspace that pays in Stripe.</summary>
+    public async Task<string> CreatePortalAsync(Guid tenantId, string returnBase, CancellationToken ct)
+    {
+        var client = Client();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var row = await db.LaBillingSubscriptions.AsNoTracking().FirstOrDefaultAsync(b => b.TenantId == tenantId, ct)
+            ?? throw new StripeBillingException("This workspace does not pay through Stripe.", 404);
+        var portal = await new StripePortal.SessionService(client).CreateAsync(new StripePortal.SessionCreateOptions
+        {
+            Customer = row.StripeCustomerId,
+            ReturnUrl = $"{returnBase}/settings?page=license",
+        }, cancellationToken: ct);
+        return portal.Url;
+    }
+
+    /// <summary>Whether this workspace pays through Stripe (for the "Manage billing" button).</summary>
+    public async Task<LaBillingSubscription?> GetSubscriptionAsync(Guid tenantId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.LaBillingSubscriptions.AsNoTracking().FirstOrDefaultAsync(b => b.TenantId == tenantId && b.StripeSubscriptionId != null, ct);
+    }
+
+    /// <summary>Verifies and handles a webhook delivery. Each event id is handled once.</summary>
+    public async Task HandleWebhookAsync(string json, string? signature, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_o.WebhookSecret)) throw new StripeBillingException("Webhook secret not configured.", 503);
+        Event evt;
+        try { evt = EventUtility.ConstructEvent(json, signature, _o.WebhookSecret, throwOnApiVersionMismatch: false); }
+        catch (StripeException) { throw new StripeBillingException("Invalid signature.", 400); }
+
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            if (await db.LaStripeEvents.AnyAsync(e => e.EventId == evt.Id && e.ProcessedAt != null, ct)) return;
+            if (!await db.LaStripeEvents.AnyAsync(e => e.EventId == evt.Id, ct))
+            {
+                db.LaStripeEvents.Add(new LaStripeEvent { EventId = evt.Id, Type = evt.Type, ReceivedAt = clock.GetUtcNow().UtcDateTime });
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        string? error = null;
+        try
+        {
+            switch (evt.Type)
+            {
+                case EventTypes.CheckoutSessionCompleted:
+                case EventTypes.CheckoutSessionAsyncPaymentSucceeded:
+                    if (evt.Data.Object is StripeCheckout.Session s && s.Mode == "subscription")
+                    {
+                        var r = await ActivateAsync(s.Id, null, ct);
+                        if (r.State == "failed") error = r.Message;
+                    }
+                    break;
+                case EventTypes.InvoicePaid:
+                    if (evt.Data.Object is Invoice paid) await OnInvoicePaidAsync(paid, ct);
+                    break;
+                case EventTypes.InvoicePaymentFailed:
+                    if (evt.Data.Object is Invoice failed) await OnPaymentFailedAsync(failed, ct);
+                    break;
+                case EventTypes.CustomerSubscriptionUpdated:
+                case EventTypes.CustomerSubscriptionDeleted:
+                    if (evt.Data.Object is Subscription sub) await OnSubscriptionChangedAsync(sub, evt.Type == EventTypes.CustomerSubscriptionDeleted, ct);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Stripe webhook {EventId} ({Type}) failed.", evt.Id, evt.Type);
+            error = ex.Message;
+        }
+
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var row = await db.LaStripeEvents.FirstAsync(e => e.EventId == evt.Id, ct);
+            row.Error = error;
+            if (error == null) row.ProcessedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+        // An unprocessed event makes Stripe retry it later.
+        if (error != null) throw new StripeBillingException("Event not processed; Stripe will retry.", 500);
+    }
+
+    /// <summary>A renewal was paid: extend the license term to the new period end (no new key, no email).</summary>
+    private async Task OnInvoicePaidAsync(Invoice invoice, CancellationToken ct)
+    {
+        if (invoice.BillingReason != "subscription_cycle") return; // the first invoice is handled by Checkout
+        var subId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+        if (subId == null) return;
+        var sub = await new SubscriptionService(Client()).GetAsync(subId, cancellationToken: ct);
+        var periodEnd = sub.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
+        var tenantId = await TenantForSubscriptionAsync(subId, ct);
+        if (tenantId == null || periodEnd == null) return;
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var lic = await db.LicSubscriptions.FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
+        if (lic == null || lic.Plan != LicensePlanCode.Starter) return;
+        var end = DateOnly.FromDateTime(periodEnd.Value);
+        if (lic.TermEnd is { } cur && cur >= end && lic.Status == LicenseSubscriptionStatus.Active) return;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var before = new { lic.Status, lic.TermEnd };
+        lic.TermEnd = end;
+        lic.GraceUntil = end.AddDays(lic.GraceDays);
+        lic.Status = LicenseSubscriptionStatus.Active;
+        lic.UpdatedAt = now;
+        db.LicAuditLog.Add(new LicAuditEntry
+        {
+            At = now, TenantId = tenantId, Actor = Actor, Action = "STRIPE_RENEWED",
+            DetailJson = System.Text.Json.JsonSerializer.Serialize(new { invoice = invoice.Id, before, termEnd = end }, LicenseFormat.Json),
+        });
+        var row = await db.LaBillingSubscriptions.FirstOrDefaultAsync(b => b.TenantId == tenantId, ct);
+        if (row != null) { row.Status = sub.Status; row.CurrentPeriodEnd = periodEnd; row.UpdatedAt = now; }
+        await db.SaveChangesAsync(ct);
+        sandbox.ForgetLock(tenantId.Value);
+        logger.LogInformation("Stripe: Starter renewed for {TenantId} until {End}.", tenantId, end);
+    }
+
+    /// <summary>A renewal payment failed: Stripe retries it; meanwhile the license is in grace.</summary>
+    private async Task OnPaymentFailedAsync(Invoice invoice, CancellationToken ct)
+    {
+        var subId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+        if (subId == null || invoice.BillingReason != "subscription_cycle") return;
+        var tenantId = await TenantForSubscriptionAsync(subId, ct);
+        if (tenantId == null) return;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var lic = await db.LicSubscriptions.FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
+        if (lic is not { Status: LicenseSubscriptionStatus.Active }) return;
+        var now = clock.GetUtcNow().UtcDateTime;
+        lic.Status = LicenseSubscriptionStatus.Grace;
+        lic.UpdatedAt = now;
+        db.LicAuditLog.Add(new LicAuditEntry { At = now, TenantId = tenantId, Actor = Actor, Action = "STRIPE_PAYMENT_FAILED", DetailJson = $"{{\"invoice\":\"{invoice.Id}\"}}" });
+        await db.SaveChangesAsync(ct);
+        logger.LogWarning("Stripe: renewal payment failed for {TenantId} (invoice {InvoiceId}); license in grace.", tenantId, invoice.Id);
+    }
+
+    /// <summary>Keeps the billing row in step; a deleted subscription (cancelled or unpaid) expires the license.</summary>
+    private async Task OnSubscriptionChangedAsync(Subscription sub, bool deleted, CancellationToken ct)
+    {
+        var tenantId = await TenantForSubscriptionAsync(sub.Id, ct);
+        if (tenantId == null) return;
+        var now = clock.GetUtcNow().UtcDateTime;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var row = await db.LaBillingSubscriptions.FirstAsync(b => b.TenantId == tenantId, ct);
+        row.Status = deleted ? "canceled" : sub.Status;
+        row.CancelAtPeriodEnd = sub.CancelAtPeriodEnd;
+        row.CurrentPeriodEnd = sub.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd ?? row.CurrentPeriodEnd;
+        row.UpdatedAt = now;
+        if (deleted)
+        {
+            var lic = await db.LicSubscriptions.FirstOrDefaultAsync(s => s.TenantId == tenantId, ct);
+            if (lic is { Plan: LicensePlanCode.Starter } && lic.Status != LicenseSubscriptionStatus.Expired)
+            {
+                lic.Status = LicenseSubscriptionStatus.Expired;
+                lic.UpdatedAt = now;
+                db.LicAuditLog.Add(new LicAuditEntry { At = now, TenantId = tenantId, Actor = Actor, Action = "STRIPE_SUBSCRIPTION_ENDED", DetailJson = $"{{\"subscription\":\"{sub.Id}\"}}" });
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        sandbox.ForgetLock(tenantId.Value);
+    }
+
+    private async Task<Guid?> TenantForSubscriptionAsync(string subscriptionId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.LaBillingSubscriptions.AsNoTracking().Where(b => b.StripeSubscriptionId == subscriptionId)
+            .Select(b => (Guid?)b.TenantId).FirstOrDefaultAsync(ct);
+    }
+
+    private async Task SetRowAsync(Guid tenantId, Action<LaBillingSubscription> change, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var row = await db.LaBillingSubscriptions.FirstAsync(b => b.TenantId == tenantId, ct);
+        change(row);
+        row.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>Plan limits shared by the license controller and Stripe billing.</summary>
+public static class LicensePlanLimits
+{
+    /// <summary>Starter is a flat 10 named users.</summary>
+    public const int StarterUsers = 10;
+}

@@ -11,6 +11,12 @@ using SaaSApp.Catalog.Persistence;
 
 namespace SaaSApp.Api.Services.Licensing;
 
+/// <summary>
+/// The payment behind a self-serve plan (Stripe): shown in the activation email, with the receipt PDF attached when
+/// Stripe provided one.
+/// </summary>
+public sealed record PaymentReceipt(string AmountPaid, string? InvoiceNumber, string? ReceiptUrl, byte[]? ReceiptPdf, DateOnly? NextPayment, string? NextAmount);
+
 /// <summary>Who the license email went to, or why it was not sent (the key is issued either way).</summary>
 public sealed record LicenseMailResult(string? SentTo, string? Error);
 
@@ -37,7 +43,12 @@ public sealed class LicenseKeyMailer(
         ["TRIAL_EXTENSION"] = "Trial extension",
     };
 
-    public async Task<LicenseMailResult> SendAsync(string keyId, string activationCode, string actor, CancellationToken ct)
+    /// <param name="paid">
+    /// Set for a plan bought online (Stripe): the key is already applied, so the email says the plan is active (no code
+    /// to paste) and attaches the payment receipt next to the certificate.
+    /// </param>
+    public async Task<LicenseMailResult> SendAsync(string keyId, string activationCode, string actor, CancellationToken ct,
+        PaymentReceipt? paid = null)
     {
         try
         {
@@ -74,11 +85,18 @@ public sealed class LicenseKeyMailer(
             using var mail = new MailMessage
             {
                 From = EzofisMailAddress.System(settings.EmailId),
-                Subject = $"Your EZOFIS license key – {info.PlanName ?? KeyType(key.Type)} ({key.KeyId})",
+                Subject = paid == null
+                    ? $"Your EZOFIS license key – {info.PlanName ?? KeyType(key.Type)} ({key.KeyId})"
+                    : $"Payment received – your EZOFIS {info.PlanName ?? "Starter"} plan is active ({key.KeyId})",
             };
-            SetHtmlBody(mail, BuildEmailHtml(info, $"{AppUrl()}/settings?page=license&apply=1"));
+            SetHtmlBody(mail, paid == null
+                ? BuildEmailHtml(info, $"{AppUrl()}/settings?page=license&apply=1")
+                : BuildPaidEmailHtml(info, paid, AppUrl()));
             mail.To.Add(to);
             mail.Attachments.Add(new Attachment(new MemoryStream(pdf), $"EZOFIS_License_Certificate_{key.KeyId}.pdf", "application/pdf"));
+            if (paid?.ReceiptPdf is { Length: > 0 } receipt)
+                mail.Attachments.Add(new Attachment(new MemoryStream(receipt),
+                    $"EZOFIS_Receipt_{paid.InvoiceNumber ?? key.KeyId}.pdf", "application/pdf"));
             mail.Attachments.Add(new Attachment(new MemoryStream(lic), licName, "application/octet-stream"));
 
             using var smtp = new SmtpClient(settings.OutgoingServer, settings.OutgoingPort)
@@ -343,6 +361,33 @@ public sealed class LicenseKeyMailer(
             """;
         return Card($"Your license key is ready, <strong>{H(c.Customer.Name)}</strong>", lead, Rows(rows.ToArray()), block,
             "You're receiving this email because EZOFIS issued a license key for your workspace. If you did not expect it, please contact EZOFIS.");
+    }
+
+    /// <summary>Plan bought online: payment received, plan already active, certificate and receipt attached.</summary>
+    private static string BuildPaidEmailHtml(CertificateInfo c, PaymentReceipt paid, string appUrl)
+    {
+        var p = c.Payload;
+        var rows = new List<(string, string)> { ("Amount paid", paid.AmountPaid) };
+        if (paid.InvoiceNumber != null) rows.Add(("Receipt", paid.InvoiceNumber));
+        if (c.PlanName != null) rows.Add(("Plan", c.PlanName));
+        rows.Add(("Workspace", c.Workspace));
+        if (p.Users is { } u) rows.Add(("Named users", u.ToString(CultureInfo.InvariantCulture)));
+        if (p.Credits != null) rows.Add(("AI credits", c.Credits));
+        if (paid.NextPayment is { } next)
+            rows.Add(("Next payment", paid.NextAmount is { } amt ? $"{amt} on {Day(next)}" : Day(next)));
+        rows.Add(("License key", $"{c.Key.KeyId} · applied automatically"));
+
+        const string lead = "Thank you for your payment. Your plan is <strong>already active</strong>: we applied the license key to your workspace for you, so there is nothing to copy or paste.";
+        var receiptLink = paid.ReceiptUrl is { } url
+            ? "<p style=\"margin:10px 0 0\">View or download your receipt online: <a href=\"" + H(url) + "\" style=\"color:#1f2328\">open receipt</a></p>"
+            : "";
+        var block = Button(appUrl, "Open EZOFIS")
+            + "<p style=\"margin:10px 0 0\">Attached: your <strong>payment receipt</strong> and your <strong>License Certificate</strong> (PDF), plus the signed license file (.lic) for your records.</p>"
+            + receiptLink
+            + "<p style=\"margin:10px 0 0\">The plan renews every month. Manage your card, invoices or cancellation in <strong>Settings → License &amp; Subscription → Manage billing</strong>.</p>";
+        return Card($"Payment received – your {H(c.PlanName ?? "plan")} plan is active, <strong>{H(c.Customer.Name)}</strong>", lead,
+            Rows(rows.ToArray()), block,
+            "You're receiving this email because you bought an EZOFIS plan for your workspace. Questions about your payment? Reply to this email.");
     }
 
     // ───────── certificate (PDF) ─────────

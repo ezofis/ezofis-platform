@@ -1,13 +1,18 @@
+import type { AxiosError } from 'axios'
 import { useLingui } from '@lingui/react/macro'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import {
+  startStarterCheckout,
   type UpgradePlan,
   upgradeRequestQueryKey,
   type UpgradeResult,
+  useBillingConfig,
   useCurrentLicense,
   useUpgradeRequest,
 } from './api'
@@ -52,8 +57,8 @@ type Props = {
  * Starter (selected first; a flat 10 users) / Business (from 25 users) / Enterprise (from 100), then gives the contact
  * for EZOFIS sales (organisation, phone, email) and sends a request. It waits in License Center, Approvals; staff
  * approve and sign it and email the activation code, which the admin applies here or in Settings, License &
- * Subscription. A newer request replaces one still waiting. Payment happens outside the app (Stripe for Starter
- * comes in phase 2).
+ * Subscription. A newer request replaces one still waiting. When Stripe is set up on the server, Starter is paid
+ * online instead (Stripe Checkout) and activates itself; see /upgrade/success.
  */
 const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   const { t } = useLingui()
@@ -65,6 +70,20 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   const [sent, setSent] = useState(false)
   const [applyOpen, setApplyOpen] = useState(false)
   const [requestOpen, setRequestOpen] = useState(false)
+  const billing = useBillingConfig(true)
+  const { cancelled } = useSearch({ strict: false }) as { cancelled?: string }
+  // Starter is paid online through Stripe when the server has it set up; otherwise it is requested like the others.
+  const payOnline = plan === 'Starter' && Boolean(billing.data?.enabled)
+  const pay = useMutation({
+    mutationFn: startStarterCheckout,
+    onSuccess: (url) => globalThis.location.assign(url),
+  })
+  const payError = pay.error
+    ? getV6ApiErrorMessage(
+        (pay.error as AxiosError).response?.data,
+        t`The payment page could not be opened. Try again.`,
+      )
+    : null
   const inUse = current.data?.usersInUse ?? 1
   const starterTooSmall = inUse > STARTER_USERS
   // No users stepper: Starter is 10 users; Business / Enterprise start at their minimum (or today's count, if
@@ -271,6 +290,15 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
 
         <main className='lic-body'>
           {banner}
+          {cancelled && !pay.isPending && (
+            <div className='lic-request'>
+              <Icon name='lucide:circle-x' />
+              <div className='min-w-0 flex-1'>
+                <b>{t`Payment cancelled`}</b>
+                <span>{t`Nothing was charged. Pick a plan when you're ready.`}</span>
+              </div>
+            </div>
+          )}
           <div aria-label={t`Plan`} className='pc-grid' role='radiogroup'>
             {cards.map((c) => (
               <label
@@ -329,7 +357,9 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
             ))}
           </div>
 
-          {validation && <div className='lic-error'>{validation}</div>}
+          {(validation ?? payError) && (
+            <div className='lic-error'>{validation ?? payError}</div>
+          )}
         </main>
       </div>
 
@@ -342,30 +372,38 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
             <div>
               <b>{t`${plan} · ${users} users`}</b>
               <span>
-                {plan === 'Starter'
-                  ? t`$210 / month + $1,750 one-time setup. EZOFIS reviews your request and emails your activation code.`
-                  : t`EZOFIS sales contacts you, then emails your activation code.`}
+                {payOnline
+                  ? t`$1,750 setup + $210 for the first month today, then $210 / month. Pay securely with Stripe; your plan activates as soon as the payment succeeds.`
+                  : plan === 'Starter'
+                    ? t`$210 / month + $1,750 one-time setup. EZOFIS reviews your request and emails your activation code.`
+                    : t`EZOFIS sales contacts you, then emails your activation code.`}
               </span>
             </div>
           </div>
           <span className='flex shrink-0 gap-2'>
             <Button
+              disabled={pay.isPending}
               label={t`Cancel`}
               size='md'
               variant='outline'
               onClick={close}
             />
             <Button
-              disabled={Boolean(validation)}
+              disabled={Boolean(validation) || billing.isLoading}
+              loading={pay.isPending}
               size='md'
-              suffixIcon='lucide:arrow-right'
+              suffixIcon={payOnline ? 'lucide:lock' : 'lucide:arrow-right'}
               label={
-                req?.status === 'pending'
-                  ? t`Send new request`
-                  : t`Request ${plan} plan`
+                payOnline
+                  ? t`Continue to payment`
+                  : req?.status === 'pending'
+                    ? t`Send new request`
+                    : t`Request ${plan} plan`
               }
               onClick={() => {
-                if (!validation) setRequestOpen(true)
+                if (validation) return
+                if (payOnline) pay.mutate()
+                else setRequestOpen(true)
               }}
             />
           </span>

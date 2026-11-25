@@ -61,7 +61,7 @@ public sealed class LicenseController(
     public sealed record UpgradeRequest(string Plan, int Users, string? OrgName = null, string? Phone = null, string? Email = null);
 
     /// <summary>Starter is a flat 10 named users, whatever the request says.</summary>
-    public const int StarterUsers = 10;
+    public const int StarterUsers = LicensePlanLimits.StarterUsers;
 
     /// <summary>
     /// "Request upgrade" from the trial (License Module spec: EZOFIS issues every key; the customer cannot create one).

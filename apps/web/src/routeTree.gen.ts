@@ -98,6 +98,7 @@ import { Route as AppAgentsSettingsRouteImport } from './routes/_app/agents/sett
 import { Route as AppFoldersCompareRouteImport } from './routes/_app/folders_.compare'
 import { Route as AppMyAccountChar123SlugChar125RouteImport } from './routes/_app/my-account.{-$slug}'
 import { Route as AppReportsReportIdRouteImport } from './routes/_app/reports_.$reportId'
+import { Route as AppUpgradeSuccessRouteImport } from './routes/_app/upgrade_.success'
 import { Route as AuthForgotPasswordIndexRouteImport } from './routes/_auth/forgot-password/index'
 import { Route as AuthLoginIndexRouteImport } from './routes/_auth/login/index'
 import { Route as AuthNewuserIndexRouteImport } from './routes/_auth/newuser/index'
@@ -561,6 +562,11 @@ const AppReportsReportIdRoute = AppReportsReportIdRouteImport.update({
   path: '/reports/$reportId',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppUpgradeSuccessRoute = AppUpgradeSuccessRouteImport.update({
+  id: '/upgrade_/success',
+  path: '/upgrade/success',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AuthForgotPasswordIndexRoute = AuthForgotPasswordIndexRouteImport.update({
   id: '/forgot-password/',
   path: '/forgot-password/',
@@ -719,6 +725,7 @@ export interface FileRoutesByFullPath {
   '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
+  '/upgrade/success': typeof AppUpgradeSuccessRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/forgot-password/': typeof AuthForgotPasswordIndexRoute
@@ -820,6 +827,7 @@ export interface FileRoutesByTo {
   '/folders/compare': typeof AppFoldersCompareRoute
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
+  '/upgrade/success': typeof AppUpgradeSuccessRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents': typeof AppAgentsIndexRoute
   '/forgot-password': typeof AuthForgotPasswordIndexRoute
@@ -926,6 +934,7 @@ export interface FileRoutesById {
   '/_app/folders_/compare': typeof AppFoldersCompareRoute
   '/_app/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/_app/reports_/$reportId': typeof AppReportsReportIdRoute
+  '/_app/upgrade_/success': typeof AppUpgradeSuccessRoute
   '/portals_/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_auth/forgot-password/': typeof AuthForgotPasswordIndexRoute
@@ -1031,6 +1040,7 @@ export interface FileRouteTypes {
     | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
+    | '/upgrade/success'
     | '/portals/$tenantId/$portalId'
     | '/agents/'
     | '/forgot-password/'
@@ -1132,6 +1142,7 @@ export interface FileRouteTypes {
     | '/folders/compare'
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
+    | '/upgrade/success'
     | '/portals/$tenantId/$portalId'
     | '/agents'
     | '/forgot-password'
@@ -1237,6 +1248,7 @@ export interface FileRouteTypes {
     | '/_app/folders_/compare'
     | '/_app/my-account/{-$slug}'
     | '/_app/reports_/$reportId'
+    | '/_app/upgrade_/success'
     | '/portals_/$tenantId/$portalId'
     | '/_app/agents/'
     | '/_auth/forgot-password/'
@@ -1898,6 +1910,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReportsReportIdRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/upgrade_/success': {
+      id: '/_app/upgrade_/success'
+      path: '/upgrade/success'
+      fullPath: '/upgrade/success'
+      preLoaderRoute: typeof AppUpgradeSuccessRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_auth/forgot-password/': {
       id: '/_auth/forgot-password/'
       path: '/forgot-password'
@@ -2042,6 +2061,7 @@ interface AppRouteRouteChildren {
   AppFoldersCompareRoute: typeof AppFoldersCompareRoute
   AppMyAccountChar123SlugChar125Route: typeof AppMyAccountChar123SlugChar125Route
   AppReportsReportIdRoute: typeof AppReportsReportIdRoute
+  AppUpgradeSuccessRoute: typeof AppUpgradeSuccessRoute
   AppFormsFormIdEntriesRoute: typeof AppFormsFormIdEntriesRoute
 }
 
@@ -2066,6 +2086,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFoldersCompareRoute: AppFoldersCompareRoute,
   AppMyAccountChar123SlugChar125Route: AppMyAccountChar123SlugChar125Route,
   AppReportsReportIdRoute: AppReportsReportIdRoute,
+  AppUpgradeSuccessRoute: AppUpgradeSuccessRoute,
   AppFormsFormIdEntriesRoute: AppFormsFormIdEntriesRoute,
 }
 
