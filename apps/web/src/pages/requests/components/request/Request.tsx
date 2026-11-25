@@ -2972,7 +2972,11 @@ const Request = ({
         const { error } = await workflowsApiV6.addActionSignature(
           resolvedWorkflowId,
           instanceId,
-          { action, imageDataUrl: prompted.signatureDataUrl },
+          {
+            action,
+            imageDataUrl: prompted.signatureDataUrl,
+            stage: String(currentBlockSettings.label || ''),
+          },
         )
         if (error) throw new Error(String(error))
       }
@@ -2990,6 +2994,7 @@ const Request = ({
 
       // Invalidate notifications query so new ticket notifications load immediately
       void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      void queryClient.invalidateQueries({ queryKey: ['action-signatures'] })
 
       // The action may sit on the step before the Document Generate agent
       // (e.g. a "Generate PDF" button), so match the action name as well.

@@ -1835,6 +1835,7 @@ const GenericRequestOverview = ({
                   repositoryId={repositoryId}
                   stageEditableFieldIds={stageEditableFieldIds}
                   viewOnly={viewOnly}
+                  workflowId={workflowId}
                   missingMandatoryFieldIds={
                     missingMandatoryFieldIds.size > 0
                       ? missingMandatoryFieldIds
@@ -1870,6 +1871,7 @@ const GenericRequestOverview = ({
                   repositoryId={repositoryId}
                   stageEditableFieldIds={stageEditableFieldIds}
                   viewOnly={viewOnly}
+                  workflowId={workflowId}
                   missingMandatoryFieldIds={
                     missingMandatoryFieldIds.size > 0
                       ? missingMandatoryFieldIds
@@ -1953,6 +1955,7 @@ const GenericRequestOverview = ({
                   repositoryId={repositoryId}
                   stageEditableFieldIds={stageEditableFieldIds}
                   viewOnly={viewOnly}
+                  workflowId={workflowId}
                   missingMandatoryFieldIds={
                     missingMandatoryFieldIds.size > 0
                       ? missingMandatoryFieldIds
@@ -2000,6 +2003,7 @@ const GenericRequestOverview = ({
                     repositoryId={repositoryId}
                     stageEditableFieldIds={stageEditableFieldIds}
                     viewOnly={viewOnly}
+                    workflowId={workflowId}
                     missingMandatoryFieldIds={
                       missingMandatoryFieldIds.size > 0
                         ? missingMandatoryFieldIds
@@ -2121,6 +2125,7 @@ const GenericRequestOverview = ({
                       repositoryId={repositoryId}
                       stageEditableFieldIds={stageEditableFieldIds}
                       viewOnly={viewOnly}
+                      workflowId={workflowId}
                       // Table controls are only held back when agent steps show
                       // them in their own detail view; a plain workflow has no
                       // other place to render them.

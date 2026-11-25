@@ -1,11 +1,14 @@
 import { useLingui } from '@lingui/react/macro'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import SignatureCanvas from 'react-signature-canvas'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
-import InputPassword from '@/components/base/inputs/password/InputPassword'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import InputPassword from '@/components/base/inputs/password/InputPassword'
 import Modal from '@/components/base/Modal'
+import SignatureInput, {
+  type SignatureInputHandle,
+} from '@/components/common/signature/SignatureInput'
+import authUserStore from '@/stores/authUserStore'
 
 // What a connection (workflow builder → Connections & routing) asks for before
 // its action runs. Same order as V5: Password → Remarks → Confirm → Signature.
@@ -51,6 +54,10 @@ const ActionPrompts = ({
   onComplete,
 }: Props) => {
   const { t } = useLingui()
+  const session = authUserStore((state) => state.session)
+  const userName =
+    session?.name ||
+    [session?.firstName, session?.lastName].filter(Boolean).join(' ')
   const steps = useMemo(() => STEP_ORDER.filter((step) => needs[step]), [needs])
   const [index, setIndex] = useState(0)
   const [password, setPassword] = useState('')
@@ -58,7 +65,7 @@ const ActionPrompts = ({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [signatureDataUrl, setSignatureDataUrl] = useState('')
-  const padRef = useRef<SignatureCanvas | null>(null)
+  const signRef = useRef<null | SignatureInputHandle>(null)
 
   useEffect(() => {
     if (!opened) return
@@ -111,12 +118,11 @@ const ActionPrompts = ({
       return
     }
     if (step === 'signature') {
-      const pad = padRef.current
-      if (!pad || pad.isEmpty()) {
-        setError(t`Draw your signature to continue.`)
+      const url = (await signRef.current?.toDataUrl()) || ''
+      if (!url) {
+        setError(t`Add your signature to continue.`)
         return
       }
-      const url = pad.getCanvas().toDataURL('image/png')
       setSignatureDataUrl(url)
       next({ signatureDataUrl: url })
       return
@@ -172,33 +178,16 @@ const ActionPrompts = ({
           </p>
         )}
         {step === 'signature' && (
-          <div className='flex flex-col gap-2'>
-            <div className='rounded-lg border border-gray-4 bg-surface'>
-              <SignatureCanvas
-                ref={padRef}
-                canvasProps={{ className: 'h-40 w-full rounded-lg' }}
-                penColor='#1a1a1a'
-              />
-            </div>
-            <div className='flex items-center justify-between'>
-              <span className='text-12 text-red-9'>{error}</span>
-              <Button
-                label={t`Clear`}
-                size='sm'
-                variant='ghost'
-                onClick={() => padRef.current?.clear()}
-              />
-            </div>
-          </div>
+          <SignatureInput defaultName={userName} error={error} ref={signRef} />
         )}
 
         <div className='flex justify-end gap-2'>
           <Button label={t`Cancel`} variant='outline' onClick={onCancel} />
           <Button
+            loading={busy}
             label={
               index + 1 < steps.length ? t`Continue` : t`Confirm and ${action}`
             }
-            loading={busy}
             onClick={() => void onContinue()}
           />
         </div>

@@ -842,7 +842,9 @@ CREATE TABLE IF NOT EXISTS workflow.workflow_signatures_{suffix} (
     modified_at_utc timestamptz NULL,
     created_by uuid NOT NULL,
     modified_by uuid NULL,
-    is_deleted boolean NOT NULL DEFAULT false
+    is_deleted boolean NOT NULL DEFAULT false,
+    stage_name varchar(256) NULL,
+    action_name varchar(256) NULL
 );
 CREATE INDEX IF NOT EXISTS ix_workflow_signatures_{suffix}_tenant_id_workflow_instance_id ON workflow.workflow_signatures_{suffix} (tenant_id, workflow_instance_id, is_deleted);";
     }
