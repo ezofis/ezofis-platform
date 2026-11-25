@@ -116,8 +116,14 @@ export const Route = createFileRoute('/_app')({
 
       if (baseRoute) {
         const requiredPermissionKey = routeToPermissionKey[baseRoute]
+        // A guest who signed in from a workflow request share may open the
+        // request inbox even without the workflow-inbox permission.
+        const isWorkflowShareGuest =
+          baseRoute === '/requests' &&
+          Boolean(authUserStore.getState().shareContext?.workflowInstanceId)
 
         if (
+          !isWorkflowShareGuest &&
           !isPermissionVisible(
             requiredPermissionKey,
             sessionPermissions,
