@@ -19,9 +19,32 @@ CREATE TABLE IF NOT EXISTS repository."StorageProviders" (
     "CreatedBy" uuid NULL,
     "ModifiedBy" uuid NULL,
     "IsDeleted" boolean NOT NULL DEFAULT false,
-    CONSTRAINT "UQ_StorageProviders_TenantId_Code" UNIQUE ("TenantId", "Code")
+    -- Storage bindings (AddRepositoryStorageBindings.sql): the cloud connector (dbo."connector"."Id") and an
+    -- optional root folder. EZOFIS keeps one row with no connector.
+    "ConnectorId" uuid NULL,
+    "RootPath" varchar(1024) NULL
 );
 CREATE INDEX IF NOT EXISTS "IX_StorageProviders_TenantId_IsDeleted" ON repository."StorageProviders" ("TenantId", "IsDeleted");
+
+-- Storage bindings, for tenant databases created before cloud storage (same as AddRepositoryStorageBindings.sql):
+-- several OneDrive / Drive / GCP bindings per tenant, so the old unique (TenantId, Code) goes.
+ALTER TABLE repository."StorageProviders" ADD COLUMN IF NOT EXISTS "ConnectorId" uuid NULL;
+ALTER TABLE repository."StorageProviders" ADD COLUMN IF NOT EXISTS "RootPath" varchar(1024) NULL;
+ALTER TABLE repository."StorageProviders" DROP CONSTRAINT IF EXISTS "UQ_StorageProviders_TenantId_Code";
+CREATE UNIQUE INDEX IF NOT EXISTS "UX_StorageProviders_Binding"
+    ON repository."StorageProviders" (
+        "TenantId",
+        "Code",
+        COALESCE("ConnectorId", '00000000-0000-0000-0000-000000000000'::uuid),
+        COALESCE("RootPath", ''))
+    WHERE "IsDeleted" = false;
+UPDATE repository."StorageProviders"
+SET "Code" = 'ONEDRIVE', "ModifiedAtUtc" = now()
+WHERE UPPER("Code") IN ('ONE_DRIVE', 'ONE-DRIVE')
+  AND NOT EXISTS (
+      SELECT 1 FROM repository."StorageProviders" o
+      WHERE o."TenantId" = repository."StorageProviders"."TenantId"
+        AND o."Code" = 'ONEDRIVE' AND o."IsDeleted" = false AND o."ConnectorId" IS NULL);
 
 CREATE TABLE IF NOT EXISTS repository."Repositories" (
     "Id" uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT "PK_Repositories" PRIMARY KEY,
@@ -225,5 +248,36 @@ CREATE TABLE IF NOT EXISTS repository."ItemRelatedDocuments" (
 );
 CREATE INDEX IF NOT EXISTS "IX_ItemRelatedDocuments_Source"
     ON repository."ItemRelatedDocuments" ("TenantId", "RepositoryId", "ItemId", "IsDeleted", "CreatedAtUtc");
+
+-- Folder storage switch progress (same as AddRepositoryStorageSwitches.sql): one row per storage switch of a
+-- folder, written by the API and updated by the background job.
+CREATE TABLE IF NOT EXISTS repository."StorageSwitches" (
+    "Id"                    uuid         NOT NULL PRIMARY KEY,
+    "TenantId"              uuid         NOT NULL,
+    "RepositoryId"          uuid         NOT NULL,
+    -- 'move'    : copy every file to the new storage, then switch the folder (old copies are kept)
+    -- 'replace' : switch the folder now, then delete the old files and remove them from the folder
+    "Mode"                  varchar(16)  NOT NULL,
+    -- Queued | Running | Completed | CompletedWithErrors | Failed
+    "Status"                varchar(32)  NOT NULL,
+    "FromStorageProviderId" uuid         NULL,
+    "ToStorageProviderId"   uuid         NOT NULL,
+    "TotalFiles"            integer      NOT NULL DEFAULT 0,
+    "DoneFiles"             integer      NOT NULL DEFAULT 0,
+    "FailedFiles"           integer      NOT NULL DEFAULT 0,
+    "TotalBytes"            bigint       NOT NULL DEFAULT 0,
+    "DoneBytes"             bigint       NOT NULL DEFAULT 0,
+    "LastError"             text         NULL,
+    -- [{ "itemId": "...", "fileName": "...", "error": "..." }], at most 200 entries
+    "Failures"              jsonb        NOT NULL DEFAULT '[]'::jsonb,
+    "JobId"                 varchar(64)  NULL,
+    "CreatedBy"             uuid         NULL,
+    "CreatedAtUtc"          timestamptz  NOT NULL DEFAULT now(),
+    "StartedAtUtc"          timestamptz  NULL,
+    "CompletedAtUtc"        timestamptz  NULL
+);
+
+CREATE INDEX IF NOT EXISTS "IX_StorageSwitches_Repository"
+    ON repository."StorageSwitches" ("TenantId", "RepositoryId", "CreatedAtUtc" DESC);
 
 -- 'Repository base schema complete.'
