@@ -177,7 +177,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
         <span className='font-medium text-text-secondary'>{email || '—'}</span>
       </p>
 
-      <div className='mt-6 flex justify-between gap-2'>
+      <div className='mt-4 flex justify-between gap-2'>
         {digits.map((digit, index) => (
           <input
             aria-label={`Digit ${index + 1}`}

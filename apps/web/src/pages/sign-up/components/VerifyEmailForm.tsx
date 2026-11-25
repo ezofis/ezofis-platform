@@ -123,7 +123,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         }
       />
 
-      <div className='flex flex-col gap-4'>
+      <div className='-mt-2 flex flex-col gap-4'>
         <InputPin
           // label={`Please enter the OTP sent to '${email}'`}
           aria-label='One time code'
