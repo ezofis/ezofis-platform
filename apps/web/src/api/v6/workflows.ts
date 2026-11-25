@@ -846,11 +846,35 @@ const verifyActionPassword = async (password: string) => {
   return response
 }
 
+export interface ActionSignature {
+  action: null | string
+  id: string
+  imageDataUrl: string
+  signedAtUtc: string
+  signedBy: string
+  signedByEmail: null | string
+  signedByName: null | string
+  stage: null | string
+}
+
+// Signatures given on a request's actions (oldest first), for "Approval Signature".
+const getActionSignatures = async (
+  workflowId: number | string,
+  instanceId: number | string,
+): Promise<ActionSignature[]> => {
+  const { data } = await axiosV6({
+    headers: getTenantHeaders(),
+    method: 'GET',
+    url: `/workflows/${workflowId}/instances/${instanceId}/action-signatures`,
+  })
+  return Array.isArray(data) ? data : []
+}
+
 // Saves the signature drawn for an action (connection "Signature" switch).
 const addActionSignature = async (
   workflowId: number | string,
   instanceId: number | string,
-  payload: { action: string; imageDataUrl: string },
+  payload: { action: string; imageDataUrl: string; stage?: string },
 ) => {
   const response: { data: any; error: string } = { data: null, error: '' }
   try {
@@ -1233,8 +1257,8 @@ export const getWorkflowsByActivityCounts = async (
 }
 
 export const workflowsApiV6 = {
-  addInstanceAttachment,
   addActionSignature,
+  addInstanceAttachment,
   addInstanceComment,
   createWorkflow,
   deleteWorkflow,
@@ -1251,6 +1275,7 @@ export const workflowsApiV6 = {
   startWorkflowJson,
   updateWorkflow,
   verifyActionPassword,
+  getActionSignatures,
   getAllWorkflows,
   getApAgentJobStatus,
   getCompletedList,

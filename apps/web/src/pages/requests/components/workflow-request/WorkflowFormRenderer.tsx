@@ -15,6 +15,7 @@ import { findLatestRelatedAttachment } from '@/pages/requests/utils/attachmentVe
 import { getFieldAttachmentMap } from '@/pages/requests/utils/fieldAttachmentMap'
 import cn from '@/utils/cn'
 import type { FormRuntimeLayout } from './utils/formLayout'
+import ApprovalSignatures from './components/ApprovalSignatures'
 import ExtractedFieldCell from './components/ExtractedFieldCell'
 import FieldRenderer from './components/FieldRenderer'
 import MasterFillSync from './components/MasterFillSync'
@@ -301,6 +302,8 @@ interface Props {
   // Bumped on every submit click — reopens sections that hold errors.
   submitAttempt?: number
   viewOnly?: boolean
+  /** With instanceId, shows the request's action signatures under the form. */
+  workflowId?: string | number
   getPanelValue?: (panel: any, index: number) => string
   onAddAttachments?: (files: File[]) => void
   onFieldChange: (fieldId: string, value: any) => void
@@ -345,6 +348,7 @@ const WorkflowFormRenderer = ({
   stages,
   submitAttempt,
   viewOnly,
+  workflowId,
   getPanelValue,
   onAddAttachments,
   onFieldChange,
@@ -1235,7 +1239,16 @@ const WorkflowFormRenderer = ({
     content
   )
 
-  const body = effectiveLayout === 'SINGLE' ? stepperContent : content
+  const formBody = effectiveLayout === 'SINGLE' ? stepperContent : content
+  const body =
+    workflowId && instanceId ? (
+      <div className='flex flex-col gap-4'>
+        {formBody}
+        <ApprovalSignatures instanceId={instanceId} workflowId={workflowId} />
+      </div>
+    ) : (
+      formBody
+    )
   const rendered = disableOwnScroll ? (
     body
   ) : (
