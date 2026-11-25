@@ -66,7 +66,7 @@ const ResetPasswordPage = () => {
     }
     if (!firstName.trim()) return 'Please enter your first name.'
     if (!lastName.trim()) return 'Please enter your last name.'
-    if (!organisation.trim()) return 'Please enter your organisation name.'
+    if (!organisation.trim()) return t`Enter your company name.`
 
     if (!isSocial) {
       if (!password) return 'Please enter a password.'
@@ -127,7 +127,7 @@ const ResetPasswordPage = () => {
         // login must not look the tenants up and pick one.
         if (!tenantId) {
           setError(
-            'Your account was created, but its organization could not be identified. Please sign in.',
+            t`Your account was created, but we couldn't find its workspace. Sign in to continue.`,
           )
           setLoading(false)
           return
@@ -186,8 +186,8 @@ const ResetPasswordPage = () => {
       } else {
         setError(
           isWhiteLabel
-            ? 'Failed to complete account setup. Please contact support.'
-            : 'Failed to complete account setup. Please contact the EZOFIS team.',
+            ? t`We couldn't finish setting up your account. Contact support.`
+            : t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
         )
         setLoading(false)
       }
@@ -196,7 +196,7 @@ const ResetPasswordPage = () => {
     } catch (err: unknown) {
       console.error(err)
       setError(
-        'Failed to complete account setup. Please contact the EZOFIS team.',
+        t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
       setLoading(false)
     }
@@ -209,12 +209,16 @@ const ResetPasswordPage = () => {
 
   return (
     <form className='flex flex-col gap-6' onSubmit={handleSubmit}>
-      <IconIllustrated icon='lucide:lock' />
+      <IconIllustrated icon='lucide:user-check' />
       <Title
         className='text-center'
-        description='Complete your profile to activate your workspace.'
         level={1}
-        title='Complete Setup'
+        title={t`Complete setup`}
+        description={
+          signUpUserData.email
+            ? t`Almost done. This creates your account for ${signUpUserData.email}.`
+            : t`Tell us a little about you to activate your workspace.`
+        }
       />
 
       <div className='space-y-4'>
@@ -239,7 +243,7 @@ const ResetPasswordPage = () => {
         />
 
         <InputText
-          label='Organisation'
+          label={t`Company name`}
           value={organisation}
           required
           onChange={(v) => {
@@ -295,7 +299,7 @@ const ResetPasswordPage = () => {
 
       <Button
         className='w-full justify-center'
-        label='Create Account'
+        label={t`Create account`}
         loading={loading}
         type='submit'
       />

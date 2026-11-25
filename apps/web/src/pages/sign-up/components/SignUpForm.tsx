@@ -59,7 +59,9 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
   const showTenantExists = (existingEmail: string) => {
     setTenantEmail(existingEmail)
-    setError('Tenant is already exists, Please change the Email for signup')
+    setError(
+      t`An account with this email already exists. Use a different email, or sign in instead.`,
+    )
   }
 
   const continueToSignIn = () => {
@@ -74,7 +76,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
     try {
       clearError()
       if (!email) {
-        setError('Please enter your email address.')
+        setError(t`Enter your email address.`)
         return
       }
 
@@ -107,14 +109,14 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         return
       }
       if (status && status >= 400) {
-        setError('Unable to send OTP')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
-      showToast({ message: 'OTP sent successfully', variant: 'default' })
+      showToast({ message: t`Code sent to your email`, variant: 'default' })
 
       onChangeView() // show OTP screen only for email signup
     } catch (e: unknown) {
-      setError(errorMessage(e) || 'Unable to send OTP')
+      setError(errorMessage(e) || t`We couldn't send the code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -288,7 +290,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         className='-mt-2'
         label='Email'
         leftSection={<Icon className='text-gray-9' name='lucide:mail' />}
-        placeholder={`${isWhiteLabel ? 'hello@exmaple.com' : 'hello@ezofis.com'}`}
+        placeholder={`${isWhiteLabel ? 'hello@example.com' : 'hello@ezofis.com'}`}
         value={email}
         autoFocus
         onChange={(v) => {
@@ -314,18 +316,18 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
             variant='primary'
             text={
               tenantEmail ? (
-                <>
-                  Tenant is already exists, Please change the Email for signup
-                  or{' '}
+                <Trans>
+                  An account with this email already exists. Use a different
+                  email, or{' '}
                   <button
                     className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
                     type='button'
                     onClick={continueToSignIn}
                   >
-                    click here
-                  </button>{' '}
-                  to continue the sign in
-                </>
+                    sign in instead
+                  </button>
+                  .
+                </Trans>
               ) : (
                 error
               )
