@@ -13,6 +13,8 @@ type InlineMetadataEditPanelProps = {
   loading?: boolean
   saving?: boolean
   onChange: (key: string, value: unknown) => void
+  /** Called when a field gets focus, so the preview can highlight its value. */
+  onFieldFocus?: (key: string) => void
 }
 
 /** Right-side metadata form for the document details edit mode. */
@@ -24,6 +26,7 @@ export function InlineMetadataEditPanel({
   loading = false,
   saving = false,
   onChange,
+  onFieldFocus,
 }: InlineMetadataEditPanelProps) {
   const { t } = useLingui()
   const fieldCount = fields.length
@@ -69,6 +72,7 @@ export function InlineMetadataEditPanel({
                   ? 'rounded-lg ring-1 ring-red-6 ring-offset-2'
                   : undefined
               }
+              onFocusCapture={() => onFieldFocus?.(field.key)}
             >
               {renderMetadataFieldControl(field, formValues, onChange)}
             </div>

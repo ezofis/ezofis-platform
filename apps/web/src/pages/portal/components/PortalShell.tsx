@@ -351,29 +351,26 @@ function PortalBudget({ value }: { value?: string | null }) {
   )
 }
 
-// Draft icon beside Attachments: its badge shows the auto-save state
+// "Draft" badge beside Attachments: its colour shows the auto-save state,
+// the tooltip spells it out
 function PortalDraftIndicator({ status }: { status?: DraftSaveStatus }) {
   const { t } = useLingui()
   if (!status) return null
   const view = {
     error: {
-      badge: 'bg-red-9',
-      icon: 'lucide:x',
+      badge: 'bg-red-3 text-red-11',
       text: t`Couldn't save your draft. Retrying…`,
     },
     idle: {
-      badge: 'bg-orange-9',
-      icon: 'lucide:pencil',
+      badge: 'bg-orange-3 text-orange-11',
       text: t`Draft`,
     },
     saved: {
-      badge: 'bg-green-9',
-      icon: 'lucide:check',
+      badge: 'bg-green-3 text-green-11',
       text: t`Draft saved`,
     },
     saving: {
-      badge: 'bg-gray-9',
-      icon: 'lucide:loader-circle',
+      badge: 'bg-gray-3 text-gray-11',
       text: t`Saving draft…`,
     },
   }[status]
@@ -382,21 +379,13 @@ function PortalDraftIndicator({ status }: { status?: DraftSaveStatus }) {
       <span
         aria-label={view.text}
         aria-live='polite'
-        className='animate-in fade-in relative flex size-8 shrink-0 items-center justify-center rounded-lg text-gray-10 transition-all hover:bg-gray-3 hover:text-gray-12 sm:size-9'
         role='status'
+        className={cn(
+          'animate-in fade-in inline-flex h-6 shrink-0 cursor-default items-center rounded-full px-2.5 text-11 font-semibold tracking-wide uppercase transition-colors',
+          view.badge,
+        )}
       >
-        <Icon className='size-4.5' name='lucide:file-pen-line' />
-        <span
-          className={cn(
-            'animate-in zoom-in-50 absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-text-on-accent',
-            view.badge,
-          )}
-        >
-          <Icon
-            className={cn('size-2.5', status === 'saving' && 'animate-spin')}
-            name={view.icon}
-          />
-        </span>
+        {t`Draft`}
       </span>
     </Tooltip>
   )

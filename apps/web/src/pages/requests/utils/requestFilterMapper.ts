@@ -331,6 +331,9 @@ export const resolveFieldSqlColumnName = (
 /**
  * Maps UI active filter entries to V6 search filter clauses
  */
+/** Search criteria the API reads as "request number or any form field". */
+export const ANY_FIELD_CRITERIA = '__any__'
+
 export const buildV6FilterClauses = (
   activeFilters: Record<string, string | string[]>,
   filterFields: V6FilterField[],
@@ -588,7 +591,16 @@ export const buildV6FilterClauses = (
   const searchColumnId =
     typeof searchStateInput === 'object' ? searchStateInput?.id : undefined
 
-  if (searchQuery && searchQuery.trim() !== '') {
+  // No column picked: the API matches the request number or any form field
+  // (invoice no, PO no, supplier, ...).
+  if (searchQuery && searchQuery.trim() !== '' && !searchColumnId) {
+    clausesMap.set(ANY_FIELD_CRITERIA, {
+      condition: 'contains',
+      criteria: ANY_FIELD_CRITERIA,
+      dataType: 'SHORT_TEXT',
+      value: searchQuery.trim(),
+    })
+  } else if (searchQuery && searchQuery.trim() !== '') {
     const {
       criteria: searchCriteria,
       dataType,
