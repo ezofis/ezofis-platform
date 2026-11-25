@@ -318,15 +318,21 @@ const PortalWizard = ({
     source?.fileFields[0]?.label ||
     (source?.isAccountsPayable ? t`Invoice` : t`Document`)
 
+  // Fields the workflow's start step hides from the initiator
+  const stageHiddenFieldIds = useMemo(
+    () =>
+      source
+        ? getStartStageHiddenFieldIds(
+            source.workflow,
+            panels,
+            getCurrentFormUser().id,
+          )
+        : new Set<string>(),
+    [panels, source],
+  )
+
   const hiddenFileFieldIds = useMemo(() => {
-    // Fields the workflow's start step hides from the initiator
-    const stageHidden = source
-      ? getStartStageHiddenFieldIds(
-          source.workflow,
-          panels,
-          getCurrentFormUser().id,
-        )
-      : new Set<string>()
+    const stageHidden = stageHiddenFieldIds
     if (!needsDocumentSection) {
       return stageHidden.size > 0 ? stageHidden : undefined
     }
@@ -346,7 +352,7 @@ const PortalWizard = ({
       )
     })
     return ids
-  }, [needsDocumentSection, panels, source])
+  }, [needsDocumentSection, panels, source, stageHiddenFieldIds])
 
   const repositoryFields = useMemo(
     () => source?.repositoryFields || [],
@@ -524,16 +530,35 @@ const PortalWizard = ({
     }
   }
 
+  // Folder-mandatory fields the initiator can fill in. A folder field that maps
+  // to a form field the start step hides (or the form hides) can't be filled
+  // here, so it must not block the submit, the same as in-app.
+  const fillableRepoDescriptors = useMemo(
+    () =>
+      repoFieldDescriptors.filter((descriptor) => {
+        const matchedId = String(descriptor.matchedFieldId || '')
+        return !matchedId || !stageHiddenFieldIds.has(matchedId)
+      }),
+    [repoFieldDescriptors, stageHiddenFieldIds],
+  )
   const missingMandatoryFields = useMemo(
-    () => getMissingMandatoryFields(repoFieldDescriptors, portalFormModel),
-    [portalFormModel, repoFieldDescriptors],
+    () =>
+      getMissingMandatoryFields(
+        fillableRepoDescriptors,
+        formPanels,
+        portalFormModel,
+        { repoOnly: true },
+      ),
+    [fillableRepoDescriptors, formPanels, portalFormModel],
   )
   const missingMandatoryFieldIds = useMemo(() => {
     const ids = getMissingMandatoryFieldIds(
-      repoFieldDescriptors,
+      fillableRepoDescriptors,
+      formPanels,
       portalFormModel,
+      { repoOnly: true },
     )
-    repoFieldDescriptors.forEach((descriptor) => {
+    fillableRepoDescriptors.forEach((descriptor) => {
       if (!ids.has(descriptor.fieldId) || !descriptor.matchedFieldId) return
       ids.add(descriptor.matchedFieldId)
     })
@@ -559,7 +584,7 @@ const PortalWizard = ({
       })
     })
     return ids
-  }, [formPanels, hiddenFileFieldIds, portalFormModel, repoFieldDescriptors])
+  }, [fillableRepoDescriptors, formPanels, hiddenFileFieldIds, portalFormModel])
 
   const wizardStepCount =
     (showFormSections ? formPanels.length : 0) +
@@ -1186,8 +1211,9 @@ const PortalWizard = ({
     const missing = collectMissingRequiredLabels()
     if (missing.length > 0) {
       setRevealForm(true)
+      const fieldList = missing.join(', ')
       showToast({
-        message: t`Please complete all required fields before continuing.`,
+        message: t`Please fill in the required fields: ${fieldList}`,
         variant: 'info',
       })
       return
