@@ -255,10 +255,10 @@ export function SignUpScreen({
       <form className='flex flex-col' onSubmit={handleSubmit}>
         <AuthUserAvatar />
         <h2 className='text-center text-16 font-semibold text-text-primary'>
-          Create your account
+          {t`Start your free 7-day trial`}
         </h2>
         <p className='mt-1.5 text-center text-12 text-text-muted'>
-          Sign up to start managing your workspace
+          {t`Everything you set up stays when you upgrade.`}
         </p>
 
         <div className='mt-5 grid grid-cols-2 gap-2.5'>
