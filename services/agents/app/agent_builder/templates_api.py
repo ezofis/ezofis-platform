@@ -176,6 +176,13 @@ async def template_install(tenant_id: str, template_id: str, request: Request, a
         raise invalid("slug", "Give a short name made of letters and numbers.")
     if await repo.find_agent_by_slug(wanted) is not None:
         raise refuse(409, "slug_exists", detail="An agent with this name already exists.", suggested_slug=await free_slug(repo, wanted))
+    if not body.name:  # a second copy under a free slug gets a free display name too, so the list never shows two identical names
+        taken = {str(a.get("name") or "").strip().lower() for a in await repo.list_agents()}
+        if name.strip().lower() in taken:
+            n = 2
+            while f"{name} ({n})".lower() in taken:
+                n += 1
+            name = f"{name} ({n})"
     definition = load_definition({**raw, "agent": wanted, "name": name})
     agent, version = await create_with_draft(repo, actor, definition, name=name, purpose=definition.description, note=f"Installed from the {TEMPLATES[template_id]['title']} template")
     try:

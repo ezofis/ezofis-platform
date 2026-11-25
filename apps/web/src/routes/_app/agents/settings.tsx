@@ -1,8 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
-import AgentsStubPage from '@/pages/agents/AgentsStubPage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-// Stub: the Agent Builder settings page arrives in a later slice.
+// The Agent Builder settings live in Settings; this address opens that page.
 export const Route = createFileRoute('/_app/agents/settings')({
   staticData: { pageTitle: 'Agent Builder settings' },
-  component: () => <AgentsStubPage title='Agent Builder settings' />,
+  beforeLoad: () => {
+    throw redirect({ search: { page: 'agent-builder' }, to: '/settings' })
+  },
 })

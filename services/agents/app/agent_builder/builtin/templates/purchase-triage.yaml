@@ -173,6 +173,12 @@ validators:
     expect: 'items != null && size(items) > 0 && sum_by(items, "quantity", "unit_price") == money(total)'
     message: An approved request needs its items, and quantity times unit price must add up to the total.
     explanation: An approval is only given when the money in the request is consistent.
+  - id: PT-MISMATCH-ASKS
+    name: Items that do not add up are asked about
+    applies_to: decision
+    expect: 'items == null || size(items) == 0 || total == null || sum_by(items, "quantity", "unit_price") == money(total) || decision == "ask_for_info" || (reasons != null && reasons.exists(r, r.contains("combined") || r.contains("Combined") || r.contains("split") || r.contains("Split")))'
+    message: Quantity times unit price does not add up to the total. Decide ask_for_info and say the items do not add up.
+    explanation: Money that does not add up is asked about before anything is approved or routed. A split order is the one exception, because its total is the combined amount of all parts; the agent says so in its reasons.
   - id: PT-REASONS
     name: Gives a reason
     applies_to: reasons

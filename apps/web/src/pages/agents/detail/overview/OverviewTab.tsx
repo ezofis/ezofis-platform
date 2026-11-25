@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { formatDatetime } from '@/utils/dayjs'
 import { formatReviewRate } from '../../list/agentListModel'
 import { useAgentDetail } from '../AgentDetailContext'
+import ManageAgent from './ManageAgent'
 import SeeHowItWorks from './SeeHowItWorks'
 
 /** First tab: the "See how it works" panel, then what the agent uses and where it is used. */
@@ -43,8 +44,14 @@ export default function OverviewTab() {
           <section className='space-y-1' data-testid='agent-overview-uses'>
             <h3 className='text-12 font-semibold text-gray-11'>{t`What it decides by`}</h3>
             <ul className='space-y-0.5 text-13 text-gray-12'>
-              <li>{t`${skills} skills, ${rules} rules`}</li>
-              <li>{t`${tables} tables, ${documents} documents`}</li>
+              <li>
+                {skills === 1 ? t`1 skill` : t`${skills} skills`},{' '}
+                {rules === 1 ? t`1 rule` : t`${rules} rules`}
+              </li>
+              <li>
+                {tables === 1 ? t`1 table` : t`${tables} tables`},{' '}
+                {documents === 1 ? t`1 document` : t`${documents} documents`}
+              </li>
             </ul>
           </section>
         ) : null}
@@ -83,6 +90,14 @@ export default function OverviewTab() {
             ) : null}
           </ul>
         </section>
+
+        <ManageAgent
+          can={can}
+          canDeleteForGood={!hasPublished && !agent?.lastRunAt}
+          name={agent?.name ?? ''}
+          purpose={agent?.purpose ?? ''}
+          slug={slug}
+        />
       </div>
     </div>
   )

@@ -171,6 +171,15 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
     base["version"] = _version_view(head)
     if head["state"] == "published" or str(head["id"]) == str(agent.get("current_version_id")):
         base.update(state="published", headline=f"Published as version {head['number']}.")
+        # Still show the meters of the evaluation that let this version go live, so the Evaluation tab does not look empty.
+        cases = await dev_cases(repo, agent_id)
+        meters = empty_meters(rules, len(cases), sum(1 for c in cases.values() if is_important(c.get("tags"))))
+        full = [r for r in await repo.list_eval_runs_for_version(str(head["id"])) if not is_partial(r) and r.get("status") == "completed"]
+        if full:
+            results = await repo.list_eval_results(str(full[0]["id"]))
+            meters = meters_from_results(results, {cid: c.get("tags") for cid, c in cases.items()}, rules, case_count=len(cases))
+            base["evaluation"] = _eval_view(full[0], False)
+        base["meters"] = meters if cases else None
         return base
 
     cases = await dev_cases(repo, agent_id)

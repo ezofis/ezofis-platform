@@ -290,3 +290,75 @@ export const suggestedSlugOf = (e: unknown): null | string => {
   if (!d || typeof d === 'string' || d.error !== 'slug_exists') return null
   return d.suggested_slug ?? d.suggestedSlug ?? null
 }
+
+/** Rename an agent or change its purpose (`PATCH agents/{slug}`, action `edit`). */
+export const updateAgent = async (
+  slug: string,
+  input: { name?: string; purpose?: string },
+): Promise<void> => {
+  await axiosV6({
+    data: input,
+    headers: tenantHeaders(),
+    method: 'PATCH',
+    url: `${BASE}/agents/${encodeURIComponent(slug)}`,
+  })
+}
+
+/**
+ * Archive an agent (`POST agents/{slug}/archive`, action `delete`). Workflows
+ * that use it make the server answer 409 `in_use` unless `confirmInUse`.
+ */
+export const archiveAgent = async (
+  slug: string,
+  confirmInUse = false,
+): Promise<void> => {
+  await axiosV6({
+    data: confirmInUse ? { confirm_in_use: true } : {},
+    headers: tenantHeaders(),
+    method: 'POST',
+    url: `${BASE}/agents/${encodeURIComponent(slug)}/archive`,
+  })
+}
+
+/** Restore an archived agent (`POST agents/{slug}/restore`). */
+export const restoreAgent = async (slug: string): Promise<void> => {
+  await axiosV6({
+    data: {},
+    headers: tenantHeaders(),
+    method: 'POST',
+    url: `${BASE}/agents/${encodeURIComponent(slug)}/restore`,
+  })
+}
+
+/**
+ * Delete an agent that was never live and has no runs (`DELETE agents/{slug}`).
+ * Anything with history must be archived instead; the server says so.
+ */
+export const deleteAgent = async (slug: string): Promise<void> => {
+  await axiosV6({
+    headers: tenantHeaders(),
+    method: 'DELETE',
+    url: `${BASE}/agents/${encodeURIComponent(slug)}`,
+  })
+}
+
+/** The newest version's definition as YAML for download (`GET agents/{slug}/definition`, action `export`). */
+export const exportAgentDefinition = async (
+  slug: string,
+): Promise<{ content: string; filename: string }> => {
+  const { data } = await axiosV6({
+    headers: tenantHeaders(),
+    method: 'GET',
+    params: { format: 'yaml' },
+    url: `${BASE}/agents/${encodeURIComponent(slug)}/definition`,
+  })
+  const d = (data ?? {}) as Raw
+  return {
+    content: typeof d.content === 'string' ? d.content : '',
+    filename: typeof d.filename === 'string' ? d.filename : `${slug}.yaml`,
+  }
+}
+
+/** True when the server refused because workflows still use the agent. */
+export const isInUseError = (e: unknown): boolean =>
+  (errorBody(e) as ErrorBody | undefined)?.error === 'in_use'

@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { getAgentsOverview } from '@/api/v6/agentLifecycle'
+import { getAgentsOverview, restoreAgent } from '@/api/v6/agentLifecycle'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
@@ -11,6 +11,7 @@ import Skeleton from '@/components/base/Skeleton'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import Title from '@/components/base/Title'
+import { SectionsOpenByDefault } from '@/pages/workflows/components/settings/common/SettingsSection'
 import { agentBuilderKeys } from '@/pages/workflows/hooks/useAgentBuilder'
 import { agentDraftKey } from '@/pages/workflows/hooks/useAgentDraftEditor'
 import { statusColor } from '../list/agentListModel'
@@ -147,10 +148,23 @@ export default function AgentDetailPage({ slug, tab }: Props) {
       <div className='space-y-4 p-6'>
         {back}
         <EmptyState
-          description={t`An administrator can restore it from the list of archived agents.`}
+          description={t`It refuses new runs. Restore it to edit or use it again.`}
           icon='lucide:archive'
           title={t`This agent was archived`}
         />
+        {can('delete') ? (
+          <div className='flex justify-center'>
+            <Button
+              icon='lucide:archive-restore'
+              label={t`Restore`}
+              onClick={() =>
+                void restoreAgent(slug).then(() =>
+                  client.invalidateQueries({ queryKey: ['agents-overview'] }),
+                )
+              }
+            />
+          </div>
+        ) : null}
       </div>
     )
 
@@ -272,7 +286,9 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                 </p>
               }
             >
-              <TabBody slug={slug} />
+              <SectionsOpenByDefault.Provider value>
+                <TabBody slug={slug} />
+              </SectionsOpenByDefault.Provider>
             </TabErrorBoundary>
           ) : null}
         </div>
