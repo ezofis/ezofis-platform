@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
-import { type KeyboardEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import showToast from '@/components/base/toast/showToast'
 import useResendTimer from '@/layouts/auth/hooks/useResendTimer'
@@ -28,6 +28,8 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
   const [verifyLoading, setVerifyLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
+  // Stops a second verify while one is running (auto-submit plus Enter or a tap).
+  const verifyingRef = useRef(false)
 
   const { elapsed, resendLabel, resetTimer } = useResendTimer(
     t`Didn't get the code? Resend`,
@@ -94,7 +96,9 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
         return
       }
       resetTimer()
-      showToast({ message: t`Code sent to your email`, variant: 'default' })
+      setDigits(Array(OTP_LENGTH).fill(''))
+      inputsRef.current[0]?.focus()
+      showToast({ message: t`New code sent`, variant: 'default' })
     } catch {
       setError(t`We couldn't send a new code. Try again.`)
     } finally {
@@ -103,6 +107,8 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
   }
 
   const verifyOtp = async () => {
+    if (verifyingRef.current) return
+    verifyingRef.current = true
     try {
       setError(null)
       if (!email) {
@@ -135,9 +141,16 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
     } catch {
       setError(t`We couldn't verify your code. Try again.`)
     } finally {
+      verifyingRef.current = false
       setVerifyLoading(false)
     }
   }
+
+  // Verify as soon as the sixth digit is in; no need to tap Verify.
+  useEffect(() => {
+    if (otpValue.length === OTP_LENGTH) void verifyOtp()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpValue])
 
   return (
     <AuthHeroShell>
@@ -217,6 +230,10 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       >
         {elapsed !== 0 ? resendLabel : t`Resend code`}
       </AppButton>
+
+      <p className='mt-3 text-center text-11 text-text-muted'>
+        {t`It can take a minute to arrive. Check your spam folder too.`}
+      </p>
     </AuthHeroShell>
   )
 }

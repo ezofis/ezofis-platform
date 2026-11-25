@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import cn from '@/utils/cn'
 
 interface Props {
   title: string
   className?: string
-  description?: string
+  description?: ReactNode
   descriptionClassName?: string
   level?: 1 | 2 | 3 | 4
   titleClassName?: string
