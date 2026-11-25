@@ -706,6 +706,10 @@ const SignInForm = ({
       ) as NavigateOptions['to'],
     })
 
+  // The link row and the Sign In button sit in a column that already has 24px between items, so they pull
+  // back 8px to leave an even 16px above and below the link.
+  const showForgotRow = !checkAdLogin && (showForgotPassword ?? true)
+
   const showGoogle = !socialProviders || socialProviders.includes('Google')
   const showMicrosoft =
     !socialProviders || socialProviders.includes('Microsoft')
@@ -1152,19 +1156,24 @@ const SignInForm = ({
           </div>
 
           {/* Remember / Forgot (mirrors Vue's conditional forgot; here always on except AD) */}
-          {!checkAdLogin && (showForgotPassword ?? checkForgot) && (
+          {showForgotRow && (
             <div
               className={cn(
-                'flex items-center justify-between gap-4',
-                branding ? 'mt-5' : 'mt-3',
+                '-mt-2 flex items-center gap-4',
+                (showForgotPassword ?? checkForgot)
+                  ? 'justify-between'
+                  : 'justify-end',
               )}
             >
-              <InputCheckbox
-                checked={rememberMe}
-                label={t`Keep me logged in`}
-                labelClassName='text-gray'
-                onChange={(v) => setRememberMe(Boolean(v))}
-              />
+              {/* "Keep me logged in" keeps its old rule; the forgot link is for everyone. */}
+              {(showForgotPassword ?? checkForgot) && (
+                <InputCheckbox
+                  checked={rememberMe}
+                  label={t`Keep me logged in`}
+                  labelClassName='text-gray'
+                  onChange={(v) => setRememberMe(Boolean(v))}
+                />
+              )}
 
               <button
                 className='font-inherit cursor-pointer border-0 bg-transparent p-0 text-gray-11 underline outline-none hover:text-gray-12'
@@ -1177,10 +1186,13 @@ const SignInForm = ({
           )}
 
           <Button
-            className={cn('w-full justify-center', branding ? 'mt-6' : 'mt-4')}
             label={t`Sign In`}
             loading={loading}
             size='lg'
+            className={cn(
+              'w-full justify-center',
+              showForgotRow ? '-mt-2' : branding ? 'mt-6' : 'mt-4',
+            )}
             onClick={validate}
           />
 

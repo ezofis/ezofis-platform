@@ -190,6 +190,10 @@ else
 }
 builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
 builder.Services.AddScoped<ILoginEmailOtpService, LoginEmailOtpService>();
+// Forgot password: emailed 6-digit code, then a new password. Codes live in the distributed cache only.
+builder.Services.AddScoped<SaaSApp.Api.Services.PasswordReset.IPasswordResetDirectory, SaaSApp.Api.Services.PasswordReset.PasswordResetDirectory>();
+builder.Services.AddScoped<SaaSApp.Api.Services.PasswordReset.IPasswordResetMailer, SaaSApp.Api.Services.PasswordReset.PasswordResetMailer>();
+builder.Services.AddScoped<SaaSApp.Api.Services.PasswordReset.IPasswordResetService, SaaSApp.Api.Services.PasswordReset.PasswordResetService>();
 builder.Services.AddHttpClient<ISocialTokenVerifier, SocialTokenVerifier>();
 builder.Services.AddScoped<IEzofisAuthService, EzofisAuthService>();
 builder.Services.AddScoped<IPortalMasterLoginService, PortalMasterLoginService>();
