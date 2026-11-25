@@ -162,10 +162,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
         <h1>{title}</h1>
         <p>{text}</p>
       </div>
-      <span className='lic-free'>
-        <Icon name='lucide:shield-check' />
-        {t`No payment needed now`}
-      </span>
     </header>
   )
 
