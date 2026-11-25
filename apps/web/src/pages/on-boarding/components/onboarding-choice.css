@@ -1,0 +1,180 @@
+/*
+ * Onboarding last step: what to set up + where to start (Sandbox / App).
+ * Same sizes as the app's radio cards (InputRadioCard: 13px text, 40px icon box, 16px padding).
+ */
+.obc-tag {
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.obc-tag.ai {
+  background: var(--primary-3);
+  color: var(--primary-11);
+}
+.obc-tag.rec {
+  background: #e6f6ef;
+  color: #12a36d;
+}
+.obc-tag.live {
+  background: #fdf1df;
+  color: #b45309;
+}
+.obc-lines {
+  display: grid;
+  gap: 4px;
+  padding-top: 4px;
+}
+.obc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gray-10);
+}
+.obc-line svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+.obc-line b {
+  font-weight: 600;
+}
+.obc-line.ex {
+  color: var(--primary-11);
+}
+.obc-line.ok {
+  color: var(--gray-12);
+}
+.obc-line.ok svg,
+.obc-line.pt svg {
+  color: var(--primary-9);
+}
+
+/* where to start */
+.obc-env {
+  width: 100%;
+}
+.obc-label {
+  margin: 0 0 6px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-10);
+}
+.obc-toggle {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--gray-3);
+  background: var(--gray-2);
+}
+.obc-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  box-shadow:
+    0 1px 2px rgba(20, 16, 40, 0.1),
+    0 0 0 1px var(--gray-3);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.obc-envbtn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gray-10);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.obc-envbtn svg {
+  width: 15px;
+  height: 15px;
+}
+.obc-envbtn:hover {
+  color: var(--gray-12);
+}
+.obc-envbtn[aria-checked='true'] {
+  color: var(--primary-11);
+}
+.obc-envbtn:focus-visible {
+  outline: 2px solid var(--primary-8);
+  outline-offset: 2px;
+}
+.obc-envcard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--gray-3);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 2px rgba(20, 16, 40, 0.04);
+  animation: obc-fade 0.25s ease both;
+}
+.obc-envcard .obc-ic {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  background: var(--primary-2);
+  color: var(--primary-11);
+  border: 1px solid var(--primary-3);
+}
+.obc-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.obc-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gray-10);
+}
+.obc-hint svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--gray-9);
+}
+@keyframes obc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obc-envcard,
+  .obc-thumb {
+    animation: none;
+    transition: none;
+  }
+}
