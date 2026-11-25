@@ -499,6 +499,23 @@ async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]
             "partial": body_cases is not None}
 
 
+async def _observed_tokens_per_run(store: Any, agent_id: str) -> Optional[float]:
+    """Mean tokens per run of this agent's latest finished evaluation that recorded its token use, or None."""
+    try:
+        runs = await store.list_eval_runs_for_agent(agent_id, limit=5)
+    except Exception:  # noqa: BLE001 - the estimate falls back to the planning model
+        return None
+    for er in runs:
+        s = er.get("summary") or {}
+        used = s.get("tokens_used")
+        if eval_state(er) != "completed" or not isinstance(used, (int, float)) or used <= 0:
+            continue
+        done = len(await store.list_eval_results(str(er["id"])))
+        if done:
+            return float(used) / done
+    return None
+
+
 @router.post("/tenants/{tenant_id}/agents/{slug}/evaluations/estimate")
 async def evalapi_estimate(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor),
                            repo: Any = Depends(get_repo)) -> dict[str, Any]:
@@ -520,7 +537,12 @@ async def evalapi_estimate(tenant_id: str, slug: str, request: Request, actor: A
         settings = EvalSettings(repeats=repeats)
         if rules.max_evaluation_tokens:
             settings.max_tokens_total = rules.max_evaluation_tokens
-        est = estimate_eval(definition_from_dict(plan["version"]["definition"]), cases, settings)
+        # Size each case by its own input (the model's default assumes a long document) and, once this agent has a finished
+        # evaluation, use what its runs really cost instead of the planning model.
+        input_chars = {c.case_id: len(json.dumps(c.inputs, default=str)) for c in cases}
+        observed = await _observed_tokens_per_run(store, str(agent["id"]))
+        est = estimate_eval(definition_from_dict(plan["version"]["definition"]), cases, settings, input_chars=input_chars,
+                            observed_per_run=observed)
         out["admin"] = {"basis": est["basis"], "tokens_total": est["tokens_total"], "tokens_per_run": est["tokens_per_run"], "cap_total": est["cap_total"],
                         "within_cap": est["within_cap"], "warnings": est["warnings"]}
     return out

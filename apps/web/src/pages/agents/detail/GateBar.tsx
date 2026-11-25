@@ -1,6 +1,10 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  agentEvaluationApi,
+  agentEvaluationKeys,
+} from '@/api/v6/agentEvaluation'
+import {
   getPublishReadiness,
   publishAgentVersion,
   type ReadinessAction,
@@ -44,6 +48,18 @@ export default function GateBar({
       await client.invalidateQueries({ queryKey: readinessKey(slug) })
     },
     onSuccess: () => onPublished?.(),
+  })
+  // "Run the evaluation" starts the run itself (the same POST as the
+  // Evaluation tab's "Run all cases"), then opens that tab to show progress.
+  const runEvaluation = useMutation({
+    mutationFn: () => agentEvaluationApi.start(slug, {}),
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: agentEvaluationKeys.all(slug) }),
+        client.invalidateQueries({ queryKey: readinessKey(slug) }),
+      ])
+      onGoToTab('evaluation')
+    },
   })
   const actionLabels: Record<ReadinessAction, string> = {
     add_cases: t`Add test cases`,
@@ -136,12 +152,17 @@ export default function GateBar({
             <>
               <Button
                 color='gray'
+                loading={runEvaluation.isPending}
                 size='sm'
                 variant='outline'
                 label={
                   firstAction ? actionLabels[firstAction] : t`Go to evaluation`
                 }
-                onClick={() => onGoToTab('evaluation')}
+                onClick={() =>
+                  firstAction === 'run_evaluation' && canPublish
+                    ? runEvaluation.mutate()
+                    : onGoToTab('evaluation')
+                }
               />
               {canPublish ? (
                 <Button label={t`Publish`} size='sm' disabled />

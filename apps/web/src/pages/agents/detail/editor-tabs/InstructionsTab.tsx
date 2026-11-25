@@ -11,6 +11,8 @@ export default function InstructionsTab() {
       instructions={editor.content?.instructions ?? ''}
       // The node note belongs to a workflow step, not to the agent.
       note=''
+      showNote={false}
+      defaultOpen
       onInstructions={(value) =>
         editor.edit((prev) => ({ ...prev, instructions: value }))
       }
