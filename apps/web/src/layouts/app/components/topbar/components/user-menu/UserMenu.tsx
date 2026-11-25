@@ -4,6 +4,7 @@ import Menu from '@/components/base/menu/Menu'
 import MenuDivider from '@/components/base/menu/MenuDivider'
 import MenuItem from '@/components/base/menu/MenuItem'
 import showToast from '@/components/base/toast/showToast'
+import { AUTO_OPEN_SANDBOX_KEY, flag } from '@/features/sandbox/startInSandbox'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { reloadToSignIn, resolveSignInPath } from '@/lib/branding/session'
@@ -24,6 +25,8 @@ const UserMenu = () => {
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const switchEnv = useSandboxStore((state) => state.switchTo)
   const askCreateSandbox = useSandboxStore((state) => state.askCreateSandbox)
+  const setSandboxOpen = useSandboxStore((state) => state.setOpen)
+  const inSandbox = sandbox?.environment === 'sandbox'
   const isTrial = !!sandbox?.isTrial
   const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
@@ -56,7 +59,10 @@ const UserMenu = () => {
           <MenuDivider />
         </>
       ) : null}
-      {!isGuestShare && sandbox?.canSwitch ? (
+      {/* Started in the sandbox: no Switch to App until the setup has been pushed (the App is still empty). */}
+      {!isGuestShare &&
+      sandbox?.canSwitch &&
+      !(sandbox.environment === 'sandbox' && sandbox.appSetUp === false) ? (
         <>
           <MenuItem
             icon='lucide:arrow-left-right'
@@ -74,9 +80,24 @@ const UserMenu = () => {
       {!isGuestShare && !sandbox?.canSwitch && sandbox?.canCreateSandbox ? (
         <>
           <MenuItem
-            icon='lucide:flask-conical'
-            label={t`Create sandbox`}
-            onClick={askCreateSandbox}
+            icon='lucide:arrow-left-right'
+            label={t`Switch to Sandbox`}
+            onClick={() => {
+              // No sandbox yet: create it (a copy of the App's setup), then open it when ready.
+              flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
+              askCreateSandbox()
+            }}
+          />
+          <MenuDivider />
+        </>
+      ) : null}
+      {/* First push only; later changes go through each workflow / folder / form's ⋯ → Push to App. */}
+      {!isGuestShare && inSandbox && sandbox?.appSetUp === false ? (
+        <>
+          <MenuItem
+            icon='lucide:cloud-upload'
+            label={t`Push everything to App`}
+            onClick={() => setSandboxOpen({ pushAllOpen: true })}
           />
           <MenuDivider />
         </>

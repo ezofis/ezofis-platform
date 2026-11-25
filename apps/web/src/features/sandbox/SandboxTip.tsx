@@ -4,6 +4,11 @@ import { createPortal } from 'react-dom'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import {
+  AUTO_OPEN_SANDBOX_KEY,
+  flag,
+  START_IN_SANDBOX_KEY,
+} from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -18,7 +23,7 @@ const wasSeen = (tenantId: string) => {
 }
 
 /**
- * One-time tip after upgrading to a paid plan, pointing at the profile menu (like a game's first-run hint): the
+ * One-time tip for an App without a sandbox (trial or paid), pointing at the profile menu (like a game's first-run hint): the
  * workspace can now have a sandbox to practise in. Shown once per workspace while it has no sandbox yet; "Create
  * sandbox" opens the usual confirm dialog. Placed next to the profile menu trigger in the top bar; the dim layer,
  * ring and card go to <body> (fixed, measured from the trigger) so no page toolbar can cover them.
@@ -28,16 +33,23 @@ const SandboxTip = () => {
   const isGuestShare = useIsGuestShare()
   const status = useSandboxStore((s) => s.status)
   const askCreateSandbox = useSandboxStore((s) => s.askCreateSandbox)
+  // Not while a sandbox screen is up (confirm, progress, running in the background).
+  const busy = useSandboxStore(
+    (s) => s.confirmCreateOpen || s.progressOpen || s.bgCreating,
+  )
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
 
+  // Any App without a sandbox (trial or paid), unless onboarding already chose to start in the Sandbox.
   const eligible =
     !isGuestShare &&
+    !busy &&
     !!status &&
     status.environment === 'live' &&
-    !status.isTrial &&
-    status.canCreateSandbox
+    !status.locked &&
+    status.canCreateSandbox &&
+    flag.get(START_IN_SANDBOX_KEY) !== '1'
 
   useEffect(() => {
     if (!eligible || !status) return
@@ -107,7 +119,7 @@ const SandboxTip = () => {
                 <Icon name='lucide:flask-conical' />
               </span>
               <div>
-                <span className='sbx-tip-new'>{t`New with your plan`}</span>
+                <span className='sbx-tip-new'>{t`Tip`}</span>
                 <b id='sbx-tip-title'>{t`Practise safely in a sandbox`}</b>
               </div>
             </div>
@@ -116,7 +128,7 @@ const SandboxTip = () => {
             </p>
             <p className='sbx-tip-where'>
               <Icon name='lucide:circle-user-round' />
-              {t`Find it any time in your profile menu → Create sandbox, then Switch to Sandbox / Switch to App.`}
+              {t`Find it any time in your profile menu → Switch to Sandbox / Switch to App. When you're ready, Push to App moves your setup to live.`}
             </p>
             <div className='sbx-tip-acts'>
               <Button
@@ -127,10 +139,11 @@ const SandboxTip = () => {
               />
               <Button
                 icon='lucide:flask-conical'
-                label={t`Create sandbox`}
+                label={t`Switch to Sandbox`}
                 size='sm'
                 onClick={() => {
                   dismiss()
+                  flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
                   askCreateSandbox()
                 }}
               />

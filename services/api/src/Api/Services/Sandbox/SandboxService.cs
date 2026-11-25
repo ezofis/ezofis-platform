@@ -55,15 +55,18 @@ public sealed record SandboxStatus(
     bool IsTrial,
     // Current plan name from the license, null when unknown.
     string? Plan,
-    // App on an active paid license (Starter, Business or Enterprise) that has no sandbox yet.
-    bool CanCreateSandbox);
+    // App without a sandbox yet, on a trial that is still open or on an active paid plan.
+    bool CanCreateSandbox,
+    // In a sandbox: whether its App has any setup yet (pushed from the sandbox or done in the App). A workspace that
+    // started in the sandbox gets "Switch to App" only after it pushed its setup. Always true in the App.
+    bool AppSetUp = true);
 
 /// <summary>Stored in TenantJobs.PayloadJson. SandboxTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
 public sealed record CreateSandboxPayload(Guid SandboxTenantId);
 
 /// <summary>
-/// Trial App state (days left, view-only lock, one extension, reminders) and "Create sandbox" for paid Starter, Business and
-/// Enterprise Apps (catalog.Tenants only).
+/// Trial App state (days left, view-only lock, one extension, reminders) and "Create sandbox" for every App: a trial
+/// that is still open or a paid plan (catalog.Tenants only). A sandbox follows its App: same trial, same lock.
 /// </summary>
 public sealed class SandboxService(
     IDbContextFactory<CatalogDbContext> catalogFactory,
@@ -76,11 +79,13 @@ public sealed class SandboxService(
     ILogger<SandboxService> logger)
 {
     private readonly SandboxOptions _opt = options.Value;
-    /// <summary>The trial IS the App: an unpaid App (live, not paired) created under the 7-day trial model.</summary>
+    /// <summary>
+    /// The trial IS the App: an unpaid App (live) created under the 7-day trial model. It stays a trial when it has a
+    /// sandbox (a sandbox is available during the trial and shares the App's trial).
+    /// </summary>
     public bool IsTrialApp(Tenant t) =>
         t.Environment == TenantEnvironment.Live
         && t.SubscriptionStatus != TenantSubscriptionStatus.Paid
-        && t.PairedTenantId == null
         && t.CreatedAtUtc >= _opt.TrialAppsCreatedFromUtc;
 
     /// <summary>True when a trial App's trial is over: the App is view only until Upgrade.</summary>
@@ -90,19 +95,33 @@ public sealed class SandboxService(
     public static int? DaysLeft(Tenant t, DateTime now) =>
         t.TrialEndsAtUtc is { } end ? Math.Max(0, (int)Math.Ceiling((end - now).TotalDays)) : null;
 
-    /// <summary>Cached lock check for the request middleware (60 s).</summary>
+    /// <summary>Cached lock check for the request middleware (60 s). A sandbox is locked when its App is.</summary>
     public async Task<bool> IsLockedAsync(Guid tenantId, CancellationToken ct)
     {
         var key = "sandbox-lock:" + tenantId;
         if (cache.TryGetValue(key, out bool locked)) return locked;
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
-        locked = t != null && IsLocked(t, DateTime.UtcNow);
+        var app = t is null ? null : await TrialSourceAsync(db, t, ct);
+        locked = app != null && IsLocked(app, DateTime.UtcNow);
         cache.Set(key, locked, TimeSpan.FromSeconds(60));
         return locked;
     }
 
+    /// <summary>The tenant whose trial applies: the tenant itself, or the App of a sandbox.</summary>
+    private static async Task<Tenant?> TrialSourceAsync(CatalogDbContext db, Tenant t, CancellationToken ct) =>
+        t.Environment == TenantEnvironment.Sandbox && t.PairedTenantId is { } appId
+            ? await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == appId, ct) ?? t
+            : t;
+
+    /// <summary>Drops the cached lock of a tenant and of its paired App / sandbox (they share one trial).</summary>
     internal void ForgetLock(Guid tenantId) => cache.Remove("sandbox-lock:" + tenantId);
+
+    private void ForgetLocks(Tenant t)
+    {
+        ForgetLock(t.Id);
+        if (t.PairedTenantId is { } paired) ForgetLock(paired);
+    }
 
     public async Task<SandboxStatus?> GetStatusAsync(Guid tenantId, string? email, CancellationToken ct)
     {
@@ -112,26 +131,70 @@ public sealed class SandboxService(
         var now = DateTime.UtcNow;
         var canSwitch = t.PairedTenantId is { } paired && !string.IsNullOrEmpty(email)
             && await db.UserTenants.AnyAsync(u => u.TenantId == paired && u.Email.ToLower() == email.ToLower(), ct);
-        var plan = t.Environment == TenantEnvironment.Live ? await plans.GetPlanAsync(t, ct) : null;
-        var locked = IsLocked(t, now);
+        // A sandbox shares its App's trial: days left, lock, extension and plan come from the App.
+        var app = await TrialSourceAsync(db, t, ct) ?? t;
+        var plan = await plans.GetPlanAsync(app, ct);
+        var locked = IsLocked(app, now);
         // The web reloads status right after Upgrade: drop a stale "locked" from the 60 s cache so writes work at once.
-        if (!locked) ForgetLock(tenantId);
+        if (!locked) ForgetLocks(t);
         return new SandboxStatus(
-            t.Id, t.Name, t.Environment, t.SubscriptionStatus, t.PairedTenantId, canSwitch,
-            t.TrialEndsAtUtc, brevoOptions.Value.TrialDays, DaysLeft(t, now), locked,
-            t.DeleteAfterUtc, t.TrialExtendedAtUtc != null, _opt.ExtensionDays,
-            IsTrialApp(t), plan?.Plan, CanCreateSandbox(t, plan));
+            t.Id, t.Name, t.Environment, app.SubscriptionStatus, t.PairedTenantId, canSwitch,
+            app.TrialEndsAtUtc, brevoOptions.Value.TrialDays, DaysLeft(app, now), locked,
+            app.DeleteAfterUtc, app.TrialExtendedAtUtc != null, _opt.ExtensionDays,
+            IsTrialApp(app), plan.Plan, CanCreateSandbox(t, plan, now),
+            AppSetUp: t.Environment != TenantEnvironment.Sandbox || ReferenceEquals(app, t) || await AppIsSetUpAsync(app.ConnectionString, ct));
     }
 
-    /// <summary>The license decides the plan (active Starter, Business or Enterprise); the App must not have a sandbox yet.</summary>
-    private static bool CanCreateSandbox(Tenant t, TenantPlan? plan) =>
-        t.Environment == TenantEnvironment.Live && t.PairedTenantId == null && plan is { CanCreateSandbox: true };
+    /// <summary>
+    /// The App has setup when a user finished the setup wizard (or it was skipped after a push), or it already has a
+    /// workflow or folder (e.g. a workspace that started in the App with the DMS folder setup).
+    /// </summary>
+    private async Task<bool> AppIsSetUpAsync(string appConnectionString, CancellationToken ct)
+    {
+        string[] checks =
+        [
+            "SELECT EXISTS (SELECT 1 FROM users.\"Users\" WHERE \"Configuration\" = 1)",
+            "SELECT EXISTS (SELECT 1 FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\")",
+            "SELECT EXISTS (SELECT 1 FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\")",
+        ];
+        try
+        {
+            await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
+            await conn.OpenAsync(ct);
+            foreach (var sql in checks)
+            {
+                try
+                {
+                    await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+                    if (await cmd.ExecuteScalarAsync(ct) is true) return true;
+                }
+                catch (Npgsql.PostgresException ex) when (ex.SqlState == "42P01") { /* table not in this tenant */ }
+            }
+            return false;
+        }
+        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Could not check whether the App is set up; showing Switch to App.");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Every App can have one sandbox: on a trial that is still open, or on an active paid plan (the license decides).
+    /// The App must not have a sandbox yet.
+    /// </summary>
+    private bool CanCreateSandbox(Tenant t, TenantPlan? plan, DateTime now) =>
+        t.Environment == TenantEnvironment.Live && t.PairedTenantId == null
+        && (plan is { CanCreateSandbox: true } || (IsTrialApp(t) && !IsLocked(t, now)));
 
     /// <summary>One-time trial extension. Returns an error text, or null when done.</summary>
     public async Task<string?> ExtendAsync(Guid tenantId, CancellationToken ct)
     {
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == tenantId, ct);
+        // From a sandbox, the request extends its App's trial (they share one).
+        if (t is { Environment: TenantEnvironment.Sandbox, PairedTenantId: { } appId })
+            t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == appId, ct);
         if (t is null || !IsTrialApp(t)) return "Only a trial can be extended.";
         if (t.TrialExtendedAtUtc != null) return "The extra days were already used.";
         var now = DateTime.UtcNow;
@@ -145,12 +208,12 @@ public sealed class SandboxService(
         if (t.SubscriptionStatus == TenantSubscriptionStatus.Expired) t.SubscriptionStatus = TenantSubscriptionStatus.Trial;
         t.ModifiedAtUtc = now;
         await db.SaveChangesAsync(ct);
-        ForgetLock(tenantId);
+        ForgetLocks(t);
         return null;
     }
 
     /// <summary>
-    /// "Create sandbox": for an App on a paid plan (Starter, Business or Enterprise) without a sandbox. Queues a create-sandbox job and starts
+    /// "Create sandbox": for an App without a sandbox, on an open trial or a paid plan. Queues a create-sandbox job and starts
     /// it at once. A retry after a failed run reuses the sandbox tenant id, so no half-made tenant is left behind.
     /// Returns (job, null) or (null, error).
     /// </summary>
@@ -162,10 +225,10 @@ public sealed class SandboxService(
         if (t is null || t.Environment != TenantEnvironment.Live) return (null, "A sandbox can be created from the App only.");
         if (t.PairedTenantId != null) return (null, "This App already has a sandbox.");
         var plan = await plans.GetPlanAsync(t, ct);
-        if (!plan.CanCreateSandbox)
+        if (!CanCreateSandbox(t, plan, DateTime.UtcNow))
             return (null, IsTrialApp(t)
-                ? "Upgrade first. A sandbox comes with every paid plan."
-                : "A sandbox comes with an active Starter, Business or Enterprise plan.");
+                ? "Your trial has ended. Upgrade or request more days to create a sandbox."
+                : "A sandbox needs an active plan. Renew your plan to create one.");
 
         // A run that has not finished within 15 minutes is treated as stopped (e.g. the app restarted mid-run).
         var stale = DateTime.UtcNow.AddMinutes(-15);
@@ -243,7 +306,7 @@ public sealed class SandboxService(
         var horizon = now.AddDays(_opt.FirstReminderDaysLeft);
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var due = await db.Tenants
-            .Where(t => t.Environment == TenantEnvironment.Live && t.PairedTenantId == null
+            .Where(t => t.Environment == TenantEnvironment.Live
                 && t.CreatedAtUtc >= _opt.TrialAppsCreatedFromUtc
                 && t.SubscriptionStatus == TenantSubscriptionStatus.Trial && t.TrialEndsAtUtc != null
                 && t.TrialEndsAtUtc > now && t.TrialEndsAtUtc <= horizon
@@ -278,7 +341,7 @@ public sealed class SandboxService(
         if (!IsTrialApp(t)) return;
         t.LockedAtUtc ??= now;
         t.DeleteAfterUtc ??= now.AddDays(_opt.RetentionDays);
-        ForgetLock(t.Id);
+        ForgetLocks(t); // the sandbox follows its App
     }
 
     internal async Task TrySendAsync(CatalogDbContext db, string to, string subject, string html, CancellationToken ct)

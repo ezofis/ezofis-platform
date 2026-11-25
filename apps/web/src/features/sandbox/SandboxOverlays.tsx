@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -9,8 +9,20 @@ import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/com
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import type { TenantJob } from './api'
-import { extendTrial, getSandboxJob } from './api'
+import {
+  extendTrial,
+  getSandboxJob,
+  createSandbox as startCreateSandbox,
+} from './api'
+import PushAllDialog from './PushAllDialog'
 import PushToAppDialog from './PushToAppDialog'
+import {
+  AUTO_OPEN_SANDBOX_KEY,
+  flag,
+  launchSetup,
+  START_IN_SANDBOX_KEY,
+  takePendingSetup,
+} from './startInSandbox'
 import useSandboxStore, { getRememberedEnv } from './useSandboxStore'
 import './sandbox.css'
 
@@ -380,6 +392,14 @@ const CreateProgressScreen = () => {
     if (error) showToast({ message: error, variant: 'error' })
   }
 
+  // Started from onboarding ("start in Sandbox") or Switch to Sandbox: open it as soon as it is ready.
+  useEffect(() => {
+    if (!done || flag.get(AUTO_OPEN_SANDBOX_KEY) !== '1') return
+    flag.set(AUTO_OPEN_SANDBOX_KEY, null)
+    void openSandbox()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done])
+
   return (
     <div aria-modal='true' className='sbx-full' role='dialog'>
       <Brand />
@@ -497,7 +517,7 @@ const CreateProgressScreen = () => {
 const BackgroundCreateWatcher = () => {
   const { t } = useLingui()
   const bgCreating = useSandboxStore((s) => s.bgCreating)
-  const progressOpen = useSandboxStore((s) => s.progressOpen)
+  const progressOpen = useSandboxStore((s) => s.progressOpen || s.preparingOpen)
   const canCreate = useSandboxStore(
     (s) => s.status?.environment === 'live' && s.status.canCreateSandbox,
   )
@@ -528,7 +548,7 @@ const BackgroundCreateWatcher = () => {
         setOpen({ bgCreating: false })
         await load()
         showToast({
-          message: t`Your sandbox is ready. Switch to it from the App menu in the top bar.`,
+          message: t`Your sandbox is ready. Open it from your profile menu → Switch to Sandbox.`,
           variant: 'success',
         })
         return
@@ -556,6 +576,98 @@ const BackgroundCreateWatcher = () => {
   return null
 }
 
+/**
+ * New account that chose "start in Sandbox" during onboarding: the sandbox was started then, so this only waits for
+ * it to finish (or starts it if needed) with a short loader, then switches straight into it, where the chosen setup
+ * (Accounts Payable or DMS) begins. No copy steps: a new App has nothing to copy.
+ */
+const GettingReadyScreen = () => {
+  const { t } = useLingui()
+  const switchTo = useSandboxStore((s) => s.switchTo)
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const navigate = useNavigate()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    let started = false
+    const tick = async () => {
+      const { data } = await getSandboxJob()
+      if (!alive) return
+      if (data?.status === 'done') {
+        const e = await switchTo('sandbox')
+        if (e && alive) setError(e)
+        return
+      }
+      if (!data || data.status === 'failed') {
+        if (started || data?.status === 'failed') {
+          if (data?.status === 'failed' && !started) {
+            // A failed earlier run: try once more (it reuses the same sandbox id).
+            started = true
+            const { error: e } = await startCreateSandbox()
+            if (e && alive) {
+              setError(e)
+              return
+            }
+          } else {
+            setError(
+              data?.error ||
+                t`We could not prepare your sandbox. You can continue in your App.`,
+            )
+            return
+          }
+        } else {
+          started = true
+          const { error: e } = await startCreateSandbox()
+          if (e && alive) {
+            setError(e)
+            return
+          }
+        }
+      }
+      setTimeout(() => void tick(), 1500)
+    }
+    void tick()
+    return () => {
+      alive = false
+    }
+  }, [switchTo, t])
+
+  const continueInApp = () => {
+    setOpen({ preparingOpen: false })
+    const pending = takePendingSetup()
+    if (pending)
+      launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
+  }
+
+  return (
+    <div aria-modal='true' className='sbx-full' role='dialog'>
+      <Brand />
+      <div className='sbx-fcard sbx-ready'>
+        {error ? (
+          <>
+            <div className='sbx-ic'>!</div>
+            <h3>{t`Your sandbox isn't ready`}</h3>
+            <p>{error}</p>
+            <Button
+              className='justify-center'
+              label={t`Continue in App`}
+              size='lg'
+              onClick={continueInApp}
+            />
+          </>
+        ) : (
+          <>
+            <span className='sbx-ready-spin' />
+            <h3>{t`Getting your sandbox ready…`}</h3>
+            <p>{t`Your setup starts in the sandbox in a moment. Nothing you do there affects your live App.`}</p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Mounted once in the app shell: loads the sandbox status and shows the sandbox screens. */
 const SandboxOverlays = () => {
   const load = useSandboxStore((s) => s.load)
@@ -569,6 +681,10 @@ const SandboxOverlays = () => {
   const confirmCreateOpen = useSandboxStore((s) => s.confirmCreateOpen)
   const chooserOpen = useSandboxStore((s) => s.chooserOpen)
   const isAuthenticated = authUserStore((s) => s.isAuthenticated)
+  const switchTo = useSandboxStore((s) => s.switchTo)
+  const preparingOpen = useSandboxStore((s) => s.preparingOpen)
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const navigate = useNavigate()
 
   const tenantId = authUserStore((s) => s.session?.tenantId)
   useEffect(() => {
@@ -596,15 +712,37 @@ const SandboxOverlays = () => {
     return () => clearInterval(id)
   }, [isAuthenticated, load])
 
+  // Onboarding picked "start in Sandbox": create (or open) the sandbox from the App, then start the chosen setup
+  // inside the sandbox. Each step runs once; the keys carry it over the page reloads of the switch.
+  const environment = status?.environment
+  useEffect(() => {
+    if (!status) return
+    if (environment === 'live' && flag.get(START_IN_SANDBOX_KEY) === '1') {
+      flag.set(START_IN_SANDBOX_KEY, null)
+      // The sandbox was started when "Sandbox" was picked in onboarding: open it if it is ready, else wait for it.
+      if (status.canSwitch) void switchTo('sandbox')
+      else if (status.canCreateSandbox) setOpen({ preparingOpen: true })
+      return
+    }
+    if (environment === 'sandbox') {
+      const pending = takePendingSetup()
+      if (pending)
+        launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [environment, status?.canSwitch, status?.canCreateSandbox])
+
   if (!status) return null
   return (
     <>
       {status.locked && !viewOnly && !onUpgradePage && <TrialEndedScreen />}
+      {preparingOpen && <GettingReadyScreen />}
       {chooserOpen && <EnvChooser />}
       {confirmCreateOpen && !progressOpen && <ConfirmCreateScreen />}
       {progressOpen && <CreateProgressScreen />}
       <BackgroundCreateWatcher />
       <PushToAppDialog />
+      <PushAllDialog />
     </>
   )
 }

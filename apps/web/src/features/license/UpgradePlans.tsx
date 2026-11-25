@@ -126,7 +126,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
         t`Folders, forms and workflows`,
         t`AI document processing`,
         t`Credits shared by all users`,
-        t`Sandbox for testing changes`,
       ],
       icon: 'lucide:sparkles',
       id: 'Starter',

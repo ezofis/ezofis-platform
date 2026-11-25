@@ -35,16 +35,7 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
   const paired = !!status.pairedTenantId
 
   let action = null
-  if (status.isTrial || (!paired && !status.canCreateSandbox && !isSandbox))
-    action = (
-      <Button
-        label={t`Upgrade`}
-        size='md'
-        variant='solid'
-        onClick={openUpgrade}
-      />
-    )
-  else if (status.canCreateSandbox)
+  if (status.canCreateSandbox)
     action = (
       <Button
         label={t`Create sandbox`}
@@ -62,14 +53,21 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
         onClick={() => void switchTo('sandbox')}
       />
     )
+  else if (status.isTrial || (!paired && !isSandbox))
+    action = (
+      <Button
+        label={t`Upgrade`}
+        size='md'
+        variant='solid'
+        onClick={openUpgrade}
+      />
+    )
 
   let intro = t`Test changes safely in the sandbox, then push them to App. Only setup moves; documents never move.`
-  if (status.isTrial)
-    intro = t`You are on a ${status.trialDays}-day trial. Upgrade to Business or Enterprise to get a sandbox for testing changes.`
-  else if (status.canCreateSandbox)
-    intro = t`Create a sandbox to test changes safely. It starts as a copy of your App's setup (workflows, forms and folders) with the same users. Documents are not copied.`
-  else if (!paired && !isSandbox)
-    intro = t`A sandbox comes with every paid plan, from Starter up.`
+  if (status.canCreateSandbox)
+    intro = t`Create a sandbox to practise safely before you go live. It starts as a copy of your App's setup (workflows, forms and folders) with the same users. Documents are not copied.`
+  else if (status.isTrial && status.locked)
+    intro = t`Your trial has ended. Upgrade to keep using your App and Sandbox.`
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -95,7 +93,16 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
                     : t`${status.extensionDays} days, once`
                 }
               />
-              <Row label={t`Sandbox`} value={t`After upgrade`} />
+              <Row
+                label={t`Sandbox`}
+                value={
+                  paired
+                    ? isSandbox
+                      ? t`You are in the sandbox`
+                      : t`Created`
+                    : t`Not created yet`
+                }
+              />
             </>
           ) : paired ? (
             <>

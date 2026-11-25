@@ -826,3 +826,64 @@ header.sbx-tint {
     box-shadow: 0 0 0 12px rgba(110, 86, 207, 0);
   }
 }
+
+/* Push everything to App (sandbox) */
+.sbx-pushall-ic {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary-9), var(--sb, #b45309));
+}
+
+/* "Getting your sandbox ready…" (new account that chose to start in the Sandbox) */
+.sbx-ready {
+  justify-items: center;
+  text-align: center;
+}
+.sbx-ready-spin {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 4px solid var(--primary-4);
+  border-top-color: var(--primary-9);
+  animation: sbx-ready-spin 0.9s linear infinite;
+}
+@keyframes sbx-ready-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* mobile layout: sandbox bar on top */
+.sbx-mbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--sb-soft, rgba(180, 83, 9, 0.1));
+  border-bottom: 1px solid var(--sb, #b45309);
+  font-size: 12px;
+}
+.sbx-mbar-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sb, #b45309);
+  font-weight: 600;
+}
+.sbx-mbar button {
+  flex: none;
+  border: 1px solid var(--sb, #b45309);
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--surface, #fff);
+  color: var(--sb, #b45309);
+  font-weight: 600;
+}

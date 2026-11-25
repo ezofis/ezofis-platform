@@ -23,7 +23,9 @@ export type PushResult = {
 export type SandboxEnvironment = 'live' | 'sandbox'
 
 export type SandboxStatus = {
-  /** Paid App (Starter, Business or Enterprise) without a sandbox yet. */
+  /** In a sandbox: whether its App has setup yet. A workspace that started in the sandbox gets Switch to App after its first push. */
+  appSetUp: boolean
+  /** App without a sandbox yet (open trial or paid plan). */
   canCreateSandbox: boolean
   canSwitch: boolean
   deleteAfterUtc: string | null
@@ -136,6 +138,24 @@ export const getItemStates = (kind: PushKind) =>
   )
 export const pushToApp = (kind: PushKind, id: string) =>
   call<PushResult>('POST', '/sandbox/push', { id, kind }, 'Push to App failed')
+/** Push everything to App: new / changed counts per kind, compared with App. */
+export type PushAllPreview = {
+  changedFolders: number
+  changedForms: number
+  changedWorkflows: number
+  newFolders: number
+  newForms: number
+  newWorkflows: number
+}
+export const getPushAllPreview = () =>
+  call<PushAllPreview>(
+    'GET',
+    '/sandbox/push-all-preview',
+    undefined,
+    'Could not compare the sandbox with App',
+  )
+export const pushAllToApp = () =>
+  call<PushResult>('POST', '/sandbox/push-all', {}, 'Push to App failed')
 export const switchEnvironment = () =>
   call<SandboxSwitchResponse>(
     'POST',
