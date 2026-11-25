@@ -1,8 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { type ChangeEvent, useRef, useState } from 'react'
 import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
+import {
+  agentEvaluationApi,
+  agentEvaluationKeys,
+} from '@/api/v6/agentEvaluation'
 import {
   agentTryApi,
   agentTryKeys,
@@ -15,9 +19,16 @@ import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
+import type { AgentTabSearch } from './tryCaseSearch'
 import useAgentsModule from '../useAgentsModule'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
-import { fieldsFromValues, hasInput, toEnvelope } from './tryItModel'
+import {
+  fieldsFromValues,
+  fieldsToShow,
+  hasInput,
+  toEnvelope,
+  valuesFromFields,
+} from './tryItModel'
 import TrySaveCase from './TrySaveCase'
 import useTrySession from './useTrySession'
 
@@ -27,6 +38,8 @@ type View = 'conversation' | 'result'
  * The Try it tab (design 3.3a): give the agent one input, read its answer and
  * which checks passed, follow up in the same short session, save a turn as a
  * test case. Runs the draft by default; nothing reaches live requests.
+ * `?case=<id>` fills the inputs from that test case (the Evaluation tab links
+ * a failed case here); the case is read through the evaluation API.
  */
 export default function TryItTab({ slug }: { slug: string }) {
   const { t } = useLingui()
@@ -49,10 +62,31 @@ export default function TryItTab({ slug }: { slug: string }) {
   const [target, setTarget] = useState<TryTarget>('draft')
   const fileInput = useRef<HTMLInputElement>(null)
 
+  // A case's inputs are the draft's test data: reading them needs `edit`.
+  const search = useSearch({ strict: false }) as AgentTabSearch
+  const caseId = canSave ? search.case : undefined
+  const fromCase = useQuery({
+    enabled: Boolean(caseId),
+    queryKey: agentEvaluationKeys.case(caseId ?? ''),
+    retry: false,
+    queryFn: () => agentEvaluationApi.getCase(caseId!),
+  })
+  // Fill once per case (adjusting state while rendering, not in an effect).
+  const [filledFrom, setFilledFrom] = useState<null | string>(null)
+  if (fromCase.data && filledFrom !== fromCase.data.id) {
+    setFilledFrom(fromCase.data.id)
+    setMessage(String(fromCase.data.inputs.message ?? ''))
+    setValues(valuesFromFields(fromCase.data.inputs.fields))
+  }
+  const caseName = fromCase.data?.name ?? ''
+  const caseUsesFiles = Boolean(
+    fromCase.data?.inputs.files || fromCase.data?.inputs.ticket,
+  )
+
   const fields = fieldsFromValues(values)
   const ready = hasInput({ fields, files: files.length, message })
   const last = s.turns[s.turns.length - 1]
-  const fieldNames = inputs.data?.fields ?? []
+  const fieldNames = fieldsToShow(inputs.data?.fields ?? [], values)
   const acceptsFiles = inputs.data?.acceptsFiles ?? false
 
   const run = (to: TryTarget = target) => {
@@ -109,6 +143,28 @@ export default function TryItTab({ slug }: { slug: string }) {
       {!canRun && !module.isLoading ? (
         <p className='text-13 text-gray-10' data-testid='try-read-only'>
           {t`You can see this tab, but trying the agent needs permission to edit it.`}
+        </p>
+      ) : null}
+
+      {caseId && fromCase.isError ? (
+        <p
+          className='text-13 text-red-11'
+          data-testid='try-case-error'
+          role='alert'
+        >
+          {t`That test case could not be loaded. It may have been deleted.`}
+        </p>
+      ) : null}
+      {fromCase.data && filledFrom === fromCase.data.id ? (
+        <p
+          className='rounded-md border border-gray-4 bg-gray-2 p-2 text-13 text-gray-12'
+          data-testid='try-from-case'
+          role='status'
+        >
+          {t`Filled in from the test case "${caseName}". Change anything you like, then Run.`}
+          {caseUsesFiles
+            ? ` ${t`This case uses sample files: add them again below.`}`
+            : ''}
         </p>
       ) : null}
 

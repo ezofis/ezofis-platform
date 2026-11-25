@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { EvalCase, EvalCaseRow } from '@/api/v6/agentEvaluation'
 import {
   caseToForm,
+  expectedText,
+  formatOfFile,
   formToBody,
+  IMPORT_SAMPLES,
   parseFieldLines,
   percent,
+  sampleHref,
   sortRows,
 } from './evaluationModel'
 
@@ -94,5 +98,22 @@ describe('evaluationModel', () => {
   it('formats a share', () => {
     expect(percent(0.8333)).toBe('83%')
     expect(percent(null)).toBe('–')
+  })
+})
+
+describe('import helpers', () => {
+  it('suggests a format from the file name and offers valid samples', () => {
+    expect(formatOfFile('cases.JSON')).toBe('json')
+    expect(formatOfFile('cases.csv')).toBe('csv')
+    expect(formatOfFile('cases.xlsx')).toBeNull()
+    expect(JSON.parse(IMPORT_SAMPLES.json)).toHaveLength(2)
+    expect(IMPORT_SAMPLES.csv.split('\n')[0]).toBe(
+      'name,message,expected,tags,important,notes,amount',
+    )
+    expect(decodeURIComponent(sampleHref('json'))).toMatch(
+      /^data:application\/json;charset=utf-8,\[/,
+    )
+    expect(expectedText({ decision: 'approve' })).toBe('approve')
+    expect(expectedText(null)).toBe('')
   })
 })

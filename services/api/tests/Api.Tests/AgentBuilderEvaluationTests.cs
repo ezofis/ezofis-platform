@@ -127,6 +127,18 @@ public class AgentBuilderEvaluationTests
     }
 
     [Fact]
+    public async Task TheCaseFilter_IsPassedOnUnchanged_ToEstimateAndStart()
+    {
+        var client = new RecordingClient();
+        var c = Controller(client, new FakeAuthorizer(false, "view", "edit"));
+        var body = $"{{\"cases\":[\"{CaseId}\"],\"repeats\":1}}";
+        await c.EstimateEvaluation("ftl-qualify", Obj(body), default);
+        await c.StartEvaluation("ftl-qualify", Obj(body), default);
+        Assert.Equal(2, client.Calls.Count);
+        Assert.All(client.Calls, call => Assert.Equal(new[] { CaseId }, JsonDocument.Parse(call.Body!).RootElement.GetProperty("cases").EnumerateArray().Select(e => e.GetString()).ToArray()));
+    }
+
+    [Fact]
     public async Task RefusalsFromTheAgents_ArePassedOnUnchanged_AndBadInputNeverLeavesTheApi()
     {
         var body = "{\"detail\":{\"error\":\"evaluation_running\",\"detail\":\"An evaluation of this agent is already running.\"}}";

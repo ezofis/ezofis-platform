@@ -1,1 +1,3 @@
-{ "check": true, "created": 0, "would_create": 2, "skipped": 0, "problems": [] }
+{ "check": true, "created": 0, "would_create": 2, "skipped": 0, "problems": [],
+  "preview": [ { "row": 1, "name": "Small order", "inputs": { "message": "Order 3 chairs", "fields": { "amount": 450 } }, "expected": { "decision": "approve" }, "important": true, "tags": ["smoke"] },
+               { "row": 2, "name": "Big order", "inputs": { "message": "Order 40 desks", "fields": { "amount": 52000 } }, "expected": { "decision": "reject" }, "important": false, "tags": [] } ] }

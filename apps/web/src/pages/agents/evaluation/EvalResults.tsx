@@ -89,6 +89,7 @@ export default function EvalResults({
                 className='text-12 text-primary-11 hover:underline'
                 data-testid={`eval-try-${row.caseId}`}
                 params={{ slug, tab: 'try' }}
+                search={{ case: row.caseId }}
                 to='/agents/$slug/$tab'
               >
                 {t`Try it`}

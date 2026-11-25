@@ -31,23 +31,29 @@ Every write is audited: the .NET controller logs `Agent Builder write` (route, a
 | `GET test-sets/{id}/cases` | → `{test_set, cases: [case]}` (cases with inputs and expected; `edit` needed) |
 | `POST test-sets/{id}/cases` | `{name, inputs, expected?, tags?, important?, notes?}` → `201 {case}`. 409 `case_exists` |
 | `GET test-cases/{id}` / `PATCH` / `DELETE` | `case` / `{name?, inputs?, expected?, tags?, important?, notes?}` → `{case}` / `{deleted: true}`. DELETE answers 409 `case_in_use` when an evaluation used the case (it stays as evidence; edit it instead) |
-| `POST test-sets/{id}/import` | `{format: "json"\|"csv", content: "<text>", check?: bool}` → `{check, created, skipped, problems:[{row,message}], cases?}`. With `check: true` nothing is stored |
+| `POST test-sets/{id}/import` | `{format: "json"\|"csv", content: "<text>", check?: bool}` → `{check, created, skipped, problems:[{row,message}], cases?}`. With `check: true` nothing is stored and the answer adds `would_create` and `preview` (see below) |
 
 `inputs`: `message` (text), `fields` (flat object of text/number/yes-no); the run panel's `files` and `ticket` are accepted but cannot be evaluated yet. Limits: 500 cases per set, 100 000 bytes of inputs and 400 000 of expected output per case, names 1 to 80 characters.
 
-Import formats. `json`: a list of `{name, message?, fields?, expected?, tags?, important?, notes?}` (or `{cases: [...]}`). `csv`: header row with `name`, `message`, `expected` (the decision text; stored as `{"decision": ...}`), optional `tags` (semicolon separated), `important` (yes/no), `notes`; every other column becomes a typed field. A bad row is reported in `problems` and skipped; the rest is created (all-or-nothing is not offered).
+Import formats. `json`: a list of `{name, message?, fields?, expected?, tags?, important?, notes?}` (or `{cases: [...]}`). `csv`: header row with `name`, `message`, `expected` (the decision text; stored as `{"decision": ...}`), optional `tags` (semicolon separated), `important` (yes/no), `notes`; every other column becomes a typed field. A bad row is reported in `problems` and skipped; the rest is created (all-or-nothing is not offered). Rows are numbered from 1 (the first data row, after a CSV header). `preview` (check only, at most 50, fixtures `import.response.json`, `import.response.problems.json`): `[{row, name, inputs, expected, important, tags}]`, each good row as the server read it, so the import screen shows the server's reading instead of parsing the file itself.
 
 `case` view: `{id, test_set_id, name, inputs, expected, tags, important, notes, source, kind: "dev"|"holdout", created_at}` (`kind` shows only for an admin).
 
 ## Estimate before a run
 
-`POST agents/{slug}/evaluations/estimate` body `{sets?: [id], repeats?: 1..5, version_id?}`. Defaults: every set of the agent, 1 repeat, the open draft (or the live version when there is no draft).
+`POST agents/{slug}/evaluations/estimate` body `{sets?: [id], cases?: [id], repeats?: 1..5, version_id?}`. Defaults: every set of the agent, every case of those sets, 1 repeat, the open draft (or the live version when there is no draft).
 
-Everyone receives `{cases, runs, version: {id, number, state}, time_text, cases_need_files: [name], ready: bool, problems: [text]}`; `time_text` is plain ("about a minute"). Only an admin also receives `admin: {basis, tokens_total: {low, typical, high}, tokens_per_run, cap_total, within_cap, warnings}`. The cap comes from the tenant's settings (default 30 million tokens). Starting does not need a prior estimate call.
+Everyone receives `{cases, runs, version: {id, number, state}, time_text, cases_need_files: [name], ready: bool, problems: [text], partial: bool}`; `time_text` is plain ("about a minute"). Only an admin also receives `admin: {basis, tokens_total: {low, typical, high}, tokens_per_run, cap_total, within_cap, warnings}`. The cap comes from the tenant's settings (default 30 million tokens). Starting does not need a prior estimate call.
+
+### Run some cases only (`cases`)
+
+`cases` names test case ids ("Run this case"; fixtures `estimate.request.cases.json`, `evaluation.start.request.cases.json`). Only those cases run; with `sets` too, every case must belong to one of those sets. An unknown id, another agent's case or a holdout case answers 404; an empty list or more than 500 ids answers 422 `invalid`. Leaving `cases` out runs every case, as before.
+
+Such a run is **partial** (`partial: true` on the estimate, the start answer, the list and the evaluation). It is shown and explained like any evaluation, but it **never decides publishing**: publish readiness and the publish route skip partial runs when they look for the latest evaluation, and naming a partial run in `evaluation_id` is refused ("the evaluation ran only some named test cases"). A run with `sets` alone is not marked partial (unchanged).
 
 ## Start, progress, results
 
-`POST agents/{slug}/evaluations` body `{version_id?, sets?, repeats?}` → `202 {evaluation: {id, state: "running", progress: {done, total}}}`. Runs as a background job in the agents service; the screen polls `GET`. Errors: 409 `evaluation_running` (one at a time per agent), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations`.
+`POST agents/{slug}/evaluations` body `{version_id?, sets?, cases?, repeats?}` → `202 {evaluation: {id, state: "running", progress: {done, total}, partial}}`. Runs as a background job in the agents service; the screen polls `GET`. Errors: 409 `evaluation_running` (one at a time per agent), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations`.
 
 `GET agents/{slug}/evaluations?limit=` → `{evaluations: [summary]}`, newest first, `view`.
 
@@ -59,6 +65,7 @@ progress         {done, total}
 version          {id, number, state}
 started_at, finished_at
 out_of_date      true when the agent changed after this evaluation ran
+partial          true when only named cases ran (the cases filter); never used for publishing
 meters           {correct_decisions, important_cases, cases}   same shape as publish-readiness
 cases            one row per case: {case_id, name, important, result: right|different|not_run|error, runs, runs_right, why_short}
 admin            {tokens_used, latency, model_calls, cap_reached}          admin only

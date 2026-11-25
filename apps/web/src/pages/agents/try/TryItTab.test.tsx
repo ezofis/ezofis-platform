@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     getInputs: vi.fn(),
   },
   perms: ['view', 'create', 'edit'] as string[],
+  search: {} as { case?: string },
+  getCase: vi.fn(),
 }))
 
 vi.mock('@/api/axios', () => ({ axiosV6: {} }))
@@ -41,7 +43,12 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
+  useSearch: () => mocks.search,
 }))
+vi.mock('@/api/v6/agentEvaluation', async (orig) => {
+  const real = await orig<typeof import('@/api/v6/agentEvaluation')>()
+  return { ...real, agentEvaluationApi: { getCase: mocks.getCase } }
+})
 vi.mock('../useAgentsModule', () => ({
   default: () => ({
     isLoading: false,
@@ -54,7 +61,9 @@ vi.mock('@/api/v6/agentTry', async (orig) => {
   return { ...real, agentTryApi: mocks.api }
 })
 
+import { normalizeCase } from '@/api/v6/agentEvaluation'
 import { normalizeTryAnswer, type TryAnswer, TryError } from '@/api/v6/agentTry'
+import { validateAgentTabSearch } from './tryCaseSearch'
 import TryItTab from './TryItTab'
 
 /** The contract answer, changed per test. */
@@ -78,6 +87,7 @@ const run = async () => {
 
 beforeEach(() => {
   mocks.perms = ['view', 'create', 'edit']
+  mocks.search = {}
   mocks.api.getInputs.mockResolvedValue({
     acceptsFiles: false,
     fields: ['amount'],
@@ -88,6 +98,85 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+const CASE_ID = '9d3e51a0-3b0b-4c86-8f55-4a7d9b0a7c01'
+
+describe('TryItTab filled from a test case (?case=)', () => {
+  it('fills the message and fields from the case, once', async () => {
+    mocks.search = { case: CASE_ID }
+    const c = normalizeCase(
+      (loadContractFixture('evaluation/case.get.json') as { case: unknown })
+        .case,
+    )
+    mocks.getCase.mockResolvedValue({
+      ...c,
+      inputs: { ...c.inputs, fields: { amount: 450, cost_centre: 'CC-7' } },
+    })
+    mocks.api.start.mockResolvedValue(answer())
+    renderTab()
+    expect((await screen.findByTestId('try-from-case')).textContent).toMatch(
+      /Filled in from the test case "Small office order"/,
+    )
+    expect(mocks.getCase).toHaveBeenCalledWith(CASE_ID)
+    expect(
+      (screen.getByLabelText('Message') as HTMLTextAreaElement).value,
+    ).toBe('Please approve 3 office chairs for 450 EUR.')
+    expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe(
+      '450',
+    )
+    // a field the agent's input list does not name still shows
+    expect(
+      (screen.getByLabelText('Cost centre') as HTMLInputElement).value,
+    ).toBe('CC-7')
+    // the person can change it; it is not filled again
+    typeMessage('Changed.')
+    await run()
+    expect(mocks.api.start).toHaveBeenCalledWith(
+      'purchase-triage',
+      expect.objectContaining({
+        fields: { amount: 450, cost_centre: 'CC-7' },
+        message: 'Changed.',
+      }),
+      'draft',
+    )
+    expect(
+      (screen.getByLabelText('Message') as HTMLTextAreaElement).value,
+    ).toBe('Changed.')
+  })
+
+  it('says when a case uses files, and when it cannot be loaded', async () => {
+    mocks.search = { case: CASE_ID }
+    mocks.getCase.mockResolvedValue({
+      ...normalizeCase({ id: CASE_ID, name: 'Scanned' }),
+      inputs: { files: [{ name: 'a.pdf' }], message: 'See file' },
+    })
+    renderTab()
+    expect((await screen.findByTestId('try-from-case')).textContent).toMatch(
+      /uses sample files/,
+    )
+    cleanup()
+
+    mocks.getCase.mockRejectedValue(new Error('404'))
+    renderTab()
+    expect(await screen.findByTestId('try-case-error')).toBeTruthy()
+  })
+
+  it('does not read the case without permission to edit', async () => {
+    mocks.search = { case: CASE_ID }
+    mocks.perms = ['view', 'create']
+    renderTab()
+    await screen.findByTestId('try-read-only')
+    expect(mocks.getCase).not.toHaveBeenCalled()
+  })
+})
+
+describe('validateAgentTabSearch', () => {
+  it('keeps a case id and drops anything else', () => {
+    expect(validateAgentTabSearch({ case: CASE_ID })).toEqual({ case: CASE_ID })
+    expect(validateAgentTabSearch({ case: 'x' })).toEqual({})
+    expect(validateAgentTabSearch({ case: 5, other: 'y' })).toEqual({})
+  })
 })
 
 describe('TryItTab', () => {
