@@ -18,6 +18,8 @@ import ExportActivity from './components/ExportActivity'
 import GlobalSearch from './components/GlobalSearch'
 import Notifications from './components/notifications/Notifications'
 import PageTitle from './components/PageTitle'
+import ShareSignUpButton from './components/ShareSignUpButton'
+import ShareUserArea from './components/ShareUserArea'
 import StorageMoveActivity from './components/StorageMoveActivity'
 import UserMenu from './components/user-menu/UserMenu'
 
@@ -127,11 +129,19 @@ const Topbar = () => {
             onClick={topbarAction.onClick}
           />
         ) : null}
-        {/* The one-time sandbox tip points at the profile menu, so it sits in the same box. */}
-        <div className='relative'>
-          <UserMenu />
-          {isGuestShare ? null : <SandboxTip />}
-        </div>
+        {isGuestShare ? (
+          // Shared-link sessions: the guest call to action, then the email and Log out.
+          <>
+            <ShareSignUpButton />
+            <ShareUserArea />
+          </>
+        ) : (
+          // The one-time sandbox tip points at the profile menu, so it sits in the same box.
+          <div className='relative'>
+            <UserMenu />
+            <SandboxTip />
+          </div>
+        )}
       </div>
     </header>
   )

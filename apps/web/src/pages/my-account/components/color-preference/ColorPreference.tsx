@@ -20,6 +20,8 @@ import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import { BRANDING_GUIDES } from '@/constants/pageGuides'
 import {
+  applySessionFavicon,
+  BRANDING_UPDATED_EVENT,
   persistBrandingToSession,
   readBrandingSession as readSession,
   BRANDING_STORAGE_KEYS as STORAGE_KEYS,
@@ -276,8 +278,7 @@ const applyDomOverrides = (
 
 const resolvedTheme = () =>
   (document.documentElement.getAttribute('data-resolved-theme') || 'light') as
-    | 'light'
-    | 'dark'
+    'light' | 'dark'
 
 type ColorPreferenceProps = {
   onBack?: () => void
@@ -579,6 +580,92 @@ const ColorPreference = ({ onBack }: ColorPreferenceProps) => {
     }
   }
 
+  /** Back to the EZOFIS defaults: default colors, no uploaded logo/favicon, no brand name, plain background. */
+  const handleReset = async () => {
+    const savedJson = parseOverrides(readSession(STORAGE_KEYS.json)) as {
+      brandName?: string
+    }
+    // The API keys a tenant's branding by name, so the reset is saved under the name it was saved with.
+    const savedName = (savedJson.brandName || brandName).trim()
+
+    const customVars = new Set([
+      ...Object.keys(lightOverrides),
+      ...Object.keys(darkOverrides),
+      ...SURFACE_VAR_KEYS,
+    ])
+    applyDomOverrides({}, [...customVars])
+
+    setBrandName('')
+    setLogo('')
+    setFavicon('')
+    setApplySurfaceBackground(false)
+    setPaletteBases(clonePalettes(DEFAULT_PALETTES))
+    setLightOverrides({})
+    setDarkOverrides({})
+    ;[
+      STORAGE_KEYS.applySurface,
+      STORAGE_KEYS.bases,
+      STORAGE_KEYS.brandName,
+      STORAGE_KEYS.dark,
+      STORAGE_KEYS.favicon,
+      STORAGE_KEYS.json,
+      STORAGE_KEYS.light,
+      STORAGE_KEYS.logo,
+    ].forEach((key) => writeSession(key, null))
+    applySessionFavicon('')
+    window.dispatchEvent(new CustomEvent(BRANDING_UPDATED_EVENT))
+
+    if (!savedName) {
+      showToast({
+        message: t`Default branding restored.`,
+        variant: 'success',
+      })
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const session = authUserStore.getState().session
+      const tenantId =
+        session?.tenantId || authUserStore.getState().identity?.tenantId || ''
+      const { error } = await saveBranding({
+        brandingJson: JSON.stringify({
+          applySurfaceBackground: false,
+          brandName: '',
+          favicon: '',
+          logo: '',
+          savedAt: new Date().toISOString(),
+        }),
+        brandingName: savedName,
+        tenantId,
+        userEmail: session?.email || '',
+        userId: session?.id || '',
+      })
+      if (error) {
+        showToast({ message: error, variant: 'error' })
+        return
+      }
+      showToast({
+        message: t`Default branding restored.`,
+        variant: 'success',
+      })
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      showToast({
+        message: t`Failed to reset branding: ${message}`,
+        variant: 'error',
+      })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const resetPanel = (
+    <AnimateFadeIn delay={0.28}>
+      <BrandResetPanel disabled={isSaving} onReset={handleReset} />
+    </AnimateFadeIn>
+  )
+
   const wizardSteps = useMemo(
     () =>
       BRANDING_STEP_MSGS.map((step, index) => ({
@@ -642,6 +729,7 @@ const ColorPreference = ({ onBack }: ColorPreferenceProps) => {
                     onUpload={setFavicon}
                   />
                 </AnimateFadeIn>
+                {resetPanel}
               </SettingsFormSection>
             </AnimateFadeIn>
           ) : (
@@ -759,6 +847,7 @@ const ColorPreference = ({ onBack }: ColorPreferenceProps) => {
                     />
                   </AnimateFadeIn>
                 ) : null}
+                {resetPanel}
               </SettingsFormSection>
             </AnimateFadeIn>
           )}
@@ -957,6 +1046,70 @@ function BrandColorPicker({
         onChange={(event) => onChange(event.currentTarget.value)}
       />
     </label>
+  )
+}
+
+function BrandResetPanel({
+  disabled,
+  onReset,
+}: {
+  disabled: boolean
+  onReset: () => Promise<void> | void
+}) {
+  const { t } = useLingui()
+  const [confirming, setConfirming] = useState(false)
+
+  return (
+    <div className='flex flex-col gap-3 rounded-xl border border-gray-4 bg-surface-secondary px-4 py-4'>
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div className='flex min-w-0 flex-col gap-0.5'>
+          <p className='text-13/5 font-semibold text-gray-12'>
+            {t`Reset to default`}
+          </p>
+          <p className='text-12/5 text-gray-10'>
+            {t`Go back to the original EZOFIS colors, logo, favicon and name.`}
+          </p>
+        </div>
+        {confirming ? null : (
+          <Button
+            color='gray'
+            disabled={disabled}
+            icon='tabler:restore'
+            label={t`Reset to default`}
+            size='sm'
+            variant='outline'
+            onClick={() => setConfirming(true)}
+          />
+        )}
+      </div>
+      {confirming ? (
+        <AnimateFadeIn className='flex flex-wrap items-center justify-between gap-3 border-t border-gray-4 pt-3'>
+          <p className='text-12/5 text-gray-11'>
+            {t`Your uploaded logo and favicon, brand name and colors will be removed. Continue?`}
+          </p>
+          <div className='flex items-center gap-2'>
+            <Button
+              color='gray'
+              disabled={disabled}
+              label={t`Cancel`}
+              size='sm'
+              variant='ghost'
+              onClick={() => setConfirming(false)}
+            />
+            <Button
+              color='red'
+              disabled={disabled}
+              label={t`Reset`}
+              size='sm'
+              onClick={() => {
+                setConfirming(false)
+                void onReset()
+              }}
+            />
+          </div>
+        </AnimateFadeIn>
+      ) : null}
+    </div>
   )
 }
 
