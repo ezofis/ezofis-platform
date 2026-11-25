@@ -18,42 +18,88 @@
   background: #e6f6ef;
   color: #12a36d;
 }
-.obc-tag.live {
-  background: #fdf1df;
-  color: #b45309;
-}
-.obc-lines {
-  display: grid;
-  gap: 4px;
-  padding-top: 4px;
-}
-.obc-line {
+
+/* one short line inside a card: an example, and that the other option is available too */
+.obc-example,
+.obc-also {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  min-width: 0;
+  padding-top: 4px;
   font-size: 12px;
   line-height: 1.45;
   color: var(--gray-10);
 }
-.obc-line svg {
+.obc-also {
+  align-items: center;
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--primary-2);
+  color: var(--primary-11);
+  animation: obc-fade 0.25s ease both;
+}
+.obc-example svg,
+.obc-also svg {
   flex: none;
   width: 14px;
   height: 14px;
   margin-top: 1px;
+  color: var(--primary-9);
 }
-.obc-line b {
+.obc-also svg {
+  margin-top: 0;
+}
+.obc-example b,
+.obc-also b {
   font-weight: 600;
-}
-.obc-line.ex {
-  color: var(--primary-11);
-}
-.obc-line.ok {
   color: var(--gray-12);
 }
-.obc-line.ok svg,
-.obc-line.pt svg {
-  color: var(--primary-9);
+/* one line under the Sandbox / App switch */
+.obc-envnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gray-10);
+  animation: obc-fade 0.25s ease both;
+}
+.obc-envnote svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--gray-9);
+}
+
+/* what to set up: the cards lift a little on hover and sink back when pressed */
+.obc-card {
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.obc-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary-6);
+  box-shadow:
+    0 6px 16px rgba(20, 16, 40, 0.1),
+    0 1px 3px rgba(20, 16, 40, 0.06);
+}
+.obc-card:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px rgba(20, 16, 40, 0.08);
+}
+.obc-card[data-checked]:hover {
+  border-color: var(--primary-9);
+}
+.obc-card:hover .obc-icbox {
+  border-color: var(--primary-4);
+  background: var(--primary-3);
+  color: var(--primary-11);
+  transform: scale(1.06);
 }
 
 /* where to start */
@@ -61,7 +107,7 @@
   width: 100%;
 }
 .obc-label {
-  margin: 0 0 6px 2px;
+  margin: 0 0 4px 2px;
   font-size: 12px;
   font-weight: 500;
   color: var(--gray-10);
@@ -103,14 +149,27 @@
   font-weight: 500;
   color: var(--gray-10);
   cursor: pointer;
-  transition: color 0.2s;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    transform 0.15s ease;
 }
 .obc-envbtn svg {
   width: 15px;
   height: 15px;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .obc-envbtn:hover {
   color: var(--gray-12);
+}
+.obc-envbtn:not([aria-checked='true']):hover {
+  background: var(--gray-3);
+}
+.obc-envbtn:active {
+  transform: scale(0.97);
+}
+.obc-envbtn:hover svg {
+  transform: scale(1.15);
 }
 .obc-envbtn[aria-checked='true'] {
   color: var(--primary-11);
@@ -119,62 +178,22 @@
   outline: 2px solid var(--primary-8);
   outline-offset: 2px;
 }
-.obc-envcard {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 8px;
-  padding: 14px 16px;
-  border: 1px solid var(--gray-3);
-  border-radius: 8px;
-  background: var(--surface, #fff);
-  box-shadow: 0 1px 2px rgba(20, 16, 40, 0.04);
-  animation: obc-fade 0.25s ease both;
-}
-.obc-envcard .obc-ic {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-  background: var(--primary-2);
-  color: var(--primary-11);
-  border: 1px solid var(--primary-3);
-}
-.obc-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.obc-hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 8px 2px 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--gray-10);
-}
-.obc-hint svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-top: 1px;
-  color: var(--gray-9);
-}
 @keyframes obc-fade {
   from {
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .obc-envcard,
-  .obc-thumb {
+  .obc-also,
+  .obc-envnote,
+  .obc-thumb,
+  .obc-envbtn,
+  .obc-envbtn:hover svg,
+  .obc-card,
+  .obc-card:hover,
+  .obc-card:hover .obc-icbox {
     animation: none;
     transition: none;
+    transform: none;
   }
 }

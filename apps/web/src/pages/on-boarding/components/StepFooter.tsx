@@ -44,7 +44,7 @@ const StepFooter = ({ disabled, loading, onNext }: Props) => {
       )}
       <Button
         disabled={disabled}
-        label={step === totalSteps ? "Let's Go" : 'Continue'}
+        label={step === totalSteps ? "Let's go" : 'Continue'}
         loading={loading}
         suffixIcon='lucide:arrow-right'
         onClick={handleNext}

@@ -29,60 +29,39 @@ type Env = 'app' | 'sandbox'
 const SETUPS: {
   answer: string
   desc: string
+  example?: string
   icon: string
   id: SetupChoice
-  lines: {
-    bold?: string
-    icon: string
-    kind: 'ex' | 'ok' | 'pt'
-    text: string
-  }[]
   tag?: string
   title: string
 }[] = [
   {
     answer: 'Accounts Payable Setup',
     desc: 'Automate a process end to end. AI agents read, check and route each step.',
+    example: 'Accounts Payable',
     icon: 'lucide:bot',
     id: 'ap',
-    lines: [
-      {
-        bold: 'Example:',
-        icon: 'lucide:file-text',
-        kind: 'ex',
-        text: 'Accounts Payable',
-      },
-      {
-        bold: 'Document Management included.',
-        icon: 'lucide:folder-lock',
-        kind: 'ok',
-        text: 'Every file is kept in secure folders.',
-      },
-    ],
     tag: 'AI agents',
     title: 'Agentic Workflow',
   },
   {
     answer: 'DMS Folder Setup',
-    desc: 'Set up repositories, index fields and storage for your documents.',
+    desc: 'Set up folders, index fields and storage for your documents.',
     icon: 'lucide:folder-cog',
     id: 'dms',
-    lines: [
-      {
-        icon: 'lucide:circle-check',
-        kind: 'pt',
-        text: 'Versions, access rights, full-text search, sharing and e-signatures',
-      },
-      {
-        bold: 'Agentic workflows stay available',
-        icon: 'lucide:sparkles',
-        kind: 'ok',
-        text: 'once sign-up is complete.',
-      },
-    ],
     title: 'Document Management',
   },
 ]
+
+/** The setup that is not `id`, named on a card as also available. */
+const otherSetup = (id: SetupChoice) => SETUPS.find((o) => o.id !== id)!
+
+/** One line under the Sandbox / App switch, instead of a card of its own (keeps the page short). */
+const ENV_NOTES: Record<Env, string> = {
+  app: 'Your live workspace, used by your team straight away. Real users, real documents.',
+  sandbox:
+    'Practise safely with sample data. Nothing reaches your live data or your team.',
+}
 
 /**
  * Last onboarding step, one page: what to set up (Agentic Workflow, e.g. Accounts Payable, or Document Management) and
@@ -94,8 +73,9 @@ const StepSeven = () => {
   const answers = onBoardingStore((state) => state.answers)
   const setAnswer = onBoardingStore((state) => state.setAnswer)
 
+  // Agentic Workflow is the default. It is saved when the user continues, also if they never touch the cards.
   const [setup, setSetup] = useState<null | SetupChoice>(
-    SETUPS.find((s) => s.answer === answers[SETUP_QUESTION])?.id ?? null,
+    SETUPS.find((s) => s.answer === answers[SETUP_QUESTION])?.id ?? 'ap',
   )
   const [env, setEnv] = useState<Env>(
     answers[WHERE_QUESTION] === 'App' ? 'app' : 'sandbox',
@@ -110,32 +90,6 @@ const StepSeven = () => {
     setEnv(value)
     setAnswer(WHERE_QUESTION, value === 'app' ? 'App' : 'Sandbox')
   }
-
-  const what = setup === 'dms' ? 'folders' : 'workflows and folders'
-  const envCard =
-    env === 'app'
-      ? {
-          desc: 'Your live workspace. Everything you set up is used by your team straight away.',
-          icon: 'lucide:globe',
-          points: [
-            'Real users, real documents and real approvals',
-            'Notifications and emails go to your team',
-            'Switch to the Sandbox any time to test a change first',
-          ],
-          tag: 'Live',
-          title: 'App',
-        }
-      : {
-          desc: 'A safe practice space. Nothing reaches your live data or your team.',
-          icon: 'lucide:flask-conical',
-          points: [
-            `Build and try ${what} with sample data`,
-            'Run test requests and see how AI agents respond',
-            'When you are happy, move your setup to the App in one step',
-          ],
-          tag: 'Recommended',
-          title: 'Sandbox',
-        }
 
   const handleSubmit = async () => {
     if (!setup) return
@@ -192,9 +146,9 @@ const StepSeven = () => {
   }
 
   return (
-    <>
+    <div className='flex flex-col gap-4'>
       <StepHeader
-        description='Choose where you want to start. You can always set up the other later from settings.'
+        description='Choose where to start. You can set up the other later from settings.'
         icon='lucide:rocket'
         title='What would you like to set up?'
       />
@@ -203,13 +157,14 @@ const StepSeven = () => {
         {SETUPS.map((s) => (
           <InputRadioCard
             checked={setup === s.id}
+            className='obc-card'
             key={s.id}
             onClick={() => chooseSetup(s.id)}
           >
             <div className='flex gap-3'>
               <div
                 className={cn(
-                  'flex size-10 shrink-0 items-center justify-center rounded-xl border transition-all',
+                  'obc-icbox flex size-10 shrink-0 items-center justify-center rounded-xl border transition-all',
                   setup === s.id
                     ? 'border-primary-3 bg-primary-2 text-primary-11'
                     : 'border-gray-2 bg-gray-1 text-gray-11',
@@ -222,18 +177,22 @@ const StepSeven = () => {
                   {s.title}
                   {s.tag && <span className='obc-tag ai'>{s.tag}</span>}
                 </div>
-                <div className='text-13/6 text-pretty text-gray-10'>
+                <div className='text-13/5 text-pretty text-gray-10'>
                   {s.desc}
                 </div>
-                <div className='obc-lines'>
-                  {s.lines.map((l) => (
-                    <span className={cn('obc-line', l.kind)} key={l.text}>
-                      <Icon name={l.icon} />
-                      <span>
-                        {l.bold && <b>{l.bold}</b>} {l.text}
-                      </span>
+                {s.example && (
+                  <div className='obc-example'>
+                    <Icon name='lucide:file-text' />
+                    <span>
+                      <b>Example:</b> {s.example}
                     </span>
-                  ))}
+                  </div>
+                )}
+                <div className='obc-also'>
+                  <Icon name={otherSetup(s.id).icon} />
+                  <span>
+                    You can also configure <b>{otherSetup(s.id).title}</b>.
+                  </span>
                 </div>
               </div>
               <div className='flex size-5 items-center justify-center self-start'>
@@ -264,41 +223,16 @@ const StepSeven = () => {
                 name={value === 'app' ? 'lucide:globe' : 'lucide:flask-conical'}
               />
               {value === 'app' ? 'App' : 'Sandbox'}
+              {value === 'sandbox' && (
+                <span className='obc-tag rec'>Recommended</span>
+              )}
             </button>
           ))}
         </div>
 
-        <div className='obc-envcard' key={env}>
-          <span className='obc-ic'>
-            <Icon name={envCard.icon} />
-          </span>
-          <span className='obc-body'>
-            <span className='flex items-center gap-2 text-13 font-medium tracking-tight text-gray-13'>
-              {envCard.title}
-              <span className={cn('obc-tag', env === 'app' ? 'live' : 'rec')}>
-                {envCard.tag}
-              </span>
-            </span>
-            <span className='text-13/6 text-pretty text-gray-10'>
-              {envCard.desc}
-            </span>
-            <span className='obc-lines'>
-              {envCard.points.map((p) => (
-                <span className='obc-line pt' key={p}>
-                  <Icon name='lucide:circle-check' />
-                  <span>{p}</span>
-                </span>
-              ))}
-            </span>
-          </span>
-        </div>
-
-        <p className='obc-hint'>
+        <p className='obc-envnote' key={env}>
           <Icon name='lucide:info' />
-          <span>
-            New to EZOFIS? Start in the <b>Sandbox</b>, then move your setup to
-            the <b>App</b> when it is ready.
-          </span>
+          <span>{ENV_NOTES[env]}</span>
         </p>
       </div>
 
@@ -307,7 +241,7 @@ const StepSeven = () => {
         loading={loading}
         onNext={handleSubmit}
       />
-    </>
+    </div>
   )
 }
 
