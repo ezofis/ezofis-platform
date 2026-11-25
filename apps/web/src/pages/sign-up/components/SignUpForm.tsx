@@ -336,7 +336,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         )}
 
         {!isWhiteLabel && (
-          <p className='text-center text-13 text-balance text-gray-10'>
+          <p className='text-center text-13 leading-5 text-balance text-gray-10'>
             <Trans>
               By continuing, you agree to our{' '}
               <LegalLink className='whitespace-nowrap' href={TERMS_URL}>

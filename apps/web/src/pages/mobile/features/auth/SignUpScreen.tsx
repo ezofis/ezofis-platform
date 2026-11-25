@@ -335,7 +335,7 @@ export function SignUpScreen({
         </AppButton>
 
         {!isWhiteLabel ? (
-          <p className='mt-3 text-center text-11 text-balance text-text-muted'>
+          <p className='mt-3 text-center text-11 leading-4 text-balance text-text-muted'>
             <Trans>
               By continuing, you agree to our{' '}
               <LegalLink
