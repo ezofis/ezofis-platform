@@ -204,13 +204,13 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       </div>
 
       {error ? (
-        <p className='mt-3 rounded-xl bg-red-2 px-3 py-2 text-center text-12 text-error-main'>
+        <p className='mt-4 rounded-xl bg-red-2 px-3 py-2 text-center text-12 text-error-main'>
           {error}
         </p>
       ) : null}
 
       <AppButton
-        className='mt-3 min-h-12 text-14'
+        className='mt-4 min-h-12 text-14'
         loading={verifyLoading}
         type='button'
         fullWidth
@@ -220,7 +220,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       </AppButton>
 
       <AppButton
-        className='mt-2'
+        className='mt-0.5'
         disabled={elapsed !== 0}
         loading={loading}
         type='button'

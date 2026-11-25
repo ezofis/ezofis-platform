@@ -123,10 +123,11 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         }
       />
 
-      <div className='flex flex-col gap-3'>
+      <div className='flex flex-col gap-4'>
         <InputPin
           // label={`Please enter the OTP sent to '${email}'`}
           aria-label='One time code'
+          className='pb-1'
           inputMode='numeric'
           // placeholder='enter your otp'
           length={6}
@@ -147,9 +148,9 @@ const VerifyEmailForm = ({ onBack }: Props) => {
           onClick={() => verifyOtp()}
         />
 
-        {error && <Alert className='-mt-1' text={error} variant='primary' />}
+        {error && <Alert text={error} variant='primary' />}
 
-        <div className='-mt-1 flex flex-col'>
+        <div className='-mt-2 flex flex-col'>
           <Button
             className='w-full justify-center'
             disabled={elapsed !== 0}
