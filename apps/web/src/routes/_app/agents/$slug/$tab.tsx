@@ -1,14 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import AgentsStubPage from '@/pages/agents/AgentsStubPage'
+import AgentDetailPage from '@/pages/agents/detail/AgentDetailPage'
 
-// Stub: the detail shell and tabs (overview, instructions, skills, tables,
-// checks, tools, versions, evaluation, use) arrive in later slices.
 export const Route = createFileRoute('/_app/agents/$slug/$tab')({
   component: RouteComponent,
   staticData: { pageTitle: 'Agent' },
 })
 
 function RouteComponent() {
-  const { slug } = Route.useParams()
-  return <AgentsStubPage title={slug} />
+  const { slug, tab } = Route.useParams()
+  return <AgentDetailPage slug={slug} tab={tab} />
 }
