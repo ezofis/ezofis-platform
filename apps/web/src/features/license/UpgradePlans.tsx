@@ -49,7 +49,7 @@ type Props = {
 
 /**
  * Upgrade plans (the /upgrade page). Following the License Module spec, EZOFIS issues every key: the admin picks
- * Starter (selected first; a flat 10 users) / Business / Enterprise and the number of users, then gives the contact
+ * Starter (selected first; a flat 10 users) / Business (from 25 users) / Enterprise (from 100), then gives the contact
  * for EZOFIS sales (organisation, phone, email) and sends a request. It waits in License Center, Approvals; staff
  * approve and sign it and email the activation code, which the admin applies here or in Settings, License &
  * Subscription. A newer request replaces one still waiting. Payment happens outside the app (Stripe for Starter
@@ -61,33 +61,26 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   const current = useCurrentLicense(true)
   const request = useUpgradeRequest(true)
   const [plan, setPlan] = useState<UpgradePlan>('Starter')
-  const [users, setUsers] = useState(STARTER_USERS)
   const [picked, setPicked] = useState(false)
   const [sent, setSent] = useState(false)
   const [applyOpen, setApplyOpen] = useState(false)
   const [requestOpen, setRequestOpen] = useState(false)
   const inUse = current.data?.usersInUse ?? 1
   const starterTooSmall = inUse > STARTER_USERS
-  const limits = PLAN_USERS[plan]
-
-  const choose = (id: UpgradePlan) => {
-    const r = PLAN_USERS[id]
-    setPlan(id)
-    setUsers((n) => Math.min(r.max ?? Infinity, Math.max(n, r.min, inUse)))
-  }
+  // No users stepper: Starter is 10 users; Business / Enterprise start at their minimum (or today's count, if
+  // higher) and EZOFIS sales confirms the final number.
+  const users =
+    plan === 'Starter' ? STARTER_USERS : Math.max(PLAN_USERS[plan].min, inUse)
 
   // Starter is selected first, unless more people already use the workspace than Starter includes.
   useEffect(() => {
-    if (!picked && starterTooSmall && plan === 'Starter') choose('Business')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!picked && starterTooSmall && plan === 'Starter') setPlan('Business')
   }, [picked, starterTooSmall, plan])
 
   const validation =
     plan === 'Starter' && starterTooSmall
       ? t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`
-      : users < limits.min
-        ? t`${plan} starts at ${limits.min} users.`
-        : null
+      : null
 
   const close = () => {
     setSent(false)
@@ -298,7 +291,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                   type='radio'
                   onChange={() => {
                     setPicked(true)
-                    choose(c.id)
+                    setPlan(c.id)
                   }}
                 />
                 {c.badge && <span className='pc-badge'>{c.badge}</span>}
@@ -338,47 +331,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                 </ul>
               </label>
             ))}
-          </div>
-
-          <div className='pc-users'>
-            <div>
-              <b>{t`Number of users`}</b>
-              <span>
-                {plan === 'Starter'
-                  ? t`Starter includes ${STARTER_USERS} users. ${inUse} people use this workspace today.`
-                  : t`${inUse} people use this workspace today. You can add more later.`}
-              </span>
-            </div>
-            {plan === 'Starter' ? (
-              <span className='pc-fixed'>{t`${STARTER_USERS} users`}</span>
-            ) : (
-              <div className='pc-step'>
-                <button
-                  aria-label={t`Fewer users`}
-                  disabled={users <= 1}
-                  type='button'
-                  onClick={() => setUsers((n) => Math.max(1, n - 1))}
-                >
-                  <Icon name='lucide:minus' />
-                </button>
-                <input
-                  aria-label={t`Number of users`}
-                  min={1}
-                  type='number'
-                  value={users}
-                  onChange={(e) =>
-                    setUsers(Math.max(1, Number(e.target.value) || 1))
-                  }
-                />
-                <button
-                  aria-label={t`More users`}
-                  type='button'
-                  onClick={() => setUsers((n) => n + 1)}
-                >
-                  <Icon name='lucide:plus' />
-                </button>
-              </div>
-            )}
           </div>
 
           {validation && <div className='lic-error'>{validation}</div>}

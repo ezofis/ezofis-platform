@@ -273,15 +273,6 @@
   font-size: 12.5px;
   color: var(--gray-10);
 }
-.pc-users .pc-fixed {
-  flex: none;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--primary-3);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--gray-13);
-}
 .pc-step {
   display: inline-flex;
   align-items: center;
