@@ -95,17 +95,19 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   }
 
   const cards: {
+    /** Ribbon on top of the card. */
+    badge?: string
     credits: string
     desc: string
     features: string[]
     icon: string
     id: UpgradePlan
-    popular?: boolean
     price: string
     priceNote: string
     users: string
   }[] = [
     {
+      badge: t`Best for small teams`,
       credits: t`1,500 AI credits / month`,
       desc: t`For small teams getting started`,
       features: [
@@ -121,6 +123,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
       users: t`10 users included`,
     },
     {
+      badge: t`Most popular`,
       credits: t`60,000+ AI credits / year`,
       desc: t`For growing teams that automate more`,
       features: [
@@ -130,7 +133,6 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
       ],
       icon: 'lucide:briefcase-business',
       id: 'Business',
-      popular: true,
       price: t`Custom quote`,
       priceNote: t`EZOFIS sales prepares your offer`,
       users: t`From 25 users`,
@@ -287,7 +289,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                 className={cn(
                   'pc-card',
                   plan === c.id && 'on',
-                  c.popular && 'pop',
+                  c.badge && 'pop',
                 )}
               >
                 <input
@@ -299,9 +301,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
                     choose(c.id)
                   }}
                 />
-                {c.popular && (
-                  <span className='pc-badge'>{t`Most popular`}</span>
-                )}
+                {c.badge && <span className='pc-badge'>{c.badge}</span>}
                 <div className='pc-top'>
                   <span className='pc-ic'>
                     <Icon name={c.icon} />
