@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core'
 import type { ComponentType } from 'react'
 import { msg } from '@lingui/core/macro'
+import TryItTab from '../try/TryItTab'
 import ChecksTab from './editor-tabs/ChecksTab'
 import InstructionsTab from './editor-tabs/InstructionsTab'
 import SkillsTab from './editor-tabs/SkillsTab'
@@ -32,7 +33,7 @@ export interface AgentTabProps {
 // prettier-ignore
 export const AGENT_TABS: AgentTabDef[] = [
   { Component: OverviewTab, icon: 'lucide:layout-dashboard', id: 'overview', label: msg`Overview`, needs: 'view' },
-  { Component: TabPlaceholder, icon: 'lucide:play', id: 'try', label: msg`Try it`, needs: 'view' },
+  { Component: TryItTab, icon: 'lucide:play', id: 'try', label: msg`Try it`, needs: 'view' },
   { Component: InstructionsTab, icon: 'lucide:file-text', id: 'instructions', label: msg`Instructions`, needs: 'edit' },
   { Component: SkillsTab, icon: 'lucide:book-open', id: 'skills', label: msg`Skills`, needs: 'edit' },
   { Component: TablesTab, icon: 'lucide:table-2', id: 'tables', label: msg`Tables`, needs: 'edit' },
