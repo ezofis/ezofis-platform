@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import {
   BadgeDollarSign,
+  Bot,
   ChevronRight,
   ClipboardList,
   Code2,
@@ -23,6 +24,7 @@ import { refreshUserSession } from '@/api/v6/auth'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import useAgentsModule from '@/pages/agents/useAgentsModule'
 import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
 import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
 import authUserStore from '@/stores/authUserStore'
@@ -31,6 +33,7 @@ import {
   isAnyPermissionVisible,
   isTenantAdminRole,
 } from '@/utils/sessionPermissions'
+import AgentBuilderSettings from './components/AgentBuilderSettings'
 import AuditMonitoring from './components/AuditMonitoring'
 import Credits from './components/credits/Credits'
 import DelegationSettings from './components/delegation/DelegationSettings'
@@ -60,6 +63,7 @@ type SettingsItem = {
 }
 
 const SETTINGS_PAGES = new Set([
+  'agent-builder',
   'audit-monitoring',
   'branding',
   'credit',
@@ -84,6 +88,7 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'workflow-configuration',
   'portal-configuration',
   'report-builder',
+  'agent-builder',
   'delegation',
 ]
 
@@ -247,6 +252,19 @@ export default function SettingsMain() {
     )
   }
 
+  if (activePage === 'agent-builder') {
+    return (
+      <SettingsDetailShell>
+        <AgentBuilderSettings
+          onBack={() => setActivePage('settings')}
+          onOpenRoles={
+            isAdmin ? () => setActivePage('roles-permissions') : undefined
+          }
+        />
+      </SettingsDetailShell>
+    )
+  }
+
   if (activePage === 'delegation') {
     return (
       <SettingsDetailShell>
@@ -320,6 +338,8 @@ function SettingsLanding({
     (state) => state.session?.permissionKeys,
   )
   const sandboxStatus = useSandboxStore((state) => state.status)
+  const agentsModule = useAgentsModule()
+  const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
 
   useEffect(() => {
     void refreshUserSession()
@@ -363,6 +383,12 @@ function SettingsLanding({
         key: 'report-builder',
         permissionKeys: ['report-builder'],
         title: t`Report Builder`,
+      },
+      {
+        description: t`Set the rules agents must pass before a change goes live.`,
+        icon: Bot,
+        key: 'agent-builder',
+        title: t`Agent Builder`,
       },
       {
         description: t`Choose backup users so workflow requests keep moving while someone is on leave.`,
@@ -429,6 +455,8 @@ function SettingsLanding({
     ]
     return items.filter((item) => {
       if (!isAdmin && item.key === 'branding') return false
+      // Only where the Agents module is on and the person can see agents.
+      if (item.key === 'agent-builder' && !showAgentBuilder) return false
       // Sandbox card only where a sandbox exists; licence and credits are managed in Live once paired.
       if (
         item.key === 'sandbox' &&
@@ -465,6 +493,7 @@ function SettingsLanding({
     isTenantAdmin,
     sandboxStatus,
     sessionPermissions,
+    showAgentBuilder,
     t,
   ])
 

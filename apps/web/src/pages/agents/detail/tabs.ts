@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { msg } from '@lingui/core/macro'
 import EvaluationTab from '../evaluation/EvaluationTab'
 import TryItTab from '../try/TryItTab'
+import UseItTab from '../use/UseItTab'
 import ChecksTab from './editor-tabs/ChecksTab'
 import InstructionsTab from './editor-tabs/InstructionsTab'
 import SkillsTab from './editor-tabs/SkillsTab'
@@ -10,7 +11,6 @@ import TablesTab from './editor-tabs/TablesTab'
 import ToolsTab from './editor-tabs/ToolsTab'
 import VersionsTab from './editor-tabs/VersionsTab'
 import OverviewTab from './overview/OverviewTab'
-import TabPlaceholder from './TabPlaceholder'
 
 export interface AgentTabDef {
   Component: ComponentType<AgentTabProps>
@@ -42,7 +42,7 @@ export const AGENT_TABS: AgentTabDef[] = [
   { Component: ToolsTab, icon: 'lucide:wrench', id: 'tools', label: msg`Tools`, needs: 'edit' },
   { Component: VersionsTab, icon: 'lucide:history', id: 'versions', label: msg`Versions`, needs: 'edit' },
   { Component: EvaluationTab, icon: 'lucide:clipboard-check', id: 'evaluation', label: msg`Evaluation`, needs: 'view' },
-  { Component: TabPlaceholder, icon: 'lucide:rocket', id: 'use', label: msg`Use it`, needs: 'view' },
+  { Component: UseItTab, icon: 'lucide:rocket', id: 'use', label: msg`Use it`, needs: 'view' },
 ]
 
 export const DEFAULT_AGENT_TAB = 'overview'
