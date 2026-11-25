@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core'
 import type { ComponentType } from 'react'
 import { msg } from '@lingui/core/macro'
+import EvaluationTab from '../evaluation/EvaluationTab'
 import TryItTab from '../try/TryItTab'
 import ChecksTab from './editor-tabs/ChecksTab'
 import InstructionsTab from './editor-tabs/InstructionsTab'
@@ -40,7 +41,7 @@ export const AGENT_TABS: AgentTabDef[] = [
   { Component: ChecksTab, icon: 'lucide:shield-check', id: 'checks', label: msg`Checks`, needs: 'edit' },
   { Component: ToolsTab, icon: 'lucide:wrench', id: 'tools', label: msg`Tools`, needs: 'edit' },
   { Component: VersionsTab, icon: 'lucide:history', id: 'versions', label: msg`Versions`, needs: 'edit' },
-  { Component: TabPlaceholder, icon: 'lucide:clipboard-check', id: 'evaluation', label: msg`Evaluation`, needs: 'view' },
+  { Component: EvaluationTab, icon: 'lucide:clipboard-check', id: 'evaluation', label: msg`Evaluation`, needs: 'view' },
   { Component: TabPlaceholder, icon: 'lucide:rocket', id: 'use', label: msg`Use it`, needs: 'view' },
 ]
 
