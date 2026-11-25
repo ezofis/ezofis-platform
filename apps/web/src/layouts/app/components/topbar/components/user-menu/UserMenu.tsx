@@ -23,6 +23,7 @@ const UserMenu = () => {
   const sandbox = useSandboxStore((state) => state.status)
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const switchEnv = useSandboxStore((state) => state.switchTo)
+  const askCreateSandbox = useSandboxStore((state) => state.askCreateSandbox)
   const isTrial = !!sandbox?.isTrial
   const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
@@ -66,6 +67,16 @@ const UserMenu = () => {
               const error = await switchEnv(switchTarget)
               if (error) showToast({ message: error, variant: 'error' })
             }}
+          />
+          <MenuDivider />
+        </>
+      ) : null}
+      {!isGuestShare && !sandbox?.canSwitch && sandbox?.canCreateSandbox ? (
+        <>
+          <MenuItem
+            icon='lucide:flask-conical'
+            label={t`Create sandbox`}
+            onClick={askCreateSandbox}
           />
           <MenuDivider />
         </>
