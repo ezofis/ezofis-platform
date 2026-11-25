@@ -739,54 +739,57 @@ export function useFolderExplorer() {
       setLoading(true)
       setError('')
 
+      const shareCtx = resolveShareContext(
+        authUserStore.getState().shareContext,
+      )
+      const shareRepoId = String(shareCtx?.sourceRepositoryId || '').trim()
+      const shareItemId = String(shareCtx?.sourceItemId || '').trim()
+      const isFileShare =
+        Boolean(shareCtx) &&
+        !shareCtx?.workflowInstanceId &&
+        Boolean(shareRepoId) &&
+        Boolean(shareItemId)
+
+      // A shared file opens straight away: show its details before the
+      // folder tree arrives, so the guest never sees the folder list first.
+      const fallbackShareNodeId = isFileShare
+        ? encodeRepositoryNodeId({
+            kind: 'repository',
+            label: 'Shared repository',
+            repositoryId: shareRepoId,
+          })
+        : ''
+      if (isFileShare && !openedShareRef.current) {
+        openedShareRef.current = true
+        if (shareCtx && !authUserStore.getState().shareContext) {
+          authUserStore.getState().setShareContext(shareCtx)
+        }
+        setActiveFolder(fallbackShareNodeId)
+        setExpandedIds([fallbackShareNodeId])
+        cursorByFolderRef.current[fallbackShareNodeId] = { 1: null }
+        setSelectedFile(shareItemId)
+        setAppView('details')
+      }
+
       try {
         const response = await folderApi.getTree()
         if (!mounted) return
 
         setTree(response)
 
-        const shareCtx = resolveShareContext(
-          authUserStore.getState().shareContext,
-        )
-        const shareRepoId = String(shareCtx?.sourceRepositoryId || '').trim()
-        const shareItemId = String(shareCtx?.sourceItemId || '').trim()
-        const isFileShare =
-          Boolean(shareCtx) &&
-          !shareCtx?.workflowInstanceId &&
-          Boolean(shareRepoId) &&
-          Boolean(shareItemId)
-
-        if (isFileShare && !openedShareRef.current) {
-          openedShareRef.current = true
-          if (shareCtx && !authUserStore.getState().shareContext) {
-            authUserStore.getState().setShareContext(shareCtx)
+        if (isFileShare) {
+          const sharedRepoNode = response.find((node) => {
+            const decoded = decodeRepositoryNodeId(node.id)
+            return (
+              decoded?.kind === 'repository' &&
+              String(decoded.repositoryId) === shareRepoId
+            )
+          })
+          if (sharedRepoNode && sharedRepoNode.id !== fallbackShareNodeId) {
+            setActiveFolder(sharedRepoNode.id)
+            setExpandedIds([sharedRepoNode.id])
+            cursorByFolderRef.current[sharedRepoNode.id] = { 1: null }
           }
-
-          const sharedRepoNode =
-            response.find((node) => {
-              const decoded = decodeRepositoryNodeId(node.id)
-              return (
-                decoded?.kind === 'repository' &&
-                String(decoded.repositoryId) === shareRepoId
-              )
-            }) ||
-            ({
-              hasChildren: true,
-              iconKey: 'folder',
-              id: encodeRepositoryNodeId({
-                kind: 'repository',
-                label: 'Shared repository',
-                repositoryId: shareRepoId,
-              }),
-              isLoaded: false,
-              title: 'Shared repository',
-            } as TreeNode)
-
-          setActiveFolder(sharedRepoNode.id)
-          setExpandedIds([sharedRepoNode.id])
-          cursorByFolderRef.current[sharedRepoNode.id] = { 1: null }
-          setSelectedFile(shareItemId)
-          setAppView('details')
           return
         }
 
