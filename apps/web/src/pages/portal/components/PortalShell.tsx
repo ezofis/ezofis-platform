@@ -9,6 +9,7 @@ import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
 import StageTrail from '@/pages/requests/components/request/components/StageTrail'
 import cn from '@/utils/cn'
+import type { DraftSaveStatus } from '../hooks/usePortalDraftAutoSave'
 import {
   PORTAL_SECTION_ATTACHMENTS,
   PORTAL_SECTION_COMMENTS,
@@ -55,6 +56,8 @@ type PortalWizardHeader = {
   attachmentCount?: number
   canSubmit: boolean
   commentCount?: number
+  // Auto-save state of this new submission (draft icon in the top bar)
+  draftStatus?: DraftSaveStatus
   // Attachments / Comments shortcuts: only for form-initiated workflows
   showSectionButtons?: boolean
   stageLabel?: string
@@ -215,6 +218,7 @@ export default function PortalShell({
               </div>
               <div className='col-start-3 flex shrink-0 items-center justify-end gap-2 sm:gap-3'>
                 <PortalBudget value={headerInfo?.budget} />
+                <PortalDraftIndicator status={wizard.draftStatus} />
                 {wizard.showSectionButtons ? (
                   <PortalSectionButtons
                     attachmentCount={wizard.attachmentCount}
@@ -344,6 +348,57 @@ function PortalBudget({ value }: { value?: string | null }) {
           : raw}
       </span>
     </div>
+  )
+}
+
+// Draft icon beside Attachments: its badge shows the auto-save state
+function PortalDraftIndicator({ status }: { status?: DraftSaveStatus }) {
+  const { t } = useLingui()
+  if (!status) return null
+  const view = {
+    error: {
+      badge: 'bg-red-9',
+      icon: 'lucide:x',
+      text: t`Couldn't save your draft. Retrying…`,
+    },
+    idle: {
+      badge: 'bg-orange-9',
+      icon: 'lucide:pencil',
+      text: t`Draft`,
+    },
+    saved: {
+      badge: 'bg-green-9',
+      icon: 'lucide:check',
+      text: t`Draft saved`,
+    },
+    saving: {
+      badge: 'bg-gray-9',
+      icon: 'lucide:loader-circle',
+      text: t`Saving draft…`,
+    },
+  }[status]
+  return (
+    <Tooltip content={view.text} position='bottom'>
+      <span
+        aria-label={view.text}
+        aria-live='polite'
+        className='animate-in fade-in relative flex size-8 shrink-0 items-center justify-center rounded-lg text-gray-10 transition-all hover:bg-gray-3 hover:text-gray-12 sm:size-9'
+        role='status'
+      >
+        <Icon className='size-4.5' name='lucide:file-pen-line' />
+        <span
+          className={cn(
+            'animate-in zoom-in-50 absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-text-on-accent',
+            view.badge,
+          )}
+        >
+          <Icon
+            className={cn('size-2.5', status === 'saving' && 'animate-spin')}
+            name={view.icon}
+          />
+        </span>
+      </span>
+    </Tooltip>
   )
 }
 

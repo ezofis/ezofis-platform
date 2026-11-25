@@ -1,9 +1,9 @@
 import { useLingui } from '@lingui/react/macro'
+import { useState } from 'react'
 import type { WorkflowRequestDraftSummary } from '@/api/v6/workflowRequestDrafts'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
-import Icon from '@/components/base/icon/Icon'
 import { AnimateSlideUp, AnimateStagger } from '@/components/common/animations'
 import { PortalWorkflowCardsSkeleton } from './PortalLayoutSkeleton'
 
@@ -13,6 +13,7 @@ type Props = {
   error: string
   loading: boolean
   workflowNames: Map<string, string>
+  onDeleteDraft: (draft: WorkflowRequestDraftSummary) => Promise<void>
   onNewSubmission: () => void
   onOpenDraft: (draft: WorkflowRequestDraftSummary) => void
 }
@@ -25,10 +26,21 @@ const PortalDraftLanding = ({
   error,
   loading,
   workflowNames,
+  onDeleteDraft,
   onNewSubmission,
   onOpenDraft,
 }: Props) => {
   const { i18n, t } = useLingui()
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const handleDelete = async (draft: WorkflowRequestDraftSummary) => {
+    setDeletingId(draft.id)
+    try {
+      await onDeleteDraft(draft)
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const savedAt = (value: string) => {
     const date = new Date(value)
@@ -74,42 +86,45 @@ const PortalDraftLanding = ({
           onPrimaryAction={canCreate ? onNewSubmission : undefined}
         />
       ) : (
-        <AnimateStagger className='flex flex-col gap-3'>
+        <AnimateStagger className='flex flex-col divide-y divide-gray-3 rounded-xl border border-gray-4 bg-surface px-4'>
           {drafts.map((draft) => {
             const name =
               workflowNames.get(String(draft.workflowId)) || t`Submission`
             const when = savedAt(draft.updatedAt)
+            const deleting = deletingId === draft.id
             return (
               <AnimateSlideUp key={draft.id}>
-                <button
-                  className='group flex w-full items-center gap-4 rounded-xl border border-gray-4 bg-surface p-4 text-left transition-colors hover:border-primary-7 hover:bg-gray-2 active:bg-gray-3'
-                  type='button'
-                  onClick={() => onOpenDraft(draft)}
-                >
-                  <span className='flex size-10 shrink-0 items-center justify-center rounded-lg bg-gray-3 text-gray-11'>
-                    <Icon className='size-5' name='lucide:file-pen-line' />
-                  </span>
-                  <span className='flex min-w-0 flex-1 flex-col gap-1'>
-                    <span className='flex items-center gap-2'>
-                      <span className='truncate text-14 font-semibold text-gray-13'>
-                        {name}
-                      </span>
-                      <Badge color='orange' label={t`Draft`} />
+                <div className='flex flex-wrap items-center gap-3 py-3.5 sm:flex-nowrap'>
+                  <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                    <span className='truncate text-14 font-semibold text-gray-13'>
+                      {name}
                     </span>
                     {when ? (
                       <span className='text-12 text-gray-10'>
                         {t`Last saved ${when}`}
                       </span>
                     ) : null}
-                  </span>
-                  <span className='flex items-center gap-1 text-13 font-medium text-primary-11'>
-                    {t`Continue`}
-                    <Icon
-                      className='size-4 transition-transform group-hover:translate-x-0.5'
-                      name='lucide:arrow-right'
+                  </div>
+                  <div className='flex shrink-0 items-center gap-2'>
+                    <Badge color='orange' label={t`Draft`} />
+                    <Button
+                      color='gray'
+                      disabled={deleting}
+                      label={t`Resume`}
+                      size='sm'
+                      variant='outline'
+                      onClick={() => onOpenDraft(draft)}
                     />
-                  </span>
-                </button>
+                    <Button
+                      color='gray'
+                      label={t`Delete`}
+                      loading={deleting}
+                      size='sm'
+                      variant='ghost'
+                      onClick={() => void handleDelete(draft)}
+                    />
+                  </div>
+                </div>
               </AnimateSlideUp>
             )
           })}

@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  deleteWorkflowRequestDraft,
   listWorkflowRequestDrafts,
   type WorkflowRequestDraftSummary,
 } from '@/api/v6/workflowRequestDrafts'
@@ -10,6 +11,7 @@ import {
   getPortalConfig,
   type PortalConfig,
 } from '@/pages/settings/helpers/portalConfigStorage'
+import type { DraftSaveStatus } from './hooks/usePortalDraftAutoSave'
 import PortalDetail from './components/PortalDetail'
 import PortalDraftLanding from './components/PortalDraftLanding'
 import PortalHome from './components/PortalHome'
@@ -100,6 +102,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   )
   const [wizardChrome, setWizardChrome] = useState<{
     canSubmit: boolean
+    draftStatus: DraftSaveStatus
     isFormInitiated: boolean
     stageLabel?: string
     submitLabel: string
@@ -132,6 +135,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     (
       chrome: {
         canSubmit: boolean
+        draftStatus: DraftSaveStatus
         isFormInitiated: boolean
         stageLabel?: string
         submitLabel: string
@@ -149,6 +153,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         if (!chrome) return prev ? null : prev
         if (
           prev?.canSubmit === chrome.canSubmit &&
+          prev?.draftStatus === chrome.draftStatus &&
           prev?.isFormInitiated === chrome.isFormInitiated &&
           prev?.stageLabel === chrome.stageLabel &&
           prev?.submitLabel === chrome.submitLabel &&
@@ -159,6 +164,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         }
         return {
           canSubmit: chrome.canSubmit,
+          draftStatus: chrome.draftStatus,
           isFormInitiated: chrome.isFormInitiated,
           stageLabel: chrome.stageLabel,
           submitLabel: chrome.submitLabel,
@@ -394,6 +400,16 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     startNewSubmissionRef.current('')
   }, [drafts.length, draftsState, isNewSubmissionOnly, view])
 
+  const deleteDraft = async (draft: WorkflowRequestDraftSummary) => {
+    const result = await deleteWorkflowRequestDraft(draft.id)
+    if (result.error) {
+      showToast({ message: result.error, variant: 'error' })
+      return
+    }
+    setDrafts((list) => list.filter((item) => item.id !== draft.id))
+    showToast({ message: t`Draft deleted.`, variant: 'success' })
+  }
+
   const openDraft = (draft: WorkflowRequestDraftSummary) => {
     setSelectedWorkflowId(String(draft.workflowId))
     setSelectedSubmission(null)
@@ -533,6 +549,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         workflowNames={
           new Map(fallbackSummaries.map((wf) => [String(wf.id), wf.name]))
         }
+        onDeleteDraft={deleteDraft}
         onNewSubmission={() => startNewSubmission('')}
         onOpenDraft={openDraft}
       />
@@ -622,6 +639,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
               attachmentCount: sectionCounts.attachments,
               canSubmit: Boolean(wizardChrome?.canSubmit),
               commentCount: sectionCounts.comments,
+              draftStatus: wizardChrome?.draftStatus,
               // Attachments / Comments always open from the top bar
               showSectionButtons: true,
               stageLabel: wizardChrome?.stageLabel,

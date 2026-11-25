@@ -89,9 +89,11 @@ import {
   type PortalWizardSource,
 } from '../helpers/portalWizardLoad'
 import { getStartActionLabel } from '../helpers/portalWorkflowAccess'
-import { usePortalDraftAutoSave } from '../hooks/usePortalDraftAutoSave'
+import {
+  type DraftSaveStatus,
+  usePortalDraftAutoSave,
+} from '../hooks/usePortalDraftAutoSave'
 import PortalDocumentUpload from './PortalDocumentUpload'
-import PortalDraftSaveStatus from './PortalDraftSaveStatus'
 import { PortalDetailSkeleton } from './PortalLayoutSkeleton'
 import { notifyPortalSuccess } from './PortalSuccessCelebration'
 
@@ -122,6 +124,8 @@ type PortalWizardProps = {
   onChromeChange?: (
     chrome: {
       canSubmit: boolean
+      // Auto-save state, shown as the draft icon in the top bar
+      draftStatus: DraftSaveStatus
       // Initiated by a form (not a document / document form)
       isFormInitiated: boolean
       stageLabel?: string
@@ -1422,6 +1426,7 @@ const PortalWizard = ({
   useEffect(() => {
     onChromeChange?.({
       canSubmit,
+      draftStatus: draftSave.status,
       isFormInitiated,
       stageLabel: initiateNodeLabel,
       submitLabel,
@@ -1434,6 +1439,7 @@ const PortalWizard = ({
     })
   }, [
     canSubmit,
+    draftSave.status,
     initiateNodeLabel,
     isFormInitiated,
     onChromeChange,
@@ -1626,7 +1632,6 @@ const PortalWizard = ({
           onPointerDownCapture={() => setUserEdited(true)}
         >
           <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
-            <PortalDraftSaveStatus status={draftSave.status} />
             {needsDocumentSection ? (
               <div className='scroll-mt-3' id={PORTAL_SECTION_DOCUMENT}>
                 <PortalDocumentUpload
