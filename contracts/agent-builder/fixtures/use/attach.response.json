@@ -1,0 +1,24 @@
+{
+  "workflowId": "7d2e3f40-5162-4c73-8d84-9e0f1a2b3c4d",
+  "workflowName": "Purchase requests",
+  "stepId": "agent_purchase_triage",
+  "stepName": "Purchase triage",
+  "afterStepId": "act_intake",
+  "ruleId": "r_agent_purchase_triage_continue",
+  "editorUrl": "/workflow-builder/7d2e3f40-5162-4c73-8d84-9e0f1a2b3c4d",
+  "live": false,
+  "agent": { "slug": "purchase-triage", "name": "Purchase triage", "version": 3, "versionPolicy": "latest" },
+  "inputs": [
+    { "input": "supplier", "source": "form.ctl_supplier", "label": "Supplier" },
+    { "input": "files", "source": "attachments", "label": "Documents" }
+  ],
+  "unmappedInputs": [
+    { "input": "amount", "message": "No field of the workflow's form matches \"amount\". Choose its source in the agent step." }
+  ],
+  "outputs": [
+    { "path": "decision", "controlJsonId": "ctl_decision", "label": "decision" }
+  ],
+  "notes": [
+    "Every outcome of the agent continues to Manager approval. Change the routes in the agent step if some outcomes should go elsewhere."
+  ]
+}

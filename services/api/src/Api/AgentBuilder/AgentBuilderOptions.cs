@@ -74,6 +74,11 @@ public static class AgentBuilderRoutes
     public const string PolicyRead = "policy.read";
     public const string PolicyWrite = "policy.write";
     public const string StaffRoleSplit = "staff.role-split";
+    // Use it (contracts/agent-builder/use-api.md): start a workflow with the agent, add it to a workflow, where it is used. The two writes also
+    // need the workflow create/edit right (policy Admin), checked in code.
+    public const string UseNewWorkflow = "use.new-workflow";
+    public const string UseAttach = "use.attach";
+    public const string UseWhereUsed = "use.where-used";
 
     public static readonly IReadOnlyDictionary<string, string> DefaultActions = new Dictionary<string, string>
     {
@@ -100,5 +105,8 @@ public static class AgentBuilderRoutes
         [PolicyRead] = "manage",
         [PolicyWrite] = "manage",
         [StaffRoleSplit] = "manage",
+        [UseNewWorkflow] = "view",
+        [UseAttach] = "view",
+        [UseWhereUsed] = "view",
     };
 }

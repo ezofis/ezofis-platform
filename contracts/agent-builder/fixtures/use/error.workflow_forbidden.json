@@ -1,0 +1,4 @@
+{
+  "error": "workflow_forbidden",
+  "message": "You can use this agent, but you may not create or change workflows. Ask an administrator."
+}

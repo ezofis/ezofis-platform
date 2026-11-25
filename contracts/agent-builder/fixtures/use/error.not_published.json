@@ -1,0 +1,4 @@
+{
+  "error": "agent_not_published",
+  "message": "Purchase triage has no live version yet. Publish it first: a workflow step always runs the live version."
+}

@@ -1,0 +1,29 @@
+{
+  "workflowId": "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b",
+  "workflowName": "Purchase request triage",
+  "formId": "6c1d2e3f-4051-4b62-8c73-8d9e0f1a2b3c",
+  "formName": "Purchase request triage form",
+  "editorUrl": "/workflow-builder/5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b",
+  "published": false,
+  "agent": { "slug": "purchase-triage", "name": "Purchase triage", "version": 3, "versionPolicy": "latest" },
+  "agentStepId": "agent_purchase_triage",
+  "steps": [
+    { "id": "start", "kind": "start", "name": "Start" },
+    { "id": "agent_purchase_triage", "kind": "agent", "name": "Purchase triage" },
+    { "id": "review", "kind": "review", "name": "Review" },
+    { "id": "end", "kind": "end", "name": "End" }
+  ],
+  "inputs": [
+    { "input": "supplier", "source": "form.in_supplier", "label": "Supplier" },
+    { "input": "amount", "source": "form.in_amount", "label": "Amount" },
+    { "input": "files", "source": "attachments", "label": "Documents" }
+  ],
+  "outputs": [
+    { "path": "decision", "controlJsonId": "out_decision", "label": "Decision" },
+    { "path": "reason", "controlJsonId": "out_reason", "label": "Reason" }
+  ],
+  "notes": [
+    "The workflow is a draft. Open it in the editor, check the steps and publish it when you are ready.",
+    "Review is assigned to you. Change who reviews in the Review step."
+  ]
+}
