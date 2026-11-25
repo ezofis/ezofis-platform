@@ -1,7 +1,7 @@
 import type { NavigateOptions } from '@tanstack/react-router'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
@@ -34,6 +34,8 @@ const VerifyEmailForm = ({ onBack }: Props) => {
     t`Didn't get the code? Resend`,
   )
   const [otpValue, setOtpValue] = useState<string | number>('')
+  // Stops a second verify while one is running (auto-submit plus Enter or a click).
+  const verifyingRef = useRef(false)
 
   const resendOtp = async () => {
     try {
@@ -55,6 +57,8 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         return
       }
       resetTimer()
+      setOtpValue('')
+      showToast({ message: t`New code sent`, variant: 'default' })
     } catch (e: any) {
       setError(t`We couldn't send a new code. Try again.`)
     } finally {
@@ -62,7 +66,9 @@ const VerifyEmailForm = ({ onBack }: Props) => {
     }
   }
 
-  const verifyOtp = async () => {
+  const verifyOtp = async (code?: string) => {
+    if (verifyingRef.current) return
+    verifyingRef.current = true
     try {
       setError(null)
       if (!email) {
@@ -72,7 +78,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         return
       }
 
-      const otp = String(otpValue ?? '').trim()
+      const otp = String(code ?? otpValue ?? '').trim()
       if (otp.length !== 6) {
         setError(t`Enter the 6-digit code we sent to your email.`)
         return
@@ -80,8 +86,6 @@ const VerifyEmailForm = ({ onBack }: Props) => {
 
       setVerifyLoading(true)
       const { data, error } = await apiRouter.verifyMailOTP({ email, otp })
-      console.log(data, error)
-
       if (error || data !== 'Success') {
         setError(t`That code isn't right. Check it and try again.`)
         return
@@ -99,6 +103,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
     } catch (e: any) {
       setError(t`We couldn't verify your code. Try again.`)
     } finally {
+      verifyingRef.current = false
       setVerifyLoading(false)
     }
   }
@@ -108,53 +113,64 @@ const VerifyEmailForm = ({ onBack }: Props) => {
       <IconIllustrated icon='lucide:mail-check' />
       <Title
         className='text-center'
-        description={`We've sent a 6-digit verification code to ${email || ''}`}
         level={1}
         title='Verify your email'
+        description={
+          <Trans>
+            We've sent a 6-digit code to{' '}
+            <strong className='font-semibold text-gray-13'>{email}</strong>
+          </Trans>
+        }
       />
 
-      <InputPin
-        // label={`Please enter the OTP sent to '${email}'`}
-        aria-label='One time code'
-        inputMode='numeric'
-        // placeholder='enter your otp'
-        length={6}
-        value={otpValue as string}
-        autoFocus
-        // maxLength={6}
-        onChange={(v) => setOtpValue(v)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') verifyOtp()
-        }}
-      />
-
-      <Button
-        className='w-full justify-center'
-        label='Verify'
-        loading={verifyLoading}
-        onClick={verifyOtp}
-      />
-
-      {error && <Alert text={error} variant='primary' />}
-
-      <Button
-        className='w-full justify-center'
-        disabled={elapsed !== 0}
-        label={elapsed !== 0 ? resendLabel : t`Resend code`}
-        loading={loading}
-        variant='ghost'
-        onClick={resendOtp}
-      />
-
-      {onBack && (
-        <Button
-          className='-mt-2 w-full justify-center underline'
-          color='gray'
-          label='Try with a different email'
-          variant='ghost'
-          onClick={onBack}
+      <div className='-mt-2 flex flex-col gap-4'>
+        <InputPin
+          // label={`Please enter the OTP sent to '${email}'`}
+          aria-label='One time code'
+          className='pb-1'
+          inputMode='numeric'
+          // placeholder='enter your otp'
+          length={6}
+          value={otpValue as string}
+          autoFocus
+          // maxLength={6}
+          onChange={(v) => setOtpValue(v)}
+          onComplete={(v) => verifyOtp(v)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') verifyOtp()
+          }}
         />
-      )}
+
+        <Button
+          className='w-full justify-center'
+          label='Verify'
+          loading={verifyLoading}
+          onClick={() => verifyOtp()}
+        />
+
+        {error && <Alert text={error} variant='primary' />}
+
+        <div className='-mt-2 flex flex-col'>
+          <Button
+            className='w-full justify-center'
+            disabled={elapsed !== 0}
+            label={elapsed !== 0 ? resendLabel : t`Resend code`}
+            loading={loading}
+            variant='ghost'
+            onClick={resendOtp}
+          />
+
+          {onBack && (
+            <Button
+              className='w-full justify-center'
+              color='gray'
+              label='Try with a different email'
+              variant='ghost'
+              onClick={onBack}
+            />
+          )}
+        </div>
+      </div>
     </>
   )
 }

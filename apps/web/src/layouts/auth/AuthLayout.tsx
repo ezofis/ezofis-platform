@@ -53,8 +53,9 @@ const AuthLayout = ({ children }: Props) => {
     return (
       <div className='flex h-dvh max-h-dvh flex-col justify-between overflow-hidden bg-surface p-4 sm:px-8 sm:py-6'>
         <AuthHeader />
-        <div className='flex min-h-0 flex-1 items-center justify-center overflow-y-auto py-2 sm:py-4'>
-          <div className='w-full max-w-115'>{children}</div>
+        {/* my-auto (not items-center) keeps tall content scrollable from its top. */}
+        <div className='flex min-h-0 flex-1 justify-center overflow-y-auto py-2 sm:py-4'>
+          <div className='my-auto w-full max-w-115'>{children}</div>
         </div>
         <AuthFooter />
       </div>
