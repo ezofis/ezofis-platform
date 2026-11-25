@@ -2184,7 +2184,29 @@ const Request = ({
   // Drives both the header actions and whether the form is editable, so a
   // request with no action for this user (completed, someone else's stage,
   // an agent stage) is fully read-only.
+  // Shared with "View" access: the inbox row carries action 0. The sharer's
+  // own copy carries it too, so only the person it was shared with is
+  // limited to viewing.
+  const isViewOnlyShare = useMemo(() => {
+    const rowAction = selectedItem?.action ?? request?.action
+    if (rowAction === undefined || rowAction === null) return false
+    if (Number(rowAction) !== 0) return false
+    const sharedBy = String(
+      selectedItem?.transactionModifiedBy ||
+        request?.transactionModifiedBy ||
+        '',
+    ).toLowerCase()
+    const me = String(authUserStore.getState().session?.id || '').toLowerCase()
+    return !sharedBy || sharedBy !== me
+  }, [
+    selectedItem?.action,
+    selectedItem?.transactionModifiedBy,
+    request?.action,
+    request?.transactionModifiedBy,
+  ])
+
   const canActOnRequest = useMemo(() => {
+    if (isViewOnlyShare) return false
     if (isApAgentStage || isAutoRoutedAgentStage || isConnectorStage)
       return false
     // A row can be labelled with the next stage while its activity is still
@@ -2204,6 +2226,7 @@ const Request = ({
     return isInboxTab && (isAssignedToCurrentUser || isUserEmailMatched)
   }, [
     currentBlock?.type,
+    isViewOnlyShare,
     isApAgentStage,
     isAutoRoutedAgentStage,
     isConnectorStage,
@@ -3592,6 +3615,7 @@ const Request = ({
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
           hideActions={hideActions}
+          hideShare={isViewOnlyShare}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
           isLoading={isLoading}
@@ -3845,6 +3869,7 @@ const Request = ({
                 selectedItem={request || selectedItem}
                 selectedWorkflow={selectedWorkflow}
                 transactionId={selectedItem?.transactionId as any}
+                viewOnly={isViewOnlyShare}
                 workflowId={resolvedWorkflowId}
                 actions={(hideActions ? [] : headerActions).map((a: any) => {
                   if (

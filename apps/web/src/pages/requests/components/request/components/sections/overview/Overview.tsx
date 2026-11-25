@@ -1,6 +1,5 @@
 import { t as staticT } from '@lingui/macro'
 import { useLingui } from '@lingui/react/macro'
-import { getFieldSearchVariantStrings } from '@/pages/folders/utils/fieldPdfSearch'
 import dayjs from 'dayjs'
 import {
   Briefcase,
@@ -27,6 +26,7 @@ import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import SkeletonDocumentPreview from '@/components/common/skeletons/SkeletonDocumentPreview'
+import { getFieldSearchVariantStrings } from '@/pages/folders/utils/fieldPdfSearch'
 import { isKanbanMissingMatch } from '@/pages/requests/helpers/kanbanBoard'
 import { useAttachments } from '@/pages/requests/hooks/useAttachments'
 import { useComments } from '@/pages/requests/hooks/useComments'
@@ -35,18 +35,18 @@ import '@react-pdf-viewer/core/lib/styles/index.css'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import '@react-pdf-viewer/search/lib/styles/index.css'
 import {
-  getCanonicalFieldLabel,
-  localizeRequestFieldLabel,
-  localizeRequestStatus,
-} from '@/pages/requests/utils/localizeRequestUi'
-import {
   loadAppliedSuggestions,
-  saveAppliedSuggestions,
   loadAppliedValues,
+  saveAppliedSuggestions,
   saveAppliedValues,
 } from '@/pages/requests/utils/appliedSuggestions'
 import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
+import {
+  getCanonicalFieldLabel,
+  localizeRequestFieldLabel,
+  localizeRequestStatus,
+} from '@/pages/requests/utils/localizeRequestUi'
 import { getMockDB, startSupplierVerification } from '@/services/mockBackend'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -375,16 +375,12 @@ const normalizeExtractedLineItem = (item: any) => {
   if (!currentAmt || currentAmt === '0' || currentAmt === '0.00') {
     const q = Number.parseFloat(
       String(
-        getRawVal(normalized, 'Quantity') ??
-          getRawVal(normalized, 'Qty') ??
-          '',
+        getRawVal(normalized, 'Quantity') ?? getRawVal(normalized, 'Qty') ?? '',
       ).replace(/[^0-9.-]+/g, ''),
     )
     const p = Number.parseFloat(
       String(
-        getRawVal(normalized, 'Price') ??
-          getRawVal(normalized, 'rate') ??
-          '',
+        getRawVal(normalized, 'Price') ?? getRawVal(normalized, 'rate') ?? '',
       ).replace(/[^0-9.-]+/g, ''),
     )
     if (!Number.isNaN(q) && !Number.isNaN(p) && q > 0 && p > 0) {
@@ -1515,7 +1511,6 @@ const getValueFromPoRow = (poRow: any, key: string) => {
   return undefined
 }
 
-
 const FormCard = ({
   fieldKey,
   hasAppliedSuggestion = false,
@@ -1526,8 +1521,6 @@ const FormCard = ({
   isLoading = false,
   label,
   missing = false,
-  onApplySuggestion,
-  onDismissSuggestion,
   options = [],
   poSourceLabel = 'PO Master',
   poValue,
@@ -1535,7 +1528,9 @@ const FormCard = ({
   source,
   type = 'text',
   value,
+  onApplySuggestion,
   onChange,
+  onDismissSuggestion,
   onFocus,
 }: any) => {
   const { t } = useLingui()
@@ -1572,8 +1567,7 @@ const FormCard = ({
   const hasPoDifference =
     hasComparableValue(poValue) &&
     hasComparableValue(effectiveInvoiceVal) &&
-    normalizeComparable(poValue) !==
-      normalizeComparable(effectiveInvoiceVal) &&
+    normalizeComparable(poValue) !== normalizeComparable(effectiveInvoiceVal) &&
     normalizeComparable(value) !== normalizeComparable(poValue) &&
     normalizeComparable(localValue) !== normalizeComparable(poValue)
 
@@ -1584,8 +1578,7 @@ const FormCard = ({
     normalizeComparable(localValue) === normalizeComparable(poValue) ||
     normalizeComparable(value) === normalizeComparable(poValue)
 
-  const canShowSuggestion =
-    hasPoDifference && !isSuggestionAlreadyApplied
+  const canShowSuggestion = hasPoDifference && !isSuggestionAlreadyApplied
 
   const targetSuggestionValue = poValue
   const targetSuggestionSource = poSourceLabel
@@ -1992,9 +1985,9 @@ const FormCard = ({
                     {t`Apply`}
                   </span>
                   <button
-                    type='button'
                     className='rounded p-0.5 text-[var(--primary-9)]/60 hover:bg-[var(--primary-3)] hover:text-[var(--primary-9)]'
                     title={t`Dismiss suggestion`}
+                    type='button'
                     onClick={(e) => {
                       e.stopPropagation()
                       setIsDismissed(true)
@@ -2290,6 +2283,7 @@ const Overview = (props: any) => {
     selectedItem,
     selectedWorkflow,
     transactionId,
+    viewOnly,
     workflowId,
     setFormModel,
   } = props
@@ -2297,10 +2291,7 @@ const Overview = (props: any) => {
   const rawWorkflowData = requestStore((state) => state.rawWorkflowData)
   const fieldMetaMap = useMemo(
     () =>
-      buildFieldMetaMap(
-        selectedWorkflow || rawWorkflowData,
-        formDefinition,
-      ),
+      buildFieldMetaMap(selectedWorkflow || rawWorkflowData, formDefinition),
     [selectedWorkflow, rawWorkflowData, formDefinition],
   )
 
@@ -2384,7 +2375,11 @@ const Overview = (props: any) => {
       : isProcessing
 
   const poSourceType = useMemo(() => {
-    const poRow = getPoRowObj(resolvedAgentData || agentData, selectedItem, matchingProc)
+    const poRow = getPoRowObj(
+      resolvedAgentData || agentData,
+      selectedItem,
+      matchingProc,
+    )
     if (poRow?.source) return String(poRow.source).trim()
     if (poRow?.source_type) return String(poRow.source_type).trim()
     if (poRow?.sourceType) return String(poRow.sourceType).trim()
@@ -2568,8 +2563,12 @@ const Overview = (props: any) => {
       .trim()
     const allNorms = [
       normKey,
-      String(metaLabel || '').toLowerCase().trim(),
-      String(canonicalLabel || '').toLowerCase().trim(),
+      String(metaLabel || '')
+        .toLowerCase()
+        .trim(),
+      String(canonicalLabel || '')
+        .toLowerCase()
+        .trim(),
     ]
     if (
       allNorms.some(
@@ -2587,7 +2586,11 @@ const Overview = (props: any) => {
       return undefined
     }
 
-    const poRow = getPoRowObj(resolvedAgentData || agentData, selectedItem, matchingProc)
+    const poRow = getPoRowObj(
+      resolvedAgentData || agentData,
+      selectedItem,
+      matchingProc,
+    )
     const candidateKeys = [key]
     if (metaLabel) candidateKeys.push(metaLabel)
     if (canonicalLabel) candidateKeys.push(canonicalLabel)
@@ -3203,7 +3206,11 @@ const Overview = (props: any) => {
 
   const rawPoLineItems = useMemo(() => {
     // 1. Check po_row in agentData / selectedItem / matchingProc FIRST (ERP Purchase Order data)
-    const poRow = getPoRowObj(resolvedAgentData || agentData, selectedItem, matchingProc)
+    const poRow = getPoRowObj(
+      resolvedAgentData || agentData,
+      selectedItem,
+      matchingProc,
+    )
     if (poRow && typeof poRow === 'object') {
       const lineItemCandidates = [
         poRow['PO Line Item Mapped'],
@@ -3463,10 +3470,7 @@ const Overview = (props: any) => {
         lowerKey.includes('cost')
       ) {
         widths[index] = 72
-      } else if (
-        lowerKey.includes('amount') ||
-        lowerKey.includes('total')
-      ) {
+      } else if (lowerKey.includes('amount') || lowerKey.includes('total')) {
         widths[index] = 105
       } else if (lowerKey === 'uom' || lowerKey.includes('unit')) {
         widths[index] = 48
@@ -3950,10 +3954,7 @@ const Overview = (props: any) => {
           lowerKey.includes('cost')
         ) {
           widths[index] = 72
-        } else if (
-          lowerKey.includes('amount') ||
-          lowerKey.includes('total')
-        ) {
+        } else if (lowerKey.includes('amount') || lowerKey.includes('total')) {
           widths[index] = 105
         } else if (lowerKey === 'uom' || lowerKey.includes('unit')) {
           widths[index] = 48
@@ -4707,12 +4708,12 @@ const Overview = (props: any) => {
                           icon={Layers}
                           isLoading={isDupLoading}
                           isSelected={activeDetailView === 'duplicate_check'}
+                          statusType={isDuplicateInvoice ? 'danger' : 'success'}
                           title={t`Duplicate Detection`}
                           status={localizeRequestStatus(
                             i18n,
                             duplicateStatusLabel,
                           )}
-                          statusType={isDuplicateInvoice ? 'danger' : 'success'}
                           value={
                             duplicateCheck?.message ||
                             (isDuplicateInvoice
@@ -4736,20 +4737,23 @@ const Overview = (props: any) => {
                           activeDetailView === 'supplier_verification'
                         }
                         statusContent={
-                          <button
-                            className='relative inline-flex shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-[10px] font-bold text-[var(--primary-9)] shadow-sm transition-all hover:scale-[1.02] hover:animate-none hover:bg-[var(--primary-3)] hover:text-[var(--primary-10)] active:scale-95'
-                            type='button'
-                            title={t`Validate supplier credentials and ensure vendor compliance`}
-                            onClick={(e) => {
-                              e.stopPropagation() // don't also fire the card's onClick
-                              handleVerifySupplierClick()
-                            }}
-                          >
-                            <Icon className='size-3.5' name='lucide:bot' />
-                            {t`Verify`}
-                          </button>
+                          viewOnly ? undefined : (
+                            <button
+                              className='relative inline-flex shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-[10px] font-bold text-[var(--primary-9)] shadow-sm transition-all hover:scale-[1.02] hover:animate-none hover:bg-[var(--primary-3)] hover:text-[var(--primary-10)] active:scale-95'
+                              title={t`Validate supplier credentials and ensure vendor compliance`}
+                              type='button'
+                              onClick={(e) => {
+                                e.stopPropagation() // don't also fire the card's onClick
+                                handleVerifySupplierClick()
+                              }}
+                            >
+                              <Icon className='size-3.5' name='lucide:bot' />
+                              {t`Verify`}
+                            </button>
+                          )
                         }
                         onClick={() => {
+                          if (viewOnly) return
                           showToast({
                             message: t`Please click 'Verify' to validate this supplier and ensure vendor compliance.`,
                           })
@@ -4945,7 +4949,7 @@ const Overview = (props: any) => {
                 </div>
 
                 {!activeDetailView && (
-                  <div className='no-scrollbar scrollbar-none sticky top-0 z-10 shrink-0 overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-3 pt-2 sm:px-6'>
+                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-3 pt-2 sm:px-6'>
                     <div className='flex items-center justify-between gap-4'>
                       <div className='no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-6 md:gap-8'>
                         {[
@@ -5618,12 +5622,12 @@ const Overview = (props: any) => {
                       {activeDetailView === 'duplicate_check' && (
                         <DetailReportView
                           icon={Layers}
+                          statusType={isDuplicateInvoice ? 'danger' : 'success'}
                           title={t`Duplicate Payment Check`}
                           status={localizeRequestStatus(
                             i18n,
                             duplicateStatusLabel,
                           )}
-                          statusType={isDuplicateInvoice ? 'danger' : 'success'}
                           onClose={() => setActiveDetailView(null)}
                         >
                           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
@@ -6159,7 +6163,8 @@ const Overview = (props: any) => {
                                 const rowPo =
                                   r.po_qty !== undefined && r.po_qty !== null
                                     ? r.po_qty
-                                    : (r.invoice_qty || 0) + (r.remaining || 0) || 1
+                                    : (r.invoice_qty || 0) +
+                                        (r.remaining || 0) || 1
                                 return sum + rowPo
                               },
                               0,
@@ -6170,8 +6175,7 @@ const Overview = (props: any) => {
                               0,
                             )
                             const totalRemainingUnits = items.reduce(
-                              (sum: number, r: any) =>
-                                sum + (r.remaining || 0),
+                              (sum: number, r: any) => sum + (r.remaining || 0),
                               0,
                             )
                             const stillPendingVal = items.reduce(
@@ -6197,9 +6201,8 @@ const Overview = (props: any) => {
                             const currentRec =
                               activeBackOrderTab === 'current'
                                 ? backOrder?.recommendation
-                                : MOCK_PREVIOUS_BACKORDERS[
-                                    activeBackOrderTab
-                                  ]?.recommendation
+                                : MOCK_PREVIOUS_BACKORDERS[activeBackOrderTab]
+                                    ?.recommendation
 
                             const statusExplanation = (() => {
                               if (
@@ -6276,24 +6279,30 @@ const Overview = (props: any) => {
                                           ? 'border border-[var(--primary-4)] bg-[var(--primary-2)] text-[var(--primary-10)]'
                                           : 'text-[var(--gray-11)] hover:bg-[var(--gray-2)] hover:text-[var(--gray-13)]',
                                       )}
-                                      onClick={() => setActiveBackOrderTab('current')}
+                                      onClick={() =>
+                                        setActiveBackOrderTab('current')
+                                      }
                                     >
                                       {currentInvoiceNo} ({t`Current`})
                                     </button>
-                                    {backOrder.previous_id.map((prevId: string) => (
-                                      <button
-                                        key={prevId}
-                                        className={cn(
-                                          'rounded-md px-2.5 py-1 font-semibold transition-all',
-                                          activeBackOrderTab === prevId
-                                            ? 'border border-[var(--primary-4)] bg-[var(--primary-2)] text-[var(--primary-10)]'
-                                            : 'text-[var(--gray-11)] hover:bg-[var(--gray-2)] hover:text-[var(--gray-13)]',
-                                        )}
-                                        onClick={() => setActiveBackOrderTab(prevId)}
-                                      >
-                                        {prevId} ({t`Prior Ticket`})
-                                      </button>
-                                    ))}
+                                    {backOrder.previous_id.map(
+                                      (prevId: string) => (
+                                        <button
+                                          key={prevId}
+                                          className={cn(
+                                            'rounded-md px-2.5 py-1 font-semibold transition-all',
+                                            activeBackOrderTab === prevId
+                                              ? 'border border-[var(--primary-4)] bg-[var(--primary-2)] text-[var(--primary-10)]'
+                                              : 'text-[var(--gray-11)] hover:bg-[var(--gray-2)] hover:text-[var(--gray-13)]',
+                                          )}
+                                          onClick={() =>
+                                            setActiveBackOrderTab(prevId)
+                                          }
+                                        >
+                                          {prevId} ({t`Prior Ticket`})
+                                        </button>
+                                      ),
+                                    )}
                                   </div>
                                 )}
 
@@ -6308,7 +6317,8 @@ const Overview = (props: any) => {
                                         {t`Invoice Amount`}
                                       </span>
                                       <p className='text-sm font-bold text-[var(--gray-13)]'>
-                                        {currencySymbol} {invoiceAmount.toFixed(2)}
+                                        {currencySymbol}{' '}
+                                        {invoiceAmount.toFixed(2)}
                                       </p>
                                     </div>
                                     <div className='space-y-0.5'>
@@ -6350,7 +6360,8 @@ const Overview = (props: any) => {
                                             : 'text-[var(--gray-13)]',
                                         )}
                                       >
-                                        {currencySymbol} {stillPendingVal.toFixed(2)}
+                                        {currencySymbol}{' '}
+                                        {stillPendingVal.toFixed(2)}
                                       </p>
                                     </div>
                                   </div>
@@ -6430,7 +6441,8 @@ const Overview = (props: any) => {
                                               row.po_qty !== undefined &&
                                               row.po_qty !== null
                                                 ? row.po_qty
-                                                : (invQty + (row.remaining ?? 0)) || 1
+                                                : invQty +
+                                                    (row.remaining ?? 0) || 1
                                             const price = row.price ?? 0
                                             const receivedVal =
                                               row.amount !== undefined &&
@@ -6464,7 +6476,7 @@ const Overview = (props: any) => {
                                                       {desc}
                                                     </span>
                                                     {row.reason && (
-                                                      <span className='inline-flex items-center rounded border border-[var(--orange-3)] bg-[var(--orange-1)] px-1.5 py-0.2 text-[10px] font-semibold text-[var(--orange-9)]'>
+                                                      <span className='py-0.2 inline-flex items-center rounded border border-[var(--orange-3)] bg-[var(--orange-1)] px-1.5 text-[10px] font-semibold text-[var(--orange-9)]'>
                                                         {row.reason ===
                                                         'SHORT_SHIP'
                                                           ? t`Short Ship`
@@ -6583,35 +6595,40 @@ const Overview = (props: any) => {
                               ].map((label) => (
                                 <FormCard
                                   fieldKey={label}
-                                  hasAppliedSuggestion={Boolean(
-                                    appliedFieldSuggestions[label] ||
-                                    appliedFieldSuggestions[label?.toLowerCase()?.trim()]
-                                  )}
                                   icon={getFieldIcon(label)}
                                   isAutoOpened={Boolean(isAutoOpenedRequest)}
                                   isLoading={isCurrentlyProcessing}
                                   key={label}
                                   label={getFieldLabel(label)}
-                                  missing={isKanbanMissingMatch(
-                                    kanbanMissingFieldIds,
-                                    label,
-                                  )}
-                                  onApplySuggestion={(_source: string, appliedVal?: unknown) =>
-                                    handleApplySuggestion(
-                                      label,
-                                      appliedVal ?? getFieldPoValue(label),
-                                    )
-                                  }
-                                  onDismissSuggestion={() =>
-                                    handleDismissSuggestion(label)
-                                  }
                                   options={getOptions(label)}
                                   poSourceLabel={poSourceLabel}
                                   poValue={getFieldPoValue(label)}
                                   type={getFieldType(label)}
                                   value={'-'}
+                                  hasAppliedSuggestion={Boolean(
+                                    appliedFieldSuggestions[label] ||
+                                    appliedFieldSuggestions[
+                                      label?.toLowerCase()?.trim()
+                                    ],
+                                  )}
+                                  missing={isKanbanMissingMatch(
+                                    kanbanMissingFieldIds,
+                                    label,
+                                  )}
+                                  onApplySuggestion={(
+                                    _source: string,
+                                    appliedVal?: unknown,
+                                  ) =>
+                                    handleApplySuggestion(
+                                      label,
+                                      appliedVal ?? getFieldPoValue(label),
+                                    )
+                                  }
                                   onChange={(newVal: string) =>
                                     handleFieldChange(label, newVal)
+                                  }
+                                  onDismissSuggestion={() =>
+                                    handleDismissSuggestion(label)
                                   }
                                   onFocus={(val: any) =>
                                     handleFieldFocus(val, label)
@@ -6621,161 +6638,178 @@ const Overview = (props: any) => {
                             : (() => {
                                 const seenDisplayLabels = new Set<string>()
                                 return Object.entries(formModel || {})
-                                .filter(([key, val]) => {
-                                  if (typeof val === 'object' && val !== null) {
-                                    if ('Invoice Value' in val) {
-                                      return true
+                                  .filter(([key, val]) => {
+                                    if (
+                                      typeof val === 'object' &&
+                                      val !== null
+                                    ) {
+                                      if ('Invoice Value' in val) {
+                                        return true
+                                      }
+                                      return false
                                     }
-                                    return false
-                                  }
-                                  if (typeof val === 'string') {
-                                    const trimmed = val.trim()
-                                    if (
-                                      trimmed.startsWith('[') &&
-                                      trimmed.endsWith(']')
-                                    )
-                                      return false
-                                    if (
-                                      trimmed.startsWith('{') &&
-                                      trimmed.endsWith('}')
-                                    )
-                                      return false
-                                  }
+                                    if (typeof val === 'string') {
+                                      const trimmed = val.trim()
+                                      if (
+                                        trimmed.startsWith('[') &&
+                                        trimmed.endsWith(']')
+                                      )
+                                        return false
+                                      if (
+                                        trimmed.startsWith('{') &&
+                                        trimmed.endsWith('}')
+                                      )
+                                        return false
+                                    }
 
-                                  if (
-                                    !allowedLabels ||
-                                    allowedLabels.size === 0
-                                  ) {
+                                    if (
+                                      !allowedLabels ||
+                                      allowedLabels.size === 0
+                                    ) {
+                                      return (
+                                        hasMeaningfulScalarValue(val) ||
+                                        isKanbanMissingMatch(
+                                          kanbanMissingFieldIds,
+                                          key,
+                                        )
+                                      )
+                                    }
+
                                     return (
+                                      allowedLabels.has(key) ||
                                       hasMeaningfulScalarValue(val) ||
                                       isKanbanMissingMatch(
                                         kanbanMissingFieldIds,
                                         key,
                                       )
                                     )
-                                  }
-
-                                  return (
-                                    allowedLabels.has(key) ||
-                                    hasMeaningfulScalarValue(val) ||
-                                    isKanbanMissingMatch(
-                                      kanbanMissingFieldIds,
-                                      key,
-                                    )
-                                  )
-                                })
-                                .filter(([key]) => {
-                                  const displayLabel = getFieldLabel(key)
-                                  const norm = (displayLabel || key)
-                                    .toLowerCase()
-                                    .replace(/[\s_-]+/g, '')
-                                  if (seenDisplayLabels.has(norm)) return false
-                                  seenDisplayLabels.add(norm)
-                                  return true
-                                })
-                                .map(([key, val]) => {
-                                  const rawVal =
-                                    val &&
-                                    typeof val === 'object' &&
-                                    'Invoice Value' in val
-                                      ? val['Invoice Value']
-                                      : val
-
-                                  const displayLabel = getFieldLabel(key)
-                                  const fieldType = getFieldType(
-                                    displayLabel || key,
-                                  )
-                                  let displayValue =
-                                    fieldType === 'date' &&
-                                    (rawVal === null ||
-                                      rawVal === undefined ||
-                                      rawVal === '' ||
-                                      rawVal === '-')
-                                      ? null
-                                      : rawVal || '-'
-
-                                  if (
-                                    typeof displayValue === 'string' &&
-                                    ((displayLabel || key)
+                                  })
+                                  .filter(([key]) => {
+                                    const displayLabel = getFieldLabel(key)
+                                    const norm = (displayLabel || key)
                                       .toLowerCase()
-                                      .includes('invoice no') ||
-                                      (displayLabel || key)
-                                        .toLowerCase()
-                                        .includes('invoice number'))
-                                  ) {
-                                    displayValue = displayValue
-                                      .replace(
-                                        /\s*PO\s*(Number|No|num|#)?:?\s*\d+/gi,
-                                        '',
-                                      )
-                                      .trim()
-                                  }
+                                      .replace(/[\s_-]+/g, '')
+                                    if (seenDisplayLabels.has(norm))
+                                      return false
+                                    seenDisplayLabels.add(norm)
+                                    return true
+                                  })
+                                  .map(([key, val]) => {
+                                    const rawVal =
+                                      val &&
+                                      typeof val === 'object' &&
+                                      'Invoice Value' in val
+                                        ? val['Invoice Value']
+                                        : val
 
-                                  return (
-                                    <FormCard
-                                      fieldKey={key}
-                                      hasAppliedSuggestion={Boolean(
-                                        appliedFieldSuggestions[key] ||
-                                        appliedFieldSuggestions[key?.toLowerCase()?.trim()] ||
-                                        appliedFieldSuggestions[displayLabel] ||
-                                        appliedFieldSuggestions[displayLabel?.toLowerCase()?.trim()]
-                                      )}
-                                      icon={getFieldIcon(displayLabel || key)}
-                                      isAutoOpened={Boolean(isAutoOpenedRequest)}
-                                      key={key}
-                                      onApplySuggestion={(_source: string, appliedVal?: unknown) =>
-                                        handleApplySuggestion(
+                                    const displayLabel = getFieldLabel(key)
+                                    const fieldType = getFieldType(
+                                      displayLabel || key,
+                                    )
+                                    let displayValue =
+                                      fieldType === 'date' &&
+                                      (rawVal === null ||
+                                        rawVal === undefined ||
+                                        rawVal === '' ||
+                                        rawVal === '-')
+                                        ? null
+                                        : rawVal || '-'
+
+                                    if (
+                                      typeof displayValue === 'string' &&
+                                      ((displayLabel || key)
+                                        .toLowerCase()
+                                        .includes('invoice no') ||
+                                        (displayLabel || key)
+                                          .toLowerCase()
+                                          .includes('invoice number'))
+                                    ) {
+                                      displayValue = displayValue
+                                        .replace(
+                                          /\s*PO\s*(Number|No|num|#)?:?\s*\d+/gi,
+                                          '',
+                                        )
+                                        .trim()
+                                    }
+
+                                    return (
+                                      <FormCard
+                                        fieldKey={key}
+                                        icon={getFieldIcon(displayLabel || key)}
+                                        key={key}
+                                        label={displayLabel}
+                                        poSourceLabel={poSourceLabel}
+                                        poValue={getFieldPoValue(key)}
+                                        score={getFieldScore(key)}
+                                        type={fieldType}
+                                        value={displayValue}
+                                        hasAppliedSuggestion={Boolean(
+                                          appliedFieldSuggestions[key] ||
+                                          appliedFieldSuggestions[
+                                            key?.toLowerCase()?.trim()
+                                          ] ||
+                                          appliedFieldSuggestions[
+                                            displayLabel
+                                          ] ||
+                                          appliedFieldSuggestions[
+                                            displayLabel?.toLowerCase()?.trim()
+                                          ],
+                                        )}
+                                        highlight={(() => {
+                                          const normalized = (
+                                            displayLabel || key
+                                          ).toLowerCase()
+                                          if (normalized.includes('due date'))
+                                            return false
+                                          return (
+                                            normalized.includes('total') ||
+                                            normalized === 'due' ||
+                                            normalized.includes('total due')
+                                          )
+                                        })()}
+                                        invoiceValue={
+                                          getFieldInvoiceValue(key) ??
+                                          displayValue
+                                        }
+                                        isAutoOpened={Boolean(
+                                          isAutoOpenedRequest,
+                                        )}
+                                        isLoading={
+                                          isCurrentlyProcessing &&
+                                          (displayValue === null ||
+                                            displayValue === undefined ||
+                                            displayValue === '' ||
+                                            displayValue === '-')
+                                        }
+                                        missing={isKanbanMissingMatch(
+                                          kanbanMissingFieldIds,
                                           key,
-                                          appliedVal ?? getFieldPoValue(key),
-                                        )
-                                      }
-                                      onDismissSuggestion={() =>
-                                        handleDismissSuggestion(key)
-                                      }
-                                      options={getOptions(displayLabel || key)}
-                                      poSourceLabel={poSourceLabel}
-                                      poValue={getFieldPoValue(key)}
-                                      score={getFieldScore(key)}
-                                      type={fieldType}
-                                      value={displayValue}
-                                      highlight={(() => {
-                                        const normalized = (
-                                          displayLabel || key
-                                        ).toLowerCase()
-                                        if (normalized.includes('due date'))
-                                          return false
-                                        return (
-                                          normalized.includes('total') ||
-                                          normalized === 'due' ||
-                                          normalized.includes('total due')
-                                        )
-                                      })()}
-                                      invoiceValue={
-                                        getFieldInvoiceValue(key) ??
-                                        displayValue
-                                      }
-                                      isLoading={
-                                        isCurrentlyProcessing &&
-                                        (displayValue === null ||
-                                          displayValue === undefined ||
-                                          displayValue === '' ||
-                                          displayValue === '-')
-                                      }
-                                      label={displayLabel}
-                                      missing={isKanbanMissingMatch(
-                                        kanbanMissingFieldIds,
-                                        key,
-                                      )}
-                                      onChange={(newVal: string) =>
-                                        handleFieldChange(key, newVal)
-                                      }
-                                      onFocus={(val: any) =>
-                                        handleFieldFocus(val, key)
-                                      }
-                                    />
-                                  )
-                                })
-                            })()}
+                                        )}
+                                        options={getOptions(
+                                          displayLabel || key,
+                                        )}
+                                        onApplySuggestion={(
+                                          _source: string,
+                                          appliedVal?: unknown,
+                                        ) =>
+                                          handleApplySuggestion(
+                                            key,
+                                            appliedVal ?? getFieldPoValue(key),
+                                          )
+                                        }
+                                        onChange={(newVal: string) =>
+                                          handleFieldChange(key, newVal)
+                                        }
+                                        onDismissSuggestion={() =>
+                                          handleDismissSuggestion(key)
+                                        }
+                                        onFocus={(val: any) =>
+                                          handleFieldFocus(val, key)
+                                        }
+                                      />
+                                    )
+                                  })
+                              })()}
                         </div>
                       )}
                       {activeTab === 'line_items' && (
