@@ -1,7 +1,9 @@
 import type { NavigateOptions } from '@tanstack/react-router'
+import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
+import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputPin from '@/components/base/inputs/InputPin'
@@ -16,6 +18,7 @@ interface Props {
 }
 
 const VerifyEmailForm = ({ onBack }: Props) => {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
   const { signUpUserData, setSignUpUserData } = authUserStore()
@@ -27,7 +30,9 @@ const VerifyEmailForm = ({ onBack }: Props) => {
   const [verifyLoading, setVerifyLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { elapsed, resendLabel, resetTimer } = useResendTimer()
+  const { elapsed, resendLabel, resetTimer } = useResendTimer(
+    t`Didn't get the code? Resend`,
+  )
   const [otpValue, setOtpValue] = useState<string | number>('')
 
   const resendOtp = async () => {
@@ -46,12 +51,12 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         requiredOTP: true,
       })
       if (error) {
-        setError('Failed to send OTP. Please try again.')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
       resetTimer()
     } catch (e: any) {
-      setError('Unable to resend OTP. Please try again.')
+      setError(t`We couldn't send a new code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -69,9 +74,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
 
       const otp = String(otpValue ?? '').trim()
       if (otp.length !== 6) {
-        setError(
-          'Please enter the 6-digit verification code sent to your email.',
-        )
+        setError(t`Enter the 6-digit code we sent to your email.`)
         return
       }
 
@@ -80,11 +83,11 @@ const VerifyEmailForm = ({ onBack }: Props) => {
       console.log(data, error)
 
       if (error || data !== 'Success') {
-        setError('Invalid OTP. Please try again.')
+        setError(t`That code isn't right. Check it and try again.`)
         return
       }
 
-      showToast({ message: 'OTP verified successfully', variant: 'success' })
+      showToast({ message: t`Email verified`, variant: 'success' })
       setSignUpUserData({ loginType: loginType || 'EZOFIS' })
 
       navigate({
@@ -94,7 +97,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         ) as NavigateOptions['to'],
       })
     } catch (e: any) {
-      setError('OTP verification failed. Please try again.')
+      setError(t`We couldn't verify your code. Try again.`)
     } finally {
       setVerifyLoading(false)
     }
@@ -132,14 +135,12 @@ const VerifyEmailForm = ({ onBack }: Props) => {
         onClick={verifyOtp}
       />
 
-      {error && (
-        <div className='text-red-9 mt-2 text-center text-sm'>{error}</div>
-      )}
+      {error && <Alert text={error} variant='primary' />}
 
       <Button
         className='w-full justify-center'
         disabled={elapsed !== 0}
-        label={elapsed !== 0 ? resendLabel : 'Resend OTP'}
+        label={elapsed !== 0 ? resendLabel : t`Resend code`}
         loading={loading}
         variant='ghost'
         onClick={resendOtp}

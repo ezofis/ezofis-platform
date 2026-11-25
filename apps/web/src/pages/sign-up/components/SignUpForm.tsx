@@ -1,6 +1,6 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import { useMsal } from '@azure/msal-react'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -16,7 +16,10 @@ import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { isValidEmail } from '@/utils/isValidEmail'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
 const errorMessage = (error: unknown) => {
@@ -57,7 +60,9 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
   const showTenantExists = (existingEmail: string) => {
     setTenantEmail(existingEmail)
-    setError('Tenant is already exists, Please change the Email for signup')
+    setError(
+      t`An account with this email already exists. Use a different email, or sign in instead.`,
+    )
   }
 
   const continueToSignIn = () => {
@@ -71,8 +76,13 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
   const handleEmailSendOtp = async () => {
     try {
       clearError()
-      if (!email) {
-        setError('Please enter your email address.')
+      const cleanEmail = email.trim()
+      if (!cleanEmail) {
+        setError(t`Enter your email address.`)
+        return
+      }
+      if (!isValidEmail(cleanEmail)) {
+        setError(t`Enter a valid email address, like name@company.com.`)
         return
       }
 
@@ -81,7 +91,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
       // write to store
       setSignUpUserData({
-        email,
+        email: cleanEmail,
         firstName: '',
         lastName: '',
         licenseType: '3',
@@ -92,12 +102,12 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
       setLoading(true)
       const { error, status } = await apiRouter.sendMailOTP({
-        email,
+        email: cleanEmail,
         requiredOTP: true,
       })
 
       if (status === 409) {
-        showTenantExists(email)
+        showTenantExists(cleanEmail)
         return
       }
       if (error) {
@@ -105,14 +115,14 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         return
       }
       if (status && status >= 400) {
-        setError('Unable to send OTP')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
-      showToast({ message: 'OTP sent successfully', variant: 'default' })
+      showToast({ message: t`Code sent to your email`, variant: 'default' })
 
       onChangeView() // show OTP screen only for email signup
     } catch (e: unknown) {
-      setError(errorMessage(e) || 'Unable to send OTP')
+      setError(errorMessage(e) || t`We couldn't send the code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -270,7 +280,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
       <IconIllustrated icon='tabler:user-plus' />
       <Title
         className='text-center'
-        description={t`Upgrade any time. Everything you set up is kept.`}
+        description={t`Everything you set up stays when you upgrade.`}
         level={1}
         title={t`Start your free 7-day trial`}
       />
@@ -286,7 +296,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         className='-mt-2'
         label='Email'
         leftSection={<Icon className='text-gray-9' name='lucide:mail' />}
-        placeholder={`${isWhiteLabel ? 'hello@exmaple.com' : 'hello@ezofis.com'}`}
+        placeholder={`${isWhiteLabel ? 'hello@example.com' : 'hello@ezofis.com'}`}
         value={email}
         autoFocus
         onChange={(v) => {
@@ -312,23 +322,39 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
             variant='primary'
             text={
               tenantEmail ? (
-                <>
-                  Tenant is already exists, Please change the Email for signup
-                  or{' '}
+                <Trans>
+                  An account with this email already exists. Use a different
+                  email, or{' '}
                   <button
                     className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
                     type='button'
                     onClick={continueToSignIn}
                   >
-                    click here
-                  </button>{' '}
-                  to continue the sign in
-                </>
+                    sign in instead
+                  </button>
+                  .
+                </Trans>
               ) : (
                 error
               )
             }
           />
+        )}
+
+        {!isWhiteLabel && (
+          <p className='text-center text-13 leading-5 text-balance text-gray-10'>
+            <Trans>
+              By continuing, you agree to our{' '}
+              <LegalLink className='whitespace-nowrap' href={TERMS_URL}>
+                Terms and Conditions
+              </LegalLink>{' '}
+              and{' '}
+              <LegalLink className='whitespace-nowrap' href={PRIVACY_URL}>
+                Privacy Policy
+              </LegalLink>
+              .
+            </Trans>
+          </p>
         )}
       </div>
     </>
