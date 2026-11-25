@@ -168,6 +168,11 @@ async def run(ctx: ApContext) -> ApSkillResult:
     item_id = _job_str(job, "repository_item_id", "item_id") or ctx.item_key
     activity_id = await _resolve_activity_id(ctx, job, workflow_id)
     if not activity_id:
+        # The request stays on its AP step: say so in the log instead of passing silently.
+        logger.warning(
+            "ap_move_next_no_activity_id",
+            extra={"instance_id": instance_id, "workflow_id": workflow_id},
+        )
         return ApSkillResult(
             skill_id=SKILL_ID,
             credits=0,

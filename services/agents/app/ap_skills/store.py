@@ -1881,23 +1881,31 @@ class ApStore:
         workflow_id: Optional[str] = None,
         step_name: str = "AP AGENT 1",
     ) -> Optional[str]:
-        """Resolve ActivityId from workflow.WorkflowSteps (Postgres port of apagentv6)."""
+        """Resolve ActivityId from workflow."WorkflowSteps" (Postgres port of apagentv6).
+
+        The configured name ("AP AGENT 1" by default) is tried first, ignoring case and outer spaces. Workflows name the step
+        differently ("AP AGENT", "AP Agent 2"), so within the request's own workflow the first step whose name starts with
+        "AP AGENT" is used next. That fallback needs the workflow id, so it never picks a step of another workflow.
+        """
         name = (step_name or "AP AGENT 1").strip() or "AP AGENT 1"
         wf = (workflow_id or "").strip() or None
-        queries = (
+        queries: list[tuple[str, tuple[Any, ...]]] = [
             (
                 'SELECT "ActivityId" AS activity_id FROM workflow."WorkflowSteps" '
-                'WHERE "Name" = $1 AND ($2::text IS NULL OR CAST("WorkflowId" AS text) = $2) '
-                'ORDER BY "Order" LIMIT 1',
+                'WHERE lower(btrim("Name")) = lower($1) AND ($2::text IS NULL OR CAST("WorkflowId" AS text) = $2) '
+                'AND "ActivityId" IS NOT NULL ORDER BY "Order" LIMIT 1',
                 (name, wf),
             ),
-            (
-                "SELECT activityid AS activity_id FROM workflow.workflowsteps "
-                "WHERE name = $1 AND ($2::text IS NULL OR workflowid::text = $2) "
-                'ORDER BY "order" LIMIT 1',
-                (name, wf),
-            ),
-        )
+        ]
+        if wf:
+            queries.append(
+                (
+                    'SELECT "ActivityId" AS activity_id FROM workflow."WorkflowSteps" '
+                    "WHERE CAST(\"WorkflowId\" AS text) = $1 AND btrim(\"Name\") ILIKE 'AP AGENT%' "
+                    'AND "ActivityId" IS NOT NULL ORDER BY "Order" LIMIT 1',
+                    (wf,),
+                )
+            )
         try:
             db = await self._db(tenant_id)
         except Exception as exc:

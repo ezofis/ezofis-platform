@@ -609,6 +609,72 @@ def test_move_next_looks_up_activityid_from_workflow_steps(client, monkeypatch):
     assert move_calls[0]["payload"]["activityid"] == "DR97uPaylMtwahvi3XYr_"
 
 
+def test_move_next_finds_step_named_ap_agent_without_number(client, monkeypatch):
+    # A workflow whose AP step is "AP AGENT" (not "AP AGENT 1") must still move on; before, the request stayed on the step.
+    client.fake_db_pool.workflow_steps.append(
+        {"name": "Initiate", "workflow_id": "wf-guid", "activity_id": "act-initiate", "order": 0}
+    )
+    client.fake_db_pool.workflow_steps.append(
+        {"name": "AP AGENT", "workflow_id": "wf-guid", "activity_id": "act-ap-agent", "order": 1}
+    )
+    move_calls = []
+
+    async def tracking_move(self, **kwargs):
+        move_calls.append(kwargs)
+        return {"ok": True, "mock": True}
+
+    monkeypatch.setattr(
+        "app.integrations.ezofis_client.EzofisClient.workflow_move_next",
+        tracking_move,
+    )
+
+    response = client.post(
+        "/chat",
+        json={
+            "session_id": "s-ap-activity-name",
+            "intent": "ap",
+            "payload": _ap_payload(
+                item_id="doc-act-name",
+                workflowId="wf-guid",
+                instanceId="inst-guid",
+            ),
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert move_calls[0]["payload"]["activityid"] == "act-ap-agent"
+
+
+def test_move_next_never_uses_ap_step_of_another_workflow(client, monkeypatch):
+    client.fake_db_pool.workflow_steps.append(
+        {"name": "AP AGENT", "workflow_id": "other-wf", "activity_id": "act-other", "order": 1}
+    )
+    move_calls = []
+
+    async def tracking_move(self, **kwargs):
+        move_calls.append(kwargs)
+        return {"ok": True, "mock": True}
+
+    monkeypatch.setattr(
+        "app.integrations.ezofis_client.EzofisClient.workflow_move_next",
+        tracking_move,
+    )
+
+    response = client.post(
+        "/chat",
+        json={
+            "session_id": "s-ap-activity-other",
+            "intent": "ap",
+            "payload": _ap_payload(
+                item_id="doc-act-other",
+                workflowId="wf-guid",
+                instanceId="inst-guid",
+            ),
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert move_calls == []
+
+
 def test_move_next_payload_activityid_overrides_db_lookup(client, monkeypatch):
     client.fake_db_pool.workflow_steps.append(
         {

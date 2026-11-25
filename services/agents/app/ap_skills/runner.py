@@ -419,6 +419,15 @@ class ApSkillRunner:
                     await progress.stop_extract_heartbeat(heartbeat)
                 artifact = dict(result.data)
                 ctx.artifacts[skill_id] = artifact
+                # The workflow move can pass without moving the request (no AP step found, no request id, mocked master
+                # data) or be refused by the API. Record that, so the activity report does not show "Done" for it.
+                if skill_id == "workflow_move_next":
+                    run_log = agent_request_log.current()
+                    if run_log is not None:
+                        if artifact.get("skipped"):
+                            run_log.note_step_status(skill_id, "Skipped")
+                        elif artifact.get("ok") is False:
+                            run_log.note_step_status(skill_id, "Failed")
                 skill_usage = artifact.get("usage") if isinstance(artifact.get("usage"), dict) else None
                 if skill_usage:
                     for key in token_usage_total:

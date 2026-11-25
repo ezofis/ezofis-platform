@@ -581,14 +581,26 @@ class FakeDBPool:
         if query.strip().upper().startswith("SELECT * FROM") or "SELECT 1 AS ok" in query:
             return None
         if "WorkflowSteps" in query or "workflowsteps" in query:
-            step_name = str(args[0]) if args else ""
-            workflow_id = str(args[1]) if len(args) > 1 and args[1] is not None else None
-            matches = [
-                row
-                for row in self.workflow_steps
-                if row.get("name") == step_name
-                and (not workflow_id or str(row.get("workflow_id") or "") == workflow_id)
-            ]
+            if "ILIKE 'AP AGENT%'" in query:
+                # Fallback: the first step of this workflow whose name starts with "AP AGENT".
+                workflow_id = str(args[0]) if args else ""
+                matches = [
+                    row
+                    for row in self.workflow_steps
+                    if str(row.get("name") or "").strip().upper().startswith("AP AGENT")
+                    and str(row.get("workflow_id") or "") == workflow_id
+                    and row.get("activity_id")
+                ]
+            else:
+                step_name = str(args[0]).strip().lower() if args else ""
+                workflow_id = str(args[1]) if len(args) > 1 and args[1] is not None else None
+                matches = [
+                    row
+                    for row in self.workflow_steps
+                    if str(row.get("name") or "").strip().lower() == step_name
+                    and (not workflow_id or str(row.get("workflow_id") or "") == workflow_id)
+                    and row.get("activity_id")
+                ]
             matches.sort(key=lambda row: int(row.get("order") or 0))
             if not matches:
                 return None

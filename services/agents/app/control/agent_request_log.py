@@ -172,6 +172,22 @@ class AgentRun:
         if name and name not in self.sub_agents:
             self.sub_agents.append(name)
 
+    def note_step_status(self, name: str, status: str) -> None:
+        """Record the outcome of a step that makes no AI call (for example "Skipped" or "Failed"), so the activity report
+        does not show it as "Done". It is not an AI call: no model, no tokens, and the call counters are not changed."""
+        if not name or not status:
+            return
+        self.calls.append({
+            "seq": len(self.calls) + 1,
+            "sub_agent": name,
+            "model": None,
+            "provider": None,
+            "burgr_suggested_model": None,
+            "status": status,
+            "duration_ms": None,
+            "kind": "step",
+        })
+
     def _call_entry(self, *, model: str, api_base: Optional[str], status: str, duration_ms: Optional[int]) -> dict:
         return {
             "seq": len(self.calls) + 1,
