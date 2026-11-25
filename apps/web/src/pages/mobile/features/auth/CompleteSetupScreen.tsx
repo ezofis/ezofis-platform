@@ -1,12 +1,15 @@
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import { requirementsConfig } from '@/layouts/auth/components/PasswordRequirements'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
+import { useIsWhiteLabel } from '@/utils/whiteLabel'
 import { AppButton } from '../../components/primitives/AppButton'
 import { AppInput } from '../../components/primitives/AppInput'
 import { Icon } from '../../components/primitives/Icon'
@@ -14,7 +17,9 @@ import { AuthHeroShell } from './AuthHeroShell'
 
 export function CompleteSetupScreen() {
   const navigate = useNavigate()
-  const { i18n } = useLingui()
+  const { i18n, t } = useLingui()
+  // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
+  const requiresConsent = !useIsWhiteLabel()
   const { signUpUserData, setSignUpUserData } = authUserStore()
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
@@ -31,6 +36,8 @@ export function CompleteSetupScreen() {
   const [password, setPassword] = useState(signUpUserData.password || '')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [consentError, setConsentError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,6 +78,14 @@ export function CompleteSetupScreen() {
       const validationError = validateForm()
       if (validationError) {
         setError(validationError)
+        return
+      }
+
+      // Fields first, then consent: one problem at a time.
+      if (requiresConsent && !acceptedTerms) {
+        setConsentError(
+          t`Agree to the Terms and Conditions and Privacy Policy to create your account.`,
+        )
         return
       }
 
@@ -277,6 +292,43 @@ export function CompleteSetupScreen() {
                 }}
               />
             </>
+          ) : null}
+
+          {requiresConsent ? (
+            <div>
+              <label className='flex cursor-pointer items-start gap-2.5 text-12 leading-5 text-text-secondary'>
+                <input
+                  checked={acceptedTerms}
+                  className='mt-0.5 size-4 shrink-0 cursor-pointer accent-accent-primary'
+                  type='checkbox'
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked)
+                    if (e.target.checked) setConsentError(null)
+                  }}
+                />
+                <span>
+                  <Trans>
+                    I agree to the{' '}
+                    <LegalLink className='text-accent-primary' href={TERMS_URL}>
+                      Terms and Conditions
+                    </LegalLink>{' '}
+                    and{' '}
+                    <LegalLink
+                      className='text-accent-primary'
+                      href={PRIVACY_URL}
+                    >
+                      Privacy Policy
+                    </LegalLink>
+                    .
+                  </Trans>
+                </span>
+              </label>
+              {consentError ? (
+                <p className='mt-1.5 text-12 text-error-main' role='alert'>
+                  {consentError}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
 

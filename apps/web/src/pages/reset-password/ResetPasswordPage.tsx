@@ -1,24 +1,31 @@
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
+import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputText from '@/components/base/inputs/InputText'
 import InputPassword from '@/components/base/inputs/password/InputPassword'
 import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
 // import HeroText from '@/components/common/HeroText'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import PasswordRequirements, {
   requirementsConfig,
 } from '@/layouts/auth/components/PasswordRequirements'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { useIsWhiteLabel } from '@/utils/whiteLabel'
 
 const ResetPasswordPage = () => {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
+  // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
+  const requiresConsent = !isWhiteLabel
   const { signUpUserData, setSignUpUserData } = authUserStore()
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
@@ -35,6 +42,8 @@ const ResetPasswordPage = () => {
   const [password, setPassword] = useState(signUpUserData.password || '')
   const [confirmPassword, setConfirmPassword] = useState('')
 
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [consentError, setConsentError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,6 +92,14 @@ const ResetPasswordPage = () => {
       const validationError = validateForm()
       if (validationError) {
         setError(validationError)
+        return
+      }
+
+      // Fields first, then consent: one problem at a time.
+      if (requiresConsent && !acceptedTerms) {
+        setConsentError(
+          t`Agree to the Terms and Conditions and Privacy Policy to create your account.`,
+        )
         return
       }
 
@@ -253,6 +270,24 @@ const ResetPasswordPage = () => {
               }}
             />
           </>
+        )}
+
+        {requiresConsent && (
+          <InputCheckbox
+            checked={acceptedTerms}
+            error={consentError}
+            label={
+              <Trans>
+                I agree to the{' '}
+                <LegalLink href={TERMS_URL}>Terms and Conditions</LegalLink> and{' '}
+                <LegalLink href={PRIVACY_URL}>Privacy Policy</LegalLink>.
+              </Trans>
+            }
+            onChange={(checked) => {
+              setAcceptedTerms(checked)
+              if (checked) setConsentError(undefined)
+            }}
+          />
         )}
       </div>
 

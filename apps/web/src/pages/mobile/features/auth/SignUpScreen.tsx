@@ -1,11 +1,15 @@
 import { useMsal } from '@azure/msal-react'
+import { Trans } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import { setSocialProof } from '@/api/v6/socialProof'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
+import { useIsWhiteLabel } from '@/utils/whiteLabel'
 import { AppButton } from '../../components/primitives/AppButton'
 import { AppInput } from '../../components/primitives/AppInput'
 import { Icon } from '../../components/primitives/Icon'
@@ -41,6 +45,7 @@ export function SignUpScreen({
   onContinueEmail,
 }: SignUpScreenProps) {
   const navigate = useNavigate()
+  const isWhiteLabel = useIsWhiteLabel()
   const { instance: msalInstance } = useMsal()
   const { resetSignUpUserData, setSignUpUserData } = authUserStore()
 
@@ -324,6 +329,22 @@ export function SignUpScreen({
         >
           Continue
         </AppButton>
+
+        {!isWhiteLabel ? (
+          <p className='mt-3 text-center text-11 text-text-muted'>
+            <Trans>
+              By continuing, you agree to our{' '}
+              <LegalLink className='text-accent-primary' href={TERMS_URL}>
+                Terms and Conditions
+              </LegalLink>{' '}
+              and{' '}
+              <LegalLink className='text-accent-primary' href={PRIVACY_URL}>
+                Privacy Policy
+              </LegalLink>
+              .
+            </Trans>
+          </p>
+        ) : null}
 
         <p className='mt-5 text-center text-12 text-text-muted'>
           Already have an account?{' '}

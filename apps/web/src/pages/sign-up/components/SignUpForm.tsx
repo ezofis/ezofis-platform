@@ -1,6 +1,6 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import { useMsal } from '@azure/msal-react'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -16,7 +16,9 @@ import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
 const errorMessage = (error: unknown) => {
@@ -329,6 +331,16 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
               )
             }
           />
+        )}
+
+        {!isWhiteLabel && (
+          <p className='text-center text-13 text-gray-10'>
+            <Trans>
+              By continuing, you agree to our{' '}
+              <LegalLink href={TERMS_URL}>Terms and Conditions</LegalLink> and{' '}
+              <LegalLink href={PRIVACY_URL}>Privacy Policy</LegalLink>.
+            </Trans>
+          </p>
         )}
       </div>
     </>
