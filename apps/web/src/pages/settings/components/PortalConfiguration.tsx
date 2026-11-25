@@ -92,6 +92,12 @@ const PORTAL_STEP_MSGS = [
     title: msg`Workflows`,
   },
   {
+    description: msg`Header logo and colors for the portal`,
+    icon: 'tabler:palette',
+    key: 'branding' as const,
+    title: msg`Branding`,
+  },
+  {
     description: msg`Review and save portal settings`,
     icon: 'tabler:check',
     key: 'review' as const,
@@ -641,7 +647,7 @@ export default function PortalConfiguration({
         onBackToSettings={onBack}
         onCancel={() => setIsSetupOpen(false)}
         onChange={setDraftPortal}
-        onNext={() => setActiveStep((step: number) => Math.min(step + 1, 3))}
+        onNext={() => setActiveStep((step: number) => Math.min(step + 1, 4))}
         onSave={() => void savePortal()}
         onStepChange={setActiveStep}
       />
@@ -1010,6 +1016,8 @@ function PortalSetup({
       return draftPortal.workflows.length ? [] : [t`Workflow`]
     }
 
+    if (step === 3) return []
+
     return [
       ...getMissingRequiredLabels([
         { label: t`Portal Name`, value: draftPortal.name },
@@ -1183,19 +1191,6 @@ function PortalSetup({
                   value={draftPortal.description}
                   onChange={(value) =>
                     onChange({ ...draftPortal, description: value })
-                  }
-                />
-              </AnimateFadeIn>
-              <AnimateFadeIn delay={0.2}>
-                <PortalBrandingFields
-                  headerColor={draftPortal.branding?.headerColor}
-                  headerLogo={draftPortal.branding?.headerLogo}
-                  headerTextColor={draftPortal.branding?.headerTextColor}
-                  onChange={(next) =>
-                    onChange({
-                      ...draftPortal,
-                      branding: { ...draftPortal.branding, ...next },
-                    })
                   }
                 />
               </AnimateFadeIn>
@@ -1503,6 +1498,26 @@ function PortalSetup({
 
         {activeStep === 3 && (
           <AnimateFadeIn className='flex flex-col gap-6 md:gap-7' key='step-3'>
+            <SettingsFormSection>
+              <AnimateFadeIn delay={0.1}>
+                <PortalBrandingFields
+                  headerColor={draftPortal.branding?.headerColor}
+                  headerLogo={draftPortal.branding?.headerLogo}
+                  headerTextColor={draftPortal.branding?.headerTextColor}
+                  onChange={(next) =>
+                    onChange({
+                      ...draftPortal,
+                      branding: { ...draftPortal.branding, ...next },
+                    })
+                  }
+                />
+              </AnimateFadeIn>
+            </SettingsFormSection>
+          </AnimateFadeIn>
+        )}
+
+        {activeStep === 4 && (
+          <AnimateFadeIn className='flex flex-col gap-6 md:gap-7' key='step-4'>
             <SettingsFormSection>
               <div className='rounded-[14px] border border-[var(--border-default)] bg-surface p-6'>
                 <AnimateFadeIn delay={0.1}>
