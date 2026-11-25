@@ -11,9 +11,11 @@ vi.mock('./overview/OverviewTab', () => ({ default: () => null }))
 vi.mock('./TabPlaceholder', () => ({ default: () => null }))
 vi.mock('../try/TryItTab', () => ({ default: () => null }))
 vi.mock('../evaluation/EvaluationTab', () => ({ default: () => null }))
+vi.mock('../use/UseItTab', () => ({ default: () => null }))
 
 import EvaluationTab from '../evaluation/EvaluationTab'
 import TryItTab from '../try/TryItTab'
+import UseItTab from '../use/UseItTab'
 import TabPlaceholder from './TabPlaceholder'
 import { AGENT_TABS, DEFAULT_AGENT_TAB, findAgentTab } from './tabs'
 
@@ -34,11 +36,11 @@ describe('agent detail tab registry', () => {
     expect(new Set(AGENT_TABS.map((t) => t.id)).size).toBe(AGENT_TABS.length)
   })
 
-  it('points the tabs of later slices at the placeholder', () => {
-    expect(findAgentTab('use')?.Component).toBe(TabPlaceholder)
+  it('points every tab at its own component, none at the placeholder', () => {
+    expect(findAgentTab('use')?.Component).toBe(UseItTab)
     expect(findAgentTab('try')?.Component).toBe(TryItTab)
     expect(findAgentTab('evaluation')?.Component).toBe(EvaluationTab)
-    for (const id of ['overview', 'instructions', 'checks', 'versions'])
+    for (const { id } of AGENT_TABS)
       expect(findAgentTab(id)?.Component).not.toBe(TabPlaceholder)
   })
 
