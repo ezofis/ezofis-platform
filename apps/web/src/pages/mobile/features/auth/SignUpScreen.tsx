@@ -331,14 +331,20 @@ export function SignUpScreen({
         </AppButton>
 
         {!isWhiteLabel ? (
-          <p className='mt-3 text-center text-11 text-text-muted'>
+          <p className='mt-3 text-center text-11 text-balance text-text-muted'>
             <Trans>
               By continuing, you agree to our{' '}
-              <LegalLink className='text-accent-primary' href={TERMS_URL}>
+              <LegalLink
+                className='whitespace-nowrap text-accent-primary'
+                href={TERMS_URL}
+              >
                 Terms and Conditions
               </LegalLink>{' '}
               and{' '}
-              <LegalLink className='text-accent-primary' href={PRIVACY_URL}>
+              <LegalLink
+                className='whitespace-nowrap text-accent-primary'
+                href={PRIVACY_URL}
+              >
                 Privacy Policy
               </LegalLink>
               .
