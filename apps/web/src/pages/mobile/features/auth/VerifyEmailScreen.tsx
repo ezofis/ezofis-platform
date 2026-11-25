@@ -232,7 +232,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       </AppButton>
 
       <p className='mt-3 text-center text-11 text-text-muted'>
-        {t`It can take a minute to arrive. Check your spam folder too.`}
+        {t`Can't find the email? Check your spam or junk folder.`}
       </p>
     </AuthHeroShell>
   )

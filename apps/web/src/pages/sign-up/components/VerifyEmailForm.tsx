@@ -149,7 +149,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
       {error && <Alert text={error} variant='primary' />}
 
       <p className='-mb-3 text-center text-13 text-gray-10'>
-        {t`It can take a minute to arrive. Check your spam folder too.`}
+        {t`Can't find the email? Check your spam or junk folder.`}
       </p>
 
       <Button
