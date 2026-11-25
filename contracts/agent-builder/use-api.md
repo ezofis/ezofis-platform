@@ -62,7 +62,9 @@ What it makes (decision 8; nothing is published):
    `Start` (form submission) → **the agent step** (`agentSlug`, `versionPolicy: latest`, inputs mapped from the form fields, files from the
    upload, output mapped to the "Agent result" fields) → **`Review`** (a person: the caller, with Approve and Reject) → `End`.
    Every agent outcome and the failure route (`onFailed.policy: route_to_review`) go to Review, so a person sees every result.
-3. Answer `201` (`fixtures/use/new-workflow.response.json`): the workflow and form ids, `editorUrl` (`/workflow-builder/{workflowId}`, the editor
+3. If the workflow save refuses (for example a name taken a moment ago), the start form made for it is removed again and the answer is
+   `422 invalid`.
+4. Answer `201` (`fixtures/use/new-workflow.response.json`): the workflow and form ids, `editorUrl` (`/workflow-builder/{workflowId}`, the editor
    opens it), the steps, the agent step's id and the input and output mapping in plain words, and `notes` for anything the user should check.
 
 ## `POST agents/{slug}/use/attach`
