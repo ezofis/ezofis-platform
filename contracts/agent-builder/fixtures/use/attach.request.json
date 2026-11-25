@@ -1,0 +1,7 @@
+{
+  "workflowId": "7d2e3f40-5162-4c73-8d84-9e0f1a2b3c4d",
+  "afterStepId": "act_intake",
+  "ruleId": "r_intake_submit",
+  "stepName": "Purchase triage",
+  "confirmLive": false
+}

@@ -1,0 +1,7 @@
+{
+  "error": "invalid",
+  "message": "The agent step could not be added.",
+  "issues": [
+    { "path": "steps.agent_purchase_triage.form.mapping[0]", "message": "Purchase triage: decision is mapped to a control that is not on the form." }
+  ]
+}

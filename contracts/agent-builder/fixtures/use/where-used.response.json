@@ -1,0 +1,28 @@
+{
+  "count": 2,
+  "truncated": false,
+  "steps": [
+    {
+      "workflowId": "7d2e3f40-5162-4c73-8d84-9e0f1a2b3c4d",
+      "workflowName": "Purchase requests",
+      "workflowLive": true,
+      "stepId": "agent_purchase_triage",
+      "stepName": "Purchase triage",
+      "versionPolicy": "latest",
+      "pinnedVersion": null,
+      "scope": "shared",
+      "copySlug": null
+    },
+    {
+      "workflowId": "8e3f4051-6273-4d84-8e95-0f1a2b3c4d5e",
+      "workflowName": "Capital expenses",
+      "workflowLive": false,
+      "stepId": "act_triage",
+      "stepName": "Triage",
+      "versionPolicy": "pinned",
+      "pinnedVersion": 2,
+      "scope": "own_copy",
+      "copySlug": "purchase-triage--8e3f4051"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "error": "invalid",
+  "message": "The agent step could not be added.",
+  "issues": [
+    { "path": "ruleId", "message": "Step \"Manager approval\" has 2 ways out (Approve, Reject). Say which one the agent step goes on." }
+  ],
+  "rules": [
+    { "id": "r_approve", "action": "Approve", "toStepId": "act_finance", "toStepName": "Finance" },
+    { "id": "r_reject", "action": "Reject", "toStepId": "act_end", "toStepName": "End" }
+  ]
+}
