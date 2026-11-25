@@ -233,25 +233,27 @@ const ResetPasswordPage = () => {
       />
 
       <div className='space-y-4'>
-        <InputText
-          label='First name'
-          value={firstName}
-          required
-          onChange={(v) => {
-            setFirstName(v)
-            setError(null)
-          }}
-        />
+        <div className='grid grid-cols-2 gap-4'>
+          <InputText
+            label='First name'
+            value={firstName}
+            required
+            onChange={(v) => {
+              setFirstName(v)
+              setError(null)
+            }}
+          />
 
-        <InputText
-          label='Last name'
-          value={lastName}
-          required
-          onChange={(v) => {
-            setLastName(v)
-            setError(null)
-          }}
-        />
+          <InputText
+            label='Last name'
+            value={lastName}
+            required
+            onChange={(v) => {
+              setLastName(v)
+              setError(null)
+            }}
+          />
+        </div>
 
         <InputText
           label={t`Company name`}
@@ -274,7 +276,7 @@ const ResetPasswordPage = () => {
                 setError(null)
               }}
             />
-            <PasswordRequirements password={password} />
+            <PasswordRequirements columns={2} password={password} />
             <InputPassword
               label='Confirm password'
               value={confirmPassword}
