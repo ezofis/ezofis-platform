@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getAgentsOverview } from '@/api/v6/agentLifecycle'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
@@ -11,6 +11,9 @@ import InputText from '@/components/base/inputs/InputText'
 import Skeleton from '@/components/base/Skeleton'
 import Title from '@/components/base/Title'
 import { formatDatetime } from '@/utils/dayjs'
+import { isGuideDismissed, rememberGuideDismissed } from '../guide/guideModel'
+import useAgentGuide from '../guide/useAgentGuide'
+import useGuideDismissKey from '../guide/useGuideDismissKey'
 import useAgentsModule from '../useAgentsModule'
 import {
   type AgentListFilter,
@@ -33,6 +36,22 @@ const AgentsListPage = () => {
     queryKey: ['agents-overview'],
     retry: false,
   })
+  const guide = useAgentGuide()
+  const guideKey = useGuideDismissKey()
+  const startGuide = () => {
+    rememberGuideDismissed(guideKey, false) // asking for it again undoes "Don't show again"
+    guide.start()
+  }
+
+  // A first-time person (no agents yet, may create) gets the guide once, unless they said not to show it again.
+  const offered = useRef(false)
+  const isEmpty = list.data?.length === 0
+  const canCreate = can('create')
+  useEffect(() => {
+    if (offered.current || !isEmpty || !canCreate) return
+    offered.current = true
+    if (!guide.open && !isGuideDismissed(guideKey)) guide.start()
+  }, [canCreate, guide, guideKey, isEmpty])
 
   const filterLabels: Record<AgentListFilter, string> = {
     all: t`All`,
@@ -57,11 +76,22 @@ const AgentsListPage = () => {
       />
       {visible &&
         (can('create') ? (
-          <Button
-            icon='lucide:plus'
-            label={t`New agent`}
-            onClick={() => navigate({ to: '/agents/new' })}
-          />
+          <div className='flex flex-wrap gap-2'>
+            {!guide.open && (
+              <Button
+                color='gray'
+                icon='lucide:map'
+                label={t`Guided first agent`}
+                variant='outline'
+                onClick={startGuide}
+              />
+            )}
+            <Button
+              icon='lucide:plus'
+              label={t`New agent`}
+              onClick={() => navigate({ to: '/agents/new' })}
+            />
+          </div>
         ) : (
           <Badge color='gray' label={t`View only`} />
         ))}
@@ -125,11 +155,20 @@ const AgentsListPage = () => {
       {list.data && list.data.length === 0 && (
         <div className='flex justify-center py-10'>
           <EmptyState
-            description={t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Start from a ready-made template, or build your own.`}
             icon='lucide:bot'
             title={t`No agents yet`}
+            description={
+              can('create')
+                ? t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Start from a ready-made template, or let the guide take you through your first agent step by step.`
+                : t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Nobody in your account has made one yet. Ask an administrator if you need one.`
+            }
             primaryActionLabel={
               can('create') ? t`Start from a template` : undefined
+            }
+            secondaryActionLabel={
+              can('create') && !guide.open
+                ? t`Guide me through my first agent`
+                : undefined
             }
             onPrimaryAction={() =>
               navigate({
@@ -137,6 +176,7 @@ const AgentsListPage = () => {
                 to: '/agents/new/$mode',
               })
             }
+            onSecondaryAction={startGuide}
           />
         </div>
       )}

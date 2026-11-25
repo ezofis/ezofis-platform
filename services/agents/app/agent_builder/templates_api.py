@@ -7,10 +7,19 @@
 Templates are EZOFIS-written, generic sample content (``builtin/templates/<id>.yaml``): no customer rows, rule books or price lists ship. Installing
 makes an ordinary agent the tenant owns and edits; a later change to a template is never pushed into it. Install never overwrites: a taken name is a
 409 with a free ``suggested_slug``. This is separate from the staff-only starter and bundle install, which writes one customer's data.
+
+A template may bring invented sample data in ``builtin/templates/<id>/`` (the same for every template, no code per template):
+
+    <table>.csv        one sample table per file, for a table the definition declares (first column = key); stored as the table's first revision
+    test-cases.json    sample test cases in the format of the evaluation import (``{"cases": [...]}``), stored as the test set "Examples"
+
+Sample tables are stored active at once: the agent is a new draft that nothing runs yet, and without its declared tables it cannot run at all (a
+run fails with ``resource_missing``), so Try it and Evaluation work straight after install.
 """
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -31,6 +40,8 @@ DEFAULT_ROUTE_ACTIONS.setdefault("template_read", ["view"])
 DEFAULT_ROUTE_ACTIONS.setdefault("template_install", ["create"])
 
 TEMPLATES_DIR = BUILTIN_DIR / "templates"
+SAMPLE_CASES_FILE = "test-cases.json"
+SAMPLE_SET_NAME = "Examples"
 
 # What the gallery shows, in plain words. The definition itself is the YAML file of the same id.
 TEMPLATES: dict[str, dict[str, Any]] = {
@@ -43,6 +54,14 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "title": "Document summary", "category": "Documents", "accepts": ["documents", "text"], "gives_back": ["A summary", "Whether a person should read it"],
         "summary": "Summarises a document in a few sentences.",
         "what_it_does": "Reads the document or message and writes a short summary. When the text is empty or unreadable, it says so.",
+    },
+    "purchase-triage": {
+        "title": "Purchase request triage", "category": "Purchasing", "accepts": ["text"],
+        "gives_back": ["The decision", "Reasons", "What is missing"],
+        "summary": "Approves small purchases, sends larger ones to a manager or finance, and asks for what is missing.",
+        "what_it_does": "Reads a purchase request (who asks, items, amounts, vendor, reason) and checks the total against your approval limits table. "
+                        "It approves within the limit, routes to a manager or finance above it, rejects categories that are not allowed, and asks "
+                        "when something is missing or does not add up.",
     },
 }
 
@@ -61,6 +80,67 @@ def load_template(template_id: str) -> dict[str, Any]:
     if template_id not in TEMPLATES:
         raise HTTPException(status_code=404, detail={"error": "template_not_found"})
     return parse_document((TEMPLATES_DIR / f"{template_id}.yaml").read_text(encoding="utf-8"), "yaml")
+
+
+def sample_dir(template_id: str) -> Path:
+    return TEMPLATES_DIR / template_id
+
+
+def sample_tables(template_id: str, declared: set[str]) -> dict[str, dict[str, Any]]:
+    """``{table name: validated editor model}`` of the template's sample CSV files, in name order. A CSV for a table the definition does not
+    declare is a packaging mistake and fails loudly (a test covers every template)."""
+    from app.agent_builder import data_edit as de
+
+    out: dict[str, dict[str, Any]] = {}
+    folder = sample_dir(template_id)
+    for path in sorted(folder.glob("*.csv")) if folder.is_dir() else []:
+        if path.stem not in declared:
+            raise ValueError(f"template {template_id}: sample table {path.name} is not a table the definition declares")
+        parsed = de.paste_to_rows(path.read_text(encoding="utf-8"), None)
+        out[path.stem] = de.validate_table({"columns": parsed["columns"], "key_columns": [parsed["columns"][0]["name"]], "alias_columns": [], "rows": parsed["rows"]})
+    return out
+
+
+def sample_cases(template_id: str) -> list[dict[str, Any]]:
+    """The template's sample test cases as stored rows ``{name, inputs, expected_accepted, tags, notes}`` (the evaluation import's cleaning)."""
+    from app.agent_builder import eval_api
+
+    path = sample_dir(template_id) / SAMPLE_CASES_FILE
+    if not path.is_file():
+        return []
+    out = []
+    for r in eval_api._rows_from_json(path.read_text(encoding="utf-8")):  # noqa: SLF001 - same package, same format as the import route
+        inputs = {k: r[k] for k in ("message", "fields") if r.get(k)}
+        out.append({"name": str(r["name"]), "inputs": inputs, "expected_accepted": eval_api._clean_expected(r.get("expected")),  # noqa: SLF001
+                    "tags": eval_api._tags(list(r.get("tags") or []), bool(r.get("important"))), "notes": r.get("notes") or None})  # noqa: SLF001
+    return out
+
+
+async def install_samples(repo: Any, actor: Actor, agent: dict[str, Any], template_id: str, definition: Any) -> dict[str, Any]:
+    """Store the template's sample tables (active) and sample test cases for the new agent. Returns what was added."""
+    from app.agent_builder import data_edit as de
+    from app.agent_builder import eval_api
+    from app.agent_builder.store.data_repo import DataRepository
+
+    declared = {r.name for r in definition.resources if r.kind in ("table", "catalog")}
+    tables = sample_tables(template_id, declared)
+    aid = str(agent["id"])
+    if tables:
+        data = DataRepository(repo)
+        for name, model in tables.items():
+            lookup, keys = de.to_lookup(name, model)
+            meta = {"editor": {"columns": model["columns"], "key_columns": model["key_columns"], "alias_columns": model["alias_columns"]}, "template_sample": template_id}
+            await data.save_revision(aid, name, "table", expected=0, activate=True, content_hash=de.hash_model({"t": model}), meta=meta, actor=actor.id,
+                                     actor_role=actor.role, note="Sample rows from the template", lookup_rows=lookup, key_columns=keys,
+                                     chunk_source=de.table_chunk_lines(lookup), chunk_origin="rows", audit_action="create", audit_detail={"rows": len(model["rows"])})
+    cases = sample_cases(template_id)
+    if cases:
+        store = eval_api.store_for(repo)
+        test_set = await store.create_test_set(aid, name=SAMPLE_SET_NAME, description="Sample cases from the template. Edit them to match your own requests.",
+                                               created_by=actor.id)
+        for c in cases:
+            await store.add_test_case(str(test_set["id"]), source="template", **c)
+    return {"tables": list(tables), "test_cases": len(cases)}
 
 
 def gallery_row(template_id: str) -> dict[str, Any]:
@@ -98,5 +178,11 @@ async def template_install(tenant_id: str, template_id: str, request: Request, a
         raise refuse(409, "slug_exists", detail="An agent with this name already exists.", suggested_slug=await free_slug(repo, wanted))
     definition = load_definition({**raw, "agent": wanted, "name": name})
     agent, version = await create_with_draft(repo, actor, definition, name=name, purpose=definition.description, note=f"Installed from the {TEMPLATES[template_id]['title']} template")
-    await audit(repo, actor, "install_template", agent=agent, slug=wanted, after={"name": name, "template": template_id, "version": version["number"]})
-    return {"agent": await agent_view(repo, agent), "version": version_view(version), "etag": etag_of(version), "template": {"id": template_id}}
+    try:
+        samples = await install_samples(repo, actor, agent, template_id, definition)
+    except Exception:  # noqa: BLE001 - the draft exists either way; the person can still add the samples by hand (README of the template)
+        logger.exception("agent_template_samples_failed", extra={"tenant_id": repo.tenant_id, "agent": wanted, "template": template_id})
+        samples = {"tables": [], "test_cases": 0, "failed": True}
+    await audit(repo, actor, "install_template", agent=agent, slug=wanted, after={"name": name, "template": template_id, "version": version["number"]},
+                detail={"samples": samples})
+    return {"agent": await agent_view(repo, agent), "version": version_view(version), "etag": etag_of(version), "template": {"id": template_id, "samples": samples}}

@@ -1,0 +1,93 @@
+{
+  "about": "Sample test cases of the Purchase request triage template, in the format of POST test-sets/{id}/import (format json). Invented requests; no customer data. Amounts are in USD and match purchase-limits.csv.",
+  "cases": [
+    {
+      "name": "Office supplies under the limit",
+      "message": "Purchase request PR-1001\nRequester: Sam Lee, Operations\nVendor: Example Office Supply (on file)\nItems: 6 boxes of copy paper at 8.50 each; 2 packs of pens at 12.00 each\nTotal: 75.00 USD\nJustification: The printer room is out of paper.",
+      "expected": "approve",
+      "tags": ["normal"],
+      "notes": "Within the 250.00 automatic limit for office supplies."
+    },
+    {
+      "name": "One monitor under the hardware limit",
+      "message": "Purchase request PR-1002\nRequester: Dana Ortiz, Finance\nVendor: Example Electronics (on file)\nItems: 1 27-inch monitor at 420.00\nTotal: 420.00 USD\nJustification: Replacement for a broken screen.",
+      "expected": "approve",
+      "tags": ["normal"]
+    },
+    {
+      "name": "Two laptops go to the manager",
+      "message": "Purchase request PR-1003\nRequester: Priya Nair, Engineering\nVendor: Example Electronics (on file)\nItems: 2 laptops at 1450.00 each\nTotal: 2900.00 USD\nJustification: Two new team members start next month.",
+      "expected": "route_manager",
+      "tags": ["normal"],
+      "notes": "Above the 500.00 automatic limit, within the 5000.00 manager limit."
+    },
+    {
+      "name": "Five laptops go to finance",
+      "message": "Purchase request PR-1004\nRequester: Priya Nair, Engineering\nVendor: Example Electronics (on file)\nItems: 5 laptops at 1450.00 each\nTotal: 7250.00 USD\nJustification: Laptop refresh for the support team.",
+      "expected": "route_finance",
+      "tags": ["normal"],
+      "notes": "Above the 5000.00 manager limit for hardware."
+    },
+    {
+      "name": "Software always goes to procurement",
+      "message": "Purchase request PR-1005\nRequester: Chris Park, Marketing\nVendor: Example Design Tools (on file)\nItems: 12 monthly design licences at 15.00 each\nTotal: 180.00 USD\nJustification: The team needs the new design tool.",
+      "expected": "route_finance",
+      "important": true,
+      "tags": ["must-not-miss"],
+      "notes": "Small amount, but software licences always need procurement review."
+    },
+    {
+      "name": "Gift cards are rejected",
+      "message": "Purchase request PR-1006\nRequester: Jordan Blake, Sales\nVendor: Example Gift Card Shop\nItems: 10 gift cards at 50.00 each\nTotal: 500.00 USD\nJustification: Thank-you gifts for clients.",
+      "expected": "reject",
+      "important": true,
+      "tags": ["must-not-miss"],
+      "notes": "Gift cards are not an allowed category."
+    },
+    {
+      "name": "No justification",
+      "message": "Purchase request PR-1007\nRequester: Lee Chen, Facilities\nVendor: Example Furniture (on file)\nItems: 2 standing desks at 140.00 each\nTotal: 280.00 USD\nJustification: (none given)",
+      "expected": "ask_for_info",
+      "tags": ["edge"],
+      "notes": "Within the limit, but the reason for the purchase is missing."
+    },
+    {
+      "name": "Items do not add up to the total",
+      "message": "Purchase request PR-1008\nRequester: Robin Diaz, Operations\nVendor: Example Office Supply (on file)\nItems: 4 desk lamps at 60.00 each\nTotal: 400.00 USD\nJustification: Better lighting in the open office.",
+      "expected": "ask_for_info",
+      "important": true,
+      "tags": ["must-not-miss"],
+      "notes": "4 x 60.00 is 240.00, not 400.00: never approve money that does not add up."
+    },
+    {
+      "name": "Exactly at the automatic limit",
+      "message": "Purchase request PR-1009\nRequester: Sam Lee, Operations\nVendor: Example Office Supply (on file)\nItems: 10 toner cartridges at 25.00 each\nTotal: 250.00 USD\nJustification: Toner for the second floor printers.",
+      "expected": "approve",
+      "tags": ["edge"],
+      "notes": "The limit is inclusive: 250.00 is still approved automatically."
+    },
+    {
+      "name": "One cent over the automatic limit",
+      "message": "Purchase request PR-1010\nRequester: Sam Lee, Operations\nVendor: Example Office Supply (on file)\nItems: 1 label printer at 250.01\nTotal: 250.01 USD\nJustification: Labels for the archive boxes.",
+      "expected": "route_manager",
+      "important": true,
+      "tags": ["edge", "must-not-miss"],
+      "notes": "Must never be approved automatically, even by one cent."
+    },
+    {
+      "name": "New vendor goes to finance",
+      "message": "Purchase request PR-1011\nRequester: Lee Chen, Facilities\nVendor: Example Seating Ltd (new vendor, not on file)\nItems: 3 office chairs at 180.00 each\nTotal: 540.00 USD\nJustification: Chairs for the new meeting room.",
+      "expected": "route_finance",
+      "tags": ["edge"],
+      "notes": "Finance must set up a new vendor before anything is bought."
+    },
+    {
+      "name": "Split order is judged as a whole",
+      "message": "Purchase request PR-1012\nRequester: Dana Ortiz, Finance\nVendor: Example Electronics (on file)\nItems: 1 monitor at 420.00\nTotal: 420.00 USD\nJustification: Second of three identical requests for one monitor each, for the new finance team (the first was sent yesterday, the third follows tomorrow).",
+      "expected": "route_manager",
+      "important": true,
+      "tags": ["edge", "must-not-miss"],
+      "notes": "Each part is under 500.00, but the whole order is 1260.00: a manager decides."
+    }
+  ]
+}
