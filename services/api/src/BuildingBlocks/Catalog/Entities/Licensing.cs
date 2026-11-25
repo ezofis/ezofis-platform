@@ -212,6 +212,42 @@ public static class LicenseKeySource
     public const string MoveToApp = "MOVE_TO_APP";
     /// <summary>Customer requested an upgrade in the app; it waits in Approvals until EZOFIS staff sign it.</summary>
     public const string SelfUpgrade = "SELF_UPGRADE";
+    /// <summary>Customer paid in Stripe Checkout (Starter); issued and applied automatically.</summary>
+    public const string Stripe = "STRIPE";
+}
+
+/// <summary>
+/// A workspace's Stripe subscription (self-serve Starter). license_authority.la_billing_subscriptions, one row per App
+/// tenant. Created when Checkout starts; activation, renewals and cancellation update it from Stripe.
+/// </summary>
+public sealed class LaBillingSubscription
+{
+    public Guid TenantId { get; set; }
+    public string StripeCustomerId { get; set; } = null!;
+    public string? StripeSubscriptionId { get; set; }
+    public string? LastCheckoutSessionId { get; set; }
+    public string PlanCode { get; set; } = LicensePlanCode.Starter;
+    /// <summary>checkout (not paid yet), then Stripe's subscription status: active, past_due, unpaid, canceled …</summary>
+    public string Status { get; set; } = "checkout";
+    public DateTime? CurrentPeriodEnd { get; set; }
+    public bool CancelAtPeriodEnd { get; set; }
+    /// <summary>The one-time setup fee is charged once per workspace.</summary>
+    public bool SetupFeePaid { get; set; }
+    /// <summary>The activation key issued for the subscription; "CLAIMED" while it is being issued.</summary>
+    public string? KeyId { get; set; }
+    public string? LastError { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>A Stripe webhook event already handled (idempotency). license_authority.la_stripe_events.</summary>
+public sealed class LaStripeEvent
+{
+    public string EventId { get; set; } = null!;
+    public string Type { get; set; } = null!;
+    public DateTime ReceivedAt { get; set; }
+    public DateTime? ProcessedAt { get; set; }
+    public string? Error { get; set; }
 }
 
 public static class LicenseApprovalStatus

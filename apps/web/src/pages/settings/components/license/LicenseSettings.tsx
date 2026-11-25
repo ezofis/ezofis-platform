@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { getRepositorys } from '@/api/v6/folder/folder'
 import { getLicenseSummary } from '@/api/v6/license'
@@ -9,7 +9,12 @@ import workflowsApiV6, {
 } from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
-import { featureLabel, useCurrentLicense } from '@/features/license/api'
+import {
+  featureLabel,
+  openBillingPortal,
+  useBillingConfig,
+  useCurrentLicense,
+} from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
@@ -84,6 +89,12 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       '1',
   )
   const { data: license } = useCurrentLicense()
+  // Starter paid through Stripe: card, invoices and cancelling live in the Stripe Customer Portal.
+  const billing = useBillingConfig()
+  const portal = useMutation({
+    mutationFn: openBillingPortal,
+    onSuccess: (url) => globalThis.location.assign(url),
+  })
   const [selectedCategory, setSelectedCategory] =
     useState<LicenseResourceCategory>('users')
 
@@ -226,13 +237,25 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
         description={t`Your plan, usage and upgrade options.`}
         title={t`License & Subscription`}
         actions={
-          <Button
-            icon='lucide:key-round'
-            label={t`Apply license key`}
-            size='md'
-            variant='outline'
-            onClick={() => setApplyOpen(true)}
-          />
+          <span className='flex gap-2'>
+            {billing.data?.hasSubscription && (
+              <Button
+                icon='lucide:credit-card'
+                label={t`Manage billing`}
+                loading={portal.isPending}
+                size='md'
+                variant='outline'
+                onClick={() => portal.mutate()}
+              />
+            )}
+            <Button
+              icon='lucide:key-round'
+              label={t`Apply license key`}
+              size='md'
+              variant='outline'
+              onClick={() => setApplyOpen(true)}
+            />
+          </span>
         }
         onBack={onBack}
       />

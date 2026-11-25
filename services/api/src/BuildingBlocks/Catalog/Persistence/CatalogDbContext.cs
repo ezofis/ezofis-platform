@@ -27,6 +27,8 @@ public sealed class CatalogDbContext : DbContext
     public DbSet<LaLicenseKey> LaLicenseKeys => Set<LaLicenseKey>();
     public DbSet<LaApproval> LaApprovals => Set<LaApproval>();
     public DbSet<LaAuditEntry> LaAuditLog => Set<LaAuditEntry>();
+    public DbSet<LaBillingSubscription> LaBillingSubscriptions => Set<LaBillingSubscription>();
+    public DbSet<LaStripeEvent> LaStripeEvents => Set<LaStripeEvent>();
     public DbSet<LicSubscription> LicSubscriptions => Set<LicSubscription>();
     public DbSet<LicAppliedKey> LicAppliedKeys => Set<LicAppliedKey>();
     public DbSet<LicAuditEntry> LicAuditLog => Set<LicAuditEntry>();
@@ -342,6 +344,10 @@ public sealed class CatalogDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.DetailJson).HasColumnName("detail").HasColumnType("jsonb");
         });
+
+        // Stripe billing (self-serve Starter): scripts/2026-11-25_license_billing.sql.
+        modelBuilder.Entity<LaBillingSubscription>(e => { e.ToTable("la_billing_subscriptions", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.TenantId); });
+        modelBuilder.Entity<LaStripeEvent>(e => { e.ToTable("la_stripe_events", La, t => t.ExcludeFromMigrations()); e.HasKey(x => x.EventId); });
 
         // Foreign keys (as in the SQL script), so EF orders inserts parent-first in one SaveChanges.
         modelBuilder.Entity<LaEntity>().HasOne<LaCustomer>().WithMany().HasForeignKey(x => x.CustomerId);

@@ -155,3 +155,57 @@ export const applyLicenseKey = async (body: {
   code?: string
   license?: string
 }) => (await axiosV6.post<UpgradeResult>('license/apply', body)).data
+
+// ───────── Stripe (self-serve Starter): api/license/billing/* ─────────
+
+export type BillingConfig = {
+  cancelAtPeriodEnd: boolean
+  currentPeriodEnd: null | string
+  /** Online payment is set up on the server (Stripe keys present). */
+  enabled: boolean
+  /** This workspace pays through Stripe (shows "Manage billing"). */
+  hasSubscription: boolean
+  status: null | string
+}
+
+export type CheckoutStatus = {
+  license: CurrentLicense | null
+  message: null | string
+  /** pending: Stripe has not confirmed yet · activating: another call is issuing the key · active · failed · expired */
+  state: 'activating' | 'active' | 'expired' | 'failed' | 'pending'
+}
+
+export const billingConfigQueryKey = ['license', 'billing'] as const
+
+export const useBillingConfig = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: billingConfigQueryKey,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await axiosV6.get<BillingConfig>('license/billing/config')).data,
+  })
+
+/** Starts Stripe Checkout for Starter; returns the Stripe payment page to go to. */
+export const startStarterCheckout = async () =>
+  (
+    await axiosV6.post<{ url: string }>('license/billing/checkout', {
+      origin: globalThis.location.origin,
+    })
+  ).data.url
+
+/** Success page: activates the plan once Stripe says the payment is done. */
+export const getCheckoutStatus = async (sessionId: string) =>
+  (
+    await axiosV6.get<CheckoutStatus>(
+      `license/billing/checkout/${encodeURIComponent(sessionId)}`,
+    )
+  ).data
+
+/** Stripe Customer Portal (card, invoices, cancel). */
+export const openBillingPortal = async () =>
+  (
+    await axiosV6.post<{ url: string }>('license/billing/portal', {
+      origin: globalThis.location.origin,
+    })
+  ).data.url
