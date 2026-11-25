@@ -114,7 +114,8 @@ CREATE TABLE IF NOT EXISTS license_authority.la_license_keys (
   activated_by          varchar(256),
   revoked_at            timestamptz,
   revoked_by            varchar(256),
-  revoke_reason         varchar(512)
+  revoke_reason         varchar(512),
+  request_contact       jsonb                            -- customer's upgrade request: {orgName, phone, email} (2026-11-25)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_la_keys_code_hash ON license_authority.la_license_keys(code_hash) WHERE code_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_la_keys_deployment ON license_authority.la_license_keys(deployment_id, created_at DESC);

@@ -104,98 +104,6 @@ header.sbx-tint {
   color: var(--gray-12);
 }
 
-.sbx-env-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--gray-4);
-  background: var(--surface, #fff);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--gray-12);
-  cursor: pointer;
-}
-.sbx-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: none;
-  display: inline-block;
-}
-.sbx-dot.lv {
-  background: var(--lv);
-}
-.sbx-dot.sb {
-  background: var(--sb);
-}
-.sbx-dot.off {
-  background: var(--gray-6);
-}
-.sbx-env-hd {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--gray-10);
-  font-weight: 600;
-  padding: 6px 8px;
-}
-.sbx-env-opt {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 8px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.sbx-env-opt:hover {
-  background: var(--gray-2);
-}
-.sbx-env-opt .sbx-dot {
-  margin-top: 5px;
-}
-.sbx-env-opt b {
-  display: block;
-  font-size: 13.5px;
-  color: var(--gray-13);
-}
-.sbx-env-opt span {
-  font-size: 12px;
-  color: var(--gray-10);
-}
-.sbx-env-opt .cur {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--primary-10);
-  font-weight: 600;
-}
-.sbx-env-sep {
-  height: 1px;
-  background: var(--gray-3);
-  margin: 6px 0;
-}
-.sbx-env-link {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 8px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: var(--gray-12);
-  text-align: left;
-  cursor: pointer;
-}
-.sbx-env-link:hover {
-  background: var(--gray-2);
-}
-
 /* full screens */
 .sbx-full {
   position: fixed;
@@ -803,5 +711,118 @@ header.sbx-tint {
 @keyframes sbx-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* one-time "practise in a sandbox" tip, pointing at the profile menu */
+.sbx-tip-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.35);
+  animation: sbx-tip-fade 0.2s ease-out;
+}
+.sbx-tip-ring {
+  position: fixed;
+  z-index: 1001;
+  border-radius: 999px;
+  border: 2px solid var(--primary-9);
+  pointer-events: none;
+  animation: sbx-tip-pulse 1.6s ease-out infinite;
+}
+.sbx-tip {
+  position: fixed;
+  z-index: 1002;
+  width: 340px;
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
+  animation: sbx-tip-pop 0.25s ease-out;
+}
+.sbx-tip::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: 18px;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  background: var(--surface, #fff);
+}
+.sbx-tip-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  color: var(--gray-9);
+}
+.sbx-tip-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 18px;
+}
+.sbx-tip-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary-9), var(--sb, #b45309));
+}
+.sbx-tip-new {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary-10);
+}
+.sbx-tip-hd b {
+  font-size: 15px;
+  color: var(--gray-13);
+}
+.sbx-tip p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gray-11);
+}
+.sbx-tip p.sbx-tip-where {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--gray-2);
+  font-size: 12px;
+  color: var(--gray-11);
+}
+.sbx-tip-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@keyframes sbx-tip-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sbx-tip-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@keyframes sbx-tip-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(110, 86, 207, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(110, 86, 207, 0);
   }
 }

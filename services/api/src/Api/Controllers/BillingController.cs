@@ -1,0 +1,114 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.Services.Licensing;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Security;
+
+namespace SaaSApp.Api.Controllers;
+
+/// <summary>
+/// Self-serve Starter through Stripe: start Checkout, confirm the payment on the success page, the Stripe webhook,
+/// and the Customer Portal. Under api/license so a locked trial can still pay.
+/// </summary>
+[ApiController]
+[Route("api/license/billing")]
+[Authorize]
+public sealed class BillingController(
+    ITenantProvider tenantProvider,
+    StripeBillingService billing,
+    IConfiguration configuration,
+    ILogger<BillingController> logger) : ControllerBase
+{
+    /// <summary>Is online payment available (the Upgrade page shows "Continue to payment" for Starter when it is).</summary>
+    [HttpGet("config")]
+    public async Task<IActionResult> Config(CancellationToken ct)
+    {
+        var sub = tenantProvider.GetTenantId() is { } tenantId ? await billing.GetSubscriptionAsync(tenantId, ct) : null;
+        return Ok(new
+        {
+            enabled = billing.IsConfigured,
+            hasSubscription = sub != null,
+            status = sub?.Status,
+            currentPeriodEnd = sub?.CurrentPeriodEnd,
+            cancelAtPeriodEnd = sub?.CancelAtPeriodEnd ?? false,
+        });
+    }
+
+    /// <param name="Origin">The web app's origin (window.location.origin), for the success and cancel links.</param>
+    public sealed record CheckoutRequest(string? Origin);
+
+    /// <summary>Starts Stripe Checkout for Starter; returns the Stripe payment page URL to redirect to.</summary>
+    [HttpPost("checkout")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> Checkout([FromBody] CheckoutRequest req, CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        var email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email) ?? "";
+        var url = await billing.CreateCheckoutAsync(tenantId, email, ReturnBase(req.Origin), ct);
+        return Ok(new { url });
+    });
+
+    /// <summary>Success page: activates the plan once Stripe says the session is paid (pending / active / failed).</summary>
+    [HttpGet("checkout/{sessionId}")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> CheckoutStatus(string sessionId, CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        if (!sessionId.StartsWith("cs_", StringComparison.Ordinal)) return BadRequest(new { error = "Unknown payment." });
+        return Ok(await billing.ActivateAsync(sessionId, tenantId, ct));
+    });
+
+    /// <summary>Stripe Customer Portal: update the card, see invoices, cancel at the end of the month.</summary>
+    [HttpPost("portal")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> Portal([FromBody] CheckoutRequest req, CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        return Ok(new { url = await billing.CreatePortalAsync(tenantId, ReturnBase(req.Origin), ct) });
+    });
+
+    /// <summary>Stripe webhook (signature checked with Stripe:WebhookSecret). Register this URL in the Stripe dashboard.</summary>
+    [HttpPost("stripe/webhook")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Webhook(CancellationToken ct)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var json = await reader.ReadToEndAsync(ct);
+        try
+        {
+            await billing.HandleWebhookAsync(json, Request.Headers["Stripe-Signature"].FirstOrDefault(), ct);
+            return Ok();
+        }
+        catch (StripeBillingException ex)
+        {
+            logger.LogWarning("Stripe webhook rejected: {Message}", ex.Message);
+            return StatusCode(ex.Status, new { error = ex.Message });
+        }
+    }
+
+    private async Task<IActionResult> Run(Func<Task<IActionResult>> action)
+    {
+        try { return await action(); }
+        catch (StripeBillingException ex) { return StatusCode(ex.Status, new { error = ex.Message }); }
+        catch (Stripe.StripeException ex)
+        {
+            logger.LogError(ex, "Stripe call failed.");
+            return StatusCode(502, new { error = "The payment service is not available right now. Try again in a minute." });
+        }
+    }
+
+    /// <summary>
+    /// The web app's origin for Stripe's return links: the one the browser sent when it is localhost or under the
+    /// app's own domain, else Licensing:AppUrl.
+    /// </summary>
+    private string ReturnBase(string? origin)
+    {
+        var app = (configuration["Licensing:AppUrl"] ?? configuration["RepositoryShare:FrontendBaseUrl"] ?? "https://cloud.ezofis.com").Trim().TrimEnd('/');
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var o) || o.Scheme is not ("http" or "https")) return app;
+        var appHost = Uri.TryCreate(app, UriKind.Absolute, out var a) ? a.Host : "";
+        var ok = o.IsLoopback || o.Host.Equals(appHost, StringComparison.OrdinalIgnoreCase)
+                 || o.Host.EndsWith(".ezofis.com", StringComparison.OrdinalIgnoreCase);
+        return ok ? o.GetLeftPart(UriPartial.Authority) : app;
+    }
+}

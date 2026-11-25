@@ -105,10 +105,35 @@ export const useCurrentLicense = (enabled = true) =>
 
 export const upgradeRequestQueryKey = ['license', 'request'] as const
 
-/** Request upgrade: sends the chosen plan to EZOFIS (License Center, Approvals). No key is created for the customer. */
-export const requestUpgrade = async (plan: UpgradePlan, users: number) =>
-  (await axiosV6.post<UpgradeRequestView>('license/upgrade', { plan, users }))
-    .data
+/** Who EZOFIS sales should contact about an upgrade request. */
+export type RequestContact = { email: string; orgName: string; phone: string }
+
+/**
+ * Request upgrade: sends the chosen plan and the contact to EZOFIS (License Center, Approvals, and an email to sales).
+ * No key is created for the customer. Starter is always 10 users; the API fixes that.
+ */
+export const requestUpgrade = async (
+  plan: UpgradePlan,
+  users: number,
+  contact: RequestContact,
+) =>
+  (
+    await axiosV6.post<UpgradeRequestView>('license/upgrade', {
+      plan,
+      users,
+      ...contact,
+    })
+  ).data
+
+/** Prefill for the request form: the last request's contact, else the workspace name and the admin's email. */
+export const useRequestContact = (enabled: boolean) =>
+  useQuery({
+    enabled,
+    queryKey: ['license', 'request-contact'] as const,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await axiosV6.get<RequestContact>('license/request-contact')).data,
+  })
 
 /** The workspace's latest upgrade request that is not applied yet, or null. */
 export const useUpgradeRequest = (enabled = true) =>
@@ -130,3 +155,74 @@ export const applyLicenseKey = async (body: {
   code?: string
   license?: string
 }) => (await axiosV6.post<UpgradeResult>('license/apply', body)).data
+
+// ───────── Stripe (self-serve Starter): api/license/billing/* ─────────
+
+export type BillingConfig = {
+  cancelAtPeriodEnd: boolean
+  currentPeriodEnd: null | string
+  /** Online payment is set up on the server (Stripe keys present). */
+  enabled: boolean
+  /** This workspace pays through Stripe (shows "Manage billing"). */
+  hasSubscription: boolean
+  status: null | string
+}
+
+/** What was paid, for the success page's receipt. Amounts in cents. */
+export type CheckoutPayment = {
+  amountTotal: number
+  cardBrand: null | string
+  cardLast4: null | string
+  currency: string
+  email: null | string
+  invoiceNumber: null | string
+  nextAmount: null | number
+  nextPaymentAt: null | string
+  paidAt: null | string
+  receiptUrl: null | string
+}
+
+export type CheckoutStatus = {
+  /** The Starter key issued and applied for this payment. */
+  keyId: null | string
+  license: CurrentLicense | null
+  message: null | string
+  payment: CheckoutPayment | null
+  /** pending: Stripe has not confirmed yet · activating: another call is issuing the key · active · failed · expired */
+  state: 'activating' | 'active' | 'expired' | 'failed' | 'pending'
+}
+
+export const billingConfigQueryKey = ['license', 'billing'] as const
+
+export const useBillingConfig = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: billingConfigQueryKey,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await axiosV6.get<BillingConfig>('license/billing/config')).data,
+  })
+
+/** Starts Stripe Checkout for Starter; returns the Stripe payment page to go to. */
+export const startStarterCheckout = async () =>
+  (
+    await axiosV6.post<{ url: string }>('license/billing/checkout', {
+      origin: globalThis.location.origin,
+    })
+  ).data.url
+
+/** Success page: activates the plan once Stripe says the payment is done. */
+export const getCheckoutStatus = async (sessionId: string) =>
+  (
+    await axiosV6.get<CheckoutStatus>(
+      `license/billing/checkout/${encodeURIComponent(sessionId)}`,
+    )
+  ).data
+
+/** Stripe Customer Portal (card, invoices, cancel). */
+export const openBillingPortal = async () =>
+  (
+    await axiosV6.post<{ url: string }>('license/billing/portal', {
+      origin: globalThis.location.origin,
+    })
+  ).data.url

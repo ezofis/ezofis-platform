@@ -166,7 +166,9 @@ export default function AllWorkflowsInbox({
 
       staleTime: 5 * 60_000,
       queryFn: async () => {
-        const res = await workflowsApiV6.getWorkflowById(group.workflowId)
+        const res = await workflowsApiV6.getWorkflowById(group.workflowId, {
+          skipCancellation: true,
+        })
 
         if (res.error || !res.data) {
           throw new Error(res.error || 'Failed to fetch workflow')

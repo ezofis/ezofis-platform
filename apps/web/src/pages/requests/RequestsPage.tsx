@@ -1357,6 +1357,12 @@ const RequestsPage = () => {
       selectedWorkflow?.id === 'procurement'
     )
       return false
+    // Document Approval requests are started from a document, not "+ New".
+    if (
+      (selectedWorkflow?.name || workflow?.name || '').trim().toLowerCase() ===
+      'document approval'
+    )
+      return false
     // AP workflows always allow "+ New"
     if (isAccountsPayable) return true
 
@@ -1392,7 +1398,14 @@ const RequestsPage = () => {
     }
 
     return true
-  }, [isAccountsPayable, selectedWorkflow, session, user, workflow?.id])
+  }, [
+    isAccountsPayable,
+    selectedWorkflow,
+    session,
+    user,
+    workflow?.id,
+    workflow?.name,
+  ])
 
   // Workflows that can be started from a watched mailbox: the RFQ Process and
   // the Quote Request Process (matched by name, like the RFQ one always was).

@@ -9,6 +9,7 @@ import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
 import StageTrail from '@/pages/requests/components/request/components/StageTrail'
 import cn from '@/utils/cn'
+import type { DraftSaveStatus } from '../hooks/usePortalDraftAutoSave'
 import {
   PORTAL_SECTION_ATTACHMENTS,
   PORTAL_SECTION_COMMENTS,
@@ -55,6 +56,8 @@ type PortalWizardHeader = {
   attachmentCount?: number
   canSubmit: boolean
   commentCount?: number
+  // Auto-save state of this new submission (draft icon in the top bar)
+  draftStatus?: DraftSaveStatus
   // Attachments / Comments shortcuts: only for form-initiated workflows
   showSectionButtons?: boolean
   stageLabel?: string
@@ -215,6 +218,7 @@ export default function PortalShell({
               </div>
               <div className='col-start-3 flex shrink-0 items-center justify-end gap-2 sm:gap-3'>
                 <PortalBudget value={headerInfo?.budget} />
+                <PortalDraftIndicator status={wizard.draftStatus} />
                 {wizard.showSectionButtons ? (
                   <PortalSectionButtons
                     attachmentCount={wizard.attachmentCount}
@@ -344,6 +348,46 @@ function PortalBudget({ value }: { value?: string | null }) {
           : raw}
       </span>
     </div>
+  )
+}
+
+// "Draft" badge beside Attachments: its colour shows the auto-save state,
+// the tooltip spells it out
+function PortalDraftIndicator({ status }: { status?: DraftSaveStatus }) {
+  const { t } = useLingui()
+  if (!status) return null
+  const view = {
+    error: {
+      badge: 'bg-red-3 text-red-11',
+      text: t`Couldn't save your draft. Retrying…`,
+    },
+    idle: {
+      badge: 'bg-orange-3 text-orange-11',
+      text: t`Draft`,
+    },
+    saved: {
+      badge: 'bg-green-3 text-green-11',
+      text: t`Draft saved`,
+    },
+    saving: {
+      badge: 'bg-gray-3 text-gray-11',
+      text: t`Saving draft…`,
+    },
+  }[status]
+  return (
+    <Tooltip content={view.text} position='bottom'>
+      <span
+        aria-label={view.text}
+        aria-live='polite'
+        role='status'
+        className={cn(
+          'animate-in fade-in inline-flex h-6 shrink-0 cursor-default items-center rounded-full px-2.5 text-11 font-semibold tracking-wide uppercase transition-colors',
+          view.badge,
+        )}
+      >
+        {t`Draft`}
+      </span>
+    </Tooltip>
   )
 }
 

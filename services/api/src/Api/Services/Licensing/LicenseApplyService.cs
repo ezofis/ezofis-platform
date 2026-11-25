@@ -80,7 +80,7 @@ public sealed class LicenseApplyService(
         return new CurrentLicense(
             tenant.Id, s.Plan, plan?.Name ?? s.Plan, s.Status, s.CreditMode, s.MaxUsers, inUse, s.TermStart, s.TermEnd,
             IsTrial: s.Plan == LicensePlanCode.Trial, IsPaid: s.IsPaid, IsLegacy: s.IsLegacy,
-            CanCreateSandbox: active && s.Plan is LicensePlanCode.Business or LicensePlanCode.Enterprise,
+            CanCreateSandbox: active && s.Plan is LicensePlanCode.Starter or LicensePlanCode.Business or LicensePlanCode.Enterprise,
             s.Features);
     }
 

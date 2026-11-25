@@ -47,6 +47,8 @@ interface HeaderProps {
   /** Extra buttons shown before the step actions (e.g. Initiate sub-workflow). */
   extraActions?: React.ReactNode
   hideActions?: boolean
+  /** Hide the Share button (request shared with this user as View only). */
+  hideShare?: boolean
   isEditing?: boolean
   isFourthItem?: boolean
   isProcessing?: boolean
@@ -321,6 +323,7 @@ const Header: React.FC<HeaderProps> = ({
   enableAIInsights = true,
   extraActions,
   hideActions = false,
+  hideShare = false,
   isEditing = false,
   isFourthItem,
   isLoading: _isLoading,
@@ -763,16 +766,16 @@ const Header: React.FC<HeaderProps> = ({
           position='bottom'
         >
           <IconButton
+            color={showStageInfo ? 'primary' : 'gray'}
+            icon='tabler:info-circle'
+            size='sm'
+            variant={showStageInfo ? 'subtle' : 'ghost'}
             className={cn(
               'size-7 shrink-0 cursor-pointer transition-all hover:bg-surface',
               showStageInfo
                 ? 'bg-[var(--primary-2)] text-[var(--primary-10)] shadow-xs ring-1 ring-[var(--primary-5)]'
                 : 'text-[var(--gray-11)] hover:text-[var(--gray-13)]',
             )}
-            color={showStageInfo ? 'primary' : 'gray'}
-            icon='tabler:info-circle'
-            size='sm'
-            variant={showStageInfo ? 'subtle' : 'ghost'}
             onClick={(e) => {
               e.stopPropagation()
               setShowStageInfo((prev) => !prev)
@@ -802,8 +805,8 @@ const Header: React.FC<HeaderProps> = ({
                   </div>
                   <button
                     aria-label={t`Close`}
-                    type='button'
                     className='flex shrink-0 cursor-pointer items-center justify-center rounded-md p-1 text-[var(--gray-8)] transition-all hover:bg-[var(--gray-2)] hover:text-[var(--gray-12)] active:scale-95'
+                    type='button'
                     onClick={(e) => {
                       e.stopPropagation()
                       setShowStageInfo(false)
@@ -1453,14 +1456,14 @@ const Header: React.FC<HeaderProps> = ({
           {/* Duplicate Detection Badge */}
           {isDuplicate && (
             <Tooltip
+              position='bottom'
               content={
                 duplicateMessage ||
                 t`Potential duplicate invoice detected in ERP records`
               }
-              position='bottom'
             >
               <span className='animate-in fade-in zoom-in-95 flex items-center gap-1 rounded-md border border-transparent bg-[var(--red-9)] px-2 py-0.5 text-[11px] font-semibold text-white shadow-2xs transition-all duration-300'>
-                <Icon name='lucide:copy-check' className='h-3.5 w-3.5' />
+                <Icon className='h-3.5 w-3.5' name='lucide:copy-check' />
                 <span>{t`Duplicate`}</span>
               </span>
             </Tooltip>
@@ -1469,14 +1472,14 @@ const Header: React.FC<HeaderProps> = ({
           {/* BackOrder Detection Badge */}
           {isBackOrder && (
             <Tooltip
+              position='bottom'
               content={
                 backOrderMessage ||
                 t`Backorder detected on purchase order fulfillment`
               }
-              position='bottom'
             >
               <span className='animate-in fade-in zoom-in-95 flex items-center gap-1 rounded-md border border-transparent bg-[var(--orange-9)] px-2 py-0.5 text-[11px] font-semibold text-white shadow-2xs transition-all duration-300'>
-                <Icon name='lucide:package-x' className='h-3.5 w-3.5' />
+                <Icon className='h-3.5 w-3.5' name='lucide:package-x' />
                 <span>{t`Backorder`}</span>
               </span>
             </Tooltip>
@@ -1636,7 +1639,7 @@ const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* Share Button — Canva-style user picker */}
-          {!isProcessing && (
+          {!isProcessing && !hideShare && (
             <div className='relative' ref={shareRef}>
               <button
                 type='button'

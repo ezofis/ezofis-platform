@@ -4,7 +4,7 @@ using SaaSApp.Catalog.Persistence;
 
 namespace SaaSApp.Api.Tests.Licensing;
 
-/// <summary>EF mapping of the License Module tables must match scripts/2026-11-23_license_module.sql.</summary>
+/// <summary>EF mapping of the License Module tables must match scripts/2026-11-23_license_module.sql (+ 2026-11-25_license_billing.sql).</summary>
 public sealed class LicensingModelTests
 {
     private static IModel BuildModel()
@@ -22,7 +22,9 @@ public sealed class LicensingModelTests
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "scripts", "2026-11-23_license_module.sql")))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir!.FullName, "scripts", "2026-11-23_license_module.sql"));
+        // The base script plus the later license scripts (Stripe billing tables).
+        return File.ReadAllText(Path.Combine(dir!.FullName, "scripts", "2026-11-23_license_module.sql"))
+               + "\n" + File.ReadAllText(Path.Combine(dir.FullName, "scripts", "2026-11-25_license_billing.sql"));
     }
 
     [Fact]
@@ -32,7 +34,7 @@ public sealed class LicensingModelTests
         var entities = BuildModel().GetEntityTypes()
             .Where(t => t.GetSchema() is "license_authority" or "license")
             .ToList();
-        Assert.Equal(11, entities.Count);
+        Assert.Equal(13, entities.Count); // 11 + Stripe billing (2)
 
         foreach (var entity in entities)
         {

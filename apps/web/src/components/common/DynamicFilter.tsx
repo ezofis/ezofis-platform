@@ -369,8 +369,7 @@ export default function DynamicFilter({
                     isActive || isOpen
                       ? FILTER_CHIP_ACTIVE
                       : FILTER_CHIP_INACTIVE,
-                    !(isActive || isOpen) &&
-                      'hover:bg-gray-3',
+                    !(isActive || isOpen) && 'hover:bg-gray-3',
                   )}
                   ref={(el) => {
                     buttonRefs.current[`quick_${qf.id}`] = el
@@ -435,6 +434,7 @@ export default function DynamicFilter({
                             removed.forEach((v) =>
                               onQuickFilterToggle?.(`${qf.id}:${v}`),
                             )
+                            setActiveDropdown(null)
                           }}
                           onClear={() => {
                             const oldValues =
@@ -444,6 +444,7 @@ export default function DynamicFilter({
                             oldValues.forEach((v) =>
                               onQuickFilterToggle?.(`${qf.id}:${v}`),
                             )
+                            setActiveDropdown(null)
                           }}
                         />
                       ) : qf.type === 'number' ? (
@@ -473,6 +474,7 @@ export default function DynamicFilter({
                             removed.forEach((v) =>
                               onQuickFilterToggle?.(`amount:${v}`),
                             )
+                            setActiveDropdown(null)
                           }}
                           onClear={() => {
                             const oldValues =
@@ -483,6 +485,7 @@ export default function DynamicFilter({
                             if (activeQuickFilters?.includes('highValue')) {
                               onQuickFilterToggle?.('highValue')
                             }
+                            setActiveDropdown(null)
                           }}
                         />
                       ) : (
@@ -511,6 +514,7 @@ export default function DynamicFilter({
 
                             added.forEach((v) => onQuickFilterToggle?.(v))
                             removed.forEach((v) => onQuickFilterToggle?.(v))
+                            setActiveDropdown(null)
                           }}
                           onClear={() => {
                             const optionValues =
@@ -521,6 +525,7 @@ export default function DynamicFilter({
                             if (activeQuickFilters?.includes(qf.id)) {
                               onQuickFilterToggle?.(qf.id)
                             }
+                            setActiveDropdown(null)
                           }}
                         />
                       )}
@@ -650,7 +655,10 @@ export default function DynamicFilter({
                         label={field.label}
                         options={options}
                         selectedValues={activeValues}
-                        onChange={(vals) => onFilterChange(field.id, vals)}
+                        onChange={(vals) => {
+                          onFilterChange(field.id, vals)
+                          setActiveDropdown(null)
+                        }}
                         onClear={() => {
                           onFilterChange(field.id, [])
                           setActiveDropdown(null)
@@ -661,7 +669,10 @@ export default function DynamicFilter({
                         isLoading={isLoading}
                         options={options}
                         selectedValues={activeValues}
-                        onChange={(vals) => onFilterChange(field.id, vals)}
+                        onChange={(vals) => {
+                          onFilterChange(field.id, vals)
+                          setActiveDropdown(null)
+                        }}
                         onClear={() => {
                           onFilterChange(field.id, [])
                           setActiveDropdown(null)
@@ -673,6 +684,7 @@ export default function DynamicFilter({
                         selectedValues={activeValues}
                         onChange={(vals) => {
                           onFilterChange(field.id, vals)
+                          setActiveDropdown(null)
                         }}
                         onClear={() => {
                           onFilterChange(field.id, [])

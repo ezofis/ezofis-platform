@@ -2082,7 +2082,19 @@ export function DocumentDetailsView({
     })
   }, [])
 
+  // Edit mode: the focused metadata input's value is highlighted instead.
+  const [editFocusKey, setEditFocusKey] = useState<string | null>(null)
+  const editFocusValue = editFocusKey
+    ? metadataForm.formValues[editFocusKey]
+    : undefined
+  const editHighlightTerm =
+    isEditingMetadata &&
+    (typeof editFocusValue === 'string' || typeof editFocusValue === 'number')
+      ? String(editFocusValue).trim() || null
+      : null
+
   const activeHighlightTerm = useMemo(() => {
+    if (editHighlightTerm) return editHighlightTerm
     if (!activeFieldKey) return null
     for (const card of allCards) {
       for (const row of card.rows) {
@@ -2093,12 +2105,12 @@ export function DocumentDetailsView({
       }
     }
     return null
-  }, [activeFieldKey, allCards])
+  }, [activeFieldKey, allCards, editHighlightTerm])
 
   const activeHighlightColor = useMemo(() => {
-    if (!activeFieldKey) return undefined
+    if (!activeFieldKey && !editHighlightTerm) return undefined
     return PRIMARY_HIGHLIGHT_COLOR
-  }, [activeFieldKey])
+  }, [activeFieldKey, editHighlightTerm])
 
   const fieldHighlightTerms = useMemo(() => {
     if (!activeHighlightTerm) return []
@@ -4194,6 +4206,10 @@ export function DocumentDetailsView({
                         previous.filter((item) => item !== key),
                       )
                     }
+                  }}
+                  onFieldFocus={(key) => {
+                    setEditFocusKey(key)
+                    setFieldFocusRequestId((previous) => previous + 1)
                   }}
                 />
               ) : null}

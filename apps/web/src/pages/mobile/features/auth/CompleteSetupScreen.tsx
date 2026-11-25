@@ -1,12 +1,15 @@
-import { useLingui } from '@lingui/react/macro'
-import { useNavigate } from '@tanstack/react-router'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import { requirementsConfig } from '@/layouts/auth/components/PasswordRequirements'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
+import { useIsWhiteLabel } from '@/utils/whiteLabel'
 import { AppButton } from '../../components/primitives/AppButton'
 import { AppInput } from '../../components/primitives/AppInput'
 import { Icon } from '../../components/primitives/Icon'
@@ -14,8 +17,11 @@ import { AuthHeroShell } from './AuthHeroShell'
 
 export function CompleteSetupScreen() {
   const navigate = useNavigate()
-  const { i18n } = useLingui()
+  const { i18n, t } = useLingui()
+  // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
+  const requiresConsent = !useIsWhiteLabel()
   const { signUpUserData, setSignUpUserData } = authUserStore()
+  const accountEmail = signUpUserData.email
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
   const isSocial = useMemo(
@@ -31,8 +37,18 @@ export function CompleteSetupScreen() {
   const [password, setPassword] = useState(signUpUserData.password || '')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [consentError, setConsentError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // The sign-up details only live in memory, so a refresh loses the email. Start
+  // again now instead of letting people fill in everything and fail at the end.
+  useEffect(() => {
+    if (accountEmail) return
+    void navigate({ replace: true, to: '/sign-up' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     setSignUpUserData({
@@ -74,6 +90,14 @@ export function CompleteSetupScreen() {
         return
       }
 
+      // Fields first, then consent: one problem at a time.
+      if (requiresConsent && !acceptedTerms) {
+        setConsentError(
+          t`Agree to the Terms and Conditions and Privacy Policy to create your account.`,
+        )
+        return
+      }
+
       const email = signUpUserData.email
       setLoading(true)
 
@@ -94,7 +118,7 @@ export function CompleteSetupScreen() {
         // login must not look the tenants up and pick one.
         if (!tenantId) {
           setError(
-            'Your account was created, but its organization could not be identified. Please sign in.',
+            t`Your account was created, but we couldn't find its workspace. Sign in to continue.`,
           )
           setLoading(false)
           return
@@ -145,14 +169,14 @@ export function CompleteSetupScreen() {
         void navigate({ params: { token }, to: '/on-boarding/$token' })
       } else {
         setError(
-          'Failed to complete account setup. Please contact the EZOFIS team.',
+          t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
         )
         setLoading(false)
       }
     } catch (err) {
       console.error(err)
       setError(
-        'Failed to complete account setup. Please contact the EZOFIS team.',
+        t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
       setLoading(false)
     }
@@ -167,13 +191,15 @@ export function CompleteSetupScreen() {
     <AuthHeroShell>
       <form className='flex flex-col' onSubmit={handleSubmit}>
         <div className='mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent-primary'>
-          <Icon className='size-7' name='Lock' />
+          <Icon className='size-7' name='UserCheck' />
         </div>
         <h2 className='text-center text-16 font-semibold text-text-primary'>
           Complete setup
         </h2>
         <p className='mt-1.5 text-center text-12 text-text-muted'>
-          Complete your profile to activate your workspace
+          {accountEmail
+            ? t`Almost done. This creates your account for ${accountEmail}.`
+            : t`Tell us a little about you to activate your workspace.`}
         </p>
 
         <div className='mt-5 flex flex-col gap-3'>
@@ -201,7 +227,7 @@ export function CompleteSetupScreen() {
           />
           <AppInput
             autoComplete='organization'
-            label='Organisation'
+            label={t`Company name`}
             name='organisation'
             placeholder='Acme Inc.'
             value={organisation}
@@ -278,6 +304,43 @@ export function CompleteSetupScreen() {
               />
             </>
           ) : null}
+
+          {requiresConsent ? (
+            <div>
+              <label className='flex cursor-pointer items-start gap-2.5 text-12 leading-5 text-text-secondary'>
+                <input
+                  checked={acceptedTerms}
+                  className='mt-0.5 size-4 shrink-0 cursor-pointer accent-accent-primary'
+                  type='checkbox'
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked)
+                    if (e.target.checked) setConsentError(null)
+                  }}
+                />
+                <span>
+                  <Trans>
+                    I agree to the{' '}
+                    <LegalLink className='text-accent-primary' href={TERMS_URL}>
+                      Terms and Conditions
+                    </LegalLink>{' '}
+                    and{' '}
+                    <LegalLink
+                      className='text-accent-primary'
+                      href={PRIVACY_URL}
+                    >
+                      Privacy Policy
+                    </LegalLink>
+                    .
+                  </Trans>
+                </span>
+              </label>
+              {consentError ? (
+                <p className='mt-1.5 text-12 text-error-main' role='alert'>
+                  {consentError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {error ? (
@@ -292,8 +355,18 @@ export function CompleteSetupScreen() {
           type='submit'
           fullWidth
         >
-          Create Account
+          {t`Create account`}
         </AppButton>
+
+        <p className='mt-5 text-center text-12 text-text-muted'>
+          {t`Changed your mind?`}{' '}
+          <Link
+            className='font-semibold text-accent-primary transition-opacity hover:opacity-90'
+            to='/sign-up'
+          >
+            {t`Go back`}
+          </Link>
+        </p>
       </form>
     </AuthHeroShell>
   )

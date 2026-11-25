@@ -155,8 +155,10 @@ public sealed class LicenseCenterService(
     /// Validates and creates the key. Below the approval limits it is signed at once (ISSUED, code returned once);
     /// above them it waits in Approvals (PENDING_APPROVAL, no code yet). <paramref name="requireApprovalReason"/>
     /// sends it to Approvals whatever its size (a customer's own request: EZOFIS staff issue every key).
+    /// <paramref name="requestContactJson"/> is the contact the customer gave with the request (see <see cref="UpgradeContact"/>).
     /// </summary>
-    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct, string? requireApprovalReason = null)
+    public async Task<KeyIssueResult> CreateKeyAsync(KeyRequest req, string actor, string source, CancellationToken ct,
+        string? requireApprovalReason = null, string? requestContactJson = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var preview = await BuildAsync(db, req, actor, ct);
@@ -171,6 +173,7 @@ public sealed class LicenseCenterService(
             PayloadJson = JsonSerializer.Serialize(payload, LicenseFormat.Json), OrderRef = payload.OrderRef,
             Source = source, ActivationWindowEnd = payload.ActivateBy, CreatedBy = actor,
             CreatedAt = clock.GetUtcNow().UtcDateTime, Status = LicenseKeyStatus.PendingApproval,
+            RequestContactJson = requestContactJson,
         };
         db.LaLicenseKeys.Add(key);
 

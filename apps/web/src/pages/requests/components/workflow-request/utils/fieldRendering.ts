@@ -2541,7 +2541,11 @@ export const getMissingMandatoryFields = (
   descriptors: RepoFieldDescriptor[],
   panelsOrFormModel: any[] | Record<string, any>,
   formModelArg?: Record<string, any>,
-  options?: { formRules?: any[]; hasUploadedFile?: boolean },
+  options?: {
+    formRules?: any[]
+    hasUploadedFile?: boolean
+    repoOnly?: boolean
+  },
 ): string[] => {
   const list = getMissingMandatoryFieldsList(
     descriptors,

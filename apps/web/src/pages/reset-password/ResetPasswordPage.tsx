@@ -1,25 +1,34 @@
+import type { NavigateOptions } from '@tanstack/react-router'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
+import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputText from '@/components/base/inputs/InputText'
 import InputPassword from '@/components/base/inputs/password/InputPassword'
 import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
 // import HeroText from '@/components/common/HeroText'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import PasswordRequirements, {
   requirementsConfig,
 } from '@/layouts/auth/components/PasswordRequirements'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
-import { useIsWhiteLabel } from '@/utils/whiteLabel'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
+import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
 const ResetPasswordPage = () => {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
+  // The terms are EZOFIS's own pages, so white-label sign-up doesn't show them.
+  const requiresConsent = !isWhiteLabel
   const { signUpUserData, setSignUpUserData } = authUserStore()
+  const accountEmail = signUpUserData.email
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
   const isSocial = useMemo(
@@ -35,8 +44,21 @@ const ResetPasswordPage = () => {
   const [password, setPassword] = useState(signUpUserData.password || '')
   const [confirmPassword, setConfirmPassword] = useState('')
 
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [consentError, setConsentError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // The sign-up details only live in memory, so a refresh loses the email. Start
+  // again now instead of letting people fill in everything and fail at the end.
+  useEffect(() => {
+    if (accountEmail) return
+    navigate({
+      replace: true,
+      to: resolveAuthPath('/sign-up', isWhiteLabel) as NavigateOptions['to'],
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // keep store in sync as the user types (operational excellence: single source of truth)
   useEffect(() => {
@@ -57,7 +79,7 @@ const ResetPasswordPage = () => {
     }
     if (!firstName.trim()) return 'Please enter your first name.'
     if (!lastName.trim()) return 'Please enter your last name.'
-    if (!organisation.trim()) return 'Please enter your organisation name.'
+    if (!organisation.trim()) return t`Enter your company name.`
 
     if (!isSocial) {
       if (!password) return 'Please enter a password.'
@@ -86,6 +108,14 @@ const ResetPasswordPage = () => {
         return
       }
 
+      // Fields first, then consent: one problem at a time.
+      if (requiresConsent && !acceptedTerms) {
+        setConsentError(
+          t`Agree to the Terms and Conditions and Privacy Policy to create your account.`,
+        )
+        return
+      }
+
       const email = signUpUserData.email
       setLoading(true)
 
@@ -100,8 +130,6 @@ const ResetPasswordPage = () => {
         password: isSocial ? '' : password,
       }
 
-      console.log(payload)
-
       // We use apiRouter here to register the new user account
       const { data, status, tenantId } = await apiRouter.signUp(payload)
 
@@ -110,7 +138,7 @@ const ResetPasswordPage = () => {
         // login must not look the tenants up and pick one.
         if (!tenantId) {
           setError(
-            'Your account was created, but its organization could not be identified. Please sign in.',
+            t`Your account was created, but we couldn't find its workspace. Sign in to continue.`,
           )
           setLoading(false)
           return
@@ -169,8 +197,8 @@ const ResetPasswordPage = () => {
       } else {
         setError(
           isWhiteLabel
-            ? 'Failed to complete account setup. Please contact support.'
-            : 'Failed to complete account setup. Please contact the EZOFIS team.',
+            ? t`We couldn't finish setting up your account. Contact support.`
+            : t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
         )
         setLoading(false)
       }
@@ -179,7 +207,7 @@ const ResetPasswordPage = () => {
     } catch (err: unknown) {
       console.error(err)
       setError(
-        'Failed to complete account setup. Please contact the EZOFIS team.',
+        t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
       setLoading(false)
     }
@@ -192,12 +220,16 @@ const ResetPasswordPage = () => {
 
   return (
     <form className='flex flex-col gap-6' onSubmit={handleSubmit}>
-      <IconIllustrated icon='lucide:lock' />
+      <IconIllustrated icon='lucide:user-check' />
       <Title
         className='text-center'
-        description='Complete your profile to activate your workspace.'
         level={1}
-        title='Complete Setup'
+        title={t`Complete setup`}
+        description={
+          accountEmail
+            ? t`Almost done. This creates your account for ${accountEmail}.`
+            : t`Tell us a little about you to activate your workspace.`
+        }
       />
 
       <div className='space-y-4'>
@@ -222,7 +254,7 @@ const ResetPasswordPage = () => {
         />
 
         <InputText
-          label='Organisation'
+          label={t`Company name`}
           value={organisation}
           required
           onChange={(v) => {
@@ -254,13 +286,31 @@ const ResetPasswordPage = () => {
             />
           </>
         )}
+
+        {requiresConsent && (
+          <InputCheckbox
+            checked={acceptedTerms}
+            error={consentError}
+            label={
+              <Trans>
+                I agree to the{' '}
+                <LegalLink href={TERMS_URL}>Terms and Conditions</LegalLink> and{' '}
+                <LegalLink href={PRIVACY_URL}>Privacy Policy</LegalLink>.
+              </Trans>
+            }
+            onChange={(checked) => {
+              setAcceptedTerms(checked)
+              if (checked) setConsentError(undefined)
+            }}
+          />
+        )}
       </div>
 
       {error && <Alert text={error} variant='primary' />}
 
       <Button
         className='w-full justify-center'
-        label='Create Account'
+        label={t`Create account`}
         loading={loading}
         type='submit'
       />

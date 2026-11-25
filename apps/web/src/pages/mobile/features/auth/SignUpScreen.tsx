@@ -1,11 +1,16 @@
 import { useMsal } from '@azure/msal-react'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import { setSocialProof } from '@/api/v6/socialProof'
 import showToast from '@/components/base/toast/showToast'
+import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { isValidEmail } from '@/utils/isValidEmail'
+import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
+import { useIsWhiteLabel } from '@/utils/whiteLabel'
 import { AppButton } from '../../components/primitives/AppButton'
 import { AppInput } from '../../components/primitives/AppInput'
 import { Icon } from '../../components/primitives/Icon'
@@ -40,7 +45,9 @@ export function SignUpScreen({
   setEmail,
   onContinueEmail,
 }: SignUpScreenProps) {
+  const { t } = useLingui()
   const navigate = useNavigate()
+  const isWhiteLabel = useIsWhiteLabel()
   const { instance: msalInstance } = useMsal()
   const { resetSignUpUserData, setSignUpUserData } = authUserStore()
 
@@ -55,20 +62,27 @@ export function SignUpScreen({
 
   const showTenantExists = (existingEmail: string) => {
     setTenantEmail(existingEmail)
-    setError('Tenant is already exists, Please change the Email for signup')
+    setError(
+      t`An account with this email already exists. Use a different email, or sign in instead.`,
+    )
   }
 
   const handleEmailSendOtp = async () => {
     try {
       clearError()
-      if (!email) {
-        setError('Please enter your email address.')
+      const cleanEmail = email.trim()
+      if (!cleanEmail) {
+        setError(t`Enter your email address.`)
+        return
+      }
+      if (!isValidEmail(cleanEmail)) {
+        setError(t`Enter a valid email address, like name@company.com.`)
         return
       }
 
       resetSignUpUserData()
       setSignUpUserData({
-        email,
+        email: cleanEmail,
         firstName: '',
         lastName: '',
         licenseType: '3',
@@ -79,12 +93,12 @@ export function SignUpScreen({
 
       setLoading(true)
       const { error: apiError, status } = await apiRouter.sendMailOTP({
-        email,
+        email: cleanEmail,
         requiredOTP: true,
       })
 
       if (status === 409) {
-        showTenantExists(email)
+        showTenantExists(cleanEmail)
         return
       }
       if (apiError) {
@@ -92,14 +106,14 @@ export function SignUpScreen({
         return
       }
       if (status && status >= 400) {
-        setError('Unable to send OTP')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
 
-      showToast({ message: 'OTP sent successfully', variant: 'default' })
+      showToast({ message: t`Code sent to your email`, variant: 'default' })
       onContinueEmail()
     } catch (e: unknown) {
-      setError(errorMessage(e) || 'Unable to send OTP')
+      setError(errorMessage(e) || t`We couldn't send the code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -244,13 +258,13 @@ export function SignUpScreen({
 
   return (
     <AuthHeroShell>
-      <form className='flex flex-col' onSubmit={handleSubmit}>
+      <form className='flex flex-col' noValidate onSubmit={handleSubmit}>
         <AuthUserAvatar />
         <h2 className='text-center text-16 font-semibold text-text-primary'>
-          Create your account
+          {t`Start your free 7-day trial`}
         </h2>
         <p className='mt-1.5 text-center text-12 text-text-muted'>
-          Sign up to start managing your workspace
+          {t`Everything you set up stays when you upgrade.`}
         </p>
 
         <div className='mt-5 grid grid-cols-2 gap-2.5'>
@@ -299,17 +313,18 @@ export function SignUpScreen({
         {error ? (
           <p className='mt-3 rounded-xl bg-red-2 px-3 py-2 text-12 text-error-main'>
             {tenantEmail ? (
-              <>
-                Tenant is already exists, Please change the Email for signup or{' '}
+              <Trans>
+                An account with this email already exists. Use a different
+                email, or{' '}
                 <Link
                   className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
                   search={{ email: tenantEmail }}
                   to='/sign-in'
                 >
-                  click here
-                </Link>{' '}
-                to continue the sign in
-              </>
+                  sign in instead
+                </Link>
+                .
+              </Trans>
             ) : (
               error
             )}
@@ -324,6 +339,28 @@ export function SignUpScreen({
         >
           Continue
         </AppButton>
+
+        {!isWhiteLabel ? (
+          <p className='mt-3 text-center text-11 leading-4 text-balance text-text-muted'>
+            <Trans>
+              By continuing, you agree to our{' '}
+              <LegalLink
+                className='whitespace-nowrap text-accent-primary'
+                href={TERMS_URL}
+              >
+                Terms and Conditions
+              </LegalLink>{' '}
+              and{' '}
+              <LegalLink
+                className='whitespace-nowrap text-accent-primary'
+                href={PRIVACY_URL}
+              >
+                Privacy Policy
+              </LegalLink>
+              .
+            </Trans>
+          </p>
+        ) : null}
 
         <p className='mt-5 text-center text-12 text-text-muted'>
           Already have an account?{' '}

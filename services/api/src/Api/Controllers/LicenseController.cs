@@ -33,7 +33,7 @@ public sealed class LicenseController(
         User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email)
         ?? User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "admin";
 
-    /// <summary>Plan, status, seats and term of this workspace. <c>canCreateSandbox</c> = active Business or Enterprise.</summary>
+    /// <summary>Plan, status, seats and term of this workspace. <c>canCreateSandbox</c> = any active paid plan (Starter, Business or Enterprise).</summary>
     [HttpGet("current")]
     [ProducesResponseType(typeof(CurrentLicense), StatusCodes.Status200OK)]
     public async Task<IActionResult> Current(CancellationToken ct)
@@ -57,13 +57,18 @@ public sealed class LicenseController(
         }));
     }
 
-    public sealed record UpgradeRequest(string Plan, int Users);
+    /// <summary>The plan and users, plus who EZOFIS sales should contact (organisation name, phone, email).</summary>
+    public sealed record UpgradeRequest(string Plan, int Users, string? OrgName = null, string? Phone = null, string? Email = null);
+
+    /// <summary>Starter is a flat 10 named users, whatever the request says.</summary>
+    public const int StarterUsers = LicensePlanLimits.StarterUsers;
 
     /// <summary>
     /// "Request upgrade" from the trial (License Module spec: EZOFIS issues every key; the customer cannot create one).
     /// Records the chosen plan and users as a PLAN_ACTIVATION key waiting in License Center → Approvals. EZOFIS staff
     /// approve and sign it, then send the activation code; the admin applies it in License &amp; Subscription.
-    /// A newer request replaces an older one still waiting. Payment happens outside the app.
+    /// A newer request replaces an older one still waiting. Payment happens outside the app. The contact details go
+    /// with the request to EZOFIS sales (email and the Approvals card).
     /// </summary>
     [HttpPost("upgrade")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
@@ -73,6 +78,9 @@ public sealed class LicenseController(
         var plan = (req.Plan ?? "").Trim().ToUpperInvariant();
         if (plan is not (LicensePlanCode.Starter or LicensePlanCode.Business or LicensePlanCode.Enterprise))
             return BadRequest(new { error = "Choose Starter, Business or Enterprise." });
+        var (contact, contactError) = UpgradeContact.Create(req.OrgName, req.Phone, req.Email);
+        if (contact == null) return BadRequest(new { error = contactError });
+        var users = plan == LicensePlanCode.Starter ? StarterUsers : req.Users;
 
         Tenant? tenant;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
@@ -84,14 +92,36 @@ public sealed class LicenseController(
         var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
         await center.CancelPendingRequestsAsync(deployment.DeploymentId, Actor, ct);
         var created = await center.CreateKeyAsync(
-            new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: plan, Users: req.Users,
+            new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: plan, Users: users,
                 CreditMode: LicenseCreditMode.Metered, OrderRef: "CUSTOMER-REQUEST"),
-            Actor, LicenseKeySource.SelfUpgrade, ct, requireApprovalReason: CustomerRequestReason);
+            Actor, LicenseKeySource.SelfUpgrade, ct, requireApprovalReason: CustomerRequestReason,
+            requestContactJson: contact.ToJson());
         if (created.Errors.Count > 0)
             return UnprocessableEntity(new { error = created.Errors[0].Message, errors = created.Errors });
-        logger.LogInformation("Upgrade request {KeyId} for {TenantId}: {Plan}, {Users} users.", created.Key.KeyId, tenantId, plan, req.Users);
+        logger.LogInformation("Upgrade request {KeyId} for {TenantId}: {Plan}, {Users} users.", created.Key.KeyId, tenantId, plan, users);
         await mailer.SendRequestEmailsAsync(created.Key.KeyId, Actor, ct);
         return Ok(RequestView(created.Key));
+    }
+
+    /// <summary>
+    /// Prefill for the request form: the contact from this workspace's last request, else the workspace name and the
+    /// signed-in admin's email (phone empty).
+    /// </summary>
+    [HttpGet("request-contact")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public async Task<IActionResult> RequestContact(CancellationToken ct)
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var last = await (from k in db.LaLicenseKeys.AsNoTracking()
+                          join d in db.LaDeployments.AsNoTracking() on k.DeploymentId equals d.DeploymentId
+                          where d.TenantId == tenantId && k.Source == LicenseKeySource.SelfUpgrade && k.RequestContactJson != null
+                          orderby k.CreatedAt descending
+                          select k.RequestContactJson).FirstOrDefaultAsync(ct);
+        if (UpgradeContact.FromJson(last) is { } saved) return Ok(saved);
+        var name = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
+        var email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email) ?? "";
+        return Ok(new UpgradeContact(name ?? "", "", email));
     }
 
     /// <summary>Approval reason shown to staff on a customer's own request.</summary>

@@ -3,7 +3,7 @@ import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/com
 import type { UpgradeResult } from './api'
 
 type Props = {
-  result: null | UpgradeResult
+  result: null | Pick<UpgradeResult, 'license'>
   onContinue: () => void
 }
 

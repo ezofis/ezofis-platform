@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
@@ -16,6 +17,7 @@ type VerifyEmailScreenProps = {
 const OTP_LENGTH = 6
 
 export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const { signUpUserData, setSignUpUserData } = authUserStore()
   const email = signUpUserData.email
@@ -27,7 +29,9 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
   const [error, setError] = useState<string | null>(null)
   const inputsRef = useRef<Array<HTMLInputElement | null>>([])
 
-  const { elapsed, resendLabel, resetTimer } = useResendTimer()
+  const { elapsed, resendLabel, resetTimer } = useResendTimer(
+    t`Didn't get the code? Resend`,
+  )
 
   const otpValue = digits.join('')
 
@@ -86,13 +90,13 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
         requiredOTP: true,
       })
       if (apiError) {
-        setError('Failed to send OTP. Please try again.')
+        setError(t`We couldn't send the code. Try again.`)
         return
       }
       resetTimer()
-      showToast({ message: 'OTP resent', variant: 'default' })
+      showToast({ message: t`Code sent to your email`, variant: 'default' })
     } catch {
-      setError('Unable to resend OTP. Please try again.')
+      setError(t`We couldn't send a new code. Try again.`)
     } finally {
       setLoading(false)
     }
@@ -110,9 +114,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
 
       const otp = otpValue.trim()
       if (otp.length !== OTP_LENGTH) {
-        setError(
-          'Please enter the 6-digit verification code sent to your email.',
-        )
+        setError(t`Enter the 6-digit code we sent to your email.`)
         return
       }
 
@@ -123,15 +125,15 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
       })
 
       if (apiError || data !== 'Success') {
-        setError('Invalid OTP. Please try again.')
+        setError(t`That code isn't right. Check it and try again.`)
         return
       }
 
-      showToast({ message: 'OTP verified successfully', variant: 'success' })
+      showToast({ message: t`Email verified`, variant: 'success' })
       setSignUpUserData({ loginType: loginType || 'EZOFIS' })
       void navigate({ to: '/reset-password' })
     } catch {
-      setError('OTP verification failed. Please try again.')
+      setError(t`We couldn't verify your code. Try again.`)
     } finally {
       setVerifyLoading(false)
     }
@@ -213,7 +215,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
         fullWidth
         onClick={() => void resendOtp()}
       >
-        {elapsed !== 0 ? resendLabel : 'Resend OTP'}
+        {elapsed !== 0 ? resendLabel : t`Resend code`}
       </AppButton>
     </AuthHeroShell>
   )

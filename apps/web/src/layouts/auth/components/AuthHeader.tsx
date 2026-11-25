@@ -40,7 +40,8 @@ const AuthHeader = ({ className, logoClassName }: Props) => {
       currentPath: resolveAuthPath('/reset-password', isWhiteLabel),
       description: t`Changed your mind?`,
       label: t`Go Back`,
-      to: resolveAuthPath('/sign-in', isWhiteLabel),
+      // Complete setup is only reached from sign-up, so go back to it.
+      to: resolveAuthPath('/sign-up', isWhiteLabel),
     },
     {
       currentPath: '/two-step-verification',
