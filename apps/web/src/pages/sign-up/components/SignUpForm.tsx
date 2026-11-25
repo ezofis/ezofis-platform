@@ -18,6 +18,7 @@ import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
 import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { isValidEmail } from '@/utils/isValidEmail'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
@@ -75,8 +76,13 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
   const handleEmailSendOtp = async () => {
     try {
       clearError()
-      if (!email) {
+      const cleanEmail = email.trim()
+      if (!cleanEmail) {
         setError(t`Enter your email address.`)
+        return
+      }
+      if (!isValidEmail(cleanEmail)) {
+        setError(t`Enter a valid email address, like name@company.com.`)
         return
       }
 
@@ -85,7 +91,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
       // write to store
       setSignUpUserData({
-        email,
+        email: cleanEmail,
         firstName: '',
         lastName: '',
         licenseType: '3',
@@ -96,12 +102,12 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
       setLoading(true)
       const { error, status } = await apiRouter.sendMailOTP({
-        email,
+        email: cleanEmail,
         requiredOTP: true,
       })
 
       if (status === 409) {
-        showTenantExists(email)
+        showTenantExists(cleanEmail)
         return
       }
       if (error) {

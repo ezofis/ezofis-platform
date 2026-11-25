@@ -1,3 +1,4 @@
+import type { NavigateOptions } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
@@ -18,7 +19,7 @@ import PasswordRequirements, {
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
-import { useIsWhiteLabel } from '@/utils/whiteLabel'
+import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
 const ResetPasswordPage = () => {
   const { t } = useLingui()
@@ -47,6 +48,17 @@ const ResetPasswordPage = () => {
   const [consentError, setConsentError] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // The sign-up details only live in memory, so a refresh loses the email. Start
+  // again now instead of letting people fill in everything and fail at the end.
+  useEffect(() => {
+    if (accountEmail) return
+    navigate({
+      replace: true,
+      to: resolveAuthPath('/sign-up', isWhiteLabel) as NavigateOptions['to'],
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // keep store in sync as the user types (operational excellence: single source of truth)
   useEffect(() => {
@@ -117,8 +129,6 @@ const ResetPasswordPage = () => {
         organisation: organisation.trim(),
         password: isSocial ? '' : password,
       }
-
-      console.log(payload)
 
       // We use apiRouter here to register the new user account
       const { data, status, tenantId } = await apiRouter.signUp(payload)

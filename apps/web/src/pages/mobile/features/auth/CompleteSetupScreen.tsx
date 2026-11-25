@@ -1,5 +1,5 @@
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { apiRouter } from '@/api/apiRouter'
 import showToast from '@/components/base/toast/showToast'
@@ -41,6 +41,14 @@ export function CompleteSetupScreen() {
   const [consentError, setConsentError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // The sign-up details only live in memory, so a refresh loses the email. Start
+  // again now instead of letting people fill in everything and fail at the end.
+  useEffect(() => {
+    if (accountEmail) return
+    void navigate({ replace: true, to: '/sign-up' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     setSignUpUserData({
@@ -349,6 +357,16 @@ export function CompleteSetupScreen() {
         >
           {t`Create account`}
         </AppButton>
+
+        <p className='mt-5 text-center text-12 text-text-muted'>
+          {t`Changed your mind?`}{' '}
+          <Link
+            className='font-semibold text-accent-primary transition-opacity hover:opacity-90'
+            to='/sign-up'
+          >
+            {t`Go back`}
+          </Link>
+        </p>
       </form>
     </AuthHeroShell>
   )

@@ -8,6 +8,7 @@ import { setSocialProof } from '@/api/v6/socialProof'
 import showToast from '@/components/base/toast/showToast'
 import LegalLink from '@/layouts/auth/components/LegalLink'
 import authUserStore from '@/stores/authUserStore'
+import { isValidEmail } from '@/utils/isValidEmail'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { useIsWhiteLabel } from '@/utils/whiteLabel'
 import { AppButton } from '../../components/primitives/AppButton'
@@ -69,14 +70,19 @@ export function SignUpScreen({
   const handleEmailSendOtp = async () => {
     try {
       clearError()
-      if (!email) {
-        setError('Please enter your email address.')
+      const cleanEmail = email.trim()
+      if (!cleanEmail) {
+        setError(t`Enter your email address.`)
+        return
+      }
+      if (!isValidEmail(cleanEmail)) {
+        setError(t`Enter a valid email address, like name@company.com.`)
         return
       }
 
       resetSignUpUserData()
       setSignUpUserData({
-        email,
+        email: cleanEmail,
         firstName: '',
         lastName: '',
         licenseType: '3',
@@ -87,12 +93,12 @@ export function SignUpScreen({
 
       setLoading(true)
       const { error: apiError, status } = await apiRouter.sendMailOTP({
-        email,
+        email: cleanEmail,
         requiredOTP: true,
       })
 
       if (status === 409) {
-        showTenantExists(email)
+        showTenantExists(cleanEmail)
         return
       }
       if (apiError) {
@@ -252,7 +258,7 @@ export function SignUpScreen({
 
   return (
     <AuthHeroShell>
-      <form className='flex flex-col' onSubmit={handleSubmit}>
+      <form className='flex flex-col' noValidate onSubmit={handleSubmit}>
         <AuthUserAvatar />
         <h2 className='text-center text-16 font-semibold text-text-primary'>
           {t`Start your free 7-day trial`}
