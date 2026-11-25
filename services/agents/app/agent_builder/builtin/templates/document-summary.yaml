@@ -1,0 +1,42 @@
+# Template "Document summary": generic sample content, no customer data. Installed as a draft copy owned by the tenant.
+agent: document-summary
+name: Document summary
+description: Summarises a document in a few sentences.
+kind: generate
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 4
+    timeout_s: 90
+instructions: |
+  You summarise the document or message you are given in at most three sentences.
+  Say what it is, what it asks for and by when. Do not invent facts that are not in the text.
+  If the text is empty, unreadable or in a language you cannot read, set needs_review to true.
+skills:
+  - name: plain-words
+    mode: always
+    description: Keep it short and plain.
+    body: Use everyday words. Keep numbers and dates exactly as written.
+tools:
+  - read_document
+  - submit_output
+inputs:
+  documents:
+    - ticket.attachments
+  fields:
+    - ticket.subject
+    - ticket.body
+output:
+  json_schema:
+    type: object
+    properties:
+      summary:
+        type: string
+      needs_review:
+        type: boolean
+    required: [summary, needs_review]
+on_failure:
+  max_repairs: 1
+  outcome: needs_review
+  reason: validator_errors

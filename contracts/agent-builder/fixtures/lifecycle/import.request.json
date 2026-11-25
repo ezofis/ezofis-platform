@@ -1,0 +1,4 @@
+{
+  "format": "yaml",
+  "definition": "agent: leave-request-check\nname: Leave request check\ndescription: Checks a leave request against the policy.\nkind: decide\ninstructions: |\n  Read the request and decide if it follows the leave policy.\ntools:\n  - submit_output\noutput:\n  json_schema:\n    type: object\n    properties:\n      decision: { type: string, enum: [ok, needs_review] }\n    required: [decision]\n  routing:\n    field: decision\n    map: { ok: DONE, needs_review: NEEDS_REVIEW }\n"
+}

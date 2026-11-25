@@ -1,0 +1,15 @@
+{
+  "agent": {
+    "slug": "expense-check",
+    "name": "Expense check",
+    "purpose": "Check expense claims against the travel policy.",
+    "kind": "decide",
+    "status": "draft",
+    "current_version": null,
+    "current_version_id": null,
+    "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
+    "updated_at": "2026-11-24T07:15:00Z"
+  },
+  "version": { "id": "3f6c1d4e-7b1a-4b6e-8f0e-2a9d5c7e1b10", "number": 1, "state": "draft" },
+  "etag": "v1-0123456789abcdef"
+}

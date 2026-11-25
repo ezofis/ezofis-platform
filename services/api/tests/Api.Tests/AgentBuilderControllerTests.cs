@@ -24,8 +24,8 @@ public class AgentBuilderControllerTests
         ("version summary", new[] { "view" }, c => c.VersionSummary(Guid.NewGuid().ToString(), default)),
         ("run summary", new[] { "view" }, c => c.GetRun(Guid.NewGuid().ToString(), "summary", default)),
         ("run full", new[] { "view", "manage" }, c => c.GetRun(Guid.NewGuid().ToString(), "full", default)),
-        ("publish", new[] { "view" }, c => c.Publish(Guid.NewGuid().ToString(), null, default)),
-        ("rollback", new[] { "view" }, c => c.Rollback("ftl-qualify", new(1), default)),
+        ("publish", new[] { "edit" }, c => c.Publish(Guid.NewGuid().ToString(), null, default)),
+        ("rollback", new[] { "edit" }, c => c.Rollback("ftl-qualify", new(1), default)),
         ("test run", new[] { "create" }, c => c.StartTestRun(
             new(AgentSlug: "ftl-qualify", VersionId: null,
                 Source: new("sample_files", new() { "agent-test/2026/11/14/" + new string('a', 32) + "_rfq.eml" }, null, null),
@@ -112,7 +112,8 @@ public class AgentBuilderControllerTests
     public void TheRouteActionTable_IsConfigurationWithTheContractDefaults()
     {
         var options = new AgentBuilderOptions();
-        Assert.Equal(new[] { "view" }, options.RequiredActions(AgentBuilderRoutes.Publish));
+        Assert.Equal(new[] { "edit" }, options.RequiredActions(AgentBuilderRoutes.Publish));
+        Assert.Equal(new[] { "edit" }, options.RequiredActions(AgentBuilderRoutes.Rollback));
         Assert.Equal(new[] { "view", "manage" }, options.RequiredActions(AgentBuilderRoutes.RunGetFull));
         Assert.Equal(new[] { "create" }, options.RequiredActions(AgentBuilderRoutes.TestRuns));
         Assert.Equal(new[] { "edit" }, options.RequiredActions(AgentBuilderRoutes.MappingValidate));
@@ -289,7 +290,7 @@ public class AgentBuilderControllerTests
         {
             Respond = _ => new AgentBuilderReply(409, "{\"detail\":{\"error\":\"publish_gate_failed\",\"reasons\":[\"critical pass rate 50% is below 59%\"]}}"),
         };
-        var result = await Controller(client, new FakeAuthorizer(false, "view")).Publish(Guid.NewGuid().ToString(), null, default);
+        var result = await Controller(client, new FakeAuthorizer(false, "view", "edit")).Publish(Guid.NewGuid().ToString(), null, default);
         var content = Assert.IsType<ContentResult>(result);
         Assert.Equal(409, content.StatusCode);
         using var doc = JsonDocument.Parse(content.Content!);

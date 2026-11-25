@@ -1,0 +1,7 @@
+{
+  "slug": "leave-request-check",
+  "version": 1,
+  "format": "yaml",
+  "filename": "leave-request-check-v1.yaml",
+  "content": "agent: leave-request-check\nname: Leave request check\n"
+}

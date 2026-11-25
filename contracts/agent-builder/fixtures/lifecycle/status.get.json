@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "tenantAllowed": true,
+  "features": { "agentNode": true, "testRun": true, "rerun": true, "agentsModule": true },
+  "permissions": ["view", "create", "edit", "delete", "approve", "export", "manage"]
+}

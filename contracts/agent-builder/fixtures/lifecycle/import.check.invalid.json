@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "slug": null,
+  "name": null,
+  "purpose": null,
+  "kind": null,
+  "found": null,
+  "slug_taken": false,
+  "suggested_slug": null,
+  "issues": [{ "path": "instructions", "message": "Field required" }],
+  "warnings": []
+}

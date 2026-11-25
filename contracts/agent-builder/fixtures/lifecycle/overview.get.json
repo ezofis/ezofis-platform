@@ -1,0 +1,59 @@
+{
+  "window_days": 30,
+  "review_rate_basis": "review_step",
+  "attention_threshold": 0.3,
+  "counts": { "all": 3, "live": 2, "draft": 1, "needs_attention": 1, "archived": 1 },
+  "agents": [
+    {
+      "slug": "message-triage",
+      "name": "Message triage",
+      "purpose": "Sorts incoming messages into reply, forward or needs a person.",
+      "status": "live_changes_waiting",
+      "current_version": 3,
+      "draft_version": 4,
+      "changes_waiting": true,
+      "last_run_at": "2026-11-24T09:41:07Z",
+      "last_run_outcome": "reply",
+      "runs_30d": 120,
+      "review_rate": 0.35,
+      "needs_attention": true,
+      "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
+      "icon": "tags",
+      "updated_at": "2026-11-23T16:02:44Z"
+    },
+    {
+      "slug": "document-summary",
+      "name": "Document summary",
+      "purpose": "Summarises a document in three sentences.",
+      "status": "live",
+      "current_version": 1,
+      "draft_version": null,
+      "changes_waiting": false,
+      "last_run_at": null,
+      "last_run_outcome": null,
+      "runs_30d": 0,
+      "review_rate": null,
+      "needs_attention": false,
+      "owner": null,
+      "icon": "sparkles",
+      "updated_at": "2026-11-20T08:00:00Z"
+    },
+    {
+      "slug": "expense-check",
+      "name": "Expense check",
+      "purpose": "",
+      "status": "draft",
+      "current_version": null,
+      "draft_version": 1,
+      "changes_waiting": false,
+      "last_run_at": null,
+      "last_run_outcome": null,
+      "runs_30d": 0,
+      "review_rate": null,
+      "needs_attention": false,
+      "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
+      "icon": "file-search",
+      "updated_at": "2026-11-24T07:15:00Z"
+    }
+  ]
+}
