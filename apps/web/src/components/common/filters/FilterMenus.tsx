@@ -87,11 +87,11 @@ const FilterSearchInput = ({
     </div>
   </div>
 )
-const FILTER_MENU_ACTION =
-  'cursor-pointer text-12 font-normal whitespace-nowrap transition-colors'
-const FILTER_MENU_ACTION_ENABLED =
-  'text-text-secondary hover:text-text-primary hover:underline'
-const FILTER_MENU_ACTION_DISABLED = 'cursor-default text-text-muted'
+/** Clear sits beside Apply as an outlined button so users can find it. */
+const FILTER_CLEAR_BUTTON =
+  'inline-flex flex-1 cursor-pointer items-center justify-center rounded border border-border-default bg-surface py-1.5 text-12 font-medium text-text-primary transition-colors hover:bg-gray-2 active:bg-gray-3 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-surface'
+const FILTER_APPLY_BUTTON =
+  'inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded bg-primary-9 py-1.5 text-12 font-medium text-white transition-colors hover:bg-primary-10 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-primary-9'
 
 const formatDisplayDate = (value: string) => {
   if (!value) return ''
@@ -267,20 +267,15 @@ export function CategoryFilterMenu({
       </div>
 
       <div className='flex w-full flex-col gap-2 border-t border-border-default px-2.5 py-2'>
-        <div
-          className={cn(
-            'flex w-full items-center gap-2',
-            showCount ? 'justify-between' : 'justify-start',
-          )}
-        >
+        {showCount ? (
+          <span className='text-12 font-normal whitespace-nowrap text-text-muted'>
+            {filteredOptions.length} of {menuOptions.length}
+          </span>
+        ) : null}
+        <div className='flex w-full items-center gap-2'>
           <button
+            className={FILTER_CLEAR_BUTTON}
             type='button'
-            className={cn(
-              FILTER_MENU_ACTION,
-              draftValues.length > 0 || selectedValues.length > 0
-                ? FILTER_MENU_ACTION_ENABLED
-                : FILTER_MENU_ACTION_DISABLED,
-            )}
             disabled={
               isApplying ||
               (draftValues.length === 0 && selectedValues.length === 0)
@@ -290,32 +285,27 @@ export function CategoryFilterMenu({
               onClear()
             }}
           >
-            Clear selection
+            Clear
           </button>
-          {showCount ? (
-            <span className='text-12 font-normal whitespace-nowrap text-text-muted'>
-              {filteredOptions.length} of {menuOptions.length}
-            </span>
-          ) : null}
+          <button
+            className={FILTER_APPLY_BUTTON}
+            disabled={draftValues.length === 0 || isApplying}
+            type='button'
+            onClick={() => {
+              setIsApplying(true)
+              onChange(draftValues)
+            }}
+          >
+            {isApplying ? (
+              <>
+                <Loader2 className='h-3.5 w-3.5 animate-spin' />
+                Applying...
+              </>
+            ) : (
+              'Apply'
+            )}
+          </button>
         </div>
-        <button
-          className='inline-flex w-full items-center justify-center gap-1.5 rounded bg-primary-9 py-1.5 text-12 font-medium text-white disabled:opacity-50'
-          disabled={draftValues.length === 0 || isApplying}
-          type='button'
-          onClick={() => {
-            setIsApplying(true)
-            onChange(draftValues)
-          }}
-        >
-          {isApplying ? (
-            <>
-              <Loader2 className='h-3.5 w-3.5 animate-spin' />
-              Applying...
-            </>
-          ) : (
-            'Apply'
-          )}
-        </button>
       </div>
     </div>
   )
@@ -514,17 +504,12 @@ export function DateFilterMenu({
 
       <div className='flex items-center border-t border-border-default px-2.5 py-2'>
         <button
+          className={FILTER_CLEAR_BUTTON}
           disabled={selectedValues.length === 0}
           type='button'
-          className={cn(
-            FILTER_MENU_ACTION,
-            selectedValues.length > 0
-              ? FILTER_MENU_ACTION_ENABLED
-              : FILTER_MENU_ACTION_DISABLED,
-          )}
           onClick={onClear}
         >
-          Clear selection
+          Clear
         </button>
       </div>
     </div>
@@ -581,39 +566,33 @@ export function NumberFilterMenu({
       <div className={FILTER_MENU_PANEL}>
         <div className='flex w-full flex-col gap-2 p-2.5'>
           <input
-            autoFocus
             className='w-full rounded-md border border-border-default bg-surface px-2.5 py-2 text-12 text-text-primary outline-none placeholder:text-text-muted focus:border-primary-9'
             disabled={isApplying}
             inputMode='decimal'
             placeholder='Type a value to search...'
             type='text'
             value={typedValue}
+            autoFocus
             onChange={(e) => setTypedValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') applyTyped()
             }}
           />
         </div>
-        <div className='flex w-full flex-col gap-2 border-t border-border-default px-2.5 py-2'>
+        <div className='flex w-full items-center gap-2 border-t border-border-default px-2.5 py-2'>
           <button
-            type='button'
-            className={cn(
-              FILTER_MENU_ACTION,
-              'self-start',
-              trimmed || selectedValues.length > 0
-                ? FILTER_MENU_ACTION_ENABLED
-                : FILTER_MENU_ACTION_DISABLED,
-            )}
+            className={FILTER_CLEAR_BUTTON}
             disabled={isApplying || (!trimmed && selectedValues.length === 0)}
+            type='button'
             onClick={() => {
               setTypedValue('')
               onClear()
             }}
           >
-            Clear selection
+            Clear
           </button>
           <button
-            className='inline-flex w-full items-center justify-center gap-1.5 rounded bg-primary-9 py-1.5 text-12 font-medium text-white disabled:opacity-50'
+            className={FILTER_APPLY_BUTTON}
             disabled={!trimmed || isApplying}
             type='button'
             onClick={applyTyped}
@@ -715,16 +694,10 @@ export function NumberFilterMenu({
         })}
       </div>
 
-      <div className='flex w-full flex-col gap-2 border-t border-border-default px-2.5 py-2'>
+      <div className='flex w-full items-center gap-2 border-t border-border-default px-2.5 py-2'>
         <button
+          className={FILTER_CLEAR_BUTTON}
           type='button'
-          className={cn(
-            FILTER_MENU_ACTION,
-            'self-start',
-            draftValues.length > 0 || selectedValues.length > 0
-              ? FILTER_MENU_ACTION_ENABLED
-              : FILTER_MENU_ACTION_DISABLED,
-          )}
           disabled={
             isApplying ||
             (draftValues.length === 0 && selectedValues.length === 0)
@@ -734,10 +707,10 @@ export function NumberFilterMenu({
             onClear()
           }}
         >
-          Clear selection
+          Clear
         </button>
         <button
-          className='inline-flex w-full items-center justify-center gap-1.5 rounded bg-primary-9 py-1.5 text-12 font-medium text-white disabled:opacity-50'
+          className={FILTER_APPLY_BUTTON}
           disabled={draftValues.length === 0 || isApplying}
           type='button'
           onClick={() => {
