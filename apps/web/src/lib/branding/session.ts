@@ -205,6 +205,9 @@ let signInReloadPending = false
 // resetAuthState so the app layout doesn't also SPA-navigate to sign-in and
 // render it twice.
 export const reloadToSignIn = (path = resolveSignInPath()) => {
+  // The first redirect wins. Clearing the session makes in-flight requests fail with 401, and their handler calls
+  // this again with the default sign-in path, which would replace a chosen target such as /sign-up.
+  if (signInReloadPending) return
   signInReloadPending = true
   globalThis.location.replace(path)
 }

@@ -21,6 +21,7 @@ import { isStaffPath } from '@/utils/staffRoutes'
 import requestStore from '../../pages/requests/stores/useRequestStore'
 import NewRequest from './components/NewRequest'
 import RequestDemoForm from './components/RequestDemoForm'
+import ShareGuestBanner from './components/ShareGuestBanner'
 import Sidebar from './components/sidebar/Sidebar'
 import Topbar from './components/topbar/Topbar'
 import useRequestDemoStore from './stores/useRequestDemoStore'
@@ -172,6 +173,7 @@ const AppLayout = ({ children }: Props) => {
         }}
       >
         <Topbar />
+        <ShareGuestBanner />
 
         <div className='flex min-h-0 flex-1 bg-[var(--gray-1)]'>
           {!isNewRequestOpen && !isDemoFormOpen && (
