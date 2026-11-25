@@ -23,7 +23,7 @@ export type PushResult = {
 export type SandboxEnvironment = 'live' | 'sandbox'
 
 export type SandboxStatus = {
-  /** Paid App on Business or Enterprise without a sandbox yet. */
+  /** Paid App without a sandbox yet. */
   canCreateSandbox: boolean
   canSwitch: boolean
   deleteAfterUtc: string | null
