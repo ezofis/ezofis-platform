@@ -11,7 +11,7 @@ from typing import Any, Optional, Protocol
 import asyncpg
 
 from app.ap_skills.tenant_db import ezfb_items_table, repository_items_table
-from app.ap_skills.types import ApRunInProgressError
+from app.ap_skills.types import PO_TOTAL_FROM_GROSS, ApRunInProgressError
 from app.data_import.ident import quote_ident
 
 logger = logging.getLogger("orchestrator.ap_store")
@@ -1444,6 +1444,17 @@ class ApStore:
                     if coerced is not None:
                         total = coerced
                         break
+            total_source = None
+            if total is None:
+                # Last resort for masters that keep the PO value only as "Gross Amount" (no PO Amount / Total / Amount
+                # column). Masters with a PO Amount never reach this. Gross is before tax, so po_match compares it with
+                # the invoice amount before tax (types.invoice_amount_for_po).
+                for amount_key in ("Gross_Amount", "Gross Amount", "GrossAmount"):
+                    coerced = _coerce_po_amount(_ci_get(data, amount_key))
+                    if coerced is not None:
+                        total = coerced
+                        total_source = PO_TOTAL_FROM_GROSS
+                        break
             currency = _ci_get(data, "Currency", "currency")
             po_val = _ci_get(
                 data,
@@ -1464,6 +1475,14 @@ class ApStore:
                 "form_id": fid,
                 "ezfb_table": real_table,
             }
+            if total_source:
+                out["total_source"] = total_source
+            # A master that keeps a vendor code (Vendor = VND002) next to the vendor name (Vendor_Name) and has no
+            # Supplier column: keep the name too, so the invoice vendor can be compared with either.
+            if _ci_get(data, "Supplier") in (None, ""):
+                vendor_name = _ci_get(data, "Vendor_Name", "VendorName", "SupplierName")
+                if vendor_name not in (None, "") and str(vendor_name).strip() != str(vendor or "").strip():
+                    out["vendor_name"] = str(vendor_name).strip()
             # Keep raw master columns for agent_data_validation po_row.
             for key, value in data.items():
                 if value in (None, "") or key in out:
@@ -1480,10 +1499,24 @@ class ApStore:
                 "PoLineItem",
                 "POLineItem",
             )
+            lines_from_detail = False
+            if raw_lines in (None, "", "[]"):
+                # Masters that call the PO line grid "PODetail". Only read when there is no PO_Line_Item grid.
+                detail = _ci_get(data, "PODetail", "PO Detail", "PO_Detail")
+                if detail not in (None, "", "[]"):
+                    raw_lines = detail
+                    lines_from_detail = True
             controls = await self.fetch_form_controls(tenant_id=tenant_id, form_id=fid)
             from app.ap_skills.form_lines import decode_form_line_items
 
             decoded_lines = decode_form_line_items(raw_lines, controls)
+            if decoded_lines and lines_from_detail:
+                # Imported grid cells can end in a line break ("PT-3002\r\n"); trim them so part numbers and
+                # descriptions compare equal.
+                decoded_lines = [
+                    {key: value.strip() if isinstance(value, str) else value for key, value in line.items()}
+                    for line in decoded_lines
+                ]
             if decoded_lines:
                 out["lines"] = decoded_lines
             return out

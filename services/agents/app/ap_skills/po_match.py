@@ -11,10 +11,12 @@ from app.ap_skills.types import (
     decision_from_score,
     field_number,
     field_text,
+    invoice_amount_for_po,
     invoice_from,
     line_description,
     line_name_candidates,
     name_similarity,
+    po_vendor_names,
 )
 
 SKILL_ID = "po_match"
@@ -201,6 +203,12 @@ async def run(ctx: ApContext) -> ApSkillResult:
     po_vendor = field_text(po, "vendor", "supplier", "Vendor Name", "Vendor")
     name_score = await _name_score_fn(ctx, invoice, po if isinstance(po, dict) else {}, inv_vendor, po_vendor)
     sim = name_score(inv_vendor, po_vendor) if inv_vendor and po_vendor else 0.0
+    # A master with a vendor code and a separate vendor name: the invoice may carry either one.
+    if inv_vendor:
+        for other in po_vendor_names(po)[1:]:
+            other_sim = name_score(inv_vendor, other)
+            if other_sim > sim:
+                sim, po_vendor = other_sim, other
     score += round(30.0 * sim, 2)
     if sim >= 0.85:
         reasons.append("Vendor matches PO.")
@@ -209,7 +217,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
     elif not po_vendor:
         reasons.append("PO master has no vendor.")
 
-    inv_total = field_number(invoice, "total", "amount")
+    inv_total = invoice_amount_for_po(invoice, po if isinstance(po, dict) else None)
     po_total = field_number(po, "total", "amount")
     if inv_total is not None and po_total is not None and po_total != 0:
         delta = abs(inv_total - po_total) / abs(po_total)

@@ -419,7 +419,12 @@ public sealed class AgentActivityStore
                     if (string.IsNullOrWhiteSpace(step))
                         continue;
                     var callStatus = call.TryGetProperty("status", out var st) ? st.GetString() ?? "Done" : "Done";
-                    var ms = call.TryGetProperty("duration_ms", out var d) && d.TryGetInt32(out var v) ? v : 0;
+                    // A step without a time (null or missing) counts as 0 ms; TryGetInt32 throws on a null.
+                    var ms = call.TryGetProperty("duration_ms", out var d)
+                        && d.ValueKind == System.Text.Json.JsonValueKind.Number
+                        && d.TryGetInt32(out var v)
+                        ? v
+                        : 0;
                     var model = call.TryGetProperty("model", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.String
                         ? m.GetString()
                         : null;

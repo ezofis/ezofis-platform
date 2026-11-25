@@ -8,8 +8,11 @@ from app.ap_pipeline.policy import review_label
 from app.ap_skills.agent_validation_text import enrichment_for_finalize, resolve_source_type
 from app.ap_skills.payment_terms import due_date_from_terms, normalize_payment_terms
 from app.ap_skills.types import (
+    PO_TOTAL_FROM_GROSS,
     field_number,
     field_text,
+    invoice_amount_for_po,
+    po_vendor_names,
     component_in_description,
     kit_components,
     line_description,
@@ -138,12 +141,21 @@ def _field_matching(
     if not po:
         return []
     inv_total = field_number(invoice, "total", "amount", "Invoice Amount")
+    if po.get("total_source") == PO_TOTAL_FROM_GROSS:
+        # The PO amount is the master's gross (before tax): show and score the invoice amount before tax.
+        inv_total = invoice_amount_for_po(invoice, po)
     po_total = field_number(po, "total", "amount", "PO Amount")
+    inv_vendor = field_text(invoice, "vendor", "supplier", "Vendor Name")
+    po_vendor = field_text(po, "vendor", "supplier", "Supplier", "Vendor Name", "Vendor")
+    if inv_vendor and po.get("vendor_name"):
+        # Vendor code and vendor name in the master: show the one closer to the invoice vendor.
+        best = max(po_vendor_names(po), key=lambda name: name_similarity(inv_vendor, name), default=po_vendor)
+        po_vendor = best or po_vendor
     pairs = (
         (
             "Supplier",
-            field_text(invoice, "vendor", "supplier", "Vendor Name"),
-            field_text(po, "vendor", "supplier", "Supplier", "Vendor Name", "Vendor"),
+            inv_vendor,
+            po_vendor,
             "text",
         ),
         (
@@ -169,6 +181,9 @@ def _field_matching(
     rows: list[dict[str, Any]] = []
     for label, inv_v, po_v, kind in pairs:
         if inv_v in (None, "") and po_v in (None, ""):
+            continue
+        if label == "Currency" and po_v in (None, ""):
+            # The PO master has no currency: nothing to compare, so no 0% row.
             continue
         rows.append(
             {
