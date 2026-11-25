@@ -9,7 +9,9 @@ vi.mock('./editor-tabs/ToolsTab', () => ({ default: () => null }))
 vi.mock('./editor-tabs/VersionsTab', () => ({ default: () => null }))
 vi.mock('./overview/OverviewTab', () => ({ default: () => null }))
 vi.mock('./TabPlaceholder', () => ({ default: () => null }))
+vi.mock('../try/TryItTab', () => ({ default: () => null }))
 
+import TryItTab from '../try/TryItTab'
 import TabPlaceholder from './TabPlaceholder'
 import { AGENT_TABS, DEFAULT_AGENT_TAB, findAgentTab } from './tabs'
 
@@ -31,8 +33,9 @@ describe('agent detail tab registry', () => {
   })
 
   it('points the tabs of later slices at the placeholder', () => {
-    for (const id of ['try', 'evaluation', 'use'])
+    for (const id of ['evaluation', 'use'])
       expect(findAgentTab(id)?.Component).toBe(TabPlaceholder)
+    expect(findAgentTab('try')?.Component).toBe(TryItTab)
     for (const id of ['overview', 'instructions', 'checks', 'versions'])
       expect(findAgentTab(id)?.Component).not.toBe(TabPlaceholder)
   })
