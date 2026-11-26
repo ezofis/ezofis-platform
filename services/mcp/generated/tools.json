@@ -1,0 +1,942 @@
+{
+  "$comment": "HAND-WRITTEN FIXTURE (slice S3) in the format of design section 5.1. The S2 generator overwrites this file from contracts/mcp/toolsets/*.yaml. Do not edit by hand; edit scripts/make-fixture.py.",
+  "version": "fixture-0.1.0",
+  "tools": [
+    {
+      "name": "notifications_list",
+      "title": "My notifications",
+      "description": "The person's notifications, newest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "Page, from 1."
+          },
+          "unread_only": {
+            "type": "boolean",
+            "description": "Only unread ones."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "My notifications",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/notifications",
+          "toolset": "account",
+          "safety": "read",
+          "confirm": "never",
+          "query_params": [
+            "page",
+            "unread_only"
+          ],
+          "untrusted_paths": [
+            "items[].text"
+          ],
+          "tags": [
+            "alerts",
+            "messages"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": []
+        }
+      }
+    },
+    {
+      "name": "support_ticket_create",
+      "title": "Ask EZOFIS support",
+      "description": "Sends a ticket to EZOFIS support with a subject and a description. Needs confirmation: the summary shows the text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Short subject."
+          },
+          "description": {
+            "type": "string",
+            "description": "What happened."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "subject",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Ask EZOFIS support",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/support-tickets",
+          "toolset": "account",
+          "safety": "live",
+          "confirm": "always",
+          "confirm_summary": "Send a support ticket to EZOFIS: \"{args.subject}\".",
+          "idempotency": "required",
+          "tags": [
+            "help",
+            "ticket",
+            "support"
+          ],
+          "uses_model_tokens": false,
+          "path_params": []
+        }
+      }
+    },
+    {
+      "name": "agents_overview",
+      "title": "List agents",
+      "description": "One row per agent: name, purpose, status, versions, last run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string",
+            "enum": [
+              "all",
+              "live",
+              "draft",
+              "needs_attention",
+              "archived"
+            ],
+            "default": "all"
+          },
+          "q": {
+            "type": "string",
+            "description": "Search in name and purpose."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List agents",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/agent-builder/agents/overview",
+          "toolset": "agents",
+          "safety": "read",
+          "confirm": "never",
+          "query_params": [
+            "filter",
+            "q"
+          ],
+          "required_action": "view",
+          "tags": [
+            "bots",
+            "ai"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_section_set",
+      "title": "Save one section",
+      "description": "Replaces a whole section of the agent and saves a new version. With the evaluation gate off it is live at once, so the server asks for confirmation then.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug."
+          },
+          "section": {
+            "type": "string",
+            "enum": [
+              "instructions",
+              "skills",
+              "rules",
+              "checks",
+              "formula_tools"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "description": "New content."
+          },
+          "etag": {
+            "type": "string",
+            "description": "ETag you last read; sent as If-Match. A stale value is refused with stale_etag."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "slug",
+          "section",
+          "value",
+          "etag"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Save one section",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "PUT",
+          "route": "/api/agent-builder/agents/{slug}/draft/sections/{section}",
+          "toolset": "agents",
+          "safety": "draft_or_live",
+          "confirm": "if_live",
+          "path_params": [
+            "slug",
+            "section"
+          ],
+          "live_check": {
+            "route": "GET /api/agent-builder/agents/{slug}/draft/settings",
+            "field": "mode",
+            "live_values": [
+              "live"
+            ]
+          },
+          "confirm_summary": "This saves the {args.section} of {args.slug} straight to live: the evaluation gate is off for this agent.",
+          "required_action": "edit",
+          "tags": [
+            "instructions",
+            "prompt"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "evaluation_start",
+      "title": "Start an evaluation",
+      "description": "Starts a background evaluation and answers its id; wait with job_wait {kind: \"evaluation\"}. Uses model tokens.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug."
+          },
+          "repeats": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 1
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start an evaluation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/agent-builder/agents/{slug}/evaluations",
+          "toolset": "agents",
+          "safety": "test",
+          "confirm": "never",
+          "poll": "evaluation",
+          "uses_model_tokens": true,
+          "required_action": "edit",
+          "idempotency": "supported",
+          "tags": [
+            "test",
+            "evaluate"
+          ],
+          "path_params": [
+            "slug"
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent_publish",
+      "title": "Publish an agent",
+      "description": "Makes the draft version live for every workflow that uses the agent. Needs confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug."
+          },
+          "version_id": {
+            "type": "string",
+            "description": "version.id from agent_publish_readiness."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "slug",
+          "version_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish an agent",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/agent-builder/agent-versions/{id}/publish",
+          "toolset": "agents",
+          "safety": "live",
+          "confirm": "always",
+          "path_params": [
+            "id"
+          ],
+          "rename_params": {
+            "id": "version_id"
+          },
+          "confirm_facts": [
+            {
+              "as": "readiness",
+              "route": "GET /api/agent-builder/agents/{slug}/publish-readiness"
+            }
+          ],
+          "confirm_summary": "Publish version {readiness.version.number} of {readiness.agent.name}. {readiness.used_by} workflows use it; new requests use it at once.",
+          "required_action": "edit",
+          "tags": [
+            "release",
+            "go live"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "agent_delete",
+      "title": "Delete a never-live agent",
+      "description": "Deletes an agent that was never live. Cannot be undone. Needs confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a never-live agent",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "DELETE",
+          "route": "/api/agent-builder/agents/{slug}",
+          "toolset": "agents",
+          "safety": "destructive",
+          "confirm": "always",
+          "confirm_summary": "Delete the agent {args.slug} with its drafts, tables and tests.",
+          "required_action": "delete",
+          "tags": [
+            "remove"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": [
+            "slug"
+          ]
+        }
+      }
+    },
+    {
+      "name": "request_inbox",
+      "title": "My inbox",
+      "description": "Requests waiting for the person, newest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "integer",
+            "description": "Only this workflow."
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page, from 1."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "My inbox",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/workflows/inbox",
+          "toolset": "requests",
+          "safety": "read",
+          "confirm": "never",
+          "query_params": [
+            "workflow_id",
+            "page"
+          ],
+          "untrusted_paths": [
+            "items[].title"
+          ],
+          "tags": [
+            "tasks",
+            "approvals",
+            "pending"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": []
+        }
+      }
+    },
+    {
+      "name": "request_get",
+      "title": "Read a request",
+      "description": "One request: workflow, step, form values, who has it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "integer",
+            "description": "Workflow id."
+          },
+          "request_id": {
+            "type": "integer",
+            "description": "Request id."
+          }
+        },
+        "required": [
+          "workflow_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a request",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/workflows/{id}/instances/{instanceId}",
+          "toolset": "requests",
+          "safety": "read",
+          "confirm": "never",
+          "rename_params": {
+            "id": "workflow_id",
+            "instanceId": "request_id"
+          },
+          "untrusted_paths": [
+            "title",
+            "fields[].value"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": [
+            "id",
+            "instanceId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "request_approve",
+      "title": "Approve a request",
+      "description": "Approves the request at its current step, with an optional comment. The request moves on at once. Needs confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "integer",
+            "description": "Workflow id."
+          },
+          "request_id": {
+            "type": "integer",
+            "description": "Request id."
+          },
+          "comment": {
+            "type": "string",
+            "description": "Comment shown in the history."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "workflow_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Approve a request",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/workflows/{id}/instances/{instanceId}/approve",
+          "toolset": "requests",
+          "safety": "live",
+          "confirm": "always",
+          "rename_params": {
+            "id": "workflow_id",
+            "instanceId": "request_id"
+          },
+          "confirm_facts": [
+            {
+              "as": "request",
+              "route": "GET /api/workflows/{id}/instances/{instanceId}"
+            }
+          ],
+          "confirm_summary": "Approve request {request.number} \"{request.title}\" in {request.workflow_name} at step {request.step}.",
+          "idempotency": "required",
+          "tags": [
+            "accept",
+            "sign off",
+            "invoice"
+          ],
+          "uses_model_tokens": false,
+          "path_params": [
+            "id",
+            "instanceId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "request_start",
+      "title": "Start a request",
+      "description": "Start a new request in a workflow with form field values. It goes to the first step's people at once. Check requests_sent before trying again after a timeout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "integer",
+            "description": "Workflow id."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Form field values.",
+            "additionalProperties": true
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "workflow_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a request",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/workflows/{id}/start/json",
+          "toolset": "requests",
+          "safety": "live",
+          "confirm": "always",
+          "rename_params": {
+            "id": "workflow_id"
+          },
+          "hidden_params": [
+            "tenantId"
+          ],
+          "confirm_facts": [
+            "GET /api/workflows/{id}"
+          ],
+          "confirm_summary": "Start a request in {workflow.name}. It goes to {workflow.first_step.assignees} at once.",
+          "idempotency": "required",
+          "tags": [
+            "new",
+            "create",
+            "submit",
+            "ticket"
+          ],
+          "uses_model_tokens": false,
+          "path_params": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "name": "request_ap_agent_run",
+      "title": "Run the AP agent on a request",
+      "description": "Runs the AP invoice agent on the request's document in the background; wait with job_wait {kind: \"ap_agent_job\"}. Needs confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow_id": {
+            "type": "integer",
+            "description": "Workflow id."
+          },
+          "request_id": {
+            "type": "integer",
+            "description": "Request id."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "workflow_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run the AP agent on a request",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/workflows/{id}/instances/{instanceId}/ap-agent/run",
+          "toolset": "requests",
+          "safety": "live",
+          "confirm": "always",
+          "rename_params": {
+            "id": "workflow_id",
+            "instanceId": "request_id"
+          },
+          "confirm_summary": "Run the AP agent again on request {args.request_id}; it may change the request's fields.",
+          "poll": "ap_agent_job",
+          "uses_model_tokens": true,
+          "tags": [
+            "invoice",
+            "ap"
+          ],
+          "idempotency": "none",
+          "path_params": [
+            "id",
+            "instanceId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "docs_query",
+      "title": "Search documents",
+      "description": "Search documents in a repository by metadata and text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repository_id": {
+            "type": "integer",
+            "description": "Repository id."
+          },
+          "query": {
+            "type": "string",
+            "description": "Words to look for."
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "repository_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Search documents",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/repositories/{id}/items/query",
+          "toolset": "documents",
+          "safety": "read",
+          "confirm": "never",
+          "rename_params": {
+            "id": "repository_id"
+          },
+          "untrusted_paths": [
+            "items[].name"
+          ],
+          "tags": [
+            "find",
+            "files",
+            "search"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "name": "doc_get",
+      "title": "Read a document",
+      "description": "One document's metadata and text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repository_id": {
+            "type": "integer",
+            "description": "Repository id."
+          },
+          "item_id": {
+            "type": "integer",
+            "description": "Document id."
+          }
+        },
+        "required": [
+          "repository_id",
+          "item_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a document",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/repositories/{id}/items/{itemId}",
+          "toolset": "documents",
+          "safety": "read",
+          "confirm": "never",
+          "rename_params": {
+            "id": "repository_id",
+            "itemId": "item_id"
+          },
+          "untrusted_paths": [
+            "name",
+            "content"
+          ],
+          "tags": [
+            "file",
+            "pdf"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": [
+            "id",
+            "itemId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "repository_delete_permanently",
+      "title": "Delete a repository permanently",
+      "description": "Deletes a repository in the bin with all its documents. Cannot be undone. Needs confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "repository_id": {
+            "type": "integer",
+            "description": "Repository id."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "repository_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a repository permanently",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "DELETE",
+          "route": "/api/repositories/{id}/permanent",
+          "toolset": "documents",
+          "safety": "destructive",
+          "confirm": "always",
+          "rename_params": {
+            "id": "repository_id"
+          },
+          "admin_only": true,
+          "confirm_facts": [
+            {
+              "as": "repository",
+              "route": "GET /api/repositories/{id}"
+            }
+          ],
+          "confirm_summary": "Permanently delete the repository {repository.name} and its {repository.item_count} documents.",
+          "tags": [
+            "remove",
+            "folder"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "name": "users_list",
+      "title": "List users",
+      "description": "Users of the organization (administrators only).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Search in name and email."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List users",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "GET",
+          "route": "/api/users",
+          "toolset": "admin",
+          "safety": "read",
+          "confirm": "never",
+          "query_params": [
+            "q"
+          ],
+          "admin_only": true,
+          "tags": [
+            "people",
+            "members"
+          ],
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "path_params": []
+        }
+      }
+    }
+  ],
+  "polls": {
+    "evaluation": {
+      "route": "GET /api/agent-builder/agents/{slug}/evaluations/{id}",
+      "state_field": "evaluation.state",
+      "done_states": [
+        "completed",
+        "failed",
+        "cancelled",
+        "stopped"
+      ],
+      "progress_field": "evaluation.progress.done",
+      "total_field": "evaluation.progress.total"
+    },
+    "ap_agent_job": {
+      "route": "GET /api/workflows/ap-agent/jobs/{id}",
+      "state_field": "status",
+      "done_states": [
+        "done",
+        "failed"
+      ]
+    }
+  }
+}

@@ -33,6 +33,7 @@ jobs:
       ocr: ${{ steps.filter.outputs.ocr }}
       viewer: ${{ steps.filter.outputs.viewer }}
       mobile: ${{ steps.filter.outputs.mobile }}
+      mcp: ${{ steps.filter.outputs.mcp }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -58,6 +59,10 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             viewer:
               - 'services/office-viewer/**'
+              - '.github/workflows/pr-checks.yml'
+            mcp:
+              - 'services/mcp/**'
+              - 'contracts/mcp/**'
               - '.github/workflows/pr-checks.yml'
 
   # Always runs: the copies of the shared contracts must match their source.
@@ -234,10 +239,34 @@ jobs:
       - run: node --check server.js && node --check lib/converter.js && node --check lib/registry.js && node --check lib/auth.js
       - run: npm test
 
+  mcp:
+    name: MCP server (type-check + lint + test + build)
+    needs: changes
+    if: needs.changes.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/mcp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/mcp/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run type-check
+      - run: npm run lint
+      # Against a fake API on localhost: no real network, no real key.
+      - run: npm test
+      - run: npm run build
+      - name: Docker image builds
+        run: docker build -t ezofis-mcp:ci .
+
   gate:
     name: CI gate
     if: always()
-    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer]
+    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job passed (skipped = untouched part)
