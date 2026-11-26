@@ -218,6 +218,8 @@ internal static class TenantSchemaEnsureHelper
                 SELECT 1
                 FROM users."PermissionCategories" pc
                 WHERE pc."IsActive" = true
+                  -- "Use MCP" is never granted automatically (BuiltinRoleProvisioning.NeverAutoGrantedCategoryKeys).
+                  AND lower(pc."Key") <> 'mcp'
                   AND NOT EXISTS (
                       SELECT 1
                       FROM users."Roles" r

@@ -1,0 +1,101 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Routing;
+
+namespace SaaSApp.Api.Services.Mcp;
+
+/// <summary>One route an MCP key may call, with its tool, toolset and safety class.</summary>
+public sealed record McpRoute(
+    [property: JsonPropertyName("method")] string Method,
+    [property: JsonPropertyName("route")] string Route,
+    [property: JsonPropertyName("tool")] string Tool,
+    [property: JsonPropertyName("toolset")] string Toolset,
+    [property: JsonPropertyName("safety")] string Safety,
+    [property: JsonPropertyName("poll")] bool Poll = false);
+
+/// <summary>
+/// The MCP route catalogue: the allow-list for MCP keys (design 4.2 step 5). Loaded from the embedded <c>routes.json</c>
+/// (generated from the reviewed manifest, <c>contracts/mcp/generated/routes.json</c>; until the generator lands it is a
+/// hand-written fixture in <c>Services/Mcp/routes.json</c>), plus the MCP server's own routes (<c>/api/mcp/session</c>,
+/// <c>/api/mcp/me/toolsets</c>). A route is matched by HTTP method and route template; templates are compared without
+/// constraints and case-insensitively, so <c>api/notifications/{id:guid}</c> matches <c>/api/notifications/{id}</c>.
+/// </summary>
+public sealed partial class McpRouteCatalog
+{
+    public const string ResourceName = "mcp-routes.json";
+
+    /// <summary>The MCP server's own routes. Toolset <see cref="McpToolsets.Core"/>, never off; usable with read keys.</summary>
+    public static readonly IReadOnlyList<McpRoute> CoreRoutes =
+    [
+        new("GET", "/api/mcp/session", "ezofis_session", McpToolsets.Core, McpSafety.Read),
+        new("GET", "/api/mcp/me/toolsets", "ezofis_toolsets", McpToolsets.Core, McpSafety.Read),
+        // Choosing which toolsets are listed changes only the person's own MCP view, so read keys may do it too.
+        new("PUT", "/api/mcp/me/toolsets", "ezofis_toolsets", McpToolsets.Core, McpSafety.Read)
+    ];
+
+    private readonly Dictionary<string, McpRoute> _routes;
+
+    public McpRouteCatalog(IEnumerable<McpRoute> routes)
+    {
+        _routes = new Dictionary<string, McpRoute>(StringComparer.OrdinalIgnoreCase);
+        foreach (var route in routes.Concat(CoreRoutes))
+        {
+            if (!McpSafety.All.Contains(route.Safety))
+                throw new InvalidOperationException($"MCP route catalogue: unknown safety '{route.Safety}' for {route.Method} {route.Route}.");
+            if (route.Toolset != McpToolsets.Core && !McpToolsets.IsKnown(route.Toolset))
+                throw new InvalidOperationException($"MCP route catalogue: unknown toolset '{route.Toolset}' for {route.Method} {route.Route}.");
+            _routes[Key(route.Method, route.Route)] = route;
+        }
+    }
+
+    public IReadOnlyCollection<McpRoute> Routes => _routes.Values;
+
+    /// <summary>The catalogue embedded in the API.</summary>
+    public static McpRouteCatalog LoadEmbedded()
+    {
+        using var stream = typeof(McpRouteCatalog).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException($"MCP route catalogue not embedded: {ResourceName}");
+        return Parse(stream);
+    }
+
+    public static McpRouteCatalog Parse(Stream json)
+    {
+        var file = JsonSerializer.Deserialize<RoutesFile>(json)
+            ?? throw new InvalidOperationException("MCP route catalogue is empty.");
+        if (file.Version != 1)
+            throw new InvalidOperationException($"MCP route catalogue version {file.Version} is not supported (expected 1).");
+        return new McpRouteCatalog(file.Routes ?? []);
+    }
+
+    /// <summary>The catalogue entry for a method and route template, or null when MCP keys may not call it.</summary>
+    public McpRoute? Find(string method, string? template) =>
+        template is null ? null : _routes.GetValueOrDefault(Key(method, template));
+
+    /// <summary>The catalogue entry for a matched endpoint (its route pattern), or null.</summary>
+    public McpRoute? Find(string method, Endpoint? endpoint) =>
+        Find(method, (endpoint as RouteEndpoint)?.RoutePattern.RawText);
+
+    /// <summary>
+    /// <c>api/x/{id:guid}/{**rest}</c> and <c>/api/x/{id}/{rest}</c> both become <c>/api/x/{id}/{rest}</c>: a leading slash,
+    /// no constraints, defaults, optional or catch-all markers, no trailing slash, lower case.
+    /// </summary>
+    public static string NormalizeTemplate(string template)
+    {
+        var t = ParameterPattern().Replace(template.Trim(), m => "{" + m.Groups["name"].Value + "}");
+        t = "/" + t.Trim('/');
+        return t.ToLowerInvariant();
+    }
+
+    private static string Key(string method, string template) =>
+        method.Trim().ToUpperInvariant() + " " + NormalizeTemplate(template);
+
+    [GeneratedRegex(@"\{\**(?<name>[A-Za-z0-9_]+)[^}]*\}")]
+    private static partial Regex ParameterPattern();
+
+    private sealed class RoutesFile
+    {
+        [JsonPropertyName("version")] public int Version { get; set; }
+        [JsonPropertyName("routes")] public List<McpRoute>? Routes { get; set; }
+    }
+}

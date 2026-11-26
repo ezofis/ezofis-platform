@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "hand-written fixture (slice S1); replaced by contracts/mcp/generated/routes.json once the manifest generator (slice S2) lands",
+  "routes": [
+    { "method": "GET", "route": "/api/me/tenants", "tool": "me_organizations", "toolset": "account", "safety": "read" },
+    { "method": "GET", "route": "/api/me/share-guest", "tool": "me_guest_status", "toolset": "account", "safety": "read" },
+    { "method": "GET", "route": "/api/notifications", "tool": "notifications_list", "toolset": "account", "safety": "read" },
+    { "method": "PATCH", "route": "/api/notifications/{id}/read", "tool": "notification_mark_read", "toolset": "account", "safety": "draft" },
+    { "method": "DELETE", "route": "/api/notifications/{id}", "tool": "notification_delete", "toolset": "account", "safety": "draft" },
+    { "method": "GET", "route": "/api/playground/keys", "tool": "api_keys_list", "toolset": "account", "safety": "read" },
+    { "method": "DELETE", "route": "/api/playground/keys/{id}", "tool": "api_key_revoke", "toolset": "account", "safety": "live" },
+    { "method": "GET", "route": "/api/playground/usage", "tool": "api_usage", "toolset": "account", "safety": "read" },
+    { "method": "POST", "route": "/api/support-tickets", "tool": "support_ticket_create", "toolset": "account", "safety": "live" },
+    { "method": "GET", "route": "/api/agent-activity/workflows", "tool": "agent_activity_workflows", "toolset": "agents", "safety": "read" },
+    { "method": "GET", "route": "/api/repositories", "tool": "repositories_list", "toolset": "documents", "safety": "read" },
+    { "method": "POST", "route": "/api/repositories", "tool": "repository_create", "toolset": "documents", "safety": "draft" },
+    { "method": "POST", "route": "/api/repositories/storage-providers/test", "tool": "doc_storage_test", "toolset": "documents", "safety": "read" },
+    { "method": "GET", "route": "/api/repositories/{id}/storage/switch", "tool": "doc_storage_switch_status", "toolset": "documents", "safety": "read", "poll": true },
+    { "method": "DELETE", "route": "/api/pdf-templates/{id}", "tool": "pdf_template_delete", "toolset": "reports", "safety": "destructive" },
+    { "method": "GET", "route": "/api/sandbox/job", "tool": "sandbox_job", "toolset": "admin", "safety": "read", "poll": true },
+    { "method": "POST", "route": "/api/sandbox/go-live", "tool": "sandbox_go_live", "toolset": "admin", "safety": "destructive" }
+  ]
+}

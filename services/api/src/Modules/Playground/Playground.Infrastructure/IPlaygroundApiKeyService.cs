@@ -63,13 +63,16 @@ public static class PlaygroundApiUsage
     public static int NormalizeDays(int days) => days is >= 1 and <= MaxDays ? days : DefaultDays;
 }
 
-/// <param name="Scope"><see cref="PlaygroundKeyScope.Read"/> (default) or <see cref="PlaygroundKeyScope.ReadWrite"/>.</param>
+/// <param name="Scope"><see cref="PlaygroundKeyScope.Read"/> (default), <see cref="PlaygroundKeyScope.ReadWrite"/>, or an MCP scope
+/// (<see cref="PlaygroundKeyScope.Mcp"/>, <see cref="PlaygroundKeyScope.McpRead"/>), which makes an <c>ezm_</c> key.</param>
 public sealed record CreatePlaygroundApiKeyRequest(
     string Email,
     string? KeyLabel,
     DateTime? ExpiresAtUtc,
     string? Scope);
 
+/// <param name="Tool">MCP calls: the tool name the MCP server sent (<c>X-Ezofis-Tool</c>). Null for other keys.</param>
+/// <param name="Client">MCP calls: the attested client name (for example "claude-code"). Null for other keys.</param>
 public sealed record RecordPlaygroundApiUsageRequest(
     Guid ApiKeyId,
     string KeyHint,
@@ -77,7 +80,9 @@ public sealed record RecordPlaygroundApiUsageRequest(
     string Endpoint,
     string HttpMethod,
     int StatusCode,
-    long DurationMs);
+    long DurationMs,
+    string? Tool = null,
+    string? Client = null);
 
 /// <summary>A new key. <see cref="ApiKey"/> is shown to the user once and never stored.</summary>
 public sealed record PlaygroundApiKeyCreated(PlaygroundApiKeyDto Key, string ApiKey);
@@ -112,6 +117,10 @@ public sealed class PlaygroundApiUsageLogDto
     public int StatusCode { get; set; }
     public long DurationMs { get; set; }
     public DateTime RequestedAtUtc { get; set; }
+    /// <summary>MCP calls only: the tool that made the call.</summary>
+    public string? Tool { get; set; }
+    /// <summary>MCP calls only: the coding assistant (attested client name).</summary>
+    public string? Client { get; set; }
 }
 
 public sealed class PlaygroundApiUsageDayDto
