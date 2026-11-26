@@ -49,8 +49,21 @@ public class SandboxTrialAppTests
         Assert.False(Service().IsLocked(Ended(t => t.CreatedAtUtc = From.AddDays(-30)), Now));
 
     [Fact]
-    public void Sandbox_is_not_a_trial_app() =>
-        Assert.False(Service().IsTrialApp(Ended(t => t.Environment = TenantEnvironment.Sandbox)));
+    public void Sandbox_of_an_app_is_not_a_trial_app() =>
+        Assert.False(Service().IsTrialApp(Ended(t =>
+        {
+            t.Environment = TenantEnvironment.Sandbox;
+            t.PairedTenantId = Guid.NewGuid();
+        })));
+
+    [Fact]
+    public void Signup_sandbox_without_app_has_its_own_trial_and_locks()
+    {
+        var sbx = Ended(t => t.Environment = TenantEnvironment.Sandbox);
+        Assert.True(SandboxService.IsPreLiveSandbox(sbx));
+        Assert.True(Service().IsTrialApp(sbx));
+        Assert.True(Service().IsLocked(sbx, Now));
+    }
 
     [Fact]
     public void Trial_app_with_a_sandbox_is_still_a_trial_and_locks()

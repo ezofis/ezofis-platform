@@ -199,7 +199,8 @@ public sealed class TenantSubscriptionService(
             sandbox.Lock(t, now); // trial App: view only until Upgrade + delete date
         }
         await db.SaveChangesAsync(ct);
-        foreach (var t in due) brevo.Status(t.Id, "expired");
+        // Brevo knows only Apps: a sign-up sandbox has no Brevo contact until it goes live.
+        foreach (var t in due.Where(t => t.Environment == TenantEnvironment.Live)) brevo.Status(t.Id, "expired");
         if (due.Count > 0) logger.LogInformation("Expired {Count} trial tenant(s).", due.Count);
     }
 }

@@ -1,12 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { savePreQuestions } from '@/api/apiRouter'
 import { refreshUserSession } from '@/api/v6/auth'
 import Icon from '@/components/base/icon/Icon'
 import InputRadioCard from '@/components/base/inputs/InputRadioCard'
 import InputRadioIndicator from '@/components/base/inputs/InputRadioIndicator'
 import showToast from '@/components/base/toast/showToast'
-import { createSandbox } from '@/features/sandbox/api'
+import { createSandbox, getSandboxStatus } from '@/features/sandbox/api'
 import {
   flag,
   launchSetup,
@@ -81,6 +81,13 @@ const StepSeven = () => {
     answers[WHERE_QUESTION] === 'App' ? 'app' : 'sandbox',
   )
   const [loading, setLoading] = useState(false)
+  // Sign-up now starts in a sandbox: there is no App to choose yet, so "Where do you want to start?" is not asked.
+  const [inSandbox, setInSandbox] = useState(false)
+  useEffect(() => {
+    void getSandboxStatus().then(({ data }) =>
+      setInSandbox(data?.environment === 'sandbox'),
+    )
+  }, [])
 
   const chooseSetup = (id: SetupChoice) => {
     setSetup(id)
@@ -97,7 +104,10 @@ const StepSeven = () => {
       setLoading(true)
       // Both answers are saved, also when the defaults were not touched.
       setAnswer(SETUP_QUESTION, SETUPS.find((s) => s.id === setup)!.answer)
-      setAnswer(WHERE_QUESTION, env === 'app' ? 'App' : 'Sandbox')
+      setAnswer(
+        WHERE_QUESTION,
+        inSandbox || env === 'sandbox' ? 'Sandbox' : 'App',
+      )
 
       const currentAnswers = onBoardingStore.getState().answers
       const formattedPayload = {
@@ -122,7 +132,7 @@ const StepSeven = () => {
       }
 
       const goHome = () => void navigate({ replace: true, to: '/' })
-      if (env === 'sandbox') {
+      if (env === 'sandbox' && !inSandbox) {
         // Start building the sandbox now; the App waits for it with a short loader, switches into it and starts
         // the chosen setup there.
         void createSandbox()
@@ -203,38 +213,48 @@ const StepSeven = () => {
         ))}
       </div>
 
-      <div className='obc-env'>
-        <p className='obc-label'>{WHERE_QUESTION}</p>
-        <div aria-label='Environment' className='obc-toggle' role='radiogroup'>
-          <span
-            className='obc-thumb'
-            style={{ transform: `translateX(${env === 'app' ? '100%' : '0'})` }}
-          />
-          {(['sandbox', 'app'] as const).map((value) => (
-            <button
-              aria-checked={env === value}
-              className='obc-envbtn'
-              key={value}
-              role='radio'
-              type='button'
-              onClick={() => chooseEnv(value)}
-            >
-              <Icon
-                name={value === 'app' ? 'lucide:globe' : 'lucide:flask-conical'}
-              />
-              {value === 'app' ? 'App' : 'Sandbox'}
-              {value === 'sandbox' && (
-                <span className='obc-tag rec'>Recommended</span>
-              )}
-            </button>
-          ))}
-        </div>
+      {!inSandbox && (
+        <div className='obc-env'>
+          <p className='obc-label'>{WHERE_QUESTION}</p>
+          <div
+            aria-label='Environment'
+            className='obc-toggle'
+            role='radiogroup'
+          >
+            <span
+              className='obc-thumb'
+              style={{
+                transform: `translateX(${env === 'app' ? '100%' : '0'})`,
+              }}
+            />
+            {(['sandbox', 'app'] as const).map((value) => (
+              <button
+                aria-checked={env === value}
+                className='obc-envbtn'
+                key={value}
+                role='radio'
+                type='button'
+                onClick={() => chooseEnv(value)}
+              >
+                <Icon
+                  name={
+                    value === 'app' ? 'lucide:globe' : 'lucide:flask-conical'
+                  }
+                />
+                {value === 'app' ? 'App' : 'Sandbox'}
+                {value === 'sandbox' && (
+                  <span className='obc-tag rec'>Recommended</span>
+                )}
+              </button>
+            ))}
+          </div>
 
-        <p className='obc-envnote' key={env}>
-          <Icon name='lucide:info' />
-          <span>{ENV_NOTES[env]}</span>
-        </p>
-      </div>
+          <p className='obc-envnote' key={env}>
+            <Icon name='lucide:info' />
+            <span>{ENV_NOTES[env]}</span>
+          </p>
+        </div>
+      )}
 
       <StepFooter
         disabled={setup === null}

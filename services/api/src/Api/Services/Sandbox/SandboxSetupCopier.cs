@@ -50,14 +50,21 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
     public async Task<SetupCopyResult> CopyAllAsync(
         string fromConn, Guid fromTenantId, string toConn, Guid toTenantId, string ownerEmail, CancellationToken ct)
     {
-        await using var src = new NpgsqlConnection(fromConn);
+        var (w, r, f) = await AllIdsAsync(fromConn, ct);
+        return await RunAsync(fromConn, fromTenantId, toConn, toTenantId, ownerEmail, w, r, f, false, ct);
+    }
+
+    /// <summary>Every workflow, folder and form id in a tenant DB (what CopyAllAsync copies).</summary>
+    public async Task<(string[] Workflows, string[] Folders, string[] Forms)> AllIdsAsync(string conn, CancellationToken ct)
+    {
+        await using var src = new NpgsqlConnection(conn);
         await src.OpenAsync(ct);
         async Task<string[]> Ids(string table, string sql) =>
             await TableExistsAsync(src, table, ct) ? (await QueryAsync(src, sql, ct)).Select(r => r[0]).ToArray() : [];
         var w = await Ids("workflow.\"Workflows\"", "SELECT \"Id\"::text FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
         var r = await Ids("repository.\"Repositories\"", "SELECT \"Id\"::text FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
         var f = await Ids("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)");
-        return await RunAsync(fromConn, fromTenantId, toConn, toTenantId, ownerEmail, w, r, f, false, ct);
+        return (w, r, f);
     }
 
     /// <summary>

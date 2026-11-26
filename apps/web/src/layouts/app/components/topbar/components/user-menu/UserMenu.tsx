@@ -49,55 +49,13 @@ const UserMenu = () => {
 
   return (
     <Menu position='bottom-end' target={<UserMenuTrigger />} width={224}>
-      {!isGuestShare && isTrial ? (
+      {/* Upgrade belongs to the App: not shown inside a sandbox. */}
+      {!isGuestShare && isTrial && !inSandbox ? (
         <>
           <MenuItem
             icon='lucide:rocket'
             label={t`Upgrade (${sandbox?.trialDaysLeft ?? 0} days left)`}
             onClick={openUpgrade}
-          />
-          <MenuDivider />
-        </>
-      ) : null}
-      {/* Started in the sandbox: no Switch to App until the setup has been pushed (the App is still empty). */}
-      {!isGuestShare &&
-      sandbox?.canSwitch &&
-      !(sandbox.environment === 'sandbox' && sandbox.appSetUp === false) ? (
-        <>
-          <MenuItem
-            icon='lucide:arrow-left-right'
-            label={
-              switchTarget === 'live' ? t`Switch to App` : t`Switch to Sandbox`
-            }
-            onClick={async () => {
-              const error = await switchEnv(switchTarget)
-              if (error) showToast({ message: error, variant: 'error' })
-            }}
-          />
-          <MenuDivider />
-        </>
-      ) : null}
-      {!isGuestShare && !sandbox?.canSwitch && sandbox?.canCreateSandbox ? (
-        <>
-          <MenuItem
-            icon='lucide:arrow-left-right'
-            label={t`Switch to Sandbox`}
-            onClick={() => {
-              // No sandbox yet: create it (a copy of the App's setup), then open it when ready.
-              flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
-              askCreateSandbox()
-            }}
-          />
-          <MenuDivider />
-        </>
-      ) : null}
-      {/* First push only; later changes go through each workflow / folder / form's ⋯ → Push to App. */}
-      {!isGuestShare && inSandbox && sandbox?.appSetUp === false ? (
-        <>
-          <MenuItem
-            icon='lucide:cloud-upload'
-            label={t`Push everything to App`}
-            onClick={() => setSandboxOpen({ pushAllOpen: true })}
           />
           <MenuDivider />
         </>
@@ -121,6 +79,41 @@ const UserMenu = () => {
             label={t`Preferences`}
             onClick={() => goto('preferences')}
           />
+          {/* Started in the sandbox: no Switch to App until the setup has been pushed (the App does not exist yet). */}
+          {sandbox?.canSwitch &&
+          !(sandbox.environment === 'sandbox' && sandbox.appSetUp === false) ? (
+            <MenuItem
+              icon='lucide:arrow-left-right'
+              label={
+                switchTarget === 'live'
+                  ? t`Switch to App`
+                  : t`Switch to Sandbox`
+              }
+              onClick={async () => {
+                const error = await switchEnv(switchTarget)
+                if (error) showToast({ message: error, variant: 'error' })
+              }}
+            />
+          ) : null}
+          {!sandbox?.canSwitch && sandbox?.canCreateSandbox ? (
+            <MenuItem
+              icon='lucide:arrow-left-right'
+              label={t`Switch to Sandbox`}
+              onClick={() => {
+                // No sandbox yet: create it (a copy of the App's setup), then open it when ready.
+                flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
+                askCreateSandbox()
+              }}
+            />
+          ) : null}
+          {/* First push only (it creates the App for a sign-up sandbox); later changes: ⋯ → Push to App per item. */}
+          {inSandbox && sandbox?.appSetUp === false ? (
+            <MenuItem
+              icon='lucide:cloud-upload'
+              label={t`Push everything to App`}
+              onClick={() => setSandboxOpen({ pushAllOpen: true })}
+            />
+          ) : null}
           <MenuDivider />
           <Theme />
           <Language />
