@@ -51,3 +51,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "UX_playgroundApiKeys_KeyHash" ON dbo."playgro
 UPDATE dbo."playgroundApiUsageLog"
    SET "ApiKey" = left("ApiKey", 6) || '…' || right("ApiKey", 4)
  WHERE length("ApiKey") > 16;
+
+-- MCP keys (scopes 'mcp' / 'mcp-read', prefix ezm_) share these tables. "Scope" is wide enough for 'mcp-read'.
+-- The usage log says which MCP tool made a call and from which coding assistant (attested client name).
+-- Both are NULL for playground (pg_) keys.
+ALTER TABLE dbo."playgroundApiUsageLog" ADD COLUMN IF NOT EXISTS "Tool" varchar(64) NULL;
+ALTER TABLE dbo."playgroundApiUsageLog" ADD COLUMN IF NOT EXISTS "Client" varchar(64) NULL;
+CREATE INDEX IF NOT EXISTS "IX_playgroundApiUsageLog_RequestedAtUtc" ON dbo."playgroundApiUsageLog" ("RequestedAtUtc" DESC);

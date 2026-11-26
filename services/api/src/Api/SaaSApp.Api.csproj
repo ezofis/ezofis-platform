@@ -15,6 +15,11 @@
   <ItemGroup>
     <!-- The routes a service token may call. Source: contracts/service-routes.json (copied here by scripts/sync-contracts.sh; CI checks they match). -->
     <EmbeddedResource Include="Contracts\service-routes.json" LogicalName="service-routes.json" />
+    <!-- MCP route catalogue (allow-list for MCP keys). Hand-written fixture until contracts/mcp/generated/routes.json exists
+         (manifest generator); then that file is copied here. Embedded only, never published as a loose file. -->
+    <Content Remove="Services\Mcp\routes.json" />
+    <EmbeddedResource Include="Services\Mcp\routes.json" LogicalName="mcp-routes.json" />
+    <EmbeddedResource Include="..\..\scripts\postgres\CreateMcpSettings.sql" Link="CreateMcpSettings.sql" LogicalName="CreateMcpSettings.sql" />
     <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
     <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="SaaSApp.Api.Tests" />

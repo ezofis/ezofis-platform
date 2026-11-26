@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.Playground;
 using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
@@ -14,20 +15,33 @@ namespace SaaSApp.Api.Middleware;
 /// short-lived EZOFIS token of its owner, so the rest of the pipeline (sign-in, tenant, permissions, token forwarding)
 /// treats it like any signed-in request. Each call is written to the playground usage log. Requests without the header
 /// are not touched.
+/// <para>
+/// MCP keys (<c>ezm_…</c>, scope <c>mcp</c> or <c>mcp-read</c>) follow the MCP rules instead of the public-API rules
+/// (<see cref="McpKeyRules"/>, design <c>docs/architecture/mcp-server-design.md</c> 4.2): only through the EZOFIS MCP server
+/// (attestation), only while the platform and the organization have MCP on and the owner's role has "Use MCP", only on the
+/// routes of the MCP route catalogue, with read rules, the organization's toolsets and the MCP limits. Allowed MCP calls
+/// carry <see cref="McpCallContext"/> and the <c>Via</c> items for the audit.
+/// </para>
 /// </summary>
 public sealed class PlaygroundApiKeyMiddleware
 {
     /// <summary><c>HttpContext.Items</c> key holding the <see cref="PlaygroundKeyPass"/> of a key request.</summary>
     public const string PassItemKey = "PlaygroundKeyPass";
 
-    /// <summary>Paths a key may never call: sign-in, platform admin, background jobs, Swagger.</summary>
+    /// <summary>
+    /// Paths a key may never call: sign-in, platform admin, background jobs, Swagger, and the MCP admin routes (so MCP can
+    /// never widen its own access).
+    /// </summary>
     private static readonly PathString[] BlockedPrefixes =
     [
         new("/api/auth"),
         new("/api/admin"),
         new("/api/Signup"),
         new("/hangfire"),
-        new("/swagger")
+        new("/swagger"),
+        new("/api/mcp/settings"),
+        new("/api/mcp/keys"),
+        new("/api/mcp/activity")
     ];
 
     private readonly RequestDelegate _next;
@@ -74,6 +88,12 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
+        if (PlaygroundKeyScope.IsMcp(pass.Key.Scope))
+        {
+            await InvokeMcpAsync(context, gate, pass, method, path);
+            return;
+        }
+
         var watch = Stopwatch.StartNew();
         if (!limiter.TryAcquire(pass.KeyHash))
         {
@@ -113,6 +133,45 @@ public sealed class PlaygroundApiKeyMiddleware
         {
             _logger.LogDebug("Playground key {KeyId}: {Method} {Path} -> {Status}", pass.Key.Id, method, path, context.Response.StatusCode);
             await gate.RecordUsageAsync(pass, method, path, context.Response.StatusCode, watch.ElapsedMilliseconds);
+        }
+    }
+
+    private async Task InvokeMcpAsync(HttpContext context, IPlaygroundKeyGate gate, PlaygroundKeyPass pass, string method, PathString path)
+    {
+        var watch = Stopwatch.StartNew();
+        var headers = context.Request.Headers;
+        var tool = McpKeyRules.ToolName(context.Request);
+        var rules = context.RequestServices.GetRequiredService<McpKeyRules>();
+        var decision = await rules.CheckAsync(context, pass, context.RequestAborted);
+        // The attestation is for this API only; it never travels further.
+        headers.Remove(McpAttestation.HeaderName);
+
+        if (decision.Call is not { } call)
+        {
+            if (decision.RetryAfter is not null)
+                context.Response.Headers.RetryAfter = decision.RetryAfter;
+            context.Response.StatusCode = decision.Status;
+            await context.Response.WriteAsJsonAsync(new { error = decision.Error, message = decision.Message }, context.RequestAborted);
+            await gate.RecordMcpUsageAsync(pass, method, path, decision.Status, watch.ElapsedMilliseconds, tool, decision.Client);
+            return;
+        }
+
+        headers.Authorization = "Bearer " + pass.AccessToken;
+        headers[HttpTenantProvider.TenantIdHeaderName] = pass.Key.TenantId.ToString();
+        context.Items[PassItemKey] = pass;
+        context.Items[McpCallContext.ItemKey] = call;
+        context.Items[McpCallContext.ViaItem] = McpCallContext.ViaMcp;
+        context.Items[McpCallContext.ClientItem] = call.Client;
+        context.Items[McpCallContext.KeyHintItem] = call.KeyHint;
+
+        try
+        {
+            await _next(context);
+        }
+        finally
+        {
+            _logger.LogDebug("MCP key {KeyId} ({Client}): {Method} {Path} -> {Status}", pass.Key.Id, call.Client, method, path, context.Response.StatusCode);
+            await gate.RecordMcpUsageAsync(pass, method, path, context.Response.StatusCode, watch.ElapsedMilliseconds, call.Tool, call.Client);
         }
     }
 

@@ -10,6 +10,7 @@ using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Options;
 using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Jira;
+using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.MobilePush;
 using SaaSApp.Api.Swagger;
 using SaaSApp.Billing.Application;
@@ -72,6 +73,8 @@ builder.Services.AddCatalog(builder.Configuration);
 builder.Services.AddPlaygroundInfrastructure();
 builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
+// MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
+builder.Services.AddMcpAccess(builder.Configuration);
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
 builder.Services.Configure<SaaSApp.Api.Services.Brevo.BrevoOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Brevo.BrevoOptions.SectionName));
 builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Timeout = TimeSpan.FromSeconds(30));

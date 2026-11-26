@@ -1,0 +1,23 @@
+{
+  "$comment": "Hand-written fixture (MCP slice S1) in the shape of contracts/mcp/generated/routes.json; replaced by that file once the manifest generator (S2) lands. 'poll' is optional.",
+  "version": 1,
+  "routes": [
+    {"method": "GET", "route": "/api/me/tenants", "safety": "read", "toolset": "account", "tools": ["me_organizations"]},
+    {"method": "GET", "route": "/api/me/share-guest", "safety": "read", "toolset": "account", "tools": ["me_guest_status"]},
+    {"method": "GET", "route": "/api/notifications", "safety": "read", "toolset": "account", "tools": ["notifications_list"]},
+    {"method": "PATCH", "route": "/api/notifications/{id}/read", "safety": "draft", "toolset": "account", "tools": ["notification_mark_read"]},
+    {"method": "DELETE", "route": "/api/notifications/{id}", "safety": "draft", "toolset": "account", "tools": ["notification_delete"]},
+    {"method": "GET", "route": "/api/playground/keys", "safety": "read", "toolset": "account", "tools": ["api_keys_list"]},
+    {"method": "DELETE", "route": "/api/playground/keys/{id}", "safety": "live", "toolset": "account", "tools": ["api_key_revoke"]},
+    {"method": "GET", "route": "/api/playground/usage", "safety": "read", "toolset": "account", "tools": ["api_usage"]},
+    {"method": "POST", "route": "/api/support-tickets", "safety": "live", "toolset": "account", "tools": ["support_ticket_create"]},
+    {"method": "GET", "route": "/api/agent-activity/workflows", "safety": "read", "toolset": "agents", "tools": ["agent_activity_workflows"]},
+    {"method": "GET", "route": "/api/repositories", "safety": "read", "toolset": "documents", "tools": ["repositories_list"]},
+    {"method": "POST", "route": "/api/repositories", "safety": "draft", "toolset": "documents", "tools": ["repository_create"]},
+    {"method": "POST", "route": "/api/repositories/storage-providers/test", "safety": "read", "toolset": "documents", "tools": ["doc_storage_test"]},
+    {"method": "GET", "route": "/api/repositories/{id}/storage/switch", "safety": "read", "toolset": "documents", "tools": ["doc_storage_switch_status"], "poll": true},
+    {"method": "DELETE", "route": "/api/pdf-templates/{id}", "safety": "destructive", "toolset": "reports", "tools": ["pdf_template_delete"]},
+    {"method": "GET", "route": "/api/sandbox/job", "safety": "read", "toolset": "admin", "tools": ["sandbox_job"], "poll": true},
+    {"method": "POST", "route": "/api/sandbox/go-live", "safety": "destructive", "toolset": "admin", "tools": ["sandbox_go_live"]}
+  ]
+}

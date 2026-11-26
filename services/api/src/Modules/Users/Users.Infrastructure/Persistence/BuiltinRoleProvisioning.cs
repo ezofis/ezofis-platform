@@ -17,6 +17,16 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         "settings"
     };
 
+    /// <summary>
+    /// Categories no builtin role is ever given automatically, not even TenantAdmin: "Use MCP (coding assistants)" is granted
+    /// only by an admin choosing roles (MCP design 4.4). Unlike <see cref="AdminOnlyCategoryKeys"/> they are never removed
+    /// from a role either, so an admin's grant stays.
+    /// </summary>
+    internal static readonly HashSet<string> NeverAutoGrantedCategoryKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mcp"
+    };
+
     /// <summary>Grant-log key of the one-time Agent Builder default (category + all actions) per role.</summary>
     internal const string AgentBuilderGrantKey = "agent-builder.actions";
 
@@ -179,6 +189,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
 
         if (excludedKeys is { Count: > 0 })
             categoryKeys.RemoveAll(excludedKeys.Contains);
+        categoryKeys.RemoveAll(NeverAutoGrantedCategoryKeys.Contains);
 
         await EnsureGrantLogTableAsync(context, cancellationToken);
 
