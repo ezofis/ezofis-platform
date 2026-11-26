@@ -8,6 +8,7 @@ from app.ap_skills.types import (
     field_text,
     invoice_from,
     name_similarity,
+    po_vendor_names,
 )
 
 SKILL_ID = "vendor_validate"
@@ -67,6 +68,11 @@ async def run(ctx: ApContext) -> ApSkillResult:
 
     if expected:
         sim = await _vendor_similarity(ctx, vendor, expected)
+        # A master with a vendor code and a separate vendor name: the invoice may carry either one.
+        for other in po_vendor_names(po)[1:]:
+            other_sim = await _vendor_similarity(ctx, vendor, other)
+            if other_sim > sim:
+                sim, expected = other_sim, other
         matched = sim >= 0.85
         return ApSkillResult(
             skill_id=SKILL_ID,

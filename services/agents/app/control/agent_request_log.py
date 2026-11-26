@@ -184,7 +184,7 @@ class AgentRun:
             "provider": None,
             "burgr_suggested_model": None,
             "status": status,
-            "duration_ms": None,
+            # No "duration_ms": readers that expect a number there must not meet a null.
             "kind": "step",
         })
 

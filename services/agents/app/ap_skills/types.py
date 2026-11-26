@@ -296,6 +296,42 @@ def field_number(data: dict[str, Any], *keys: str) -> Optional[float]:
     return None
 
 
+# A PO master whose only amount column is "Gross Amount" (no PO Amount / Total / Amount) marks its PO with this
+# ``total_source``. A gross amount is before tax, so it is compared with the invoice amount before tax.
+PO_TOTAL_FROM_GROSS = "gross"
+
+
+def invoice_amount_for_po(invoice: dict[str, Any], po: Optional[dict[str, Any]]) -> Optional[float]:
+    """The invoice amount to compare with the PO amount.
+
+    Normally the invoice total. Only when the PO amount came from a master "Gross Amount" column: the invoice
+    subtotal / gross amount, or the total minus the tax.
+    """
+    total = field_number(invoice, "total", "amount")
+    if not isinstance(po, dict) or po.get("total_source") != PO_TOTAL_FROM_GROSS:
+        return total
+    gross = field_number(invoice, "subtotal", "gross_amount", "Gross Amount")
+    if gross is not None:
+        return gross
+    tax = field_number(invoice, "tax", "tax_amount")
+    if total is not None and tax:
+        return round(total - tax, 2)
+    return total
+
+
+def po_vendor_names(po: Optional[dict[str, Any]]) -> list[str]:
+    """The vendor values of a PO to compare an invoice vendor with: the usual vendor field, then the vendor name a
+    master keeps next to a vendor code (for example Vendor = VND002, Vendor_Name = Bluecrest Components Ltd)."""
+    if not isinstance(po, dict):
+        return []
+    names: list[str] = []
+    for value in (field_text(po, "vendor", "supplier", "Vendor Name", "Vendor"), po.get("vendor_name")):
+        text = str(value or "").strip()
+        if text and text not in names:
+            names.append(text)
+    return names
+
+
 def normalize_name(value: str) -> str:
     return "".join(ch for ch in value.lower() if ch.isalnum() or ch.isspace()).strip()
 
