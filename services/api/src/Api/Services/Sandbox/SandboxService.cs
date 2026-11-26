@@ -175,17 +175,20 @@ public sealed class SandboxService(
         var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
         if (t is null || string.IsNullOrWhiteSpace(t.Email)) return;
         var days = _opt.SandboxTrialDays;
-        var body = $"""
-            <p>Hi {E(t.OwnerFirstName ?? t.Name)},</p>
-            <p>Welcome to EZOFIS. Your sandbox for <b>{E(t.Name)}</b> is ready, and you can use it free for <b>{days} days</b>
-            (until {t.TrialEndsAtUtc:dd MMM yyyy}).</p>
-            <p>Set up your folders, forms and workflows there and try them with sample documents. Nothing you do in the sandbox
-            reaches your team or your live data.</p>
-            <p>When you are ready, choose <b>Push everything to App</b> in the profile menu. That creates your live App with all your
-            setup and starts its 7-day free trial.</p>
-            <p><a href="{E(_opt.AppUrl)}">Open your sandbox</a></p>
-            """;
-        await TrySendAsync(db, t.Email!, $"Your EZOFIS sandbox is ready: {days} days to set up", body, ct);
+        var name = string.IsNullOrWhiteSpace(t.OwnerFirstName) ? t.Name : t.OwnerFirstName!.Trim();
+        var body =
+            SandboxMail.P($"Hi {SandboxMail.H(name)},") +
+            SandboxMail.P($"Your sandbox for <strong>{SandboxMail.H(t.Name)}</strong> is ready. You can use it free for " +
+                $"<strong>{days} days</strong> (until {t.TrialEndsAtUtc:dd MMM yyyy}).") +
+            SandboxMail.P("Set up your folders, forms and workflows there and try them with sample documents. " +
+                "Nothing you do in the sandbox reaches your team or your live data.") +
+            SandboxMail.P("When you are ready, choose <strong>Push everything to App</strong> in the profile menu. " +
+                "That creates your live App with all your setup and starts its 7-day free trial.");
+        var html = SandboxMail.Layout(
+            $"Welcome to EZOFIS, <strong>{SandboxMail.H(name)}</strong>",
+            body, _opt.AppUrl, "Open your sandbox",
+            "You're receiving this email because you signed up for EZOFIS with this address.");
+        await TrySendAsync(db, t.Email!, $"Your EZOFIS sandbox is ready: {days} days to set up", html, ct);
     }
 
     /// <summary>
@@ -408,13 +411,15 @@ public sealed class SandboxService(
             if (!string.IsNullOrWhiteSpace(t.Email))
             {
                 var dayText = left == 1 ? "1 day" : $"{left} days";
-                var body = $"""
-                    <p>Hi {E(t.OwnerFirstName ?? t.Name)},</p>
-                    <p>Your EZOFIS free trial ends in <b>{dayText}</b> ({t.TrialEndsAtUtc:dd MMM yyyy}).</p>
-                    <p>Upgrade to keep working. Everything you set up and every document stays as it is.
-                    After the trial ends, EZOFIS is view only until you upgrade.</p>
-                    <p><a href="{E(_opt.AppUrl)}">Open EZOFIS and upgrade</a></p>
-                    """;
+                var name = string.IsNullOrWhiteSpace(t.OwnerFirstName) ? t.Name : t.OwnerFirstName!.Trim();
+                var body = SandboxMail.Layout(
+                    $"Your free trial ends in <strong>{dayText}</strong>",
+                    SandboxMail.P($"Hi {SandboxMail.H(name)},") +
+                    SandboxMail.P($"Your EZOFIS free trial ends on <strong>{t.TrialEndsAtUtc:dd MMM yyyy}</strong>.") +
+                    SandboxMail.P("Upgrade to keep working. Everything you set up and every document stays as it is. " +
+                        "After the trial ends, EZOFIS is view only until you upgrade."),
+                    _opt.AppUrl, "Open EZOFIS and upgrade",
+                    "You're receiving this email because your EZOFIS trial is ending.");
                 await TrySendAsync(db, t.Email!, $"Your EZOFIS trial ends in {dayText}", body, ct);
             }
             if (final) t.ReminderFinalSentAtUtc = now;
