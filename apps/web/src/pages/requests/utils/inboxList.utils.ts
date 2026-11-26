@@ -119,3 +119,32 @@ export const countInboxSplit = (items: any[]) => {
     inboxTabCount: items.length, // Count includes all invoices (with exceptions)
   }
 }
+
+/** How long after it was raised a request may still be waiting for its AP Agent result. */
+const AWAITING_AGENT_WINDOW_MS = 10 * 60 * 1000
+
+/**
+ * A request just raised whose AP Agent has not written its result yet. The list
+ * row carries no job id then, so the card would show only the request number
+ * with empty values until the next poll; it shows "Analyzing" instead. Bounded
+ * by time so an agent that never answered does not spin forever.
+ */
+export const isAwaitingApAgentResult = (
+  value: unknown,
+  now: number = Date.now(),
+): boolean => {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Record<string, unknown>
+  if (item.completedAtUtc) return false
+  if (String(item.stageType || '').toUpperCase() !== 'AP_AGENT') return false
+
+  const agentData = getAgentDataFromItem(item)
+  if (agentData && Object.keys(agentData).length > 0) return false
+
+  const raw = item.transactionCreatedAt || item.createdAtUtc || item.raisedAt
+  if (typeof raw !== 'string' || !raw) return false
+  const at = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(raw) ? raw : `${raw}Z`)
+  return (
+    Number.isFinite(at) && now - at >= 0 && now - at < AWAITING_AGENT_WINDOW_MS
+  )
+}

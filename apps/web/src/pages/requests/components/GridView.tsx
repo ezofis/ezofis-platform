@@ -42,6 +42,7 @@ import {
   SubProcessListContext,
   useSubProcessesForRows,
 } from '@/features/sub-workflow'
+import { isAwaitingApAgentResult } from '@/pages/requests/utils/inboxList.utils'
 import { isAccountsPayableWorkflow } from '@/pages/requests/utils/workflow.utils'
 import { getWorkflowAiInsightText } from '@/pages/requests/utils/workflowAiInsight'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -1031,12 +1032,16 @@ export const GridRowItem = memo(
       .trim()
 
     const activeJobId = String(row?.apAgentJobId || row?.jobId || '').trim()
-    const isJobProcessing =
+    const isJobRunning =
       Boolean(activeJobId) &&
       !matchedJobStatus?.isCompleted &&
       (Boolean(row.isProcessing) ||
         Boolean(matchedJobStatus) ||
         Boolean(statusText?.trim()))
+    // Just raised, agent result not written yet, and the list row has no job
+    // id: show "Analyzing" instead of a card with only the request number.
+    const isAwaitingAgent = !isJobRunning && isAwaitingApAgentResult(row)
+    const isJobProcessing = isJobRunning || isAwaitingAgent
 
     const { iconColorClass, iconName } = getRowIconAndColor(
       isJobProcessing,
@@ -1080,9 +1085,15 @@ export const GridRowItem = memo(
               className='shrink-0 text-[15px] font-medium tracking-tight whitespace-nowrap text-[var(--text-primary)]'
               style={{ fontWeight: 500 }}
             >
-              {`JOB-${activeJobId}`}
+              {isAwaitingAgent
+                ? String(row?.requestNo || row?.documentNumber || rowId)
+                : `JOB-${activeJobId}`}
             </h3>
-            {statusText?.trim() ? (
+            {isAwaitingAgent ? (
+              <span className='ml-auto animate-pulse truncate text-right text-[12px] font-semibold text-[var(--orange-9)]'>
+                {t`Analyzing invoice…`}
+              </span>
+            ) : statusText?.trim() ? (
               <span className='ml-auto animate-pulse truncate text-right text-[12px] font-semibold text-[var(--orange-9)]'>
                 {statusText}
               </span>
