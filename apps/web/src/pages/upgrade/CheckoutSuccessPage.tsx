@@ -129,7 +129,7 @@ const CheckoutSuccessPage = () => {
       label: t`Payment received`,
       note: payment?.cardLast4
         ? t`${(payment.cardBrand ?? 'Card').toUpperCase()} ending ${payment.cardLast4}`
-        : t`Processed securely by Stripe`,
+        : t`Processed securely`,
       state: paid ? 'done' : 'wait',
     },
     {
@@ -164,16 +164,16 @@ const CheckoutSuccessPage = () => {
     subtitle = t`Nothing was charged. Go back to the Upgrade page to try again.`
     tone = 'bad'
   } else if (hosting && waiting && !paid && state !== 'activating') {
-    title = t`Complete your payment in the Stripe tab`
-    subtitle = t`We opened Stripe's secure payment page in a new tab. This page updates by itself as soon as you have paid. Keep it open.`
+    title = t`Complete your payment in the new tab`
+    subtitle = t`The secure payment page is open in a new tab. This page updates by itself as soon as you have paid. Keep it open.`
     tone = 'wait'
   } else if (waiting) {
     title = paid ? t`Activating your plan…` : t`Confirming your payment…`
     subtitle = t`This usually takes a few seconds. Please keep this page open.`
     tone = 'wait'
   } else if (!active) {
-    title = t`Still waiting for Stripe`
-    subtitle = t`We'll activate the plan and email you as soon as Stripe confirms the payment.`
+    title = t`Still confirming your payment`
+    subtitle = t`We'll activate the plan and email you as soon as the payment is confirmed.`
     tone = 'wait'
   }
 
@@ -300,7 +300,7 @@ const CheckoutSuccessPage = () => {
               </div>
               <p className='pay-secure'>
                 <Icon name='lucide:lock' />
-                {t`Payments are processed securely by Stripe. EZOFIS never sees your card details.`}
+                {t`Payments are processed securely. EZOFIS never sees your card details.`}
               </p>
             </div>
           </main>

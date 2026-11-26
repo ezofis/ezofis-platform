@@ -403,7 +403,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
               <b>{t`${plan} · ${users} users`}</b>
               <span>
                 {payOnline
-                  ? t`$1,750 setup + $210 for the first month today, then $210 / month. Pay securely with Stripe; your plan activates as soon as the payment succeeds.`
+                  ? t`$1,750 setup + $210 for the first month today, then $210 / month. Pay securely online; your plan activates as soon as the payment succeeds.`
                   : plan === 'Starter'
                     ? t`$210 / month + $1,750 one-time setup. EZOFIS reviews your request and emails your activation code.`
                     : t`EZOFIS sales contacts you, then emails your activation code.`}
