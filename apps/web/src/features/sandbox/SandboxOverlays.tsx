@@ -788,7 +788,8 @@ const SandboxOverlays = () => {
       else if (status.canCreateSandbox) setOpen({ preparingOpen: true })
       return
     }
-    if (environment === 'sandbox') {
+    // Sandbox: the setup chosen before the switch. App: onboarding picked App, which went live and switched here.
+    if (environment === 'sandbox' || environment === 'live') {
       const pending = takePendingSetup()
       if (pending)
         launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
