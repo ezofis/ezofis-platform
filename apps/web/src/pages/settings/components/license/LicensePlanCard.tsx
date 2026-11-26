@@ -313,9 +313,26 @@ const LicensePlanCard = ({
             </Tile>
           </>
         )}
-        <Tile icon='lucide:building-2' label={t`Workspace`}>
-          <span title={tenantName}>{tenantName || '—'}</span>
-        </Tile>
+        {d ? (
+          // Bought online: the billing name and email on the invoices (changed in Manage billing).
+          <Tile
+            icon='lucide:receipt-text'
+            label={t`Billing information`}
+            hint={
+              <span title={d.billingEmail ?? undefined}>
+                {d.billingEmail || '—'}
+              </span>
+            }
+          >
+            <span title={d.billingName ?? undefined}>
+              {d.billingName || tenantName || '—'}
+            </span>
+          </Tile>
+        ) : (
+          <Tile icon='lucide:building-2' label={t`Workspace`}>
+            <span title={tenantName}>{tenantName || '—'}</span>
+          </Tile>
+        )}
       </div>
 
       {/* What's included */}

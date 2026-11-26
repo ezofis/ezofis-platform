@@ -170,6 +170,9 @@ export type BillingConfig = {
 
 /** License page Subscription card (online Starter). Amounts in cents. */
 export type SubscriptionDetails = {
+  /** Billing information from the payment service's customer (name and email on the invoices). */
+  billingEmail?: null | string
+  billingName?: null | string
   cancelAt: null | string
   cancelAtPeriodEnd: boolean
   canceledAt: null | string

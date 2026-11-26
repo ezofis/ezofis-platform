@@ -55,7 +55,7 @@ public sealed record SubscriptionInvoice(string Id, string? Number, DateTime Dat
 public sealed record SubscriptionDetails(string Plan, int Users, string Status, DateTime? StartedAt,
     DateTime? CurrentPeriodEnd, bool CancelAtPeriodEnd, DateTime? CancelAt, DateTime? CanceledAt,
     long? NextAmount, string Currency, string? CardBrand, string? CardLast4, int? CardExpMonth, int? CardExpYear,
-    IReadOnlyList<SubscriptionInvoice> Invoices, bool Live);
+    IReadOnlyList<SubscriptionInvoice> Invoices, bool Live, string? BillingName = null, string? BillingEmail = null);
 
 /// <summary>Where a Checkout payment stands for the success page.</summary>
 public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
@@ -353,7 +353,7 @@ public sealed class StripeBillingService(
         {
             var client = Client();
             var sub = await new SubscriptionService(client).GetAsync(row.StripeSubscriptionId,
-                new SubscriptionGetOptions { Expand = ["default_payment_method"] }, cancellationToken: ct);
+                new SubscriptionGetOptions { Expand = ["default_payment_method", "customer"] }, cancellationToken: ct);
             var item = sub.Items?.Data?.FirstOrDefault();
             var periodEnd = item?.CurrentPeriodEnd ?? row.CurrentPeriodEnd;
             var card = sub.DefaultPaymentMethod?.Card;
@@ -385,6 +385,9 @@ public sealed class StripeBillingService(
                         i.Status == "paid" ? i.AmountPaid : i.AmountDue, (i.Currency ?? _o.Currency).ToUpperInvariant(),
                         i.Status ?? "open", i.HostedInvoiceUrl, i.InvoicePdf))
                     .ToList(),
+                // Billing information as the Stripe customer holds it (edited in Manage billing).
+                BillingName = sub.Customer?.Name,
+                BillingEmail = sub.Customer?.Email,
                 Live = true,
             };
         }
