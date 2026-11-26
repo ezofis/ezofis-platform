@@ -22,6 +22,43 @@ export const genericAgentStepStillPolling = (
     ? updateCount < GENERIC_AGENT_MAX_POLLS
     : undefined
 
+/**
+ * The step a request was opened on has moved on and only the finished request
+ * is left: the AP Agent routed it straight to the End block (for example a
+ * Non-Invoice document that is Force Closed). Neither Inbox nor Sent has the
+ * opened step any more, and its Completed row is the End step, so without this
+ * the screen found no row and stayed on "Preparing your request...".
+ * Returns that End row (newest first), or null when the request is still live
+ * or the opened step is still around.
+ */
+export const pickFinishedStepAfterMoveOn = (
+  processItems: any[],
+  openedTransactionId: string,
+): any | null => {
+  if (!openedTransactionId || processItems.length === 0) return null
+  if (
+    processItems.some(
+      (item) => String(item.transactionId || '') === openedTransactionId,
+    )
+  ) {
+    return null
+  }
+  if (processItems.some((item) => !item.completedAtUtc)) return null
+  const finished = processItems
+    .filter(
+      (item) =>
+        String(item.stageType || '')
+          .trim()
+          .toUpperCase() === 'END',
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.completedAtUtc || b.transactionCreatedAt || 0).getTime() -
+        new Date(a.completedAtUtc || a.transactionCreatedAt || 0).getTime(),
+    )
+  return finished[0] ?? null
+}
+
 export const useRequestDetail = (
   workflowId: number | string | null,
   processId: number | string | null,
@@ -117,10 +154,16 @@ export const useRequestDetail = (
               )
             : null
 
+          const finishedStep = opened
+            ? null
+            : pickFinishedStepAfterMoveOn(processItems, openedTransactionId)
+
           if (newerInboxStep) {
             processData = { ...newerInboxStep, _supersedesOpened: true }
           } else if (opened) {
             processData = opened
+          } else if (finishedStep) {
+            processData = { ...finishedStep, _supersedesOpened: true }
           } else {
             // Numeric transaction ids sort descending. UUID ids fall back to
             // the newest timestamp. A completed Sent row must not replace the

@@ -18,6 +18,7 @@ import SettingsBreadcrumbs from '@/pages/settings/components/SettingsBreadcrumbs
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
 import cn from '@/utils/cn'
+import { getRequestBreadcrumbName } from './requestBreadcrumbName'
 
 const PageTitle = () => {
   const { t } = useLingui()
@@ -163,14 +164,13 @@ const PageTitle = () => {
     // Inbox, new request and request overview of one workflow all show
     // "Workflows > <workflow name>"; the list-tab badge (Inbox / Sent /
     // Approved) lives in the request header.
-    const requestWorkflowName = String(
-      (isRequestOpen ? selectedWorkflow?.name : null) ||
-        listWorkflowName ||
-        (isNewRequest
-          ? selectedWorkflow?.name || rawWorkflowData?.name
-          : null) ||
-        '',
-    )
+    const requestWorkflowName = getRequestBreadcrumbName({
+      isNewRequest,
+      isRequestOpen,
+      listWorkflowName,
+      rawWorkflowData,
+      selectedWorkflow,
+    })
     if (isRequestsRoute && requestWorkflowName) {
       const backToList = () => {
         if (isRequestOpen) closeRequest()

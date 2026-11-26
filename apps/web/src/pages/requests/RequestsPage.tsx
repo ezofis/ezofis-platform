@@ -20,6 +20,7 @@ import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { isPortalOnlyStart } from '@/pages/portal/helpers/portalWorkflowAccess'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
+import useRefreshListsOnRequestClose from '@/pages/requests/hooks/useRefreshListsOnRequestClose'
 import useAuthUserStore from '@/stores/authUserStore'
 import type {
   InboxItem,
@@ -344,6 +345,10 @@ const RequestsPage = () => {
     setRawWorkflowData: setRawWorflow,
     setRequestListTab,
   } = requestStore()
+
+  // Back from a request: its agent may have finished while it was open, so the
+  // lists (kept mounted, polled only for rows still waiting on an agent) reload.
+  useRefreshListsOnRequestClose(selectedItem)
 
   // Landing view: the inbox across every workflow ("All Workflows"), unless
   // the user last chose one workflow or a deep link / new request targets one.
