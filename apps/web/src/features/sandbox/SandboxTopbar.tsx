@@ -45,7 +45,7 @@ export const SandboxMark = () => {
 }
 
 /**
- * Right of the top bar: trial chip with Upgrade (trial App), the sandbox note, and sandbox creation progress.
+ * Right of the top bar: compact trial pill (trial App), Test mode (sandbox), and sandbox creation progress.
  * Switching App ⇄ Sandbox (and Create sandbox) lives in the profile menu (UserMenu).
  */
 export const SandboxRight = () => {
@@ -93,7 +93,11 @@ export const SandboxRight = () => {
       </span>
     )
   } else if (isSandbox) {
-    chip = <span className='sbx-note'>{t`Changes here do not affect App`}</span>
+    chip = (
+      <span className='sbx-test' title={t`Changes here do not affect App`}>
+        {t`Test mode`}
+      </span>
+    )
   }
 
   if (bgCreating)
