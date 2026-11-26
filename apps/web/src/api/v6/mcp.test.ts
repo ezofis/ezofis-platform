@@ -45,13 +45,14 @@ describe('normalizers', () => {
     expect(keys[0]).toMatchObject({
       client: 'claude-code',
       hint: 'ezm_…a1b2',
-      ownerName: 'Jordan Lee',
+      ownerEmail: 'jordan.lee@example.com',
       scope: 'mcp-read',
     })
     expect(keys[1].scope).toBe('mcp')
     expect(normalizeMcpActivity(fx.activity)[1]).toMatchObject({
       status: 403,
       tool: 'doc_delete_permanently',
+      user: 'sam.kim@example.com',
     })
   })
 
@@ -71,9 +72,9 @@ describe('toMcpError', () => {
     ).toBe('mcp_disabled')
     expect(
       toMcpError({
-        response: { data: { code: 'read_only_keys' }, status: 400 },
+        response: { data: { error: 'read_only_key' }, status: 403 },
       }).code,
-    ).toBe('read_only_keys')
+    ).toBe('read_only_key')
     const forbidden = toMcpError({ response: { status: 403 } })
     expect(forbidden.code).toBe('forbidden')
     const invalid = toMcpError({

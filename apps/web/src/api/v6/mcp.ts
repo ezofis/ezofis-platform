@@ -44,8 +44,8 @@ export type McpErrorCode =
   | 'invalid'
   | 'mcp_disabled'
   | 'mcp_not_allowed'
-  | 'notice_required'
-  | 'read_only_keys'
+  | 'notice_not_acknowledged'
+  | 'read_only_key'
   | 'unknown'
 
 export interface McpMyKey {
@@ -83,6 +83,8 @@ export interface McpSettings {
   acknowledgedAt: null | string
   acknowledgedBy: null | string
   enabled: boolean
+  /** False when EZOFIS has MCP switched off for the whole platform. */
+  platformEnabled: boolean
   readOnlyKeys: boolean
   /** Every role of the organization, with whether it may use MCP. */
   roles: McpRole[]
@@ -136,6 +138,7 @@ export const normalizeMcpSettings = (raw: unknown): McpSettings => {
     acknowledgedAt: strOrNull(r.acknowledged_at),
     acknowledgedBy: strOrNull(r.acknowledged_by),
     enabled: r.enabled === true,
+    platformEnabled: r.platform_enabled !== false,
     readOnlyKeys: r.read_only_keys === true,
     roles: list(r.roles)
       .map((x) => {
@@ -158,7 +161,9 @@ export const normalizeMcpOrgKeys = (raw: unknown): McpOrgKey[] =>
   list(Array.isArray(raw) ? raw : rec(raw).keys)
     .map((x) => {
       const k = rec(x)
-      const owner = rec(k.owner)
+      // The API sends the owner's email; an object {name, email} is read too.
+      const owner =
+        typeof k.owner === 'string' ? { email: k.owner } : rec(k.owner)
       return {
         client: strOrNull(k.client),
         createdAt: strOrNull(k.created_at),
@@ -175,16 +180,18 @@ export const normalizeMcpOrgKeys = (raw: unknown): McpOrgKey[] =>
     .filter((k) => k.id)
 
 export const normalizeMcpActivity = (raw: unknown): McpActivityItem[] =>
-  list(Array.isArray(raw) ? raw : rec(raw).items).map((x) => {
-    const a = rec(x)
-    return {
-      at: str(a.at),
-      client: strOrNull(a.client),
-      status: typeof a.status === 'number' ? a.status : 0,
-      tool: str(a.tool),
-      user: str(a.user),
-    }
-  })
+  list(Array.isArray(raw) ? raw : (rec(raw).calls ?? rec(raw).items)).map(
+    (x) => {
+      const a = rec(x)
+      return {
+        at: str(a.at),
+        client: strOrNull(a.client),
+        status: typeof a.status === 'number' ? a.status : 0,
+        tool: str(a.tool),
+        user: str(a.person) || str(a.user),
+      }
+    },
+  )
 
 /** The person's own keys from `/playground/keys`, MCP scopes only. */
 export const normalizeMyMcpKeys = (raw: unknown): McpMyKey[] =>
@@ -205,8 +212,8 @@ export const normalizeMyMcpKeys = (raw: unknown): McpMyKey[] =>
 const KNOWN_CODES: McpErrorCode[] = [
   'mcp_disabled',
   'mcp_not_allowed',
-  'notice_required',
-  'read_only_keys',
+  'notice_not_acknowledged',
+  'read_only_key',
 ]
 
 export const toMcpError = (e: unknown): McpError => {

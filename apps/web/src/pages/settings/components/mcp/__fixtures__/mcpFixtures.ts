@@ -8,6 +8,8 @@ export const settingsOff = {
   acknowledged_at: null,
   acknowledged_by: null,
   enabled: false,
+  key_max_days: 90,
+  platform_enabled: true,
   read_only_keys: false,
   roles: [
     { allowed: false, id: 'r-admin', name: 'Tenant Admin' },
@@ -21,6 +23,8 @@ export const settingsOn = {
   acknowledged_at: '2026-11-20T09:30:00Z',
   acknowledged_by: 'Jordan Lee',
   enabled: true,
+  key_max_days: 90,
+  platform_enabled: true,
   read_only_keys: true,
   roles: [
     { allowed: false, id: 'r-admin', name: 'Tenant Admin' },
@@ -40,7 +44,7 @@ export const orgKeys = {
       id: 'k1',
       last_used_at: '2026-11-25T16:00:00Z',
       name: 'Laptop',
-      owner: { email: 'jordan.lee@example.com', name: 'Jordan Lee' },
+      owner: 'jordan.lee@example.com',
       scope: 'mcp-read',
     },
     {
@@ -51,27 +55,27 @@ export const orgKeys = {
       id: 'k2',
       last_used_at: null,
       name: 'CI',
-      owner: { email: 'sam.kim@example.com', name: 'Sam Kim' },
+      owner: 'sam.kim@example.com',
       scope: 'mcp',
     },
   ],
 }
 
 export const activity = {
-  items: [
+  calls: [
     {
       at: '2026-11-25T16:00:00Z',
       client: 'claude-code',
+      person: 'jordan.lee@example.com',
       status: 200,
       tool: 'docs_query',
-      user: 'Jordan Lee',
     },
     {
       at: '2026-11-25T15:59:00Z',
       client: 'codex',
+      person: 'sam.kim@example.com',
       status: 403,
       tool: 'doc_delete_permanently',
-      user: 'Sam Kim',
     },
   ],
 }

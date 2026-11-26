@@ -145,7 +145,9 @@ describe('McpSettings', () => {
   it('lists every key in the organization and revokes one after asking', async () => {
     renderPage(true)
     expect(await screen.findByTestId('mcp-org-keys')).toBeTruthy()
-    expect(screen.getByTestId('mcp-org-keys').textContent).toContain('Sam Kim')
+    expect(screen.getByTestId('mcp-org-keys').textContent).toContain(
+      'sam.kim@example.com',
+    )
     fireEvent.click(screen.getByTestId('mcp-org-revoke-k2'))
     expect(mocks.api.revokeOrgKey).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('mcp-org-revoke-k2-confirm'))

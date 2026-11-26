@@ -92,6 +92,15 @@ export default function McpOrganizationSettings() {
     <div className='space-y-5'>
       <section aria-label={t`Organization`} className='space-y-3'>
         <h2 className='text-14 font-semibold text-gray-12'>{t`Organization`}</h2>
+        {!data.platformEnabled ? (
+          <p
+            className='rounded-xl border border-gray-4 bg-gray-2 p-3 text-13 text-gray-11'
+            data-testid='mcp-platform-off'
+            role='note'
+          >
+            {t`MCP is not available on this EZOFIS environment yet. You can prepare the settings; keys work once EZOFIS switches it on.`}
+          </p>
+        ) : null}
         <SettingSwitchRow
           checked={form.enabled}
           disabled={busy}

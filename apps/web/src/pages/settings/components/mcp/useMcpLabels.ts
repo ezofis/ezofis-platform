@@ -44,9 +44,9 @@ export default function useMcpLabels() {
         return t`MCP is switched off for your organization. Ask a Tenant Admin to switch it on.`
       case 'mcp_not_allowed':
         return t`Your role may not use MCP. Ask a Tenant Admin to add it under Settings > MCP.`
-      case 'notice_required':
+      case 'notice_not_acknowledged':
         return t`Read and accept the notice before switching MCP on.`
-      case 'read_only_keys':
+      case 'read_only_key':
         return t`Your organization allows only read-only MCP keys.`
       default:
         return fallback
