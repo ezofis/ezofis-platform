@@ -1,0 +1,196 @@
+# MCP manifest: the Reports and dashboards toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: reports
+title: Reports and dashboards
+default: false
+status: seeded
+summary: Reports, AI reports, dashboards and PDF templates. Reviewed in slice S13.
+routes:
+  # ApDashboardController
+  - route: POST /api/reports/ap-dashboard
+    include: true
+    tool: ap_dashboard
+    safety: read
+  - route: POST /api/reports/ap-dashboard/insights
+    include: true
+    tool: ap_dashboard_insights
+    safety: test
+  - route: GET /api/reports/ap-dashboard
+    include: false
+    reason: GET twin of the POST; one tool
+  # DashboardController
+  - route: POST /api/dashboard/schema
+    include: true
+    tool: dashboard_schema_generate
+    safety: test
+  - route: POST /api/dashboard/prompts
+    include: true
+    tool: dashboard_prompts
+    safety: test
+  - route: POST /api/dashboard/schema/save
+    include: true
+    tool: dashboard_schema_save
+    safety: live
+  - route: PUT /api/dashboard/schema/save
+    include: false
+    reason: Same action as POST /api/dashboard/schema/save; one tool
+  - route: GET /api/dashboard/schema/saved
+    include: true
+    tool: dashboard_schema_get
+    safety: read
+  - route: POST /api/dashboard/data
+    include: true
+    tool: dashboard_data
+    safety: read
+  - route: POST /api/dashboard/data/save
+    include: true
+    tool: dashboard_data_save
+    safety: live
+  - route: PUT /api/dashboard/data/save
+    include: false
+    reason: Same action as POST /api/dashboard/data/save; one tool
+  - route: GET /api/dashboard/data/saved
+    include: true
+    tool: dashboard_data_get
+    safety: read
+  - route: POST /api/dashboard/share
+    include: true
+    tool: dashboard_share
+    safety: live
+  # PdfTemplatesController
+  - route: GET /api/pdf-templates
+    include: true
+    tool: pdf_templates_list
+    safety: read
+  - route: GET /api/pdf-templates/{id}
+    include: true
+    tool: pdf_template_get
+    safety: read
+  - route: POST /api/pdf-templates
+    include: true
+    tool: pdf_template_create
+    safety: draft
+  - route: PUT /api/pdf-templates/{id}
+    include: true
+    tool: pdf_template_update
+    safety: live_if
+  - route: DELETE /api/pdf-templates/{id}
+    include: true
+    tool: pdf_template_delete
+    safety: destructive
+  # ReportAiBuilderController
+  - route: GET /api/report-ai-builder/types
+    include: true
+    tool: ai_report_types
+    safety: read
+  - route: GET /api/report-ai-builder/scope-options
+    include: true
+    tool: ai_report_scopes
+    safety: read
+  - route: GET /api/report-ai-builder
+    include: true
+    tool: ai_reports_list
+    safety: read
+  - route: POST /api/report-ai-builder/prompt
+    include: true
+    tool: ai_report_create_from_prompt
+    safety: test
+  - route: GET /api/report-ai-builder/{id}
+    include: true
+    tool: ai_report_get
+    safety: read
+  - route: PATCH /api/report-ai-builder/{id}
+    include: true
+    tool: ai_report_update
+    safety: draft
+  - route: DELETE /api/report-ai-builder/{id}
+    include: true
+    tool: ai_report_delete
+    safety: destructive
+  - route: POST /api/report-ai-builder/{id}/run
+    include: true
+    tool: ai_report_run
+    safety: test
+  # ReportBuilderController
+  - route: GET /api/report-builder
+    include: true
+    tool: reports_list
+    safety: read
+  - route: GET /api/report-builder/domains
+    include: true
+    tool: report_domains
+    safety: read
+  - route: GET /api/report-builder/forms
+    include: true
+    tool: report_forms
+    safety: read
+  - route: GET /api/report-builder/fields
+    include: true
+    tool: report_fields
+    safety: read
+  - route: POST /api/report-builder/preview
+    include: true
+    tool: report_preview
+    safety: read
+  - route: GET /api/report-builder/{id}
+    include: true
+    tool: report_get
+    safety: read
+  - route: GET /api/report-builder/{id}/data
+    include: true
+    tool: report_data
+    safety: read
+  - route: POST /api/report-builder
+    include: true
+    tool: report_create
+    safety: draft
+  - route: PUT /api/report-builder/{id}
+    include: true
+    tool: report_update
+    safety: live_if
+  - route: POST /api/report-builder/{id}/publish
+    include: true
+    tool: report_publish
+    safety: live
+  - route: DELETE /api/report-builder/{id}
+    include: true
+    tool: report_delete
+    safety: destructive
+  - route: POST /api/report-builder/{id}/run
+    include: true
+    tool: report_run
+    safety: read
+  # ReportAiBuilderController
+  - route: GET /api/reports/agent/types
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: GET /api/reports/agent/scope-options
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: GET /api/reports/agent
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: POST /api/reports/agent/prompt
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: GET /api/reports/agent/{id}
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: PATCH /api/reports/agent/{id}
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: DELETE /api/reports/agent/{id}
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder
+  - route: POST /api/reports/agent/{id}/run
+    include: false
+    reason: Second address of the same action (the controller has two [Route] attributes); the tools use the first address,
+      /api/report-ai-builder

@@ -1,0 +1,103 @@
+# MCP manifest: the Account toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: account
+title: Account
+default: true
+status: ready
+summary: Who you are, your organizations, your notifications, your keys and their usage, and asking EZOFIS support.
+routes:
+  # MeController
+  - route: GET /api/Me/tenants
+    include: true
+    tool: me_organizations
+    safety: read
+    title: My organizations
+    description: The organizations you belong to. This connection stays on one organization (the one your key was made in);
+      use another key for another organization.
+  - route: GET /api/Me/share-guest
+    include: true
+    tool: me_guest_status
+    safety: read
+    title: Am I a share guest
+    description: Whether you only have guest access (everything you can open was shared with you by link), which limits what
+      you can do.
+  # NotificationsController
+  - route: GET /api/notifications
+    include: true
+    tool: notifications_list
+    safety: read
+    title: My notifications
+    description: Your notifications, newest first. Optional category filter, for example workflow, form or upload.
+  - route: PATCH /api/notifications/{id}/read
+    include: true
+    tool: notification_mark_read
+    safety: draft
+    title: Mark a notification read
+    description: Mark one of your notifications as read. Only changes your own list.
+  - route: DELETE /api/notifications/{id}
+    include: true
+    tool: notification_delete
+    safety: draft
+    title: Delete a notification
+    description: Remove one of your notifications from your list. Only changes your own list.
+  # Playground/PlaygroundController
+  - route: GET /api/playground/info
+    include: false
+    reason: Playground page info; the MCP session tool says the same
+  - route: POST /api/playground/keys
+    include: false
+    reason: A key can never make keys; creating an MCP key is done signed in, in the app (decision 4)
+  - route: GET /api/playground/keys
+    include: true
+    tool: api_keys_list
+    safety: read
+    title: My keys
+    description: Your keys in this organization (only the last characters of each are shown), with when each was last used.
+      Keys are made in the app, never through MCP.
+  - route: POST /api/playground/keys/{id}/rotate
+    include: false
+    reason: Returns a new secret key; done signed in, in the app
+  - route: DELETE /api/playground/keys/{id}
+    include: true
+    tool: api_key_revoke
+    safety: live
+    title: Revoke one of my keys
+    description: Turn off one of your keys. It stops working within a minute. If it is the key this connection uses, the
+      connection stops working too.
+    confirm_summary: Revoke key {id}. It stops working within a minute and cannot be turned back on; anything using it
+      (including this connection, if it is this key) stops.
+  - route: GET /api/playground/usage
+    include: true
+    tool: api_usage
+    safety: read
+    title: My key usage
+    description: "Calls made with your keys in this organization over the last days (1 to 90, default 7): totals, calls per
+      day and the latest calls."
+  - route: GET /api/playground/endpoints
+    include: false
+    reason: Playground reference; the tool finder replaces it
+  - route: GET /api/playground/openapi.json
+    include: false
+    reason: Public document; the MCP resources link it
+  - route: GET /api/playground/llms.txt
+    include: false
+    reason: Public text for AI tools; an MCP resource
+  # SupportTicketsController
+  - route: POST /api/support-tickets
+    include: true
+    tool: support_ticket_create
+    safety: live
+    title: Ask EZOFIS support
+    description: Send a support ticket to the EZOFIS support team. Write the problem in plain words; do not include
+      passwords or keys.
+    confirm_summary: Send this support ticket to EZOFIS support. The text you wrote leaves your organization and goes to the
+      EZOFIS support team.
+  # UsersController
+  - route: GET /api/usersession
+    include: true
+    tool: me_session
+    safety: read
+    title: Who am I
+    description: Your profile in this organization and what your role lets you do (permission keys). Call this to check what
+      you may do before you try.

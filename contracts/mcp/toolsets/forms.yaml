@@ -1,0 +1,96 @@
+# MCP manifest: the Forms toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: forms
+title: Forms
+default: false
+status: seeded
+summary: Use forms (entries, lookups) and build them. Reviewed in slice S10 with the field-level design API.
+routes:
+  # FormController
+  - route: POST /api/form/uploadMasterFile
+    include: false
+    reason: Multipart; replaced by `file_upload_finish` with target `form_master_file` (decision 7)
+  - route: POST /api/form
+    include: true
+    tool: form_create_from_json
+    safety: draft
+  - route: GET /api/form/all
+    include: true
+    tool: forms_list
+    safety: read
+  - route: POST /api/form/all
+    include: true
+    tool: forms_search
+    safety: read
+  - route: PUT /api/form/{id}
+    include: true
+    tool: form_replace_json
+    safety: live_if
+  - route: DELETE /api/form/{id}
+    include: true
+    tool: form_delete
+    safety: destructive
+  - route: POST /api/form/{id}/entry/{entryId}
+    include: true
+    tool: form_entry_save
+    safety: live
+  - route: PUT /api/form/{id}/entry/{entryId}
+    include: false
+    reason: Same action as POST /api/form/{id}/entry/{entryId}; one tool
+  - route: DELETE /api/form/{id}/entry/{entryId}
+    include: true
+    tool: form_entry_delete
+    safety: live
+  - route: DELETE /api/form/{id}/entry/{entryId}/permanent
+    include: true
+    tool: form_entry_delete_permanently
+    safety: destructive
+  - route: POST /api/form/{id}/entry/{entryId}/restore
+    include: true
+    tool: form_entry_restore
+    safety: live
+  - route: GET /api/form/{id}/entry/controls
+    include: true
+    tool: form_entry_fields
+    safety: read
+  - route: GET /api/form/{id}/controls
+    include: true
+    tool: form_fields
+    safety: read
+  - route: POST /api/form/{id}/entry/all
+    include: true
+    tool: form_entries
+    safety: read
+  - route: GET /api/form/{id}/entry/all
+    include: false
+    reason: Same as the POST list with fewer filters; one tool (`form_entries`)
+  - route: POST /api/form/{id}/entry/by-column
+    include: true
+    tool: form_entries_by_column
+    safety: read
+  - route: PUT /api/form/{id}/entry/by-column
+    include: true
+    tool: form_entries_update_by_column
+    safety: live
+  - route: POST /api/form/{id}/entry/upsert
+    include: true
+    tool: form_entry_upsert
+    safety: live
+  - route: GET /api/form/{id}/entry/{entryId}
+    include: true
+    tool: form_entry_get
+    safety: read
+  - route: GET /api/form/{id}/access
+    include: true
+    tool: form_access
+    safety: read
+  - route: GET /api/form/{id}
+    include: true
+    tool: form_get
+    safety: read
+  # MasterResolveController
+  - route: GET /api/master/resolve
+    include: true
+    tool: master_resolve
+    safety: read

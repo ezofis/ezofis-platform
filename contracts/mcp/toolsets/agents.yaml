@@ -1,0 +1,487 @@
+# MCP manifest: the Agents toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: agents
+title: Agents
+default: true
+status: ready
+summary: Build, test, evaluate, publish and use Agent Builder agents (the Agent Builder MCP contract), and follow agent
+  runs in workflows.
+routes:
+  # AgentActivityController
+  - route: GET /api/agent-activity/workflows
+    include: true
+    tool: agent_activity_workflows
+    safety: read
+    title: Workflows with agent steps
+    description: Workflows that have agent steps, with counts of recent agent runs and failures. Tenant Admin only.
+  - route: GET /api/agent-activity/workflows/{workflowId}/runs
+    include: true
+    tool: agent_activity_runs
+    safety: read
+    title: Agent runs of a workflow
+    description: Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones.
+      Tenant Admin only.
+  - route: POST /api/agent-activity/workflows/{workflowId}/runs/retry
+    include: true
+    tool: agent_activity_retry
+    safety: live
+    title: Retry failed agent runs
+    description: Run failed agent steps again on live requests of a workflow. The agent writes its results into those
+      requests, and they may move on.
+    confirm_summary: Run the failed agent steps again on the listed requests of this workflow. The agent writes into live
+      requests and they may move to the next step.
+  # AgentBuilderController.Evaluation
+  - route: POST /api/agent-builder/agents/{slug}/test-sets
+    include: true
+    source: agent-builder
+    tools:
+      - test_set_create
+  - route: PATCH /api/agent-builder/test-sets/{setId}
+    include: true
+    source: agent-builder
+    tools:
+      - test_set_update
+  - route: DELETE /api/agent-builder/test-sets/{setId}
+    include: true
+    source: agent-builder
+    tools:
+      - test_set_delete
+  - route: GET /api/agent-builder/test-sets/{setId}/cases
+    include: true
+    source: agent-builder
+    tools:
+      - test_set_cases
+  - route: POST /api/agent-builder/test-sets/{setId}/cases
+    include: true
+    source: agent-builder
+    tools:
+      - test_case_add
+  - route: POST /api/agent-builder/test-sets/{setId}/import
+    include: true
+    source: agent-builder
+    tools:
+      - test_cases_import
+  - route: GET /api/agent-builder/test-cases/{caseId}
+    include: true
+    source: agent-builder
+    tools:
+      - test_case_get
+  - route: PATCH /api/agent-builder/test-cases/{caseId}
+    include: true
+    source: agent-builder
+    tools:
+      - test_case_update
+  - route: DELETE /api/agent-builder/test-cases/{caseId}
+    include: true
+    source: agent-builder
+    tools:
+      - test_case_delete
+  - route: POST /api/agent-builder/agents/{slug}/evaluations/estimate
+    include: true
+    source: agent-builder
+    tools:
+      - evaluation_estimate
+  - route: POST /api/agent-builder/agents/{slug}/evaluations
+    include: true
+    source: agent-builder
+    tools:
+      - evaluation_start
+  - route: GET /api/agent-builder/agents/{slug}/evaluations
+    include: true
+    source: agent-builder
+    tools:
+      - evaluations_list
+  - route: GET /api/agent-builder/agents/{slug}/evaluations/{evaluationId}
+    include: true
+    source: agent-builder
+    tools:
+      - evaluation_get
+  - route: POST /api/agent-builder/agents/{slug}/evaluations/{evaluationId}/cancel
+    include: true
+    source: agent-builder
+    tools:
+      - evaluation_cancel
+  - route: GET /api/agent-builder/agents/{slug}/evaluations/{evaluationId}/cases/{caseId}
+    include: true
+    source: agent-builder
+    tools:
+      - evaluation_case_why
+  - route: GET /api/agent-builder/agents/{slug}/publish-readiness
+    include: true
+    source: agent-builder
+    tools:
+      - agent_publish_readiness
+  - route: POST /api/agent-builder/agents/{slug}/draft/try
+    include: true
+    source: agent-builder
+    tools:
+      - agent_try
+  - route: POST /api/agent-builder/agents/{slug}/draft/try/{session}/turns
+    include: true
+    source: agent-builder
+    tools:
+      - agent_try_turn
+  - route: DELETE /api/agent-builder/agents/{slug}/draft/try/{session}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_try_end
+  - route: POST /api/agent-builder/agents/{slug}/draft/try/{session}/save-case
+    include: true
+    source: agent-builder
+    tools:
+      - agent_try_save_case
+  # AgentBuilderController.Lifecycle
+  - route: GET /api/agent-builder/agents/overview
+    include: true
+    source: agent-builder
+    tools:
+      - agents_overview
+  - route: POST /api/agent-builder/agents
+    include: true
+    source: agent-builder
+    tools:
+      - agent_create
+  - route: POST /api/agent-builder/agents/import
+    include: true
+    source: agent-builder
+    tools:
+      - agent_import
+  - route: GET /api/agent-builder/agents/{slug}/definition
+    include: true
+    source: agent-builder
+    tools:
+      - agent_export
+  - route: PATCH /api/agent-builder/agents/{slug}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_update
+  - route: POST /api/agent-builder/agents/{slug}/archive
+    include: true
+    source: agent-builder
+    tools:
+      - agent_archive
+  - route: POST /api/agent-builder/agents/{slug}/restore
+    include: true
+    source: agent-builder
+    tools:
+      - agent_restore
+  - route: DELETE /api/agent-builder/agents/{slug}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_delete
+  - route: GET /api/agent-builder/templates
+    include: true
+    source: agent-builder
+    tools:
+      - templates_list
+  - route: GET /api/agent-builder/templates/{id}
+    include: true
+    source: agent-builder
+    tools:
+      - template_get
+  - route: POST /api/agent-builder/templates/{id}/install
+    include: true
+    source: agent-builder
+    tools:
+      - template_install
+  # AgentBuilderController.MappingEditor
+  - route: POST /api/agent-builder/mapping/form-schema
+    include: false
+    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+  - route: POST /api/agent-builder/mapping/preview
+    include: false
+    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+  - route: GET /api/agent-builder/runs
+    include: false
+    reason: Mapping editor run picker (#616 §7.12)
+  # AgentBuilderController.RunPanel
+  - route: GET /api/agent-builder/agents/{slug}/run-history
+    include: true
+    source: agent-builder
+    tools:
+      - agent_run_history
+  - route: GET /api/agent-builder/agents/{slug}/test-sets
+    include: true
+    source: agent-builder
+    tools:
+      - test_sets_list
+  - route: POST /api/agent-builder/agents/{slug}/test-cases
+    include: true
+    tool: test_case_save
+    safety: draft
+    title: Save a run as a test case
+    description: Save the input and expected answer of a run as a test case of the agent. Prefer agent_try_save_case after a
+      try run.
+  # AgentBuilderController.Settings
+  - route: GET /api/agent-builder/settings
+    include: true
+    source: agent-builder
+    tools:
+      - settings_get
+  - route: PUT /api/agent-builder/settings
+    include: true
+    source: agent-builder
+    tools:
+      - settings_set
+  - route: GET /api/agent-builder/agents/{slug}/publish-policy
+    include: true
+    source: agent-builder
+    tools:
+      - agent_policy_get
+  - route: PUT /api/agent-builder/agents/{slug}/publish-policy
+    include: true
+    source: agent-builder
+    tools:
+      - agent_policy_set
+  - route: GET /api/agent-builder/staff/role-split
+    include: false
+    reason: EZOFIS staff only (decision 12)
+  - route: POST /api/agent-builder/staff/role-split
+    include: false
+    reason: EZOFIS staff only (decision 12)
+  # AgentBuilderController.Use
+  - route: POST /api/agent-builder/agents/{slug}/use/new-workflow
+    include: true
+    source: agent-builder
+    tools:
+      - agent_use_new_workflow
+  - route: POST /api/agent-builder/agents/{slug}/use/attach
+    include: true
+    source: agent-builder
+    tools:
+      - agent_use_attach
+  - route: GET /api/agent-builder/agents/{slug}/use/where-used
+    include: true
+    source: agent-builder
+    tools:
+      - agent_where_used
+  # AgentBuilderController.WorkflowCopies
+  - route: GET /api/agent-builder/agents/{slug}/workflow-copies
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: POST /api/agent-builder/agents/{slug}/workflow-copies
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: GET /api/agent-builder/workflow-copies/{copySlug}
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: POST /api/agent-builder/workflow-copies/{copySlug}/update-from-shared
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: POST /api/agent-builder/workflow-copies/{copySlug}/clone
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: POST /api/agent-builder/workflow-copies/{copySlug}/archive
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  - route: POST /api/agent-builder/workflow-copies/{copySlug}/promote
+    include: false
+    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+  # AgentBuilderController
+  - route: GET /api/agent-builder/status
+    include: true
+    source: agent-builder
+    tools:
+      - agent_builder_status
+  - route: GET /api/agent-builder/agents
+    include: false
+    reason: Picker list; `agents_overview` gives more (#616 §7.12)
+  - route: GET /api/agent-builder/agents/{slug}/versions
+    include: true
+    source: agent-builder
+    tools:
+      - agent_versions
+  - route: GET /api/agent-builder/agent-versions/{id}/summary
+    include: false
+    reason: Covered by `agent_draft_get` / `agent_export` (#616 §7.12)
+  - route: POST /api/agent-builder/test-files
+    include: true
+    source: agent-builder
+    tools:
+      - agent_test_file_upload
+  - route: POST /api/agent-builder/test-runs
+    include: true
+    source: agent-builder
+    tools:
+      - agent_test_run
+  - route: GET /api/agent-builder/runs/{id}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_run_get
+  - route: POST /api/agent-builder/agent-versions/{id}/publish
+    include: true
+    source: agent-builder
+    tools:
+      - agent_publish
+  - route: POST /api/agent-builder/agents/{slug}/rollback
+    include: false
+    reason: Legacy rollback without ETag; replaced by `agent_rollback` (#616)
+  - route: GET /api/agent-builder/agents/{slug}/draft
+    include: true
+    source: agent-builder
+    tools:
+      - agent_draft_get
+  - route: GET /api/agent-builder/agents/{slug}/draft/sections/{section}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_section_get
+  - route: PUT /api/agent-builder/agents/{slug}/draft/sections/{section}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_section_set
+  - route: GET /api/agent-builder/agents/{slug}/draft/checks/editor
+    include: true
+    source: agent-builder
+    tools:
+      - agent_checks_editor
+  - route: GET /api/agent-builder/agents/{slug}/draft/checks/samples
+    include: true
+    source: agent-builder
+    tools:
+      - agent_check_samples
+  - route: POST /api/agent-builder/agents/{slug}/draft/checks/compile
+    include: true
+    source: agent-builder
+    tools:
+      - agent_check_compile
+  - route: POST /api/agent-builder/agents/{slug}/draft/checks/test
+    include: true
+    source: agent-builder
+    tools:
+      - agent_check_test
+  - route: GET /api/agent-builder/agents/{slug}/draft/tools
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tools_get
+  - route: POST /api/agent-builder/agents/{slug}/draft/tools/formula/test
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_test
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/formula/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_set
+  - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/formula/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_delete
+  - route: POST /api/agent-builder/agents/{slug}/draft/tools/http/test
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_test
+  - route: POST /api/agent-builder/agents/{slug}/draft/tools/agent/test
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_test
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/http/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_set
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/agent/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_set
+  - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/http/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_delete
+  - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/agent/{name}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_delete
+  - route: GET /api/agent-builder/agents/{slug}/draft/tools/settings
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_settings_get
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/settings
+    include: true
+    source: agent-builder
+    tools:
+      - agent_tool_settings_set
+  - route: GET /api/agent-builder/agents/{slug}/draft/history
+    include: true
+    source: agent-builder
+    tools:
+      - agent_history
+  - route: GET /api/agent-builder/agents/{slug}/draft/diff
+    include: true
+    source: agent-builder
+    tools:
+      - agent_diff
+  - route: POST /api/agent-builder/agents/{slug}/draft/rollback
+    include: true
+    source: agent-builder
+    tools:
+      - agent_rollback
+  - route: GET /api/agent-builder/agents/{slug}/draft/settings
+    include: true
+    source: agent-builder
+    tools:
+      - agent_gate_get
+  - route: PUT /api/agent-builder/agents/{slug}/draft/settings
+    include: true
+    source: agent-builder
+    tools:
+      - agent_gate_set
+  - route: GET /api/agent-builder/agents/{slug}/draft/audit
+    include: true
+    source: agent-builder
+    tools:
+      - agent_audit
+  - route: POST /api/agent-builder/mapping/suggest
+    include: false
+    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+  - route: POST /api/agent-builder/mapping/validate
+    include: false
+    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+  # AgentBuilderDataController
+  - route: GET /api/agent-builder/agents/{slug}/data/{rest}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_data_diff
+      - agent_data_get
+      - agent_data_history
+      - agent_data_overview
+      - agent_document_get
+      - agent_documents_list
+      - agent_table_rows_search
+  - route: POST /api/agent-builder/agents/{slug}/data/{rest}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_data_create
+      - agent_data_publish
+      - agent_data_rollback
+      - agent_data_rows
+      - agent_table_paste
+      - agent_table_rename
+      - agent_variant_rules_test
+  - route: PUT /api/agent-builder/agents/{slug}/data/{rest}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_data_save
+  - route: DELETE /api/agent-builder/agents/{slug}/data/{rest}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_data_delete

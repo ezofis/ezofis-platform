@@ -1,0 +1,103 @@
+# MCP manifest
+
+The reviewed list of what the EZOFIS MCP server may do: for **every** API route, whether coding assistants can call it (and as which tool, toolset and safety class) or why not. Design: [`docs/architecture/mcp-server-design.md`](../../docs/architecture/mcp-server-design.md) (sections 4.2 and 5). Since slice S2 this folder, not Appendix A of the design, is the source.
+
+| Path | What | Edited by |
+|---|---|---|
+| `toolsets/<toolset>.yaml` | One file per toolset: its routes, in or out | People (reviewed in PRs) |
+| `excluded.yaml` | Routes that belong to no toolset (sign-in, EZOFIS staff, payments, internal, anonymous): all out, with reasons | People |
+| `generated/openapi.json` | Snapshot of the API's OpenAPI document (`/swagger/v1/swagger.json`) | `tools/mcp-manifest/scripts/openapi-snapshot.sh` |
+| `generated/tools.json` | The MCP tool catalogue (read by `services/mcp`) | `npm run generate` in `tools/mcp-manifest` |
+| `generated/routes.json` | The allow-list the API middleware checks for MCP keys | `npm run generate` |
+
+Never edit `generated/` by hand. CI (`MCP manifest (matches the API)` in `.github/workflows/pr-checks.yml`, part of the CI gate) fails when they are out of date.
+
+## Adding or changing an API route
+
+Every new controller route fails CI until it has a decision here. That is the point: nothing reaches coding assistants by accident, and nothing is left out without a reason.
+
+1. Change the controller as usual.
+2. Refresh the OpenAPI snapshot (needs the .NET 10 SDK, or Docker):
+   ```bash
+   tools/mcp-manifest/scripts/openapi-snapshot.sh            # or: --docker
+   ```
+3. Run the generator. It lists every route without a decision:
+   ```bash
+   cd tools/mcp-manifest && npm ci && npm run generate
+   ```
+4. Add an entry to the toolset file the route belongs to (`excluded.yaml` if none), next to its controller's other routes:
+   - **Out:** `include: false` and a `reason` people can check later ("Multipart; replaced by upload sessions (decision 7)").
+   - **In:** `include: true`, a `tool` name and a `safety` class. In a **ready** toolset also a `title`, a plain `description`, and a `confirm_summary` for `live`, `live_if` and `destructive` tools.
+5. Run `npm run generate` again until it reports no problems, and commit the YAML and `generated/` together.
+
+A route that is removed or renamed in the API also fails CI ("no such route in the API"): remove or fix its entry. Renaming a shipped tool keeps the old name for one release (design 5.2).
+
+## Toolset file
+
+```yaml
+toolset: requests          # must match the file name
+title: Requests
+default: false             # on for new connections (account and agents only)
+status: ready              # ready: generated into tools.json and routes.json; seeded: decisions only, not offered yet
+summary: Start requests, work your inbox, ...
+routes:
+  # WorkflowsController     (comments group routes by controller)
+  - route: POST /api/Workflows/{id}/start/json     # METHOD and path as in openapi.json (case and {constraints} do not matter)
+    include: true
+    tool: request_start                            # <noun>_<verb>, ^[a-z][a-z0-9_]*$, at most 64 characters, unique
+    safety: live                                   # read | test | draft | draft_or_live | live_if | live | destructive
+    title: Start a request
+    description: Start a new request in a workflow, ...   # shown to MCP users and their AI provider
+    confirm_summary: Start a request in workflow {id}. It goes to the first step's people at once.
+    hide_params: [attachment]                      # never shown to the model
+  - route: POST /api/repositories/{id}/items/upload
+    include: false
+    reason: Multipart; replaced by the upload session (decision 7)
+```
+
+Optional keys on an "in" entry: `rename_params` (`{apiName: toolName}`), `hide_params`, `open_world: true` (sends something outside: email, share link, signature invite), `idempotency` (`required` / `optional` / `none`), `confirm_facts` (read calls the server makes before asking), `lookup` (`{param: list_tool}`), `poll`, `tags` (extra words for the tool finder), `uses_model_tokens` (default: true for `test`).
+
+**Agent Builder routes** (`agents.yaml`) do not define tools; they point at the tools of the Agent Builder contract ([`contracts/agent-builder/mcp-tools.json`](../agent-builder/mcp-tools.json), PR #616), which are copied into `tools.json` unchanged:
+
+```yaml
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/http/{name}
+    include: true
+    source: agent-builder
+    tools: [agent_tool_set]       # safety and confirmation come from mcp-tools.json
+```
+
+### Text rules
+`title`, `description` and `confirm_summary` are public text: they go to the person's AI provider. Plain words, the person's view ("your inbox"), no internal details. The check rejects: blob, schema, hangfire, tenantId, connection string, staff. Placeholders in `confirm_summary` (`{id}`) must be inputs of the tool; the MCP server adds the "outside your organization" warning for `open_world` tools itself (design 5.4).
+
+### Safety classes (design 5.3)
+| Class | Meaning | Confirmation | Read-only (`mcp-read`) keys |
+|---|---|---|---|
+| `read` | Reads, including read-only POSTs (queries, previews, estimates) | never | allowed |
+| `test` | Uses model tokens or OCR, stores nothing others see | never | refused |
+| `draft` | New things nobody acts on yet, or only the person's own items | never | refused |
+| `draft_or_live` | Agent definition and data saves: draft with the gate on, live with it off | when the save is live | refused |
+| `live_if` | Live only in some states (published, in use, folder starts a workflow) | when the facts say live | refused |
+| `live` | Others see it or act on it, it leaves EZOFIS, or it changes a running process | always | refused |
+| `destructive` | Cannot be brought back | always, "This cannot be undone." | refused |
+
+## What the checks enforce (`npm run check`)
+- Every operation in `generated/openapi.json` **and** every route in `services/api/src/Api/Controllers/**` (including ones hidden from Swagger with `[ApiExplorerSettings(IgnoreApi = true)]`) has exactly one entry; every entry names a route that exists.
+- Out entries have a reason. In entries have a valid, unique tool name and a safety class.
+- No anonymous (`[AllowAnonymous]`) or EZOFIS-staff (`PlatformStaff`) route, no route under the always-blocked prefixes (`/api/auth`, `/api/admin`, `/api/Signup`, `/hangfire`, `/swagger`, key creation), no multipart or file-bytes input is ever in (files use upload sessions, decision 7).
+- In ready toolsets: title, description, `confirm_summary` for live/live_if/destructive tools, valid placeholders, no internal words.
+- `generated/tools.json` and `generated/routes.json` are what the generator makes now; `generated/openapi.json` is what the API serves now.
+
+## Outputs
+**`routes.json`** (for `PlaygroundApiKeyMiddleware`, design 4.2 step 5): `{version: 1, routes: [{method, route, safety, toolset, tools}]}`. Matching: the endpoint's method plus its route template, both normalized as in `tools/mcp-manifest/src/routes.js` (leading `/`, lower case, `{id:guid}` → `{id}`, `{x?}` → `{x}`, `{**rest}` → `{rest}`). A route serving several tools (the Agent Builder `data/{**rest}` routes) carries the strictest of their classes. Only ready toolsets are included.
+
+**`tools.json`** (for `services/mcp`): `{version: 1, toolsets: [...], tools: [...]}`. Each tool is an MCP tool definition (`name`, `title`, `description`, `inputSchema` in JSON Schema 2020-12 with `$ref`s inlined, `annotations`) plus `_meta["ezofis/mcp"]`: `toolset`, `safety`, `confirm` (`never`, `when_save_is_live`, `when_target_is_live`, `always`), `source` (`openapi` or `agent-builder`), `method`, `route`, `params` (`name`, `in`, `api_name`), `body` (`mode: fields` with the flattened body fields, or `mode: whole` with the input named `body`), `uses_model_tokens`, `idempotency`, and the manifest's `confirm_summary`, `confirm_facts`, `lookup`, `poll`, `tags` when set. Header parameters, `tenantId` and share tokens never appear.
+
+## Toolset status today
+| Toolset | Status | Reviewed in |
+|---|---|---|
+| account, agents, requests, documents | ready | S2 (descriptions); S7 and S8 refine confirmation facts, idempotency and lookups |
+| workflow_design, forms | seeded | S9, S10 (with the new design APIs) |
+| portals | seeded, no routes | S12 (all tools hand-built over the new portal API) |
+| sign, connectors, reports, admin | seeded | S13 |
+
+To make a seeded toolset ready: add title, description and confirmation summaries, set `status: ready`, run `npm run generate`.
