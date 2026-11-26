@@ -76,7 +76,7 @@ public sealed class StripeBillingService(
         : throw new StripeBillingException("Online payment is not set up yet. Request the plan instead.", 503);
 
     /// <summary>Starts Checkout for Starter and returns the Stripe-hosted payment page URL.</summary>
-    public async Task<string> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
+    public async Task<(string Url, string SessionId)> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
     {
         var client = Client();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -160,7 +160,7 @@ public sealed class StripeBillingService(
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Stripe Checkout {SessionId} started for tenant {TenantId}.", session.Id, tenantId);
-        return session.Url;
+        return (session.Url, session.Id);
     }
 
     /// <summary>

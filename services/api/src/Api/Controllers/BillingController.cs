@@ -38,15 +38,16 @@ public sealed class BillingController(
     /// <param name="Origin">The web app's origin (window.location.origin), for the success and cancel links.</param>
     public sealed record CheckoutRequest(string? Origin);
 
-    /// <summary>Starts Stripe Checkout for Starter; returns the Stripe payment page URL to redirect to.</summary>
+    /// <summary>Starts Stripe Checkout for Starter; returns the Stripe payment page URL and the checkout session id.</summary>
     [HttpPost("checkout")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     public Task<IActionResult> Checkout([FromBody] CheckoutRequest req, CancellationToken ct) => Run(async () =>
     {
         if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
         var email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email) ?? "";
-        var url = await billing.CreateCheckoutAsync(tenantId, email, ReturnBase(req.Origin), ct);
-        return Ok(new { url });
+        var (url, sessionId) = await billing.CreateCheckoutAsync(tenantId, email, ReturnBase(req.Origin), ct);
+        // sessionId lets the app wait for this payment while Stripe is open in its own tab.
+        return Ok(new { url, sessionId });
     });
 
     /// <summary>Success page: activates the plan once Stripe says the session is paid (pending / active / failed).</summary>
