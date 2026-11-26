@@ -319,6 +319,28 @@ records:
 - `records` is checked when the definition loads: `find_record` needs at least one entry, and `records` need the tool. A definition
   without `records` keeps its content hash. Code: `tools/records.py`, `store/records_repo.py`. Tests: `test_find_record.py`.
 
+## `search_tickets` (earlier tickets of a workflow, read only)
+
+```yaml
+tools: [submit_output, search_tickets]
+tickets:
+  - name: same_workflow          # no workflow / workflow_id: the workflow of the ticket the run works on
+    key_fields: [Invoice Number, Vendor]
+  - name: invoices
+    workflow: Invoice Process    # or workflow_id: <uuid>; form: <name> when the tickets use more than one form
+    fields: [Invoice Number, Vendor, Amount]
+```
+
+- The model calls `search_tickets(source, match={"Invoice Number": "INV-77", "Vendor": "Acme"}, limit=5)`: an exact match (trimmed,
+  case ignored) on one to three form fields. The answer is `{source, found, count, more, tickets}`, newest first; each ticket has
+  `ticket` (its number), `instance_id`, `status` (Pending, Running, Paused, Completed, Failed, Cancelled), `created_at` and `fields`.
+- **The ticket the run works on is never in the answer.** The runner passes the run's `workflow_id` / `instance_id` to the tools
+  (`ToolContext.workflow_id`, `.instance_id`); a source without a workflow needs them (a run outside a ticket gets an error).
+- Where the data comes from: `workflow."Workflows"` (this tenant only), `workflow.process_form_<wf>` (ticket -> form entry, deleted links
+  left out), the form entry (read like `find_record`) and `workflow.workflow_instances_<wf>` (number, status, start time; optional).
+- Same rules and limits as `find_record`: only SELECTs, bound values, 20 tickets per call, 12,000 characters, 20 s. Code: `tools/tickets.py`,
+  `store/tickets_repo.py`. Tests: `test_search_tickets.py`.
+
 ## `derive_variant` (table-driven alternatives of a quote)
 
 Generic: the model supplies base lines (`code`, `category`, `qty`, `unit_price`) and boolean `facts`; a rules table (kind `table`) decides, a price table gives codes and prices (integer cents). Arguments `price_field`, `status_field`, `category_field`, `blocked_status` name the price table's columns. Rules table columns (all text): `key`, `variant`, `order`, `title`, `rule_ids`, `action` (`replace` | `add`, else the rule is reported as not derivable), `requires_categories`, `forbids_categories`, `requires_facts`, `forbids_facts`, `source_category`, `source_code_regex` (named groups become `{placeholders}`), `target_codes` (`|` separated templates), `target_category`, `remove_category`, `skip_target_regex`, `skip_reason`, `qty_multiplier`, `place` (`after_source` | `append`), `line_note`, `no_option_reason`. Full semantics: the docstring of `tools/variants.py`; an insurance example is in `tests/agent_builder/test_required_tools_and_generic.py`. Engine code must not name a customer or product: a test scans for that (customer-specific data lives in `builtin/`).

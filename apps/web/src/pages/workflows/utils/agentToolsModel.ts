@@ -57,6 +57,7 @@ const BUILTIN = new Set([
   'search_memory',
   'search_rules',
   'search_table',
+  'search_tickets',
   'submit_output',
 ])
 // Mirrors the server's sandbox pre-scan: a call or namespace that reaches outside the formula language.
