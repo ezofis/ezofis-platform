@@ -2,7 +2,7 @@
 
 | Folder | Contents |
 |---|---|
-| [`architecture/`](architecture) | Overview, runtime picture, tech stack |
+| [`architecture/`](architecture) | Overview, runtime picture, tech stack, MCP server design |
 | [`development/`](development) | Setup and commands, coding conventions |
 | [`operations/`](operations) | Risks and upgrades; runbooks go here |
 | [`decisions/`](decisions) | Architecture decision records (why things are the way they are) |
