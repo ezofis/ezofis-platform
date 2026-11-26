@@ -15808,6 +15808,274 @@
         }
       }
     },
+    "/api/mcp/settings": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "The organization's MCP settings: the switch, who acknowledged the notice, roles with \"Use MCP\", toolsets, read-only keys.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "Change the organization's MCP settings. Switching MCP on needs `acknowledge_notice: true`.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/keys": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "Every active MCP key of the organization (hint, owner, scope, created, expiry, last used, client). Never the keys.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/keys/{id}": {
+      "delete": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "Revoke one MCP key of anyone in the organization. It stops working within a minute.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/keys/revoke-all": {
+      "post": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "Revoke every MCP key of the organization. They stop working within a minute.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/activity": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "The latest MCP calls of the organization (who, tool, client, when, result); limit 1-100.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/session": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "For the EZOFIS MCP server, with an MCP key: who is connected (person, organization, key), the toolsets the\r\norganization allows and the person chose, and the person's coarse permissions.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/mcp/me/toolsets": {
+      "get": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "For the EZOFIS MCP server, with an MCP key: the toolsets the person chose (defaults: account, agents).",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mcp"
+        ],
+        "summary": "For the EZOFIS MCP server, with an MCP key: store the toolsets the person chose (all MCP connections of this person).",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpToolsetsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpToolsetsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpToolsetsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Me/tenants": {
       "get": {
         "tags": [
@@ -16837,7 +17105,7 @@
         "tags": [
           "Playground"
         ],
-        "summary": "Create a new API key for yourself in the organization you are signed in to. Needs your normal EZOFIS sign-in\r\n(an API key can't create keys). The full key is in this response only; it is stored as a hash. Keys are\r\nread-only unless `scope` is `read-write`.",
+        "summary": "Create a new API key for yourself in the organization you are signed in to. Needs your normal EZOFIS sign-in\r\n(an API key can't create keys). The full key is in this response only; it is stored as a hash. Keys are\r\nread-only unless `scope` is `read-write`. With scope `mcp` or `mcp-read` the key is an MCP key\r\n(`ezm_…`) for coding assistants: it needs an expiry (1 to 90 days), MCP switched on for the organization and the\r\n\"Use MCP\" permission.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -47482,6 +47750,55 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MasterResolveItemDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "McpSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "acknowledge_notice": {
+            "type": "boolean",
+            "description": "Must be true to switch MCP on (the notice about data sent to AI providers).",
+            "nullable": true
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Ids of the roles that hold \"Use MCP\"; every other role loses it.",
+            "nullable": true
+          },
+          "toolsets_allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "read_only_keys": {
+            "type": "boolean",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "A change to the MCP settings. Leave a field out to keep it."
+      },
+      "McpToolsetsRequest": {
+        "type": "object",
+        "properties": {
+          "toolsets": {
+            "type": "array",
+            "items": {
+              "type": "string"
             },
             "nullable": true
           }

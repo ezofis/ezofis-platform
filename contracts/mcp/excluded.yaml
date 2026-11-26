@@ -274,6 +274,34 @@ routes:
   - route: DELETE /api/me/push-devices
     include: false
     reason: Push devices of the mobile app (decision 4)
+  # McpController
+  - route: GET /api/mcp/settings
+    include: false
+    reason: Organization MCP settings; admins change them in the browser only, never through an MCP key
+  - route: PUT /api/mcp/settings
+    include: false
+    reason: Organization MCP settings; admins change them in the browser only, never through an MCP key
+  - route: GET /api/mcp/keys
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: DELETE /api/mcp/keys/{id}
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: POST /api/mcp/keys/revoke-all
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: GET /api/mcp/activity
+    include: false
+    reason: MCP activity log for admins; browser only
+  - route: GET /api/mcp/session
+    include: false
+    reason: Core route the MCP server calls itself at connect time (built into the API as toolset core, not a tool)
+  - route: GET /api/mcp/me/toolsets
+    include: false
+    reason: Core route the MCP server calls itself (built into the API as toolset core); toolset choice is server behaviour, not a tool
+  - route: PUT /api/mcp/me/toolsets
+    include: false
+    reason: Core route the MCP server calls itself (built into the API as toolset core); toolset choice is server behaviour, not a tool
   # PortalAuthController
   - route: POST /api/portal-auth/master-login
     include: false

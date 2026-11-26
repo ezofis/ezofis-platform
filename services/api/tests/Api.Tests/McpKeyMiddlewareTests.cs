@@ -196,7 +196,7 @@ public class McpKeyMiddlewareTests
     public async Task A_public_api_route_that_is_not_in_the_catalogue_is_refused()
     {
         var t = new Harness();
-        var context = t.Context("GET", "/api/workflows/inbox", "api/workflows/inbox");
+        var context = t.Context("GET", "/api/sandbox/job", "api/sandbox/job");
 
         await t.Run(context);
 
@@ -295,12 +295,12 @@ public class McpKeyMiddlewareTests
         var t = new Harness { Limiter = new McpRateLimiter(1, 100, 100, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1)) };
         for (var i = 0; i < 10; i++)
         {
-            var poll = t.Context("GET", "/api/sandbox/job", "api/sandbox/job");
+            var poll = t.Context("GET", "/api/agent-builder/runs/1", "api/agent-builder/runs/{id}");
             await t.Run(poll);
             Assert.Equal(200, poll.Response.StatusCode);
         }
 
-        var eleventh = t.Context("GET", "/api/sandbox/job", "api/sandbox/job");
+        var eleventh = t.Context("GET", "/api/agent-builder/runs/1", "api/agent-builder/runs/{id}");
         await t.Run(eleventh);
         await AssertRefused(t, eleventh, 429, "rate_limited");
     }
@@ -321,11 +321,11 @@ public class McpKeyMiddlewareTests
     public async Task Destructive_calls_have_their_own_hourly_limit()
     {
         var t = new Harness { Limiter = new McpRateLimiter(100, 100, 1, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1)) };
-        await t.Run(t.Context("DELETE", "/api/pdf-templates/1", "api/pdf-templates/{id}"));
+        await t.Run(t.Context("DELETE", "/api/agent-builder/test-sets/1", "api/agent-builder/test-sets/{setId}"));
         var read = t.Context("GET", "/api/notifications", "api/notifications");
         await t.Run(read);
         Assert.Equal(200, read.Response.StatusCode); // other calls are not affected
-        var second = t.Context("DELETE", "/api/pdf-templates/2", "api/pdf-templates/{id}");
+        var second = t.Context("DELETE", "/api/agent-builder/test-sets/2", "api/agent-builder/test-sets/{setId}");
 
         await t.Run(second);
 
