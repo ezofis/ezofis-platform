@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getRepositorys } from '@/api/v6/folder/folder'
 import { getLicenseSummary } from '@/api/v6/license'
 import { getUsers } from '@/api/v6/user'
@@ -8,10 +8,8 @@ import workflowsApiV6, {
   createPublishedWorkflowBrowsePayload,
 } from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
-import Icon from '@/components/base/icon/Icon'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
 import {
-  featureLabel,
   openBillingPortal,
   useBillingConfig,
   useCurrentLicense,
@@ -26,9 +24,9 @@ import {
 } from '../../data/licenseMockData'
 import useSettingsTopbarAction from '../../hooks/useSettingsTopbarAction'
 import SettingsPageHeader from '../SettingsPageHeader'
+import LicensePlanCard from './LicensePlanCard'
 import LicenseRecentResources from './LicenseRecentResources'
 import LicenseStatsRow from './LicenseStatsRow'
-import LicenseSubscriptionCard from './LicenseSubscriptionCard'
 import LicenseTrialBanner from './LicenseTrialBanner'
 
 const extractRepositoriesData = (raw: unknown): any[] => {
@@ -85,6 +83,13 @@ const extractWorkflowsData = (raw: unknown): any[] => {
 export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui()
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
+  const tenantName = useSandboxStore((s) => s.status?.tenantName)
+  const hasStatus = useSandboxStore((s) => Boolean(s.status))
+  const loadStatus = useSandboxStore((s) => s.load)
+  // The plan card shows the workspace name; load the status if the top bar has not yet.
+  useEffect(() => {
+    if (!hasStatus) void loadStatus()
+  }, [hasStatus, loadStatus])
   // The license email's "Apply license key" button links here with ?apply=1: open the box at once.
   const [applyOpen, setApplyOpen] = useState(
     () =>
@@ -213,19 +218,17 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
 
   const isTrial =
     resolvedSummary.planType === 'trial' || !resolvedSummary.planType
-  const daysRemaining = resolvedSummary.daysRemaining ?? 12
 
   const topbarAction = useMemo(() => {
     if (!isTrial) return null
-    const actionColor: 'red' | 'primary' =
-      daysRemaining <= 7 ? 'red' : 'primary'
+    // Always the brand colour: a red Upgrade reads as an error.
     return {
-      color: actionColor,
+      color: 'primary' as const,
       icon: 'lucide:arrow-up',
       label: t`Upgrade`,
       onClick: openUpgrade,
     }
-  }, [isTrial, daysRemaining, t, openUpgrade])
+  }, [isTrial, t, openUpgrade])
   useSettingsTopbarAction(topbarAction)
 
   const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
@@ -255,16 +258,8 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 onClick={() => portal.mutate()}
               />
             )}
-            {billing.data?.hasSubscription ? (
-              // Bought online: the key was applied automatically, nothing to paste.
-              <span
-                className='inline-flex h-9 items-center gap-1.5 rounded-lg border border-green-6 bg-green-2 px-3 text-13 font-medium text-green-11'
-                title={t`Your license key was applied automatically when you paid. The certificate and receipt are in your email.`}
-              >
-                <Icon name='lucide:badge-check' />
-                {t`License key applied`}
-              </span>
-            ) : (
+            {/* Bought online: the key was applied automatically; the plan card shows a small "License key applied" chip. */}
+            {billing.data?.hasSubscription ? null : (
               <Button
                 icon='lucide:key-round'
                 label={t`Apply license key`}
@@ -281,10 +276,23 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
       <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain'>
         <div className='flex flex-col gap-3 px-4 py-4'>
           <AnimateSlideUp>
-            <LicenseTrialBanner
-              planName={license?.isPaid ? license.planName : undefined}
-              summary={resolvedSummary}
-            />
+            {license && !isTrial ? (
+              // Paid plan: one card for the plan and its subscription (status, period, billing, invoices).
+              <LicensePlanCard
+                details={subscription.data}
+                keyApplied={Boolean(billing.data?.hasSubscription)}
+                license={license}
+                managing={portal.isPending}
+                tenantName={tenantName}
+                onManage={() => portal.mutate()}
+                onUpgrade={openUpgrade}
+              />
+            ) : (
+              <LicenseTrialBanner
+                planName={license?.isPaid ? license.planName : undefined}
+                summary={resolvedSummary}
+              />
+            )}
           </AnimateSlideUp>
 
           <AnimateSlideUp delay={0.08}>
@@ -294,59 +302,6 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
               onSelectCategory={setSelectedCategory}
             />
           </AnimateSlideUp>
-
-          {license ? (
-            <AnimateSlideUp delay={0.12}>
-              <div className='rounded-xl border border-gray-3 bg-[var(--surface)] px-4 py-3'>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <div>
-                    <div className='text-15 font-semibold text-gray-13'>
-                      {t`${license.planName} plan`}
-                      <span className='ml-2 rounded-full bg-gray-3 px-2 py-0.5 text-11 font-medium text-gray-11'>
-                        {license.status}
-                      </span>
-                    </div>
-                    <div className='mt-0.5 text-12 text-gray-10'>
-                      {license.termEnd
-                        ? t`${license.maxUsers} named users · until ${new Date(license.termEnd).toLocaleDateString()}`
-                        : t`${license.maxUsers} named users`}
-                    </div>
-                  </div>
-                  <span className='font-mono text-11 text-gray-10'>
-                    {t`Tenant ID`} {license.tenantId}
-                  </span>
-                </div>
-                <ul className='mt-2.5 flex flex-wrap gap-1.5 text-12 text-gray-12'>
-                  {[
-                    t`Folders, forms and workflows`,
-                    t`AI document processing`,
-                    ...(license.canCreateSandbox
-                      ? [t`Sandbox for testing changes`]
-                      : []),
-                    ...license.features.map((f) => featureLabel(f)),
-                  ].map((item) => (
-                    <li
-                      className='rounded-full border border-gray-3 bg-gray-2 px-2.5 py-0.5'
-                      key={item}
-                    >
-                      ✓ {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </AnimateSlideUp>
-          ) : null}
-
-          {subscription.data ? (
-            <AnimateSlideUp delay={0.14}>
-              <LicenseSubscriptionCard
-                details={subscription.data}
-                managing={portal.isPending}
-                onManage={() => portal.mutate()}
-                onUpgrade={openUpgrade}
-              />
-            </AnimateSlideUp>
-          ) : null}
 
           {isTrial ? (
             <AnimateSlideUp
