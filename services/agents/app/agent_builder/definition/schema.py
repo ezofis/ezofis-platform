@@ -27,6 +27,7 @@ BUILTIN_TOOLS = frozenset(
         "lookup_many",
         "search_table",
         "derive_variant",
+        "find_record",
         "search_rules",
         "get_rule",
         "load_skill",
@@ -106,6 +107,40 @@ class ResourceRef(_Strict):
         if isinstance(v, int) and not isinstance(v, bool) and v < 1:
             raise ValueError("a pinned revision must be >= 1")
         return v
+
+
+MAX_RECORD_SOURCES = 10
+RECORD_SOURCE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+class RecordSource(_Strict):
+    """A master form of this tenant that ``find_record`` may read (a PO master, a vendor list...). Read only.
+
+    The form is named by ``form`` (its name in the tenant) or ``form_id``. ``key_fields`` limits the fields a search may use (empty: any
+    field of the form); ``fields`` limits the fields returned (empty: every field of the form). Field names are the form's own labels.
+    """
+
+    name: str = Field(min_length=1)  # what the model passes as ``source``
+    description: str = ""
+    form: Optional[str] = None
+    form_id: Optional[str] = None
+    key_fields: list[str] = Field(default_factory=list)
+    fields: list[str] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not RECORD_SOURCE_NAME_RE.match(v):
+            raise ValueError("must be lowercase letters, digits and '_', starting with a letter (at most 40 characters)")
+        return v
+
+    @model_validator(mode="after")
+    def _form(self) -> "RecordSource":
+        self.form = (self.form or "").strip() or None
+        self.form_id = (self.form_id or "").strip() or None
+        if not self.form and not self.form_id:
+            raise ValueError("give the master form as 'form' (its name) or 'form_id'")
+        return self
 
 
 class RulebookRef(_Strict):
@@ -290,6 +325,8 @@ class AgentDefinition(_Strict):
     # Web-service tools and agent-as-tool (P4-6 b, c; definition/connectors.py): same rule, None when there are none.
     http_tools: Optional[list[HttpTool]] = Field(None, max_length=MAX_HTTP_TOOLS)
     agent_tools: Optional[list[AgentTool]] = Field(None, max_length=MAX_AGENT_TOOLS)
+    # Master forms ``find_record`` may read. None (not an empty list) when unused, so older definitions keep their content hash.
+    records: Optional[list[RecordSource]] = Field(None, max_length=MAX_RECORD_SOURCES)
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -376,6 +413,13 @@ class AgentDefinition(_Strict):
             self.http_tools = None
         if self.agent_tools is not None and not self.agent_tools:
             self.agent_tools = None
+        if self.records is not None and not self.records:
+            self.records = None
+        dupes("record source name", [r.name for r in (self.records or [])])
+        if "find_record" in self.tools and not self.records:
+            problems.append("the 'find_record' tool needs at least one entry in 'records' (the master forms it may read)")
+        if self.records and "find_record" not in self.tools:
+            problems.append("'records' are read by the 'find_record' tool; add it to tools")
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
         if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):
