@@ -56,6 +56,70 @@ const Brand = () => (
   </div>
 )
 
+/**
+ * Inside a sandbox whose time is up: a sign-up sandbox (no App yet, 30 days) goes live with "Push everything to App";
+ * the sandbox of an App whose trial ended sends the user to the App (Upgrade lives there).
+ */
+const SandboxEndedScreen = () => {
+  const { t } = useLingui()
+  const status = useSandboxStore((s) => s.status)!
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  const switchTo = useSandboxStore((s) => s.switchTo)
+  const preLive = !!status.preLive
+
+  return (
+    <div aria-modal='true' className='sbx-full' role='dialog'>
+      <Brand />
+      <div className='sbx-fcard'>
+        <div
+          className='sbx-ic'
+          style={{ background: 'var(--sb-soft)', color: 'var(--sb)' }}
+        >
+          ⏱
+        </div>
+        <h3>
+          {preLive
+            ? t`Your sandbox time has ended`
+            : t`Your App's trial has ended`}
+        </h3>
+        <p>
+          {preLive
+            ? t`The sandbox is now view only. Nothing is deleted. Push everything to App to create your live App with all your setup and start its 7-day free trial.`
+            : t`The sandbox is view only until the App is upgraded. Nothing is deleted.`}
+        </p>
+        <div className='sbx-acts'>
+          {preLive ? (
+            <Button
+              className='full2 justify-center'
+              icon='lucide:cloud-upload'
+              label={t`Push everything to App`}
+              size='lg'
+              variant='solid'
+              onClick={() => setOpen({ pushAllOpen: true, viewOnly: true })}
+            />
+          ) : (
+            <Button
+              className='full2 justify-center'
+              label={t`Go to App`}
+              size='lg'
+              variant='solid'
+              onClick={() => void switchTo('live')}
+            />
+          )}
+          <Button
+            className='full2 justify-center'
+            color='gray'
+            label={t`See what you built`}
+            size='lg'
+            variant='outline'
+            onClick={() => setOpen({ viewOnly: true })}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** "Your 7-day trial has ended": upgrade, request 7 more days (once), see what you built (view only). */
 const TrialEndedScreen = () => {
   const { t } = useLingui()
@@ -724,7 +788,8 @@ const SandboxOverlays = () => {
       else if (status.canCreateSandbox) setOpen({ preparingOpen: true })
       return
     }
-    if (environment === 'sandbox') {
+    // Sandbox: the setup chosen before the switch. App: onboarding picked App, which went live and switched here.
+    if (environment === 'sandbox' || environment === 'live') {
       const pending = takePendingSetup()
       if (pending)
         launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
@@ -735,7 +800,14 @@ const SandboxOverlays = () => {
   if (!status) return null
   return (
     <>
-      {status.locked && !viewOnly && !onUpgradePage && <TrialEndedScreen />}
+      {status.locked &&
+        !viewOnly &&
+        !onUpgradePage &&
+        (status.environment === 'sandbox' ? (
+          <SandboxEndedScreen />
+        ) : (
+          <TrialEndedScreen />
+        ))}
       {preparingOpen && <GettingReadyScreen />}
       {chooserOpen && <EnvChooser />}
       {confirmCreateOpen && !progressOpen && <ConfirmCreateScreen />}

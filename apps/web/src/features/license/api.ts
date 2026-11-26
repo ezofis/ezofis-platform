@@ -203,13 +203,14 @@ export const useBillingConfig = (enabled = true) =>
       (await axiosV6.get<BillingConfig>('license/billing/config')).data,
   })
 
-/** Starts Stripe Checkout for Starter; returns the Stripe payment page to go to. */
+/** Starts Stripe Checkout for Starter; returns the Stripe payment page and its checkout session id. */
 export const startStarterCheckout = async () =>
   (
-    await axiosV6.post<{ url: string }>('license/billing/checkout', {
-      origin: globalThis.location.origin,
-    })
-  ).data.url
+    await axiosV6.post<{ sessionId: string; url: string }>(
+      'license/billing/checkout',
+      { origin: globalThis.location.origin },
+    )
+  ).data
 
 /** Success page: activates the plan once Stripe says the payment is done. */
 export const getCheckoutStatus = async (sessionId: string) =>

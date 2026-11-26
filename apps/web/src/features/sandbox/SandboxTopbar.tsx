@@ -3,7 +3,7 @@ import cn from '@/utils/cn'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
-/** True while the current tenant is a sandbox (always the sandbox of a paid App). */
+/** True while the current tenant is a sandbox (a sign-up sandbox, or the sandbox of an App). */
 export const useIsSandbox = () =>
   useSandboxStore((s) => s.status?.environment === 'sandbox')
 
@@ -67,12 +67,15 @@ export const SandboxRight = () => {
   )
   const urgent = days <= 2
 
+  // No trial chip and no Upgrade inside a sandbox: the trial and Upgrade belong to the App.
   let chip = null
-  if (status.isTrial && viewOnly) {
+  if ((status.isTrial || isSandbox) && viewOnly) {
     chip = (
       <span className='sbx-chip ro'>
         🔒 <b>{t`View only`}</b> · {t`trial ended`}
-        <button type='button' onClick={openUpgrade}>{t`Upgrade`}</button>
+        {!isSandbox && (
+          <button type='button' onClick={openUpgrade}>{t`Upgrade`}</button>
+        )}
         <button
           className='bk'
           type='button'
@@ -82,7 +85,7 @@ export const SandboxRight = () => {
         </button>
       </span>
     )
-  } else if (status.isTrial) {
+  } else if (status.isTrial && !isSandbox) {
     chip = (
       <span
         className={cn('sbx-chip', urgent && 'urgent')}

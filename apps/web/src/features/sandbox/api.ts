@@ -37,6 +37,8 @@ export type SandboxStatus = {
   locked: boolean
   pairedTenantId: string | null
   plan: null | string
+  /** Sandbox made at sign-up with no App yet: Push everything to App creates the App (go live). Its trial is not shown. */
+  preLive?: boolean
   subscriptionStatus: 'expired' | 'paid' | 'trial'
   tenantId: string
   tenantName: string
@@ -156,6 +158,9 @@ export const getPushAllPreview = () =>
   )
 export const pushAllToApp = () =>
   call<PushResult>('POST', '/sandbox/push-all', {}, 'Push to App failed')
+/** Go live: first push of a sign-up sandbox creates the App in the background. Poll getSandboxJob. */
+export const goLive = () =>
+  call<TenantJob>('POST', '/sandbox/go-live', {}, 'Could not create your App')
 export const switchEnvironment = () =>
   call<SandboxSwitchResponse>(
     'POST',

@@ -1,9 +1,11 @@
+using Hangfire;
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.Options;
 using SaaSApp.Api.Services.Brevo;
+using SaaSApp.Api.Services.Sandbox;
 using SaaSApp.Catalog;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
@@ -43,8 +45,10 @@ public record TenantSignupRequest(
     string? SignupSource,
     string? Platform,
     string? AppVersion,
-    // Set by "Create sandbox": creates the sandbox of this paid App (no trial) instead of a new trial App.
-    Guid? SandboxOfTenantId = null);
+    // Set by "Create sandbox": creates the sandbox of this App (no trial of its own) instead of a new workspace.
+    Guid? SandboxOfTenantId = null,
+    // Set by go live (first "Push everything to App" of a sign-up sandbox): creates that sandbox's App on the 7-day trial.
+    Guid? AppOfSandboxId = null);
 /// <summary>Result of tenant signup. Save TenantId for X-Tenant-Id header and catalog linkage.</summary>
 public record TenantSignupResult(Guid TenantId, string Name, string DatabaseName, string ConnectionString);
 
@@ -63,6 +67,9 @@ public sealed class TenantSignupService : ITenantSignupService
     private readonly TenantDefaultCreditOptions _defaultCreditOptions;
     private readonly BrevoQueue _brevo;
     private readonly BrevoOptions _brevoOptions;
+    private readonly SandboxOptions _sandboxOptions;
+    private readonly Hangfire.IBackgroundJobClient _jobs;
+    private readonly ILogger<TenantSignupService> _logger;
 
     public TenantSignupService(
         ITenantDatabaseCreator dbCreator,
@@ -77,8 +84,14 @@ public sealed class TenantSignupService : ITenantSignupService
         ITenantPilotUserProvisioningService pilotUserProvisioning,
         IOptions<TenantDefaultCreditOptions> defaultCreditOptions,
         BrevoQueue brevo,
-        IOptions<BrevoOptions> brevoOptions)
+        IOptions<BrevoOptions> brevoOptions,
+        IOptions<SandboxOptions> sandboxOptions,
+        Hangfire.IBackgroundJobClient jobs,
+        ILogger<TenantSignupService> logger)
     {
+        _sandboxOptions = sandboxOptions.Value;
+        _jobs = jobs;
+        _logger = logger;
         _dbCreator = dbCreator;
         _catalogFactory = catalogFactory;
         _configuration = configuration;
@@ -100,6 +113,13 @@ public sealed class TenantSignupService : ITenantSignupService
         var licenseType = request.LicenseType ?? 3; // Old behavior default: DMS + Workflow
         if (licenseType is < 1 or > 3)
             throw new ArgumentException("LicenseType must be 1 (DMS), 2 (Workflow), or 3 (DMS+Workflow).", nameof(request));
+
+        // A new sign-up starts in a sandbox only (no App yet, hidden 30-day trial); the App comes with the first
+        // "Push everything to App". Create sandbox (of an App) and go live (App of a sandbox) say what they make.
+        var signupSandbox = request.SandboxOfTenantId is null && request.AppOfSandboxId is null
+            && _sandboxOptions.SignupStartsInSandbox;
+        var isSandbox = request.SandboxOfTenantId is not null || signupSandbox;
+        var now = DateTime.UtcNow;
 
         var displayName = !string.IsNullOrWhiteSpace(request.OrganizationName)
             ? request.OrganizationName!.Trim()
@@ -177,11 +197,12 @@ public sealed class TenantSignupService : ITenantSignupService
                 LoginType = request.LoginType?.Trim() ?? "EZOFIS",
                 OwnerFirstName = request.FirstName?.Trim(),
                 OwnerLastName = request.LastName?.Trim(),
-                // Signup creates the App on a 7-day trial (the trial IS the App; data is kept on Upgrade).
-                // "Create sandbox" creates the sandbox of a paid App: no trial, linked to the App afterwards.
+                // Sign-up: a sandbox on its own 30-day trial (not shown). Go live: the App on the 7-day trial (data is kept
+                // on Upgrade). "Create sandbox" makes the sandbox of an App: no trial of its own, linked to the App afterwards.
                 SubscriptionStatus = request.SandboxOfTenantId is null ? TenantSubscriptionStatus.Trial : TenantSubscriptionStatus.Paid,
-                TrialEndsAtUtc = request.SandboxOfTenantId is null ? DateTime.UtcNow.AddDays(_brevoOptions.TrialDays) : null,
-                Environment = request.SandboxOfTenantId is null ? TenantEnvironment.Live : TenantEnvironment.Sandbox
+                TrialEndsAtUtc = request.SandboxOfTenantId is not null ? null
+                    : now.AddDays(signupSandbox ? _sandboxOptions.SandboxTrialDays : _brevoOptions.TrialDays),
+                Environment = isSandbox ? TenantEnvironment.Sandbox : TenantEnvironment.Live
             });
             try
             {
@@ -229,11 +250,26 @@ public sealed class TenantSignupService : ITenantSignupService
             await EnsureBuiltinRolesAsync(tenantConnectionString, tenantId, cancellationToken);
         }
 
-        // Trial nurture emails: background job, never blocks or fails signup. Not for the sandbox of a paid App.
-        if (request.SandboxOfTenantId is null)
+        // Mails never block or fail sign-up. A sign-up sandbox gets one "30 days in your sandbox" mail; the Brevo
+        // welcome / 7-day trial mails start when its App is created (GoLiveJob). Old model (flag off): Brevo at sign-up.
+        if (signupSandbox)
+            QueueSandboxWelcome(tenantId);
+        else if (request.SandboxOfTenantId is null && request.AppOfSandboxId is null)
             _brevo.Signup(tenantId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
+    }
+
+    private void QueueSandboxWelcome(Guid tenantId)
+    {
+        try
+        {
+            _jobs.Enqueue<SandboxService>(s => s.SendSandboxWelcomeAsync(tenantId, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not queue the sandbox welcome mail for tenant {TenantId}.", tenantId);
+        }
     }
 
     /// <summary>

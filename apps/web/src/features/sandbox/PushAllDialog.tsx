@@ -6,7 +6,7 @@ import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import type { PushAllPreview, PushResult } from './api'
-import { getPushAllPreview, pushAllToApp } from './api'
+import { getPushAllPreview, getSandboxJob, goLive, pushAllToApp } from './api'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -25,6 +25,9 @@ const PushAllDialog = () => {
   const [preview, setPreview] = useState<null | PushAllPreview>(null)
   const [error, setError] = useState('')
   const [pushing, setPushing] = useState(false)
+  // Sign-up sandbox without an App: the push creates the App first (go live), with a progress step.
+  const preLive = useSandboxStore((s) => !!s.status?.preLive)
+  const [step, setStep] = useState('')
 
   useEffect(() => {
     if (!open) return
@@ -64,14 +67,52 @@ const PushAllDialog = () => {
     : []
   const total = rows.reduce((n, r) => n + r.new + r.changed, 0)
 
+  /** Go live: starts creating the App, then follows the job until it is done (or failed). */
+  const runGoLive = async (): Promise<null | PushResult> => {
+    const started = await goLive()
+    if (!started.data) {
+      setError(started.error)
+      return null
+    }
+    // Up to 10 minutes; creating the App usually takes under a minute.
+    for (let i = 0; i < 300; i += 1) {
+      await new Promise((r) => setTimeout(r, 2000))
+      const { data: job } = await getSandboxJob()
+      if (!job || job.kind !== 'go-live') continue
+      if (job.status === 'failed') {
+        setError(job.error || t`Could not create your App. Please try again.`)
+        return null
+      }
+      if (job.step) setStep(job.step)
+      if (job.status === 'done')
+        return {
+          folders: preview?.newFolders ?? 0,
+          forms: preview?.newForms ?? 0,
+          notes: [],
+          rows: 0,
+          tables: 0,
+          workflows: preview?.newWorkflows ?? 0,
+        }
+    }
+    setError(
+      t`Creating your App is taking longer than usual. Refresh the page in a few minutes.`,
+    )
+    return null
+  }
+
   const push = async () => {
     setPushing(true)
-    const { data, error: e } = await pushAllToApp()
-    setPushing(false)
-    if (!data) {
-      setError(e)
-      return
+    setError('')
+    setStep('')
+    let data: null | PushResult
+    if (preLive) data = await runGoLive()
+    else {
+      const res = await pushAllToApp()
+      data = res.data
+      if (!data) setError(res.error)
     }
+    setPushing(false)
+    if (!data) return
     void loadItemStates('workflow', true)
     void loadItemStates('folder', true)
     void loadItemStates('form', true)
@@ -114,14 +155,24 @@ Your team can start working there. Later changes: ⋯ → Push to App on each it
           </span>
           <div>
             <h3 className='text-16 font-semibold text-gray-13'>{t`Push everything to App`}</h3>
-            <p className='text-13 text-gray-10'>{t`Copy all new and changed setup from this sandbox to your live App.`}</p>
+            <p className='text-13 text-gray-10'>
+              {preLive
+                ? t`Create your live App with everything from this sandbox. Your App starts a 7-day free trial.`
+                : t`Copy all new and changed setup from this sandbox to your live App.`}
+            </p>
           </div>
         </div>
 
         {!preview && !error && (
           <p className='text-13 text-gray-10'>{t`Comparing your sandbox with App…`}</p>
         )}
-        {preview && total === 0 && (
+        {pushing && step && (
+          <p className='flex items-center gap-2 rounded-lg bg-gray-2 px-3 py-2 text-13 text-gray-11'>
+            <span className='sbx-spin' />
+            {step}…
+          </p>
+        )}
+        {preview && total === 0 && !preLive && (
           <p className='rounded-lg bg-gray-2 px-3 py-2 text-13 text-gray-11'>
             {t`App already has everything from this sandbox. Nothing to push.`}
           </p>
@@ -163,10 +214,16 @@ Your team can start working there. Later changes: ⋯ → Push to App on each it
             onClick={close}
           />
           <Button
-            disabled={!preview || total === 0}
+            disabled={!preview || (total === 0 && !preLive)}
             icon='lucide:rocket'
-            label={total > 0 ? t`Push ${total} to App` : t`Push to App`}
             loading={pushing}
+            label={
+              preLive
+                ? t`Go live`
+                : total > 0
+                  ? t`Push ${total} to App`
+                  : t`Push to App`
+            }
             onClick={() => void push()}
           />
         </div>

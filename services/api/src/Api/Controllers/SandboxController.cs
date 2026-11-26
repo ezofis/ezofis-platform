@@ -145,6 +145,12 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         [FromServices] SandboxSetupCopier copier,
         CancellationToken ct)
     {
+        // Sign-up sandbox without an App yet: everything in it is new.
+        if (await PreLiveSandboxAsync(catalogFactory, ct) is { } preLive)
+        {
+            var (w0, r0, f0) = await copier.AllIdsAsync(preLive.ConnectionString, ct);
+            return Ok(new PushAllPreview(w0.Length, 0, r0.Length, 0, f0.Length, 0));
+        }
         var (pair, error) = await SandboxPairAsync(catalogFactory, ct);
         if (pair is not var (sbx, app)) return error!;
         var changes = await ChangesAsync(copier, sbx, app, ct);
@@ -186,6 +192,28 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             logger.LogError(ex, "Push everything to App failed for sandbox {Sandbox}.", sbx.Id);
             return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Push to App failed. Nothing was changed in App." });
         }
+    }
+
+    /// <summary>
+    /// Go live: the first "Push everything to App" of a sandbox made at sign-up. Creates the App (7-day trial) with the
+    /// sandbox's users and all its setup, in the background. Poll GET job; then Switch to App works.
+    /// </summary>
+    [HttpPost("go-live")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(typeof(TenantJobView), StatusCodes.Status202Accepted)]
+    public async Task<IActionResult> GoLive(CancellationToken ct)
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        var (job, error) = await sandbox.StartGoLiveAsync(tenantId, Email() ?? "", ct);
+        return job is null ? BadRequest(new { error }) : Accepted(TenantJobView.From(job));
+    }
+
+    private async Task<SaaSApp.Catalog.Entities.Tenant?> PreLiveSandboxAsync(IDbContextFactory<CatalogDbContext> catalogFactory, CancellationToken ct)
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return null;
+        await using var db = await catalogFactory.CreateDbContextAsync(ct);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
+        return t is not null && SandboxService.IsPreLiveSandbox(t) ? t : null;
     }
 
     /// <summary>

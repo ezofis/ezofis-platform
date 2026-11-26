@@ -1,12 +1,17 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { savePreQuestions } from '@/api/apiRouter'
 import { refreshUserSession } from '@/api/v6/auth'
 import Icon from '@/components/base/icon/Icon'
 import InputRadioCard from '@/components/base/inputs/InputRadioCard'
 import InputRadioIndicator from '@/components/base/inputs/InputRadioIndicator'
 import showToast from '@/components/base/toast/showToast'
-import { createSandbox } from '@/features/sandbox/api'
+import {
+  createSandbox,
+  getSandboxJob,
+  getSandboxStatus,
+  goLive,
+} from '@/features/sandbox/api'
 import {
   flag,
   launchSetup,
@@ -14,6 +19,7 @@ import {
   type SetupChoice,
   START_IN_SANDBOX_KEY,
 } from '@/features/sandbox/startInSandbox'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import onBoardingStore from '../stores/onBoardingStore'
@@ -58,9 +64,25 @@ const otherSetup = (id: SetupChoice) => SETUPS.find((o) => o.id !== id)!
 
 /** One line under the Sandbox / App switch, instead of a card of its own (keeps the page short). */
 const ENV_NOTES: Record<Env, string> = {
-  app: 'Your live workspace, used by your team straight away. Real users, real documents.',
+  app: 'Your live workspace, used by your team straight away (7-day free trial). A sandbox with the same setup is created too.',
   sandbox:
     'Practise safely with sample data. Nothing reaches your live data or your team.',
+}
+
+/** Creates the live App from the sign-up sandbox (go live) and waits for it. Returns an error text or ''. */
+const createAppNow = async (): Promise<string> => {
+  const started = await goLive()
+  if (!started.data) return started.error
+  // Up to 5 minutes; it usually takes a few seconds.
+  for (let i = 0; i < 150; i += 1) {
+    await new Promise((r) => setTimeout(r, 2000))
+    const { data: job } = await getSandboxJob()
+    if (!job || job.kind !== 'go-live') continue
+    if (job.status === 'failed')
+      return job.error || 'Could not create your App. Please try again.'
+    if (job.status === 'done') return ''
+  }
+  return 'Creating your App is taking longer than usual. Refresh the page in a few minutes.'
 }
 
 /**
@@ -81,6 +103,14 @@ const StepSeven = () => {
     answers[WHERE_QUESTION] === 'App' ? 'app' : 'sandbox',
   )
   const [loading, setLoading] = useState(false)
+  // Sign-up starts in a sandbox (one workspace). Picking App here creates the live App now as well (two workspaces:
+  // App + a sandbox with the same setup) and the chosen setup starts in the App.
+  const [inSandbox, setInSandbox] = useState(false)
+  useEffect(() => {
+    void getSandboxStatus().then(({ data }) =>
+      setInSandbox(data?.environment === 'sandbox'),
+    )
+  }, [])
 
   const chooseSetup = (id: SetupChoice) => {
     setSetup(id)
@@ -92,7 +122,10 @@ const StepSeven = () => {
   }
 
   const handleSubmit = async () => {
-    if (!setup) return
+    // One run at a time: the button keeps spinning until the next page is open, so a second click does nothing.
+    if (!setup || loading) return
+    // True once we are moving to the next page: the spinner stays on until that page replaces this one.
+    let leaving = false
     try {
       setLoading(true)
       // Both answers are saved, also when the defaults were not touched.
@@ -122,15 +155,34 @@ const StepSeven = () => {
       }
 
       const goHome = () => void navigate({ replace: true, to: '/' })
-      if (env === 'sandbox') {
+      if (inSandbox && env === 'app') {
+        // Live App: create it from this sandbox (same setup and users), then open it and start the setup there.
+        const error = await createAppNow()
+        if (error) {
+          showToast({ message: error, variant: 'error' })
+          return
+        }
+        flag.set(PENDING_SETUP_KEY, setup)
+        const switchError = await useSandboxStore.getState().switchTo('live')
+        if (switchError) showToast({ message: switchError, variant: 'error' })
+        else leaving = true
+        return
+      }
+      if (!inSandbox && env === 'app') {
+        // Already in a live App (older sign-ups): also create its sandbox with the same setup, in the background.
+        void createSandbox()
+      }
+      if (env === 'sandbox' && !inSandbox) {
         // Start building the sandbox now; the App waits for it with a short loader, switches into it and starts
         // the chosen setup there.
         void createSandbox()
         flag.set(START_IN_SANDBOX_KEY, '1')
         flag.set(PENDING_SETUP_KEY, setup)
+        leaving = true
         goHome()
         return
       }
+      leaving = true
       launchSetup(setup, goHome)
     } catch (e: unknown) {
       console.error(e)
@@ -141,7 +193,7 @@ const StepSeven = () => {
         variant: 'error',
       })
     } finally {
-      setLoading(false)
+      if (!leaving) setLoading(false)
     }
   }
 
@@ -208,7 +260,9 @@ const StepSeven = () => {
         <div aria-label='Environment' className='obc-toggle' role='radiogroup'>
           <span
             className='obc-thumb'
-            style={{ transform: `translateX(${env === 'app' ? '100%' : '0'})` }}
+            style={{
+              transform: `translateX(${env === 'app' ? '100%' : '0'})`,
+            }}
           />
           {(['sandbox', 'app'] as const).map((value) => (
             <button

@@ -10,6 +10,11 @@ import {
   getCheckoutStatus,
   licenseQueryKey,
 } from '@/features/license/api'
+import {
+  hostCheckout,
+  lastCheckoutUrl,
+  reportToAppTab,
+} from '@/features/license/checkoutTab'
 import LicenseActivatedPopup from '@/features/license/LicenseActivatedPopup'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import cn from '@/utils/cn'
@@ -17,6 +22,8 @@ import '@/features/license/license.css'
 
 /** Stop asking after about two minutes; the webhook still activates the plan later. */
 const MAX_POLLS = 60
+/** Waiting while the user pays in the Stripe tab: keep asking for up to 30 minutes. */
+const MAX_POLLS_WAITING = 900
 /** Starter's monthly price in cents (10 users × $21); the rest of the first payment is the setup fee. */
 const STARTER_MONTHLY = 21_000
 
@@ -44,22 +51,28 @@ const CheckoutSuccessPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { session_id: sessionId } = useSearch({ strict: false }) as {
+  const { session_id: sessionId, wait } = useSearch({ strict: false }) as {
     session_id?: string
+    wait?: string
   }
+  // This tab opened Stripe in a new tab and waits here; the payment tab reports back and closes itself.
+  const hosting = wait === '1' && Boolean(sessionId)
+  // In the payment tab: an app tab took over, so this tab only says it can be closed.
+  const [handedOff, setHandedOff] = useState(false)
   const load = useSandboxStore((s) => s.load)
   const setOpen = useSandboxStore((s) => s.setOpen)
   const [polls, setPolls] = useState(0)
   const [celebrated, setCelebrated] = useState(false)
 
+  const maxPolls = hosting ? MAX_POLLS_WAITING : MAX_POLLS
   const status = useQuery({
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && !handedOff,
     queryKey: ['license', 'checkout', sessionId],
     retry: 2,
     queryFn: () => getCheckoutStatus(sessionId!),
     refetchInterval: (q) => {
       const s = q.state.data?.state
-      return (s === 'pending' || s === 'activating') && polls < MAX_POLLS
+      return (s === 'pending' || s === 'activating') && polls < maxPolls
         ? 2000
         : false
     },
@@ -71,6 +84,26 @@ const CheckoutSuccessPage = () => {
   useEffect(() => {
     if (status.dataUpdatedAt) setPolls((n) => n + 1)
   }, [status.dataUpdatedAt])
+
+  // App tab: the payment tab says it is back from Stripe (paid: check now; cancelled: back to the plans).
+  const refetch = status.refetch
+  useEffect(() => {
+    if (!hosting || !sessionId) return
+    return hostCheckout(sessionId, (result) => {
+      if (result === 'paid') void refetch()
+      else void navigate({ search: { cancelled: '1' }, to: '/upgrade' })
+    })
+  }, [hosting, sessionId, refetch, navigate])
+
+  // Payment tab, back from Stripe: hand over to the app tab that waits for this payment and close.
+  useEffect(() => {
+    if (hosting || !sessionId) return
+    void reportToAppTab(sessionId, 'paid').then((handled) => {
+      if (!handled) return
+      setHandedOff(true)
+      globalThis.close()
+    })
+  }, [hosting, sessionId])
 
   useEffect(() => {
     if (state !== 'active') return
@@ -86,7 +119,7 @@ const CheckoutSuccessPage = () => {
     Boolean(sessionId) &&
     !status.error &&
     (status.isLoading || state === 'pending' || state === 'activating') &&
-    polls < MAX_POLLS
+    polls < maxPolls
   const failed = Boolean(status.error) || state === 'failed'
   const active = state === 'active'
   const paid = Boolean(payment) || active
@@ -96,7 +129,7 @@ const CheckoutSuccessPage = () => {
       label: t`Payment received`,
       note: payment?.cardLast4
         ? t`${(payment.cardBrand ?? 'Card').toUpperCase()} ending ${payment.cardLast4}`
-        : t`Processed securely by Stripe`,
+        : t`Processed securely`,
       state: paid ? 'done' : 'wait',
     },
     {
@@ -130,15 +163,40 @@ const CheckoutSuccessPage = () => {
     title = t`This payment was not completed`
     subtitle = t`Nothing was charged. Go back to the Upgrade page to try again.`
     tone = 'bad'
+  } else if (hosting && waiting && !paid && state !== 'activating') {
+    title = t`Waiting for your payment`
+    subtitle = t`This page updates automatically once your payment is complete.`
+    tone = 'wait'
   } else if (waiting) {
     title = paid ? t`Activating your plan…` : t`Confirming your payment…`
     subtitle = t`This usually takes a few seconds. Please keep this page open.`
     tone = 'wait'
   } else if (!active) {
-    title = t`Still waiting for Stripe`
-    subtitle = t`We'll activate the plan and email you as soon as Stripe confirms the payment.`
+    title = t`Still confirming your payment`
+    subtitle = t`We'll activate the plan and email you as soon as the payment is confirmed.`
     tone = 'wait'
   }
+
+  const reopen = lastCheckoutUrl()
+  // Payment tab after the app tab took over (the browser may refuse to close it).
+  if (handedOff)
+    return (
+      <div className='flex min-h-0 flex-1 flex-col'>
+        <div className='lic-upgrade lic-page'>
+          <main className='lic-body'>
+            <div className='pay-card'>
+              <div className='pay-hero ok'>
+                <span className='pay-badge'>
+                  <Icon className='size-7' name='lucide:check' />
+                </span>
+                <h1>{t`Payment done`}</h1>
+                <p>{t`You can close this tab. EZOFIS continues in your other tab.`}</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    )
 
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
@@ -203,6 +261,27 @@ const CheckoutSuccessPage = () => {
                   </a>
                 )}
                 <span className='flex-1' />
+                {hosting && waiting && !paid && (
+                  <>
+                    {reopen && (
+                      <Button
+                        icon='lucide:external-link'
+                        label={t`Open payment page again`}
+                        size='md'
+                        variant='outline'
+                        onClick={() =>
+                          globalThis.open(reopen, '_blank', 'noopener')
+                        }
+                      />
+                    )}
+                    <Button
+                      label={t`Cancel`}
+                      size='md'
+                      variant='outline'
+                      onClick={() => void navigate({ to: '/upgrade' })}
+                    />
+                  </>
+                )}
                 {!active && !waiting && (
                   <Button
                     label={t`Back to plans`}
@@ -221,7 +300,7 @@ const CheckoutSuccessPage = () => {
               </div>
               <p className='pay-secure'>
                 <Icon name='lucide:lock' />
-                {t`Payments are processed securely by Stripe. EZOFIS never sees your card details.`}
+                {t`Payments are processed securely. EZOFIS never sees your card details.`}
               </p>
             </div>
           </main>

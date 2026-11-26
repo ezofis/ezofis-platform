@@ -35,6 +35,13 @@ public sealed class SandboxOptions
     public DateTime TrialAppsCreatedFromUtc { get; set; } = new(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc);
     /// <summary>Link in reminder mails.</summary>
     public string AppUrl { get; set; } = "https://app.ezofis.com";
+    /// <summary>
+    /// Sign-up creates only a sandbox (no live App). The App is created on the first "Push everything to App" and then
+    /// starts its 7-day trial. False = the older model: sign-up creates the App on the 7-day trial.
+    /// </summary>
+    public bool SignupStartsInSandbox { get; set; } = true;
+    /// <summary>How long a sandbox made at sign-up can be used before it goes live (not shown in the app).</summary>
+    public int SandboxTrialDays { get; set; } = 30;
 }
 
 public sealed record SandboxStatus(
@@ -59,10 +66,15 @@ public sealed record SandboxStatus(
     bool CanCreateSandbox,
     // In a sandbox: whether its App has any setup yet (pushed from the sandbox or done in the App). A workspace that
     // started in the sandbox gets "Switch to App" only after it pushed its setup. Always true in the App.
-    bool AppSetUp = true);
+    bool AppSetUp = true,
+    // A sandbox made at sign-up that has no App yet: "Push everything to App" creates the App (go live).
+    bool PreLive = false);
 
 /// <summary>Stored in TenantJobs.PayloadJson. SandboxTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
 public sealed record CreateSandboxPayload(Guid SandboxTenantId);
+
+/// <summary>Go-live job payload. AppTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
+public sealed record GoLivePayload(Guid AppTenantId);
 
 /// <summary>
 /// Trial App state (days left, view-only lock, one extension, reminders) and "Create sandbox" for every App: a trial
@@ -84,9 +96,17 @@ public sealed class SandboxService(
     /// sandbox (a sandbox is available during the trial and shares the App's trial).
     /// </summary>
     public bool IsTrialApp(Tenant t) =>
-        t.Environment == TenantEnvironment.Live
+        (t.Environment == TenantEnvironment.Live || IsPreLiveSandbox(t))
         && t.SubscriptionStatus != TenantSubscriptionStatus.Paid
         && t.CreatedAtUtc >= _opt.TrialAppsCreatedFromUtc;
+
+    /// <summary>
+    /// A sandbox made at sign-up that has no App yet. It has its own (hidden) 30-day trial; the first "Push everything
+    /// to App" creates the App, and from then on the sandbox follows the App's trial.
+    /// </summary>
+    public static bool IsPreLiveSandbox(Tenant t) =>
+        t.Environment == TenantEnvironment.Sandbox && t.PairedTenantId == null
+        && t.SubscriptionStatus != TenantSubscriptionStatus.Paid;
 
     /// <summary>True when a trial App's trial is over: the App is view only until Upgrade.</summary>
     public bool IsLocked(Tenant t, DateTime now) =>
@@ -137,12 +157,81 @@ public sealed class SandboxService(
         var locked = IsLocked(app, now);
         // The web reloads status right after Upgrade: drop a stale "locked" from the 60 s cache so writes work at once.
         if (!locked) ForgetLocks(t);
+        // Sign-up sandbox without an App: its 30-day trial is never shown (no chip, no Upgrade); it only locks at the end.
+        var preLive = IsPreLiveSandbox(t);
         return new SandboxStatus(
             t.Id, t.Name, t.Environment, app.SubscriptionStatus, t.PairedTenantId, canSwitch,
-            app.TrialEndsAtUtc, brevoOptions.Value.TrialDays, DaysLeft(app, now), locked,
+            app.TrialEndsAtUtc, preLive ? _opt.SandboxTrialDays : brevoOptions.Value.TrialDays, DaysLeft(app, now), locked,
             app.DeleteAfterUtc, app.TrialExtendedAtUtc != null, _opt.ExtensionDays,
-            IsTrialApp(app), plan.Plan, CanCreateSandbox(t, plan, now),
-            AppSetUp: t.Environment != TenantEnvironment.Sandbox || ReferenceEquals(app, t) || await AppIsSetUpAsync(app.ConnectionString, ct));
+            IsTrialApp(app) && !preLive, plan.Plan, CanCreateSandbox(t, plan, now),
+            AppSetUp: !preLive && (t.Environment != TenantEnvironment.Sandbox || ReferenceEquals(app, t) || await AppIsSetUpAsync(app.ConnectionString, ct)),
+            PreLive: preLive);
+    }
+
+    /// <summary>Sign-up into a sandbox: one mail that says the sandbox is ready for 30 days and how to go live.</summary>
+    public async Task SendSandboxWelcomeAsync(Guid tenantId, CancellationToken ct)
+    {
+        await using var db = await catalogFactory.CreateDbContextAsync(ct);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
+        if (t is null || string.IsNullOrWhiteSpace(t.Email)) return;
+        var days = _opt.SandboxTrialDays;
+        var name = string.IsNullOrWhiteSpace(t.OwnerFirstName) ? t.Name : t.OwnerFirstName!.Trim();
+        var body =
+            SandboxMail.P($"Hi {SandboxMail.H(name)},") +
+            SandboxMail.P($"Your sandbox for <strong>{SandboxMail.H(t.Name)}</strong> is ready. You can use it free for " +
+                $"<strong>{days} days</strong> (until {t.TrialEndsAtUtc:dd MMM yyyy}).") +
+            SandboxMail.P("Set up your folders, forms and workflows there and try them with sample documents. " +
+                "Nothing you do in the sandbox reaches your team or your live data.") +
+            SandboxMail.P("When you are ready, choose <strong>Push everything to App</strong> in the profile menu. " +
+                "That creates your live App with all your setup and starts its 7-day free trial.");
+        var html = SandboxMail.Layout(
+            $"Welcome to EZOFIS, <strong>{SandboxMail.H(name)}</strong>",
+            body, _opt.AppUrl, "Open your sandbox",
+            "You're receiving this email because you signed up for EZOFIS with this address.");
+        await TrySendAsync(db, t.Email!, $"Your EZOFIS sandbox is ready: {days} days to set up", html, ct);
+    }
+
+    /// <summary>
+    /// Go live: a sign-up sandbox without an App creates its App (7-day trial), copies its users and all its setup into it
+    /// and links the two. Runs in the background; returns (job, null) or (null, error). Allowed after the sandbox's
+    /// 30 days ended too (that is how a locked sandbox moves on).
+    /// </summary>
+    public async Task<(TenantJob? Job, string? Error)> StartGoLiveAsync(Guid sandboxId, string requestedBy, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(requestedBy)) return (null, "Your email is missing from the sign-in.");
+        await using var db = await catalogFactory.CreateDbContextAsync(ct);
+        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == sandboxId, ct);
+        if (t is null || !IsPreLiveSandbox(t)) return (null, "This sandbox already has an App.");
+
+        var stale = DateTime.UtcNow.AddMinutes(-15);
+        var ofTenant = db.TenantJobs.Where(j => j.TenantId == sandboxId && j.Kind == GoLiveJob.Kind);
+        if (await ofTenant.AnyAsync(j => (j.Status == "queued" || j.Status == "running") && j.CreatedAtUtc > stale, ct))
+            return (null, "Your App is already being created.");
+        var previous = await ofTenant.Where(j => j.Status != "done")
+            .OrderByDescending(j => j.CreatedAtUtc).Select(j => j.PayloadJson).FirstOrDefaultAsync(ct);
+        var appId = Guid.NewGuid();
+        try
+        {
+            if (previous is not null && JsonSerializer.Deserialize<GoLivePayload>(previous) is { } p && p.AppTenantId != Guid.Empty)
+                appId = p.AppTenantId;
+        }
+        catch (JsonException) { /* keep the new id */ }
+
+        var job = new TenantJob
+        {
+            Id = Guid.NewGuid(),
+            TenantId = sandboxId,
+            Kind = GoLiveJob.Kind,
+            Status = "queued",
+            Step = "Queued",
+            RequestedBy = requestedBy,
+            CreatedAtUtc = DateTime.UtcNow,
+            PayloadJson = JsonSerializer.Serialize(new GoLivePayload(appId))
+        };
+        db.TenantJobs.Add(job);
+        await db.SaveChangesAsync(ct);
+        StartNow(job.Id, goLive: true);
+        return (job, null);
     }
 
     /// <summary>
@@ -258,7 +347,7 @@ public sealed class SandboxService(
         };
         db.TenantJobs.Add(job);
         await db.SaveChangesAsync(ct);
-        StartNow(job.Id);
+        StartNow(job.Id, goLive: false);
         return (job, null);
     }
 
@@ -267,27 +356,29 @@ public sealed class SandboxService(
     /// Hangfire worker once sat idle for 16 minutes). A Hangfire run scheduled 2 minutes later is only a backup: it
     /// does nothing once the job has been claimed, so it only helps if this process stopped before starting it.
     /// </summary>
-    private void StartNow(Guid jobId)
+    private void StartNow(Guid jobId, bool goLive)
     {
         _ = Task.Run(async () =>
         {
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<CreateSandboxJob>().RunAsync(jobId, CancellationToken.None);
+                if (goLive) await scope.ServiceProvider.GetRequiredService<GoLiveJob>().RunAsync(jobId, CancellationToken.None);
+                else await scope.ServiceProvider.GetRequiredService<CreateSandboxJob>().RunAsync(jobId, CancellationToken.None);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Create sandbox job {JobId} failed to run in-process; the Hangfire backup will retry it.", jobId);
+                logger.LogError(ex, "Sandbox job {JobId} failed to run in-process; the Hangfire backup will retry it.", jobId);
             }
         });
         try
         {
-            jobs.Schedule<CreateSandboxJob>(x => x.RunAsync(jobId, CancellationToken.None), TimeSpan.FromMinutes(2));
+            if (goLive) jobs.Schedule<GoLiveJob>(x => x.RunAsync(jobId, CancellationToken.None), TimeSpan.FromMinutes(2));
+            else jobs.Schedule<CreateSandboxJob>(x => x.RunAsync(jobId, CancellationToken.None), TimeSpan.FromMinutes(2));
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not schedule the Hangfire backup for create sandbox job {JobId}.", jobId);
+            logger.LogWarning(ex, "Could not schedule the Hangfire backup for sandbox job {JobId}.", jobId);
         }
     }
 
@@ -320,13 +411,15 @@ public sealed class SandboxService(
             if (!string.IsNullOrWhiteSpace(t.Email))
             {
                 var dayText = left == 1 ? "1 day" : $"{left} days";
-                var body = $"""
-                    <p>Hi {E(t.OwnerFirstName ?? t.Name)},</p>
-                    <p>Your EZOFIS free trial ends in <b>{dayText}</b> ({t.TrialEndsAtUtc:dd MMM yyyy}).</p>
-                    <p>Upgrade to keep working. Everything you set up and every document stays as it is.
-                    After the trial ends, EZOFIS is view only until you upgrade.</p>
-                    <p><a href="{E(_opt.AppUrl)}">Open EZOFIS and upgrade</a></p>
-                    """;
+                var name = string.IsNullOrWhiteSpace(t.OwnerFirstName) ? t.Name : t.OwnerFirstName!.Trim();
+                var body = SandboxMail.Layout(
+                    $"Your free trial ends in <strong>{dayText}</strong>",
+                    SandboxMail.P($"Hi {SandboxMail.H(name)},") +
+                    SandboxMail.P($"Your EZOFIS free trial ends on <strong>{t.TrialEndsAtUtc:dd MMM yyyy}</strong>.") +
+                    SandboxMail.P("Upgrade to keep working. Everything you set up and every document stays as it is. " +
+                        "After the trial ends, EZOFIS is view only until you upgrade."),
+                    _opt.AppUrl, "Open EZOFIS and upgrade",
+                    "You're receiving this email because your EZOFIS trial is ending.");
                 await TrySendAsync(db, t.Email!, $"Your EZOFIS trial ends in {dayText}", body, ct);
             }
             if (final) t.ReminderFinalSentAtUtc = now;

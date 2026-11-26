@@ -76,7 +76,7 @@ public sealed class StripeBillingService(
         : throw new StripeBillingException("Online payment is not set up yet. Request the plan instead.", 503);
 
     /// <summary>Starts Checkout for Starter and returns the Stripe-hosted payment page URL.</summary>
-    public async Task<string> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
+    public async Task<(string Url, string SessionId)> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
     {
         var client = Client();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -93,7 +93,7 @@ public sealed class StripeBillingService(
 
         var row = await db.LaBillingSubscriptions.FirstOrDefaultAsync(b => b.TenantId == tenantId, ct);
         if (row is { Status: "active" or "past_due" or "trialing" } && row.KeyId is not null and not Claimed)
-            throw new StripeBillingException("This workspace already has a Stripe subscription.", 409);
+            throw new StripeBillingException("This workspace already has an online subscription.", 409);
 
         var now = clock.GetUtcNow().UtcDateTime;
         if (row == null)
@@ -160,7 +160,7 @@ public sealed class StripeBillingService(
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Stripe Checkout {SessionId} started for tenant {TenantId}.", session.Id, tenantId);
-        return session.Url;
+        return (session.Url, session.Id);
     }
 
     /// <summary>
@@ -312,7 +312,7 @@ public sealed class StripeBillingService(
         var client = Client();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var row = await db.LaBillingSubscriptions.AsNoTracking().FirstOrDefaultAsync(b => b.TenantId == tenantId, ct)
-            ?? throw new StripeBillingException("This workspace does not pay through Stripe.", 404);
+            ?? throw new StripeBillingException("This workspace does not pay online.", 404);
         var portal = await new StripePortal.SessionService(client).CreateAsync(new StripePortal.SessionCreateOptions
         {
             Customer = row.StripeCustomerId,

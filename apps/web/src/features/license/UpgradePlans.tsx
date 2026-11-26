@@ -1,8 +1,8 @@
 import type { AxiosError } from 'axios'
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useSearch } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -17,6 +17,7 @@ import {
   useUpgradeRequest,
 } from './api'
 import ApplyLicenseKeyDialog from './ApplyLicenseKeyDialog'
+import { loadPaymentTab, openPaymentTab, reportToAppTab } from './checkoutTab'
 import RequestPlanDialog from './RequestPlanDialog'
 import './license.css'
 
@@ -74,10 +75,40 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
   const { cancelled } = useSearch({ strict: false }) as { cancelled?: string }
   // Starter is paid online through Stripe when the server has it set up; otherwise it is requested like the others.
   const payOnline = plan === 'Starter' && Boolean(billing.data?.enabled)
+  const navigate = useNavigate()
+  // Stripe opens in its own tab; this tab waits on /upgrade/success. Blocked new tab: Stripe opens here, as before.
+  const payTab = useRef<null | Window>(null)
   const pay = useMutation({
     mutationFn: startStarterCheckout,
-    onSuccess: (url) => globalThis.location.assign(url),
+    onError: () => {
+      payTab.current?.close()
+      payTab.current = null
+    },
+    onSuccess: ({ sessionId, url }) => {
+      const tab = payTab.current
+      payTab.current = null
+      if (!tab || tab.closed) {
+        globalThis.location.assign(url)
+        return
+      }
+      loadPaymentTab(tab, url)
+      void navigate({
+        search: { session_id: sessionId, wait: '1' },
+        to: '/upgrade/success',
+      })
+    },
   })
+  const startPay = () => {
+    payTab.current = openPaymentTab(t`Opening secure payment…`)
+    pay.mutate()
+  }
+  // Stripe's Cancel in the payment tab: tell the app tab that waits for it, then close this tab.
+  useEffect(() => {
+    if (!cancelled) return
+    void reportToAppTab('', 'cancelled').then((handled) => {
+      if (handled) globalThis.close()
+    })
+  }, [cancelled])
   const payError = pay.error
     ? getV6ApiErrorMessage(
         (pay.error as AxiosError).response?.data,
@@ -372,7 +403,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
               <b>{t`${plan} · ${users} users`}</b>
               <span>
                 {payOnline
-                  ? t`$1,750 setup + $210 for the first month today, then $210 / month. Pay securely with Stripe; your plan activates as soon as the payment succeeds.`
+                  ? t`$1,750 setup + $210 for the first month today, then $210 / month. Pay securely online; your plan activates as soon as the payment succeeds.`
                   : plan === 'Starter'
                     ? t`$210 / month + $1,750 one-time setup. EZOFIS reviews your request and emails your activation code.`
                     : t`EZOFIS sales contacts you, then emails your activation code.`}
@@ -401,7 +432,7 @@ const UpgradePlans = ({ onClose, onUpgraded }: Props) => {
               }
               onClick={() => {
                 if (validation) return
-                if (payOnline) pay.mutate()
+                if (payOnline) startPay()
                 else setRequestOpen(true)
               }}
             />
