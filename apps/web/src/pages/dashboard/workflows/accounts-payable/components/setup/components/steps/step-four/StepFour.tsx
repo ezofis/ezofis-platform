@@ -527,7 +527,6 @@ const StepFour = () => {
   const storageSettings = setupStore((state) => state.storageSettings)
   const setStep = setupStore((state) => state.setStep)
   const closeSetup = setupStore((state) => state.closeSetup)
-  const isApSetUpCompleted = setupStore((state) => state.isApSetUpCompleted)
   const apComplete = setupStore((state) => state.setisApSetUpCompleted)
   const clearNavigationLock = setupStore(
     (state) => state.setRestrictNavigationUntilApSetup,
@@ -827,11 +826,9 @@ const StepFour = () => {
           />
           <Button
             disabled={isSaving}
+            label={t`Activate Automation`}
             loading={isSaving}
             suffixIcon='tabler:bolt'
-            label={
-              isApSetUpCompleted ? 'Save Configuration' : 'Activate Automation'
-            }
             onClick={handleClose}
           />
         </StepFooter>

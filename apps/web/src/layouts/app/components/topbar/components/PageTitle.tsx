@@ -5,19 +5,12 @@ import formApi from '@/api/form/form'
 import Icon from '@/components/base/icon/Icon'
 import Title from '@/components/base/Title'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
-import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
-import {
-  openApSetupPreview,
-  openDmsSetupPreview,
-} from '@/pages/dashboard/workflows/setupPreview'
 import useFoldersTopbarStore from '@/pages/folders/stores/useFoldersTopbarStore'
 import { useReportBuilderByIdQuery } from '@/pages/report-builder/hooks/useReportBuilderApi'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import SettingsBreadcrumbs from '@/pages/settings/components/SettingsBreadcrumbs'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
-import cn from '@/utils/cn'
 import { getRequestBreadcrumbName } from './requestBreadcrumbName'
 
 const PageTitle = () => {
@@ -35,8 +28,6 @@ const PageTitle = () => {
     selectedWorkflow,
   } = requestStore((state) => state)
   const { closeBuilder, isBuilderOpen } = useWorkflowStore((state) => state)
-  const isApSetupStarted = useSetupStore((state) => state.isSetupStarted)
-  const isDmsSetupStarted = useDmsSetupStore((state) => state.isSetupStarted)
   const settingsBreadcrumbs = useSettingsTopbarStore(
     (state) => state.breadcrumbs,
   )
@@ -58,11 +49,6 @@ const PageTitle = () => {
     routeId === '/_app/requests' || routeId === '/embed/requests'
   const isWorkflowsRoute =
     routeId === '/_app/workflows' || routeId === '/embed/workflows'
-  const isDashboardRoute =
-    routeId === '/_app/' ||
-    routeId === '/_app' ||
-    routeId === '/embed/dashboard' ||
-    routeId === '/embed'
 
   const isReportDetailRoute = routeId === '/_app/reports_/$reportId'
 
@@ -136,15 +122,6 @@ const PageTitle = () => {
         return rawPageTitle || t`Untitled`
     }
   })()
-
-  const activeSetupPreview = isDmsSetupStarted
-    ? 'dms'
-    : isApSetupStarted
-      ? 'ap'
-      : null
-  const isSetupMode = Boolean(activeSetupPreview)
-  const showSetupSwitcher =
-    (isDashboardRoute || rawPageTitle === 'Dashboard') && isSetupMode
 
   const renderContent = () => {
     if (isWorkflowsRoute && isBuilderOpen) {
@@ -237,34 +214,6 @@ const PageTitle = () => {
     return (
       <div className='flex items-center gap-4'>
         <Title level={3} title={localizedPageTitle} />
-        {showSetupSwitcher && (
-          <div className='flex gap-0.5 rounded-lg border border-border-default bg-gray-2 p-1'>
-            <button
-              type='button'
-              className={cn(
-                'cursor-pointer rounded-md px-3.5 py-1 text-12 font-semibold transition-all duration-150',
-                activeSetupPreview === 'ap'
-                  ? 'bg-primary-9 text-white shadow-sm'
-                  : 'text-gray-11 hover:bg-gray-3 hover:text-gray-13',
-              )}
-              onClick={openApSetupPreview}
-            >
-              AP Setup
-            </button>
-            <button
-              type='button'
-              className={cn(
-                'cursor-pointer rounded-md px-3.5 py-1 text-12 font-semibold transition-all duration-150',
-                activeSetupPreview === 'dms'
-                  ? 'bg-primary-9 text-white shadow-sm'
-                  : 'text-gray-11 hover:bg-gray-3 hover:text-gray-13',
-              )}
-              onClick={openDmsSetupPreview}
-            >
-              DMS Folder
-            </button>
-          </div>
-        )}
       </div>
     )
   }
