@@ -15,6 +15,7 @@ import {
   Globe,
   KeyRound,
   Palette,
+  PlugZap,
   Shield,
   UserRoundCheck,
   UserRoundCog,
@@ -43,6 +44,7 @@ import FormConfiguration from './components/FormConfiguration'
 import GroupManagement from './components/GroupManagement'
 import LicenseSettings from './components/license/LicenseSettings'
 import ManageUser from './components/ManageUser'
+import McpSettings from './components/mcp/McpSettings'
 import PdfTemplatesSettings from './components/pdf-templates/PdfTemplatesSettings'
 import PortalConfiguration from './components/PortalConfiguration'
 import RolesPermissions from './components/RolesPermissions'
@@ -74,6 +76,7 @@ const SETTINGS_PAGES = new Set([
   'form-configuration',
   'group-management',
   'license',
+  'mcp',
   'pdf-templates',
   'playground',
   'portal-configuration',
@@ -108,6 +111,7 @@ const PLATFORM_SETTINGS_KEYS = [
   'credit',
   'license',
   'playground',
+  'mcp',
   'audit-monitoring',
 ]
 
@@ -321,6 +325,23 @@ export default function SettingsMain() {
       </SettingsDetailShell>
     )
   }
+  if (activePage === 'mcp') {
+    if (
+      !isTenantAdmin &&
+      !isAnyPermissionVisible(['mcp'], sessionPermissions)
+    ) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <McpSettings
+          isTenantAdmin={isTenantAdmin}
+          onBack={() => setActivePage('settings')}
+          onOpenAudit={() => setActivePage('audit-monitoring')}
+        />
+      </SettingsDetailShell>
+    )
+  }
   if (activePage === 'license') {
     return (
       <SettingsDetailShell>
@@ -470,6 +491,13 @@ function SettingsLanding({
         title: t`Playground API`,
       },
       {
+        description: t`Let coding assistants such as Claude Code, Codex and Copilot use EZOFIS, and manage MCP keys.`,
+        icon: PlugZap,
+        key: 'mcp',
+        permissionKeys: ['mcp'],
+        title: t`MCP (coding assistants)`,
+      },
+      {
         description: t`View activity logs, security events, and configuration change history.`,
         icon: ClipboardList,
         key: 'audit-monitoring',
@@ -478,6 +506,11 @@ function SettingsLanding({
     ]
     return items.filter((item) => {
       if (!isAdmin && item.key === 'branding') return false
+      // MCP: Tenant Admins, and people whose role has "Use MCP" (their own keys).
+      if (item.key === 'mcp')
+        return (
+          isTenantAdmin || isAnyPermissionVisible(['mcp'], sessionPermissions)
+        )
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
       // Sandbox card only where a sandbox exists; licence and credits are managed in Live once paired.
