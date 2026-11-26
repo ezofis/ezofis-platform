@@ -8,7 +8,7 @@ The reviewed list of what the EZOFIS MCP server may do: for **every** API route,
 | `excluded.yaml` | Routes that belong to no toolset (sign-in, EZOFIS staff, payments, internal, anonymous): all out, with reasons | People |
 | `generated/openapi.json` | Snapshot of the API's OpenAPI document (`/swagger/v1/swagger.json`) | `tools/mcp-manifest/scripts/openapi-snapshot.sh` |
 | `generated/tools.json` | The MCP tool catalogue (read by `services/mcp`) | `npm run generate` in `tools/mcp-manifest` |
-| `generated/routes.json` | The allow-list the API middleware checks for MCP keys | `npm run generate` |
+| `generated/routes.json` | The allow-list the API middleware checks for MCP keys (copied to `services/api/src/Api/Services/Mcp/routes.json`) | `npm run generate` |
 
 Never edit `generated/` by hand. CI (`MCP manifest (matches the API)` in `.github/workflows/pr-checks.yml`, part of the CI gate) fails when they are out of date.
 
@@ -55,7 +55,7 @@ routes:
     reason: Multipart; replaced by the upload session (decision 7)
 ```
 
-Optional keys on an "in" entry: `rename_params` (`{apiName: toolName}`), `hide_params`, `open_world: true` (sends something outside: email, share link, signature invite), `idempotency` (`required` / `optional` / `none`), `confirm_facts` (read calls the server makes before asking), `lookup` (`{param: list_tool}`), `poll`, `tags` (extra words for the tool finder), `uses_model_tokens` (default: true for `test`).
+Optional keys on an "in" entry: `rename_params` (`{apiName: toolName}`), `hide_params`, `open_world: true` (sends something outside: email, share link, signature invite), `idempotency` (`required` / `optional` / `none`), `confirm_facts` (read calls the server makes before asking), `lookup` (`{param: list_tool}`), `poll` (on a job status route: the job kind it reports on, for example `bulk_upload`; `job_wait` polls it and the API counts it as a tenth of a call), `tags` (extra words for the tool finder), `uses_model_tokens` (default: true for `test`).
 
 **Agent Builder routes** (`agents.yaml`) do not define tools; they point at the tools of the Agent Builder contract ([`contracts/agent-builder/mcp-tools.json`](../agent-builder/mcp-tools.json), PR #616), which are copied into `tools.json` unchanged:
 
@@ -88,7 +88,7 @@ Optional keys on an "in" entry: `rename_params` (`{apiName: toolName}`), `hide_p
 - `generated/tools.json` and `generated/routes.json` are what the generator makes now; `generated/openapi.json` is what the API serves now.
 
 ## Outputs
-**`routes.json`** (for `PlaygroundApiKeyMiddleware`, design 4.2 step 5): `{version: 1, routes: [{method, route, safety, toolset, tools}]}`. Matching: the endpoint's method plus its route template, both normalized as in `tools/mcp-manifest/src/routes.js` (leading `/`, lower case, `{id:guid}` → `{id}`, `{x?}` → `{x}`, `{**rest}` → `{rest}`). A route serving several tools (the Agent Builder `data/{**rest}` routes) carries the strictest of their classes. Only ready toolsets are included.
+**`routes.json`** (for `PlaygroundApiKeyMiddleware`, design 4.2 step 5): `{version: 1, routes: [{method, route, safety, toolset, tools, poll?}]}`. The API embeds a copy at `services/api/src/Api/Services/Mcp/routes.json` (Docker builds only see `services/api`); once that file exists, `npm run generate` keeps it equal and the check fails if it differs. Matching: the endpoint's method plus its route template, both normalized as in `tools/mcp-manifest/src/routes.js` (leading `/`, lower case, `{id:guid}` → `{id}`, `{x?}` → `{x}`, `{**rest}` → `{rest}`). A route serving several tools (the Agent Builder `data/{**rest}` routes) carries the strictest of their classes. Only ready toolsets are included.
 
 **`tools.json`** (for `services/mcp`): `{version: 1, toolsets: [...], tools: [...]}`. Each tool is an MCP tool definition (`name`, `title`, `description`, `inputSchema` in JSON Schema 2020-12 with `$ref`s inlined, `annotations`) plus `_meta["ezofis/mcp"]`: `toolset`, `safety`, `confirm` (`never`, `when_save_is_live`, `when_target_is_live`, `always`), `source` (`openapi` or `agent-builder`), `method`, `route`, `params` (`name`, `in`, `api_name`), `body` (`mode: fields` with the flattened body fields, or `mode: whole` with the input named `body`), `uses_model_tokens`, `idempotency`, and the manifest's `confirm_summary`, `confirm_facts`, `lookup`, `poll`, `tags` when set. Header parameters, `tenantId` and share tokens never appear.
 

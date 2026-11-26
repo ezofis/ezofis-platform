@@ -73,6 +73,7 @@ routes:
   - route: GET /api/repositories/{id}/storage/switch
     include: true
     tool: doc_storage_switch_status
+    poll: storage_switch
     safety: read
     title: Storage switch progress
     description: The latest storage switch of a repository and its progress.
@@ -597,6 +598,7 @@ routes:
   - route: GET /api/uploadAndIndex/bulkUpload/jobs/{jobId}
     include: true
     tool: doc_bulk_upload_status
+    poll: bulk_upload
     safety: read
     title: Bulk upload progress
     description: "Progress of a bulk upload: which files are waiting, read, done or failed."

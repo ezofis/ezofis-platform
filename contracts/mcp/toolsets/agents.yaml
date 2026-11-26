@@ -95,6 +95,7 @@ routes:
   - route: GET /api/agent-builder/agents/{slug}/evaluations/{evaluationId}
     include: true
     source: agent-builder
+    poll: evaluation
     tools:
       - evaluation_get
   - route: POST /api/agent-builder/agents/{slug}/evaluations/{evaluationId}/cancel
@@ -311,6 +312,7 @@ routes:
   - route: GET /api/agent-builder/runs/{id}
     include: true
     source: agent-builder
+    poll: agent_run
     tools:
       - agent_run_get
   - route: POST /api/agent-builder/agent-versions/{id}/publish

@@ -33,9 +33,10 @@ const outputs = [
   [p.tools, serialize(result.tools)],
   [p.routes, serialize(result.routes)],
 ];
+if (fs.existsSync(p.apiRoutesCopy)) outputs.push([p.apiRoutesCopy, serialize(result.routes)]);
 if (command === 'generate') {
   for (const [file, text] of outputs) fs.writeFileSync(file, text);
-  console.log('\nWrote contracts/mcp/generated/tools.json and routes.json.');
+  console.log(`\nWrote ${outputs.map(([f]) => path.relative(root, f)).join(', ')}.`);
 } else {
   const stale = outputs.filter(([file, text]) => !fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text);
   if (stale.length) {

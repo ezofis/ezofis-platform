@@ -6123,7 +6123,8 @@
           ],
           "body": null,
           "uses_model_tokens": false,
-          "idempotency": "none"
+          "idempotency": "none",
+          "poll": "ap_agent_job"
         }
       }
     },
@@ -6164,7 +6165,8 @@
           ],
           "body": null,
           "uses_model_tokens": false,
-          "idempotency": "none"
+          "idempotency": "none",
+          "poll": "ap_agent_job"
         }
       }
     },
@@ -6846,7 +6848,8 @@
           ],
           "body": null,
           "uses_model_tokens": false,
-          "idempotency": "none"
+          "idempotency": "none",
+          "poll": "agent_run"
         }
       }
     },
@@ -11013,7 +11016,8 @@
           ],
           "body": null,
           "uses_model_tokens": false,
-          "idempotency": "none"
+          "idempotency": "none",
+          "poll": "bulk_upload"
         }
       }
     },
@@ -13558,7 +13562,8 @@
           ],
           "body": null,
           "uses_model_tokens": false,
-          "idempotency": "none"
+          "idempotency": "none",
+          "poll": "storage_switch"
         }
       }
     },

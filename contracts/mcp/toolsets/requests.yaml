@@ -208,6 +208,7 @@ routes:
   - route: GET /api/Workflows/{workflowId}/instances/{instanceId}/agent-runs/live
     include: true
     tool: request_agent_run_live
+    poll: agent_run
     safety: read
     title: Agent run in progress
     description: "Progress of an agent step while it runs on a request: finished parts and the part in progress."
@@ -445,12 +446,14 @@ routes:
   - route: GET /api/Workflows/ap-agent/jobs
     include: true
     tool: ap_agent_jobs
+    poll: ap_agent_job
     safety: read
     title: Invoice agent jobs
     description: Status of invoice processing jobs (waiting, running, done, failed) with the current stage.
   - route: GET /api/Workflows/ap-agent/jobs/{jobId}
     include: true
     tool: ap_agent_job_get
+    poll: ap_agent_job
     safety: read
     title: An invoice agent job
     description: Status of one or more invoice processing jobs (comma-separated ids).
