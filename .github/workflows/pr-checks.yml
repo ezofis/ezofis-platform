@@ -34,6 +34,7 @@ jobs:
       viewer: ${{ steps.filter.outputs.viewer }}
       mobile: ${{ steps.filter.outputs.mobile }}
       mcp: ${{ steps.filter.outputs.mcp }}
+      mcp_server: ${{ steps.filter.outputs.mcp_server }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -65,6 +66,10 @@ jobs:
               - 'contracts/mcp/**'
               - 'contracts/agent-builder/mcp-tools.json'
               - 'tools/mcp-manifest/**'
+              - '.github/workflows/pr-checks.yml'
+            mcp_server:
+              - 'services/mcp/**'
+              - 'contracts/mcp/**'
               - '.github/workflows/pr-checks.yml'
 
   # Always runs: the copies of the shared contracts must match their source.
@@ -271,10 +276,35 @@ jobs:
       - name: OpenAPI snapshot matches the API
         run: bash scripts/openapi-snapshot.sh --check
 
+  mcp_server:
+    name: MCP server (type-check + lint + test + build)
+    needs: changes
+    if: needs.changes.outputs.mcp_server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/mcp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/mcp/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run type-check
+      - run: npm run lint
+      # Against a fake API on localhost: no real network, no real key. Includes the check that
+      # generated/tools.json equals contracts/mcp/generated/tools.json.
+      - run: npm test
+      - run: npm run build
+      - name: Docker image builds
+        run: docker build -t ezofis-mcp:ci .
+
   gate:
     name: CI gate
     if: always()
-    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp]
+    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp, mcp_server]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job passed (skipped = untouched part)
