@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import cn from '@/utils/cn'
+import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -60,12 +60,6 @@ export const SandboxRight = () => {
   const isSandbox = status.environment === 'sandbox'
 
   const days = status.trialDaysLeft ?? 0
-  const total = Math.max(1, status.trialDays)
-  const used = Math.min(
-    100,
-    Math.round(((total - Math.min(days, total)) / total) * 100),
-  )
-  const urgent = days <= 2
 
   // No trial chip and no Upgrade inside a sandbox: the trial and Upgrade belong to the App.
   let chip = null
@@ -87,16 +81,15 @@ export const SandboxRight = () => {
     )
   } else if (status.isTrial && !isSandbox) {
     chip = (
+      // Compact pill: "Trial · N days left". Upgrade lives in the user menu and Settings → License.
       <span
-        className={cn('sbx-chip', urgent && 'urgent')}
+        className='sbx-trial'
         title={t`Your free trial ends in ${days} days`}
       >
-        ⏳ <b>{days === 1 ? t`1 day left` : t`${days} days left`}</b>{' '}
-        {t`in trial`}
-        <span className='tb'>
-          <i style={{ width: `${used}%` }} />
-        </span>
-        <button type='button' onClick={openUpgrade}>{t`Upgrade`}</button>
+        <Icon name='lucide:clock' />
+        {t`Trial`}
+        <span aria-hidden>·</span>
+        {days === 1 ? t`1 day left` : t`${days} days left`}
       </span>
     )
   } else if (isSandbox) {
