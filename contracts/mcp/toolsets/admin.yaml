@@ -1,0 +1,224 @@
+# MCP manifest: the Admin toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: admin
+title: Admin
+default: false
+status: seeded
+summary: Users, roles, groups, menus, logs, credits, licence and sandbox. Tenant Admin only. Reviewed in slice S13.
+routes:
+  # ActivityLogsController
+  - route: GET /api/activity-logs
+    include: false
+    reason: Not in the API description ([ApiExplorerSettings(IgnoreApi = true)]), so no tool can be generated. Planned tool
+      `activity_logs` (admin, read); include it once the API describes the route
+  # BillingCreditsController
+  - route: POST /api/billing/credits/update
+    include: false
+    reason: Credit consumption written by the platform when work is done; never a user action
+  - route: GET /api/billing/credits/master
+    include: true
+    tool: credits_balance
+    safety: read
+  - route: GET /api/billing/credits/master/monthly
+    include: true
+    tool: credits_monthly
+    safety: read
+  - route: POST /api/billing/credits/usage
+    include: true
+    tool: credits_usage
+    safety: read
+  # EventLogsController
+  - route: GET /api/event-logs
+    include: true
+    tool: event_logs
+    safety: read
+  # LicenseController
+  - route: GET /api/license/current
+    include: true
+    tool: licence_current
+    safety: read
+  - route: GET /api/license/plans
+    include: true
+    tool: licence_plans
+    safety: read
+  - route: POST /api/license/upgrade
+    include: false
+    reason: Plan change with payment (decision 4)
+  - route: GET /api/license/request-contact
+    include: false
+    reason: Sales contact form of the upgrade page
+  - route: GET /api/license/request
+    include: true
+    tool: licence_request_latest
+    safety: read
+  - route: POST /api/license/preview
+    include: true
+    tool: licence_preview
+    safety: read
+  - route: POST /api/license/apply
+    include: false
+    reason: "Applies a licence key file, which changes what the organization pays for (decision 4: payments). Done in the app"
+  # SandboxController
+  - route: GET /api/sandbox/status
+    include: true
+    tool: sandbox_status
+    safety: read
+  - route: POST /api/sandbox/extend
+    include: true
+    tool: sandbox_trial_extend
+    safety: live
+  - route: POST /api/sandbox/create
+    include: true
+    tool: sandbox_create
+    safety: live
+  - route: GET /api/sandbox/item-states
+    include: true
+    tool: sandbox_item_states
+    safety: read
+  - route: GET /api/sandbox/push-preview
+    include: true
+    tool: sandbox_push_preview
+    safety: read
+  - route: POST /api/sandbox/push
+    include: true
+    tool: sandbox_push
+    safety: live
+  - route: GET /api/sandbox/push-all-preview
+    include: true
+    tool: sandbox_push_all_preview
+    safety: read
+  - route: POST /api/sandbox/push-all
+    include: true
+    tool: sandbox_push_all
+    safety: live
+  - route: POST /api/sandbox/go-live
+    include: true
+    tool: sandbox_go_live
+    safety: destructive
+  - route: GET /api/sandbox/job
+    include: true
+    tool: sandbox_job
+    safety: read
+  - route: POST /api/sandbox/switch
+    include: false
+    reason: Switches the signed-in organization between App and Sandbox. One MCP connection is one organization; to work in
+      the sandbox, use a key made in the sandbox
+  # UsersController
+  - route: POST /api/Users
+    include: true
+    tool: user_create
+    safety: live
+  - route: GET /api/Users
+    include: true
+    tool: users_list
+    safety: read
+  - route: GET /api/Users/roles/permissions
+    include: true
+    tool: role_permission_catalog
+    safety: read
+  - route: GET /api/Users/roles
+    include: true
+    tool: roles_list
+    safety: read
+  - route: POST /api/Users/roles
+    include: true
+    tool: role_create
+    safety: live
+  - route: GET /api/Users/roles/{roleId}
+    include: true
+    tool: role_get
+    safety: read
+  - route: PUT /api/Users/roles/{roleId}
+    include: true
+    tool: role_update
+    safety: live
+  - route: GET /api/Users/roles/{roleId}/agent-actions
+    include: true
+    tool: role_agent_actions_get
+    safety: read
+  - route: PUT /api/Users/roles/{roleId}/agent-actions
+    include: true
+    tool: role_agent_actions_set
+    safety: live
+  - route: DELETE /api/Users/roles/{roleId}
+    include: true
+    tool: role_delete
+    safety: destructive
+  - route: GET /api/Users/groups
+    include: true
+    tool: groups_list
+    safety: read
+  - route: GET /api/Users/groups/{groupId}/members
+    include: true
+    tool: group_members
+    safety: read
+  - route: GET /api/Users/groups/{groupId}
+    include: true
+    tool: group_get
+    safety: read
+  - route: POST /api/Users/groups
+    include: true
+    tool: group_create
+    safety: live
+  - route: PUT /api/Users/groups/{groupId}
+    include: true
+    tool: group_update
+    safety: live
+  - route: DELETE /api/Users/groups/{groupId}
+    include: true
+    tool: group_delete
+    safety: destructive
+  - route: GET /api/Users/menus
+    include: true
+    tool: menus_list
+    safety: read
+  - route: GET /api/Users/menus/{menuId}
+    include: true
+    tool: menu_get
+    safety: read
+  - route: POST /api/Users/menus
+    include: true
+    tool: menu_create
+    safety: live
+  - route: PUT /api/Users/menus/{menuId}
+    include: true
+    tool: menu_update
+    safety: live
+  - route: DELETE /api/Users/menus/{menuId}
+    include: true
+    tool: menu_delete
+    safety: destructive
+  - route: GET /api/Users/roles/{roleId}/menus
+    include: true
+    tool: role_menus_get
+    safety: read
+  - route: PUT /api/Users/roles/{roleId}/menus
+    include: true
+    tool: role_menus_set
+    safety: live
+  - route: GET /api/Users/{userId}/pre-questions
+    include: false
+    reason: First-sign-in onboarding questions of the web app
+  - route: POST /api/Users/{userId}/configuration
+    include: false
+    reason: First-sign-in onboarding questions of the web app
+  - route: PUT /api/Users/{userId}/pre-questions
+    include: false
+    reason: First-sign-in onboarding questions of the web app
+  - route: GET /api/Users/{id}
+    include: true
+    tool: user_get
+    safety: read
+  - route: PUT /api/Users/{id}
+    include: true
+    tool: user_update
+    safety: live
+  - route: DELETE /api/Users/{id}
+    include: true
+    tool: user_delete
+    safety: destructive
+  - route: GET /api/Users/{id:guid}/activity-logs
+    include: false
+    reason: Not in the API description ([ApiExplorerSettings(IgnoreApi = true)]), so no tool can be generated. Planned tool
+      `user_activity_logs` (admin, read); include it once the API describes the route

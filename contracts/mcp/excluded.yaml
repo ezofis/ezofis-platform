@@ -1,0 +1,391 @@
+# MCP manifest: the excluded routes.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+description: API routes that belong to no toolset (sign-in, EZOFIS staff, payments, internal and anonymous routes and
+  the like). Every route here is out, with its reason.
+routes:
+  # Admin/AiGatewayController
+  - route: GET /api/admin/ai-gateway/overview
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/decisions
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/settings
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/settings/reset
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants/{tenantId}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/tenants/{tenantId}/sample
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/agents/{agentSlug}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/default
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/policy
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/starter-agents/install
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/bundles/{bundle}/install
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/ftl-import
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  # Admin/LicenseCenterController
+  - route: GET /api/admin/license/catalogue
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/customers
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/customers
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/customers/{customerId}
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/customers/{customerId}/entities
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/entities/{entityId}/deployments
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/tenants
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/keys/preview
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/keys
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/keys
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/keys/{keyId}
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/keys/{keyId}/lic
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/keys/{keyId}/regenerate-code
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/keys/{keyId}/revoke
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/pending
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: GET /api/admin/license/approvals
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  - route: POST /api/admin/license/approvals/{approvalId}/decide
+    include: false
+    reason: EZOFIS staff only (licence centre); decision 12
+  # Admin/SignupsController
+  - route: GET /api/admin/Signups
+    include: false
+    reason: EZOFIS staff only; decision 12
+  # Admin/StaffController
+  - route: GET /api/admin/staff/me
+    include: false
+    reason: EZOFIS staff only; decision 12
+  # Admin/TenantSubscriptionController
+  - route: POST /api/admin/tenants/{tenantId}/mark-paid
+    include: false
+    reason: EZOFIS staff only, payment state; decisions 4 and 12
+  # Admin/TenantsController
+  - route: POST /api/admin/Tenants
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: GET /api/admin/Tenants/{id}
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: POST /api/admin/Tenants/{id}/migrate-ezfb-entry-ids
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: POST /api/admin/Tenants/{id}/ensure-pilot-user
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: POST /api/admin/Tenants/{id}/encrypt-connector-secrets
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: POST /api/admin/Tenants/encrypt-connector-secrets-all
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  - route: POST /api/admin/Tenants/ensure-pilot-user-all
+    include: false
+    reason: EZOFIS staff only, tenant maintenance; decision 12
+  # Auth/ActionVerificationController
+  - route: POST /api/auth/verify-password
+    include: false
+    reason: Password entry; the MCP server never handles passwords (decision 4). Steps that ask for the password get a
+      server-side rule instead (section 10.3)
+  # Auth/AuthLookupController
+  - route: GET /api/auth/tenants
+    include: false
+    reason: Sign-in (decision 4)
+  # Auth/LoginController
+  - route: POST /api/auth/ezofis/login
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/2fa/complete
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/social/login
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/share/set-password
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/share/social-login
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/sign-request/set-password
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/sign-request/social-login
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/refresh
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  - route: POST /api/auth/refresh/revoke
+    include: false
+    reason: Sign-in, refresh, invite passwords (decision 4)
+  # Auth/PasswordResetController
+  - route: POST /api/auth/forgot-password
+    include: false
+    reason: Password reset (decision 4)
+  - route: POST /api/auth/forgot-password/verify
+    include: false
+    reason: Password reset (decision 4)
+  - route: POST /api/auth/forgot-password/reset
+    include: false
+    reason: Password reset (decision 4)
+  # Auth/TwoFactorController
+  - route: POST /api/auth/2fa/setup
+    include: false
+    reason: 2FA setup (decision 4)
+  - route: POST /api/auth/2fa/enable
+    include: false
+    reason: 2FA setup (decision 4)
+  - route: POST /api/auth/2fa/disable
+    include: false
+    reason: 2FA setup (decision 4)
+  # BillingController
+  - route: GET /api/license/billing/config
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: POST /api/license/billing/checkout
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: GET /api/license/billing/checkout/{sessionId}
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: GET /api/license/billing/subscription
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: POST /api/license/billing/portal
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: POST /api/license/billing/stripe/webhook
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  # BrandingController
+  - route: POST /api/branding/encrypt
+    include: false
+    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
+      admin route first (gap N-19)
+  - route: GET /api/branding/{encryptedName}
+    include: false
+    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
+      admin route first (gap N-19)
+  - route: POST /api/branding
+    include: false
+    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
+      admin route first (gap N-19)
+  # FolderCreationDraftController
+  - route: PUT /api/folder-creation/drafts
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  - route: POST /api/folder-creation/drafts
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  - route: GET /api/folder-creation/drafts
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  - route: GET /api/folder-creation/drafts/{draftId}
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  - route: POST /api/folder-creation/drafts/{draftId}/complete
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  - route: DELETE /api/folder-creation/drafts/{draftId}
+    include: false
+    reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  # FtlCatalogController
+  - route: POST /api/ftl/catalog
+    include: false
+    reason: FTL-specific catalogue used by FTL agents inside requests; customer-specific. Revisit with FTL in the pilot
+  # HelpVideosController
+  - route: GET /api/help-videos/{fileName}/link
+    include: false
+    reason: Help-centre video links for the web UI; the MCP resources carry the docs instead
+  # InternalServiceTokenController
+  - route: POST /api/internal/service-token
+    include: false
+    reason: Internal service token (decision 4)
+  # LargeUploadController
+  - route: POST /api/uploadAndIndex/large/init
+    include: false
+    reason: Chunked upload from the browser; the upload session (section 8) uses this machinery underneath, the client never
+      calls it directly
+  - route: GET /api/uploadAndIndex/large/{id}
+    include: false
+    reason: Chunked upload from the browser; the upload session (section 8) uses this machinery underneath, the client never
+      calls it directly
+  - route: PUT /api/uploadAndIndex/large/{id}/chunks/{index}
+    include: false
+    reason: Chunked upload from the browser; the upload session (section 8) uses this machinery underneath, the client never
+      calls it directly
+  - route: POST /api/uploadAndIndex/large/{id}/complete
+    include: false
+    reason: Chunked upload from the browser; the upload session (section 8) uses this machinery underneath, the client never
+      calls it directly
+  # MePushDevicesController
+  - route: POST /api/me/push-devices
+    include: false
+    reason: Push devices of the mobile app (decision 4)
+  - route: DELETE /api/me/push-devices
+    include: false
+    reason: Push devices of the mobile app (decision 4)
+  # McpController
+  - route: GET /api/mcp/settings
+    include: false
+    reason: Organization MCP settings; admins change them in the browser only, never through an MCP key
+  - route: PUT /api/mcp/settings
+    include: false
+    reason: Organization MCP settings; admins change them in the browser only, never through an MCP key
+  - route: GET /api/mcp/keys
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: DELETE /api/mcp/keys/{id}
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: POST /api/mcp/keys/revoke-all
+    include: false
+    reason: MCP key management; admins manage keys in the browser only
+  - route: GET /api/mcp/activity
+    include: false
+    reason: MCP activity log for admins; browser only
+  - route: GET /api/mcp/session
+    include: false
+    reason: Core route the MCP server calls itself at connect time (built into the API as toolset core, not a tool)
+  - route: GET /api/mcp/me/toolsets
+    include: false
+    reason: Core route the MCP server calls itself (built into the API as toolset core); toolset choice is server behaviour, not a tool
+  - route: PUT /api/mcp/me/toolsets
+    include: false
+    reason: Core route the MCP server calls itself (built into the API as toolset core); toolset choice is server behaviour, not a tool
+  # PortalAuthController
+  - route: POST /api/portal-auth/master-login
+    include: false
+    reason: Sign-in of portal visitors (decision 4)
+  - route: POST /api/portal-auth/master-login/otp/send
+    include: false
+    reason: Sign-in of portal visitors (decision 4)
+  - route: POST /api/portal-auth/master-login/otp/verify
+    include: false
+    reason: Sign-in of portal visitors (decision 4)
+  - route: POST /api/portal-auth/email-otp/send
+    include: false
+    reason: Sign-in of portal visitors (decision 4)
+  - route: POST /api/portal-auth/email-otp/verify
+    include: false
+    reason: Sign-in of portal visitors (decision 4)
+  # PortalJsonController
+  - route: POST /api/portal-json
+    include: false
+    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
+      (section 9.4, gap N-15)
+  - route: PUT /api/portal-json
+    include: false
+    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
+      (section 9.4, gap N-15)
+  - route: GET /api/portal-json
+    include: false
+    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
+      (section 9.4, gap N-15)
+  # ReportBuilderDraftController
+  - route: PUT /api/report-builder/drafts
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  - route: POST /api/report-builder/drafts
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  - route: GET /api/report-builder/drafts
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  - route: GET /api/report-builder/drafts/{draftId}
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  - route: POST /api/report-builder/drafts/{draftId}/complete
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  - route: DELETE /api/report-builder/drafts/{draftId}
+    include: false
+    reason: Autosave of the web report-builder wizard; tools call the report routes
+  # SignupController
+  - route: POST /api/Signup
+    include: false
+    reason: Sign-up (decision 4)
+  # StorageSignedController
+  - route: GET /api/storage/signed/{token}
+    include: false
+    reason: The signed-link target itself (anonymous, token in the URL). The client downloads from it directly; it is never
+      a tool (decision 7)
+  # TenantController
+  - route: POST /api/tenant/checkAuthenticate
+    include: false
+    reason: Legacy V5 sign-in check and OTP (decision 4)
+  - route: POST /api/tenant/validateOTP
+    include: false
+    reason: Legacy V5 sign-in check and OTP (decision 4)
+  # UserCreationDraftController
+  - route: PUT /api/user-creation/drafts
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  - route: POST /api/user-creation/drafts
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  - route: GET /api/user-creation/drafts
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  - route: GET /api/user-creation/drafts/{draftId}
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  - route: POST /api/user-creation/drafts/{draftId}/complete
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  - route: DELETE /api/user-creation/drafts/{draftId}
+    include: false
+    reason: Autosave of the web "new user" wizard; tools call the user routes
+  # ViewerController
+  - route: POST /api/viewer/upload
+    include: false
+    reason: Uploads a file for the in-browser office viewer (Collabora); a viewer session is a browser thing

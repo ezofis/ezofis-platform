@@ -1,0 +1,16 @@
+{
+  "name": "@ezofis/mcp-manifest",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Builds the MCP tool catalogue (tools.json) and the API allow-list (routes.json) from contracts/mcp/toolsets/*.yaml and the API's OpenAPI document, and checks that every API route has a decision.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "generate": "node src/cli.js generate",
+    "check": "node src/cli.js check",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "yaml": "2.8.1"
+  }
+}

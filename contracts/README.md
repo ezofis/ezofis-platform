@@ -15,3 +15,6 @@ Rules:
 4. CI will diff the file against `main` and flag breaking changes (planned, Phase 4 of `docs/devops/PLAN.md`).
 
 The files are not generated yet. First task for the api-team and ai-team: export the current Swagger and FastAPI specs here.
+
+## MCP manifest
+`contracts/mcp/` holds the reviewed decision for every API route about the EZOFIS MCP server (toolset files, the OpenAPI snapshot and the generated `tools.json` / `routes.json`). See [`contracts/mcp/README.md`](mcp/README.md).

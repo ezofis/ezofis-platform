@@ -1,0 +1,9 @@
+# MCP manifest: the Portals toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: portals
+title: Portals
+default: false
+status: seeded
+summary: Build and publish portals. All tools are hand-built over the new portal API (slice S12); no generated routes yet.
+routes: []

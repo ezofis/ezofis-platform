@@ -1,0 +1,59 @@
+# MCP manifest: the Sign requests toolset.
+# Format and how to add a route: contracts/mcp/README.md. Generated outputs: contracts/mcp/generated/.
+
+toolset: sign
+title: Sign requests
+default: false
+status: seeded
+summary: Send documents for signature and follow them. Reviewed in slice S13.
+routes:
+  # SignRequestsController
+  - route: POST /api/repositories/{repositoryId}/items/{itemId}/sign-requests
+    include: true
+    tool: sign_request_create
+    safety: live
+  - route: GET /api/repositories/{repositoryId}/items/{itemId}/sign-requests
+    include: true
+    tool: sign_requests_for_doc
+    safety: read
+  - route: GET /api/sign-requests/{signRequestId}
+    include: true
+    tool: sign_request_get
+    safety: read
+  - route: POST /api/sign-requests/{signRequestId}/cancel
+    include: true
+    tool: sign_request_cancel
+    safety: live
+  - route: GET /api/sign-requests/pending-for-me
+    include: true
+    tool: sign_requests_pending_for_me
+    safety: read
+  - route: GET /api/sign-requests/{signRequestId}/file
+    include: false
+    reason: Streams the file; replaced by `file_download_link` with target `sign_request`
+  - route: POST /api/sign-requests/{signRequestId}/sign
+    include: false
+    reason: Places the person's signature; signing stays a personal act in the app or the signing page, never by a coding
+      tool (section 6.8)
+  - route: POST /api/sign-requests/{signRequestId}/decline
+    include: true
+    tool: sign_request_decline
+    safety: live
+  - route: GET /api/sign-requests/invite/{inviteToken}/preview
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
+  - route: POST /api/sign-requests/invite/{inviteToken}/otp
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
+  - route: POST /api/sign-requests/invite/{inviteToken}/otp/verify
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
+  - route: GET /api/sign-requests/invite/{inviteToken}/file
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
+  - route: POST /api/sign-requests/invite/{inviteToken}/sign
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
+  - route: POST /api/sign-requests/invite/{inviteToken}/decline
+    include: false
+    reason: Anonymous invite-link page for outside signers (token in the URL)
