@@ -43,7 +43,7 @@ export function normalizeSession(body: unknown): EzofisSession {
   const toolsets = pick(body, 'toolsets');
   const perms = pick(body, 'permissions');
   const features = pick(body, 'features', 'feature_flags', 'featureFlags');
-  const scope = str(pick(key, 'scope') ?? pick(body, 'scope'), 'mcp-read');
+  const scope = pick(key, 'read_only', 'readOnly') === true ? 'mcp-read' : str(pick(key, 'scope') ?? pick(body, 'scope'), 'mcp-read');
   return {
     person: { name: str(pick(person, 'name', 'displayName', 'display_name')), email: str(pick(person, 'email')) },
     organization: {

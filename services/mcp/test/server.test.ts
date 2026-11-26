@@ -474,3 +474,64 @@ describe('resources and prompts', () => {
     await client.close();
   });
 });
+
+describe('S2 generator format', () => {
+  it('turns the #616 boolean confirm into the token string and drops extra inputs outside body fields', async () => {
+    h.api.on('POST /api/Workflows/instances/9/comments', () => ({ body: { ok: true } }));
+    const { client } = await connect(h);
+    const tools = (await client.listTools()).tools;
+    const attach = tools.find((t) => t.name === 'agent_use_attach')!;
+    expect((attach.inputSchema.properties as Record<string, { type: string }>)['confirm']!.type).toBe('string');
+    const preview = structured(await client.callTool({ name: 'ezofis_call_tool', arguments: { name: 'request_comment_add', arguments: { instanceId: 9, comments: 'Looks fine' } } }));
+    expect(preview['summary']).toBe('Comment on request 9: "Looks fine".');
+    await client.callTool({ name: 'ezofis_call_tool', arguments: { name: 'request_comment_add', arguments: { instanceId: 9, comments: 'Looks fine', confirm: preview['confirm_token'] } } });
+    expect(h.api.calls('POST /api/Workflows/instances/9/comments')[0]!.body).toEqual({ comments: 'Looks fine' });
+    await client.close();
+  });
+
+  it('fills {tables|rules} from kind (#616)', async () => {
+    h.api.on('GET /api/agent-builder/agents/triage/data/tables/vendors', () => ({ body: { rows: [] } }));
+    const { client } = await connect(h);
+    const res = await client.callTool({ name: 'agent_data_get', arguments: { slug: 'triage', kind: 'table', name: 'vendors' } });
+    expect(res.isError).toBeFalsy();
+    expect(h.api.calls('GET /api/agent-builder/agents/triage/data/tables/vendors')[0]!.query).toEqual({});
+    await client.close();
+  });
+
+  describe('agent_use_attach: the API decides whether the workflow is live', () => {
+    const route = 'POST /api/agent-builder/agents/triage/use/attach';
+    const args = { slug: 'triage', workflowId: 3, afterStepId: 's1' };
+
+    it('attaches to a draft workflow without asking', async () => {
+      h.api.on(route, () => ({ body: { attached: true } }));
+      const { client } = await connect(h);
+      expect(structured(await client.callTool({ name: 'agent_use_attach', arguments: args }))).toEqual({ attached: true });
+      expect(h.api.calls(route)[0]!.body).toEqual({ workflowId: 3, afterStepId: 's1' });
+      await client.close();
+    });
+
+    it('asks when the API says the workflow is live, then sends confirmLive', async () => {
+      h.api.on(route, (r) =>
+        (r.body as Record<string, unknown>)['confirmLive'] === true
+          ? { body: { attached: true } }
+          : { status: 409, body: { error: 'workflow_is_live', detail: 'Purchases is published: new requests use the agent at once.' } },
+      );
+      const { client } = await connect(h);
+      const preview = structured(await client.callTool({ name: 'agent_use_attach', arguments: args }));
+      expect(preview).toMatchObject({ needs_confirmation: true });
+      expect(preview['summary']).toContain('Purchases is published');
+      const done = structured(await client.callTool({ name: 'agent_use_attach', arguments: { ...args, confirm: preview['confirm_token'] } }));
+      expect(done).toEqual({ attached: true });
+      expect(h.api.calls(route).map((c) => (c.body as Record<string, unknown>)['confirmLive'])).toEqual([undefined, true]);
+      await client.close();
+    });
+
+    it('never sends confirmLive when the model passes it itself', async () => {
+      h.api.on(route, () => ({ status: 409, body: { error: 'workflow_is_live' } }));
+      const { client } = await connect(h);
+      await client.callTool({ name: 'agent_use_attach', arguments: { ...args, confirmLive: true } });
+      expect((h.api.calls(route)[0]!.body as Record<string, unknown>)['confirmLive']).not.toBe(true);
+      await client.close();
+    });
+  });
+});

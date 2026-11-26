@@ -43,6 +43,14 @@ interface BuiltRequest {
 
 const CONTROL_INPUTS = new Set(['confirm', 'etag']);
 
+/** Used in summaries when the manifest has no `confirm_summary` (the Agent Builder tools until slice S7). */
+const SAFETY_WORDS: Record<string, string> = {
+  draft_or_live: 'This saves straight to live: the evaluation gate is off for this agent.',
+  live_if: 'The target is live: others see the change at once.',
+  live: 'Others see this or act on it at once.',
+  destructive: '',
+};
+
 function err(e: ToolError): ExecResult {
   return { result: errorResult(e), outcome: `error:${e.error}`, httpStatus: e.status };
 }
@@ -69,7 +77,7 @@ export function renderTemplate(template: string, scope: Record<string, unknown>)
 /** Fills `{name}` in a route from `params`. Returns null when a value is missing. */
 export function fillRoute(route: string, params: Record<string, unknown>): string | null {
   let missing = false;
-  const filled = route.replace(/\{([A-Za-z0-9_]+)\}/g, (_, name: string) => {
+  const filled = route.replace(/\{([^}]+)\}/g, (_, name: string) => {
     const v = params[name];
     if (v === undefined || v === null || v === '') {
       missing = true;
@@ -91,24 +99,46 @@ export function factSpec(entry: string | FactSpec): FactSpec {
 }
 
 /** Maps tool inputs to the HTTP request (contract #616 section 2, design 5.1). */
+const PARAM = /\{([^}]+)\}/g;
+
+/** `{tables|rules}` (#616): the input whose value is one of the choices, singular or plural (`kind: table` → `tables`). */
+function pickChoice(choices: string[], input: Record<string, unknown>): { value: string; inputName: string } | null {
+  for (const [k, v] of Object.entries(input)) {
+    if (typeof v !== 'string') continue;
+    if (choices.includes(v)) return { value: v, inputName: k };
+    if (choices.includes(v + 's')) return { value: v + 's', inputName: k };
+  }
+  return null;
+}
+
+/** Maps tool inputs to the HTTP request (contract #616 section 2, design 5.1). */
 export function buildRequest(meta: ToolMeta, input: Record<string, unknown>): { request: BuiltRequest } | { error: ToolError } {
   const rename = meta.rename_params ?? {};
   const inputNameOf = (routeName: string) => rename[routeName] ?? routeName;
   const routeNameOf = new Map(Object.entries(rename).map(([routeName, inputName]) => [inputName, routeName]));
   const hidden = new Set(meta.hidden_params ?? []);
-  const pathParams = meta.path_params ?? [...meta.route.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]!);
+  const pathParams = meta.path_params ?? [...meta.route.matchAll(PARAM)].map((m) => m[1]!);
   const queryParams = meta.query_params ?? [];
 
   const params: Record<string, unknown> = {};
   const used = new Set<string>();
+  const missing: string[] = [];
   for (const p of pathParams) {
+    if (p.includes('|')) {
+      const choice = pickChoice(p.split('|'), input);
+      if (choice) {
+        params[p] = choice.value;
+        used.add(choice.inputName);
+      } else missing.push(p.split('|').join(' or '));
+      continue;
+    }
     const inputName = inputNameOf(p);
     params[p] = input[inputName];
     used.add(inputName);
+    if (params[p] === undefined || params[p] === null || params[p] === '') missing.push(inputName);
   }
-  const path = fillRoute(meta.route, params);
+  const path = missing.length ? null : fillRoute(meta.route, params);
   if (path === null) {
-    const missing = pathParams.filter((p) => params[p] === undefined || params[p] === null || params[p] === '').map(inputNameOf);
     return {
       error: toolError(422, 'invalid', `Missing required input: ${missing.join(', ')}.`, {
         issues: missing.map((p) => ({ path: p, message: 'required' })),
@@ -123,21 +153,27 @@ export function buildRequest(meta: ToolMeta, input: Record<string, unknown>): { 
     if (input[inputName] !== undefined) query[q] = input[inputName];
   }
 
+  const method = meta.method.toUpperCase();
   let body: unknown;
   if (meta.body_param) {
     body = input[meta.body_param];
+  } else if (meta.no_body) {
+    body = undefined;
   } else {
+    // body_fields: only those inputs; otherwise every input that is not a path, query, hidden or control input.
+    const allowed = meta.body_fields ? new Set(meta.body_fields) : null;
     const rest: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(input)) {
       if (used.has(k) || hidden.has(k) || CONTROL_INPUTS.has(k)) continue;
+      if (allowed && !allowed.has(k)) continue;
       rest[routeNameOf.get(k) ?? k] = v;
     }
-    body = Object.keys(rest).length || meta.method.toUpperCase() !== 'GET' ? rest : undefined;
+    body = Object.keys(rest).length || (method !== 'GET' && method !== 'DELETE') ? rest : undefined;
   }
-  if (meta.method.toUpperCase() === 'GET' || meta.method.toUpperCase() === 'DELETE') {
+  if (method === 'GET' || (method === 'DELETE' && !meta.body_param)) {
     // GET and DELETE carry no body: anything left goes to the query string.
-    if (body && typeof body === 'object' && !meta.body_param) Object.assign(query, body);
-    body = meta.method.toUpperCase() === 'DELETE' && meta.body_param ? body : undefined;
+    if (body && typeof body === 'object' && !meta.body_param && !meta.body_fields) Object.assign(query, body);
+    body = undefined;
   }
   return { request: { path, query, body, params: { ...input, ...params } } };
 }
@@ -232,7 +268,8 @@ export class Executor {
 
   private summary(tool: CatalogTool, args: Record<string, unknown>, facts: Record<string, unknown>): string {
     const m = this.opts.catalog.meta(tool);
-    const text = renderTemplate(m.confirm_summary ?? `Run ${tool.title ?? tool.name}.`, { ...args, args, facts, ...facts });
+    const fallback = `${tool.title ?? tool.name} with ${canonicalJson(args)}. ${SAFETY_WORDS[m.safety] ?? ''}`.trim();
+    const text = m.confirm_summary ? renderTemplate(m.confirm_summary, { ...args, args, facts, ...facts }) : fallback;
     return m.safety === 'destructive' && !text.startsWith('This cannot be undone.') ? `This cannot be undone. ${text}` : text;
   }
 
@@ -243,13 +280,14 @@ export class Executor {
     facts: Record<string, unknown>,
     factsHash: string,
     factsChanged = false,
+    summaryOverride?: string,
   ): ExecResult {
     const m = this.opts.catalog.meta(tool);
     const { token, expiresAt } = makeConfirmToken(
       { secret: this.opts.secret, key: ctx.caller.key, tool: tool.name, args, factsHash },
       this.opts.confirmTtlMs,
     );
-    const summary = this.summary(tool, args, facts);
+    const summary = summaryOverride ?? this.summary(tool, args, facts);
     const body: Record<string, unknown> = {
       needs_confirmation: true,
       action: tool.name,
@@ -278,13 +316,33 @@ export class Executor {
 
     const allArgs = { ...(rawArgs ?? {}) };
     for (const h of m.hidden_params ?? []) delete allArgs[h];
+    // Only a confirmation sets the confirm flag (#616: the coding agent never sends confirmLive).
+    if (m.confirm_body_flag) delete allArgs[m.confirm_body_flag];
     const { confirm, etag, ...args } = allArgs;
     const builtOrError = buildRequest(m, args);
     if ('error' in builtOrError) return err(builtOrError.error);
     const built = builtOrError.request;
 
     let confirmToken: string | undefined;
-    if (m.confirm !== 'never') {
+    // #616 agent_use_attach: the API itself refuses a live target (409 `…_is_live`) unless the confirm flag is set,
+    // so the server tries without it and asks the person only when the API says the target is live.
+    const apiDecides = m.confirm === 'if_live' && !!m.confirm_body_flag && !m.live_check;
+    let setFlag = false;
+    const cancelled = (): ExecResult => ({
+      result: successResult({ cancelled: true, action: tool.name, message: 'The person did not confirm. Nothing was changed.' }),
+      outcome: 'cancelled',
+    });
+    const noFacts = sha256Hex(canonicalJson({}));
+
+    if (apiDecides) {
+      if (typeof confirm === 'string' && confirm) {
+        const check = checkConfirmToken(confirm, { secret: this.opts.secret, key: ctx.caller.key, tool: tool.name, args, factsHash: noFacts });
+        if (check === 'expired') return err(toolError(409, 'confirmation_expired'));
+        if (check !== 'ok') return err(toolError(409, 'confirmation_mismatch'));
+        confirmToken = confirm;
+        setFlag = true;
+      }
+    } else if (m.confirm !== 'never') {
       const live = m.confirm === 'always' ? true : await this.isLive(ctx, tool, built.params);
       if (typeof live === 'object') return err(live.error);
       if (live) {
@@ -300,12 +358,7 @@ export class Executor {
           confirmToken = confirm;
         } else if (ctx.elicit) {
           const answer = await ctx.elicit(this.summary(tool, args, facts));
-          if (answer === 'decline' || answer === 'cancel') {
-            return {
-              result: successResult({ cancelled: true, action: tool.name, message: 'The person did not confirm. Nothing was changed.' }),
-              outcome: 'cancelled',
-            };
-          }
+          if (answer === 'decline' || answer === 'cancel') return cancelled();
           if (answer === 'unsupported') return this.needsConfirmation(ctx, tool, args, facts, factsHash);
         } else {
           return this.needsConfirmation(ctx, tool, args, facts, factsHash);
@@ -314,19 +367,33 @@ export class Executor {
     }
 
     const method = m.method.toUpperCase();
-    const headers: Record<string, string> = {};
-    if (typeof etag === 'string' && etag) headers['if-match'] = etag;
-    if (method !== 'GET') headers['idempotency-key'] = idempotencyKey(ctx.caller.key, tool.name, args, confirmToken);
-    const res = await this.opts.api.call(ctx.caller, {
-      method,
-      path: built.path,
-      query: built.query,
-      body: built.body,
-      tool: tool.name,
-      headers,
-      retryRead: m.safety === 'read',
-      signal: ctx.signal,
-    });
+    const send = (flag: boolean) => {
+      const headers: Record<string, string> = {};
+      if (typeof etag === 'string' && etag) headers['if-match'] = etag;
+      if (method !== 'GET') headers['idempotency-key'] = idempotencyKey(ctx.caller.key, tool.name, args, flag ? (confirmToken ?? 'confirmed') : confirmToken);
+      const body = flag && m.confirm_body_flag ? { ...((built.body as Record<string, unknown> | undefined) ?? {}), [m.confirm_body_flag]: true } : built.body;
+      return this.opts.api.call(ctx.caller, {
+        method,
+        path: built.path,
+        query: built.query,
+        body,
+        tool: tool.name,
+        headers,
+        retryRead: m.safety === 'read',
+        signal: ctx.signal,
+      });
+    };
+    let res = await send(setFlag);
+    if (!res.ok && apiDecides && !setFlag && res.status === 409) {
+      const refusal = this.apiError(res);
+      if (/_is_live$/.test(refusal.error)) {
+        const summary = `${this.summary(tool, args, {})} ${refusal.message}`.trim();
+        const answer = ctx.elicit ? await ctx.elicit(summary) : 'unsupported';
+        if (answer === 'decline' || answer === 'cancel') return cancelled();
+        if (answer === 'unsupported') return this.needsConfirmation(ctx, tool, args, {}, noFacts, false, summary);
+        res = await send(true);
+      }
+    }
     if (!res.ok) return err(this.apiError(res));
 
     const marked = markUntrusted(res.body, m.untrusted_paths ?? [], `${tool.name} answer`);

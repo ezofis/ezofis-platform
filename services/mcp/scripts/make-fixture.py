@@ -126,6 +126,47 @@ tools = [
           "query_params": ["q"], "admin_only": True, "tags": ["people", "members"]}),
 ]
 
+# Two tools in the S2 generator's own shape (params/body, #616 confirm words, boolean confirm), so the loader's
+# normalizer is tested before the generator's file replaces this one.
+s2_tools = [
+    {
+        "name": "agent_use_attach", "title": "Attach an agent to a workflow",
+        "description": "Adds an agent step to a workflow after a step. A live workflow needs confirmation.",
+        "inputSchema": {"type": "object", "properties": {
+            "slug": S("The agent's slug."), "workflowId": I("Workflow id."), "afterStepId": S("Step to add it after."),
+            "confirm": {"type": "boolean", "description": "Old #616 boolean."}},
+            "required": ["slug", "workflowId", "afterStepId"], "additionalProperties": False},
+        "annotations": {"title": "Attach an agent to a workflow", **ANNOT["live_if"]},
+        "_meta": {
+            "ezofis/agent-builder": {"method": "POST", "route": "/api/agent-builder/agents/{slug}/use/attach", "action": "view + workflow Admin",
+                                     "safety": "live_if", "confirm": "when_target_is_live", "query_params": []},
+            "ezofis/mcp": {"toolset": "agents", "safety": "live_if", "confirm": "when_target_is_live", "source": "agent-builder",
+                           "method": "POST", "route": "/api/agent-builder/agents/{slug}/use/attach", "uses_model_tokens": False}},
+    },
+    {
+        "name": "agent_data_get", "title": "Read a table or rule set", "description": "One table or rule set of the agent.",
+        "inputSchema": {"type": "object", "properties": {"slug": S("Slug."), "kind": {"type": "string", "enum": ["table", "rules"]}, "name": S("Name.")},
+                        "required": ["slug", "kind", "name"], "additionalProperties": False},
+        "annotations": {"title": "Read a table or rule set", **ANNOT["read"]},
+        "_meta": {
+            "ezofis/agent-builder": {"method": "GET", "route": "/api/agent-builder/agents/{slug}/data/{tables|rules}/{name}", "action": "view", "safety": "read", "confirm": "never", "query_params": []},
+            "ezofis/mcp": {"toolset": "agents", "safety": "read", "confirm": "never", "source": "agent-builder",
+                           "method": "GET", "route": "/api/agent-builder/agents/{slug}/data/{tables|rules}/{name}", "uses_model_tokens": False}},
+    },
+    {
+        "name": "request_comment_add", "title": "Comment on a request", "description": "Adds a comment others see on the request.",
+        "inputSchema": {"type": "object", "properties": {"instanceId": I("Request id."), "comments": S("The comment.")},
+                        "required": ["instanceId", "comments"], "additionalProperties": False},
+        "annotations": {"title": "Comment on a request", **ANNOT["live"]},
+        "_meta": {"ezofis/mcp": {"toolset": "requests", "safety": "live", "confirm": "always", "source": "openapi",
+                                 "method": "POST", "route": "/api/Workflows/instances/{instanceId}/comments",
+                                 "params": [{"name": "instanceId", "in": "path", "api_name": "instanceId"}],
+                                 "body": {"content_type": "application/json", "mode": "fields", "fields": ["comments"]},
+                                 "uses_model_tokens": False, "idempotency": "required",
+                                 "confirm_summary": "Comment on request {instanceId}: \"{comments}\"."}},
+    },
+]
+
 for t in tools:
     m = t["_meta"]["ezofis/mcp"]
     if m.get("body_param") is None:
@@ -135,7 +176,7 @@ for t in tools:
 doc = {
     "$comment": "HAND-WRITTEN FIXTURE (slice S3) in the format of design section 5.1. The S2 generator overwrites this file from contracts/mcp/toolsets/*.yaml. Do not edit by hand; edit scripts/make-fixture.py.",
     "version": "fixture-0.1.0",
-    "tools": tools,
+    "tools": tools + s2_tools,
     "polls": {
         "evaluation": {"route": "GET /api/agent-builder/agents/{slug}/evaluations/{id}", "state_field": "evaluation.state",
                        "done_states": ["completed", "failed", "cancelled", "stopped"], "progress_field": "evaluation.progress.done", "total_field": "evaluation.progress.total"},

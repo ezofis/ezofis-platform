@@ -37,6 +37,20 @@ export interface ToolMeta {
   query_params?: string[];
   /** When set, this one input is sent as the whole JSON body. */
   body_param?: string;
+  /** When set, only these inputs go to the JSON body (S2 `body.mode: fields`); others are dropped. */
+  body_fields?: string[];
+  /** The route has no body (S2 `body: null`): inputs that are not path or query parameters are dropped. */
+  no_body?: boolean;
+  /**
+   * Agent Builder tools (#616 section 2): path parts come from the input of the same name, `{a|b}` from the input whose
+   * value is one of the choices (`kind: table` → `tables`), `{id}` from the one required `*_id` input when there is no `id`.
+   */
+  agent_builder_rules?: boolean;
+  /** After the person confirms, this body field is set to true (#616: `agent_use_attach` sends `confirmLive`). */
+  confirm_body_flag?: string;
+  /** The manifest's own confirm word (`when_save_is_live`, `when_target_is_live`, …), kept for describe. */
+  confirm_rule?: string;
+  source?: 'openapi' | 'agent-builder' | 'fixture';
   /** `{route_name: input_name}`. */
   rename_params?: Record<string, string>;
   /** Never shown to the model and never sent (e.g. tenantId). */
@@ -79,7 +93,7 @@ export interface ToolsetInfo {
 }
 
 export interface CatalogFile {
-  version: string;
+  version: string | number;
   toolsets?: ToolsetInfo[];
   tools: CatalogTool[];
   polls?: Record<string, PollSpec>;
@@ -110,14 +124,27 @@ export class Catalog {
   readonly toolsets: ToolsetInfo[];
   readonly polls: Record<string, PollSpec>;
   readonly version: string;
+  /** Tools the server cannot run yet: no single API route (e.g. #616 `agent_get`, composed of three reads; slice S7). */
+  readonly skipped: { name: string; reason: string }[];
 
-  constructor(file: CatalogFile) {
+  constructor(raw: CatalogFile) {
+    const normalized = normalizeCatalog(raw);
+    this.skipped = [];
+    const runnable = (normalized.tools ?? []).filter((t) => {
+      const route = t?._meta?.['ezofis/mcp']?.route;
+      if (typeof route === 'string' && !route.startsWith('/api/')) {
+        this.skipped.push({ name: t.name, reason: `no single API route (${route})` });
+        return false;
+      }
+      return true;
+    });
+    const file = { ...normalized, tools: runnable };
     const problems = validateCatalog(file);
     if (problems.length) throw new Error('tools.json is not valid:\n- ' + problems.join('\n- '));
-    this.version = file.version;
+    this.version = String(file.version);
     this.tools = file.tools;
     this.byName = new Map(file.tools.map((t) => [t.name, t]));
-    this.polls = file.polls ?? {};
+    this.polls = { ...DEFAULT_POLLS, ...(file.polls ?? {}) };
     const known = new Map((file.toolsets ?? DEFAULT_TOOLSETS).map((t) => [t.name, t]));
     // A toolset used by a tool but not described gets a plain entry.
     for (const t of file.tools) {
@@ -166,14 +193,118 @@ export function validateCatalog(file: CatalogFile): string[] {
     if (!CONFIRMS.includes(m.confirm)) problems.push(`${where}: unknown confirm ${m.confirm}`);
     if (['live', 'destructive'].includes(m.safety) && m.confirm !== 'always') problems.push(`${where}: ${m.safety} tools must confirm always`);
     if (m.safety !== 'read' && m.safety !== 'test' && m.safety !== 'draft' && m.confirm === 'never') problems.push(`${where}: ${m.safety} tools need confirmation`);
-    if (m.confirm !== 'never' && !m.confirm_summary) problems.push(`${where}: confirm_summary required`);
     const props = (t.inputSchema?.properties ?? {}) as Record<string, unknown>;
     for (const hidden of m.hidden_params ?? []) if (hidden in props) problems.push(`${where}: hidden param ${hidden} is in inputSchema`);
     if (/tenant/i.test(Object.keys(props).join(','))) problems.push(`${where}: no tenant parameter may be shown (design principle 6)`);
     for (const p of m.path_params ?? []) {
       if (!m.route.includes(`{${p}}`)) problems.push(`${where}: path param ${p} not in route`);
     }
-    if (m.poll && !file.polls?.[m.poll]) problems.push(`${where}: poll kind ${m.poll} has no entry in "polls"`);
+    if (m.confirm !== 'never' && (props['confirm'] as { type?: string } | undefined)?.type !== 'string') {
+      problems.push(`${where}: confirming tools take confirm as the token string`);
+    }
+    if (m.poll && !file.polls?.[m.poll] && !DEFAULT_POLLS[m.poll]) problems.push(`${where}: poll kind ${m.poll} has no entry in "polls"`);
   }
   return problems;
+}
+
+/** Status routes of design section 10.2 that `job_wait` knows without the manifest naming them. The catalogue may override. */
+export const DEFAULT_POLLS: Record<string, PollSpec> = {
+  evaluation: {
+    route: 'GET /api/agent-builder/agents/{slug}/evaluations/{id}',
+    state_field: 'evaluation.state',
+    done_states: ['completed', 'failed', 'cancelled', 'stopped'],
+    progress_field: 'evaluation.progress.done',
+    total_field: 'evaluation.progress.total',
+    description: 'Agent evaluation (params: slug).',
+  },
+  test_run: { route: 'GET /api/agent-builder/runs/{id}', state_field: 'status', done_states: ['completed', 'failed'], description: 'Agent test run.' },
+  bulk_upload: { route: 'GET /api/uploadAndIndex/bulkUpload/jobs/{id}', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Bulk upload and OCR indexing.' },
+  ap_agent_job: { route: 'GET /api/workflows/ap-agent/jobs/{id}', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'AP agent job on a request.' },
+  sandbox_job: { route: 'GET /api/sandbox/job', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Sandbox create or push (id is ignored).' },
+};
+
+export const CONFIRM_INPUT = {
+  type: 'string',
+  description:
+    "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any other change to the input needs a new summary.",
+};
+
+const AB_ACTIONS = new Set(['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage']);
+
+interface S2Param {
+  name: string;
+  in: 'path' | 'query';
+  api_name?: string;
+}
+interface S2Body {
+  mode: 'fields' | 'whole';
+  fields?: string[];
+  name?: string;
+}
+
+/**
+ * Accepts the S2 generator's format (`contracts/mcp/generated/tools.json`: `params`, `body`, `confirm` words of #616,
+ * toolsets with `summary`/`default`) as well as the fixture format, and turns both into `ToolMeta`.
+ * Also makes `confirm` the token string on every confirming tool (#616's boolean is amended by design 5.4).
+ */
+export function normalizeCatalog(file: CatalogFile): CatalogFile {
+  if (!file || !Array.isArray(file.tools)) return file;
+  const toolsets = file.toolsets?.map((t) => {
+    const r = t as ToolsetInfo & { summary?: string; default?: boolean };
+    return { name: r.name, title: r.title ?? r.name, description: r.description ?? r.summary ?? '', default_on: r.default_on ?? r.default ?? false };
+  });
+  const tools = file.tools.map((tool) => {
+    const t = structuredClone(tool) as CatalogTool;
+    const raw = (t._meta?.['ezofis/mcp'] ?? {}) as Omit<ToolMeta, 'confirm'> & { params?: S2Param[]; body?: S2Body | null; confirm: string };
+    const ab = (t._meta as Record<string, unknown> | undefined)?.['ezofis/agent-builder'] as { action?: string; query_params?: string[] } | undefined;
+    const m: ToolMeta = { ...raw, confirm: raw.confirm as ConfirmRule };
+    delete (m as { params?: unknown }).params;
+    delete (m as { body?: unknown }).body;
+
+    if (raw.confirm === 'when_save_is_live' || raw.confirm === 'when_target_is_live') {
+      m.confirm_rule = raw.confirm;
+      m.confirm = 'if_live';
+    }
+    if (raw.params) {
+      m.path_params = raw.params.filter((p) => p.in === 'path').map((p) => p.api_name ?? p.name);
+      m.query_params = raw.params.filter((p) => p.in === 'query').map((p) => p.api_name ?? p.name);
+      const rename = Object.fromEntries(raw.params.filter((p) => p.api_name && p.api_name !== p.name).map((p) => [p.api_name!, p.name]));
+      if (Object.keys(rename).length) m.rename_params = { ...rename, ...m.rename_params };
+    }
+    if (raw.body !== undefined && raw.source === 'openapi') {
+      if (raw.body === null) m.no_body = true;
+      else if (raw.body.mode === 'whole') m.body_param = raw.body.name ?? 'body';
+      else m.body_fields = raw.body.fields ?? [];
+    }
+    if (raw.source === 'agent-builder') {
+      m.agent_builder_rules = true;
+      m.query_params = m.query_params ?? ab?.query_params ?? [];
+      const action = ab?.action?.split(/\s/)[0];
+      if (action && AB_ACTIONS.has(action)) m.required_action = m.required_action ?? action;
+      // #616: `{id}` comes from `id`; where the tool names it otherwise (agent_publish: version_id), from the one required `*_id` input.
+      const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+      const required = (t.inputSchema as { required?: string[] }).required ?? [];
+      if (m.route.includes('{id}') && !('id' in props) && !m.rename_params?.['id']) {
+        const ids = required.filter((r) => r.endsWith('_id'));
+        if (ids.length === 1) m.rename_params = { ...m.rename_params, id: ids[0]! };
+      }
+      // #616 section 5: draft_or_live saves are live when the agent's gate is off.
+      if (m.confirm_rule === 'when_save_is_live' && !m.live_check && m.route.includes('{slug}')) {
+        m.live_check = { route: 'GET /api/agent-builder/agents/{slug}/draft/settings', field: 'mode', live_values: ['live'] };
+      }
+      // #616 section 5: the API refuses a live workflow without confirmLive; the server sets it only from a confirmation.
+      if (m.route.endsWith('/use/attach')) m.confirm_body_flag = m.confirm_body_flag ?? 'confirmLive';
+    }
+    t._meta = { ...t._meta, 'ezofis/mcp': m };
+
+    const schema = t.inputSchema as { properties?: Record<string, unknown> };
+    if (m.confirm !== 'never') schema.properties = { ...(schema.properties ?? {}), confirm: CONFIRM_INPUT };
+    else if (schema.properties && 'confirm' in schema.properties) {
+      // A tool that never confirms has nothing to confirm.
+      const { confirm: _drop, ...rest } = schema.properties;
+      schema.properties = rest;
+    }
+    return t;
+  });
+  return { ...file, tools, ...(toolsets ? { toolsets } : {}) };
 }

@@ -11,4 +11,10 @@ export default tseslint.config(
       'no-console': 'error',
     },
   },
+  {
+    // Small Node scripts may print.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+    rules: { 'no-console': 'off' },
+  },
 );

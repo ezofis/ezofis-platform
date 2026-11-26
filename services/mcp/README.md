@@ -45,7 +45,7 @@ claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Autho
 | `src/core.ts` | The six core tools: `ezofis_session`, `ezofis_toolsets`, `ezofis_find_tools`, `ezofis_describe_tool`, `ezofis_call_tool`, `job_wait` (+ alias `evaluation_wait`) |
 | `src/executor.ts` | Generated-tool executor: request mapping, confirmation (token + elicitation), idempotency key, untrusted marking |
 | `src/jobs.ts`, `src/finder.ts`, `src/errors.ts`, `src/crypto.ts`, `src/log.ts` | `job_wait`, BM25 finder, error mapping, HMACs, redacting logger |
-| `generated/tools.json` | **Hand-written fixture** (from `scripts/make-fixture.py`) until slice S2's generator writes this file |
+| `generated/tools.json` | The catalogue baked into the image. **Hand-written fixture** (from `scripts/make-fixture.py`) until S2's `contracts/mcp/generated/tools.json` is on main; then `npm run catalog` copies it here (commit the copy; `test/contract-catalog.test.ts` fails when they differ) |
 
 ## Wire format (what S1 and S2 rely on)
 
@@ -59,3 +59,9 @@ claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Autho
   `hidden_params`, `confirm_summary` (`{facts.x}` / `{args.x}` placeholders), `confirm_facts` (`"GET /route"` or `{as, route}`),
   `live_check` (`{route, field, live_values}` for `if_live`), `poll`, `uses_model_tokens`, `admin_only`, `required_action`,
   `untrusted_paths`, `tags`, `example`. `Catalog` refuses a file that breaks the safety rules at start-up.
+- The S2 generator's shape is accepted as is and normalized at load (`normalizeCatalog`): `params[{name, in, api_name}]`,
+  `body {mode: fields|whole}` / `null`, the #616 confirm words (`when_save_is_live` reads the agent's gate mode;
+  `when_target_is_live` lets the API refuse with `409 …_is_live` and then asks, setting `confirmLive` only after the person
+  confirms), Agent Builder path rules (`{tables|rules}` from `kind`, `{id}` from the one required `*_id`), and `confirm`
+  becomes the token string on every confirming tool. Tools with no single API route (#616 `agent_get`) are skipped and
+  logged at start (S7). `job_wait` kinds: the manifest's `polls`, else the built-in ones of design 10.2 (`DEFAULT_POLLS`).

@@ -54,7 +54,7 @@ export async function jobWait(
       const e = res.network ? toolError(res.status, res.network === 'timeout' ? 'timeout' : 'unavailable') : mapApiError(res.status, res.body, res.headers.get('retry-after'));
       return { result: errorResult(e), outcome: `error:${e.error}`, httpStatus: e.status };
     }
-    const state = getPath(res.body, spec.state_field);
+    const state = getPath(res.body, spec.state_field) ?? getPath(res.body, 'state') ?? getPath(res.body, 'status');
     const done = typeof state === 'string' && spec.done_states.includes(state);
     const waited = Math.round((Date.now() - started) / 1000);
     if (ctx.progress && !done) {
