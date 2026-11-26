@@ -5,14 +5,35 @@ using Microsoft.AspNetCore.Routing;
 
 namespace SaaSApp.Api.Services.Mcp;
 
-/// <summary>One route an MCP key may call, with its tool, toolset and safety class.</summary>
-public sealed record McpRoute(
-    [property: JsonPropertyName("method")] string Method,
-    [property: JsonPropertyName("route")] string Route,
-    [property: JsonPropertyName("tool")] string Tool,
-    [property: JsonPropertyName("toolset")] string Toolset,
-    [property: JsonPropertyName("safety")] string Safety,
-    [property: JsonPropertyName("poll")] bool Poll = false);
+/// <summary>
+/// One route an MCP key may call (an entry of <c>contracts/mcp/generated/routes.json</c>): method, route template (OpenAPI
+/// spelling), safety class, toolset, the tools that call it, and whether it is a job status route (<c>poll</c>, counted as a
+/// tenth for the rate limit; optional).
+/// </summary>
+public sealed record McpRoute
+{
+    public McpRoute() { }
+
+    public McpRoute(string method, string route, string tool, string toolset, string safety, bool poll = false)
+    {
+        Method = method;
+        Route = route;
+        Tools = [tool];
+        Toolset = toolset;
+        Safety = safety;
+        Poll = poll;
+    }
+
+    [JsonPropertyName("method")] public string Method { get; init; } = "";
+    [JsonPropertyName("route")] public string Route { get; init; } = "";
+    [JsonPropertyName("safety")] public string Safety { get; init; } = "";
+    [JsonPropertyName("toolset")] public string Toolset { get; init; } = "";
+    [JsonPropertyName("tools")] public IReadOnlyList<string> Tools { get; init; } = [];
+    [JsonPropertyName("poll")] public bool Poll { get; init; }
+
+    /// <summary>The first tool that calls this route (for logs).</summary>
+    [JsonIgnore] public string Tool => Tools.Count > 0 ? Tools[0] : "";
+}
 
 /// <summary>
 /// The MCP route catalogue: the allow-list for MCP keys (design 4.2 step 5). Loaded from the embedded <c>routes.json</c>

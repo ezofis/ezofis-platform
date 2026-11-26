@@ -78,10 +78,10 @@ public class McpRouteCatalogTests
     [Fact]
     public void A_catalogue_with_an_unknown_safety_or_toolset_is_rejected()
     {
-        Assert.Throws<InvalidOperationException>(() => Parse("""{"version":1,"routes":[{"method":"GET","route":"/api/x","tool":"x","toolset":"account","safety":"maybe"}]}"""));
-        Assert.Throws<InvalidOperationException>(() => Parse("""{"version":1,"routes":[{"method":"GET","route":"/api/x","tool":"x","toolset":"games","safety":"read"}]}"""));
+        Assert.Throws<InvalidOperationException>(() => Parse("""{"version":1,"routes":[{"method":"GET","route":"/api/x","tools":["x"],"toolset":"account","safety":"maybe"}]}"""));
+        Assert.Throws<InvalidOperationException>(() => Parse("""{"version":1,"routes":[{"method":"GET","route":"/api/x","tools":["x"],"toolset":"games","safety":"read"}]}"""));
         Assert.Throws<InvalidOperationException>(() => Parse("""{"version":2,"routes":[]}"""));
-        Assert.Equal("x", Parse("""{"version":1,"routes":[{"method":"get","route":"api/x/{id}","tool":"x","toolset":"admin","safety":"read","poll":true}]}""")
+        Assert.Equal("x", Parse("""{"version":1,"routes":[{"method":"get","route":"/api/X/{id}","safety":"read","toolset":"admin","tools":["x","x_alias"],"poll":true}]}""")
             .Find("GET", "/api/x/{id:guid}")!.Tool);
     }
 
