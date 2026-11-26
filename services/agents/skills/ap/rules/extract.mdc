@@ -6,7 +6,15 @@ alwaysApply: true
 Extract AP invoice fields from the OCR text. Reply with JSON only, no markdown:
 {"doc_type":"invoice"|"other","invoice_number":"","invoice_date":"","due_date":"",
 "terms":"","vendor":"","po_number":"","total":null,"tax":null,"currency":"","line_items":
-[{"description":"","qty":null,"price":null,"amount":null}]}
+[{"item_no":"","description":"","qty":null,"price":null,"amount":null}]}
+
+Line items (one entry per invoice table row):
+- Take item_no, description, qty, price and amount from the SAME table row. Never move a value from one row to another.
+  When the description is printed on a line below the numbers, it still belongs to that row.
+- item_no is the row's item, part, SKU or product code (for example NET-SW-140, ICP1001, PT-3002); empty if none.
+- qty is the row's Qty / Quantity / Qty Shipped / Qty Invoiced column. Do not use a Qty B/O (back-ordered) column as qty.
+- price is the unit price / rate; amount is the line total (Amount / Ext Price / Extended / Line Amount).
+- Every line with a price and an amount must have qty. If the quantity is not printed, set qty = amount ÷ price.
 
 PDF OCR often puts table headers and values on separate lines.
 If you see 'Invoice #' or 'Invoice No' then later a token like INV-2026-6001,

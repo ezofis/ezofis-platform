@@ -44,7 +44,10 @@ _EXTRACT_PROMPT = (
     "Extract AP invoice fields from the OCR text. Reply with JSON only, no markdown: "
     '{"doc_type":"invoice"|"other","invoice_number":"","invoice_date":"","due_date":"",'
     '"terms":"","vendor":"","po_number":"","total":null,"tax":null,"currency":"","line_items":'
-    '[{"description":"","qty":null,"price":null,"amount":null}]} '
+    '[{"item_no":"","description":"","qty":null,"price":null,"amount":null}]} '
+    "Take each line's item_no, description, qty, price and amount from the same table row; qty is the "
+    "Qty / Quantity / Qty Shipped column, never Qty B/O. Every line with a price and an amount must have "
+    "qty; if the quantity is not printed, set qty = amount / price. "
     "Do not invent values; leave unknowns empty."
 )
 
@@ -136,14 +139,17 @@ def _as_invoice(data: dict[str, Any]) -> dict[str, Any]:
             amount = line.get("line_amount")
         if amount is None:
             amount = line.get("Extended")
-        normalized_lines.append(
-            {
-                "description": line_description(line),
-                "qty": qty,
-                "price": price,
-                "amount": amount,
-            }
-        )
+        normalized = {
+            "description": line_description(line),
+            "qty": qty,
+            "price": price,
+            "amount": amount,
+        }
+        # Item / part number of the row, kept so the back-order check can pair PO and invoice lines by it.
+        item_no = field_text(line, "item_no", "item_number", "part_number", "sku", "Item No", "Part Number")
+        if item_no:
+            normalized["item_no"] = item_no
+        normalized_lines.append(normalized)
     total = src.get("total")
     if total is None:
         total = src.get("amount")
@@ -1136,6 +1142,12 @@ async def run(ctx: ApContext) -> ApSkillResult:
             invoice.pop("invoice_header", None)
     if not invoice.get("invoice_number") and not ocr_text:
         raise ApSkillError("OCR returned no text and no invoice_json was provided.")
+    # Key match: a line whose quantity is missing or whose amount does not add up is checked against the OCR text.
+    from app.ap_skills.line_repair import repair_line_items_from_ocr
+
+    line_repairs = repair_line_items_from_ocr(invoice, ocr_text)
+    if line_repairs:
+        logger.info("ap_extract_lines_repaired", extra={"repairs": line_repairs})
     ctx.invoice_json = invoice
     return ApSkillResult(
         skill_id=SKILL_ID,
@@ -1147,5 +1159,6 @@ async def run(ctx: ApContext) -> ApSkillResult:
             "data_quality": _completeness(invoice),
             "usage": llm_usage,
             "llm_ungrounded_fields": ungrounded_fields,
+            "line_repairs": line_repairs,
         },
     )

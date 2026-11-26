@@ -8,6 +8,7 @@ from app.ap_skills.types import (
     ApSkillResult,
     component_in_description,
     field_number,
+    field_text,
     invoice_from,
     kit_components,
     line_description,
@@ -83,6 +84,47 @@ def _kit_invoice_indexes(po_line: dict, inv_lines: list[dict], used: set[int]) -
     return chosen
 
 
+def _item_no(line: dict) -> str:
+    text = field_text(line, "item_no", "Part Number", "Part_Number", "part_number", "sku", "Material Id", "material_id")
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _price(line: dict) -> float | None:
+    value = field_number(line, "price", "rate", "unit_price", "Unit Cost", "Unit_Cost")
+    return float(value) if value is not None else None
+
+
+def _pair_unmatched_lines(po_lines: list[dict], inv_lines: list[dict], matched: list) -> list:
+    """Pair PO lines the description match left open: first by item / part number, then by the same quantity and unit
+    price. A PO line is only called missing when neither finds a free invoice line."""
+    result = list(matched)
+    used = {index for index in result if index is not None}
+
+    def pick(position: int, same) -> None:
+        for index, line in enumerate(inv_lines):
+            if index not in used and same(po_lines[position], line):
+                result[position] = index
+                used.add(index)
+                return
+
+    for position in range(len(po_lines)):
+        if result[position] is None and _item_no(po_lines[position]):
+            pick(position, lambda po_line, line: _item_no(line) == _item_no(po_line))
+    for position in range(len(po_lines)):
+        if result[position] is not None:
+            continue
+        po_qty, po_price = _qty(po_lines[position]), _price(po_lines[position])
+        if po_qty <= 0 or po_price is None:
+            continue
+        pick(
+            position,
+            lambda _po_line, line: abs(_qty(line) - po_qty) < 1e-6
+            and _price(line) is not None
+            and abs(float(_price(line)) - po_price) < 0.005,
+        )
+    return result
+
+
 async def run(ctx: ApContext) -> ApSkillResult:
     po_match = ctx.artifacts.get("po_match")
     if not isinstance(po_match, dict) or not po_match:
@@ -122,6 +164,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
             describe=_description,
             score_fn=embedder.score if embedder is not None else None,
         )
+    matched_indexes = _pair_unmatched_lines(po_lines, inv_lines, list(matched_indexes))
 
     used_invoice_indexes = {index for index in matched_indexes if index is not None}
     missing = []
