@@ -164,8 +164,8 @@ const CheckoutSuccessPage = () => {
     subtitle = t`Nothing was charged. Go back to the Upgrade page to try again.`
     tone = 'bad'
   } else if (hosting && waiting && !paid && state !== 'activating') {
-    title = t`Complete your payment in the new tab`
-    subtitle = t`The secure payment page is open in a new tab. This page updates by itself as soon as you have paid. Keep it open.`
+    title = t`Waiting for your payment`
+    subtitle = t`This page updates automatically once your payment is complete.`
     tone = 'wait'
   } else if (waiting) {
     title = paid ? t`Activating your plan…` : t`Confirming your payment…`
