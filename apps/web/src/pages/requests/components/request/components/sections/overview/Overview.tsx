@@ -54,7 +54,7 @@ import cn from '@/utils/cn'
 import { parseUtcDate } from '@/utils/utcDate'
 
 const formatPaymentSyncTime = (dateStr: any): string => {
-  if (!dateStr) return '2 min ago'
+  if (!dateStr) return ''
   const parsed = parseUtcDate(dateStr)
   if (!parsed) return String(dateStr)
   const ms = Math.abs(Date.now() - parsed.getTime())
@@ -95,6 +95,7 @@ import SplitResizeHandle, {
 import Attachments from '../attachment/Attachments'
 import Comments from '../comment/Comments'
 import History from '../history/History'
+import { getCompletionCard, isNonInvoiceDecision } from './completionCard'
 import LineItemTable from './LineItemTable'
 
 // --- Helpers ---
@@ -1234,7 +1235,7 @@ const AnalysisCard = ({
           <div className='h-5 w-14 animate-pulse rounded bg-[var(--gray-3)]' />
         ) : statusContent ? (
           statusContent
-        ) : (
+        ) : status ? (
           <div
             className={cn(
               'shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-semibold',
@@ -1243,7 +1244,7 @@ const AnalysisCard = ({
           >
             {status}
           </div>
-        )}
+        ) : null}
       </div>
       <div className='mt-0.5 flex min-w-0 flex-col gap-0.5'>
         <span className='text-[11px] leading-none font-semibold tracking-tight text-[var(--gray-11)]'>
@@ -2532,6 +2533,18 @@ const Overview = (props: any) => {
 
     return formatPaymentSyncTime(rawDate)
   }, [selectedItem, agentData, matchingProc])
+
+  // Last card of a finished request: the End step it reached ("Force Closed"),
+  // and "Paid" / "Synced" / an ERP name only when the agent data says so.
+  const completionCard = useMemo(
+    () =>
+      getCompletionCard({
+        agentData,
+        stage: selectedItem?.stage,
+        stageType: selectedItem?.stageType,
+      }),
+    [agentData, selectedItem?.stage, selectedItem?.stageType],
+  )
 
   const getFieldScore = (key: string) => {
     const metaLabel = resolveFieldMeta(fieldMetaMap, key)?.label
@@ -4494,6 +4507,14 @@ const Overview = (props: any) => {
   const duplicateStatusLabel = isDuplicateInvoice
     ? 'Duplicate'
     : duplicateCheck?.status || 'No Duplicate'
+  // A duplicate or a Non-Invoice document is not verified or posted: the
+  // Supplier Verification card stays plain, with no pulse and no Verify button.
+  const isNonInvoice = isNonInvoiceDecision(
+    resolvedAgentData?.decision ||
+      agentData?.decision ||
+      selectedItem?.decision,
+  )
+  const skipSupplierVerification = isDuplicateInvoice || isNonInvoice
 
   let previewContent = null
   if (previewUrl) {
@@ -4688,9 +4709,16 @@ const Overview = (props: any) => {
                       const isPoMatchingLoading =
                         isCurrentlyProcessing || !hasPoMatchingData
 
-                      const isMatched =
-                        resolvedAgentData?.decision === 'Matched' ||
-                        (poVal && poVal !== '-' && poVal !== 'N/A')
+                      // A duplicate invoice's decision says nothing about the PO:
+                      // its PO Matching follows the PO number (found in the PO
+                      // data or not), not the "Duplicate" decision.
+                      const isMatched = isDuplicateInvoice
+                        ? Boolean(
+                            resolvedAgentData?.po_row?.['PO Number'] ||
+                            resolvedAgentData?.po_row?.['PO_Number'],
+                          )
+                        : resolvedAgentData?.decision === 'Matched' ||
+                          (poVal && poVal !== '-' && poVal !== 'N/A')
 
                       return (
                         <AnalysisCard
@@ -4698,20 +4726,33 @@ const Overview = (props: any) => {
                           icon={Paperclip}
                           isLoading={isPoMatchingLoading}
                           isSelected={activeDetailView === 'po_matching'}
-                          statusType={isMatched ? 'success' : 'warning'}
+                          // Non-Invoice: nothing was matched, so grey, not green.
+                          statusType={
+                            isNonInvoice
+                              ? 'neutral'
+                              : isMatched
+                                ? 'success'
+                                : 'warning'
+                          }
                           title={t`PO Matching`}
                           status={
-                            isMatched
-                              ? resolvedAgentData?.decision || t`Matched`
-                              : t`Not Matched`
+                            isNonInvoice
+                              ? t`Not Applicable`
+                              : isMatched
+                                ? (isDuplicateInvoice
+                                    ? null
+                                    : resolvedAgentData?.decision) || t`Matched`
+                                : t`Not Matched`
                           }
                           subtitle={
-                            poVal &&
-                            poVal !== '-' &&
-                            poVal !== 'N/A' &&
-                            resolvedAgentData?.source_type
-                              ? `via ${formatErpSystem(resolvedAgentData.source_type)}`
-                              : undefined
+                            isNonInvoice
+                              ? t`Not an invoice`
+                              : poVal &&
+                                  poVal !== '-' &&
+                                  poVal !== 'N/A' &&
+                                  resolvedAgentData?.source_type
+                                ? `via ${formatErpSystem(resolvedAgentData.source_type)}`
+                                : undefined
                           }
                           value={
                             poVal && poVal !== '-' && poVal !== 'N/A'
@@ -4728,25 +4769,41 @@ const Overview = (props: any) => {
                         Boolean(agentData?.duplicate_check) ||
                         Boolean(resolvedAgentData?.invoice_errors)
 
-                      const isDupLoading = isCurrentlyProcessing || !hasDupData
+                      // A Non-Invoice is never checked for duplicates, so it has
+                      // no duplicate data to wait for.
+                      const isDupLoading =
+                        isCurrentlyProcessing || (!hasDupData && !isNonInvoice)
 
                       return (
                         <AnalysisCard
                           align='left'
                           icon={Layers}
                           isLoading={isDupLoading}
+                          isPulsing={isDuplicateInvoice && !isDupLoading}
                           isSelected={activeDetailView === 'duplicate_check'}
-                          statusType={isDuplicateInvoice ? 'danger' : 'success'}
+                          statusType={
+                            isDuplicateInvoice
+                              ? 'danger'
+                              : isNonInvoice
+                                ? 'neutral'
+                                : 'success'
+                          }
                           title={t`Duplicate Detection`}
-                          status={localizeRequestStatus(
-                            i18n,
-                            duplicateStatusLabel,
-                          )}
+                          status={
+                            isNonInvoice && !isDuplicateInvoice
+                              ? t`Not Applicable`
+                              : localizeRequestStatus(
+                                  i18n,
+                                  duplicateStatusLabel,
+                                )
+                          }
                           value={
-                            duplicateCheck?.message ||
-                            (isDuplicateInvoice
-                              ? t`Duplicate invoice detected`
-                              : t`No duplicates detected`)
+                            isNonInvoice && !isDuplicateInvoice
+                              ? t`Not an invoice`
+                              : duplicateCheck?.message ||
+                                (isDuplicateInvoice
+                                  ? t`Duplicate invoice detected`
+                                  : t`No duplicates detected`)
                           }
                           onClick={() => setActiveDetailView('duplicate_check')}
                         />
@@ -4757,15 +4814,17 @@ const Overview = (props: any) => {
                         align='left'
                         icon={Wand2}
                         isLoading={false}
-                        isPulsing={true}
-                        statusType='warning'
+                        isPulsing={!skipSupplierVerification}
+                        statusType={
+                          skipSupplierVerification ? 'info' : 'warning'
+                        }
                         title={t`Supplier Verification`}
                         value={t`Not Verified`}
                         isSelected={
                           activeDetailView === 'supplier_verification'
                         }
                         statusContent={
-                          viewOnly ? undefined : (
+                          viewOnly || skipSupplierVerification ? undefined : (
                             <button
                               className='relative inline-flex shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-[10px] font-bold text-[var(--primary-9)] shadow-sm transition-all hover:scale-[1.02] hover:animate-none hover:bg-[var(--primary-3)] hover:text-[var(--primary-10)] active:scale-95'
                               title={t`Validate supplier credentials and ensure vendor compliance`}
@@ -4781,7 +4840,7 @@ const Overview = (props: any) => {
                           )
                         }
                         onClick={() => {
-                          if (viewOnly) return
+                          if (viewOnly || skipSupplierVerification) return
                           showToast({
                             message: t`Please click 'Verify' to validate this supplier and ensure vendor compliance.`,
                           })
@@ -4903,24 +4962,32 @@ const Overview = (props: any) => {
                         icon={CreditCard}
                         isSelected={activeDetailView === 'payment_terms'}
                         statusType='success'
-                        title={t`Payment Status`}
+                        title={
+                          completionCard.kind === 'payment'
+                            ? t`Payment Status`
+                            : t`Completion Status`
+                        }
                         statusContent={
-                          <div className='flex items-center gap-1 rounded-full border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[9px] font-semibold text-[var(--purple-9)]'>
-                            <span>
-                              {agentData?.paymentSyncStatus || 'Synced'}
-                            </span>
-                            <span className='size-1.5 rounded-full bg-[var(--purple-9)]' />
-                          </div>
+                          completionCard.badge ? (
+                            <div className='flex items-center gap-1 rounded-full border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[9px] font-semibold text-[var(--purple-9)]'>
+                              <span>{completionCard.badge}</span>
+                              <span className='size-1.5 rounded-full bg-[var(--purple-9)]' />
+                            </div>
+                          ) : undefined
                         }
                         subtitle={
                           agentData?.paymentSyncSubtitle ||
-                          `via ${agentData?.erpSystem || (agentData?.poMasterSourceType === 'quickbooks' ? 'QuickBooks' : 'SAP')} · ${formattedPaymentSyncTime}`
+                          [
+                            completionCard.system
+                              ? `via ${formatErpSystem(completionCard.system)}`
+                              : '',
+                            formattedPaymentSyncTime,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') ||
+                          undefined
                         }
-                        value={
-                          agentData?.paymentStatus ||
-                          agentData?.payment_status ||
-                          'Paid'
-                        }
+                        value={completionCard.value}
                         onClick={() => setActiveDetailView('payment_terms')}
                       />
                     ) : (
@@ -5941,7 +6008,9 @@ const Overview = (props: any) => {
                                     {isRequestCompleted
                                       ? agentData?.sapInvoiceStatus ||
                                         agentData?.sap_invoice_status ||
-                                        'Paid'
+                                        (completionCard.kind === 'payment'
+                                          ? 'Paid'
+                                          : completionCard.value)
                                       : agentData?.sapInvoiceStatus ||
                                         agentData?.sap_invoice_status ||
                                         agentData?.po_row?.sap_invoice_status ||
@@ -5973,23 +6042,17 @@ const Overview = (props: any) => {
                                     </span>
                                   </div>
                                 )}
-                                {isRequestCompleted && (
-                                  <div className='flex items-center justify-between border-b border-[var(--gray-2)] pb-2'>
-                                    <span className='font-medium text-[var(--gray-11)]'>
-                                      {t`ERP System`}
-                                    </span>
-                                    <span className='inline-flex items-center rounded-md border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[10px] font-semibold text-[var(--purple-9)]'>
-                                      {formatErpSystem(
-                                        agentData?.erpSystem ||
-                                          (agentData?.poMasterSourceType ===
-                                          'quickbooks'
-                                            ? 'QuickBooks'
-                                            : resolvedAgentData?.source_type ||
-                                              'SAP'),
-                                      )}
-                                    </span>
-                                  </div>
-                                )}
+                                {isRequestCompleted &&
+                                  completionCard.system && (
+                                    <div className='flex items-center justify-between border-b border-[var(--gray-2)] pb-2'>
+                                      <span className='font-medium text-[var(--gray-11)]'>
+                                        {t`ERP System`}
+                                      </span>
+                                      <span className='inline-flex items-center rounded-md border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[10px] font-semibold text-[var(--purple-9)]'>
+                                        {formatErpSystem(completionCard.system)}
+                                      </span>
+                                    </div>
+                                  )}
                                 <div className='flex items-center justify-between border-b border-[var(--gray-2)] pb-2'>
                                   <span className='font-medium text-[var(--gray-11)]'>
                                     {t`Invoice Date`}
@@ -6008,7 +6071,9 @@ const Overview = (props: any) => {
                                 {isRequestCompleted ? (
                                   <div className='flex items-center justify-between'>
                                     <span className='font-medium text-[var(--gray-11)]'>
-                                      {t`Paid Date`}
+                                      {completionCard.kind === 'payment'
+                                        ? t`Paid Date`
+                                        : t`Completed Date`}
                                     </span>
                                     <span className='font-semibold text-[var(--gray-13)]'>
                                       {agentData?.payment_date ||
@@ -6052,13 +6117,19 @@ const Overview = (props: any) => {
                             <div className='space-y-3'>
                               <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
                                 {isRequestCompleted
-                                  ? t`Payment Completion Insights`
+                                  ? completionCard.kind === 'payment'
+                                    ? t`Payment Completion Insights`
+                                    : t`Completion Insights`
                                   : t`Deadlines & Penalty Insights`}
                               </h4>
                               <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
                                 <p className='text-[var(--gray-12)]'>
                                   {isRequestCompleted
-                                    ? t`Invoice payment has been successfully processed and synced with ERP database (${agentData?.erpSystem || (agentData?.poMasterSourceType === 'quickbooks' ? 'QuickBooks' : 'SAP')}). No outstanding balance or late penalties remain.`
+                                    ? completionCard.kind === 'payment'
+                                      ? completionCard.system
+                                        ? t`Invoice payment has been successfully processed and synced with ERP database (${formatErpSystem(completionCard.system)}). No outstanding balance or late penalties remain.`
+                                        : t`Invoice payment has been successfully processed. No outstanding balance or late penalties remain.`
+                                      : t`This request has ended at "${completionCard.value}".`
                                     : t`Payment terms are verified by cross-referencing values extracted from invoice headers against agreed vendor contract parameters. Late fees may apply if settlement exceeds due date boundaries.`}
                                 </p>
                               </div>

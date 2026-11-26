@@ -1417,6 +1417,11 @@ const Header: React.FC<HeaderProps> = ({
                     iconName = 'tabler:alert-triangle'
                     badgeColorClass =
                       'border-transparent bg-[var(--orange-9)] text-white'
+                  } else if (/^NON[\s_-]?INVOICE$/.test(dec)) {
+                    // Not an invoice: closed, neither a pass nor a failure.
+                    iconName = 'tabler:file-off'
+                    badgeColorClass =
+                      'border-[var(--gray-9)] bg-[var(--gray-9)] text-white'
                   } else if (
                     dec.includes('ANALYZING') ||
                     dec.includes('FINALIZING') ||
