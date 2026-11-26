@@ -328,7 +328,7 @@ const LicensePlanCard = ({
       </div>
 
       {d && d.invoices.length > 0 ? (
-        <div className='mt-4 border-t border-gray-3 bg-gray-2 px-5 pt-3 pb-4'>
+        <div className='mt-4 border-t border-gray-3 px-5 py-3'>
           <div className='mb-1 text-12 font-medium text-gray-10'>
             {t`Recent invoices`}
           </div>
@@ -343,7 +343,7 @@ const LicensePlanCard = ({
       )}
 
       {d && !d.live && (
-        <p className='border-t border-gray-3 bg-gray-2 px-5 py-2 text-12 text-gray-10'>
+        <p className='border-t border-gray-3 px-5 py-2 text-12 text-gray-10'>
           {t`Payment details could not be loaded right now. Try again in a minute.`}
         </p>
       )}
