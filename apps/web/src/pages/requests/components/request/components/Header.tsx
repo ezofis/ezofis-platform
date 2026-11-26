@@ -26,6 +26,7 @@ import {
 import cn from '@/utils/cn'
 import { parseInsightText } from '@/utils/parseInsightText'
 import { parseUtcDate } from '@/utils/utcDate'
+import { isAmountStillLoading } from './headerAmounts'
 import StageTrail from './StageTrail'
 
 interface HeaderProps {
@@ -1529,6 +1530,11 @@ const Header: React.FC<HeaderProps> = ({
           }
 
           const currDisplay = getCurrencyDisplay(currency || '')
+          const amountsLoading = isAmountStillLoading({
+            completedAtUtc: selectedItem?.completedAtUtc,
+            isProcessing,
+            status,
+          })
 
           const parseVal = (val: any) => {
             if (!val) return 0
@@ -1569,7 +1575,13 @@ const Header: React.FC<HeaderProps> = ({
                   )}
                 >
                   {formatAmount(totalAmount) === '0.00' ? (
-                    <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    amountsLoading ? (
+                      <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    ) : (
+                      <span className='text-[12px] leading-tight font-semibold text-[var(--gray-9)] sm:text-[13px]'>
+                        -
+                      </span>
+                    )
                   ) : (
                     <span className='text-[12px] leading-tight font-semibold whitespace-nowrap sm:text-[13px]'>
                       {currDisplay} {formatAmount(totalAmount)}
@@ -1583,7 +1595,13 @@ const Header: React.FC<HeaderProps> = ({
                 </span>
                 <div className='flex items-center justify-end text-[var(--primary-9)]'>
                   {formatAmount(poValue) === '0.00' ? (
-                    <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    amountsLoading ? (
+                      <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    ) : (
+                      <span className='text-[12px] leading-tight font-semibold text-[var(--gray-9)] sm:text-[13px]'>
+                        -
+                      </span>
+                    )
                   ) : (
                     <span className='text-[12px] leading-tight font-semibold whitespace-nowrap sm:text-[13px]'>
                       {currDisplay} {formatAmount(poValue)}

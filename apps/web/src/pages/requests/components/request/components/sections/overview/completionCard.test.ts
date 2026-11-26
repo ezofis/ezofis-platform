@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getCompletionCard, isNonInvoiceDecision } from './completionCard'
+import {
+  getCompletionCard,
+  getDuplicatePoMatch,
+  getPoMatchingTone,
+  isNonInvoiceDecision,
+} from './completionCard'
 
 describe('getCompletionCard', () => {
   it('shows the End step name, not Paid / Synced / SAP, for a Force Closed Non-Invoice', () => {
@@ -83,5 +88,56 @@ describe('isNonInvoiceDecision', () => {
       undefined,
     ])
       expect(isNonInvoiceDecision(d)).toBe(false)
+  })
+})
+
+describe('getPoMatchingTone', () => {
+  it('follows the decision, so Not Matched is red even with a PO number', () => {
+    expect(getPoMatchingTone('Matched', true)).toBe('success')
+    expect(getPoMatchingTone('Approved', true)).toBe('success')
+    expect(getPoMatchingTone('Partially Matched', true)).toBe('warning')
+    expect(getPoMatchingTone('PARTIALLY_APPROVED', true)).toBe('warning')
+    expect(getPoMatchingTone('Not Matched', true)).toBe('danger')
+    expect(getPoMatchingTone('No Match', false)).toBe('danger')
+    expect(getPoMatchingTone('Rejected', true)).toBe('danger')
+  })
+
+  it('keeps the old rule when the decision is unknown', () => {
+    expect(getPoMatchingTone('', true)).toBe('success')
+    expect(getPoMatchingTone(undefined, false)).toBe('warning')
+  })
+})
+
+describe('getDuplicatePoMatch', () => {
+  const poRow = { 'PO Amount': '695.5', 'PO Number': '90004' }
+
+  it('is matched when the PO is found and the amounts agree', () => {
+    expect(getDuplicatePoMatch({ invoiceAmount: '695.50', poRow })).toBe(
+      'matched',
+    )
+    expect(getDuplicatePoMatch({ invoiceAmount: 'USD 695.5', poRow })).toBe(
+      'matched',
+    )
+  })
+
+  it('is partial when the PO is found but the amounts differ', () => {
+    expect(getDuplicatePoMatch({ invoiceAmount: '700', poRow })).toBe('partial')
+  })
+
+  it('is not matched when no PO was found', () => {
+    expect(getDuplicatePoMatch({ invoiceAmount: '695.5', poRow: null })).toBe(
+      'not_matched',
+    )
+    expect(getDuplicatePoMatch({ invoiceAmount: '695.5', poRow: {} })).toBe(
+      'not_matched',
+    )
+  })
+
+  it('is matched when an amount is unknown, since nothing disagrees', () => {
+    expect(getDuplicatePoMatch({ poRow })).toBe('matched')
+    expect(getDuplicatePoMatch({ invoiceAmount: '0', poRow })).toBe('matched')
+    expect(
+      getDuplicatePoMatch({ invoiceAmount: '10', poRow: { PO_Number: '1' } }),
+    ).toBe('matched')
   })
 })
