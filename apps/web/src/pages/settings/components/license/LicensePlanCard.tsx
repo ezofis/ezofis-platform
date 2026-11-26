@@ -6,7 +6,6 @@ import type {
 } from '@/features/license/api'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
-import { featureLabel } from '@/features/license/api'
 import cn from '@/utils/cn'
 
 type Tone = 'bad' | 'muted' | 'ok' | 'warn'
@@ -97,7 +96,7 @@ type Props = {
 
 /**
  * License page, paid plans: one card for the plan and its subscription. Plan, status and the current period up top;
- * next payment, payment method and workspace; what is included; recent invoices.
+ * next payment, payment method and billing information (or workspace); recent invoices.
  * The subscription status follows the payment service's webhooks: Active, Payment failed, Cancels on …, Cancelled.
  */
 const LicensePlanCard = ({
@@ -172,13 +171,6 @@ const LicensePlanCard = ({
     d?.nextAmount != null && !ended && !cancelling
       ? ` · ${t`${money(d.nextAmount, d.currency)} / month`}`
       : ''
-
-  const included = [
-    t`Folders, forms and workflows`,
-    t`AI document processing`,
-    ...(license.canCreateSandbox ? [t`Sandbox for testing changes`] : []),
-    ...license.features.map((f) => featureLabel(f)),
-  ]
 
   let action: React.ReactNode = null
   if (d && ended)
@@ -335,26 +327,8 @@ const LicensePlanCard = ({
         )}
       </div>
 
-      {/* What's included */}
-      <div className='px-5 pt-4'>
-        <div className='mb-2 text-12 font-medium text-gray-10'>
-          {t`What's included`}
-        </div>
-        <ul className='flex flex-wrap gap-1.5'>
-          {included.map((item) => (
-            <li
-              className='inline-flex items-center gap-1.5 rounded-full border border-green-5 bg-green-2 px-2.5 py-1 text-12 text-green-12'
-              key={item}
-            >
-              <Icon className='text-green-11' name='lucide:check' />
-              {item}
-            </li>
-          ))}
-        </ul>
-      </div>
-
       {d && d.invoices.length > 0 ? (
-        <div className='mt-4 border-t border-gray-3 px-5 py-3'>
+        <div className='mt-4 border-t border-gray-3 bg-gray-2 px-5 pt-3 pb-4'>
           <div className='mb-1 text-12 font-medium text-gray-10'>
             {t`Recent invoices`}
           </div>
@@ -369,7 +343,7 @@ const LicensePlanCard = ({
       )}
 
       {d && !d.live && (
-        <p className='border-t border-gray-3 px-5 py-2 text-12 text-gray-10'>
+        <p className='border-t border-gray-3 bg-gray-2 px-5 py-2 text-12 text-gray-10'>
           {t`Payment details could not be loaded right now. Try again in a minute.`}
         </p>
       )}
