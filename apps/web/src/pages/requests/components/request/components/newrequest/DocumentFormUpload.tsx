@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useMemo, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import Tooltip from '@/components/base/Tooltip'
 import {
   AnimateEntrancePop,
   AnimateFadeIn,
@@ -16,7 +17,6 @@ interface AgentProcessCard {
   detail: string
   icon: string
   id: string
-  label: string
   title: string
 }
 
@@ -37,8 +37,8 @@ interface FlowRule {
 interface Props {
   isUploading: boolean
   workflow: WorkflowLike
-  // A few of the form's fields, previewed on the e-form card
-  formPreviewFields?: { label: string; type: string }[]
+  // The configured name of the workflow's form, shown on the e-form card
+  formName?: string
   onFilesSelected: (files: FileList | null) => void
   // Set when the workflow also lets users fill the form instead (Show form on
   // initiate): the e-form card appears next to the drop zone
@@ -49,24 +49,13 @@ interface WorkflowLike {
   blocks?: FlowBlock[]
   description?: string
   flowJson?: unknown
-  name?: string
   rules?: FlowRule[]
   workflowJson?: {
     blocks?: FlowBlock[]
     rules?: FlowRule[]
-    settings?: {
-      general?: {
-        description?: string
-        name?: string
-      }
-    }
+    settings?: { general?: { description?: string } }
   }
-  settings?: {
-    general?: {
-      description?: string
-      name?: string
-    }
-  }
+  settings?: { general?: { description?: string } }
 }
 
 const CARD_COLORS = [
@@ -137,7 +126,7 @@ const orderBlocks = (blocks: FlowBlock[], rules: FlowRule[]) => {
 }
 
 const DocumentFormUpload = ({
-  formPreviewFields = [],
+  formName,
   isUploading,
   workflow,
   onFilesSelected,
@@ -146,18 +135,6 @@ const DocumentFormUpload = ({
   const { t } = useLingui()
   const invoiceInputRef = useRef<HTMLInputElement>(null)
   const [isDragOver, setIsDragOver] = useState(false)
-
-  const general =
-    workflow?.settings?.general ||
-    workflow?.workflowJson?.settings?.general ||
-    {}
-  const workflowName = workflow?.name || general?.name || t`Workflow`
-  // With the e-form on offer, the line under the title says both ways to start
-  const workflowDescription = onUseForm
-    ? t`Upload a document, or start with the e-form instead.`
-    : workflow?.description ||
-      general?.description ||
-      t`Upload a document to start this workflow.`
 
   const agentProcesses = useMemo(() => {
     const catalog: Record<
@@ -239,12 +216,27 @@ const DocumentFormUpload = ({
             ? customIcon
             : known?.icon || 'lucide:cpu',
           id: String(block?.id || `${key}-${index}`),
-          label: known?.label || title,
           title,
         }
       })
   }, [t, workflow])
 
+  // What this workflow does with the request, from its own settings: the configured description when there is
+  // one, else its first and last agent steps. The breadcrumb already shows the workflow name.
+  const configuredSummary = textOf(
+    workflow?.description ||
+      workflow?.settings?.general?.description ||
+      workflow?.workflowJson?.settings?.general?.description,
+  )
+  const stepCount = agentProcesses.length
+  const firstStep = agentProcesses[0]?.title || ''
+  const lastStep = agentProcesses[stepCount - 1]?.title || ''
+  const stepSummary =
+    stepCount > 1
+      ? t`AI agents take it from ${firstStep} to ${lastStep}.`
+      : stepCount === 1
+        ? t`It is then processed by ${firstStep}.`
+        : t`Your request moves to the next step once it is started.`
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return
     const fileArray = Array.from(files)
@@ -259,15 +251,19 @@ const DocumentFormUpload = ({
   }
 
   return (
-    <AnimateFadeIn className='flex h-full w-full flex-1 flex-col items-center overflow-y-auto bg-surface-muted px-4 py-4 sm:px-6 lg:px-8'>
-      <div className='my-auto flex w-full max-w-5xl flex-col items-center gap-5'>
-        {/* Header Section */}
-        <AnimateSlideUp className='space-y-1.5 text-center'>
-          <h1 className='text-2xl font-bold tracking-tight text-[var(--gray-13)]'>
-            {workflowName}
-          </h1>
-          <p className='mx-auto line-clamp-2 max-w-xl text-sm/5 font-medium text-[var(--gray-10)]'>
-            {workflowDescription}
+    <AnimateFadeIn className='flex h-full w-full flex-1 flex-col items-center overflow-y-auto bg-surface-muted px-4 pt-8 pb-6 sm:px-6 lg:px-8'>
+      <div className='flex w-full max-w-5xl flex-col items-center gap-5'>
+        <AnimateSlideUp className='mb-5 flex flex-col items-center gap-2 text-center sm:mb-7'>
+          <h2 className='text-xl font-bold tracking-tight text-[var(--gray-13)]'>
+            {onUseForm
+              ? t`How would you like to start your request?`
+              : t`Upload a document to start your request`}
+          </h2>
+          <p
+            className='line-clamp-2 max-w-2xl text-13/5 text-[var(--gray-10)]'
+            title={configuredSummary || stepSummary}
+          >
+            {configuredSummary || stepSummary}
           </p>
         </AnimateSlideUp>
 
@@ -275,8 +271,8 @@ const DocumentFormUpload = ({
         <div
           className={
             onUseForm
-              ? 'grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]'
-              : 'w-full max-w-3xl'
+              ? 'grid w-full max-w-5xl grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.35fr)_auto_minmax(0,1fr)]'
+              : 'w-full'
           }
         >
           <AnimateSlideUp className='relative z-10 w-full' delay={0.1}>
@@ -285,7 +281,7 @@ const DocumentFormUpload = ({
                 aria-label={t`Upload document`}
                 type='button'
                 className={[
-                  'relative z-10 flex h-full min-h-[200px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl px-6 py-6 text-center transition-all duration-500 ease-out',
+                  'relative z-10 flex h-full min-h-[150px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-6 py-3 text-center transition-all duration-500 ease-out',
                   isDragOver
                     ? 'scale-[0.99] bg-[var(--primary-1)]'
                     : 'bg-surface hover:bg-[var(--primary-1)]/40',
@@ -343,18 +339,18 @@ const DocumentFormUpload = ({
                   </div>
                 ) : (
                   <AnimateStagger className='flex flex-col items-center gap-3'>
-                    <div className='relative flex size-16 items-center justify-center'>
+                    <div className='relative flex size-12 items-center justify-center'>
                       {/* Soft pulse behind the floating cloud */}
                       <span className='absolute inset-0 rounded-2xl bg-[var(--primary-3)] opacity-0 [animation-duration:2.4s] group-hover:animate-ping group-hover:opacity-40' />
-                      <span className='ez-upload-float relative flex size-16 items-center justify-center rounded-2xl bg-[var(--primary-2)] shadow-sm transition-transform duration-500 group-hover:scale-110'>
+                      <span className='ez-upload-float relative flex size-12 items-center justify-center rounded-2xl bg-[var(--primary-2)] shadow-sm transition-transform duration-500 group-hover:scale-110'>
                         <Icon
-                          className='size-8 text-[var(--primary-9)]'
+                          className='size-6 text-[var(--primary-9)]'
                           name='tabler:cloud-upload'
                         />
                       </span>
                     </div>
                     <div className='text-center'>
-                      <h2 className='text-base font-semibold tracking-tight text-[var(--gray-13)]'>
+                      <h2 className='text-sm font-semibold tracking-tight text-[var(--gray-13)]'>
                         {isDragOver
                           ? t`Release to upload`
                           : t`Drop your file here, or`}{' '}
@@ -364,7 +360,7 @@ const DocumentFormUpload = ({
                           </span>
                         )}
                       </h2>
-                      <p className='mt-1 text-xs font-medium text-[var(--gray-9)]'>
+                      <p className='mt-1 text-11 font-medium text-[var(--gray-9)]'>
                         {t`PDF, Word, Excel, PowerPoint, images · Max 50 MB`}
                       </p>
                     </div>
@@ -383,51 +379,89 @@ const DocumentFormUpload = ({
           </AnimateSlideUp>
 
           {onUseForm ? (
+            <div
+              className='flex items-center justify-center gap-2.5 md:flex-col'
+              aria-hidden
+            >
+              <span className='h-px flex-1 bg-[var(--gray-4)] md:h-auto md:w-px' />
+              <span className='text-11 font-bold tracking-wider text-[var(--gray-9)] uppercase'>
+                {t`or`}
+              </span>
+              <span className='h-px flex-1 bg-[var(--gray-4)] md:h-auto md:w-px' />
+            </div>
+          ) : null}
+
+          {onUseForm ? (
             <AnimateSlideUp className='w-full' delay={0.18}>
               <button
-                className='group flex h-full w-full flex-col gap-4 rounded-2xl border border-[var(--gray-3)] bg-surface p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-5)] hover:shadow-md active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
+                className='group flex h-full w-full flex-col gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-7)] hover:shadow-md active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
                 disabled={isUploading}
                 type='button'
                 onClick={onUseForm}
               >
-                <div className='flex items-start gap-3'>
-                  <span className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-2)] text-[var(--primary-9)] transition-transform duration-300 group-hover:rotate-6'>
-                    <Icon className='size-5' name='lucide:file-pen-line' />
+                <span className='flex items-center gap-2.5'>
+                  <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-3)] text-[var(--primary-9)] transition-transform duration-300 group-hover:-rotate-6'>
+                    <Icon className='size-4' name='lucide:file-pen-line' />
                   </span>
                   <span className='min-w-0'>
-                    <span className='block text-15 font-semibold text-[var(--gray-13)]'>
+                    <span className='block text-13/5 font-semibold text-[var(--gray-13)]'>
                       {t`Fill the e-form`}
                     </span>
-                    <span className='block text-12 text-[var(--gray-10)]'>
+                    <span className='block text-11/4 text-[var(--gray-10)]'>
                       {t`No document? Type the details straight into the form.`}
                     </span>
                   </span>
-                </div>
+                </span>
 
-                {/* A peek at the form itself */}
-                <div className='flex flex-1 flex-col gap-2.5 rounded-xl border border-[var(--gray-3)] bg-[var(--gray-1)] p-3.5'>
-                  {(formPreviewFields.length
-                    ? formPreviewFields
-                    : [
-                        { label: t`Field`, type: '' },
-                      ]
-                  ).map((field, index) => (
-                    <div
-                      className='flex flex-col gap-1'
-                      key={`${field.label}-${index}`}
-                    >
-                      <span className='truncate text-[11px] font-medium text-[var(--gray-11)]'>
-                        {field.label}
+                <span className='flex w-full flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--primary-4)] bg-[var(--primary-1)] px-3 py-3 text-center transition-colors duration-300 group-hover:border-[var(--primary-8)] group-hover:bg-[var(--primary-2)]'>
+                  {/* A blank form being typed into */}
+                  <span
+                    className='relative -mb-9 block h-24 w-28 origin-top scale-[0.62]'
+                    aria-hidden
+                  >
+                    <span className='absolute top-0 left-3.5 h-24 w-[84px] -rotate-[8deg] rounded-xl border border-[var(--primary-5)] bg-[var(--primary-3)] transition-transform duration-500 group-hover:-translate-x-2 group-hover:-rotate-[14deg]' />
+                    <span className='absolute top-0 left-3.5 flex h-24 w-[84px] flex-col gap-[7px] rounded-xl border border-[var(--primary-5)] bg-surface px-2.5 py-3 shadow-md transition-transform duration-500 group-hover:-translate-y-1'>
+                      <span className='mb-0.5 h-1.5 w-3/5 rounded-full bg-[var(--primary-9)]' />
+                      {['w-full', 'w-full', 'w-2/3'].map((width, index) => (
+                        <span
+                          className={`h-3.5 rounded-[5px] border border-[var(--primary-5)] p-[3px] ${width}`}
+                          key={index}
+                        >
+                          <span
+                            className='ez-form-typing block h-1.5 w-4/5 rounded-full bg-[var(--primary-7)]'
+                            style={{ animationDelay: `${index * 0.5}s` }}
+                          />
+                        </span>
+                      ))}
+                    </span>
+                    <span className='ez-form-pen absolute right-0 -bottom-1 flex size-[34px] items-center justify-center rounded-xl bg-[var(--primary-9)] text-white shadow-lg'>
+                      <Icon className='size-4' name='lucide:pencil' />
+                    </span>
+                  </span>
+                  <span
+                    className='line-clamp-1 max-w-full text-13/5 font-semibold break-words text-[var(--gray-13)]'
+                    title={formName}
+                  >
+                    {formName
+                      ? t`Start with ${formName}`
+                      : t`Start with a blank form`}
+                  </span>
+                  <span className='flex flex-wrap justify-center gap-1.5'>
+                    {[t`No file needed`, t`Type your details`].map((tag) => (
+                      <span
+                        className='rounded-md border border-[var(--gray-4)] bg-surface px-2 py-0.5 text-[10px]/4 font-medium text-[var(--gray-11)]'
+                        key={tag}
+                      >
+                        {tag}
                       </span>
-                      <span className='h-7 rounded-md border border-[var(--gray-4)] bg-surface transition-colors duration-300 group-hover:border-[var(--primary-4)]' />
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </span>
+                </span>
 
-                <span className='flex items-center justify-end gap-1 text-13 font-semibold text-[var(--primary-9)]'>
+                <span className='flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-9)] text-12 font-semibold text-white shadow-md transition-colors duration-300 group-hover:bg-[var(--primary-10)]'>
                   {t`Open the form`}
                   <Icon
-                    className='size-4 transition-transform duration-300 group-hover:translate-x-1'
+                    className='size-3.5 transition-transform duration-300 group-hover:translate-x-1'
                     name='lucide:arrow-right'
                   />
                 </span>
@@ -437,49 +471,43 @@ const DocumentFormUpload = ({
         </div>
 
         {agentProcesses.length > 0 && (
-          <div
-            className={[
-              'mx-auto grid w-full gap-4',
-              agentProcesses.length === 1 ? 'max-w-sm grid-cols-1' : '',
-              agentProcesses.length === 2
-                ? 'max-w-3xl grid-cols-1 md:grid-cols-2'
-                : '',
-              agentProcesses.length >= 3
-                ? 'max-w-[900px] grid-cols-1 md:grid-cols-3'
-                : '',
-            ].join(' ')}
-          >
+          <div className='grid w-full grid-cols-1 gap-3 sm:grid-cols-2 md:auto-cols-[minmax(0,1fr)] md:grid-flow-col md:grid-cols-none'>
             {agentProcesses.map((item, idx) => (
-              <AnimateEntrancePop delay={0.2 + idx * 0.08} key={item.id}>
-                <div className='group flex h-full flex-col gap-2 rounded-xl border border-[var(--gray-3)] bg-surface p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md'>
-                  <span className='truncate text-[9px] font-bold tracking-wider text-[var(--gray-10)] uppercase'>
-                    {item.label}
-                  </span>
-                  <div className='mt-1 flex items-start gap-3.5'>
-                    <div
-                      className={`flex size-10 shrink-0 items-center justify-center rounded-lg shadow-sm transition-transform duration-300 group-hover:scale-105 ${item.color}`}
+              <AnimateEntrancePop
+                className='min-w-0'
+                delay={0.2 + idx * 0.08}
+                key={item.id}
+              >
+                <Tooltip
+                  className='w-full'
+                  color='white'
+                  content={`${item.title}: ${item.detail}`}
+                  openDelay={150}
+                  position='top'
+                  width={280}
+                >
+                  <div
+                    className='flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-[var(--gray-3)] bg-surface px-3 py-2.5 shadow-sm transition-all duration-300 group-hover:-translate-y-0.5 group-hover:border-[var(--primary-6)] group-hover:shadow-md'
+                    tabIndex={0}
+                  >
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-300 group-hover:scale-105 ${item.color}`}
                     >
                       <Icon
-                        className='size-5 transition-transform duration-300 group-hover:rotate-6'
+                        className='size-4 transition-transform duration-300 group-hover:rotate-6'
                         name={item.icon}
                       />
-                    </div>
-                    <div className='min-w-0 flex-1'>
-                      <h4
-                        className='truncate text-13/4.5 font-semibold text-[var(--gray-13)]'
-                        title={item.title}
-                      >
+                    </span>
+                    <span className='min-w-0 flex-1'>
+                      <span className='block truncate text-12/5 font-semibold text-[var(--gray-13)]'>
                         {item.title}
-                      </h4>
-                      <p
-                        className='mt-0.5 line-clamp-2 h-[2lh] overflow-hidden text-11/4 text-[var(--gray-10)]'
-                        title={item.detail}
-                      >
+                      </span>
+                      <span className='block truncate text-11/4 text-[var(--gray-10)]'>
                         {item.detail}
-                      </p>
-                    </div>
+                      </span>
+                    </span>
                   </div>
-                </div>
+                </Tooltip>
               </AnimateEntrancePop>
             ))}
           </div>
@@ -492,8 +520,15 @@ const DocumentFormUpload = ({
         }
         .ez-upload-float { animation: ez-upload-float 2.6s ease-in-out infinite paused; }
         .group:hover .ez-upload-float { animation-play-state: running; }
+        .ez-form-pen { animation: ez-upload-float 3s ease-in-out infinite; }
+        @keyframes ez-form-typing {
+          0%, 8% { width: 0; }
+          35%, 85% { width: 80%; }
+          100% { width: 0; }
+        }
+        .ez-form-typing { animation: ez-form-typing 3.6s ease-in-out infinite backwards; }
         @media (prefers-reduced-motion: reduce) {
-          .ez-upload-float { animation: none; }
+          .ez-upload-float, .ez-form-pen, .ez-form-typing { animation: none; }
         }
       `}</style>
     </AnimateFadeIn>

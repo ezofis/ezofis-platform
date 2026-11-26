@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS repository."Repositories" (
     "Description" varchar(2000) NULL,
     "FieldsType" varchar(32) NOT NULL DEFAULT 'STATIC',
     "StorageProviderId" uuid NOT NULL REFERENCES repository."StorageProviders" ("Id"),
-    "StorageDrive" varchar(500) NULL,
+    "StorageDrive" text NULL,
     "ItemsTableName" varchar(128) NOT NULL,
     "StageTableName" varchar(128) NOT NULL,
     "IsDefaultRepository" boolean NOT NULL DEFAULT true,
@@ -71,6 +71,16 @@ ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionEnab
 ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionFieldIds" text NULL;
 ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionUsers" text NULL;
 ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionLevel" varchar(32) NULL;
+-- StorageDrive also holds the master form field mappings, which outgrow varchar(500). Widened once; the check
+-- keeps later runs from locking the table.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'repository' AND table_name = 'Repositories'
+                 AND column_name = 'StorageDrive' AND data_type = 'character varying') THEN
+        ALTER TABLE repository."Repositories" ALTER COLUMN "StorageDrive" TYPE text;
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS repository."RepositoryFields" (
     "Id" uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT "PK_RepositoryFields" PRIMARY KEY,

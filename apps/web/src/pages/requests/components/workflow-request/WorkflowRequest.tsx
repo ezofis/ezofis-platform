@@ -54,7 +54,6 @@ import {
   buildRepoFieldDescriptors,
   getMissingMandatoryFieldIds,
   getRepoFieldValue,
-  isFieldHidden,
   stringifyFieldValue,
   syntheticFieldId,
   withoutRequestNumberMandatory,
@@ -507,6 +506,7 @@ const WorkflowRequest = ({
     commentDraft,
     comments,
     confirmUpload,
+    form,
     formLayout,
     formModel,
     hasAttemptedSubmit,
@@ -958,23 +958,12 @@ const WorkflowRequest = ({
     )
   }
 
-  // The choice stays until a document is being processed or the request exists.
-  // A few of the form's fields, previewed on the e-form card of the upload page
-  const formPreviewFields = panels
-    .flatMap((panel) => panel.fields || [])
-    // Only what the form will show: not hidden by the form or the start stage
-    .filter(
-      (field) =>
-        String(field.label || '').trim() &&
-        !isFieldHidden(field) &&
-        !stageHiddenFieldIds.has(String(field.id || '')),
-    )
-    .slice(0, 1)
-    .map((field) => ({
-      label: String(field.label),
-      type: String(field.type || ''),
-    }))
-
+  // The first screen of a document-initiated request: upload (or the e-form card), before anything is processed
+  const isUploadStep =
+    isDocumentForm &&
+    uploadedFiles.length === 0 &&
+    !createdInstanceId &&
+    !isStartingAgentWorkflow
   const subWorkflowActions =
     subWorkflow.canInitiate || pendingSubProcesses.length > 0 ? (
       <div className='flex items-center gap-1.5'>
@@ -1010,8 +999,8 @@ const WorkflowRequest = ({
               commentCount={comments.length}
               extraActions={subWorkflowActions}
               isSubmitting={isSubmitting}
-              stageTrail={stageTrail}
-              title={title ?? t`New Submission`}
+              stageTrail={isUploadStep ? [] : stageTrail}
+              title={title ?? t`New request`}
               isSubmitDisabled={
                 isLoadingForm ||
                 !!loadError ||
@@ -1128,12 +1117,9 @@ const WorkflowRequest = ({
                     activeTableUpload && 'hidden',
                   )}
                 >
-                  {isDocumentForm &&
-                  uploadedFiles.length === 0 &&
-                  !createdInstanceId &&
-                  !isStartingAgentWorkflow ? (
+                  {isUploadStep ? (
                     <DocumentFormUpload
-                      formPreviewFields={formPreviewFields}
+                      formName={String(form?.name || '').trim()}
                       workflow={workflow}
                       isUploading={
                         isUploadingAttachment ||
