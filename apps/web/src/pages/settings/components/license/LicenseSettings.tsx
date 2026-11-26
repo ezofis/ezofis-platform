@@ -15,6 +15,7 @@ import {
   openBillingPortal,
   useBillingConfig,
   useCurrentLicense,
+  useSubscriptionDetails,
 } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
@@ -27,6 +28,7 @@ import useSettingsTopbarAction from '../../hooks/useSettingsTopbarAction'
 import SettingsPageHeader from '../SettingsPageHeader'
 import LicenseRecentResources from './LicenseRecentResources'
 import LicenseStatsRow from './LicenseStatsRow'
+import LicenseSubscriptionCard from './LicenseSubscriptionCard'
 import LicenseTrialBanner from './LicenseTrialBanner'
 
 const extractRepositoriesData = (raw: unknown): any[] => {
@@ -96,6 +98,10 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
     mutationFn: openBillingPortal,
     onSuccess: (url) => globalThis.location.assign(url),
   })
+  // Subscription card: status (kept current by the payment webhooks), next payment, card and invoices.
+  const subscription = useSubscriptionDetails(
+    Boolean(billing.data?.hasSubscription),
+  )
   const [selectedCategory, setSelectedCategory] =
     useState<LicenseResourceCategory>('users')
 
@@ -239,7 +245,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
         title={t`License & Subscription`}
         actions={
           <span className='flex gap-2'>
-            {billing.data?.hasSubscription && (
+            {billing.data?.hasSubscription && !subscription.data && (
               <Button
                 icon='lucide:credit-card'
                 label={t`Manage billing`}
@@ -328,6 +334,17 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                   ))}
                 </ul>
               </div>
+            </AnimateSlideUp>
+          ) : null}
+
+          {subscription.data ? (
+            <AnimateSlideUp delay={0.14}>
+              <LicenseSubscriptionCard
+                details={subscription.data}
+                managing={portal.isPending}
+                onManage={() => portal.mutate()}
+                onUpgrade={openUpgrade}
+              />
             </AnimateSlideUp>
           ) : null}
 
