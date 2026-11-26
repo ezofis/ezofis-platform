@@ -168,6 +168,64 @@ export type BillingConfig = {
   status: null | string
 }
 
+/** License page Subscription card (online Starter). Amounts in cents. */
+export type SubscriptionDetails = {
+  /** Billing information from the payment service's customer (name and email on the invoices). */
+  billingEmail?: null | string
+  billingName?: null | string
+  cancelAt: null | string
+  cancelAtPeriodEnd: boolean
+  canceledAt: null | string
+  cardBrand: null | string
+  cardExpMonth: null | number
+  cardExpYear: null | number
+  cardLast4: null | string
+  currency: string
+  currentPeriodEnd: null | string
+  invoices: SubscriptionInvoice[]
+  /** False when the payment service could not be reached: only the saved status and dates are filled in. */
+  live: boolean
+  nextAmount: null | number
+  plan: string
+  startedAt: null | string
+  /** active · trialing · past_due · unpaid · incomplete · canceled … */
+  status: string
+  users: number
+}
+
+/** One invoice in the License page's Recent invoices. Amount in cents. */
+export type SubscriptionInvoice = {
+  amount: number
+  currency: string
+  date: string
+  id: string
+  number: null | string
+  pdfUrl: null | string
+  /** paid · open · void · uncollectible */
+  status: string
+  url: null | string
+}
+
+export const subscriptionDetailsQueryKey = [
+  'license',
+  'billing',
+  'subscription',
+] as const
+
+/** Subscription card data; null when the workspace does not pay online (204). */
+export const useSubscriptionDetails = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: subscriptionDetailsQueryKey,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await axiosV6.get<SubscriptionDetails | ''>(
+        'license/billing/subscription',
+      )
+      return res.status === 204 || !res.data ? null : res.data
+    },
+  })
+
 /** What was paid, for the success page's receipt. Amounts in cents. */
 export type CheckoutPayment = {
   amountTotal: number

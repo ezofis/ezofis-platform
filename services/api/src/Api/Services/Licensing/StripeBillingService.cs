@@ -43,6 +43,20 @@ public sealed record CheckoutPayment(
     long AmountTotal, string Currency, string? Email, string? InvoiceNumber, string? ReceiptUrl,
     DateTime? PaidAt, DateTime? NextPaymentAt, long? NextAmount, string? CardBrand, string? CardLast4);
 
+/// <summary>One invoice for the License page's Recent invoices list. Amount in cents.</summary>
+public sealed record SubscriptionInvoice(string Id, string? Number, DateTime Date, long Amount, string Currency,
+    string Status, string? Url, string? PdfUrl);
+
+/// <summary>
+/// License page's Subscription card. Status, period end and the cancel flag come from the billing row (kept current by
+/// the webhook); start date, price, card and invoices are read from Stripe when the page opens. Live = false when
+/// Stripe could not be reached (the card then shows only the saved fields). Amounts in cents.
+/// </summary>
+public sealed record SubscriptionDetails(string Plan, int Users, string Status, DateTime? StartedAt,
+    DateTime? CurrentPeriodEnd, bool CancelAtPeriodEnd, DateTime? CancelAt, DateTime? CanceledAt,
+    long? NextAmount, string Currency, string? CardBrand, string? CardLast4, int? CardExpMonth, int? CardExpYear,
+    IReadOnlyList<SubscriptionInvoice> Invoices, bool Live, string? BillingName = null, string? BillingEmail = null);
+
 /// <summary>Where a Checkout payment stands for the success page.</summary>
 public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
     CheckoutPayment? Payment = null, string? KeyId = null);
@@ -319,6 +333,69 @@ public sealed class StripeBillingService(
             ReturnUrl = $"{returnBase}/settings?page=license",
         }, cancellationToken: ct);
         return portal.Url;
+    }
+
+    /// <summary>
+    /// Subscription card on the License page: null when the workspace does not pay online. A Stripe outage never breaks
+    /// the page: the saved status and dates are returned with Live = false.
+    /// </summary>
+    public async Task<SubscriptionDetails?> GetDetailsAsync(Guid tenantId, CancellationToken ct)
+    {
+        var row = await GetSubscriptionAsync(tenantId, ct);
+        if (row is null) return null;
+        var saved = new SubscriptionDetails(
+            row.PlanCode, LicensePlanLimits.StarterUsers, row.Status, row.CreatedAt, row.CurrentPeriodEnd,
+            row.CancelAtPeriodEnd, row.CancelAtPeriodEnd ? row.CurrentPeriodEnd : null, null,
+            string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            _o.Currency.ToUpperInvariant(), null, null, null, null, [], Live: false);
+        if (!_o.IsConfigured) return saved;
+        try
+        {
+            var client = Client();
+            var sub = await new SubscriptionService(client).GetAsync(row.StripeSubscriptionId,
+                new SubscriptionGetOptions { Expand = ["default_payment_method", "customer"] }, cancellationToken: ct);
+            var item = sub.Items?.Data?.FirstOrDefault();
+            var periodEnd = item?.CurrentPeriodEnd ?? row.CurrentPeriodEnd;
+            var card = sub.DefaultPaymentMethod?.Card;
+            var invoices = await new InvoiceService(client).ListAsync(
+                new InvoiceListOptions { Customer = row.StripeCustomerId, Limit = 6 }, cancellationToken: ct);
+            var ended = sub.Status == "canceled";
+            // Cancelling = it ends when the paid month ends (Manage billing → Cancel sets cancel_at_period_end, or
+            // cancel_at at the period end). A cancel_at months later is Stripe test mode's 90-day auto-cancel: ignored.
+            DateTime? cancelAt = sub.CancelAtPeriodEnd ? periodEnd
+                : sub.CancelAt is { } at && periodEnd is { } pe && at <= pe.AddDays(1) ? at : null;
+            return saved with
+            {
+                Status = sub.Status,
+                StartedAt = sub.StartDate,
+                CurrentPeriodEnd = periodEnd,
+                CancelAtPeriodEnd = cancelAt != null,
+                CancelAt = cancelAt,
+                CanceledAt = sub.CanceledAt,
+                NextAmount = ended || cancelAt != null ? null
+                    : item?.Price?.UnitAmount is { } unit ? unit * (item.Quantity > 0 ? item.Quantity : 1) : saved.NextAmount,
+                Currency = (item?.Price?.Currency ?? _o.Currency).ToUpperInvariant(),
+                CardBrand = card?.Brand,
+                CardLast4 = card?.Last4,
+                CardExpMonth = card is null ? null : (int)card.ExpMonth,
+                CardExpYear = card is null ? null : (int)card.ExpYear,
+                Invoices = invoices.Data
+                    .Where(i => i.Status is not "draft")
+                    .Select(i => new SubscriptionInvoice(i.Id, i.Number, i.StatusTransitions?.PaidAt ?? i.Created,
+                        i.Status == "paid" ? i.AmountPaid : i.AmountDue, (i.Currency ?? _o.Currency).ToUpperInvariant(),
+                        i.Status ?? "open", i.HostedInvoiceUrl, i.InvoicePdf))
+                    .ToList(),
+                // Billing information as the Stripe customer holds it (edited in Manage billing).
+                BillingName = sub.Customer?.Name,
+                BillingEmail = sub.Customer?.Email,
+                Live = true,
+            };
+        }
+        catch (StripeException ex)
+        {
+            logger.LogWarning(ex, "Stripe subscription details for tenant {TenantId} not available; showing saved fields.", tenantId);
+            return saved;
+        }
     }
 
     /// <summary>Whether this workspace pays through Stripe (for the "Manage billing" button).</summary>

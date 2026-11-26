@@ -60,6 +60,16 @@ public sealed class BillingController(
         return Ok(await billing.ActivateAsync(sessionId, tenantId, ct));
     });
 
+    /// <summary>License page Subscription card: status, next payment, card and recent invoices. 204 when not paying online.</summary>
+    [HttpGet("subscription")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> Subscription(CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        var details = await billing.GetDetailsAsync(tenantId, ct);
+        return details is null ? NoContent() : Ok(details);
+    });
+
     /// <summary>Stripe Customer Portal: update the card, see invoices, cancel at the end of the month.</summary>
     [HttpPost("portal")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
