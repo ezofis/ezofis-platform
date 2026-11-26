@@ -16,6 +16,7 @@ import OverlayHeaderWrapper from '@/components/base/overlay/OverlayHeaderWrapper
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useIsGuestShare from '@/hooks/useIsGuestShare'
 // import InputSelect from '@/components/base/inputs/InputSelect'
 import TruncatedExpandText from '@/pages/requests/components/request/components/generic-overview/TruncatedExpandText'
 import requestStore from '@/pages/requests/stores/useRequestStore'
@@ -26,6 +27,7 @@ import {
 import cn from '@/utils/cn'
 import { parseInsightText } from '@/utils/parseInsightText'
 import { parseUtcDate } from '@/utils/utcDate'
+import { isAmountStillLoading } from './headerAmounts'
 import StageTrail from './StageTrail'
 
 interface HeaderProps {
@@ -358,6 +360,7 @@ const Header: React.FC<HeaderProps> = ({
   onShare,
 }) => {
   const { i18n, t } = useLingui()
+  const isGuestShare = useIsGuestShare()
   const queryClient = useQueryClient()
   const requestListTab = requestStore((state) => state.requestListTab)
   // Read-only views (e.g. a request opened from a report) show no review
@@ -1014,25 +1017,30 @@ const Header: React.FC<HeaderProps> = ({
           <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
             {/* Back Icon + Previous Request Icon (tight spacing) */}
             <div className='flex shrink-0 items-center gap-0.5'>
-              <IconButton
-                className='-ml-1 size-7 shrink-0 cursor-pointer hover:bg-gray-2'
-                color='gray'
-                icon='tabler:arrow-left'
-                size='sm'
-                variant='ghost'
-                onClick={onBack}
-              />
-              <Tooltip content={t`Previous Request`} position='bottom'>
+              {/* A shared-link guest has only this request: nothing to go back to. */}
+              {!isGuestShare && (
                 <IconButton
-                  className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                  className='-ml-1 size-7 shrink-0 cursor-pointer hover:bg-gray-2'
                   color='gray'
-                  disabled={!onPrev}
-                  icon='tabler:chevron-left'
+                  icon='tabler:arrow-left'
                   size='sm'
                   variant='ghost'
-                  onClick={onPrev}
+                  onClick={onBack}
                 />
-              </Tooltip>
+              )}
+              {!isGuestShare && (
+                <Tooltip content={t`Previous Request`} position='bottom'>
+                  <IconButton
+                    className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                    color='gray'
+                    disabled={!onPrev}
+                    icon='tabler:chevron-left'
+                    size='sm'
+                    variant='ghost'
+                    onClick={onPrev}
+                  />
+                </Tooltip>
+              )}
             </div>
 
             {/* Capped width with ellipsis; hover shows the full name in place. */}
@@ -1045,17 +1053,19 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Next Request Icon + Info Icon (tight spacing) */}
             <div className='flex shrink-0 items-center gap-0.5'>
-              <Tooltip content={t`Next Request`} position='bottom'>
-                <IconButton
-                  className='size-7 shrink-0 cursor-pointer hover:bg-surface'
-                  color='gray'
-                  disabled={!onNext}
-                  icon='tabler:chevron-right'
-                  size='sm'
-                  variant='ghost'
-                  onClick={onNext}
-                />
-              </Tooltip>
+              {!isGuestShare && (
+                <Tooltip content={t`Next Request`} position='bottom'>
+                  <IconButton
+                    className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                    color='gray'
+                    disabled={!onNext}
+                    icon='tabler:chevron-right'
+                    size='sm'
+                    variant='ghost'
+                    onClick={onNext}
+                  />
+                </Tooltip>
+              )}
               <span className='mx-1 shrink-0'>{listTabBadge}</span>
               {renderStageInfoGroup()}
               {parentLink ? (
@@ -1297,25 +1307,29 @@ const Header: React.FC<HeaderProps> = ({
         <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
           {/* Back Icon + Previous Request Icon (tight spacing) */}
           <div className='flex shrink-0 items-center gap-0.5'>
-            <IconButton
-              className='-ml-1 size-7 shrink-0 cursor-pointer hover:bg-[var(--gray-2)]'
-              color='gray'
-              icon='tabler:arrow-left'
-              size='sm'
-              variant='ghost'
-              onClick={onBack}
-            />
-            <Tooltip content={t`Previous Request`} position='bottom'>
+            {!isGuestShare && (
               <IconButton
-                className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                className='-ml-1 size-7 shrink-0 cursor-pointer hover:bg-[var(--gray-2)]'
                 color='gray'
-                disabled={!onPrev}
-                icon='tabler:chevron-left'
+                icon='tabler:arrow-left'
                 size='sm'
                 variant='ghost'
-                onClick={onPrev}
+                onClick={onBack}
               />
-            </Tooltip>
+            )}
+            {!isGuestShare && (
+              <Tooltip content={t`Previous Request`} position='bottom'>
+                <IconButton
+                  className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                  color='gray'
+                  disabled={!onPrev}
+                  icon='tabler:chevron-left'
+                  size='sm'
+                  variant='ghost'
+                  onClick={onPrev}
+                />
+              </Tooltip>
+            )}
           </div>
 
           {/* Request Number */}
@@ -1328,17 +1342,19 @@ const Header: React.FC<HeaderProps> = ({
 
           {/* Next Request Icon + Info Icon (tight spacing) */}
           <div className='flex shrink-0 items-center gap-0.5'>
-            <Tooltip content={t`Next Request`} position='bottom'>
-              <IconButton
-                className='size-7 shrink-0 cursor-pointer hover:bg-surface'
-                color='gray'
-                disabled={!onNext}
-                icon='tabler:chevron-right'
-                size='sm'
-                variant='ghost'
-                onClick={onNext}
-              />
-            </Tooltip>
+            {!isGuestShare && (
+              <Tooltip content={t`Next Request`} position='bottom'>
+                <IconButton
+                  className='size-7 shrink-0 cursor-pointer hover:bg-surface'
+                  color='gray'
+                  disabled={!onNext}
+                  icon='tabler:chevron-right'
+                  size='sm'
+                  variant='ghost'
+                  onClick={onNext}
+                />
+              </Tooltip>
+            )}
             <span className='mx-1 shrink-0'>{listTabBadge}</span>
             {renderStageInfoGroup()}
           </div>
@@ -1529,6 +1545,11 @@ const Header: React.FC<HeaderProps> = ({
           }
 
           const currDisplay = getCurrencyDisplay(currency || '')
+          const amountsLoading = isAmountStillLoading({
+            completedAtUtc: selectedItem?.completedAtUtc,
+            isProcessing,
+            status,
+          })
 
           const parseVal = (val: any) => {
             if (!val) return 0
@@ -1569,7 +1590,13 @@ const Header: React.FC<HeaderProps> = ({
                   )}
                 >
                   {formatAmount(totalAmount) === '0.00' ? (
-                    <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    amountsLoading ? (
+                      <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    ) : (
+                      <span className='text-[12px] leading-tight font-semibold text-[var(--gray-9)] sm:text-[13px]'>
+                        -
+                      </span>
+                    )
                   ) : (
                     <span className='text-[12px] leading-tight font-semibold whitespace-nowrap sm:text-[13px]'>
                       {currDisplay} {formatAmount(totalAmount)}
@@ -1583,7 +1610,13 @@ const Header: React.FC<HeaderProps> = ({
                 </span>
                 <div className='flex items-center justify-end text-[var(--primary-9)]'>
                   {formatAmount(poValue) === '0.00' ? (
-                    <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    amountsLoading ? (
+                      <div className='h-3 w-12 animate-pulse rounded bg-[var(--gray-4)] sm:w-16' />
+                    ) : (
+                      <span className='text-[12px] leading-tight font-semibold text-[var(--gray-9)] sm:text-[13px]'>
+                        -
+                      </span>
+                    )
                   ) : (
                     <span className='text-[12px] leading-tight font-semibold whitespace-nowrap sm:text-[13px]'>
                       {currDisplay} {formatAmount(poValue)}
@@ -1926,8 +1959,9 @@ const Header: React.FC<HeaderProps> = ({
                                     {initials}
                                   </div>
 
-                                  {/* Name & Email */}
-                                  <div className='min-w-0 flex-1'>
+                                  {/* Name & Email: Tooltip wraps each line in an
+                                      inline box, so stack them or they sit side by side. */}
+                                  <div className='flex min-w-0 flex-1 flex-col'>
                                     <Tooltip
                                       className='max-w-full'
                                       content={name}

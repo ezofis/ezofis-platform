@@ -95,7 +95,12 @@ import SplitResizeHandle, {
 import Attachments from '../attachment/Attachments'
 import Comments from '../comment/Comments'
 import History from '../history/History'
-import { getCompletionCard, isNonInvoiceDecision } from './completionCard'
+import {
+  getCompletionCard,
+  getDuplicatePoMatch,
+  getPoMatchingTone,
+  isNonInvoiceDecision,
+} from './completionCard'
 import LineItemTable from './LineItemTable'
 
 // --- Helpers ---
@@ -4710,13 +4715,14 @@ const Overview = (props: any) => {
                         isCurrentlyProcessing || !hasPoMatchingData
 
                       // A duplicate invoice's decision says nothing about the PO:
-                      // its PO Matching follows the PO number (found in the PO
-                      // data or not), not the "Duplicate" decision.
+                      // its PO Matching is judged on the PO itself (found, and
+                      // the amounts agree), not on the "Duplicate" decision.
+                      const duplicatePoMatch = getDuplicatePoMatch({
+                        invoiceAmount: invoiceSummary?.amount,
+                        poRow: resolvedAgentData?.po_row,
+                      })
                       const isMatched = isDuplicateInvoice
-                        ? Boolean(
-                            resolvedAgentData?.po_row?.['PO Number'] ||
-                            resolvedAgentData?.po_row?.['PO_Number'],
-                          )
+                        ? duplicatePoMatch !== 'not_matched'
                         : resolvedAgentData?.decision === 'Matched' ||
                           (poVal && poVal !== '-' && poVal !== 'N/A')
 
@@ -4730,19 +4736,31 @@ const Overview = (props: any) => {
                           statusType={
                             isNonInvoice
                               ? 'neutral'
-                              : isMatched
-                                ? 'success'
-                                : 'warning'
+                              : isDuplicateInvoice
+                                ? duplicatePoMatch === 'matched'
+                                  ? 'success'
+                                  : duplicatePoMatch === 'partial'
+                                    ? 'warning'
+                                    : 'danger'
+                                : getPoMatchingTone(
+                                    resolvedAgentData?.decision ||
+                                      selectedItem?.decision,
+                                    Boolean(isMatched),
+                                  )
                           }
                           title={t`PO Matching`}
                           status={
                             isNonInvoice
                               ? t`Not Applicable`
-                              : isMatched
-                                ? (isDuplicateInvoice
-                                    ? null
-                                    : resolvedAgentData?.decision) || t`Matched`
-                                : t`Not Matched`
+                              : isDuplicateInvoice
+                                ? duplicatePoMatch === 'matched'
+                                  ? t`Matched`
+                                  : duplicatePoMatch === 'partial'
+                                    ? t`Partially Matched`
+                                    : t`Not Matched`
+                                : isMatched
+                                  ? resolvedAgentData?.decision || t`Matched`
+                                  : t`Not Matched`
                           }
                           subtitle={
                             isNonInvoice

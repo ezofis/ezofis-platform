@@ -165,8 +165,11 @@ const GuestOtpVerificationForm = ({
     }
   }
 
-  const handleVerifyOtp = async () => {
-    const trimmedOtp = otpCode.trim()
+  // `code` is passed by the pin input once all 6 digits are in, so the page
+  // verifies by itself; the button stays for a code typed another way.
+  const handleVerifyOtp = async (code: string = otpCode) => {
+    if (verifying) return
+    const trimmedOtp = code.trim()
     if (!trimmedOtp || trimmedOtp.length < 6) {
       setError(t`Please enter the complete 6-digit verification code.`)
       return
@@ -195,9 +198,7 @@ const GuestOtpVerificationForm = ({
       }
 
       if (authResponse.error || !authResponse.data) {
-        setError(
-          authResponse.error || t`Invalid or expired verification code.`,
-        )
+        setError(authResponse.error || t`Invalid or expired verification code.`)
         return
       }
 
@@ -311,6 +312,7 @@ const GuestOtpVerificationForm = ({
                   setOtpCode(numericVal)
                   if (error) setError(null)
                 }}
+                onComplete={(val) => void handleVerifyOtp(val)}
               />
             </div>
 
@@ -321,7 +323,7 @@ const GuestOtpVerificationForm = ({
                 label={t`Verify & Continue`}
                 loading={verifying}
                 size='lg'
-                onClick={handleVerifyOtp}
+                onClick={() => void handleVerifyOtp()}
               />
 
               <Button
