@@ -76,7 +76,7 @@ export const SANDBOX_STEPS: SetupStep[] = [
   },
 ]
 
-/** App (live): go live. */
+/** App (live): the same build steps, then a real document, then the team. */
 export const LIVE_STEPS: SetupStep[] = [
   {
     bullets: [],
@@ -84,6 +84,20 @@ export const LIVE_STEPS: SetupStep[] = [
     id: 'account',
     initiallyDone: true,
     title: msg`Create your workspace`,
+  },
+  SANDBOX_STEPS[1],
+  SANDBOX_STEPS[2],
+  {
+    action: { label: msg`Open Workflows`, to: '/requests' },
+    bullets: [
+      msg`Send or upload a real invoice`,
+      msg`Follow it through the approval steps`,
+      msg`Check the result in Folders`,
+    ],
+    description: msg`Run your first real document end to end through your workflow.`,
+    id: 'first-doc',
+    minutes: 3,
+    title: msg`Process your first real document`,
   },
   {
     action: {
@@ -99,34 +113,6 @@ export const LIVE_STEPS: SetupStep[] = [
     description: msg`Bring in the people who approve, review and file documents.`,
     id: 'team',
     minutes: 2,
-    title: msg`Invite your team`,
-  },
-  {
-    action: {
-      label: msg`Open Storage`,
-      page: 'folder-configuration',
-      to: '/settings',
-    },
-    bullets: [
-      msg`Connect SharePoint, OneDrive or Google Drive`,
-      msg`Link your ERP for posting approved data`,
-      msg`Check the connection with a test`,
-    ],
-    description: msg`Choose where your documents are stored and the ERP that receives approved data.`,
-    id: 'connect',
-    minutes: 5,
-    title: msg`Connect storage or ERP`,
-  },
-  {
-    action: { label: msg`Open Workflows`, to: '/requests' },
-    bullets: [
-      msg`Send or upload a real invoice`,
-      msg`Follow it through the approval steps`,
-      msg`Check the result in your storage or ERP`,
-    ],
-    description: msg`Run your first real document end to end through your live workflow.`,
-    id: 'first-doc',
-    minutes: 3,
-    title: msg`Process your first real document`,
+    title: msg`Add your team`,
   },
 ]

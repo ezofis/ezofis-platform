@@ -2,40 +2,36 @@ import { create } from 'zustand'
 
 /** Per tenant, in the browser. Keyed by tenant id so a new tenant starts with a fresh guide. */
 type Saved = {
-  /** Opened automatically once already (first visit after sign-up). */
-  autoOpened: boolean
-  /** "Don't show again": no auto-open; the header button stays. */
-  dismissed: boolean
   /** Step ids marked as done (by hand or detected). */
   done: string[]
   minimised: boolean
 }
 
 type Store = Saved & {
+  /** Opens only from the header button (never by itself). */
   open: boolean
   tenantId: string
   close: () => void
-  dismiss: () => void
   /** Reads the saved state of `tenantId` (no-op when it is already loaded). */
   loadTenant: (tenantId: string) => void
   markDone: (...ids: string[]) => void
-  openPanel: (auto?: boolean) => void
+  openPanel: () => void
   setMinimised: (minimised: boolean) => void
 }
 
-const EMPTY: Saved = {
-  autoOpened: false,
-  dismissed: false,
-  done: [],
-  minimised: false,
-}
+const EMPTY: Saved = { done: [], minimised: false }
 
 const keyOf = (tenantId: string) => `ezofis-setup-guide:${tenantId}`
 
 const read = (tenantId: string): Saved => {
   try {
     const raw = localStorage.getItem(keyOf(tenantId))
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Saved>) } : EMPTY
+    if (!raw) return EMPTY
+    const saved = JSON.parse(raw) as Partial<Saved>
+    return {
+      done: Array.isArray(saved.done) ? saved.done : [],
+      minimised: Boolean(saved.minimised),
+    }
   } catch {
     return EMPTY
   }
@@ -44,13 +40,10 @@ const read = (tenantId: string): Saved => {
 const useSetupGuideStore = create<Store>()((set, get) => {
   const save = (patch: Partial<Saved>) => {
     set(patch)
-    const { autoOpened, dismissed, done, minimised, tenantId } = get()
+    const { done, minimised, tenantId } = get()
     if (!tenantId) return
     try {
-      localStorage.setItem(
-        keyOf(tenantId),
-        JSON.stringify({ autoOpened, dismissed, done, minimised }),
-      )
+      localStorage.setItem(keyOf(tenantId), JSON.stringify({ done, minimised }))
     } catch {
       // Storage full or blocked: keep the in-memory state.
     }
@@ -63,11 +56,6 @@ const useSetupGuideStore = create<Store>()((set, get) => {
 
     close: () => set({ open: false }),
 
-    dismiss: () => {
-      save({ dismissed: true })
-      set({ open: false })
-    },
-
     loadTenant: (tenantId) => {
       if (!tenantId || get().tenantId === tenantId) return
       set({ ...read(tenantId), open: false, tenantId })
@@ -79,9 +67,8 @@ const useSetupGuideStore = create<Store>()((set, get) => {
       if (next.length) save({ done: [...done, ...next] })
     },
 
-    openPanel: (auto) => {
-      if (auto) save({ autoOpened: true })
-      else save({ minimised: false })
+    openPanel: () => {
+      save({ minimised: false })
       set({ open: true })
     },
 

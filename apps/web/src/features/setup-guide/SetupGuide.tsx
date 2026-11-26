@@ -46,7 +46,7 @@ const Ring = ({ value }: { value: number }) => {
  * Detects steps the app already knows are done, for the current tenant:
  * onboarding (AP or DMS setup) finished, more than one user.
  */
-const useAutoDetect = (isSandbox: boolean, tenantId: string) => {
+const useAutoDetect = (tenantId: string) => {
   const markDone = useSetupGuideStore((s) => s.markDone)
   const loadedTenant = useSetupGuideStore((s) => s.tenantId)
   // Comes from session.configuration of the current tenant (set on every sign-in / session load).
@@ -56,9 +56,9 @@ const useAutoDetect = (isSandbox: boolean, tenantId: string) => {
 
   useEffect(() => {
     if (!ready) return
-    if (apDone) markDone(isSandbox ? 'workflow' : 'connect')
-    if (dmsDone) markDone(isSandbox ? 'dms' : 'connect')
-  }, [apDone, dmsDone, isSandbox, markDone, ready])
+    if (apDone) markDone('workflow')
+    if (dmsDone) markDone('dms')
+  }, [apDone, dmsDone, markDone, ready])
 
   useEffect(() => {
     if (!ready || useSetupGuideStore.getState().done.includes('team')) return
@@ -79,8 +79,6 @@ const SetupGuide = () => {
   const status = useSandboxStore((s) => s.status)
   const role = authUserStore((s) => s.session?.role)
   const guide = useSetupGuideStore()
-  const apWizard = useSetupStore((s) => s.isSetupStarted)
-  const dmsWizard = useDmsSetupStore((s) => s.isSetupStarted)
   const [expanded, setExpanded] = useState<null | string>(null)
 
   const tenantId = status?.tenantId ?? ''
@@ -92,7 +90,7 @@ const SetupGuide = () => {
     if (canSee) guide.loadTenant(tenantId)
   }, [canSee, guide, tenantId])
 
-  useAutoDetect(isSandbox, canSee ? tenantId : '')
+  useAutoDetect(canSee ? tenantId : '')
 
   const isDone = (s: SetupStep) =>
     Boolean(s.initiallyDone) || guide.done.includes(s.id)
@@ -100,21 +98,6 @@ const SetupGuide = () => {
   const total = steps.length
   const current = steps.find((s) => !isDone(s))
   const openId = expanded ?? current?.id ?? null
-
-  // Auto-open once per tenant on the first visit (trial App or sandbox), not over the setup wizard.
-  const shouldAutoOpen =
-    canSee &&
-    guide.tenantId === tenantId &&
-    !guide.dismissed &&
-    !guide.autoOpened &&
-    !guide.open &&
-    !apWizard &&
-    !dmsWizard &&
-    Boolean(current) &&
-    (isSandbox || Boolean(status?.isTrial))
-  useEffect(() => {
-    if (shouldAutoOpen) guide.openPanel(true)
-  }, [guide, shouldAutoOpen])
 
   const progress = useMemo(
     () => (steps.length ? doneCount / steps.length : 0),
@@ -237,11 +220,6 @@ const SetupGuide = () => {
               {t`Reopen anytime from`} <b>{t`Setup guide`}</b>{' '}
               {t`in the header`}
             </span>
-            {!guide.dismissed && (
-              <button className='sg-link' type='button' onClick={guide.dismiss}>
-                {t`Don't show again`}
-              </button>
-            )}
           </footer>
         </>
       )}
