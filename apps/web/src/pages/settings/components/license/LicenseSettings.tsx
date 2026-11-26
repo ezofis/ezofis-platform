@@ -16,6 +16,7 @@ import {
   useSubscriptionDetails,
 } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
+import { openPaymentTab } from '@/features/license/checkoutTab'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import {
@@ -99,10 +100,20 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { data: license } = useCurrentLicense()
   // Starter paid through Stripe: card, invoices and cancelling live in the Stripe Customer Portal.
   const billing = useBillingConfig()
+  // Manage billing opens the Stripe Customer Portal in its own tab. The tab is opened inside the click (so the
+  // browser allows it) and Stripe is loaded into it once the API answers; if the browser blocked it, this tab goes.
   const portal = useMutation({
-    mutationFn: openBillingPortal,
-    onSuccess: (url) => globalThis.location.assign(url),
+    mutationFn: (_tab: null | Window) => openBillingPortal(),
+    onError: (_err, tab) => tab?.close(),
+    onSuccess: (url, tab) => {
+      if (tab && !tab.closed) {
+        tab.opener = null
+        tab.location.href = url
+      } else globalThis.location.assign(url)
+    },
   })
+  const manageBilling = () =>
+    portal.mutate(openPaymentTab(t`Opening billing in Stripe…`))
   // Subscription card: status (kept current by the payment webhooks), next payment, card and invoices.
   const subscription = useSubscriptionDetails(
     Boolean(billing.data?.hasSubscription),
@@ -255,7 +266,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 loading={portal.isPending}
                 size='md'
                 variant='outline'
-                onClick={() => portal.mutate()}
+                onClick={manageBilling}
               />
             )}
             {/* Bought online: the key was applied automatically; the plan card shows a small "License key applied" chip. */}
@@ -284,7 +295,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 license={license}
                 managing={portal.isPending}
                 tenantName={tenantName}
-                onManage={() => portal.mutate()}
+                onManage={manageBilling}
                 onUpgrade={openUpgrade}
               />
             ) : (
