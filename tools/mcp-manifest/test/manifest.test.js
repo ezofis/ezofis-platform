@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { scanControllers } from '../src/controllers.js';
+import { findRoot, run, TOOLSETS } from '../src/generate.js';
+import { normalizeRoute } from '../src/routes.js';
+
+test('normalizeRoute: one spelling for templates from OpenAPI, controllers and the manifest', () => {
+  assert.equal(normalizeRoute('api/Workflows/{id:guid}'), '/api/workflows/{id}');
+  assert.equal(normalizeRoute('/api/workflow/listByUserId/{wId?}'), '/api/workflow/listbyuserid/{wid}');
+  assert.equal(normalizeRoute('/api/agent-builder/agents/{slug}/data/{**rest}'), '/api/agent-builder/agents/{slug}/data/{rest}');
+  assert.equal(normalizeRoute('/api/x/{n:int=5}/'), '/api/x/{n}');
+});
+
+// A tiny repo: two controllers, an OpenAPI document and a manifest, changed per test.
+function fixture({ manifest, extraController = '', openapiExtra = {} } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-manifest-'));
+  const w = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), typeof text === 'string' ? text : JSON.stringify(text, null, 2));
+  };
+  w(
+    'services/api/src/Api/Controllers/ThingsController.cs',
+    `
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
+public sealed class ThingsController(IThingService things) : ControllerBase
+{
+    /// <summary>List.</summary>
+    [HttpGet]
+    public IActionResult List() => Ok();
+
+    [HttpPost("{id:guid}/share")] // shares
+    public IActionResult Share(Guid id, [FromBody] ShareRequest body) => Ok();
+
+    [HttpPost("upload")]
+    public IActionResult Upload([FromForm] IFormFile file) => Ok();
+
+    [HttpGet("public/{token}")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+    public IActionResult Guest(string token) => Ok();
+${extraController}
+}
+`,
+  );
+  const op = (extra = {}) => ({ responses: { 200: { description: 'OK' } }, ...extra });
+  w('contracts/mcp/generated/openapi.json', {
+    openapi: '3.0.1',
+    paths: {
+      '/api/Things': { get: op({ parameters: [{ name: 'X-Tenant-Id', in: 'header' }, { name: 'tenantId', in: 'query', schema: { type: 'string' } }] }) },
+      '/api/Things/{id}/share': {
+        post: op({
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/ShareRequest' } } } },
+        }),
+      },
+      '/api/Things/upload': { post: op({ requestBody: { content: { 'multipart/form-data': { schema: { type: 'object' } } } } }) },
+      '/api/Things/public/{token}': { get: op({ parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }] }) },
+      ...openapiExtra,
+    },
+    components: {
+      schemas: {
+        ShareRequest: {
+          type: 'object',
+          required: ['email'],
+          properties: { email: { type: 'string', nullable: true }, message: { type: 'string' }, id2: { type: 'string', readOnly: true } },
+        },
+      },
+    },
+  });
+  w('contracts/agent-builder/mcp-tools.json', { version: '0.1.0', tools: [] });
+  const base = {
+    toolset: 'documents',
+    title: 'Documents',
+    default: false,
+    status: 'ready',
+    summary: 'Things.',
+    routes: [
+      { route: 'GET /api/Things', include: true, tool: 'things_list', safety: 'read', title: 'Things', description: 'All things.' },
+      {
+        route: 'POST /api/Things/{id}/share',
+        include: true,
+        tool: 'thing_share',
+        safety: 'live',
+        title: 'Share a thing',
+        description: 'Share a thing by email.',
+        confirm_summary: 'Share thing {id} with {email}.',
+        open_world: true,
+      },
+      { route: 'POST /api/Things/upload', include: false, reason: 'Multipart; upload sessions' },
+      { route: 'GET /api/Things/public/{token}', include: false, reason: 'Anonymous guest page' },
+    ],
+  };
+  const docs = manifest ? manifest(structuredClone(base)) : base;
+  const yaml = (o) => JSON.stringify(o, null, 2); // JSON is valid YAML
+  for (const t of TOOLSETS) {
+    const body = t === 'documents' ? docs : { toolset: t, title: t, default: false, status: 'seeded', summary: t, routes: [] };
+    w(`contracts/mcp/toolsets/${t}.yaml`, yaml(body));
+  }
+  w('contracts/mcp/excluded.yaml', yaml({ description: 'x', routes: [] }));
+  return root;
+}
+
+const errorsOf = (root) => run(root).errors;
+const has = (errors, text) => assert.ok(errors.some((e) => e.includes(text)), `expected an error with "${text}", got:\n${errors.join('\n')}`);
+
+test('a complete manifest passes and builds tools.json and routes.json', () => {
+  const result = run(fixture());
+  assert.deepEqual(result.errors, []);
+  const tools = Object.fromEntries(result.tools.tools.map((t) => [t.name, t]));
+  assert.deepEqual(Object.keys(tools).sort(), ['thing_share', 'things_list']);
+  // header and tenant parameters never reach the model
+  assert.deepEqual(tools.things_list.inputSchema.properties, {});
+  // body fields are flattened, read-only ones dropped, nullable becomes a "null" type
+  const share = tools.thing_share;
+  assert.deepEqual(Object.keys(share.inputSchema.properties).sort(), ['email', 'id', 'message']);
+  assert.deepEqual(share.inputSchema.properties.email.type, ['string', 'null']);
+  assert.deepEqual(share.inputSchema.required.sort(), ['email', 'id']);
+  assert.equal(share.annotations.destructiveHint, true);
+  assert.equal(share.annotations.openWorldHint, true);
+  assert.equal(share._meta['ezofis/mcp'].confirm, 'always');
+  assert.equal(tools.things_list.annotations.readOnlyHint, true);
+  assert.deepEqual(
+    result.routes.routes.map((r) => `${r.method} ${r.route} ${r.safety}`),
+    ['GET /api/Things read', 'POST /api/Things/{id}/share live'],
+  );
+});
+
+test('a new API route without a decision fails', () => {
+  const root = fixture({
+    extraController: '    [HttpDelete("{id:guid}")]\n    public IActionResult Delete(Guid id) => Ok();',
+    openapiExtra: { '/api/Things/{id}': { delete: { responses: {} } } },
+  });
+  has(errorsOf(root), 'DELETE /api/Things/{id} (ThingsController): new API route without an MCP decision');
+});
+
+test('a route hidden from OpenAPI is still found in the controllers', () => {
+  const root = fixture({ extraController: '    [HttpGet("hidden")]\n    [ApiExplorerSettings(IgnoreApi = true)]\n    public IActionResult Hidden() => Ok();' });
+  has(errorsOf(root), 'GET /api/Things/hidden (ThingsController): new API route without an MCP decision');
+});
+
+test('an entry for a route that no longer exists fails', () => {
+  const root = fixture({ manifest: (m) => (m.routes.push({ route: 'GET /api/Gone', include: false, reason: 'x' }), m) });
+  has(errorsOf(root), 'no such route in the API');
+});
+
+test('out needs a reason, in needs a valid tool and safety', () => {
+  has(errorsOf(fixture({ manifest: (m) => (delete m.routes[2].reason, m) })), 'include: false needs a "reason"');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[0].tool = 'Things-List'), m) })), 'must match');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[0].safety = 'safe'), m) })), '"safety" must be one of');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].tool = 'things_list'), m) })), 'is also used by');
+});
+
+test('anonymous and multipart routes can never be in', () => {
+  const anon = fixture({ manifest: (m) => ((m.routes[3] = { route: 'GET /api/Things/public/{token}', include: true, tool: 'guest', safety: 'read', title: 't', description: 'd' }), m) });
+  has(errorsOf(anon), 'anonymous ([AllowAnonymous])');
+  const multi = fixture({ manifest: (m) => ((m.routes[2] = { route: 'POST /api/Things/upload', include: true, tool: 'thing_upload', safety: 'live', title: 't', description: 'd', confirm_summary: 'c' }), m) });
+  has(errorsOf(multi), 'upload sessions');
+});
+
+test('ready toolsets need plain text and a confirmation summary for live tools', () => {
+  has(errorsOf(fixture({ manifest: (m) => (delete m.routes[1].confirm_summary, m) })), 'need a "confirm_summary"');
+  has(errorsOf(fixture({ manifest: (m) => (delete m.routes[0].description, m) })), '"description" is required');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[0].description = 'Reads the blob'), m) })), 'internal words: blob');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].confirm_summary = 'Share {thing}'), m) })), 'placeholder {thing}');
+});
+
+test('seeded toolsets need decisions only, and produce no tools yet', () => {
+  const result = run(fixture({ manifest: (m) => ((m.status = 'seeded'), delete m.routes[1].confirm_summary, delete m.routes[0].title, m) }));
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.tools.tools.length, 0);
+  assert.equal(result.routes.routes.length, 0);
+});
+
+test('the controller scanner reads routes, aliases and authorization', () => {
+  const root = fixture({ extraController: '    [HttpPut("{id:guid}")]\n    [Authorize(Policy = AuthorizationPolicies.PlatformStaff)]\n    public async Task<IActionResult> Put(Guid id) => Ok();' });
+  const routes = scanControllers(path.join(root, 'services/api/src/Api/Controllers'));
+  const by = Object.fromEntries(routes.map((r) => [r.key, r.auth]));
+  assert.equal(by['GET /api/things'], 'TenantUser');
+  assert.equal(by['POST /api/things/{id}/share'], 'TenantUser');
+  assert.equal(by['GET /api/things/public/{token}'], 'anonymous');
+  assert.equal(by['PUT /api/things/{id}'], 'PlatformStaff');
+});
+
+test('the real manifest passes and its generated files are up to date', () => {
+  const root = findRoot(import.meta.dirname);
+  const result = run(root);
+  assert.deepEqual(result.errors, []);
+  const read = (f) => fs.readFileSync(path.join(root, 'contracts/mcp/generated', f), 'utf8');
+  assert.equal(read('tools.json'), JSON.stringify(result.tools, null, 2) + '\n');
+  assert.equal(read('routes.json'), JSON.stringify(result.routes, null, 2) + '\n');
+  // never a staff or anonymous route, never a blocked prefix
+  for (const r of result.routes.routes) assert.doesNotMatch(r.route.toLowerCase(), /^\/api\/(auth|admin|signup)\//);
+});

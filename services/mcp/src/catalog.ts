@@ -126,10 +126,13 @@ export class Catalog {
   readonly version: string;
   /** Tools the server cannot run yet: no single API route (e.g. #616 `agent_get`, composed of three reads; slice S7). */
   readonly skipped: { name: string; reason: string }[];
+  /** Hints dropped at load (a `poll` kind job_wait does not know). The tool still runs; only the "use job_wait" hint is gone. */
+  readonly warnings: string[];
 
   constructor(raw: CatalogFile) {
     const normalized = normalizeCatalog(raw);
     this.skipped = [];
+    this.warnings = [];
     const runnable = (normalized.tools ?? []).filter((t) => {
       const route = t?._meta?.['ezofis/mcp']?.route;
       if (typeof route === 'string' && !route.startsWith('/api/')) {
@@ -138,6 +141,13 @@ export class Catalog {
       }
       return true;
     });
+    for (const t of runnable) {
+      const m = t?._meta?.['ezofis/mcp'];
+      if (m?.poll && !normalized.polls?.[m.poll] && !DEFAULT_POLLS[m.poll]) {
+        this.warnings.push(`${t.name}: poll kind ${m.poll} is unknown to job_wait; hint dropped`);
+        delete m.poll;
+      }
+    }
     const file = { ...normalized, tools: runnable };
     const problems = validateCatalog(file);
     if (problems.length) throw new Error('tools.json is not valid:\n- ' + problems.join('\n- '));
@@ -220,6 +230,18 @@ export const DEFAULT_POLLS: Record<string, PollSpec> = {
   test_run: { route: 'GET /api/agent-builder/runs/{id}', state_field: 'status', done_states: ['completed', 'failed'], description: 'Agent test run.' },
   bulk_upload: { route: 'GET /api/uploadAndIndex/bulkUpload/jobs/{id}', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Bulk upload and OCR indexing.' },
   ap_agent_job: { route: 'GET /api/workflows/ap-agent/jobs/{id}', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'AP agent job on a request.' },
+  agent_run: {
+    route: 'GET /api/Workflows/{workflowId}/instances/{id}/agent-runs/live',
+    state_field: 'status',
+    done_states: ['finished', 'completed', 'done', 'failed'],
+    description: 'Agent run on a request (id: the request instance id; params: workflowId).',
+  },
+  storage_switch: {
+    route: 'GET /api/repositories/{id}/storage/switch',
+    state_field: 'status',
+    done_states: ['done', 'failed', 'completed'],
+    description: 'Moving a repository to other storage (id: the repository id).',
+  },
   sandbox_job: { route: 'GET /api/sandbox/job', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Sandbox create or push (id is ignored).' },
 };
 

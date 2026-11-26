@@ -11,6 +11,7 @@ async function main(): Promise<void> {
   const { app, close } = createApp({ config, catalog, logger });
   const http = await listen(app, config.port);
   if (catalog.skipped.length) logger.warn('tools_skipped', { tools: catalog.skipped });
+  if (catalog.warnings.length) logger.warn('catalog_warnings', { warnings: catalog.warnings });
   logger.info('started', { port: config.port, api: config.apiBase, tools: catalog.tools.length, catalog: catalog.version, enabled: config.enabled });
 
   const stop = async () => {

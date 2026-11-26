@@ -17,7 +17,7 @@ export const SECRET = 'not-a-real-value-'.repeat(3);
 export const KEY = 'ezm_' + 'test'.repeat(9) + 'a1b2';
 export const OTHER_KEY = 'ezm_' + 'other'.repeat(8);
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const FIXTURE = path.resolve(here, '..', 'generated', 'tools.json');
+export const FIXTURE = path.resolve(here, 'fixtures', 'tools.json');
 
 export interface Recorded {
   method: string;

@@ -1,5 +1,6 @@
-"""Writes the hand-written tools.json fixture used until S2's generator lands (slice S2 replaces generated/tools.json).
-Kept as a script so the fixture is reviewable. Run: python3 scripts/make-fixture.py"""
+"""Writes test/fixtures/tools.json: a small hand-written catalogue the server tests run against, so they do not depend on
+which tools the generator (contracts/mcp) currently emits. Kept as a script so the fixture is reviewable.
+Run: python3 test/fixtures/make-fixture.py"""
 import json
 import pathlib
 import re
@@ -174,7 +175,7 @@ for t in tools:
     m.setdefault("path_params", re.findall(r"\{([A-Za-z0-9_]+)\}", m["route"]))
 
 doc = {
-    "$comment": "HAND-WRITTEN FIXTURE (slice S3) in the format of design section 5.1. The S2 generator overwrites this file from contracts/mcp/toolsets/*.yaml. Do not edit by hand; edit scripts/make-fixture.py.",
+    "$comment": "HAND-WRITTEN TEST FIXTURE for services/mcp tests (design 5.1 format plus S2-format tools). Not the real catalogue (that is generated/tools.json). Edit test/fixtures/make-fixture.py, not this file.",
     "version": "fixture-0.1.0",
     "tools": tools + s2_tools,
     "polls": {
@@ -183,6 +184,6 @@ doc = {
         "ap_agent_job": {"route": "GET /api/workflows/ap-agent/jobs/{id}", "state_field": "status", "done_states": ["done", "failed"]},
     },
 }
-out = pathlib.Path(__file__).resolve().parent.parent / "generated" / "tools.json"
+out = pathlib.Path(__file__).resolve().parent / "tools.json"
 out.write_text(json.dumps(doc, indent=2) + "\n")
 print(f"wrote {out} ({len(tools)} tools)")

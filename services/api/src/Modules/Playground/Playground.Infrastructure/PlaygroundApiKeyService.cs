@@ -35,7 +35,7 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await EnsureCatalogSchemaAsync(cancellationToken);
         await EnsureTenantSchemaAsync(tenantId, tenantConnectionString, cancellationToken);
 
-        var apiKey = PlaygroundApiKeys.Generate();
+        var apiKey = PlaygroundApiKeys.GenerateFor(request.Scope);
         var hash = PlaygroundApiKeys.Hash(apiKey);
         var key = new PlaygroundApiKeyDto
         {
@@ -218,8 +218,8 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO dbo."playgroundApiUsageLog"
-              ("Id", "ApiKeyId", "ApiKey", "Email", "Endpoint", "HttpMethod", "StatusCode", "DurationMs", "RequestedAtUtc")
-              VALUES (@id, @apiKeyId, @hint, @email, @endpoint, @method, @status, @duration, @requested)
+              ("Id", "ApiKeyId", "ApiKey", "Email", "Endpoint", "HttpMethod", "StatusCode", "DurationMs", "RequestedAtUtc", "Tool", "Client")
+              VALUES (@id, @apiKeyId, @hint, @email, @endpoint, @method, @status, @duration, @requested, @tool, @client)
             """, conn);
         cmd.Parameters.AddWithValue("@id", Guid.NewGuid());
         cmd.Parameters.AddWithValue("@apiKeyId", request.ApiKeyId);
@@ -230,6 +230,8 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
         cmd.Parameters.AddWithValue("@status", request.StatusCode);
         cmd.Parameters.AddWithValue("@duration", request.DurationMs);
         cmd.Parameters.AddWithValue("@requested", DateTime.UtcNow);
+        cmd.Parameters.AddWithValue("@tool", (object?)Short(request.Tool) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@client", (object?)Short(request.Client) ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -274,7 +276,8 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
 
         await using (var cmd = new NpgsqlCommand(
                          """
-                         SELECT "Id", "ApiKeyId", "ApiKey", "Email", "Endpoint", "HttpMethod", "StatusCode", "DurationMs", "RequestedAtUtc"
+                         SELECT "Id", "ApiKeyId", "ApiKey", "Email", "Endpoint", "HttpMethod", "StatusCode", "DurationMs", "RequestedAtUtc",
+                                "Tool", "Client"
                            FROM dbo."playgroundApiUsageLog"
                           WHERE lower("Email") = lower(@email) AND "RequestedAtUtc" >= @since
                           ORDER BY "RequestedAtUtc" DESC
@@ -296,7 +299,9 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
                     HttpMethod = reader.GetString(5),
                     StatusCode = reader.GetInt32(6),
                     DurationMs = reader.GetInt64(7),
-                    RequestedAtUtc = reader.GetDateTime(8)
+                    RequestedAtUtc = reader.GetDateTime(8),
+                    Tool = reader.IsDBNull(9) ? null : reader.GetString(9),
+                    Client = reader.IsDBNull(10) ? null : reader.GetString(10)
                 });
             }
         }
@@ -354,6 +359,10 @@ public sealed class PlaygroundApiKeyService : IPlaygroundApiKeyService
             LastUsedAtUtc = reader.FieldCount > 8 && !reader.IsDBNull(8) ? reader.GetDateTime(8) : null
         };
     }
+
+    /// <summary>Tool and client names are at most 64 characters (the column width).</summary>
+    private static string? Short(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length > 64 ? value[..64] : value;
 
     /// <summary>Usage rows written before this change may still hold a full key; only ever return a hint.</summary>
     private static string HintOf(string stored) =>

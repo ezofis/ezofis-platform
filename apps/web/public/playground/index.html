@@ -103,7 +103,7 @@
                     <div class="flex items-start justify-between gap-4 mb-4">
                         <div>
                             <h2 class="text-xl font-semibold text-gray-900">API keys</h2>
-                            <p class="text-xs text-gray-600 mt-1">Use a key in the <code>X-API-Key</code> header to call the public EZOFIS API from your own code. A key works as you, in this organization.</p>
+                            <p class="text-xs text-gray-600 mt-1">Use a key in the <code>X-API-Key</code> header to call the public EZOFIS API from your own code. A key works as you, in this organization. MCP keys are for coding assistants and work only through the EZOFIS MCP server.</p>
                         </div>
                         <button type="button" id="showCreateBtn" class="flex-shrink-0 bg-gray-900 hover:bg-gray-800 text-white text-sm font-semibold py-2 px-4 rounded-md">+ Create new key</button>
                     </div>
@@ -115,6 +115,7 @@
                             <button type="button" id="hideNewKeyBtn" class="pg-plain-btn text-xs text-green-900 underline">Done</button>
                         </div>
                         <p class="text-xs text-green-900 mb-2"><strong>Copy it now.</strong> You won't see it again. If you lose it, rotate or revoke it and create a new one.</p>
+                        <p id="newKeyMcpHint" class="hidden text-xs text-green-900 mb-2">Put it in the <code>EZOFIS_MCP_KEY</code> environment variable, never in a project file. Setup for each coding assistant: EZOFIS Settings &gt; MCP (coding assistants).</p>
                         <div class="flex items-center gap-2">
                             <input type="text" id="newKeyValue" readonly class="flex-1 px-3 py-2 text-sm font-mono bg-white border border-green-300 rounded-md" aria-label="New API key">
                             <button type="button" id="copyNewKeyBtn" class="key-copy-btn" title="Copy API key" aria-label="Copy API key">
@@ -135,9 +136,16 @@
                             <div>
                                 <label for="keyScope" class="block text-xs font-medium text-gray-700 mb-1">Access</label>
                                 <select id="keyScope" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white">
-                                    <option value="read" selected>Read only (recommended)</option>
-                                    <option value="read-write">Read and write</option>
+                                    <optgroup label="Public API (X-API-Key)">
+                                        <option value="read" selected>Read only (recommended)</option>
+                                        <option value="read-write">Read and write</option>
+                                    </optgroup>
+                                    <optgroup label="Coding assistants (MCP)">
+                                        <option value="mcp-read">MCP: read only</option>
+                                        <option value="mcp">MCP: read and write</option>
+                                    </optgroup>
                                 </select>
+                                <p id="keyScopeMcpHint" class="hidden text-xs text-gray-600 mt-1">For Claude Code, Codex or Copilot through the EZOFIS MCP server. Needs MCP switched on for your organization and the "Use MCP" permission. Expires within 90 days.</p>
                             </div>
                             <div>
                                 <label for="keyExpiry" class="block text-xs font-medium text-gray-700 mb-1">Expires after</label>
@@ -145,8 +153,8 @@
                                     <option value="7">7 days</option>
                                     <option value="30" selected>30 days</option>
                                     <option value="90">90 days</option>
-                                    <option value="365">1 year</option>
-                                    <option value="0">Never</option>
+                                    <option value="365" data-long="1">1 year</option>
+                                    <option value="0" data-long="1">Never</option>
                                 </select>
                             </div>
                         </div>
@@ -212,14 +220,15 @@
             $('keysLoading').classList.add('hidden');
             $('keysEmpty').classList.toggle('hidden', keys.length > 0);
             $('keysBody').innerHTML = keys.map((k) => {
-                const write = k.scope === 'read-write';
+                const mcp = isMcpScope(k.scope);
+                const write = k.scope === 'read-write' || k.scope === 'mcp';
                 const expires = k.isExpired
                     ? '<span class="pill pill-expired">Expired</span>'
                     : (k.expiresAtUtc ? esc(day(k.expiresAtUtc)) : 'Never');
                 return '<tr>'
                     + '<td class="font-medium">' + (esc(k.keyLabel) || '<span class="text-gray-400">(no name)</span>') + '</td>'
                     + '<td class="font-mono text-xs">' + esc(k.keyHint) + '</td>'
-                    + '<td><span class="pill ' + (write ? 'pill-write' : 'pill-read') + '">' + (write ? 'Read and write' : 'Read only') + '</span></td>'
+                    + '<td><span class="pill ' + (write ? 'pill-write' : 'pill-read') + '">' + (mcp ? 'MCP: ' : '') + (write ? (mcp ? 'read and write' : 'Read and write') : (mcp ? 'read only' : 'Read only')) + '</span></td>'
                     + '<td>' + esc(day(k.createdAtUtc)) + '</td>'
                     + '<td>' + (k.lastUsedAtUtc ? esc(day(k.lastUsedAtUtc)) : '<span class="text-gray-400">Never</span>') + '</td>'
                     + '<td>' + expires + '</td>'
@@ -241,13 +250,32 @@
             renderKeys();
         }
 
-        function showNewKey(apiKey, title) {
+        function isMcpScope(scope) {
+            return scope === 'mcp' || scope === 'mcp-read';
+        }
+
+        function showNewKey(apiKey, title, scope) {
+            const mcp = isMcpScope(scope);
             $('newKeyTitle').textContent = title;
             $('newKeyValue').value = apiKey;
+            $('newKeyMcpHint').classList.toggle('hidden', !mcp);
             $('newKeyPanel').classList.remove('hidden');
             // Ready to use on the other playground pages in this tab (gone when the tab closes).
-            if (PC) PC.rememberKey(apiKey);
+            // MCP keys work only through the EZOFIS MCP server, so they are not kept for the playground.
+            if (PC && !mcp) PC.rememberKey(apiKey);
         }
+
+        // MCP keys must expire within 90 days (1 year and Never are not allowed).
+        function syncScope() {
+            const mcp = isMcpScope($('keyScope').value);
+            $('keyScopeMcpHint').classList.toggle('hidden', !mcp);
+            Array.prototype.forEach.call($('keyExpiry').options, (o) => {
+                if (o.getAttribute('data-long')) o.disabled = mcp;
+            });
+            const chosen = $('keyExpiry').selectedOptions[0];
+            if (mcp && chosen && chosen.disabled) $('keyExpiry').value = '30';
+        }
+        $('keyScope').addEventListener('change', syncScope);
 
         $('showCreateBtn').addEventListener('click', () => {
             $('createForm').classList.remove('hidden');
@@ -256,6 +284,8 @@
         $('cancelCreateBtn').addEventListener('click', () => {
             $('createForm').classList.add('hidden');
             $('createError').classList.add('hidden');
+            $('createForm').reset();
+            syncScope();
         });
         $('hideNewKeyBtn').addEventListener('click', () => {
             $('newKeyPanel').classList.add('hidden');
@@ -291,9 +321,11 @@
                     $('createError').classList.remove('hidden');
                     return;
                 }
+                const scope = $('keyScope').value;
                 $('createForm').reset();
+                syncScope();
                 $('createForm').classList.add('hidden');
-                showNewKey(res.data.apiKey, 'Your new API key: ' + name);
+                showNewKey(res.data.apiKey, (isMcpScope(scope) ? 'Your new MCP key: ' : 'Your new API key: ') + name, scope);
                 await loadKeys();
             } finally {
                 $('createBtn').disabled = false;
@@ -313,7 +345,7 @@
                 const res = await PS.apiFetch('/api/playground/keys/' + encodeURIComponent(rotateId) + '/rotate', { method: 'POST' });
                 if (res.status === 401) return showSignedOut('expired');
                 if (!res.ok) return toast(errorOf(res, 'The key could not be rotated.'), 'error');
-                showNewKey(res.data.apiKey, 'Your rotated API key' + (key && key.keyLabel ? ': ' + key.keyLabel : ''));
+                showNewKey(res.data.apiKey, 'Your rotated ' + (key && isMcpScope(key.scope) ? 'MCP' : 'API') + ' key' + (key && key.keyLabel ? ': ' + key.keyLabel : ''), key && key.scope);
                 await loadKeys();
             } else if (revokeId) {
                 if (!confirm('Revoke ' + label + '? It stops working within a minute. This cannot be undone.')) return;

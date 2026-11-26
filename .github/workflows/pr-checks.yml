@@ -34,6 +34,7 @@ jobs:
       viewer: ${{ steps.filter.outputs.viewer }}
       mobile: ${{ steps.filter.outputs.mobile }}
       mcp: ${{ steps.filter.outputs.mcp }}
+      mcp_server: ${{ steps.filter.outputs.mcp_server }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -61,6 +62,12 @@ jobs:
               - 'services/office-viewer/**'
               - '.github/workflows/pr-checks.yml'
             mcp:
+              - 'services/api/**'
+              - 'contracts/mcp/**'
+              - 'contracts/agent-builder/mcp-tools.json'
+              - 'tools/mcp-manifest/**'
+              - '.github/workflows/pr-checks.yml'
+            mcp_server:
               - 'services/mcp/**'
               - 'contracts/mcp/**'
               - '.github/workflows/pr-checks.yml'
@@ -239,10 +246,40 @@ jobs:
       - run: node --check server.js && node --check lib/converter.js && node --check lib/registry.js && node --check lib/auth.js
       - run: npm test
 
+  # Every API route needs an MCP decision (contracts/mcp/toolsets/*.yaml), and the committed OpenAPI
+  # snapshot and generated tools.json / routes.json must match the API. See contracts/mcp/README.md.
   mcp:
-    name: MCP server (type-check + lint + test + build)
+    name: MCP manifest (matches the API)
     needs: changes
     if: needs.changes.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/mcp-manifest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/mcp-manifest/package-lock.json
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci --no-audit --no-fund
+      - name: Generator tests
+        run: npm test
+      - name: Every route decided, checks pass, generated files up to date
+        run: npm run check
+      # Builds the API and starts it on 127.0.0.1 with placeholder settings (no database, no secrets)
+      # to read /swagger/v1/swagger.json.
+      - name: OpenAPI snapshot matches the API
+        run: bash scripts/openapi-snapshot.sh --check
+
+  mcp_server:
+    name: MCP server (type-check + lint + test + build)
+    needs: changes
+    if: needs.changes.outputs.mcp_server == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -257,7 +294,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run type-check
       - run: npm run lint
-      # Against a fake API on localhost: no real network, no real key.
+      # Against a fake API on localhost: no real network, no real key. Includes the check that
+      # generated/tools.json equals contracts/mcp/generated/tools.json.
       - run: npm test
       - run: npm run build
       - name: Docker image builds
@@ -266,7 +304,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp]
+    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp, mcp_server]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job passed (skipped = untouched part)

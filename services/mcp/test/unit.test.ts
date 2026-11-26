@@ -132,6 +132,14 @@ describe('catalog checks', () => {
   it('accepts the fixture', () => {
     expect(catalog.tools.length).toBeGreaterThan(10);
   });
+  it('drops an unknown poll kind with a warning instead of refusing to start', () => {
+    const raw = JSON.parse(JSON.stringify({ version: 1, tools: catalog.tools.slice(0, 1) })) as CatalogFile;
+    raw.tools[0]!._meta['ezofis/mcp'].poll = 'nope';
+    const loaded = new Catalog(raw);
+    expect(loaded.tools).toHaveLength(1);
+    expect(loaded.meta(loaded.tools[0]!).poll).toBeUndefined();
+    expect(loaded.warnings).toEqual([expect.stringContaining('poll kind nope')]);
+  });
   it('refuses broken catalogues', () => {
     const base = JSON.parse(JSON.stringify(catalog.tools[0]));
     type T = { name: string; inputSchema: { properties: Record<string, unknown> }; _meta: Record<string, Record<string, unknown>> };

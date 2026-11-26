@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.OpenApi.Extensions;
 using Microsoft.OpenApi.Models;
+using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.Playground;
 using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
@@ -66,6 +67,9 @@ public sealed class PlaygroundController : ControllerBase
         playgroundName = "API Playground",
         keyHeader = PlaygroundApiKeys.HeaderName,
         scopes = new[] { PlaygroundKeyScope.Read, PlaygroundKeyScope.ReadWrite },
+        // MCP keys (ezm_…) for coding assistants; they need an expiry of 1 to mcpMaxDaysValid days.
+        mcpScopes = new[] { PlaygroundKeyScope.Mcp, PlaygroundKeyScope.McpRead },
+        mcpMaxDaysValid = _configuration.GetValue<int?>("Mcp:KeyMaxDays") ?? 90,
         maxDaysValid = 365,
         rateLimitPerMinute = int.TryParse(_configuration["Playground:RateLimitPerMinute"], out var perMinute)
             ? perMinute
@@ -75,7 +79,9 @@ public sealed class PlaygroundController : ControllerBase
     /// <summary>
     /// Create a new API key for yourself in the organization you are signed in to. Needs your normal EZOFIS sign-in
     /// (an API key can't create keys). The full key is in this response only; it is stored as a hash. Keys are
-    /// read-only unless <c>scope</c> is <c>read-write</c>.
+    /// read-only unless <c>scope</c> is <c>read-write</c>. With scope <c>mcp</c> or <c>mcp-read</c> the key is an MCP key
+    /// (<c>ezm_…</c>) for coding assistants: it needs an expiry (1 to 90 days), MCP switched on for the organization and the
+    /// "Use MCP" permission.
     /// </summary>
     [HttpPost("keys")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]
@@ -88,6 +94,11 @@ public sealed class PlaygroundController : ControllerBase
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
+
+        if (PlaygroundKeyScope.IsMcp(request!.Scope)
+            && await Mcp().CheckKeyCreationAsync(caller!.TenantId, caller.ConnectionString, caller.Email, request.Scope!, request.DaysValid, cancellationToken)
+                is { } problem)
+            return StatusCode(problem.Status, new { error = problem.Error, message = problem.Message });
 
         var expires = request!.DaysValid > 0 ? DateTime.UtcNow.AddDays(request.DaysValid) : (DateTime?)null;
         var created = await _keys.CreateAsync(caller!.TenantId, caller.ConnectionString,
@@ -127,6 +138,11 @@ public sealed class PlaygroundController : ControllerBase
             return NotFound(new { error = "Key not found." });
         if (old.IsExpired)
             return BadRequest(new { error = "This key has expired. Create a new key instead." });
+        // An MCP key is only replaced while its owner may still make MCP keys (the expiry stays the same).
+        if (PlaygroundKeyScope.IsMcp(old.Scope)
+            && await Mcp().CheckKeyCreationAsync(caller.TenantId, caller.ConnectionString, caller.Email, old.Scope, null, cancellationToken)
+                is { } problem)
+            return StatusCode(problem.Status, new { error = problem.Error, message = problem.Message });
 
         // New key first, so a failure never leaves the caller with no working key.
         var created = await _keys.CreateAsync(caller.TenantId, caller.ConnectionString,
@@ -260,6 +276,9 @@ public sealed class PlaygroundController : ControllerBase
             return BadRequest(new { error = "daysValid must be between 0 (no expiry) and 365." });
         return null;
     }
+
+    /// <summary>MCP key checks; only resolved when an MCP key is made or rotated.</summary>
+    private McpSettingsService Mcp() => HttpContext.RequestServices.GetRequiredService<McpSettingsService>();
 
     private sealed record Caller(Guid TenantId, string ConnectionString, string Email);
 

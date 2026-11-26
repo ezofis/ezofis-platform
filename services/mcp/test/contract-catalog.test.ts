@@ -34,6 +34,10 @@ describe.skipIf(!present)('generated catalogue (S2)', () => {
     expect(catalog!.tools.length).toBeGreaterThan(0);
   });
 
+  it('every poll kind is one job_wait knows (no hint dropped at start)', () => {
+    expect(catalog!.warnings).toEqual([]);
+  });
+
   it('every confirming tool takes confirm as the token string, never a boolean', () => {
     for (const t of catalog!.tools) {
       const confirm = (t.inputSchema.properties as Record<string, { type?: string }>)['confirm'];

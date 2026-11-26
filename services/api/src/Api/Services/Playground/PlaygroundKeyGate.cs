@@ -28,6 +28,11 @@ public interface IPlaygroundKeyGate
 
     /// <summary>Writes one usage row. Failures are logged, never thrown.</summary>
     Task RecordUsageAsync(PlaygroundKeyPass pass, string method, string endpoint, int statusCode, long durationMs, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes one usage row of an MCP key, with the tool and the attested client. Failures are logged, never thrown.</summary>
+    Task RecordMcpUsageAsync(PlaygroundKeyPass pass, string method, string endpoint, int statusCode, long durationMs,
+        string? tool, string? client, CancellationToken cancellationToken = default) =>
+        RecordUsageAsync(pass, method, endpoint, statusCode, durationMs, cancellationToken);
 }
 
 public sealed class PlaygroundKeyGate : IPlaygroundKeyGate
@@ -122,12 +127,23 @@ public sealed class PlaygroundKeyGate : IPlaygroundKeyGate
         return await work(scope.ServiceProvider, pooled);
     }
 
-    public async Task RecordUsageAsync(
+    public Task RecordUsageAsync(
         PlaygroundKeyPass pass,
         string method,
         string endpoint,
         int statusCode,
         long durationMs,
+        CancellationToken cancellationToken = default) =>
+        RecordMcpUsageAsync(pass, method, endpoint, statusCode, durationMs, null, null, cancellationToken);
+
+    public async Task RecordMcpUsageAsync(
+        PlaygroundKeyPass pass,
+        string method,
+        string endpoint,
+        int statusCode,
+        long durationMs,
+        string? tool,
+        string? client,
         CancellationToken cancellationToken = default)
     {
         try
@@ -143,7 +159,7 @@ public sealed class PlaygroundKeyGate : IPlaygroundKeyGate
             await _keys.RecordUsageAsync(
                 key.TenantId,
                 TenantConnectionPool.Apply(connection),
-                new RecordPlaygroundApiUsageRequest(key.Id, key.KeyHint, key.Email, endpoint, method, statusCode, durationMs),
+                new RecordPlaygroundApiUsageRequest(key.Id, key.KeyHint, key.Email, endpoint, method, statusCode, durationMs, tool, client),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -9,7 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = path.resolve(here, '../../../contracts/mcp/generated/tools.json');
 const target = path.resolve(here, '../generated/tools.json');
 if (!existsSync(source)) {
-  console.error(`No ${path.relative(process.cwd(), source)} yet: keeping the hand-written fixture.`);
+  console.error(`No ${path.relative(process.cwd(), source)} yet: keeping the committed generated/tools.json.`);
   process.exit(0);
 }
 copyFileSync(source, target);
