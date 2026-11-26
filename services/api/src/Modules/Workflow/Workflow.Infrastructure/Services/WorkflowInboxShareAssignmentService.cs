@@ -15,6 +15,7 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
     private readonly IWorkflowRepository _repository;
     private readonly IWorkflowTableCreator _tableCreator;
     private readonly IWorkflowLegacyMailboxSyncService _mailboxSync;
+    private readonly IWorkflowSecurityService _workflowSecurity;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<WorkflowInboxShareAssignmentService> _logger;
 
@@ -23,6 +24,7 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
         IWorkflowRepository repository,
         IWorkflowTableCreator tableCreator,
         IWorkflowLegacyMailboxSyncService mailboxSync,
+        IWorkflowSecurityService workflowSecurity,
         IUnitOfWork unitOfWork,
         ILogger<WorkflowInboxShareAssignmentService> logger)
     {
@@ -30,6 +32,7 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
         _repository = repository;
         _tableCreator = tableCreator;
         _mailboxSync = mailboxSync;
+        _workflowSecurity = workflowSecurity;
         _unitOfWork = unitOfWork;
         _logger = logger;
     }
@@ -91,6 +94,14 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
         instance.Reassign(guestUserId);
         await _repository.UpdateInstanceAsync(instance, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Same as Forward / next-step assignees: the recipient must be granted the workflow,
+        // or the inbox (All Workflows) drops it and the ticket's workflow loads as not found.
+        await _workflowSecurity.EnsureUserWorkflowAccessAsync(
+            workflowId,
+            guestUserId,
+            modifiedByUserId,
+            cancellationToken);
 
         await _mailboxSync.SyncTransactionRowAsync(
             workflowId,
