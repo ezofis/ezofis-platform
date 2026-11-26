@@ -22,6 +22,26 @@ import sample8 from '@/assets/Sample Invoices/inv-8.pdf'
 import sample8Img from '@/assets/Sample Invoices/inv-8.png'
 import sample9 from '@/assets/Sample Invoices/inv-9.pdf'
 import sample9Img from '@/assets/Sample Invoices/inv-9.png'
+import ipNew1 from '@/assets/Sample Invoices/invoice-process/01_INV-NEW-0001.pdf'
+import ipNew1Img from '@/assets/Sample Invoices/invoice-process/01_INV-NEW-0001.png'
+import ipNew2 from '@/assets/Sample Invoices/invoice-process/02_INV-NEW-0002.pdf'
+import ipNew2Img from '@/assets/Sample Invoices/invoice-process/02_INV-NEW-0002.png'
+import ipNew3 from '@/assets/Sample Invoices/invoice-process/03_INV-NEW-0003.pdf'
+import ipNew3Img from '@/assets/Sample Invoices/invoice-process/03_INV-NEW-0003.png'
+import ipNew4 from '@/assets/Sample Invoices/invoice-process/04_INV-NEW-0004.pdf'
+import ipNew4Img from '@/assets/Sample Invoices/invoice-process/04_INV-NEW-0004.png'
+import ipDoc5 from '@/assets/Sample Invoices/invoice-process/05_DOC-NEW-0005.pdf'
+import ipDoc5Img from '@/assets/Sample Invoices/invoice-process/05_DOC-NEW-0005.png'
+import ipDoc6 from '@/assets/Sample Invoices/invoice-process/06_DOC-NEW-0006.pdf'
+import ipDoc6Img from '@/assets/Sample Invoices/invoice-process/06_DOC-NEW-0006.png'
+import ipInv1 from '@/assets/Sample Invoices/invoice-process/INV-2026-0001.pdf'
+import ipInv1Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0001.png'
+import ipInv2 from '@/assets/Sample Invoices/invoice-process/INV-2026-0002.pdf'
+import ipInv2Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0002.png'
+import ipInv3 from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.pdf'
+import ipInv3Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.png'
+import ipInv4 from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.pdf'
+import ipInv4Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.png'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useTheme from '@/hooks/useTheme'
@@ -45,6 +65,18 @@ import {
   MAX_SIZE,
   PDF_ACCEPT,
 } from './utils'
+
+/** The "Invoice Process" workflow shows its own Quick Try samples; every other workflow keeps the default ones. */
+const isInvoiceProcessWorkflow = (workflow: unknown): boolean => {
+  const w = workflow as
+    | null
+    | undefined
+    | { name?: unknown; settings?: { general?: { name?: unknown } } }
+  const name = w?.name ?? w?.settings?.general?.name
+  return (
+    typeof name === 'string' && name.trim().toLowerCase() === 'invoice process'
+  )
+}
 
 type SampleDocument = {
   description: string
@@ -416,7 +448,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   const rawWorkflow = requestStore((state) => state.rawWorkflowData)
   const workflowRefresh = requestStore((state) => state.workflowRefresh)
 
-  const sampleDocuments = useMemo<SampleDocument[]>(
+  const defaultSampleDocuments = useMemo<SampleDocument[]>(
     () => [
       {
         description: t`Perfect PO validation.`,
@@ -531,6 +563,128 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     ],
     [t],
   )
+
+  // Invoice Process samples: matches against its PO master (Invoice Process_MF), invoices whose PO is not in the
+  // master, and two documents that are not invoices.
+  const invoiceProcessSampleDocuments = useMemo<SampleDocument[]>(
+    () => [
+      {
+        description: t`Perfect PO validation.`,
+        fileName: 'INV-2026-0001',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-1',
+        meaning: t`The invoice matches PO 90001. Supplier, amount, and line items all agree, so this sample is a clean pass.`,
+        tag: t`PO Verified`,
+        tagColor: 'green',
+        thumbnail: ipInv1Img,
+        url: ipInv1,
+      },
+      {
+        description: t`Complete document match.`,
+        fileName: 'INV-2026-0002',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-2',
+        meaning: t`Every invoice line matches PO 90002. Nothing is missing, extra, or priced differently.`,
+        tag: t`Fully Matched`,
+        tagColor: 'green',
+        thumbnail: ipInv2Img,
+        url: ipInv2,
+      },
+      {
+        description: t`Clean PO match.`,
+        fileName: 'INV-2026-0003',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-3',
+        meaning: t`The invoice matches PO 90003: supplier, amount, and line items agree.`,
+        tag: t`PO Verified`,
+        tagColor: 'green',
+        thumbnail: ipInv3Img,
+        url: ipInv3,
+      },
+      {
+        description: t`Clean PO match.`,
+        fileName: 'INV-2026-0004',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-4',
+        meaning: t`The invoice matches PO 90004: supplier, amount, and line items agree.`,
+        tag: t`PO Verified`,
+        tagColor: 'green',
+        thumbnail: ipInv4Img,
+        url: ipInv4,
+      },
+      {
+        description: t`New supplier invoice.`,
+        fileName: 'INV-NEW-0001',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-5',
+        meaning: t`An invoice from Northvale Bearings for PO 92001. The agent checks it against the PO master.`,
+        tag: t`New Invoice`,
+        tagColor: 'blue',
+        thumbnail: ipNew1Img,
+        url: ipNew1,
+      },
+      {
+        description: t`New supplier invoice.`,
+        fileName: 'INV-NEW-0002',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-6',
+        meaning: t`An invoice from Silverbrook Metals for PO 92002. The agent checks it against the PO master.`,
+        tag: t`New Invoice`,
+        tagColor: 'blue',
+        thumbnail: ipNew2Img,
+        url: ipNew2,
+      },
+      {
+        description: t`PO not in PO master.`,
+        fileName: 'INV-NEW-0003',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-7',
+        meaning: t`The invoice quotes PO 98203, which is not in the PO master, so it cannot be matched and goes to review.`,
+        tag: t`PO Not Found`,
+        tagColor: 'red',
+        thumbnail: ipNew3Img,
+        url: ipNew3,
+      },
+      {
+        description: t`PO not in PO master.`,
+        fileName: 'INV-NEW-0004',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-8',
+        meaning: t`The invoice quotes PO 98204, which is not in the PO master, so it cannot be matched and goes to review.`,
+        tag: t`PO Not Found`,
+        tagColor: 'red',
+        thumbnail: ipNew4Img,
+        url: ipNew4,
+      },
+      {
+        description: t`Delivery note, not an invoice.`,
+        fileName: 'DOC-NEW-0005',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-9',
+        meaning: t`A delivery note has no invoice number or amounts. The agent marks it as a non-invoice for review.`,
+        tag: t`Non-Invoice`,
+        tagColor: 'orange',
+        thumbnail: ipDoc5Img,
+        url: ipDoc5,
+      },
+      {
+        description: t`Packing list, not an invoice.`,
+        fileName: 'DOC-NEW-0006',
+        icon: 'tabler:file-invoice',
+        label: 'invoice-process-10',
+        meaning: t`A packing list has no invoice number or amounts. The agent marks it as a non-invoice for review.`,
+        tag: t`Non-Invoice`,
+        tagColor: 'orange',
+        thumbnail: ipDoc6Img,
+        url: ipDoc6,
+      },
+    ],
+    [t],
+  )
+
+  const sampleDocuments = isInvoiceProcessWorkflow(rawWorkflow)
+    ? invoiceProcessSampleDocuments
+    : defaultSampleDocuments
 
   const capabilityCards = useMemo(
     () => [
@@ -899,9 +1053,15 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
       if (lastStubItem && selectedWorkflowStub) {
         requestStore
           .getState()
-          .openRequest(lastStubItem, selectedWorkflowStub, 'Overview', undefined, {
-            isAutoOpened: true,
-          })
+          .openRequest(
+            lastStubItem,
+            selectedWorkflowStub,
+            'Overview',
+            undefined,
+            {
+              isAutoOpened: true,
+            },
+          )
       }
 
       // Trigger list refresh

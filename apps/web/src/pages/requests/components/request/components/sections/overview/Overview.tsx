@@ -85,6 +85,7 @@ import {
   buildFieldMetaMap,
   findPreferredLineItemsTable,
   hasMeaningfulScalarValue,
+  normalizeFieldKey,
   resolveFieldMeta,
 } from '../../../Request'
 import SplitResizeHandle, {
@@ -2294,6 +2295,33 @@ const Overview = (props: any) => {
       buildFieldMetaMap(selectedWorkflow || rawWorkflowData, formDefinition),
     [selectedWorkflow, rawWorkflowData, formDefinition],
   )
+
+  // Invoice Process only: Extracted Data follows the form's field order (the same order as Accounts Payable's
+  // form), with fields that are not on the form after them. Other workflows keep the order of the saved data.
+  const formFieldRank = useMemo(() => {
+    const workflow = (selectedWorkflow || rawWorkflowData) as
+      | null
+      | undefined
+      | { name?: unknown; settings?: { general?: { name?: unknown } } }
+    const name = workflow?.name ?? workflow?.settings?.general?.name
+    if (
+      typeof name !== 'string' ||
+      name.trim().toLowerCase() !== 'invoice process'
+    )
+      return null
+    const rankOfEntry = new Map<object, number>()
+    fieldMetaMap.forEach((entry) => {
+      if (!rankOfEntry.has(entry)) rankOfEntry.set(entry, rankOfEntry.size)
+    })
+    return (key: string): number => {
+      const entry =
+        fieldMetaMap.get(String(key).toLowerCase()) ??
+        fieldMetaMap.get(normalizeFieldKey(key))
+      return entry
+        ? (rankOfEntry.get(entry) ?? Number.MAX_SAFE_INTEGER)
+        : Number.MAX_SAFE_INTEGER
+    }
+  }, [selectedWorkflow, rawWorkflowData, fieldMetaMap])
 
   const getFieldLabel = useCallback(
     (key: string) => {
@@ -6637,7 +6665,17 @@ const Overview = (props: any) => {
                               ))
                             : (() => {
                                 const seenDisplayLabels = new Set<string>()
-                                return Object.entries(formModel || {})
+                                const modelEntries = Object.entries(
+                                  formModel || {},
+                                )
+                                if (formFieldRank) {
+                                  // Stable sort: equal ranks keep their saved order.
+                                  modelEntries.sort(
+                                    ([a], [b]) =>
+                                      formFieldRank(a) - formFieldRank(b),
+                                  )
+                                }
+                                return modelEntries
                                   .filter(([key, val]) => {
                                     if (
                                       typeof val === 'object' &&
