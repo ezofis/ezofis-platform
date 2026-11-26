@@ -38,13 +38,15 @@ class FakePool:
         ]
         self.controls = {
             PO_FORM: [
-                {"name": "PO Number", "column_name": "PO Number", "json_id": "j_po"},
-                {"name": "Vendor", "column_name": "Vendor", "json_id": "j_vendor"},
-                {"name": "Gross Amount", "column_name": "Gross Amount", "json_id": "j_gross"},
-                {"name": "Order Lines", "column_name": "Order Lines", "json_id": "j_lines"},
-                {"name": "Description", "column_name": "", "json_id": "j_desc"},
-                {"name": "Quantity", "column_name": "", "json_id": "j_qty"},
-                {"name": "Unit Price", "column_name": "", "json_id": "j_price"},
+                {"name": "PO Number", "column_name": "PO Number", "json_id": "j_po", "parent_id": "0"},
+                {"name": "Vendor", "column_name": "Vendor", "json_id": "j_vendor", "parent_id": "0"},
+                {"name": "Gross Amount", "column_name": "Gross Amount", "json_id": "j_gross", "parent_id": "0"},
+                {"name": "Order Lines", "column_name": "Order Lines", "json_id": "j_lines", "parent_id": "0"},
+                # Columns of the "Order Lines" grid (parentId = the grid's control id). "Description" also exists as a table column, as in
+                # real masters: it must still be read from inside the grid.
+                {"name": "Description", "column_name": "Description", "json_id": "j_desc", "parent_id": "4"},
+                {"name": "Quantity", "column_name": "", "json_id": "j_qty", "parent_id": "4"},
+                {"name": "Unit Price", "column_name": "", "json_id": "j_price", "parent_id": "4"},
             ],
             VENDOR_FORM: [
                 {"name": "Vendor Code", "column_name": "Vendor_Code", "json_id": "v1"},
@@ -53,7 +55,7 @@ class FakePool:
             ],
         }
         self.tables = {
-            "ezfb_a1b2c3d4_items": ["item_id", "PO Number", "Vendor", "Gross Amount", "Order Lines", "is_deleted", "created_by"],
+            "ezfb_a1b2c3d4_items": ["item_id", "PO Number", "Vendor", "Gross Amount", "Order Lines", "Description", "is_deleted", "created_by"],
             "ezfb_b2c3d4e5_items": ["item_id", "Vendor_Code", "Vendor_Name", "Bank_Account"],
             "ezfb_c3d4e5f6_items": ["item_id", "PO Number"],
         }
@@ -68,16 +70,21 @@ class FakePool:
             "ezfb_c3d4e5f6_items": [{"item_id": 9, "PO Number": "PO-1001"}],
         }
         self.sql: list[str] = []
+        self.no_column_name = False
 
     async def fetch(self, sql, *args):
         self.sql.append(sql)
         assert sql.lstrip().upper().startswith("SELECT"), sql
+        if 'FROM dbo."wFormControl"' in sql:  # checked first: 'dbo."wForm"' is the start of this name
+            if self.no_column_name and '"columnName"' in sql:
+                raise RuntimeError('column "columnName" does not exist')  # an older tenant: the API adds it on first use
+            if self.no_column_name:
+                return [{**c, "column_name": None} for c in self.controls.get(str(args[0]).lower(), [])]
+            return self.controls.get(str(args[0]).lower(), [])
         if 'FROM dbo."wForm"' in sql:
             needle = str(args[0]).strip().lower()
             key = "id" if "CAST(id AS text)" in sql else "name"
             return [f for f in self.forms if str(f[key]).strip().lower() == needle]
-        if "FROM dbo.wformcontrol" in sql:
-            return self.controls.get(str(args[0]).lower(), [])
         if "information_schema.columns" in sql:
             return [{"column_name": c} for c in self.tables.get(args[1], [])]
         m = re.search(r'FROM "dbo"\."(ezfb_[a-z0-9]+_items)" WHERE (.*) LIMIT (\d+)', sql)
@@ -137,6 +144,15 @@ async def test_finds_a_po_with_labels_and_decoded_grid_lines():
     assert rec["Order Lines"] == [{"Description": "Steel bracket", "Quantity": 10, "Unit Price": 4.5},
                                   {"Description": "Hinge", "Quantity": 2, "Unit Price": 12}]
     assert "is_deleted" not in rec and "created_by" not in rec  # bookkeeping columns are not fields of the form
+    assert "Description" not in rec  # a grid column is not a top-level field, even when the table has a column of that name
+
+
+async def test_a_tenant_without_the_column_name_field_still_works():
+    pool = FakePool()
+    pool.no_column_name = True  # fields are then matched to columns by their label
+    res = await call(make_ctx(repo=FakeRepo(pool)), source="po_master", match={"PO Number": "PO-1001"})
+    assert res.ok, res.content
+    assert res.content["records"][0]["Gross Amount"] == 69 and len(res.content["records"][0]["Order Lines"]) == 2
 
 
 async def test_not_found_is_an_answer_not_an_error():

@@ -59,6 +59,12 @@ def entries_table_name(form_id: str) -> Optional[str]:
     return f"ezfb_{compact[:8]}_items" if _HEX8.match(compact) else None
 
 
+def _is_child(parent_id: Any) -> bool:
+    """``wFormControl."parentId"``: 0 (or empty) for a top-level field, the grid control's id for a column of a grid."""
+    text = str(parent_id if parent_id is not None else "").strip().lower()
+    return text not in ("", "0", "none", "null", "00000000-0000-0000-0000-000000000000")
+
+
 def json_safe(value: Any) -> Any:
     if isinstance(value, uuid.UUID):
         return str(value)
@@ -127,10 +133,16 @@ class RecordsRepository:
             json_id = str(c["json_id"] or "").strip()
             if not label:
                 continue
+            if _is_child(c.get("parent_id")):
+                # A column of a grid field (PO lines): its values live only inside the grid's JSON, keyed by jsonId, even when the entries
+                # table happens to have a column with the same name.
+                if json_id:
+                    grid[json_id] = label
+                continue
             column = by_norm.get(norm(c["column_name"])) or by_norm.get(norm(label)) or (by_norm.get(norm(json_id)) if json_id else None)
             if column is None:
                 if json_id:
-                    grid[json_id] = label  # a column of a grid field: only inside the grid's JSON
+                    grid[json_id] = label  # no column and no parent known: most likely a grid column
                 continue
             fields.append(FormField(label=label, column=column, json_id=json_id))
         if not fields:
@@ -160,11 +172,14 @@ class RecordsRepository:
         return mine[0]
 
     async def _controls(self, form_id: str) -> list[Any]:
-        """The form's fields. Two spellings of the table exist (quoted camelCase columns, and an older all-lowercase copy)."""
+        """The form's fields, read the way the API reads them (``dbo."wFormControl"``, see ``AgentFormWriter``). ``columnName`` is added by the API
+        on first use, so an older tenant may not have it yet; a very old database has an all-lowercase copy of the table."""
         queries = (
-            'SELECT "name" AS name, "columnName" AS column_name, "jsonId" AS json_id FROM dbo.wformcontrol '
-            'WHERE lower(CAST("wFormId" AS text)) = lower($1) AND COALESCE(CAST("isDeleted" AS int), 0) = 0',
-            "SELECT name, columnname AS column_name, jsonid AS json_id FROM wformcontrol "
+            'SELECT name, "columnName" AS column_name, "jsonId" AS json_id, CAST("parentId" AS text) AS parent_id FROM dbo."wFormControl" '
+            'WHERE lower(CAST("wFormId" AS text)) = lower($1) AND COALESCE("isDeleted", false) = false ORDER BY "parentId", id',
+            'SELECT name, NULL AS column_name, "jsonId" AS json_id, CAST("parentId" AS text) AS parent_id FROM dbo."wFormControl" '
+            'WHERE lower(CAST("wFormId" AS text)) = lower($1) AND COALESCE("isDeleted", false) = false ORDER BY "parentId", id',
+            "SELECT name, columnname AS column_name, jsonid AS json_id, CAST(parentid AS text) AS parent_id FROM wformcontrol "
             "WHERE lower(CAST(wformid AS text)) = lower($1) AND COALESCE(CAST(isdeleted AS int), 0) = 0",
         )
         last: Optional[Exception] = None
