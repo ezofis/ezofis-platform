@@ -122,7 +122,10 @@ const StepSeven = () => {
   }
 
   const handleSubmit = async () => {
-    if (!setup) return
+    // One run at a time: the button keeps spinning until the next page is open, so a second click does nothing.
+    if (!setup || loading) return
+    // True once we are moving to the next page: the spinner stays on until that page replaces this one.
+    let leaving = false
     try {
       setLoading(true)
       // Both answers are saved, also when the defaults were not touched.
@@ -162,6 +165,7 @@ const StepSeven = () => {
         flag.set(PENDING_SETUP_KEY, setup)
         const switchError = await useSandboxStore.getState().switchTo('live')
         if (switchError) showToast({ message: switchError, variant: 'error' })
+        else leaving = true
         return
       }
       if (!inSandbox && env === 'app') {
@@ -174,9 +178,11 @@ const StepSeven = () => {
         void createSandbox()
         flag.set(START_IN_SANDBOX_KEY, '1')
         flag.set(PENDING_SETUP_KEY, setup)
+        leaving = true
         goHome()
         return
       }
+      leaving = true
       launchSetup(setup, goHome)
     } catch (e: unknown) {
       console.error(e)
@@ -187,7 +193,7 @@ const StepSeven = () => {
         variant: 'error',
       })
     } finally {
-      setLoading(false)
+      if (!leaving) setLoading(false)
     }
   }
 
