@@ -121,9 +121,9 @@ public class AgentBuilderMcpGapsTests
     public async Task StartEvaluation_PassesTheIdempotencyKeyOn_AndRefusesAMalformedOne()
     {
         var keyed = new RecordingClient();
-        await Controller(keyed, new FakeAuthorizer(false, "edit"), configure: http => http.Request.Headers["Idempotency-Key"] = "0f3a9c1b2d4e5f60718293a4b5c6d7e8")
+        await Controller(keyed, new FakeAuthorizer(false, "edit"), configure: http => http.Request.Headers["Idempotency-Key"] = "retry-same-start")
             .StartEvaluation("expense-check", Json("{}"), default);
-        Assert.Equal("0f3a9c1b2d4e5f60718293a4b5c6d7e8", keyed.Headers.Single()["Idempotency-Key"]);
+        Assert.Equal("retry-same-start", keyed.Headers.Single()["Idempotency-Key"]);
 
         var plain = new RecordingClient();
         await Controller(plain, new FakeAuthorizer(false, "edit")).StartEvaluation("expense-check", Json("{}"), default);
@@ -191,7 +191,7 @@ public class AgentBuilderMcpGapsTests
         var caller = new AgentBuilderCaller(Tenant, Guid.NewGuid().ToString("D"), false, new[] { "edit" }, "c-1");
         await RealClient(handler).SendAsync(caller, HttpMethod.Post, "agents/x/evaluations", "{}", new Dictionary<string, string>
         {
-            ["Idempotency-Key"] = "0f3a9c1b2d4e5f60",
+            ["Idempotency-Key"] = "retry-same-start",
             ["X-Expect-Save-Mode"] = "draft",
             ["If-Match"] = Etag,
             ["X-Actor-Role"] = "staff",
@@ -199,7 +199,7 @@ public class AgentBuilderMcpGapsTests
         }, default);
 
         var h = handler.Request!.Headers;
-        Assert.Equal("0f3a9c1b2d4e5f60", h.GetValues("Idempotency-Key").Single());
+        Assert.Equal("retry-same-start", h.GetValues("Idempotency-Key").Single());
         Assert.Equal("draft", h.GetValues("X-Expect-Save-Mode").Single());
         Assert.Equal(Etag, h.GetValues("If-Match").Single());
         Assert.Equal("tenant_user", h.GetValues("X-Actor-Role").Single());

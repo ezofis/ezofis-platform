@@ -231,7 +231,7 @@ def test_publish_if_match_refuses_when_a_newer_version_is_the_head(api, monkeypa
 def test_evaluation_start_with_the_same_idempotency_key_answers_the_same_evaluation(world):  # noqa: F811
     c = world()
     add_cases(c)
-    key = {**EVAL_H, "Idempotency-Key": "mcp-0123456789abcdef"}
+    key = {**EVAL_H, "Idempotency-Key": "retry-same-start"}
     first = c.post(EVAL_AGENT + "/evaluations", json={}, headers=key)
     assert first.status_code == 202, first.text
     eid = first.json()["evaluation"]["id"]
@@ -241,7 +241,7 @@ def test_evaluation_start_with_the_same_idempotency_key_answers_the_same_evaluat
     wait_done(c, eid)
     assert c.post(EVAL_AGENT + "/evaluations", json={}, headers=key).json()["evaluation"]["id"] == eid  # still the same after it finished
     stored = c.repo.eval_runs[eid]["summary"]["idempotency_key"]
-    assert "mcp-0123456789abcdef" not in stored and len(stored) == 64  # only a hash is kept
+    assert "retry-same-start" not in stored and len(stored) == 64  # only a hash is kept
     # another person with the same key, or a new key, starts a new one
     other = c.post(EVAL_AGENT + "/evaluations", json={}, headers={**key, "X-Actor": "someone@example.com"})
     assert other.status_code == 202 and other.json()["evaluation"]["id"] != eid
@@ -251,7 +251,7 @@ def test_evaluation_start_with_the_same_idempotency_key_answers_the_same_evaluat
 def test_an_old_idempotency_key_starts_a_new_evaluation(world):  # noqa: F811
     c = world()
     add_cases(c)
-    key = {**EVAL_H, "Idempotency-Key": "mcp-old-0123456789"}
+    key = {**EVAL_H, "Idempotency-Key": "retry-old-start"}
     eid = c.post(EVAL_AGENT + "/evaluations", json={}, headers=key).json()["evaluation"]["id"]
     wait_done(c, eid)
     c.repo.eval_runs[eid]["started_at"] = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=11)
