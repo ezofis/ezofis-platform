@@ -118,6 +118,18 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
             InboxAssigned: true);
     }
 
+    public async Task<WorkflowShareTicketInfo?> GetTicketInfoAsync(
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken = default)
+    {
+        var instance = await _repository.GetInstanceByIdAsync(workflowInstanceId, cancellationToken);
+        if (instance == null)
+            return null;
+
+        var requestNo = string.IsNullOrWhiteSpace(instance.ReferenceNumber) ? null : instance.ReferenceNumber.Trim();
+        return new WorkflowShareTicketInfo(instance.WorkflowName, requestNo);
+    }
+
     private static async Task<(int TransactionId, string? ActivityId)?> FindOpenTransactionAsync(
         NpgsqlConnection connection,
         string transactionTable,

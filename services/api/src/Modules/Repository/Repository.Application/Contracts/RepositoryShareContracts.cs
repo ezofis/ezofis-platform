@@ -58,6 +58,9 @@ public sealed class CreateDashboardShareRequest
     public int Action { get; init; }
 }
 
+/// <summary>Workflow ticket shown in the share email instead of the document details.</summary>
+public sealed record WorkflowShareEmailTicket(string WorkflowName, string? RequestNo);
+
 public sealed record CreateWorkflowInboxShareRequest(
     string Email,
     Guid RepositoryId,
@@ -208,6 +211,7 @@ public interface IRepositoryItemShareService
         Guid itemId,
         Guid sharedByUserId,
         CreateWorkflowInboxShareRequest request,
+        WorkflowShareEmailTicket? ticket = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Whether the share recipient still needs to set their first password.</summary>

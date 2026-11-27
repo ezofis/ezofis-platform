@@ -1280,6 +1280,7 @@ public sealed class WorkflowsController : ControllerBase
             var guestUserId = (await _guestProvisioning.EnsureGuestUserAsync(
                 tenantId, request.Email, externalOnly: false, cancellationToken)).UserId;
 
+            var ticketInfo = await _inboxShareAssignment.GetTicketInfoAsync(instanceId, cancellationToken);
             var share = await _itemShares.CreateWorkflowInboxShareAsync(
                 tenantId,
                 instanceId,
@@ -1287,6 +1288,7 @@ public sealed class WorkflowsController : ControllerBase
                 request.ItemId,
                 userId.Value,
                 request,
+                ticketInfo == null ? null : new WorkflowShareEmailTicket(ticketInfo.WorkflowName, ticketInfo.RequestNo),
                 cancellationToken);
 
             var inboxAssignment = await _inboxShareAssignment.AssignOpenInboxToUserAsync(
