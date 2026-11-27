@@ -287,8 +287,9 @@ All go through the .NET catch-all `agents/{slug}/data/{**rest}` with its allow-l
 Sample files never pass through the model (slice S7, closes G-08; the first contract's `agent_test_file_upload` with base64 is gone):
 `file_upload_start {file_name, size_bytes, purpose: "agent_test_file"}` answers an upload URL and a `curl` line the client runs, then
 `file_upload_finish {upload_id, target: {kind: "agent_test_file"}}` stores the file where `POST test-files` would (`agent-test/...`) and
-answers its `blob_path`, which `agent_try`, `agent_try_turn`, `agent_test_run` and `test_case_add` take in `files[].blob_path`. Up to 50 MB a
-file. The upload-session routes are the MCP design's section 9.4 (`FilesController`, slice S5).
+answers `test_file: {name, path, size}`; `agent_try`, `agent_try_turn`, `agent_test_run` and `test_case_add` take `test_file.path` in
+`files[].blob_path`. Up to 50 MiB a file; the finish checks the same Agent Builder gate as `test-files`. The upload-session routes are
+`contracts/files/upload-sessions.md` (`FilesController`, slice S5, #700).
 
 ### 7.8 Test sets and cases (outputs: [`evaluation-api.md`](evaluation-api.md), fixtures `evaluation/*`)
 | Tool | Route | Action | Safety | Input | Output | Specific errors |

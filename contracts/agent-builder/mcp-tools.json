@@ -3081,7 +3081,7 @@
           },
           "files": {
             "type": "array",
-            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; its answer has the `blob_path`.",
+            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
             "items": {
               "type": "object",
               "description": "",
@@ -3092,7 +3092,7 @@
                 },
                 "blob_path": {
                   "type": "string",
-                  "description": "`blob_path` from file_upload_finish with target agent_test_file."
+                  "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                 }
               },
               "required": [
@@ -3191,7 +3191,7 @@
           },
           "files": {
             "type": "array",
-            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; its answer has the `blob_path`.",
+            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
             "items": {
               "type": "object",
               "description": "",
@@ -3202,7 +3202,7 @@
                 },
                 "blob_path": {
                   "type": "string",
-                  "description": "`blob_path` from file_upload_finish with target agent_test_file."
+                  "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                 }
               },
               "required": [
@@ -3780,7 +3780,7 @@
               },
               "files": {
                 "type": "array",
-                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; its answer has the `blob_path`.",
+                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
                 "items": {
                   "type": "object",
                   "description": "",
@@ -3791,7 +3791,7 @@
                     },
                     "blob_path": {
                       "type": "string",
-                      "description": "`blob_path` from file_upload_finish with target agent_test_file."
+                      "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                     }
                   },
                   "required": [
@@ -3989,7 +3989,7 @@
               },
               "files": {
                 "type": "array",
-                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; its answer has the `blob_path`.",
+                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
                 "items": {
                   "type": "object",
                   "description": "",
@@ -4000,7 +4000,7 @@
                     },
                     "blob_path": {
                       "type": "string",
-                      "description": "`blob_path` from file_upload_finish with target agent_test_file."
+                      "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                     }
                   },
                   "required": [

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Services;
 using static SaaSApp.Api.Tests.AgentBuilderTestSupport;
 
@@ -180,6 +181,24 @@ public class AgentBuilderMcpGapsTests
             http.Request.Headers["If-Match"] = Etag;
         }).AgentDefinitionPut("expense-check", new(Json("\"agent: expense-check\""), null, null, null), default);
         Assert.Equal("draft", definition.Headers.Single()["X-Expect-Save-Mode"]);
+    }
+
+    // ------------------------------------------------------------------------------------------------ G-08: upload sessions (S5)
+
+    [Theory]
+    [InlineData("Invoice (7).pdf")]
+    [InlineData("../../scan.png")]
+    [InlineData("a name with spaces and émojis 🙂.docx")]
+    public async Task AnUploadSessionTestFilePath_IsASampleFileATestRunAccepts(string fileName)
+    {
+        // UploadTargetFinisher (agent_test_file) answers test_file.path from BuildTestFilePath; agent_test_run takes it as a sample file.
+        var path = AgentBuilderController.BuildTestFilePath(fileName, DateTime.UtcNow);
+        Assert.True(AgentBuilderController.IsTestFilePath(path), path);
+        var client = new RecordingClient();
+        var result = await Controller(client, new FakeAuthorizer(true)).StartTestRun(
+            new("ftl-qualify", null, new("sample_files", new() { path }, null, null), null, null), default);
+        Assert.NotEqual(400, StatusOf(result));
+        Assert.Contains(client.Calls, c => c.Body != null && c.Body.Contains(path));
     }
 
     // ------------------------------------------------------------------------------------------------ the client
