@@ -41087,7 +41087,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Bill-to details from the Billing details step: company name, postal address and (India) GST number. Saved on the\nStripe customer, so Stripe prints them on every invoice and receipt."
+        "description": "Bill-to details from the Billing details step: company name, postal address and (India) GST number. Saved on the\r\nStripe customer, so Stripe prints them on every invoice and receipt."
       },
       "BillingContact": {
         "type": "object",
