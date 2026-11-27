@@ -38,8 +38,11 @@ export interface AgentNodeSettings {
   agentSlug: string
   outcomes: Record<string, string>
   versionPolicy: 'latest' | 'pinned'
-  /** Optional, off unless enabled: also save the answer (or the object at `path`) as the ticket's AP result row for the AP screens. */
-  apResult?: { enabled: boolean; path?: string }
+  /**
+   * Optional, off unless enabled: also save the answer (or the object at `path`) as the ticket's AP result row for the AP screens.
+   * `fileDocument`: also file the ticket's document with it (repository metadata, folder structure), as the AP agent does.
+   */
+  apResult?: { enabled: boolean; fileDocument?: boolean; path?: string }
   display?: AgentNodeDisplay
   form?: {
     formId: string

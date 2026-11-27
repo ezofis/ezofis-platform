@@ -289,6 +289,10 @@
         "path": {
           "type": "string",
           "description": "Dotted path in the run output, e.g. ap_result. Empty = the whole output."
+        },
+        "fileDocument": {
+          "type": "boolean",
+          "description": "Also file the ticket's document as the AP agent does: the answer's fields go into its repository metadata (fill-only) and it moves into its folder structure. The document is the ticket's first attachment archived in a repository. Default false."
         }
       },
       "required": [
