@@ -24,6 +24,7 @@ import {
   licenseSummaryFallback,
 } from '../../data/licenseMockData'
 import useSettingsTopbarAction from '../../hooks/useSettingsTopbarAction'
+import PlanBilling from '../plan-billing/PlanBilling'
 import SettingsPageHeader from '../SettingsPageHeader'
 import LicensePlanCard from './LicensePlanCard'
 import LicenseRecentResources from './LicenseRecentResources'
@@ -84,6 +85,8 @@ const extractWorkflowsData = (raw: unknown): any[] => {
 export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { t } = useLingui()
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
+  // "Upgrade plan" on the plan card opens the plans page here; Back returns to this page.
+  const [showPlans, setShowPlans] = useState(false)
   const tenantName = useSandboxStore((s) => s.status?.tenantName)
   const hasStatus = useSandboxStore((s) => Boolean(s.status))
   const loadStatus = useSandboxStore((s) => s.load)
@@ -252,6 +255,8 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
     })
   }
 
+  if (showPlans) return <PlanBilling onBack={() => setShowPlans(false)} />
+
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden bg-surface'>
       <SettingsPageHeader
@@ -296,7 +301,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 managing={portal.isPending}
                 tenantName={tenantName}
                 onManage={manageBilling}
-                onUpgrade={openUpgrade}
+                onUpgrade={() => setShowPlans(true)}
               />
             ) : (
               <LicenseTrialBanner

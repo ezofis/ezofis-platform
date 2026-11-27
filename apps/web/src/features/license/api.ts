@@ -261,12 +261,32 @@ export const useBillingConfig = (enabled = true) =>
       (await axiosV6.get<BillingConfig>('license/billing/config')).data,
   })
 
-/** Starts Stripe Checkout for Starter; returns the Stripe payment page and its checkout session id. */
-export const startStarterCheckout = async () =>
+/** Bill-to details from Billing details; saved on the Stripe customer so they print on invoices. */
+export type BillTo = {
+  city: string
+  /** ISO 3166-1 alpha-2, e.g. "IN". */
+  country: string
+  /** India GSTIN (optional; only with an address in India). */
+  gstNumber?: string
+  line1: string
+  line2?: string
+  name: string
+  postalCode: string
+  state?: string
+}
+
+/** Starts Stripe Checkout for Starter (the Billing details are also saved by the API); returns the Stripe payment page and its checkout session id. */
+export const startStarterCheckout = async ({
+  billTo,
+  contact,
+}: {
+  billTo?: BillTo
+  contact?: { email: string; name: string; phone: string }
+}) =>
   (
     await axiosV6.post<{ sessionId: string; url: string }>(
       'license/billing/checkout',
-      { origin: globalThis.location.origin },
+      { billTo, contact, origin: globalThis.location.origin },
     )
   ).data
 

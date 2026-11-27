@@ -425,24 +425,44 @@
 /* ---------- Apply license key dialog ---------- */
 .lic-apply {
   display: grid;
-  gap: 16px;
-  padding: 24px;
+  gap: 20px;
+  padding: 28px;
 }
 .lic-apply-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  padding-bottom: 4px;
 }
 .lic-apply-head h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 600;
   color: var(--gray-13);
 }
 .lic-apply-head p {
-  margin: 2px 0 0;
-  font-size: 12.5px;
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 20px;
   color: var(--gray-10);
+}
+.lic-apply-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lic-apply-field > span {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--gray-12);
+}
+.lic-apply-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
 }
 .lic-apply-ic {
   width: 42px;
@@ -462,7 +482,8 @@
   background: var(--surface, #fff);
   padding: 12px 14px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 22px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--gray-13);
@@ -476,11 +497,12 @@
   box-shadow: 0 0 0 3px var(--primary-3);
 }
 .lic-apply-note {
-  margin: 0;
+  margin: -6px 0 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--lv);
 }
 
@@ -577,13 +599,18 @@
 }
 
 /* ---------- Stripe payment success (/upgrade/success) ---------- */
+/* The card sits in the middle of the page, not stuck to the top. */
+.lic-body.pay-body {
+  align-content: center;
+  padding-block: 32px;
+}
 .pay-card {
   justify-self: center;
   width: 100%;
   max-width: 560px;
   display: grid;
-  gap: 18px;
-  padding: 28px;
+  gap: 20px;
+  padding: 32px;
   border: 1px solid var(--gray-3);
   border-radius: 16px;
   background: var(--surface, #fff);
@@ -660,16 +687,22 @@
 .pay-steps {
   list-style: none;
   margin: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: grid;
-  gap: 12px;
+  gap: 14px;
   border-radius: 12px;
   background: var(--gray-2);
 }
 .pay-steps li {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
+  text-align: left;
+}
+.pay-steps li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 .pay-steps li b {
   display: block;
@@ -702,6 +735,14 @@
 }
 .pay-steps li.wait .pay-step-ic {
   border-color: var(--primary-6);
+}
+/* While waiting, the spinner IS the step marker: no second ring around it. */
+.pay-steps li.wait .pay-step-ic:has(.pay-spin) {
+  border: 0;
+}
+.pay-step-ic .pay-spin.sm {
+  width: 20px;
+  height: 20px;
 }
 .pay-receipt {
   display: grid;
@@ -749,8 +790,12 @@
 }
 .pay-acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--gray-3);
 }
 .pay-link {
   display: inline-flex;

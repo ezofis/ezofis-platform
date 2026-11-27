@@ -1,0 +1,1351 @@
+/* Settings → Plan & Billing. Builds on license.css (pc-ic, lic-request, lic-keycard). */
+.pb-page {
+  --pbx-primary: var(--primary-9, #7b5cf5);
+  --pbx-primary-600: var(--primary-10, #6a48ee);
+  --pbx-primary-50: var(--primary-2, #f4f1ff);
+  --pbx-primary-200: var(--primary-5, #d9cffd);
+  --pbx-text: var(--gray-13, #1f2433);
+  --pbx-text-2: var(--gray-11, #4b5263);
+  --pbx-muted: var(--gray-10, #7a8091);
+  --pbx-faint: var(--gray-8, #a3a8b5);
+  --pbx-border: var(--gray-4, #e7e8ee);
+  --pbx-border-2: var(--gray-3, #eef0f4);
+  --pbx-surface: var(--surface-primary, #fff);
+  --pbx-success: #16a34a;
+  --pbx-success-50: #ecfdf3;
+  --pbx-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(123, 92, 245, 0.06);
+
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+/* Hand cursor on every option you can pick (plans, billing cycle, links). :where keeps it weaker than
+   .pbx-btn.ghost (the current plan), which stays a plain arrow. */
+:where(.pb-page) button:not(:disabled),
+:where(.pb-page) [role='switch'],
+:where(.pb-page) .pbx-plan[role='button'] {
+  cursor: pointer;
+}
+
+/* Paid plan banner */
+.pb-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid rgba(15, 148, 136, 0.35);
+  border-left: 3px solid var(--lv, #0f9488);
+  border-radius: 12px;
+  background: var(--lv-soft, rgba(15, 148, 136, 0.08));
+}
+.pb-banner > svg {
+  flex: none;
+  font-size: 20px;
+  color: var(--lv, #0f9488);
+}
+.pb-banner b {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pb-banner span {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--gray-11);
+}
+
+/* ---------- Plan step (matches the Plan & Billing HTML design) ---------- */
+.pbx-info {
+  border: 1px solid #cfe6fb;
+  border-left: 4px solid #3b8beb;
+  border-radius: 6px;
+  background: #f2f9ff;
+}
+.pbx-info .hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #cfe6fb;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pbx-text);
+}
+.pbx-info .hd > svg {
+  flex: none;
+  font-size: 20px;
+  color: #3b8beb;
+}
+.pbx-info .grow {
+  flex: 1;
+  min-width: 0;
+}
+.pbx-info .bd {
+  padding: 12px 16px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--pbx-text-2);
+}
+.pbx-meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.pbx-meter .bar {
+  flex: 1;
+  max-width: 320px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #dbeafb;
+}
+.pbx-meter .bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #3b8beb, var(--pbx-primary));
+}
+.pbx-meter span {
+  font-size: 12.5px;
+  color: var(--pbx-muted);
+}
+
+.pbx-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pbx-chip.warn {
+  color: #d97706;
+  background: #fff8eb;
+}
+.pbx-chip.purple {
+  color: var(--pbx-primary);
+  background: var(--pbx-primary-50);
+}
+
+.pbx-head {
+  margin-top: 6px;
+  text-align: center;
+}
+.pbx-head h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--pbx-text);
+}
+.pbx-grad {
+  background: linear-gradient(90deg, #0ea5e9, var(--pbx-primary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.pbx-head p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--pbx-muted);
+}
+.pbx-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.pbx-cyc {
+  font-weight: 600;
+  color: var(--pbx-muted);
+  transition: color 0.15s;
+}
+.pbx-cyc:hover,
+.pbx-cyc.active {
+  color: var(--pbx-text);
+}
+.pbx-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 99px;
+  background: #dcdde4;
+  transition: background 0.2s;
+}
+.pbx-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: left 0.2s;
+}
+.pbx-switch.on {
+  background: var(--pbx-primary);
+}
+.pbx-switch.on::after {
+  left: 23px;
+}
+.pbx-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(123, 92, 245, 0.25);
+}
+/* "Save 15%" is always visible, whichever cycle is picked. */
+.pbx-save {
+  opacity: 1;
+  transform: none;
+}
+
+.pbx-plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+.pbx-plan {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border: 1px solid var(--pbx-border);
+  border-radius: 12px;
+  background: var(--pbx-surface);
+  box-shadow: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+  animation: pbx-in 0.25s ease-out both;
+}
+.pbx-plan:hover {
+  border-color: var(--pbx-primary-200);
+}
+.pbx-plan.featured {
+  padding: 19px;
+  border: 2px solid var(--pbx-primary);
+  background: var(--pbx-primary-50);
+  box-shadow: none;
+}
+@keyframes pbx-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.pbx-plan-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pbx-border-2);
+}
+.pbx-plan-top .grow {
+  flex: 1;
+  min-width: 0;
+}
+.pbx-plan-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 20px;
+  color: var(--pbx-primary);
+  background: var(--pbx-primary-50);
+}
+.pbx-plan.featured .pbx-plan-ic {
+  color: var(--pbx-surface);
+  background: var(--pbx-primary);
+  box-shadow: none;
+}
+/* The Starter sparkle is the AI brand icon, which draws its own purple stroke: follow the tile colour instead. */
+.pbx-plan.featured .pbx-plan-ic svg path[stroke] {
+  stroke: currentColor;
+}
+.pbx-plan-top h3 {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--pbx-text);
+}
+.pbx-plan-top p {
+  line-height: 18px;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--pbx-muted);
+}
+.pbx-badge {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--pbx-primary);
+  background: var(--pbx-primary-50);
+}
+.pbx-badge.ok {
+  color: var(--pbx-success);
+  background: var(--pbx-success-50);
+}
+
+.pbx-price {
+  padding: 16px 0 4px;
+  text-align: center;
+  color: var(--pbx-text);
+}
+.pbx-price .amt {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.pbx-price .cur {
+  margin-right: 2px;
+  font-size: 18px;
+  font-weight: 600;
+  vertical-align: 12px;
+}
+.pbx-price .per {
+  margin-left: 4px;
+  font-size: 13px;
+  color: var(--pbx-muted);
+}
+.pbx-price .was {
+  margin-right: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--pbx-faint);
+  text-decoration: line-through;
+}
+.pbx-price .save-line {
+  display: table;
+  margin: 8px auto 0;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pbx-success);
+  background: var(--pbx-success-50);
+}
+.pbx-price .tailored {
+  padding: 10px 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.pbx-price small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pbx-muted);
+}
+
+.pbx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    transform 0.1s;
+}
+.pbx-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.pbx-btn.block {
+  width: 100%;
+  margin-top: 14px;
+}
+.pbx-btn.primary {
+  color: #fff;
+  background: var(--pbx-primary);
+  box-shadow: 0 6px 16px rgba(123, 92, 245, 0.3);
+}
+.pbx-btn.primary:hover {
+  background: var(--pbx-primary-600);
+}
+.pbx-btn.outline {
+  border: 1px solid var(--pbx-primary-200);
+  color: var(--pbx-primary);
+  background: var(--pbx-surface);
+}
+.pbx-btn.outline:hover {
+  background: var(--pbx-primary-50);
+}
+.pbx-btn.ghost {
+  border: 1px solid var(--pbx-border);
+  color: var(--pbx-text-2);
+  background: var(--pbx-surface);
+  cursor: default;
+}
+.pbx-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--pbx-muted);
+}
+.pbx-note .stripe {
+  flex: none;
+  color: #635bff;
+}
+
+.pbx-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0;
+  border-top: 1px solid var(--pbx-border-2);
+  border-bottom: 1px solid var(--pbx-border-2);
+}
+.pbx-stats div {
+  padding: 12px 6px;
+  text-align: center;
+}
+.pbx-stats div + div {
+  border-left: 1px solid var(--pbx-border-2);
+}
+.pbx-stats b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pbx-text);
+}
+.pbx-stats b svg {
+  color: var(--pbx-primary);
+}
+.pbx-stats span {
+  font-size: 12.5px;
+  color: var(--pbx-muted);
+}
+.pbx-feat-title {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pbx-muted);
+}
+.pbx-feats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pbx-feats li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--pbx-text-2);
+}
+.pbx-feats svg {
+  flex: none;
+  font-size: 17px;
+  color: var(--pbx-success);
+}
+.pbx-code-link {
+  margin-top: auto;
+  padding-top: 16px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--pbx-muted);
+}
+.pbx-code-link button {
+  font-weight: 600;
+  color: var(--pbx-primary);
+}
+.pbx-code-link button:hover {
+  text-decoration: underline;
+}
+
+.pbx-faq {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+.pbx-faq div {
+  padding: 16px 18px;
+  border: 1px solid var(--pbx-border);
+  border-radius: 12px;
+  background: var(--pbx-surface);
+}
+.pbx-faq h5 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--pbx-text);
+}
+.pbx-faq h5 svg {
+  color: var(--pbx-primary);
+}
+.pbx-faq p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pbx-muted);
+}
+
+@media (max-width: 1024px) {
+  .pbx-plans,
+  .pbx-faq {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Billing details + Review steps ---------- */
+.pb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 640px;
+}
+
+.pb-section-title {
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--gray-4);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pb-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .pb-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pbx-cycle-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--pbx-muted);
+}
+
+.pb-paymethod,
+.pb-plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pb-paymethod {
+  padding: 14px 16px;
+  border: 1px solid var(--gray-4);
+  border-radius: 12px;
+  background: var(--gray-1);
+}
+.pb-paymethod b,
+.pb-plan-row b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pb-paymethod span:not(.pc-ic),
+.pb-plan-row span:not(.pc-ic) {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--gray-11);
+}
+
+.pb-review {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+.pb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--gray-4);
+  border-radius: 12px;
+  background: var(--surface-primary, #fff);
+}
+.pb-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pb-card h3 {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pb-card header button {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primary-10);
+}
+.pb-card header button:hover {
+  text-decoration: underline;
+}
+
+.pb-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.pb-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+  color: var(--gray-12);
+}
+.pb-lines dd {
+  margin: 0;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pb-lines.plain dt {
+  color: var(--gray-10);
+}
+.pb-lines .total {
+  padding-top: 8px;
+  border-top: 1px dashed var(--gray-5);
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pb-lines .total dd {
+  font-weight: 700;
+}
+.pb-lines .muted {
+  font-size: 12.5px;
+  color: var(--gray-10);
+}
+
+.pb-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--gray-11);
+}
+.pb-note svg {
+  flex: none;
+  margin-top: 1px;
+  font-size: 16px;
+  color: var(--primary-10);
+}
+
+:where([data-mantine-color-scheme='dark']) .pbx-info {
+  border-color: #1e3a5f;
+  background: rgba(59, 139, 235, 0.1);
+}
+:where([data-mantine-color-scheme='dark']) .pbx-info .hd {
+  border-color: #1e3a5f;
+}
+:where([data-mantine-color-scheme='dark']) .pbx-chip.warn {
+  color: #fdba74;
+  background: rgba(245, 158, 11, 0.18);
+}
+:where([data-mantine-color-scheme='dark']) .pbx-switch {
+  background: var(--gray-6);
+}
+
+/* ---------- Plan cards: option-card layout (details left, price and action right), like the folder setup cards ---------- */
+.pbx-plans {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.pbx-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 20px 24px;
+  padding: 18px 20px;
+}
+.pbx-plan.featured {
+  padding: 17px 19px;
+}
+.pbx-plan-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.pbx-plan-main .pbx-plan-top {
+  align-items: center;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.pbx-plan-main .pbx-stats {
+  margin: 0;
+  max-width: 360px;
+  border: 1px solid var(--pbx-border-2);
+  border-radius: 10px;
+}
+.pbx-plan-main .pbx-feat-title {
+  margin-bottom: 0;
+}
+.pbx-plan-main .pbx-feats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.pbx-plan-main .pbx-code-link {
+  margin-top: 0;
+  padding-top: 0;
+}
+.pbx-plan-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding-left: 24px;
+  border-left: 1px solid var(--pbx-border-2);
+}
+.pbx-plan-side .pbx-price {
+  padding: 0;
+  text-align: left;
+}
+.pbx-plan-side .pbx-price .amt {
+  font-size: 30px;
+}
+.pbx-plan-side .pbx-price .tailored {
+  padding: 0;
+  font-size: 18px;
+}
+.pbx-plan-side .pbx-price .save-line {
+  margin: 6px 0 0;
+}
+.pbx-plan-side .pbx-note {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .pbx-plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pbx-plan-side {
+    padding: 14px 0 0;
+    border-top: 1px solid var(--pbx-border-2);
+    border-left: 0;
+  }
+  .pbx-plan-main .pbx-feats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Typography and alignment pass, matching the app's other setup screens. */
+.pbx-plan-main .pbx-feats {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.pbx-plan-main .pbx-code-link {
+  text-align: left;
+}
+.pbx-plan-main .pbx-plan-top .pbx-badge {
+  align-self: flex-start;
+  margin-left: auto;
+}
+.pbx-plan-top h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.pbx-plan-top p {
+  font-size: 14px;
+  font-weight: 400;
+}
+.pbx-badge {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pbx-plan-side .pbx-price .amt {
+  font-size: 28px;
+  font-weight: 600;
+}
+.pbx-plan-side .pbx-price .per,
+.pbx-plan-side .pbx-price small,
+.pbx-plan-side .pbx-note {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.pbx-plan-side .pbx-btn {
+  height: 40px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.pbx-btn.primary {
+  box-shadow: none;
+}
+.pbx-stats b {
+  font-weight: 600;
+}
+.pbx-stats span {
+  font-weight: 400;
+}
+.pbx-feats li {
+  font-size: 14px;
+  font-weight: 400;
+}
+.pbx-feat-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pbx-head h1 {
+  font-size: 22px;
+  font-weight: 600;
+}
+.pbx-head p {
+  font-weight: 400;
+}
+.pbx-cyc {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pbx-cyc.active {
+  font-weight: 600;
+}
+.pbx-faq h5 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pbx-faq p {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+/* Alignment and colour pass 2: everything in a card reads left to right from one edge, with one text colour scale. */
+.pb-page {
+  --pbx-muted: var(--gray-11, #4b5263);
+  --pbx-text-2: var(--gray-12, #2f3445);
+}
+.pbx-plan-main {
+  gap: 16px;
+}
+.pbx-plan-main .pbx-plan-top {
+  align-items: flex-start;
+  gap: 12px;
+}
+.pbx-plan-top h3 {
+  color: var(--gray-13);
+}
+.pbx-plan-top p {
+  margin-top: 2px;
+  color: var(--gray-11);
+}
+.pbx-plan-main .pbx-plan-top .pbx-badge {
+  margin-top: 2px;
+}
+.pbx-plan-main .pbx-stats {
+  width: 100%;
+  max-width: none;
+}
+.pbx-plan-main .pbx-stats div {
+  padding: 10px 8px;
+}
+.pbx-plan-main .pbx-feats li {
+  align-items: center;
+  color: var(--gray-12);
+}
+.pbx-plan-main .pbx-code-link {
+  color: var(--gray-11);
+}
+/* Right column: top-aligned in every card so the price, the button and the note line up from card to card. */
+.pbx-plan-side {
+  justify-content: flex-start;
+  gap: 12px;
+  padding-top: 4px;
+}
+.pbx-plan-side .pbx-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+.pbx-plan-side .pbx-price .cur,
+.pbx-plan-side .pbx-price .amt,
+.pbx-plan-side .pbx-price .per,
+.pbx-plan-side .pbx-price .was {
+  margin: 0;
+  vertical-align: baseline;
+}
+.pbx-plan-side .pbx-price .cur {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.pbx-plan-side .pbx-price .was {
+  width: 100%;
+  font-size: 13px;
+}
+.pbx-plan-side .pbx-price .save-line,
+.pbx-plan-side .pbx-price small {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}
+.pbx-plan-side .pbx-price .tailored {
+  flex-basis: 100%;
+  color: var(--gray-13);
+}
+.pbx-plan-side .pbx-price small {
+  color: var(--gray-11);
+}
+.pbx-plan-side .pbx-btn.block {
+  margin-top: 0;
+}
+.pbx-plan-side .pbx-note {
+  justify-content: flex-start;
+  margin: 0;
+  text-align: left;
+  color: var(--gray-11);
+}
+.pbx-plan-side .pbx-note .stripe {
+  margin-top: 0;
+}
+.pbx-faq h5 {
+  color: var(--gray-13);
+}
+.pbx-faq p {
+  color: var(--gray-11);
+}
+
+/* Roomier cards: less text, more air. */
+.pbx-plans {
+  gap: 20px;
+}
+.pbx-plan {
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 24px 32px;
+  padding: 24px;
+}
+.pbx-plan.featured {
+  padding: 23px;
+}
+.pbx-plan-main {
+  gap: 20px;
+}
+.pbx-plan-main .pbx-feats {
+  gap: 10px;
+}
+.pbx-plan-main .pbx-stats div {
+  padding: 12px 8px;
+}
+.pbx-plan-side {
+  gap: 16px;
+  padding-left: 32px;
+  padding-top: 0;
+}
+.pbx-plan-side .pbx-price small {
+  margin-top: 8px;
+  line-height: 20px;
+}
+.pbx-plan-side .pbx-btn {
+  height: 42px;
+}
+.pbx-plan-main .pbx-code-link {
+  padding-top: 0;
+}
+
+/* Compact cards: smaller box and type, price block on top, action pinned to the bottom of the right column. */
+.pbx-plans {
+  gap: 14px;
+}
+.pbx-plan {
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: 16px 24px;
+  padding: 16px 18px;
+}
+.pbx-plan.featured {
+  padding: 15px 17px;
+}
+.pbx-plan-main {
+  gap: 12px;
+}
+.pbx-plan-main .pbx-plan-top {
+  gap: 10px;
+}
+.pbx-plan-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 18px;
+}
+.pbx-plan-top h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.pbx-plan-top p {
+  font-size: 13px;
+  line-height: 18px;
+}
+.pbx-plan-main .pbx-stats {
+  max-width: 320px;
+}
+.pbx-plan-main .pbx-stats div {
+  padding: 8px 6px;
+}
+.pbx-stats b {
+  font-size: 13px;
+}
+.pbx-stats span {
+  font-size: 12px;
+}
+.pbx-feat-title {
+  font-size: 11.5px;
+}
+.pbx-plan-main .pbx-feats {
+  gap: 6px;
+}
+.pbx-feats li {
+  font-size: 13px;
+}
+.pbx-feats svg {
+  font-size: 15px;
+}
+.pbx-plan-main .pbx-code-link {
+  font-size: 12px;
+}
+.pbx-plan-side {
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 24px;
+}
+.pbx-plan-side .pbx-price {
+  align-items: baseline;
+}
+.pbx-plan-side .pbx-price .was {
+  width: auto;
+  font-size: 13px;
+}
+.pbx-plan-side .pbx-price .amt {
+  font-size: 24px;
+}
+.pbx-plan-side .pbx-price .cur {
+  font-size: 14px;
+  margin-top: 2px;
+}
+.pbx-plan-side .pbx-price .per {
+  font-size: 12px;
+}
+.pbx-plan-side .pbx-price .save-line {
+  flex-basis: auto;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+.pbx-plan-side .pbx-price small {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.pbx-plan-side .pbx-price .tailored {
+  font-size: 16px;
+  line-height: 24px;
+}
+.pbx-plan-side .pbx-btn {
+  height: 36px;
+  margin-top: auto;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.pbx-badge {
+  font-size: 11px;
+}
+.pbx-faq div {
+  padding: 12px 14px;
+}
+.pbx-faq h5 {
+  font-size: 13px;
+}
+.pbx-faq p {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Quota (users / AI credits) lives in the right column, small; Save chip sits on the price line; lower card. */
+.pbx-plan {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 12px 24px;
+  padding: 14px 18px;
+}
+.pbx-plan.featured {
+  padding: 13px 17px;
+}
+.pbx-plan-main {
+  gap: 10px;
+}
+.pbx-plan-side {
+  gap: 10px;
+}
+.pbx-plan-side .pbx-price {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.pbx-plan-side .pbx-price .was {
+  flex-basis: 100%;
+  width: 100%;
+  line-height: 16px;
+}
+.pbx-plan-side .pbx-price .save-line {
+  align-self: center;
+  margin: 0 0 0 2px;
+  padding: 1px 8px;
+  font-size: 11px;
+}
+.pbx-plan-side .pbx-price small {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+.pbx-plan-side .pbx-stats {
+  margin: 0;
+  max-width: none;
+  border: 1px solid var(--pbx-border-2);
+  border-radius: 8px;
+}
+.pbx-plan-side .pbx-stats div {
+  padding: 6px 4px;
+}
+.pbx-plan-side .pbx-stats b {
+  gap: 4px;
+  font-size: 12.5px;
+}
+.pbx-plan-side .pbx-stats b svg {
+  font-size: 13px;
+}
+.pbx-plan-side .pbx-stats span {
+  font-size: 11px;
+  line-height: 14px;
+}
+.pbx-plan-main .pbx-feats {
+  gap: 7px;
+}
+
+/* Alignment and spacing pass: one rhythm (12 / 16px) inside both columns. */
+.pbx-plan {
+  gap: 16px 28px;
+  padding: 18px 20px;
+}
+.pbx-plan.featured {
+  padding: 17px 19px;
+}
+.pbx-plan-main {
+  gap: 0;
+}
+.pbx-plan-main .pbx-plan-top {
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pbx-border-2);
+}
+.pbx-plan-main .pbx-plan-top p {
+  margin-top: 1px;
+}
+.pbx-plan-main .pbx-feat-title {
+  margin: 16px 0 10px;
+}
+.pbx-plan-main .pbx-feats {
+  gap: 10px;
+}
+.pbx-plan-main .pbx-feats li {
+  line-height: 20px;
+}
+.pbx-plan-main .pbx-code-link {
+  margin-top: 14px;
+  line-height: 18px;
+}
+.pbx-plan-side {
+  gap: 14px;
+  padding-left: 28px;
+}
+.pbx-plan-side .pbx-price {
+  padding: 0;
+  gap: 4px 8px;
+}
+.pbx-plan-side .pbx-price .was {
+  line-height: 18px;
+}
+.pbx-plan-side .pbx-price small {
+  margin-top: 6px;
+  line-height: 18px;
+}
+.pbx-plan-side .pbx-stats div {
+  padding: 8px 6px;
+}
+.pbx-plan-side .pbx-btn {
+  height: 38px;
+}
+
+/* Info cards under the plans: short copy, even padding, title and text on one left edge. */
+.pbx-faq {
+  gap: 14px;
+  align-items: stretch;
+}
+.pbx-faq div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+.pbx-faq h5 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.pbx-faq h5 svg {
+  flex: none;
+  font-size: 16px;
+}
+.pbx-faq p {
+  margin: 0;
+  padding-left: 24px;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+/* Price figure matches "Tailored pricing" (16px / 600); page heading follows the other settings pages. */
+.pbx-plan-side .pbx-price .amt {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--gray-13);
+}
+.pbx-plan-side .pbx-price .cur {
+  margin-top: 0;
+  font-size: 16px;
+  font-weight: 600;
+  vertical-align: baseline;
+  color: var(--gray-13);
+}
+.pbx-plan-side .pbx-price .per {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--gray-11);
+}
+.pbx-head h1 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--gray-13);
+}
+.pbx-grad {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--primary-9);
+}
+.pbx-head p {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--gray-11);
+}
+.pbx-toggle-row {
+  margin-top: 14px;
+  gap: 10px;
+}
+.pbx-cyc {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--gray-11);
+}
+.pbx-cyc.active {
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.pbx-save {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Price line: "$", amount and "/user/month" on one baseline, same 16px figure size, tight spacing. */
+.pbx-plan-side .pbx-price {
+  align-items: baseline;
+  column-gap: 0;
+}
+.pbx-plan-side .pbx-price .cur {
+  align-self: baseline;
+  margin: 0 3px 0 0;
+  font-size: 16px;
+  line-height: 24px;
+  vertical-align: baseline;
+}
+.pbx-plan-side .pbx-price .amt {
+  align-self: baseline;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.pbx-plan-side .pbx-price .per {
+  align-self: baseline;
+  margin: 0 8px 0 4px;
+  font-size: 13px;
+  line-height: 24px;
+}
+.pbx-plan-side .pbx-price .save-line {
+  align-self: center;
+  margin: 0;
+}
+
+/* Trial ring: days left, where the guide box shows its video button. */
+.pbx-ring {
+  position: relative;
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.pbx-ring::before {
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  content: '';
+}
+.pbx-ring b {
+  position: relative;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}

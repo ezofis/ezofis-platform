@@ -1,29 +1,32 @@
+import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useEffect, useId, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
 
-type InfoCardVariant = 'danger' | 'info' | 'success' | 'warning'
-
 export type InfoCardSize = 'sm' | 'md'
 
 type InfoCardProps = {
-  description: string
-  title: string
   className?: string
+  description: string
   icon?: string
+  showAccent?: boolean
+  showVideo?: boolean
+  size?: InfoCardSize
+  title: string
+  /** Shown at the right of the title row instead of the video button (e.g. a progress ring). */
+  trailing?: ReactNode
+  variant?: InfoCardVariant
+  videoUrl?: string
   /**
    * Turns videoUrl into a playable URL when the video is opened (for example
    * a signed link to a private file). A failure plays the common video.
    */
   resolveVideoUrl?: (url: string) => Promise<string>
-  showAccent?: boolean
-  showVideo?: boolean
-  size?: InfoCardSize
-  variant?: InfoCardVariant
-  videoUrl?: string
 }
+
+type InfoCardVariant = 'danger' | 'info' | 'success' | 'warning'
 
 const VARIANT_CLASS: Record<
   InfoCardVariant,
@@ -131,6 +134,7 @@ export default function InfoCard({
   showVideo = false,
   size = 'md',
   title,
+  trailing,
   variant = 'info',
   videoUrl,
 }: InfoCardProps) {
@@ -192,7 +196,7 @@ export default function InfoCard({
       cancelled = true
     }
   }, [videoOpen, resolveVideoUrl, requestedUrl, failed, resolved?.from])
-  const hasVideo = Boolean(requestedUrl)
+  const hasVideo = Boolean(requestedUrl) && !trailing
   const canToggle = Boolean(description)
 
   const toggleExpanded = () => {
@@ -204,16 +208,18 @@ export default function InfoCard({
     <>
       <div
         aria-expanded={canToggle ? expanded : undefined}
+        role={canToggle ? 'button' : undefined}
+        tabIndex={canToggle ? 0 : undefined}
         className={cn(
           'flex shrink-0 overflow-hidden rounded-md border outline-none',
           tone.shell,
-          canToggle && 'cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-7',
+          canToggle &&
+            'cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-7',
           className,
         )}
-        role={canToggle ? 'button' : undefined}
-        tabIndex={canToggle ? 0 : undefined}
         onClick={(event) => {
-          if ((event.target as HTMLElement).closest('[data-info-card-ignore]')) return
+          if ((event.target as HTMLElement).closest('[data-info-card-ignore]'))
+            return
           toggleExpanded()
         }}
         onKeyDown={(event) => {
@@ -223,7 +229,9 @@ export default function InfoCard({
           toggleExpanded()
         }}
       >
-        {showAccent ? <div className={cn('w-1 shrink-0', tone.accent)} /> : null}
+        {showAccent ? (
+          <div className={cn('w-1 shrink-0', tone.accent)} />
+        ) : null}
         <div className='min-w-0 flex-1'>
           <div className={cn('flex items-center', sizes.header)}>
             <Icon
@@ -236,12 +244,12 @@ export default function InfoCard({
             {description && false ? (
               <button
                 aria-expanded={expanded}
+                type='button'
                 className={cn(
-                  'inline-flex shrink-0 items-center rounded-full border bg-surface shadow-xs outline-none transition-colors focus-visible:ring-2',
+                  'inline-flex shrink-0 items-center rounded-full border bg-surface shadow-xs transition-colors outline-none focus-visible:ring-2',
                   sizes.button,
                   tone.button,
                 )}
-                type='button'
                 onClick={(event) => {
                   event.stopPropagation()
                   toggleExpanded()
@@ -254,14 +262,19 @@ export default function InfoCard({
                 {expanded ? t`Read less` : t`Read more`}
               </button>
             ) : null}
+            {trailing ? (
+              <span className='shrink-0' data-info-card-ignore>
+                {trailing}
+              </span>
+            ) : null}
             {hasVideo ? (
               <button
                 aria-label={t`Play information video`}
+                type='button'
                 className={cn(
                   'inline-flex shrink-0 items-center justify-center rounded-full border border-primary-6 bg-surface text-primary-11 shadow-xs transition-colors hover:bg-primary-3 active:bg-primary-4',
                   sizes.videoButton,
                 )}
-                type='button'
                 onClick={(event) => {
                   event.stopPropagation()
                   autoStartedUrl.current = null
@@ -273,13 +286,7 @@ export default function InfoCard({
             ) : null}
           </div>
           {description && expanded ? (
-            <p
-              className={cn(
-                'border-t',
-                sizes.description,
-                tone.divider,
-              )}
-            >
+            <p className={cn('border-t', sizes.description, tone.divider)}>
               {description}
             </p>
           ) : null}
@@ -309,10 +316,10 @@ export default function InfoCard({
                 {playbackUrl && isEmbedVideo(playbackUrl) ? (
                   <iframe
                     allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
-                    allowFullScreen
                     className='absolute inset-0 h-full w-full'
                     src={embedSrc(playbackUrl)}
                     title={title}
+                    allowFullScreen
                   />
                 ) : null}
                 {isFileVideo ? (

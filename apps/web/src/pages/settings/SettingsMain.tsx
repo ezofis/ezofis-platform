@@ -42,7 +42,7 @@ import DelegationSettings from './components/delegation/DelegationSettings'
 import DmsSettings from './components/Folders/DmsSettings'
 import FormConfiguration from './components/FormConfiguration'
 import GroupManagement from './components/GroupManagement'
-import LicenseSettings from './components/license/LicenseSettings'
+import LicenseSubscription from './components/license/LicenseSubscription'
 import ManageUser from './components/ManageUser'
 import McpSettings from './components/mcp/McpSettings'
 import PdfTemplatesSettings from './components/pdf-templates/PdfTemplatesSettings'
@@ -109,14 +109,15 @@ const ACCESS_SETTINGS_KEYS = [
 ]
 
 const PLATFORM_SETTINGS_KEYS = [
-  'sandbox',
   'branding',
   'credit',
-  'license',
   'playground',
   'mcp',
   'audit-monitoring',
 ]
+
+/** Its own section: where you test (Sandbox) and what you pay for (License & Subscription). */
+const SUBSCRIPTION_SETTINGS_KEYS = ['license', 'sandbox']
 
 const SETTINGS_PAGE_PERMISSIONS: Record<string, string[]> = {
   'folder-configuration': ['folder-create'],
@@ -184,7 +185,7 @@ export default function SettingsMain() {
     return () => window.removeEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
   }, [])
 
-  // A link from elsewhere (e.g. the Setup guide) while Settings is already open.
+  // A link from elsewhere (Setup guide, Upgrade buttons) while Settings is already open: jump to that page.
   useEffect(() => {
     const open = (e: Event) => {
       const page = (e as CustomEvent<string>).detail
@@ -358,7 +359,7 @@ export default function SettingsMain() {
   if (activePage === 'license') {
     return (
       <SettingsDetailShell>
-        <LicenseSettings onBack={() => setActivePage('settings')} />
+        <LicenseSubscription onBack={() => setActivePage('settings')} />
       </SettingsDetailShell>
     )
   }
@@ -388,6 +389,7 @@ function SettingsLanding({
     (state) => state.session?.permissionKeys,
   )
   const sandboxStatus = useSandboxStore((state) => state.status)
+  const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const agentsModule = useAgentsModule()
   const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
 
@@ -492,7 +494,12 @@ function SettingsLanding({
         title: t`Sandbox`,
       },
       {
-        description: t`View trial usage summary, manage license status, and upgrade to production.`,
+        description:
+          sandboxStatus?.environment === 'sandbox' &&
+          sandboxStatus.canSwitch &&
+          sandboxStatus.appSetUp !== false
+            ? t`Opens in your live App: choose a plan, add billing details, review and activate.`
+            : t`Choose a plan, add billing details, review and activate. Apply an activation code or manage billing.`,
         icon: KeyRound,
         key: 'license',
         title: t`License & Subscription`,
@@ -526,21 +533,16 @@ function SettingsLanding({
         )
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
-      // Sandbox card only where a sandbox exists; licence and credits are managed in Live once paired.
-      if (
-        item.key === 'sandbox' &&
-        !(
-          sandboxStatus?.environment === 'sandbox' ||
-          sandboxStatus?.canSwitch ||
-          sandboxStatus?.canCreateSandbox ||
-          sandboxStatus?.isTrial
-        )
-      )
+      // The Sandbox card is not shown in Plan & Billing (the sandbox is reached from the top bar).
+      if (item.key === 'sandbox') return false
+      // License & Subscription belongs to the App: hidden inside a sandbox.
+      if (sandboxStatus?.environment === 'sandbox' && item.key === 'license')
         return false
+      // Credits are managed in Live once paired.
       if (
         sandboxStatus?.environment === 'sandbox' &&
         sandboxStatus.pairedTenantId &&
-        (item.key === 'license' || item.key === 'credit')
+        item.key === 'credit'
       )
         return false
       // Access Control + Platform Management stay admin-only so
@@ -548,7 +550,8 @@ function SettingsLanding({
       if (
         !isAdmin &&
         (ACCESS_SETTINGS_KEYS.includes(item.key) ||
-          PLATFORM_SETTINGS_KEYS.includes(item.key))
+          PLATFORM_SETTINGS_KEYS.includes(item.key) ||
+          SUBSCRIPTION_SETTINGS_KEYS.includes(item.key))
       ) {
         return false
       }
@@ -578,6 +581,10 @@ function SettingsLanding({
     () => pickSettingsItems(settingsItems, PLATFORM_SETTINGS_KEYS),
     [settingsItems],
   )
+  const subscriptionItems = useMemo(
+    () => pickSettingsItems(settingsItems, SUBSCRIPTION_SETTINGS_KEYS),
+    [settingsItems],
+  )
 
   const rootBreadcrumbs = useMemo(
     () => createSettingsRootBreadcrumbs(t`Settings`),
@@ -586,6 +593,17 @@ function SettingsLanding({
   useSettingsTopbar(rootBreadcrumbs)
 
   const openItem = (item: SettingsItem) => {
+    // The license belongs to the App: from a sandbox with an App, switch to the App and open License & Subscription
+    // there. A sign-up sandbox (no App yet) opens it here.
+    if (
+      item.key === 'license' &&
+      sandboxStatus?.environment === 'sandbox' &&
+      sandboxStatus.canSwitch &&
+      sandboxStatus.appSetUp !== false
+    ) {
+      openUpgrade()
+      return
+    }
     if (item.href) {
       markOpenedFromSettings()
       void navigate({ to: item.href })
@@ -606,6 +624,11 @@ function SettingsLanding({
           <SettingsModuleGroup
             items={accessItems}
             title={t`Access Control`}
+            onOpen={openItem}
+          />
+          <SettingsModuleGroup
+            items={subscriptionItems}
+            title={t`Plan & Billing`}
             onOpen={openItem}
           />
           <SettingsModuleGroup

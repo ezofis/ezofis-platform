@@ -145,10 +145,10 @@ function StatCard({
         </span>
         <div className='min-w-0 flex-1'>
           <div className='flex items-baseline justify-between gap-2'>
-            <span className='text-17 leading-tight font-semibold text-text-primary'>
+            <span className='text-18 leading-tight font-semibold text-text-primary'>
               {value}
             </span>
-            <span className='shrink-0 text-11 font-medium whitespace-nowrap text-text-muted'>
+            <span className='shrink-0 text-12 font-medium whitespace-nowrap text-text-muted'>
               {badgeLabel}
             </span>
           </div>
@@ -165,7 +165,7 @@ function StatCard({
             )}
           />
         </div>
-        <div className='mt-1.5 text-11 text-text-muted'>{footer}</div>
+        <div className='mt-1.5 text-12 text-text-muted'>{footer}</div>
       </div>
     </button>
   )

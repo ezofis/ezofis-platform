@@ -15,6 +15,8 @@ import {
   reportToAppTab,
 } from '@/features/license/checkoutTab'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import { PAYMENT_CANCELLED_KEY } from '@/pages/settings/components/plan-billing/PlanBilling'
+import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import cn from '@/utils/cn'
 import '@/features/license/license.css'
 
@@ -76,8 +78,9 @@ const CheckoutSuccessPage = () => {
     if (!hosting || !sessionId) return
     return hostCheckout(sessionId, (result) => {
       if (result === 'paid') void refetch()
-      else void navigate({ search: { cancelled: '1' }, to: '/upgrade' })
+      else goLicenseCancelled()
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hosting, sessionId, refetch, navigate])
 
   // Payment tab, back from Stripe: hand over to the app tab that waits for this payment and close.
@@ -111,6 +114,16 @@ const CheckoutSuccessPage = () => {
   }, [state, queryClient, setOpen, load, navigate])
 
   const goHome = () => void navigate({ to: '/' })
+  /** Payment cancelled: back to Settings → License & Subscription, on Billing details with the form kept. */
+  function goLicenseCancelled() {
+    try {
+      sessionStorage.setItem(PAYMENT_CANCELLED_KEY, '1')
+    } catch {
+      // Storage off: the License page opens on the plans.
+    }
+    openSettingsPage('license')
+    void navigate({ search: { page: 'license' }, to: '/settings' })
+  }
   const waiting =
     Boolean(sessionId) &&
     !status.error &&
@@ -252,7 +265,7 @@ const CheckoutSuccessPage = () => {
                       label={t`Cancel`}
                       size='md'
                       variant='outline'
-                      onClick={() => void navigate({ to: '/upgrade' })}
+                      onClick={goLicenseCancelled}
                     />
                   </>
                 )}
@@ -261,7 +274,7 @@ const CheckoutSuccessPage = () => {
                     label={t`Back to plans`}
                     size='md'
                     variant='outline'
-                    onClick={() => void navigate({ to: '/upgrade' })}
+                    onClick={goLicenseCancelled}
                   />
                 )}
                 {!active && !waiting && (
