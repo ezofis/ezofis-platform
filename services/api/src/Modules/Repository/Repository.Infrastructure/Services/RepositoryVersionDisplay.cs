@@ -42,14 +42,16 @@ internal static class RepositoryVersionDisplay
     /// above 1, else the <c>_vN</c> suffix, else 1. Only visible rows compete, so when the newest version is
     /// deleted or archived the one before it is shown.
     /// </summary>
-    public static string BuildLatestOnlyPredicate(string table, HashSet<string> tableColumns, string alias)
+    public static string BuildLatestOnlyPredicate(
+        string table, HashSet<string> tableColumns, string alias, string? versionStrategy)
     {
         var hasFolder = RepositoryItemTableColumns.Has(tableColumns, "FolderId");
         var hasFileVersion = RepositoryItemTableColumns.Has(tableColumns, "FileVersion");
         var hasCreated = RepositoryItemTableColumns.Has(tableColumns, "CreatedAtUtc");
 
-        // Same rule as RepositoryFilePathHelper.GetBaseFileName: strip "_vN" just before the extension.
-        const string baseName = @"lower(regexp_replace(COALESCE(v.file_name, ''), '_v[0-9]+(\.[^.]*)?$', '\1', 'i'))";
+        // Same rule as RepositoryVersionStrategy.FamilyBaseName: strip "_vN" (and, in a timestamp folder,
+        // "_yyyyMMdd_HHmmss") just before the extension.
+        var baseName = RepositoryVersionStrategy.FamilyBaseNameSql("v", versionStrategy);
         const string suffixVersion = @"COALESCE(substring(v.file_name from '(?i)_v([0-9]{1,9})(?:\.[^.]*)?$')::int, 1)";
         var versionNumber = hasFileVersion
             ? $"CASE WHEN v.file_version > 1 THEN v.file_version ELSE {suffixVersion} END"

@@ -39,24 +39,44 @@ internal static class RepositoryItemVersionResolver
         string fileName,
         CancellationToken cancellationToken,
         Guid? excludeItemId = null,
+        NpgsqlTransaction? transaction = null) =>
+        (await ResolveVersionAsync(
+            connection, itemsTableName, tenantId, repositoryId, folderId, fileName, versionStrategy: null,
+            cancellationToken, excludeItemId, transaction)).NextVersion;
+
+    /// <summary>
+    /// Like <see cref="ResolveNextFileVersionAsync"/>, following the folder's
+    /// <see cref="RepositoryVersionStrategy"/> (a timestamp folder also counts <c>name_yyyyMMdd_HHmmss</c> as the
+    /// same file), and also returns the ids of the existing versions (a replace folder trashes them).
+    /// </summary>
+    public static async Task<(int NextVersion, IReadOnlyList<Guid> ExistingItemIds)> ResolveVersionAsync(
+        NpgsqlConnection connection,
+        string itemsTableName,
+        Guid tenantId,
+        Guid repositoryId,
+        Guid? folderId,
+        string fileName,
+        string? versionStrategy,
+        CancellationToken cancellationToken,
+        Guid? excludeItemId = null,
         NpgsqlTransaction? transaction = null)
     {
         await EnsureFileVersionColumnAsync(connection, itemsTableName, cancellationToken);
 
         var tableColumns = await RepositoryItemTableColumns.LoadAsync(connection, itemsTableName, cancellationToken);
         if (!RepositoryItemTableColumns.Has(tableColumns, "FileVersion"))
-            return 1;
+            return (1, Array.Empty<Guid>());
 
-        var baseFileName = RepositoryFilePathHelper.GetBaseFileName(fileName);
+        var baseFileName = RepositoryVersionStrategy.FamilyBaseName(fileName, versionStrategy);
         if (string.IsNullOrWhiteSpace(baseFileName))
-            return 1;
+            return (1, Array.Empty<Guid>());
 
         // ILIKE prefix (escaped) narrows the rows; the exact match is done in C#. The old
         // "file_name LIKE stem_v%" let '_' in names like INV_1 match any character, and was
         // case-sensitive although OneDrive / Google Drive paths are not.
         var table = RepositorySqlHelper.QualifiedItemsTable(itemsTableName);
         var sql = $"""
-            SELECT file_name, file_version
+            SELECT id, file_name, file_version
             FROM {table}
             WHERE tenant_id = @TenantId
               AND repository_id = @RepositoryId
@@ -84,17 +104,67 @@ internal static class RepositoryItemVersionResolver
             Value = (object?)excludeItemId ?? DBNull.Value
         });
 
-        var rows = new List<(string? FileName, int? FileVersion)>();
+        var rows = new List<(Guid Id, string? FileName, int? FileVersion)>();
         await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
                 rows.Add((
-                    reader.IsDBNull(0) ? null : reader.GetString(0),
-                    reader.IsDBNull(1) ? null : Convert.ToInt32(reader.GetValue(1))));
+                    reader.GetGuid(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.IsDBNull(2) ? null : Convert.ToInt32(reader.GetValue(2))));
             }
         }
 
-        return RepositoryItemVersionMatcher.NextVersion(rows, baseFileName);
+        var family = rows
+            .Where(r => r.FileName != null
+                && string.Equals(
+                    RepositoryVersionStrategy.FamilyBaseName(r.FileName, versionStrategy),
+                    baseFileName,
+                    StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // A row's version is the larger of its file_version column and its _vN suffix (rows saved before the
+        // column still count); timestamp names carry no number, so their column value is used.
+        var next = family.Count == 0
+            ? 1
+            : family.Max(r => Math.Max(r.FileVersion ?? 1, RepositoryItemVersionMatcher.VersionFromName(r.FileName!))) + 1;
+        return (next, family.Select(r => r.Id).ToList());
+    }
+
+    /// <summary>
+    /// "Replace Existing" folders: the earlier versions go to the trash (same as deleting them), after the
+    /// new upload is saved. Their stored files are kept, so they can be restored from the trash.
+    /// </summary>
+    public static async Task TrashReplacedItemsAsync(
+        NpgsqlConnection connection,
+        string itemsTableName,
+        Guid tenantId,
+        Guid repositoryId,
+        IReadOnlyList<Guid> itemIds,
+        Guid? userId,
+        CancellationToken cancellationToken,
+        NpgsqlTransaction? transaction = null)
+    {
+        if (itemIds.Count == 0 || !RepositorySqlHelper.IsValidItemsTableName(itemsTableName))
+            return;
+
+        var table = RepositorySqlHelper.QualifiedItemsTable(itemsTableName);
+        var sql = $"""
+            UPDATE {table}
+            SET is_deleted = true,
+                modified_at_utc = now(),
+                modified_by = COALESCE(@ModifiedBy, modified_by)
+            WHERE id = ANY(@ItemIds)
+              AND tenant_id = @TenantId
+              AND repository_id = @RepositoryId
+              AND is_deleted = false;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, connection, transaction);
+        cmd.Parameters.Add(new NpgsqlParameter("ModifiedBy", NpgsqlDbType.Uuid) { Value = (object?)userId ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("@ItemIds", itemIds.ToArray());
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        cmd.Parameters.AddWithValue("@RepositoryId", repositoryId);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 }

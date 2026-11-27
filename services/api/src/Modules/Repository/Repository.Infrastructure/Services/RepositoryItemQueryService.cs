@@ -84,7 +84,7 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         // Folder set to "Show Latest Version Only": list just the newest version of each file. The newest is
         // picked among all visible files, so a search or filter never brings back an older version.
         if (RepositoryVersionDisplay.ShowsLatestOnly(repo.VersionDisplayMode))
-            where.Add(RepositoryVersionDisplay.BuildLatestOnlyPredicate(table, tableColumns, "i"));
+            where.Add(RepositoryVersionDisplay.BuildLatestOnlyPredicate(table, tableColumns, "i", repo.VersionStrategy));
 
         if (statusValues.Count > 0)
         {

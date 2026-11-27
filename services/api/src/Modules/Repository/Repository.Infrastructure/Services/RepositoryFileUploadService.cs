@@ -66,17 +66,20 @@ public sealed class RepositoryFileUploadService : IRepositoryFileUploadService
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
-        var baseFileName = RepositoryFilePathHelper.GetBaseFileName(request.FileName);
-        var fileVersion = await RepositoryItemVersionResolver.ResolveNextFileVersionAsync(
+        var versionStrategy = repo.VersionStrategy;
+        var baseFileName = RepositoryVersionStrategy.FamilyBaseName(request.FileName, versionStrategy);
+        var (fileVersion, existingVersionIds) = await RepositoryItemVersionResolver.ResolveVersionAsync(
             connection,
             repo.ItemsTableName,
             tenantId,
             repositoryId,
             folderId: null,
             baseFileName,
+            versionStrategy,
             cancellationToken);
 
-        var versionedFileName = RepositoryFilePathHelper.ApplyVersionToFileName(baseFileName, fileVersion);
+        var versionedFileName = RepositoryVersionStrategy.BuildFileName(
+            baseFileName, fileVersion, versionStrategy, DateTime.UtcNow);
 
         var relativePath = await _fileStorage.SaveAsync(
             tenantId,
@@ -121,6 +124,12 @@ public sealed class RepositoryFileUploadService : IRepositoryFileUploadService
 
         await RepositoryItemInsertHelper.InsertItemAsync(
             connection, repo, tenantId, repositoryId, itemId, storageProviderId, createRequest, userId, cancellationToken);
+
+        if (RepositoryVersionStrategy.IsReplace(versionStrategy))
+        {
+            await RepositoryItemVersionResolver.TrashReplacedItemsAsync(
+                connection, repo.ItemsTableName, tenantId, repositoryId, existingVersionIds, userId, cancellationToken);
+        }
 
         var workflowAttached = false;
         if (request.WorkflowId is Guid workflowId && request.InstanceId is Guid workflowInstanceId)

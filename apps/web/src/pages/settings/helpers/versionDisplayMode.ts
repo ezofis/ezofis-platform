@@ -39,3 +39,28 @@ export const versionDisplayCodeToLabel = (
   if (value === 'HISTORY_PANEL') return 'Version History Panel'
   return 'Show All Versions'
 }
+
+/**
+ * Folder "Version Strategy": what re-uploading a file with the same name does. The API stores
+ * `INCREMENTAL` (Invoice_v2.pdf), `TIMESTAMP` (Invoice_20260101_100000.pdf) or `REPLACE`
+ * (keeps Invoice.pdf; the earlier file goes to the trash) in the folder's `versionStrategy`.
+ */
+const STRATEGY_LABEL_TO_CODE: Record<string, string> = {
+  'Incremental Version': 'INCREMENTAL',
+  'Replace Existing': 'REPLACE',
+  'Timestamp Version': 'TIMESTAMP',
+}
+
+/** Wizard label → API code; undefined for any other text (e.g. typed in the AI builder). */
+export const versionStrategyLabelToCode = (label: string | null | undefined) =>
+  STRATEGY_LABEL_TO_CODE[String(label ?? '').trim()]
+
+/** API code → wizard label. A folder saved before this setting existed used incremental names. */
+export const versionStrategyCodeToLabel = (code: unknown) => {
+  const value = String(code ?? '')
+    .trim()
+    .toUpperCase()
+  if (value === 'REPLACE') return 'Replace Existing'
+  if (value === 'TIMESTAMP') return 'Timestamp Version'
+  return 'Incremental Version'
+}

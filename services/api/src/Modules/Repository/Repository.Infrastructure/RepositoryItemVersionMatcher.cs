@@ -65,7 +65,7 @@ internal static class RepositoryItemVersionMatcher
         return escaped + "%";
     }
 
-    private static int VersionFromName(string fileName)
+    internal static int VersionFromName(string fileName)
     {
         var stem = Path.GetFileNameWithoutExtension(Path.GetFileName(fileName.Trim()));
         var match = VersionSuffixRegex.Match(stem);

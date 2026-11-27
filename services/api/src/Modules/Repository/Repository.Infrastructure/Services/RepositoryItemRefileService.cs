@@ -147,23 +147,29 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
         }
 
         // Same folder + same name as another file there: this item becomes its next version.
-        var baseFileName = RepositoryFilePathHelper.GetBaseFileName(plan.ArchiveBaseFileName);
-        var fileVersion = await RepositoryItemVersionResolver.ResolveNextFileVersionAsync(
+        var versionStrategy = repo.VersionStrategy;
+        var baseFileName = RepositoryVersionStrategy.FamilyBaseName(plan.ArchiveBaseFileName, versionStrategy);
+        var (fileVersion, existingVersionIds) = await RepositoryItemVersionResolver.ResolveVersionAsync(
             connection,
             repo.ItemsTableName,
             tenantId,
             repositoryId,
             leafFolderId,
             baseFileName,
+            versionStrategy,
             cancellationToken,
             excludeItemId: itemId,
             transaction: tx);
 
-        var targetPath = RepositoryFilePathHelper.BuildArchiveRelativePath(
+        var newFileName = RepositoryVersionStrategy.BuildFileName(
+            baseFileName, fileVersion, versionStrategy, DateTime.UtcNow);
+        var targetPath = RepositoryVersionStrategy.BuildArchivePath(
             repositoryName,
             folderNames,
             plan.ArchiveBaseFileName,
-            fileVersion);
+            newFileName,
+            fileVersion,
+            versionStrategy);
 
         var providers = await _storageSeed.ListProvidersAsync(tenantId, cancellationToken);
         var provider = providers.FirstOrDefault(p => p.Id == item.StorageProviderId);
@@ -182,12 +188,18 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
             : await _fileStorage.CopyAsync(tenantId, item.FilePath, targetPath, storage, cancellationToken);
 
         var versionedFileName = RepositoryFilePathHelper.EnsureFileNameHasExtension(
-            RepositoryFilePathHelper.ApplyVersionToFileName(baseFileName, fileVersion),
+            newFileName,
             item.FileType,
             newPath);
 
         await UpdateItemLocationAsync(
             connection, tx, repo, itemId, leafFolderId, newPath, versionedFileName, fileVersion, userId, cancellationToken);
+        if (RepositoryVersionStrategy.IsReplace(versionStrategy))
+        {
+            await RepositoryItemVersionResolver.TrashReplacedItemsAsync(
+                connection, repo.ItemsTableName, tenantId, repositoryId, existingVersionIds, userId, cancellationToken, tx);
+        }
+
         await tx.CommitAsync(cancellationToken);
 
         if (!string.Equals(newPath, item.FilePath, StringComparison.Ordinal))
