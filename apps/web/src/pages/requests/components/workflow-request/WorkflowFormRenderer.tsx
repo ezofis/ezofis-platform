@@ -608,6 +608,16 @@ const WorkflowFormRenderer = ({
   // section while the user is on it.
   const [step, setStep] = useState(0)
   const currentStep = Math.min(step, Math.max(visiblePanels.length - 1, 0))
+  // Sections the user has opened. A section with only optional fields gets
+  // its tick once the user moved past it with something filled in.
+  const [visitedPanels, setVisitedPanels] = useState<string[]>([])
+  const currentPanelValue = visiblePanels[currentStep]?.value
+  useEffect(() => {
+    if (!currentPanelValue) return
+    setVisitedPanels((prev) =>
+      prev.includes(currentPanelValue) ? prev : [...prev, currentPanelValue],
+    )
+  }, [currentPanelValue])
   const stepTopRef = useRef<HTMLDivElement>(null)
   const goToStep = (next: number) => {
     setStep(next)
@@ -881,6 +891,11 @@ const WorkflowFormRenderer = ({
       errorCount: hasAttemptedSubmit
         ? visibleFields.filter(fieldHasError).length
         : 0,
+      hasFilledField: visibleFields.some(
+        (field: any) =>
+          !resolveEffectiveReadOnly(field) &&
+          isFieldFilled(field, formModel[field.id]),
+      ),
       requiredCount: requiredFields.length,
     }
   }
@@ -1079,6 +1094,14 @@ const WorkflowFormRenderer = ({
       {hiddenFillSyncs}
       {(() => {
         const hasSteps = visiblePanels.length > 1
+        // Same rule as Next: sections after the first one with missing
+        // required fields stay locked in the section list. Going back is free.
+        const firstIncompleteStep = visiblePanels.findIndex(
+          ({ visibleFields }) => {
+            const stepMeta = getPanelMeta(visibleFields)
+            return stepMeta.completedCount < stepMeta.requiredCount
+          },
+        )
         const stepNav = hasSteps ? (
           // Section list: a vertical list on the left when the pane is wide
           // enough, a scrollable row above the section when it is narrow.
@@ -1091,20 +1114,28 @@ const WorkflowFormRenderer = ({
                 ({ panel, panelIndex, visibleFields }, idx) => {
                   const meta = getPanelMeta(visibleFields)
                   const isActive = idx === currentStep
+                  // Required fields: ticked when all are filled. Optional-only
+                  // section: ticked once visited and at least one field is
+                  // filled (an empty optional section stays a plain number).
                   const isComplete =
                     !isActive &&
-                    meta.requiredCount > 0 &&
-                    meta.completedCount === meta.requiredCount
+                    (meta.requiredCount > 0
+                      ? meta.completedCount === meta.requiredCount
+                      : meta.hasFilledField &&
+                        visitedPanels.includes(visiblePanels[idx].value))
                   const sectionNumber = panelIndex + 1
                   const title =
                     panel.settings?.title || t`Section ${sectionNumber}`
+                  const locked =
+                    firstIncompleteStep >= 0 && idx > firstIncompleteStep
                   return (
                     <button
                       aria-current={isActive ? 'step' : undefined}
+                      disabled={locked}
                       key={panel.id || panelIndex}
-                      title={title}
                       type='button'
                       className={cn(
+                        'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
                         'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-12 font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary-6 active:scale-[0.98] @2xl:w-full @2xl:py-2',
                         // A section with missing mandatory fields stays red even
                         // when it is the open one (a stronger red marks it as open).
@@ -1116,6 +1147,11 @@ const WorkflowFormRenderer = ({
                               ? 'border-red-6 bg-surface text-red-9 hover:bg-red-1'
                               : 'border-gray-3 bg-surface text-gray-11 hover:border-primary-5 hover:text-gray-13 @2xl:border-transparent @2xl:bg-transparent @2xl:hover:bg-surface',
                       )}
+                      title={
+                        locked
+                          ? t`Fill the required fields in the earlier sections to continue`
+                          : title
+                      }
                       onClick={() => goToStep(idx)}
                     >
                       <span
@@ -1191,15 +1227,20 @@ const WorkflowFormRenderer = ({
                           // Stays at the bottom of the screen while a long
                           // section scrolls, like the section list on the left
                           <div className='sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-gray-3 bg-gray-0/95 px-4 py-3 backdrop-blur-sm'>
-                            <Button
-                              color='gray'
-                              disabled={currentStep === 0}
-                              icon='tabler:arrow-left'
-                              label={t`Back`}
-                              size='sm'
-                              variant='outline'
-                              onClick={() => goToStep(currentStep - 1)}
-                            />
+                            {currentStep === 0 ? (
+                              // Nothing before the first section; the empty
+                              // span keeps Next on the right
+                              <span />
+                            ) : (
+                              <Button
+                                color='gray'
+                                icon='tabler:arrow-left'
+                                label={t`Back`}
+                                size='sm'
+                                variant='outline'
+                                onClick={() => goToStep(currentStep - 1)}
+                              />
+                            )}
                             {isLastStep ? (
                               // Nothing to submit when the request has no action buttons.
                               viewOnly ? null : (

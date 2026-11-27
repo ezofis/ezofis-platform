@@ -112,6 +112,10 @@ type PendingOcrFile = {
 }
 
 type PortalWizardProps = {
+  // False on New Submission Only portals: there is no My Submissions list
+  // there, so the "track it" hint is left out of the success message.
+  // Default true.
+  canTrackSubmissions?: boolean
   // Reopen this saved draft instead of starting a new submission
   draftId?: string
   // Portal the submission is made from (drafts are listed per portal)
@@ -165,6 +169,7 @@ const readRequestNo = (data: unknown): string | null => {
 }
 
 const PortalWizard = ({
+  canTrackSubmissions = true,
   draftId,
   portalId,
   viewFormat,
@@ -1200,7 +1205,9 @@ const PortalWizard = ({
   const notifyRequestCreated = (requestNo: string | null) =>
     notifyPortalSuccess({
       icon: 'tabler:send',
-      message: t`You can track it from My Submissions.`,
+      message: canTrackSubmissions
+        ? t`You can track it from My Submissions.`
+        : undefined,
       title: requestNo ? t`Request ${requestNo} created.` : t`Request created.`,
     })
 
@@ -1450,6 +1457,12 @@ const PortalWizard = ({
     Boolean(source) && getWorkflowInitiateType(source?.workflow) === 'FORM'
 
   useEffect(() => {
+    // While the form loads there is no top bar yet (no title, Draft badge or
+    // disabled Submit flashing in before the real ones)
+    if (loading) {
+      onChromeChange?.(null)
+      return
+    }
     onChromeChange?.({
       canSubmit,
       draftStatus: draftSave.status,
@@ -1468,6 +1481,7 @@ const PortalWizard = ({
     draftSave.status,
     initiateNodeLabel,
     isFormInitiated,
+    loading,
     onChromeChange,
     submitLabel,
     submitting,

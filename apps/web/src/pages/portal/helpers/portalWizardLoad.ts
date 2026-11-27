@@ -58,7 +58,11 @@ export const loadPortalWizard = async (
   workflowId: string,
   workflowName?: string,
 ): Promise<PortalWizardSource> => {
-  const detailRes = await workflowsApiV6.getWorkflowById(workflowId)
+  // The portal home loads the same workflow detail for its cards at the same
+  // time; the shared "cancel identical request" rule would abort this one.
+  const detailRes = await workflowsApiV6.getWorkflowById(workflowId, {
+    skipCancellation: true,
+  })
   if (detailRes.error || !detailRes.data) {
     throw new Error(readLoadError(detailRes.error))
   }

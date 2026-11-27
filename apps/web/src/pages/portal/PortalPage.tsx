@@ -15,6 +15,7 @@ import type { DraftSaveStatus } from './hooks/usePortalDraftAutoSave'
 import PortalDetail from './components/PortalDetail'
 import PortalDraftLanding from './components/PortalDraftLanding'
 import PortalHome from './components/PortalHome'
+import { PortalWizardSkeleton } from './components/PortalLayoutSkeleton'
 import PortalLogin from './components/PortalLogin'
 import PortalPicker from './components/PortalPicker'
 import PortalShell, { type PortalHeaderInfo } from './components/PortalShell'
@@ -389,17 +390,6 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     )
   }, [view])
 
-  const startNewSubmissionRef = useRef(startNewSubmission)
-  startNewSubmissionRef.current = startNewSubmission
-  useEffect(() => {
-    // With no drafts the landing page is New Submission itself: on first visit,
-    // after a submit, and when leaving a form without typing anything
-    if (!isNewSubmissionOnly || view !== 'home') return
-    if (!draftsState.loaded || draftsState.loading || draftsState.error) return
-    if (drafts.length > 0) return
-    startNewSubmissionRef.current('')
-  }, [drafts.length, draftsState, isNewSubmissionOnly, view])
-
   const deleteDraft = async (draft: WorkflowRequestDraftSummary) => {
     const result = await deleteWorkflowRequestDraft(draft.id)
     if (result.error) {
@@ -416,6 +406,30 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     setWizardDraftId(draft.id)
     setView('wizard')
   }
+
+  const startNewSubmissionRef = useRef(startNewSubmission)
+  startNewSubmissionRef.current = startNewSubmission
+  const openDraftRef = useRef(openDraft)
+  openDraftRef.current = openDraft
+  useEffect(() => {
+    // New Submission Only has no landing page: once signed in, the form opens
+    // by itself. The latest saved draft is reopened; with none, a new
+    // submission starts (on first visit, after a submit, and when leaving a
+    // form without typing anything)
+    if (!isNewSubmissionOnly || view !== 'home') return
+    if (!draftsState.loaded || draftsState.loading || draftsState.error) return
+    const unfinished = drafts.filter((draft) => draft.status === 'DRAFT')
+    if (unfinished.length > 0) {
+      const latest = unfinished.reduce((a, b) =>
+        new Date(b.updatedAt).getTime() > new Date(a.updatedAt).getTime()
+          ? b
+          : a,
+      )
+      openDraftRef.current(latest)
+      return
+    }
+    startNewSubmissionRef.current('')
+  }, [drafts, draftsState, isNewSubmissionOnly, view])
 
   const openWorkflow = (workflowId: string) => {
     setSelectedWorkflowId(workflowId)
@@ -539,7 +553,11 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     />
   )
 
-  if (view === 'home' && isNewSubmissionOnly) {
+  if (view === 'home' && isNewSubmissionOnly && !draftsState.error) {
+    // Deciding what to open (latest draft or a new form): no landing page shown
+    content = <PortalWizardSkeleton />
+  } else if (view === 'home' && isNewSubmissionOnly) {
+    // The drafts could not be loaded: the list is the way to retry
     content = (
       <PortalDraftLanding
         canCreate={fallbackSummaries.some((wf) => wf.canCreate !== false)}
@@ -575,6 +593,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   } else if (view === 'wizard' && selectedWorkflowId) {
     content = (
       <PortalWizard
+        canTrackSubmissions={!isNewSubmissionOnly}
         draftId={wizardDraftId}
         portalId={portalId}
         viewFormat={portal?.workflowViewFormat}
@@ -636,7 +655,8 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
           : null
       }
       wizard={
-        view === 'wizard'
+        // No top bar until the form has loaded (wizardChrome is empty then)
+        view === 'wizard' && wizardChrome
           ? {
               attachmentCount: sectionCounts.attachments,
               canSubmit: Boolean(wizardChrome?.canSubmit),
@@ -651,7 +671,9 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
                 wizardChrome?.title ||
                 selectedWorkflowName ||
                 t`New Submission`,
-              onCancel: () => setView('home'),
+              // New Submission Only: the form is the landing page, so there
+              // is nothing to go back to
+              onCancel: isNewSubmissionOnly ? undefined : () => setView('home'),
               onOpenPanel: (panel) => wizardOpenPanelRef.current?.(panel),
               onSubmit: () => wizardSubmitRef.current(),
             }
