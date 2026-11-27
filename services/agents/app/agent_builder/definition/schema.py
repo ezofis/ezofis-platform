@@ -28,6 +28,7 @@ BUILTIN_TOOLS = frozenset(
         "search_table",
         "derive_variant",
         "find_record",
+        "search_tickets",
         "search_rules",
         "get_rule",
         "load_skill",
@@ -140,6 +141,39 @@ class RecordSource(_Strict):
         self.form_id = (self.form_id or "").strip() or None
         if not self.form and not self.form_id:
             raise ValueError("give the master form as 'form' (its name) or 'form_id'")
+        return self
+
+
+MAX_TICKET_SOURCES = 5
+
+
+class TicketSource(_Strict):
+    """Earlier tickets of a workflow that ``search_tickets`` may search (for duplicates, a PO already invoiced...). Read only.
+
+    No ``workflow`` / ``workflow_id``: the workflow of the ticket the run works on. ``form``: which of the workflow's forms to search when it
+    has more than one. ``key_fields`` / ``fields``: like ``RecordSource``. The ticket the run works on is never returned.
+    """
+
+    name: str = Field(min_length=1)
+    description: str = ""
+    workflow: Optional[str] = None
+    workflow_id: Optional[str] = None
+    form: Optional[str] = None
+    key_fields: list[str] = Field(default_factory=list)
+    fields: list[str] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not RECORD_SOURCE_NAME_RE.match(v):
+            raise ValueError("must be lowercase letters, digits and '_', starting with a letter (at most 40 characters)")
+        return v
+
+    @model_validator(mode="after")
+    def _blank(self) -> "TicketSource":
+        self.workflow = (self.workflow or "").strip() or None
+        self.workflow_id = (self.workflow_id or "").strip() or None
+        self.form = (self.form or "").strip() or None
         return self
 
 
@@ -327,6 +361,8 @@ class AgentDefinition(_Strict):
     agent_tools: Optional[list[AgentTool]] = Field(None, max_length=MAX_AGENT_TOOLS)
     # Master forms ``find_record`` may read. None (not an empty list) when unused, so older definitions keep their content hash.
     records: Optional[list[RecordSource]] = Field(None, max_length=MAX_RECORD_SOURCES)
+    # Earlier tickets ``search_tickets`` may search. None when unused (content hash, as ``records``).
+    tickets: Optional[list[TicketSource]] = Field(None, max_length=MAX_TICKET_SOURCES)
     inputs: Inputs = Field(default_factory=Inputs)
     output: OutputSpec = Field(default_factory=OutputSpec)
     validators: list[Validator] = Field(default_factory=list)
@@ -420,6 +456,13 @@ class AgentDefinition(_Strict):
             problems.append("the 'find_record' tool needs at least one entry in 'records' (the master forms it may read)")
         if self.records and "find_record" not in self.tools:
             problems.append("'records' are read by the 'find_record' tool; add it to tools")
+        if self.tickets is not None and not self.tickets:
+            self.tickets = None
+        dupes("ticket source name", [t.name for t in (self.tickets or [])])
+        if "search_tickets" in self.tools and not self.tickets:
+            problems.append("the 'search_tickets' tool needs at least one entry in 'tickets' (the workflows it may search)")
+        if self.tickets and "search_tickets" not in self.tools:
+            problems.append("'tickets' are read by the 'search_tickets' tool; add it to tools")
         if "submit_output" not in self.tools:
             problems.append("tools must include 'submit_output' (the only way for the agent to finish)")
         if any(s.mode in ("on_demand", "example") for s in self.skills) and not ({"load_skill"} & set(self.tools)):

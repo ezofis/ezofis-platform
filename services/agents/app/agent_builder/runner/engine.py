@@ -227,7 +227,8 @@ class AgentRunner:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
             await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
                                 cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]), lineage=lineage,
-                                correlation_id=run.get("correlation_id") or correlation_id)
+                                correlation_id=run.get("correlation_id") or correlation_id,
+                                ticket=(run.get("workflow_id") or workflow_id, run.get("instance_id") or instance_id))
             raise AssertionError("unreachable")  # pragma: no cover
         except _Done as d:
             status, outcome, output, error = d.status, d.outcome, d.output, d.error
@@ -340,8 +341,10 @@ class AgentRunner:
     # ------------------------------------------------------------------- loop
     async def _execute(self, run_id: str, agent_id: str, definition: AgentDefinition, resolved: ResolvedModel, inputs: dict[str, Any],
                        usage: dict[str, int], revisions: dict[str, Any], stats: dict[str, int], cache_key: Optional[str] = None,
-                       lineage: Optional[Lineage] = None, correlation_id: Optional[str] = None) -> None:
+                       lineage: Optional[Lineage] = None, correlation_id: Optional[str] = None,
+                       ticket: tuple[Optional[str], Optional[str]] = (None, None)) -> None:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
+        ctx.workflow_id, ctx.instance_id = (str(v) if v else None for v in ticket)
         p = definition.model.params
         if definition.http_tools or definition.agent_tools:
             ctx.services = self._services(run_id, definition, usage, lineage, correlation_id)

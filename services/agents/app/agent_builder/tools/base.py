@@ -40,6 +40,10 @@ class ToolContext:
     # Run services for the tool kinds that leave the process (web service, another agent): transport, DNS, secrets, run lineage, budget.
     # None for the tester of a formula tool and for offline unit tests of the older tools. See ``tools/services.py``.
     services: Optional[Any] = None
+    # The ticket this run works on, when a workflow started it (from the run row). Read by ``search_tickets`` to search the same workflow and
+    # to leave the current ticket out. None for test runs and for agents started outside a workflow.
+    workflow_id: Optional[str] = None
+    instance_id: Optional[str] = None
 
     def validation_context(self) -> ValidationContext:
         async def _lookup(table: str, key: Any) -> Optional[dict[str, Any]]:

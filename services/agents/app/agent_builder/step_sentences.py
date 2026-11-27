@@ -129,6 +129,22 @@ def _find_record(f: StepFacts) -> str:
     return base
 
 
+def _search_tickets(f: StepFacts) -> str:
+    source = f.arg("source")
+    match = f.args.get("match")
+    value = _clip(next(iter(match.values()), None)) if isinstance(match, dict) and match else None
+    base = f"Searched earlier tickets in {source}" if source else "Searched earlier tickets"
+    if value:
+        base += f" for {value}"
+    if f.ok:
+        n = f.response.get("count")
+        if f.response.get("found") is False:
+            return base + ": none found"
+        if isinstance(n, int) and n > 0:
+            return base + f": {n} found" + (" (more exist)" if f.response.get("more") else "")
+    return base
+
+
 def _search_rules(f: StepFacts) -> str:
     q = f.arg("query")
     return f"Searched the rules for '{q}'" if q else "Searched the rules"
@@ -180,7 +196,7 @@ for _name, _fn in {
     "read_document": _read_document, "read_attachment": _read_document, "lookup": _lookup, "lookup_many": _lookup_many,
     "search_table": _search_table, "search_rules": _search_rules, "get_rule": _get_rule, "load_rule": _load_rule,
     "load_skill": _load_skill, "search_memory": _search_memory, "calculate": _calculate, "derive_variant": _derive_variant,
-    "submit_output": _submit_output, "find_record": _find_record,
+    "submit_output": _submit_output, "find_record": _find_record, "search_tickets": _search_tickets,
     "read_email": lambda f: "Read the email", "list_attachments": lambda f: "Listed the attachments",
     "detect_headings": lambda f: "Found the sections of the document", "read_form_fields": lambda f: "Read the form fields",
 }.items():
