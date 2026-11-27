@@ -15,6 +15,16 @@ PUBLIC_HOST="${PUBLIC_HOST:-https://dev.ezofis.com}"
 # GHCR_USER and GHCR_PAT are needed the first time only. Without them the registry settings already on the app are left as they are
 # (Azure never returns the stored token, so it cannot be copied from the app).
 GHCR_USER="${GHCR_USER:-}"; GHCR_PAT="${GHCR_PAT:-}"
+# MCP server (services/mcp, design docs/architecture/mcp-server-design.md 3.3-3.4). This script never creates, reads or prints
+# Mcp__ServerSecret (the HMAC key the API and the MCP server share). Set it once by hand (infra/azure/nonprod/README.md,
+# "MCP server sidecar"); re-runs leave it as it is, because "appsettings set" only changes the names it is given.
+#   MCP_SECRET_REF  optional: a Key Vault reference, @Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<name>/),
+#                   written as the value of Mcp__ServerSecret (the reference, never the secret itself)
+#   MCP_SIDECAR     true adds the MCP container (passed on to sitecontainers.sh); refused while Mcp__ServerSecret is missing
+MCP_SECRET_REF="${MCP_SECRET_REF:-}"; MCP_SIDECAR="${MCP_SIDECAR:-false}"; export MCP_SIDECAR
+if [ -n "$MCP_SECRET_REF" ] && [[ "$MCP_SECRET_REF" != @Microsoft.KeyVault\(* ]]; then
+  echo "MCP_SECRET_REF must be a Key Vault reference (@Microsoft.KeyVault(...)), never the secret itself." >&2; exit 1
+fi
 SECRETS="$HERE/.nonprod-app-secrets.txt"       # generated once, git-excluded
 PGSECRETS="$ROOT/infra/azure/lean/.nonprod-secrets.txt"
 VMSECRETS="$ROOT/infra/vm/.prod-vm-secrets.txt"
@@ -102,8 +112,15 @@ s = {
  "REDIS_URL": "redis://127.0.0.1:6379/0", "EZOFIS_API_BASE": "http://127.0.0.1:5000/api", "EZOFIS_ENV": "trial",
  "DATABASE_POOL_MIN_SIZE": "1", "DATABASE_POOL_MAX_SIZE": "3",
  "ASPNETCORE_ENVIRONMENT": "Production", "HttpsRedirection__Enabled": "false", "Swagger__Enabled": "true",
+ # MCP server sidecar (design 3.4). Mcp__ServerSecret is only written from MCP_SECRET_REF, below (see the top of this script).
+ "MCP_UPSTREAM": "127.0.0.1:8100", "EZOFIS_API_INTERNAL": "http://127.0.0.1:5000", "EZOFIS_PUBLIC_BASE": "$PUBLIC_HOST",
+ # Mcp__Enabled: the platform kill switch, on for nonprod (design 3.4).
+ "Mcp__Enabled": "true",
+ "Mcp__RateLimitPerMinute": "120", "Mcp__TenantRateLimitPerMinute": "600", "Mcp__DestructivePerHour": "20", "Mcp__KeyMaxDays": "90",
  "Hangfire__RunServerInApi": "true", "Hangfire__ServerName": "nonprod-api",
 }
+if "$MCP_SECRET_REF":
+    s["Mcp__ServerSecret"] = "$MCP_SECRET_REF"
 if "$GHCR_PAT":
     s.update({"DOCKER_REGISTRY_SERVER_URL": "https://ghcr.io", "DOCKER_REGISTRY_SERVER_USERNAME": "$GHCR_USER", "DOCKER_REGISTRY_SERVER_PASSWORD": "$GHCR_PAT"})
 json.dump([{"name": k, "value": v, "slotSetting": False} for k, v in s.items()], open(sys.argv[1], "w"))
@@ -111,6 +128,11 @@ PY
 echo "== Applying App Settings (values not shown)"
 az webapp config appsettings set -g $RG -n $APP --subscription $SUB --settings "@$TMP" -o none
 
+if [ "$MCP_SIDECAR" = "true" ]; then
+  # Checks only that the setting EXISTS (its name); the value is never read out or printed.
+  n="$(az webapp config appsettings list -g $RG -n $APP --subscription $SUB --query "length([?name=='Mcp__ServerSecret'])" -o tsv)"
+  [ "$n" = "1" ] || { echo "MCP_SIDECAR=true, but the app has no Mcp__ServerSecret setting: the MCP server would not start. Set it first (README, 'MCP server sidecar')." >&2; exit 1; }
+fi
 echo "== Applying the containers (sidecar mode), tag $TAG"
 bash "$HERE/sitecontainers.sh" "$TAG"
 az webapp restart -g $RG -n $APP --subscription $SUB
