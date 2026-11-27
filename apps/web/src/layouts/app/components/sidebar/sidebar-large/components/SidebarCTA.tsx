@@ -4,7 +4,8 @@ import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import useSidebarStore from '@/layouts/app/stores/useSidebarStore'
 import cn from '@/utils/cn'
 
-const SidebarCTA = () => {
+/** `className` adjusts the outer card (e.g. no margins when shown in the collapsed sidebar's hover card). */
+const SidebarCTA = ({ className }: { className?: string }) => {
   const { t } = useLingui()
   const isDemoFormOpen = useRequestDemoStore((s) => s.isDemoFormOpen)
   const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
@@ -21,6 +22,7 @@ const SidebarCTA = () => {
         'mx-3 mb-3 rounded-xl bg-gradient-to-br from-primary-9 to-primary-11 p-4 shadow-md transition-all duration-300 hover:shadow-lg',
         isDemoFormOpen &&
           'ring-2 ring-yellow-3 ring-offset-2 ring-offset-white',
+        className,
       )}
     >
       {/* Header */}
