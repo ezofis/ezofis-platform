@@ -141,6 +141,11 @@ def build_validation_reason(
     vendor = artifacts.get("vendor_validate") if isinstance(artifacts.get("vendor_validate"), dict) else {}
     parts: list[str] = []
 
+    # Sandbox PO auto-add (po_auto_master): tell the user first that the PO came from this invoice.
+    notice = str(po_match.get("notice") or "").strip()
+    if notice:
+        parts.append(notice)
+
     score = po_match.get("score")
     if isinstance(score, (int, float)):
         parts.append(f"The overall matching score is {float(score):.0f}%.")

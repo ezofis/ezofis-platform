@@ -911,6 +911,39 @@ class EzofisClient:
             "mock": True,
         }
 
+    async def upsert_form_entry(
+        self,
+        *,
+        tenant_id: str,
+        form_id: str,
+        fields: dict[str, Any],
+        match_column: Optional[str] = None,
+        match_value: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """Insert one master-form record (or update the one whose ``match_column`` equals ``match_value``).
+
+        Core ``POST /form/{id}/entry/upsert``. Returns the saved row, or None when the write did not happen.
+        Never writes in offline (mock) mode.
+        """
+        if not form_id or not fields or not self._live_enabled():
+            return None
+        body: dict[str, Any] = {"fields": fields}
+        if match_column and match_value:
+            body["matchColumn"] = match_column
+            body["matchValue"] = match_value
+        live = await self._post_json(f"/form/{form_id}/entry/upsert", tenant_id=tenant_id, body=body)
+        if not isinstance(live, dict) or live.get("error") or live.get("status_code"):
+            error = live.get("error") if isinstance(live, dict) else None
+            logger.warning(
+                "ezofis_form_upsert_failed",
+                extra={"form_id": form_id, "error": str(error or "no response")[:200]},
+            )
+            return None
+        entries = live.get("entries") or live.get("Entries")
+        if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+            return entries[0]
+        return live
+
     async def lookup_po_sage(
         self, *, tenant_id: str, po_number: str, connector_id: str
     ) -> Optional[dict[str, Any]]:

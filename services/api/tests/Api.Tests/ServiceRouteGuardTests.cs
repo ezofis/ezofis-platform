@@ -34,6 +34,7 @@ public class ServiceRouteGuardTests
         {
             "billing/credits/update", $"Workflows/{G}/start/json", $"Workflows/instances/{G}/move-next",
             $"Workflows/{G}/instances/{G}/attachments", $"repositories/{G}/items/upload",
+            $"form/{G}/entry/upsert",
         })
             yield return new object[] { "POST", $"/api/{p}" };
 

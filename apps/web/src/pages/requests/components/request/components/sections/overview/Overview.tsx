@@ -4680,6 +4680,27 @@ const Overview = (props: any) => {
             ) : (
               <div className='flex h-full flex-col overflow-hidden'>
                 <div className='shrink-0 space-y-4 p-4'>
+                  {/* Sandbox accounts: the AP agent added this invoice's PO to the PO master (po_auto_master). */}
+                  {typeof resolvedAgentData?.po_master_notice === 'string' &&
+                    resolvedAgentData.po_master_notice.trim() && (
+                      <div
+                        className='flex items-start gap-3 rounded-xl border border-[var(--purple-3)] bg-[var(--purple-1)] p-3 text-xs text-[var(--purple-12)] shadow-xs'
+                        role='status'
+                      >
+                        <AiBrandIcon
+                          className='mt-0.5 size-4 shrink-0 text-[var(--purple-9)]'
+                          variant='outline-purple'
+                        />
+                        <div className='space-y-0.5'>
+                          <div className='font-semibold'>
+                            {t`Purchase order added`}
+                          </div>
+                          <p className='leading-relaxed text-[var(--purple-11)]'>
+                            {resolvedAgentData.po_master_notice}
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   <div
                     className={cn(
                       'grid gap-3',

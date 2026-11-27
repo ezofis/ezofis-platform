@@ -96,8 +96,19 @@ def build_aiagent_response(
         "back_order": _back_order(backorder, finalize),
         "Extracted Invoice JSON": _extracted_invoice_json(invoice, review, payment_terms),
         "matter_validation": _matter_validation(matter),
+        # Sandbox accounts: the PO was added to the PO master from this invoice (po_auto_master).
+        # The web shows the notice as a banner and two toasts (po_number + generated pick the toast texts).
+        "po_master_notice": str(po_match.get("notice") or "").strip() or None,
+        "po_auto_added": _po_auto_added(po_match),
     }
     return {k: v for k, v in response.items() if v is not None}
+
+
+def _po_auto_added(po_match: dict[str, Any]) -> Optional[dict[str, Any]]:
+    added = po_match.get("po_auto_added")
+    if not isinstance(added, dict) or not added.get("po_number"):
+        return None
+    return {"po_number": str(added["po_number"]), "generated": bool(added.get("generated"))}
 
 
 def _field_score(

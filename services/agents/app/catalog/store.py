@@ -219,6 +219,35 @@ class CatalogStore:
                 return text
         return None
 
+    async def fetch_tenant_environment(self, tenant_id: str) -> Optional[str]:
+        """Read catalog.Tenants.Environment ("live" or "sandbox"). None when unknown or the column is missing."""
+        tid = (tenant_id or "").strip()
+        if not tid:
+            return None
+        try:
+            row = await self._db.fetchrow(
+                """
+                SELECT "Environment" AS environment
+                FROM catalog."Tenants"
+                WHERE replace(lower("Id"::text), '-', '') = replace(lower($1::text), '-', '')
+                LIMIT 1
+                """,
+                tid,
+            )
+        except Exception as exc:
+            logger.warning(
+                "catalog_tenant_environment_failed",
+                extra={"error_type": type(exc).__name__},
+            )
+            return None
+        if not row:
+            return None
+        value = _row_get(row, "environment")
+        if value is None:
+            value = _row_get(row, "Environment")
+        text = str(value or "").strip().lower()
+        return text or None
+
     async def list_tenant_directory(self) -> list[dict[str, str]]:
         """Best-effort Name/Email lookup from ezofis catalog.Tenants.
 
