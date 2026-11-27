@@ -84,7 +84,7 @@ const SandboxEndedScreen = () => {
         </h3>
         <p>
           {preLive
-            ? t`The sandbox is now view only. Nothing is deleted. Push everything to App to create your live App with all your setup and start its 7-day free trial.`
+            ? t`The sandbox is now view only. Nothing is deleted. Push everything to App to create your live App with all your setup and start its 14-day free trial.`
             : t`The sandbox is view only until the App is upgraded. Nothing is deleted.`}
         </p>
         <div className='sbx-acts'>
