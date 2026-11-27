@@ -618,6 +618,8 @@ class ApStore:
     def __init__(self, db: DBExecutor, *, tenant_pools: Any = None):
         self._fallback = db
         self._tenant_pools = tenant_pools
+        # None = follow the setting ap_form_controls_api_table (see fetch_form_controls); True/False = fixed (tests).
+        self.form_controls_api_table: Optional[bool] = None
 
     async def _db(self, tenant_id: str) -> DBExecutor:
         try:
@@ -842,11 +844,16 @@ class ApStore:
         }
 
     async def fetch_form_controls(self, *, tenant_id: str, form_id: Optional[str]) -> list[dict[str, str]]:
-        """Load wFormControl name/columnName/jsonId for AP metadata key aliases."""
+        """Load wFormControl name/columnName/jsonId for AP metadata key aliases.
+
+        The first two queries are the original ones and always run first, unchanged. The API's own table name,
+        dbo."wFormControl", is tried only when they find nothing AND the setting ``ap_form_controls_api_table`` is on
+        (see app/config.py), so turning the setting off gives exactly the old behaviour.
+        """
         fid = str(form_id or "").strip()
         if not fid:
             return []
-        queries = (
+        queries: tuple[tuple[str, tuple[Any, ...]], ...] = (
             (
                 'SELECT "name" AS name, "columnName" AS column_name, "jsonId" AS json_id '
                 'FROM dbo.wformcontrol WHERE lower(CAST("wFormId" AS text)) = lower($1) '
@@ -860,6 +867,15 @@ class ApStore:
                 (fid,),
             ),
         )
+        if self._form_controls_api_table():
+            queries = queries + (
+                (
+                    'SELECT name, "columnName" AS column_name, "jsonId" AS json_id FROM dbo."wFormControl" '
+                    'WHERE lower(CAST("wFormId" AS text)) = lower($1) AND COALESCE("isDeleted", false) = false '
+                    'ORDER BY "parentId", id',
+                    (fid,),
+                ),
+            )
         try:
             db = await self._db(tenant_id)
         except Exception as exc:
@@ -868,7 +884,7 @@ class ApStore:
                 extra={"error_type": type(exc).__name__, "error": str(exc)[:200]},
             )
             return []
-        for sql, params in queries:
+        for index, (sql, params) in enumerate(queries):
             try:
                 rows = await db.fetch(sql, *params)
             except Exception as exc:
@@ -885,8 +901,22 @@ class ApStore:
                 if name or column_name or json_id:
                     out.append({"name": name, "column_name": column_name, "json_id": json_id})
             if out:
+                if index >= 2:
+                    logger.info("ap_form_controls_api_table_used", extra={"form_id": fid, "controls": len(out)})
                 return out
         return []
+
+    def _form_controls_api_table(self) -> bool:
+        """``ap_form_controls_api_table`` (off by default). ``self.form_controls_api_table`` overrides it (tests)."""
+        if self.form_controls_api_table is not None:
+            return bool(self.form_controls_api_table)
+        try:
+            from app.config import get_settings
+
+            return bool(getattr(get_settings(), "ap_form_controls_api_table", False))
+        except Exception as exc:  # settings not loadable: keep the old behaviour
+            logger.warning("ap_form_controls_setting_unreadable", extra={"error_type": type(exc).__name__})
+            return False
 
     async def fetch_repository_fields(
         self, *, tenant_id: str, repository_id: Optional[str]
