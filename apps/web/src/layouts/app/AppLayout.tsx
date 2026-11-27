@@ -153,7 +153,7 @@ const AppLayout = ({ children }: Props) => {
         <BrandingSync />
         <SandboxMobileBar />
         <div className='flex h-dvh min-h-0 flex-1 flex-col overflow-hidden'>
-          {children}
+          {isDemoFormOpen ? <RequestDemoForm /> : children}
         </div>
         <SandboxOverlays />
       </div>
@@ -184,7 +184,13 @@ const AppLayout = ({ children }: Props) => {
             </div>
           )}
 
-          {isNewRequestOpen && <NewRequest />}
+          {/* Kept mounted while the demo page is open, so nothing typed in New Submission is lost. */}
+          {isNewRequestOpen && (
+            <div className={isDemoFormOpen ? 'hidden' : 'contents'}>
+              <NewRequest />
+            </div>
+          )}
+          {/* Full page in the content area (never beside another panel). */}
           {isDemoFormOpen && <RequestDemoForm />}
         </div>
       </div>
