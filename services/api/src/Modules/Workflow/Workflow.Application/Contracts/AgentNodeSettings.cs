@@ -41,6 +41,12 @@ public sealed record AgentNodeApResult
     [JsonPropertyName("enabled")] public bool Enabled { get; init; }
     /// <summary>Dotted path in the run output, e.g. <c>ap_result</c>. Empty or absent = the whole output.</summary>
     [JsonPropertyName("path")] public string? Path { get; init; }
+    /// <summary>
+    /// Also file the ticket's document as the AP agent does: the answer's fields go into the document's repository metadata (fill-only)
+    /// and the document moves into its folder structure. The document is the ticket's first attachment archived in a repository.
+    /// Only with <see cref="Enabled"/>; off by default.
+    /// </summary>
+    [JsonPropertyName("fileDocument")] public bool FileDocument { get; init; }
 }
 
 public static class AgentVersionPolicies

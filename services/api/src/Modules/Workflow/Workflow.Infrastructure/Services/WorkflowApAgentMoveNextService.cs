@@ -2026,6 +2026,20 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     {
         await SaveAgentValidationAsync(
             workflowId, workflowInstanceId, apAgentStep, userId, payload, legacyTransactionId, cancellationToken);
+        await SyncDocumentFromAgentResponseAsync(workflowId, workflowInstanceId, tenantId, userId, payload, cancellationToken);
+        await BindEzfbFromRepositoryAsync(tenantId, payload, cancellationToken);
+        await TryApplyDecisionToMatchedStatusFormAsync(tenantId, payload, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task SyncDocumentFromAgentResponseAsync(
+        Guid workflowId,
+        Guid workflowInstanceId,
+        Guid tenantId,
+        Guid userId,
+        MoveToNextStepApAgentPayload payload,
+        CancellationToken cancellationToken = default)
+    {
         await TryApplyRepositoryFieldsFromAgentResponseAsync(
             workflowId,
             workflowInstanceId,
@@ -2044,9 +2058,6 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
             await TryRefileAfterOcrAsync(
                 workflowId, workflowInstanceId, refileRepositoryId, tenantId, refileItemId, userId, cancellationToken);
         }
-
-        await BindEzfbFromRepositoryAsync(tenantId, payload, cancellationToken);
-        await TryApplyDecisionToMatchedStatusFormAsync(tenantId, payload, cancellationToken);
     }
 
     /// <summary>Writes AIAGENTResponse.decision to the form Matched Status control (jsonId column). Does not touch po_row sync.</summary>

@@ -39258,6 +39258,9 @@
           "path": {
             "type": "string",
             "nullable": true
+          },
+          "fileDocument": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

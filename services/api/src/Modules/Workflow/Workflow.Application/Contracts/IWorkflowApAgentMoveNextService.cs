@@ -20,6 +20,20 @@ public interface IWorkflowApAgentMoveNextService
         MoveToNextStepApAgentPayload payload,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The document half of the AP agent's finish: the AP answer's fields go into the document's repository metadata (fill-only: a
+    /// field that already has a value is kept, the ticket number placeholder is replaced), then the document is moved into its folder
+    /// structure as the next version of a matching file there. Needs <c>AiAgentResponseJson</c>, <c>RepositoryId</c> and
+    /// <c>RepositoryItemId</c>; does nothing without them. Best effort, like the AP agent's own call.
+    /// </summary>
+    Task SyncDocumentFromAgentResponseAsync(
+        Guid workflowId,
+        Guid workflowInstanceId,
+        Guid tenantId,
+        Guid userId,
+        MoveToNextStepApAgentPayload payload,
+        CancellationToken cancellationToken = default);
+
     Task AfterApAgentApproveAsync(
         Guid workflowId,
         Guid workflowInstanceId,

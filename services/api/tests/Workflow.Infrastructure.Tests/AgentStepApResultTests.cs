@@ -20,7 +20,9 @@ public sealed class AgentStepApResultTests
     private sealed class FakeApResult : IAgentApResultWriter
     {
         public List<AgentApResultRow> Rows { get; } = new();
+        public List<AgentApResultRow> Filed { get; } = new();
         public bool Throw { get; set; }
+        public bool ThrowOnFile { get; set; }
 
         public Task SaveAsync(AgentApResultRow row, CancellationToken cancellationToken = default)
         {
@@ -28,6 +30,14 @@ public sealed class AgentStepApResultTests
                 throw new InvalidOperationException("table missing");
             Rows.Add(row);
             return Task.CompletedTask;
+        }
+
+        public Task<bool> FileDocumentAsync(AgentApResultRow row, CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnFile)
+                throw new InvalidOperationException("blob storage down");
+            Filed.Add(row);
+            return Task.FromResult(true);
         }
     }
 
@@ -48,7 +58,9 @@ public sealed class AgentStepApResultTests
         return (env, ap, service);
     }
 
-    private static AgentJobArgs Args() => new(Guid.NewGuid(), User, Wf, Inst, Activity, "form-1", null, 1);
+    private static readonly Guid TenantId = Guid.NewGuid();
+
+    private static AgentJobArgs Args() => new(TenantId, User, Wf, Inst, Activity, "form-1", null, 1);
 
     private static AgentRunEnvelope WithOutput(string json) =>
         Envelope("ftl-qualify.qualify") with { Output = JsonDocument.Parse(json).RootElement.Clone() };
@@ -125,6 +137,101 @@ public sealed class AgentStepApResultTests
         await service.ExecuteAsync(Args(), "job-7");
         Assert.Empty(ap.Rows);
         Assert.Single(env.Moves);
+    }
+
+    // ---- apResult.fileDocument (Phase 3b): the ticket's document is filed with the answer, as the AP agent does
+
+    [Fact]
+    public async Task Without_fileDocument_the_document_is_not_filed()
+    {
+        var (_, ap, service) = Build(new AgentNodeApResult { Enabled = true }, Envelope("ftl-qualify.qualify"));
+        await service.ExecuteAsync(Args(), "job-f1");
+        Assert.Single(ap.Rows);
+        Assert.Empty(ap.Filed);
+    }
+
+    [Fact]
+    public async Task FileDocument_files_the_document_with_the_same_answer_and_the_tenant()
+    {
+        var (env, ap, service) = Build(
+            new AgentNodeApResult { Enabled = true, Path = "ap_result", FileDocument = true },
+            WithOutput("""{"decision":"QUALIFY","ap_result":{"decision":"Matched","Invoice No":"INV-7"}}"""));
+        await service.ExecuteAsync(Args(), "job-f2");
+
+        var filed = Assert.Single(ap.Filed);
+        Assert.Equal(TenantId, filed.TenantId);
+        Assert.Equal(Inst, filed.InstanceId);
+        Assert.Equal(Assert.Single(ap.Rows).ResponseJson, filed.ResponseJson);
+        Assert.Single(env.Moves);
+    }
+
+    [Fact]
+    public async Task FileDocument_does_nothing_when_apResult_is_disabled()
+    {
+        var (_, ap, service) = Build(new AgentNodeApResult { Enabled = false, FileDocument = true }, Envelope("ftl-qualify.qualify"));
+        await service.ExecuteAsync(Args(), "job-f3");
+        Assert.Empty(ap.Rows);
+        Assert.Empty(ap.Filed);
+    }
+
+    [Fact]
+    public async Task A_failed_filing_never_stops_the_ticket()
+    {
+        var (env, ap, service) = Build(new AgentNodeApResult { Enabled = true, FileDocument = true }, Envelope("ftl-qualify.qualify"));
+        ap.ThrowOnFile = true;
+        await service.ExecuteAsync(Args(), "job-f4");
+        Assert.Equal("Qualify", Assert.Single(env.Moves).Review);
+    }
+
+    private static WorkflowAttachmentRowDto Attachment(Guid? repo, Guid? item, int minutes, string name = "invoice.pdf") =>
+        new(Guid.NewGuid(), Inst, name, "path/" + name, 100, "application/pdf", DateTime.UtcNow.AddMinutes(minutes), User, null, null, repo, item, null);
+
+    [Fact]
+    public void The_document_is_the_first_archived_attachment_preferring_the_workflow_repository()
+    {
+        Guid workflowRepo = Guid.NewGuid(), otherRepo = Guid.NewGuid();
+        var notArchived = Attachment(null, null, -30, "note.txt");
+        var otherEarlier = Attachment(otherRepo, Guid.NewGuid(), -20, "other.pdf");
+        var start = Attachment(workflowRepo, Guid.NewGuid(), -10, "invoice.pdf");
+        var later = Attachment(workflowRepo, Guid.NewGuid(), -5, "later.pdf");
+
+        Assert.Equal(start, AgentApResultWriter.PickDocument(new[] { later, notArchived, start, otherEarlier }, workflowRepo));
+        Assert.Equal(otherEarlier, AgentApResultWriter.PickDocument(new[] { later, notArchived, start, otherEarlier }, null));
+        Assert.Equal(otherEarlier, AgentApResultWriter.PickDocument(new[] { notArchived, otherEarlier }, workflowRepo)); // none in the workflow's repository
+        Assert.Null(AgentApResultWriter.PickDocument(new[] { notArchived }, workflowRepo));
+    }
+
+    [Fact]
+    public async Task The_writer_files_the_picked_document_through_the_AP_agent_code()
+    {
+        var workflowRepo = Guid.NewGuid();
+        var start = Attachment(workflowRepo, Guid.NewGuid(), -10);
+        var (ap, apStub) = StubProxy<IWorkflowApAgentMoveNextService>.Create();
+        var (attachments, attStub) = StubProxy<IDynamicTableRepository>.Create();
+        attStub.Handlers["GetAttachmentsAsync"] = _ => Task.FromResult<IReadOnlyList<WorkflowAttachmentRowDto>>(new[] { start });
+        var writer = new AgentApResultWriter(ap, attachments);
+        var row = new AgentApResultRow(Wf, Inst, Context(Activity).Step, User, """{"decision":"Matched"}""", workflowRepo, "form-1", null, TenantId);
+
+        Assert.True(await writer.FileDocumentAsync(row));
+
+        var call = Assert.Single(apStub.Calls, c => c.Method == nameof(IWorkflowApAgentMoveNextService.SyncDocumentFromAgentResponseAsync));
+        Assert.Equal(TenantId, call.Args[2]);
+        var payload = Assert.IsType<SaaSApp.Workflow.Application.Workflows.Commands.MoveToNextStep.MoveToNextStepApAgentPayload>(call.Args[4]);
+        Assert.Equal(workflowRepo, payload.RepositoryId);
+        Assert.Equal(start.ItemId, payload.RepositoryItemId);
+        Assert.Equal("""{"decision":"Matched"}""", payload.AiAgentResponseJson);
+    }
+
+    [Fact]
+    public async Task The_writer_files_nothing_when_the_ticket_has_no_archived_document()
+    {
+        var (ap, apStub) = StubProxy<IWorkflowApAgentMoveNextService>.Create();
+        var (attachments, attStub) = StubProxy<IDynamicTableRepository>.Create();
+        attStub.Handlers["GetAttachmentsAsync"] = _ => Task.FromResult<IReadOnlyList<WorkflowAttachmentRowDto>>(new[] { Attachment(null, null, -1) });
+        var row = new AgentApResultRow(Wf, Inst, Context(Activity).Step, User, "{}", null, "form-1", null, TenantId);
+
+        Assert.False(await new AgentApResultWriter(ap, attachments).FileDocumentAsync(row));
+        Assert.DoesNotContain(apStub.Calls, c => c.Method == nameof(IWorkflowApAgentMoveNextService.SyncDocumentFromAgentResponseAsync));
     }
 
     [Theory]

@@ -327,7 +327,7 @@ public sealed class AgentStepService : IAgentStepService
     {
         // Order (integration notes): summary row, mapper, comment, move. Review/failed runs write no form values, but still get a summary row.
         await UpsertSummaryAsync(ctx, workflowId, instanceId, activityId, env, cancellationToken);
-        await TrySaveApResultAsync(ctx, workflowId, instanceId, userId, env, cancellationToken);
+        await TrySaveApResultAsync(ctx, tenantId, workflowId, instanceId, userId, env, cancellationToken);
 
         var decision = AgentOutcomeRouter.Resolve(ctx.Settings, ctx.Step, ctx.AllSteps, env);
         AgentMapResult? map = null;
@@ -405,9 +405,10 @@ public sealed class AgentStepService : IAgentStepService
 
     /// <summary>
     /// Node setting <c>apResult</c> on: the AP-shaped part of a succeeded run's output becomes the ticket's AP result row, so the AP screens
-    /// show it. Best effort, like the summary row: a missing path or a failed write is logged and never changes the route or stops the move.
+    /// show it; with <c>apResult.fileDocument</c> the ticket's document is also filed with it (metadata + folder), as the AP agent does.
+    /// Best effort, like the summary row: a missing path or a failed write is logged and never changes the route or stops the move.
     /// </summary>
-    private async Task TrySaveApResultAsync(AgentStepContext ctx, Guid workflowId, Guid instanceId, Guid userId, AgentRunEnvelope env, CancellationToken cancellationToken)
+    private async Task TrySaveApResultAsync(AgentStepContext ctx, Guid tenantId, Guid workflowId, Guid instanceId, Guid userId, AgentRunEnvelope env, CancellationToken cancellationToken)
     {
         if (_apResult == null || ctx.Settings.ApResult is not { Enabled: true } setting
             || env.Status != AgentRunStatuses.Succeeded || env.Output is not { } output)
@@ -420,15 +421,28 @@ public sealed class AgentStepService : IAgentStepService
             return;
         }
 
+        var row = new AgentApResultRow(
+            workflowId, instanceId, ctx.Step, userId, value.GetRawText(),
+            Guid.TryParse(ctx.RepositoryId, out var repositoryId) ? repositoryId : null, ctx.FormId, ctx.FormEntryId, tenantId);
         try
         {
-            await _apResult.SaveAsync(new AgentApResultRow(
-                workflowId, instanceId, ctx.Step, userId, value.GetRawText(),
-                Guid.TryParse(ctx.RepositoryId, out var repositoryId) ? repositoryId : null, ctx.FormId, ctx.FormEntryId), cancellationToken);
+            await _apResult.SaveAsync(row, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Agent step {ActivityId}: the AP result row could not be saved for instance {InstanceId}.", ctx.Step.ActivityId, instanceId);
+        }
+
+        if (!setting.FileDocument)
+            return;
+        try
+        {
+            if (!await _apResult.FileDocumentAsync(row, cancellationToken))
+                _logger.LogInformation("Agent step {ActivityId}: instance {InstanceId} has no archived document to file.", ctx.Step.ActivityId, instanceId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent step {ActivityId}: the document could not be filed for instance {InstanceId}.", ctx.Step.ActivityId, instanceId);
         }
     }
 
