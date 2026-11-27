@@ -1,5 +1,8 @@
+import type { NavigateOptions } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import Button from '@/components/base/button/Button'
-import onBoardingStore from '../stores/onBoardingStore'
+import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
+import onBoardingStore, { FIRST_STEP } from '../stores/onBoardingStore'
 
 interface Props {
   disabled?: boolean
@@ -8,9 +11,21 @@ interface Props {
 }
 
 const StepFooter = ({ disabled, loading, onNext }: Props) => {
-  const back = onBoardingStore((state) => state.back)
-  const next = onBoardingStore((state) => state.next)
+  const navigate = useNavigate()
   const step = onBoardingStore((state) => state.step)
+  const isWhiteLabel = useIsWhiteLabel()
+  const storeBack = onBoardingStore((state) => state.back)
+  // From the first question, Back returns to the Complete setup page, where every detail can be changed.
+  const back = () =>
+    step === FIRST_STEP
+      ? navigate({
+          to: resolveAuthPath(
+            '/reset-password',
+            isWhiteLabel,
+          ) as NavigateOptions['to'],
+        })
+      : storeBack()
+  const next = onBoardingStore((state) => state.next)
   const totalSteps = onBoardingStore((state) => state.totalSteps)
 
   const handleNext = async () => {
@@ -23,7 +38,7 @@ const StepFooter = ({ disabled, loading, onNext }: Props) => {
 
   return (
     <div className='flex items-center justify-end gap-2'>
-      {step > 1 && (
+      {step > 0 && (
         <Button
           color='gray'
           icon='lucide:arrow-left'

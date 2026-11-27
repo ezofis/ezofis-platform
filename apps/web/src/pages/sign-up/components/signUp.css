@@ -1,0 +1,39 @@
+/* Check your email (sign-up design): six 48 x 52 boxes, 20px digits, centred. */
+.su-otp {
+  justify-content: center;
+  gap: 10px !important;
+  --group-gap: 10px;
+  min-height: 52px;
+}
+.su-otp .mantine-PinInput-pinInput {
+  flex: 0 0 48px !important;
+  width: 48px;
+  height: 52px;
+}
+.su-otp .mantine-PinInput-pinInput,
+.su-otp .mantine-Input-wrapper {
+  --input-height: 52px;
+}
+.su-otp input {
+  width: 48px !important;
+  height: 52px !important;
+  min-height: 52px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--gray-13);
+}
+.su-otp input:focus {
+  border-color: var(--primary-7);
+  box-shadow: 0 0 0 3px var(--primary-2);
+}
+@media (max-width: 400px) {
+  .su-otp {
+    gap: 6px;
+  }
+  .su-otp input {
+    width: calc((100vw - 82px) / 6) !important;
+  }
+}

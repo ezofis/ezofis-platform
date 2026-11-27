@@ -11,7 +11,6 @@ import Button from '@/components/base/button/Button'
 import GoogleButton from '@/components/base/button/GoogleButton'
 import MicrosoftButton from '@/components/base/button/MicrosoftButton'
 import Divider from '@/components/base/Divider'
-import Icon from '@/components/base/icon/Icon'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
@@ -275,30 +274,41 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
     }
   }
 
+  // Layout and type follow the sign-up design (ezofis-signup-flow.html): 420px column, 20/600 title, 13px body,
+  // 32px buttons, 36px email field, and its spacing between blocks.
   return (
-    <>
-      <IconIllustrated icon='tabler:user-plus' />
+    <div className='su-form mx-auto flex w-full max-w-105 flex-col'>
+      <IconIllustrated className='mb-5.5' icon='tabler:user-plus' />
       <Title
-        className='text-center'
+        className='mb-6 text-center'
         description={t`Everything you set up stays when you upgrade.`}
+        descriptionClassName='mt-1.5 text-13/5 text-gray-11'
         level={1}
-        title={t`Start your free 7-day trial`}
+        title={t`Start your free 14-day trial`}
       />
 
-      <div className='space-y-3'>
-        <GoogleButton onClick={handleGoogleSignUp} />
-        <MicrosoftButton onClick={handleMicrosoftSignUp} />
+      <div className='flex flex-col gap-3'>
+        <GoogleButton
+          className='h-8 text-13 font-medium'
+          onClick={handleGoogleSignUp}
+        />
+        <MicrosoftButton
+          className='h-8 text-13 font-medium'
+          onClick={handleMicrosoftSignUp}
+        />
       </div>
 
-      <Divider label='Or' />
+      <Divider className='my-5' label='Or' />
 
       <InputText
-        className='-mt-2'
         label='Email'
-        leftSection={<Icon className='text-gray-9' name='lucide:mail' />}
         placeholder={`${isWhiteLabel ? 'hello@example.com' : 'hello@ezofis.com'}`}
         value={email}
         autoFocus
+        classNames={{
+          input: 'h-9 text-13 font-medium',
+          label: 'mb-2 text-13 font-medium',
+        }}
         onChange={(v) => {
           setEmail(v)
           clearError()
@@ -308,56 +318,55 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         }}
       />
 
-      <div className='space-y-3'>
-        <Button
-          className='w-full justify-center'
-          label='Continue'
-          loading={loading}
-          onClick={handleEmailSendOtp}
+      <Button
+        className='mt-6 h-8 w-full justify-center text-13 font-medium'
+        label='Continue'
+        loading={loading}
+        onClick={handleEmailSendOtp}
+      />
+
+      {error && (
+        <Alert
+          className='mt-3'
+          variant='primary'
+          text={
+            tenantEmail ? (
+              <Trans>
+                An account with this email already exists. Use a different
+                email, or{' '}
+                <button
+                  className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
+                  type='button'
+                  onClick={continueToSignIn}
+                >
+                  sign in instead
+                </button>
+                .
+              </Trans>
+            ) : (
+              error
+            )
+          }
         />
+      )}
 
-        {error && (
-          <Alert
-            className='mt-2'
-            variant='primary'
-            text={
-              tenantEmail ? (
-                <Trans>
-                  An account with this email already exists. Use a different
-                  email, or{' '}
-                  <button
-                    className='font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 active:opacity-70'
-                    type='button'
-                    onClick={continueToSignIn}
-                  >
-                    sign in instead
-                  </button>
-                  .
-                </Trans>
-              ) : (
-                error
-              )
-            }
-          />
-        )}
-
-        {!isWhiteLabel && (
-          <p className='text-center text-13 leading-5 text-balance text-gray-10'>
-            <Trans>
-              By continuing, you agree to our{' '}
-              <LegalLink className='whitespace-nowrap' href={TERMS_URL}>
-                Terms and Conditions
-              </LegalLink>{' '}
-              and{' '}
-              <LegalLink className='whitespace-nowrap' href={PRIVACY_URL}>
-                Privacy Policy
-              </LegalLink>
-              .
-            </Trans>
-          </p>
-        )}
-      </div>
-    </>
+      {!isWhiteLabel && (
+        <p className='mt-5 text-center text-13/5 text-balance text-gray-10'>
+          <Trans>
+            By continuing, you agree to our
+            <br />
+            <LegalLink className='whitespace-nowrap' href={TERMS_URL}>
+              Terms and Conditions
+            </LegalLink>{' '}
+            and{' '}
+            <LegalLink className='whitespace-nowrap' href={PRIVACY_URL}>
+              Privacy Policy
+            </LegalLink>
+            .
+          </Trans>
+        </p>
+      )}
+    </div>
   )
 }
 

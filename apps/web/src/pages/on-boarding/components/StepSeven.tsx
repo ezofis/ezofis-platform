@@ -1,10 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { savePreQuestions } from '@/api/apiRouter'
 import { refreshUserSession } from '@/api/v6/auth'
+import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
-import InputRadioCard from '@/components/base/inputs/InputRadioCard'
-import InputRadioIndicator from '@/components/base/inputs/InputRadioIndicator'
+import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import showToast from '@/components/base/toast/showToast'
 import {
   createSandbox,
@@ -21,10 +21,11 @@ import {
 } from '@/features/sandbox/startInSandbox'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import authUserStore from '@/stores/authUserStore'
-import cn from '@/utils/cn'
+import { useIsWhiteLabel } from '@/utils/whiteLabel'
+import { createAccount } from '../createAccount'
 import onBoardingStore from '../stores/onBoardingStore'
-import StepFooter from './StepFooter'
-import StepHeader from './StepHeader'
+import LaunchScreen from './LaunchScreen'
+import SetupNav from './SetupNav'
 import './onboarding-choice.css'
 
 const SETUP_QUESTION = 'What would you like to set up?'
@@ -59,16 +60,6 @@ const SETUPS: {
   },
 ]
 
-/** The setup that is not `id`, named on a card as also available. */
-const otherSetup = (id: SetupChoice) => SETUPS.find((o) => o.id !== id)!
-
-/** One line under the Sandbox / App switch, instead of a card of its own (keeps the page short). */
-const ENV_NOTES: Record<Env, string> = {
-  app: 'Your live workspace, used by your team straight away (7-day free trial). A sandbox with the same setup is created too.',
-  sandbox:
-    'Practise safely with sample data. Nothing reaches your live data or your team.',
-}
-
 /** Creates the live App from the sign-up sandbox (go live) and waits for it. Returns an error text or ''. */
 const createAppNow = async (): Promise<string> => {
   const started = await goLive()
@@ -92,33 +83,21 @@ const createAppNow = async (): Promise<string> => {
  */
 const StepSeven = () => {
   const navigate = useNavigate()
+  const isWhiteLabel = useIsWhiteLabel()
   const answers = onBoardingStore((state) => state.answers)
+  const back = onBoardingStore((state) => state.back)
   const setAnswer = onBoardingStore((state) => state.setAnswer)
 
   // Agentic Workflow is the default. It is saved when the user continues, also if they never touch the cards.
   const [setup, setSetup] = useState<null | SetupChoice>(
     SETUPS.find((s) => s.answer === answers[SETUP_QUESTION])?.id ?? 'ap',
   )
-  const [env, setEnv] = useState<Env>(
-    answers[WHERE_QUESTION] === 'App' ? 'app' : 'sandbox',
-  )
+  // Always starts in the Sandbox (the default); the Sandbox / App choice is not shown.
+  const [env] = useState<Env>('sandbox')
   const [loading, setLoading] = useState(false)
-  // Sign-up starts in a sandbox (one workspace). Picking App here creates the live App now as well (two workspaces:
-  // App + a sandbox with the same setup) and the chosen setup starts in the App.
-  const [inSandbox, setInSandbox] = useState(false)
-  useEffect(() => {
-    void getSandboxStatus().then(({ data }) =>
-      setInSandbox(data?.environment === 'sandbox'),
-    )
-  }, [])
-
   const chooseSetup = (id: SetupChoice) => {
     setSetup(id)
     setAnswer(SETUP_QUESTION, SETUPS.find((s) => s.id === id)!.answer)
-  }
-  const chooseEnv = (value: Env) => {
-    setEnv(value)
-    setAnswer(WHERE_QUESTION, value === 'app' ? 'App' : 'Sandbox')
   }
 
   const handleSubmit = async () => {
@@ -131,6 +110,19 @@ const StepSeven = () => {
       // Both answers are saved, also when the defaults were not touched.
       setAnswer(SETUP_QUESTION, SETUPS.find((s) => s.id === setup)!.answer)
       setAnswer(WHERE_QUESTION, env === 'app' ? 'App' : 'Sandbox')
+
+      // The account is created here, at the very end, so Back could change every detail until now.
+      const accountError = await createAccount(isWhiteLabel)
+      if (accountError) {
+        showToast({ message: accountError, variant: 'error' })
+        return
+      }
+      // Sign-up starts in a sandbox (one workspace). Picking App creates the live App now as well (two workspaces:
+      // App + a sandbox with the same setup). Asked now, because the account did not exist before.
+      const { data: sbx } = await getSandboxStatus()
+      const startedInSandbox = sbx?.environment === 'sandbox'
+      // Keep it in the app's sandbox store now, so the Sandbox banner shows as soon as the workspace opens.
+      if (sbx) useSandboxStore.getState().setStatus(sbx)
 
       const currentAnswers = onBoardingStore.getState().answers
       const formattedPayload = {
@@ -155,7 +147,7 @@ const StepSeven = () => {
       }
 
       const goHome = () => void navigate({ replace: true, to: '/' })
-      if (inSandbox && env === 'app') {
+      if (startedInSandbox && env === 'app') {
         // Live App: create it from this sandbox (same setup and users), then open it and start the setup there.
         const error = await createAppNow()
         if (error) {
@@ -168,11 +160,11 @@ const StepSeven = () => {
         else leaving = true
         return
       }
-      if (!inSandbox && env === 'app') {
+      if (!startedInSandbox && env === 'app') {
         // Already in a live App (older sign-ups): also create its sandbox with the same setup, in the background.
         void createSandbox()
       }
-      if (env === 'sandbox' && !inSandbox) {
+      if (env === 'sandbox' && !startedInSandbox) {
         // Start building the sandbox now; the App waits for it with a short loader, switches into it and starts
         // the chosen setup there.
         void createSandbox()
@@ -197,104 +189,101 @@ const StepSeven = () => {
     }
   }
 
-  return (
-    <div className='flex flex-col gap-4'>
-      <StepHeader
-        description='Choose where to start. You can set up the other later from settings.'
-        icon='lucide:rocket'
-        title='What would you like to set up?'
-      />
+  const company = authUserStore((st) => st.signUpUserData.organisation)
 
-      <div aria-label='Setup type' className='space-y-3' role='radiogroup'>
+  // While the workspace opens: "Your workspace is active".
+  if (loading) return <LaunchScreen setup={setup} />
+
+  // Look follows the sign-up design's "Activate your workspace" step.
+  return (
+    <div className='flex flex-col gap-6'>
+      <div className='text-center'>
+        <IconIllustrated className='mb-5.5' icon='lucide:rocket' />
+        <h1 className='text-20/7 font-semibold text-gray-13'>
+          Activate your workspace
+        </h1>
+        <p className='mt-1.5 text-13/5 text-gray-11'>
+          {company ? `${company} is ready. ` : ''}Choose what your first AI
+          agent should work on.
+        </p>
+      </div>
+      <SetupNav active={3} />
+
+      <div aria-label='Setup type' className='sf-act-grid' role='radiogroup'>
         {SETUPS.map((s) => (
-          <InputRadioCard
-            checked={setup === s.id}
-            className='obc-card'
+          <button
+            aria-checked={setup === s.id}
+            className='sf-act-tile'
             key={s.id}
+            role='radio'
+            type='button'
             onClick={() => chooseSetup(s.id)}
           >
-            <div className='flex gap-3'>
-              <div
-                className={cn(
-                  'obc-icbox flex size-10 shrink-0 items-center justify-center rounded-xl border transition-all',
-                  setup === s.id
-                    ? 'border-primary-3 bg-primary-2 text-primary-11'
-                    : 'border-gray-2 bg-gray-1 text-gray-11',
-                )}
-              >
-                <Icon className='size-5' name={s.icon} />
-              </div>
-              <div className='min-w-0 flex-1 space-y-1 text-13'>
-                <div className='flex items-center gap-2 font-medium tracking-tight text-gray-13'>
-                  {s.title}
-                  {s.tag && <span className='obc-tag ai'>{s.tag}</span>}
-                </div>
-                <div className='text-13/5 text-pretty text-gray-10'>
-                  {s.desc}
-                </div>
-                {s.example && (
-                  <div className='obc-example'>
-                    <Icon name='lucide:file-text' />
-                    <span>
-                      <b>Example:</b> {s.example}
-                    </span>
-                  </div>
-                )}
-                <div className='obc-also'>
-                  <Icon name={otherSetup(s.id).icon} />
-                  <span>
-                    You can also configure <b>{otherSetup(s.id).title}</b>.
-                  </span>
-                </div>
-              </div>
-              <div className='flex size-5 items-center justify-center self-start'>
-                <InputRadioIndicator checked={setup === s.id} />
-              </div>
-            </div>
-          </InputRadioCard>
+            <span className='sf-act-top'>
+              <span className='sf-act-ico'>
+                <Icon name={s.icon} />
+              </span>
+              <span className='sf-act-title'>
+                <span className='sf-act-t'>{s.title}</span>
+                <span className='sf-act-badge'>
+                  <Icon
+                    name={
+                      s.id === 'ap' ? 'lucide:sparkles' : 'lucide:scan-text'
+                    }
+                  />
+                  {s.id === 'ap' ? 'AI agents' : 'AI extraction'}
+                </span>
+              </span>
+              <span aria-hidden='true' className='sf-act-radio' />
+            </span>
+            <span className='sf-act-d'>{s.desc}</span>
+            <span className='sf-act-foot'>
+              <Icon
+                name={s.id === 'ap' ? 'lucide:workflow' : 'lucide:file-text'}
+              />
+              <span>
+                <span className='sf-act-k'>Start with</span>{' '}
+                {s.id === 'ap'
+                  ? 'Accounts Payable agent'
+                  : 'Smart document repository'}
+              </span>
+            </span>
+          </button>
         ))}
       </div>
 
-      <div className='obc-env'>
-        <p className='obc-label'>{WHERE_QUESTION}</p>
-        <div aria-label='Environment' className='obc-toggle' role='radiogroup'>
-          <span
-            className='obc-thumb'
-            style={{
-              transform: `translateX(${env === 'app' ? '100%' : '0'})`,
-            }}
-          />
-          {(['sandbox', 'app'] as const).map((value) => (
-            <button
-              aria-checked={env === value}
-              className='obc-envbtn'
-              key={value}
-              role='radio'
-              type='button'
-              onClick={() => chooseEnv(value)}
-            >
-              <Icon
-                name={value === 'app' ? 'lucide:globe' : 'lucide:flask-conical'}
-              />
-              {value === 'app' ? 'App' : 'Sandbox'}
-              {value === 'sandbox' && (
-                <span className='obc-tag rec'>Recommended</span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <p className='obc-envnote' key={env}>
-          <Icon name='lucide:info' />
-          <span>{ENV_NOTES[env]}</span>
-        </p>
+      {/* Display only: the workspace always starts in the Sandbox, which comes with sample data. */}
+      <div className='sf-act-switch'>
+        <span aria-hidden='true' className='sf-sw on' />
+        <span>
+          <b>Start with sample data</b>{' '}
+          <span className='sf-tag-ok'>Recommended</span>
+          <br />
+          <span className='sf-act-hint'>
+            Watch the agent work on sample documents. Nothing touches live data.
+          </span>
+        </span>
       </div>
 
-      <StepFooter
-        disabled={setup === null}
-        loading={loading}
-        onNext={handleSubmit}
-      />
+      <div className='flex flex-col items-center gap-3.5'>
+        <Button
+          className='h-10 w-full justify-center text-14'
+          disabled={setup === null}
+          label='Activate workspace'
+          loading={loading}
+          suffixIcon='lucide:arrow-right'
+          onClick={() => void handleSubmit()}
+        />
+        <p className='text-13 text-gray-10'>
+          <button
+            className='font-medium text-primary-9 transition-colors hover:text-primary-10'
+            type='button'
+            onClick={back}
+          >
+            {'\u2190'} Back
+          </button>
+        </p>
+      </div>
     </div>
   )
 }

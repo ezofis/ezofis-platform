@@ -1,11 +1,13 @@
 import { Progress } from '@mantine/core'
-import onBoardingStore from '../stores/onBoardingStore'
+import onBoardingStore, { FIRST_STEP } from '../stores/onBoardingStore'
 
 const StepIndicator = () => {
   const step = onBoardingStore((state) => state.step)
   const totalSteps = onBoardingStore((state) => state.totalSteps)
 
-  const progress = Math.round((step / totalSteps) * 100)
+  const progress = Math.round(
+    ((step - FIRST_STEP + 1) / (totalSteps - FIRST_STEP + 1)) * 100,
+  )
 
   return (
     <Progress

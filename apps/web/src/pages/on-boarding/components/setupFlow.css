@@ -1,0 +1,558 @@
+/* Sign-up flow after the email step (Complete setup → Personalize → Activate), from the ezofis-signup-flow design. */
+
+/* Progress pill */
+.sf-wf {
+  display: flex;
+  /* Centred on the column at its full width (it may be wider than the form): never cut off or scrolled. */
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 4px;
+  flex-wrap: wrap;
+  border: 1px solid var(--gray-3);
+  border-radius: 999px;
+  background: var(--surface);
+  scrollbar-width: none;
+}
+.sf-wf-i {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--gray-11);
+}
+.sf-wf-i.cur {
+  border: 1px solid var(--primary-4);
+  background: var(--primary-1);
+  font-weight: 600;
+  color: var(--primary-11);
+}
+.sf-wf-i.next {
+  color: var(--gray-10);
+}
+.sf-wf-dot {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--gray-5);
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray-10);
+}
+.sf-wf-dot svg {
+  width: 11px;
+  height: 11px;
+}
+.sf-wf-dot.ok {
+  border-color: var(--green-9);
+  background: var(--green-9);
+  color: #fff;
+}
+.sf-wf-i.cur .sf-wf-dot {
+  border-color: var(--primary-9);
+  background: var(--primary-9);
+  color: #fff;
+}
+.sf-wf-m {
+  font-weight: 400;
+  color: var(--primary-8);
+}
+.sf-wf-sep {
+  display: grid;
+  place-items: center;
+  color: var(--gray-8);
+}
+.sf-wf-sep svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* "We filled in your details" note */
+.sf-prefill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--primary-4);
+  border-radius: 6px;
+  background: var(--primary-1);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--primary-11);
+}
+
+/* Personalize: the sentence with inline dropdowns */
+.sf-ml-card {
+  padding: 16px 20px 14px;
+  border: 1px solid var(--gray-3);
+  border-radius: 10px;
+  background: var(--gray-1);
+}
+.sf-ml-line {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 40px;
+  color: var(--gray-13);
+}
+.sf-ml {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 1px;
+  border: 0;
+  border-bottom: 1.5px dashed var(--primary-6);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--primary-9);
+  vertical-align: baseline;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.sf-ml:hover,
+.sf-ml:focus-visible,
+.sf-ml[aria-expanded='true'] {
+  border-bottom-style: solid;
+  border-bottom-color: var(--primary-9);
+  outline: none;
+}
+.sf-ml.empty {
+  font-weight: 500;
+  color: var(--primary-7);
+}
+.sf-ml-chev {
+  width: 14px;
+  height: 14px;
+  color: var(--primary-8);
+}
+.sf-ml-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gray-10);
+}
+.sf-ml-done svg {
+  color: var(--green-9);
+}
+
+/* "Add more details" */
+.sf-more-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 2px 6px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-9);
+}
+.sf-more-btn .opt {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray-9);
+}
+.sf-lbl {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gray-11);
+}
+.sf-seg {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--gray-2);
+}
+.sf-seg button {
+  height: 30px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--gray-11);
+}
+.sf-seg button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+  color: var(--primary-9);
+}
+.sf-hint {
+  min-height: 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gray-10);
+}
+.sf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--gray-5);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--gray-11);
+  transition: 0.12s;
+}
+.sf-chip:hover {
+  border-color: var(--primary-7);
+  background: var(--primary-1);
+}
+.sf-chip[aria-pressed='true'] {
+  border-color: var(--primary-9);
+  background: var(--primary-9);
+  color: #fff;
+}
+
+/* Back / Continue, kept at the bottom */
+.sf-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0 16px;
+  background: linear-gradient(to top, var(--surface) 75%, transparent);
+}
+
+/* Activate your workspace */
+.sf-act-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 22px;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    var(--secondary-9, #00bcd4),
+    var(--primary-9)
+  );
+  color: #fff;
+}
+.sf-act-mark svg {
+  width: 26px;
+  height: 26px;
+}
+.sf-act-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+@media (max-width: 560px) {
+  .sf-act-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.sf-act-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--gray-3);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+.sf-act-tile:hover {
+  border-color: var(--primary-5);
+  transform: translateY(-1px);
+}
+.sf-act-tile[aria-checked='true'] {
+  border-color: var(--primary-9);
+  box-shadow:
+    0 0 0 3px var(--primary-2),
+    0 8px 22px rgb(124 92 255 / 0.1);
+}
+.sf-act-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 0;
+}
+.sf-act-ico {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--primary-4);
+  border-radius: 10px;
+  background: var(--primary-1);
+  color: var(--primary-9);
+  transition: 0.15s;
+}
+.sf-act-ico svg {
+  width: 20px;
+  height: 20px;
+}
+.sf-act-tile[aria-checked='true'] .sf-act-ico {
+  border-color: var(--primary-9);
+  background: var(--primary-9);
+  color: #fff;
+}
+.sf-act-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding-right: 24px;
+}
+.sf-act-t {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--gray-13);
+}
+.sf-act-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: var(--primary-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--primary-10);
+}
+.sf-act-badge svg {
+  width: 12px;
+  height: 12px;
+}
+.sf-act-radio {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--gray-6);
+  border-radius: 50%;
+  transition: 0.15s;
+}
+.sf-act-tile[aria-checked='true'] .sf-act-radio {
+  border: 5px solid var(--primary-9);
+}
+.sf-act-d {
+  flex: 1;
+  padding: 12px 16px 16px;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--gray-10);
+}
+.sf-act-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--gray-3);
+  background: var(--gray-1);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-13);
+}
+.sf-act-foot svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--primary-9);
+}
+.sf-act-k {
+  font-weight: 400;
+  color: var(--gray-10);
+}
+.sf-act-tile[aria-checked='true'] .sf-act-foot {
+  border-top-color: var(--primary-4);
+  background: var(--primary-1);
+}
+
+/* "Start with sample data" row */
+.sf-act-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--gray-3);
+  border-radius: 10px;
+  background: var(--gray-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--gray-11);
+}
+.sf-act-switch b {
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.sf-sw {
+  position: relative;
+  flex: 0 0 34px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 20px;
+  background: var(--gray-6);
+}
+.sf-sw::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  content: '';
+}
+.sf-sw.on {
+  background: var(--green-9);
+}
+.sf-sw.on::after {
+  left: 16px;
+}
+.sf-tag-ok {
+  padding: 1px 6px;
+  border-radius: 20px;
+  background: var(--green-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--green-11);
+}
+.sf-act-hint {
+  font-size: 12px;
+  color: var(--gray-10);
+}
+
+/* Launch: "Your workspace is active" */
+.sf-launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: center;
+  animation: sf-in 0.3s ease;
+}
+@keyframes sf-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sf-launch-ring {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 22px;
+  border: 12px solid var(--gray-3);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--green-9);
+}
+.sf-launch-ring svg {
+  width: 22px;
+  height: 22px;
+}
+.sf-launch-bar {
+  width: 100%;
+  height: 6px;
+  margin: 22px 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--gray-3);
+}
+.sf-launch-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--secondary-9, #00bcd4),
+    var(--primary-9)
+  );
+  transition: width 0.4s linear;
+}
+.sf-launch-recs {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+.sf-rec {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--gray-3);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.sf-rec-ico {
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--primary-1);
+  color: var(--primary-9);
+}
+.sf-rec-ico svg {
+  width: 14px;
+  height: 14px;
+}
+.sf-rec b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-13);
+}
+.sf-rec span span,
+.sf-rec > span:last-child > span {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--gray-10);
+}
