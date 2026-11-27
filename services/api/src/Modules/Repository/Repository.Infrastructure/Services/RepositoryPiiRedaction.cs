@@ -19,6 +19,9 @@ internal static class RepositoryPiiRedaction
             ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionFieldIds" text NULL;
             ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionUsers" text NULL;
             ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionLevel" varchar(32) NULL;
+            -- Not PII: the folder's version display setting (RepositoryVersionDisplay), kept here so every
+            -- path that reads the folder row already has the column.
+            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "VersionDisplayMode" varchar(32) NULL;
             """;
         await using var cmd = new NpgsqlCommand(sql, connection);
         await cmd.ExecuteNonQueryAsync(cancellationToken);

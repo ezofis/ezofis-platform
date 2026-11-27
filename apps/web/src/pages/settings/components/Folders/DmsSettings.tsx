@@ -91,6 +91,11 @@ import {
   resolveFolderPiiSettings,
   writeCachedFolderPiiSettings,
 } from '@/pages/folders/utils/folderPiiSettings'
+import {
+  VERSION_DISPLAY_OPTIONS,
+  versionDisplayCodeToLabel,
+  versionDisplayLabelToCode,
+} from '@/pages/settings/helpers/versionDisplayMode'
 import usePiiAiFieldsStore, {
   flushPiiAiFields,
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
@@ -1381,6 +1386,7 @@ export default function DmsFolderConfiguration({
             details,
           ),
         )
+        setDisplayMode(versionDisplayCodeToLabel(details.versionDisplayMode))
         setStep(1)
         setShowWizard(true)
 
@@ -1807,6 +1813,7 @@ export default function DmsFolderConfiguration({
         selectedStorageOption.storageProviderCode === 'EZOFIS'
           ? undefined
           : storageConnectorId || undefined,
+      versionDisplayMode: versionDisplayLabelToCode(displayMode),
     }
 
     try {
@@ -2032,6 +2039,7 @@ export default function DmsFolderConfiguration({
         selectedStorageOption.storageProviderCode === 'EZOFIS'
           ? undefined
           : storageConnectorId,
+      versionDisplayMode: versionDisplayLabelToCode(displayMode),
     }
 
     // A folder that already has files can't simply change storage: ask whether to move the files to the new
@@ -5759,11 +5767,7 @@ function WizardContent({
   }
 
   if (step === 4) {
-    const displayOptions = [
-      'Show Latest Version Only',
-      'Show All Versions',
-      'Version History Panel',
-    ] as const
+    const displayOptions = VERSION_DISPLAY_OPTIONS
 
     return (
       <SettingsFormSection>

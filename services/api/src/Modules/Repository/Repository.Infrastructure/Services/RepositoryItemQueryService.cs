@@ -81,6 +81,11 @@ public sealed class RepositoryItemQueryService : IRepositoryItemQueryService
         var where = new List<string> { "i.repository_id = @RepositoryId", RepositoryItemVisibility.Predicate(tableColumns, "i") };
         var parameters = new List<NpgsqlParameter> { new("@RepositoryId", repositoryId) };
 
+        // Folder set to "Show Latest Version Only": list just the newest version of each file. The newest is
+        // picked among all visible files, so a search or filter never brings back an older version.
+        if (RepositoryVersionDisplay.ShowsLatestOnly(repo.VersionDisplayMode))
+            where.Add(RepositoryVersionDisplay.BuildLatestOnlyPredicate(table, tableColumns, "i"));
+
         if (statusValues.Count > 0)
         {
             var matchingWorkflowIds = await ResolveMatchingWorkflowInstanceIdsAsync(
