@@ -18,7 +18,14 @@ public interface IWorkflowInboxShareAssignmentService
       Guid modifiedByUserId,
       int action = 1,
       CancellationToken cancellationToken = default);
+
+  /// <summary>Workflow name and request number (e.g. REQ-12) of the ticket, for the share email.</summary>
+  Task<WorkflowShareTicketInfo?> GetTicketInfoAsync(
+      Guid workflowInstanceId,
+      CancellationToken cancellationToken = default);
 }
+
+public sealed record WorkflowShareTicketInfo(string WorkflowName, string? RequestNo);
 
 public sealed record WorkflowInboxShareAssignmentResult(
     Guid WorkflowId,

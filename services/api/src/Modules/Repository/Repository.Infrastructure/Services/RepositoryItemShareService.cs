@@ -72,6 +72,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             sourceDashboardId: null,
             sourceWorkflowId: null,
             externalOnly: true,
+            ticket: null,
             cancellationToken);
 
     public async Task<CreateRepositoryItemShareResult> CreateFilterShareAsync(
@@ -109,6 +110,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             sourceDashboardId: null,
             sourceWorkflowId: null,
             externalOnly: true,
+            ticket: null,
             cancellationToken);
     }
 
@@ -132,6 +134,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         Guid itemId,
         Guid sharedByUserId,
         CreateWorkflowInboxShareRequest request,
+        WorkflowShareEmailTicket? ticket = null,
         CancellationToken cancellationToken = default) =>
         CreateShareInternalAsync(
             sourceTenantId,
@@ -149,6 +152,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             sourceDashboardId: null,
             sourceWorkflowId: null,
             externalOnly: false,
+            ticket,
             cancellationToken);
 
     public Task<CreateRepositoryItemShareResult> CreateDashboardShareAsync(
@@ -175,6 +179,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             dashboardId,
             workflowId,
             externalOnly: true,
+            ticket: null,
             cancellationToken);
 
     private async Task<CreateRepositoryItemShareResult> CreateShareInternalAsync(
@@ -193,6 +198,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         Guid? sourceDashboardId,
         Guid? sourceWorkflowId,
         bool externalOnly,
+        WorkflowShareEmailTicket? ticket,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email) || email.IndexOf('@') < 1)
@@ -325,6 +331,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             senderName,
             senderEmail,
             orgName,
+            ticket,
             cancellationToken);
 
         return new CreateRepositoryItemShareResult(
@@ -795,6 +802,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         string? senderName,
         string? senderEmail,
         string? orgName,
+        WorkflowShareEmailTicket? ticket,
         CancellationToken cancellationToken)
     {
         try
@@ -816,7 +824,10 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                 return;
             }
 
-            var subjectKind = isDashboardShare ? "dashboard" : isFilterShare ? "filtered repository view" : "document";
+            var isTicketShare = ticket != null;
+            var subjectKind = isTicketShare
+                ? "workflow request"
+                : isDashboardShare ? "dashboard" : isFilterShare ? "filtered repository view" : "document";
             var docName = isDashboardShare
                 ? "Dashboard"
                 : isFilterShare
@@ -825,11 +836,16 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             var messageBlock = string.IsNullOrWhiteSpace(message)
                 ? ""
                 : $"<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">{EzofisOtpMail.EncodeDisplayText(message)}</p>";
-            var guestNote = !guestInvite
-                ? "<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">If you do not have an account, sign up with this email address, then open the link again after login.</p>"
-                : isNew
-                    ? "<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">An account has been prepared for you. Open the link to <strong>set your password</strong> or sign in with Google/Microsoft, then view the shared content.</p>"
-                    : "<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">Open the link and <strong>sign in</strong> with your existing account to view the shared content.</p>";
+            // Guests open the link and verify their email with a one-time code: no account / password note.
+            var guestNote = guestInvite
+                ? ""
+                : "<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">If you do not have an account, sign up with this email address, then open the link again after login.</p>";
+            var detailRows = isTicketShare
+                ? $"<li><strong>Workflow:</strong> {EzofisOtpMail.EncodeDisplayText(ticket!.WorkflowName)}</li>"
+                  + (string.IsNullOrWhiteSpace(ticket.RequestNo)
+                      ? ""
+                      : $"<li><strong>Request No:</strong> {EzofisOtpMail.EncodeDisplayText(ticket.RequestNo)}</li>")
+                : $"<li><strong>Document name:</strong> {EzofisOtpMail.EncodeDisplayText(docName)}</li>";
             var safeUrl = WebUtility.HtmlEncode(shareUrl);
             var safeSenderEmail = WebUtility.HtmlEncode(senderEmail ?? "");
             var senderEmailRow = string.IsNullOrWhiteSpace(senderEmail)
@@ -847,7 +863,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                     <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">We have received a request to share this {WebUtility.HtmlEncode(subjectKind)} with you.</p>
                     <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
                     <ul style="margin:0 0 8px;padding-left:20px;font-size:15px;line-height:1.8;color:#222;">
-                      <li><strong>Document name:</strong> {EzofisOtpMail.EncodeDisplayText(docName)}</li>
+                      {detailRows}
                       <li><strong>Company:</strong> {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(orgName) ? "ezofis" : orgName.Trim())}</li>
                       <li><strong>Sender:</strong> {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(senderName) ? "Ezofis" : senderName.Trim())}</li>
                       {senderEmailRow}
@@ -865,9 +881,13 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                 </html>
                 """;
 
-            var subject = string.IsNullOrWhiteSpace(fileName) || isDashboardShare || isFilterShare
-                ? _options.EmailSubject
-                : $"{_options.EmailSubject}: {fileName.Trim()}";
+            var subject = isTicketShare
+                ? string.IsNullOrWhiteSpace(ticket!.RequestNo)
+                    ? $"A workflow request was shared with you: {ticket.WorkflowName}"
+                    : $"A workflow request was shared with you: {ticket.RequestNo.Trim()}"
+                : string.IsNullOrWhiteSpace(fileName) || isDashboardShare || isFilterShare
+                    ? _options.EmailSubject
+                    : $"{_options.EmailSubject}: {fileName.Trim()}";
             using var mail = new MailMessage
             {
                 From = EzofisMailAddress.From(settings.EmailId, senderName),
