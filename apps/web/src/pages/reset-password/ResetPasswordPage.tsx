@@ -1,22 +1,23 @@
 import type { NavigateOptions } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
+import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
-import { apiRouter } from '@/api/apiRouter'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputText from '@/components/base/inputs/InputText'
 import InputPassword from '@/components/base/inputs/password/InputPassword'
 import Title from '@/components/base/Title'
-import showToast from '@/components/base/toast/showToast'
 // import HeroText from '@/components/common/HeroText'
 import LegalLink from '@/layouts/auth/components/LegalLink'
 import PasswordRequirements, {
   requirementsConfig,
 } from '@/layouts/auth/components/PasswordRequirements'
-import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import SetupNav from '@/pages/on-boarding/components/SetupNav'
+import onBoardingStore from '@/pages/on-boarding/stores/onBoardingStore'
 import authUserStore from '@/stores/authUserStore'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
@@ -29,6 +30,8 @@ const ResetPasswordPage = () => {
   const requiresConsent = !isWhiteLabel
   const { signUpUserData, setSignUpUserData } = authUserStore()
   const accountEmail = signUpUserData.email
+  // Back from the questions: the page slides in from the left instead of the right.
+  const [cameBack] = useState(() => Boolean(signUpUserData.firstName))
 
   const loginType = String(signUpUserData.loginType || 'EZOFIS').toUpperCase()
   const isSocial = useMemo(
@@ -42,11 +45,14 @@ const ResetPasswordPage = () => {
     signUpUserData.organisation || '',
   )
   const [password, setPassword] = useState(signUpUserData.password || '')
-  const [confirmPassword, setConfirmPassword] = useState('')
+  // Coming back from onboarding keeps what was typed.
+  const [confirmPassword, setConfirmPassword] = useState(
+    signUpUserData.password || '',
+  )
 
-  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const acceptedTerms = onBoardingStore((s) => s.termsAccepted)
+  const setAcceptedTerms = onBoardingStore((s) => s.setTermsAccepted)
   const [consentError, setConsentError] = useState<string | undefined>()
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // The sign-up details only live in memory, so a refresh loses the email. Start
@@ -116,94 +122,8 @@ const ResetPasswordPage = () => {
         return
       }
 
-      const email = signUpUserData.email
-      setLoading(true)
-
-      // final canonical payload (exactly like your example)
-      const payload = {
-        email,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        licenseType: 3,
-        loginType, // "GOOGLE" | "MICROSOFT" | "NORMAL"
-        organisation: organisation.trim(),
-        password: isSocial ? '' : password,
-      }
-
-      // We use apiRouter here to register the new user account
-      const { data, status, tenantId } = await apiRouter.signUp(payload)
-
-      if (status === 200 || status === 201 || data === 'Success') {
-        // Sign in to the tenant that was just created. The email may also belong to other tenants, so the
-        // login must not look the tenants up and pick one.
-        if (!tenantId) {
-          setError(
-            t`Your account was created, but we couldn't find its workspace. Sign in to continue.`,
-          )
-          setLoading(false)
-          return
-        }
-
-        if (isSocial) {
-          // social login with email to get the token
-          const socialPayload = {
-            email,
-            loggedFrom: 'WEB',
-            loginType,
-          }
-          const loginRes = await apiRouter.socialLogin(socialPayload, tenantId)
-          if (loginRes.error) {
-            setError(loginRes.error)
-            setLoading(false)
-            return
-          }
-        } else {
-          // password login
-          const loginRes = await apiRouter.login(
-            {
-              email,
-              password,
-            },
-            tenantId,
-          )
-          if (loginRes.error) {
-            setError(loginRes.error)
-            setLoading(false)
-            return
-          }
-        }
-
-        // fetch the user session details in both cases to populate user picture/name
-        await apiRouter.userSession()
-
-        const {
-          setisApSetUpCompleted,
-          setIsSetupStarted,
-          setRestrictNavigationUntilApSetup,
-        } = useSetupStore.getState()
-        setRestrictNavigationUntilApSetup(true)
-        setisApSetUpCompleted(false)
-        setIsSetupStarted(true)
-
-        const identity = authUserStore.getState().identity
-        const token = identity?.token || identity?.accessToken || 'token'
-
-        showToast({
-          message: 'Account Setup Completed Successfully',
-          variant: 'success',
-        })
-        setLoading(false)
-        navigate({ params: { token }, to: '/on-boarding/$token' })
-      } else {
-        setError(
-          isWhiteLabel
-            ? t`We couldn't finish setting up your account. Contact support.`
-            : t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
-        )
-        setLoading(false)
-      }
-
-      console.log(data)
+      // The account is created at the end of onboarding (last step), so Back can still change these details.
+      navigate({ params: { token: 'new' }, to: '/on-boarding/$token' })
     } catch (err: unknown) {
       console.error(err)
       setError(
@@ -213,16 +133,27 @@ const ResetPasswordPage = () => {
     }
   }
 
+  // Create account is clickable only once every required field is filled and the terms are accepted.
+  const canSubmit = !validateForm() && (!requiresConsent || acceptedTerms)
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     handleSignUp()
   }
 
   return (
-    <form className='flex flex-col gap-6' onSubmit={handleSubmit}>
+    // Look follows the sign-up design (ezofis-signup-flow.html): 480px column, progress pill, 36px fields.
+    <motion.form
+      animate={{ opacity: 1, x: 0 }}
+      className='mx-auto flex w-full max-w-120 flex-col gap-6'
+      initial={{ opacity: 0, x: cameBack ? -32 : 32 }}
+      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      onSubmit={handleSubmit}
+    >
       <IconIllustrated icon='lucide:user-check' />
       <Title
-        className='text-center'
+        className='-mt-0.5 text-center'
+        descriptionClassName='mt-1.5 text-13/5 text-gray-11'
         level={1}
         title={t`Complete setup`}
         description={
@@ -232,10 +163,31 @@ const ResetPasswordPage = () => {
         }
       />
 
+      <SetupNav
+        active={1}
+        provider={
+          loginType === 'GOOGLE'
+            ? 'Google'
+            : loginType === 'MICROSOFT'
+              ? 'Microsoft'
+              : undefined
+        }
+      />
+
+      {isSocial && (firstName || lastName) && (
+        <div className='sf-prefill -mt-1.5'>
+          <Icon className='size-3.5 shrink-0' name='lucide:check' />
+          <span>
+            {t`We filled in your details from ${loginType === 'GOOGLE' ? 'Google' : 'Microsoft'}. Just check and continue.`}
+          </span>
+        </div>
+      )}
+
       <div className='space-y-4'>
         <div className='grid grid-cols-2 gap-4'>
           <InputText
             label='First name'
+            placeholder='Jane'
             value={firstName}
             required
             onChange={(v) => {
@@ -246,6 +198,7 @@ const ResetPasswordPage = () => {
 
           <InputText
             label='Last name'
+            placeholder='Doe'
             value={lastName}
             required
             onChange={(v) => {
@@ -257,6 +210,7 @@ const ResetPasswordPage = () => {
 
         <InputText
           label={t`Company name`}
+          placeholder='Acme Corporation'
           value={organisation}
           required
           onChange={(v) => {
@@ -320,11 +274,12 @@ const ResetPasswordPage = () => {
 
       <Button
         className='w-full justify-center'
+        disabled={!canSubmit}
         label={t`Create account`}
-        loading={loading}
+        suffixIcon='lucide:arrow-right'
         type='submit'
       />
-    </form>
+    </motion.form>
   )
 }
 

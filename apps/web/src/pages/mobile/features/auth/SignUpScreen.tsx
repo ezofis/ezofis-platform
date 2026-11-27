@@ -261,7 +261,7 @@ export function SignUpScreen({
       <form className='flex flex-col' noValidate onSubmit={handleSubmit}>
         <AuthUserAvatar />
         <h2 className='text-center text-16 font-semibold text-text-primary'>
-          {t`Start your free 7-day trial`}
+          {t`Start your free 14-day trial`}
         </h2>
         <p className='mt-1.5 text-center text-12 text-text-muted'>
           {t`Everything you set up stays when you upgrade.`}
