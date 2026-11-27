@@ -101,6 +101,23 @@ export const safeParse = (data: any) => {
   }
 }
 
+/**
+ * A generic Agent Builder node that writes the AP result (node setting `apResult.enabled`, contracts/agent-builder/node-settings.schema.json):
+ * its workflow handles invoices like an AP Agent workflow. The settings live in `settings.agentNode` of the saved block, `data.agentNode` in
+ * the designer.
+ */
+interface AgentBlockLike {
+  data?: { agentNode?: ApResultNodeLike }
+  Settings?: { agentNode?: ApResultNodeLike }
+  type?: unknown
+  Type?: unknown
+  settings?: { agentNode?: ApResultNodeLike }
+}
+
+interface ApResultNodeLike {
+  apResult?: { enabled?: unknown }
+}
+
 // Extract the blocks array from any of the shapes a "workflow" object shows up
 // as in this module: the raw V6 workflow record (`workflowJson.blocks`), the
 // lightweight WorkflowOption used by the requests list (`flowJson` as a JSON
@@ -322,14 +339,28 @@ function getStartBlockSettings(workflow: any): Record<string, any> {
   return startBlock?.settings || {}
 }
 
+export const isApResultAgentBlock = (block: unknown): boolean => {
+  if (!block || typeof block !== 'object') return false
+  const b = block as AgentBlockLike
+  if (String(b.type ?? b.Type ?? '').toUpperCase() !== 'AGENT') return false
+  const node =
+    b.settings?.agentNode ?? b.Settings?.agentNode ?? b.data?.agentNode
+  return node?.apResult?.enabled === true
+}
+
 /**
  * An Accounts Payable workflow is one built with the "Intelligent AP Agent"
  * step from the workflow builder (block type `AP_AGENT` — see
- * AddNodeMenu.tsx / StepFour.tsx's applyApAgentSettings). Every other
- * workflow is treated as a generic, form-driven workflow.
+ * AddNodeMenu.tsx / StepFour.tsx's applyApAgentSettings), or one whose
+ * generic agent node writes the AP result (`apResult.enabled`, see
+ * isApResultAgentBlock): it gets the same upload-first New Request page,
+ * Quick Try, list columns and history. Every other workflow is treated as a
+ * generic, form-driven workflow.
  */
 export const isAccountsPayableWorkflow = (workflow: any): boolean =>
-  extractBlocks(workflow).some((block: any) => block?.type === 'AP_AGENT')
+  extractBlocks(workflow).some(
+    (block: any) => block?.type === 'AP_AGENT' || isApResultAgentBlock(block),
+  )
 
 /**
  * Checks if PO Source SAP is configured in the workflow JSON AP Agent Node settings
