@@ -1654,7 +1654,8 @@
       "toolset": "requests",
       "tools": [
         "delegation_create"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "DELETE",
@@ -1816,7 +1817,8 @@
       "toolset": "requests",
       "tools": [
         "request_link_child"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -1870,7 +1872,8 @@
       "toolset": "requests",
       "tools": [
         "request_start_from_document"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "POST",
@@ -1879,7 +1882,8 @@
       "toolset": "requests",
       "tools": [
         "request_start"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -1933,7 +1937,8 @@
       "toolset": "requests",
       "tools": [
         "request_signature_add"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -1961,7 +1966,8 @@
       "toolset": "requests",
       "tools": [
         "request_agent_rerun"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "POST",
@@ -1970,7 +1976,8 @@
       "toolset": "requests",
       "tools": [
         "request_ap_agent_run"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -2015,7 +2022,8 @@
       "toolset": "requests",
       "tools": [
         "request_attachment_link_add"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -2033,7 +2041,18 @@
       "toolset": "requests",
       "tools": [
         "request_comment_add"
-      ]
+      ],
+      "idempotency": "required"
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/Workflows/{workflowId}/instances/{instanceId}/fields",
+      "safety": "live",
+      "toolset": "requests",
+      "tools": [
+        "request_fields_update"
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -2152,7 +2171,8 @@
       "toolset": "requests",
       "tools": [
         "request_act"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "POST",
@@ -2161,6 +2181,16 @@
       "toolset": "requests",
       "tools": [
         "request_move_next"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "route": "/api/Workflows/instances/{instanceId}/next",
+      "safety": "read",
+      "toolset": "requests",
+      "tools": [
+        "request_next"
       ]
     },
     {
@@ -2170,7 +2200,8 @@
       "toolset": "requests",
       "tools": [
         "request_reinitiate"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -2188,7 +2219,8 @@
       "toolset": "requests",
       "tools": [
         "request_file_share"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "GET",
@@ -2206,7 +2238,8 @@
       "toolset": "requests",
       "tools": [
         "request_approve"
-      ]
+      ],
+      "idempotency": "required"
     },
     {
       "method": "POST",
@@ -2215,7 +2248,18 @@
       "toolset": "requests",
       "tools": [
         "request_reject"
-      ]
+      ],
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "route": "/api/Workflows/instances/bulk-actions",
+      "safety": "live",
+      "toolset": "requests",
+      "tools": [
+        "requests_act_bulk"
+      ],
+      "idempotency": "required"
     },
     {
       "method": "POST",
@@ -2224,6 +2268,16 @@
       "toolset": "requests",
       "tools": [
         "requests_move_next_bulk"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "route": "/api/Workflows/instances/next",
+      "safety": "read",
+      "toolset": "requests",
+      "tools": [
+        "requests_next"
       ]
     },
     {

@@ -367,7 +367,8 @@ export class Executor {
       // #616 G-14: a save the server did not ask about must stay a draft; the API refuses it (409 save_would_be_live) if the gate went off meanwhile.
       if (!live && m.live_check && m.safety === 'draft_or_live') expectDraft = true;
       if (live) {
-        const read = await this.readFacts(ctx, tool, built.params);
+        // Facts may use any input (bulk tools list their requests in the body), path parameters win.
+        const read = await this.readFacts(ctx, tool, { ...args, ...built.params });
         if ('error' in read) return err(read.error);
         const facts = read.facts;
         shownFacts = facts;

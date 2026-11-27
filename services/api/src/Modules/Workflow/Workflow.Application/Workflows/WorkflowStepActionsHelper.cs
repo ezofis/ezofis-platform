@@ -103,7 +103,7 @@ public static class WorkflowStepActionsHelper
             || string.Equals(s.Id.ToString("N"), id, StringComparison.OrdinalIgnoreCase));
     }
 
-    internal static bool ReviewMatchesProceedAction(string? review, string? proceedAction)
+    public static bool ReviewMatchesProceedAction(string? review, string? proceedAction)
     {
         if (string.IsNullOrWhiteSpace(review) || string.IsNullOrWhiteSpace(proceedAction))
             return false;

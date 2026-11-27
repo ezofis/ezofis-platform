@@ -234,6 +234,27 @@ test('the real manifest passes and its generated files are up to date', () => {
   for (const r of result.routes.routes) assert.doesNotMatch(r.route.toLowerCase(), /^\/api\/(auth|admin|signup)\//);
 });
 
+test('idempotency: required reaches routes.json, so the API can replay a retried write (N-04)', () => {
+  const result = run(fixture({ manifest: (m) => { m.routes[1].idempotency = 'required'; return m; } }));
+  assert.deepEqual(result.errors, []);
+  const share = result.routes.routes.find((r) => r.route === '/api/Things/{id}/share');
+  assert.equal(share.idempotency, 'required');
+  assert.equal(result.routes.routes.find((r) => r.route === '/api/Things').idempotency, undefined);
+});
+
+test('confirm_summary may use read facts and dotted inputs, but not unknown names', () => {
+  const ok = run(fixture({
+    manifest: (m) => {
+      m.routes[1].confirm_facts = ['GET /api/Things/{id}/next', { as: 'other', route: 'GET /api/Things?ids={id}' }];
+      m.routes[1].confirm_summary = 'Share {next.request.number} and {other.text} with {email.address}.';
+      return m;
+    },
+  }));
+  assert.deepEqual(ok.errors, []);
+  const bad = run(fixture({ manifest: (m) => { m.routes[1].confirm_summary = 'Share {nope.x}.'; return m; } }));
+  has(bad.errors, 'placeholder {nope.x}');
+});
+
 // Slice S7: the Agent Builder contract tools (contracts/agent-builder/mcp-tools.json) are checked like generated ones.
 function abTool(meta = {}, props = {}) {
   return {
