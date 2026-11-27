@@ -28,3 +28,23 @@ CREATE TABLE IF NOT EXISTS license_authority.la_stripe_events (
   processed_at timestamptz,
   error        text
 );
+
+-- Billing details form (contact, bill-to address, GST number), one row per App tenant, updated on every checkout.
+-- The API also creates this table on first use (StripeBillingService.SaveBillingDetailsAsync).
+CREATE TABLE IF NOT EXISTS license_authority.la_billing_details (
+  tenant_id           uuid         PRIMARY KEY,           -- catalog."Tenants"."Id" (App tenant)
+  contact_name        varchar(256),
+  contact_email       varchar(256),
+  contact_phone       varchar(64),
+  company_name        varchar(256),
+  line1               varchar(256),
+  line2               varchar(256),
+  city                varchar(128),
+  state               varchar(128),
+  postal_code         varchar(32),
+  country             varchar(2),                         -- ISO 3166-1 alpha-2
+  gst_number          varchar(32),
+  checkout_session_id varchar(128),                       -- last cs_… started with these details
+  created_at          timestamptz  NOT NULL DEFAULT now(),
+  updated_at          timestamptz  NOT NULL DEFAULT now()
+);

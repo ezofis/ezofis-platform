@@ -44,8 +44,9 @@ type Store = {
   load: () => Promise<void>
   loadItemStates: (kind: PushKind, force?: boolean) => Promise<void>
   /**
-   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings): opens the /upgrade
-   * plan page (features/license/UpgradePlans: issues and applies the key at once, sets the tenant paid).
+   * The one entry point for Upgrade (trial chip, trial-ended screen, user menu, Settings): opens Settings →
+   * License & Subscription in the App. While the trial has ended or navigation is locked, only /upgrade is reachable,
+   * so the same screen opens there instead.
    */
   openUpgrade: () => void
   setOpen: (
@@ -131,14 +132,30 @@ const useSandboxStore = create<Store>()((set, get) => ({
   },
 
   openUpgrade: () => {
-    // Upgrading belongs to the App: from a sandbox, switch to the App and open the Upgrade page there.
-    if (get().status?.environment === 'sandbox') {
-      void get().switchTo('live', false, '/upgrade')
+    const { status, viewOnly } = get()
+    // Trial ended: the trial-ended screen covers every page but /upgrade.
+    const trialEnded = Boolean(status?.locked || viewOnly)
+    // Upgrading belongs to the App: from a sandbox, switch to the App and open it there.
+    if (status?.environment === 'sandbox') {
+      void get().switchTo(
+        'live',
+        false,
+        trialEnded ? '/upgrade' : '/settings?page=license',
+      )
       return
     }
-    // Lazy import: the router imports the route tree, which imports this store.
-    void import('@/lib/tanstack-router/router').then(({ router }) =>
-      router.navigate({ to: '/upgrade' }),
+    // Lazy imports: the router imports the route tree, which imports this store.
+    void Promise.all([
+      import('@/lib/tanstack-router/router'),
+      import('@/pages/settings/helpers/settingsNavigation'),
+      import('@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'),
+    ]).then(
+      ([{ router }, { openSettingsPage }, { shouldLockAppNavigation }]) => {
+        if (trialEnded || shouldLockAppNavigation())
+          return router.navigate({ to: '/upgrade' })
+        openSettingsPage('license')
+        return router.navigate({ search: { page: 'license' }, to: '/settings' })
+      },
     )
   },
 

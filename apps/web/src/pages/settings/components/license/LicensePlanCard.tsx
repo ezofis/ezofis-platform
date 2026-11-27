@@ -43,7 +43,7 @@ const BAR: Record<Tone, string> = {
 const Badge = ({ label, tone }: { label: string; tone: Tone }) => (
   <span
     className={cn(
-      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-11 font-medium',
+      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-12 font-medium',
       BADGE[tone],
     )}
   >
@@ -148,14 +148,6 @@ const LicensePlanCard = ({
   if (d && !ended && !cancelling) endLabel = t`Renews`
   else if (cancelling || ended) endLabel = t`Ends`
 
-  const card = d?.cardLast4
-    ? `${(d.cardBrand ?? t`Card`).toUpperCase()} •••• ${d.cardLast4}`
-    : '—'
-  const cardExp =
-    d?.cardExpMonth && d.cardExpYear
-      ? t`Expires ${String(d.cardExpMonth).padStart(2, '0')}/${String(d.cardExpYear).slice(-2)}`
-      : undefined
-
   let next: React.ReactNode = '—'
   let nextHint: React.ReactNode
   if (ended) next = t`Ended ${day(d?.canceledAt ?? d?.currentPeriodEnd)}`
@@ -205,16 +197,16 @@ const LicensePlanCard = ({
               <Icon name='lucide:crown' />
             </span>
             <div className='min-w-0'>
-              <div className='text-11 font-semibold tracking-wide text-primary-11 uppercase'>
+              <div className='text-12 font-semibold tracking-wide text-primary-11 uppercase'>
                 {t`Your plan`}
               </div>
               <div className='flex flex-wrap items-center gap-2'>
-                <span className='text-20 leading-tight font-semibold text-gray-13'>
+                <span className='text-18 leading-tight font-semibold text-gray-13'>
                   {t`${license.planName} Plan`}
                 </span>
                 <Badge label={badge.label} tone={badge.tone} />
               </div>
-              <div className='mt-0.5 text-13 text-gray-11'>
+              <div className='mt-0.5 text-14 text-gray-11'>
                 {t`${license.maxUsers} named users`}
                 {monthly}
               </div>
@@ -224,7 +216,7 @@ const LicensePlanCard = ({
             {keyApplied ? (
               // Bought online: the key was applied automatically, nothing to paste.
               <span
-                className='inline-flex h-7 items-center gap-1 rounded-full border border-green-6 bg-green-2 px-2.5 text-11 font-medium text-green-11'
+                className='inline-flex h-7 items-center gap-1 rounded-full border border-green-6 bg-green-2 px-2.5 text-12 font-medium text-green-11'
                 title={t`Your license key was applied automatically when you paid. The certificate and receipt are in your email.`}
               >
                 <Icon name='lucide:badge-check' />
@@ -232,6 +224,15 @@ const LicensePlanCard = ({
               </span>
             ) : null}
             {action}
+            {/* Active plan: open the plans page to move to another plan. */}
+            {d && !ended && !failed ? (
+              <Button
+                icon='lucide:arrow-up'
+                label={t`Upgrade plan`}
+                size='md'
+                onClick={onUpgrade}
+              />
+            ) : null}
           </div>
         </div>
 
@@ -260,7 +261,7 @@ const LicensePlanCard = ({
                 )}
               />
             </div>
-            <div className='mt-1 text-right text-11 text-gray-10'>
+            <div className='mt-1 text-right text-12 text-gray-10'>
               {left === 1
                 ? t`1 day left in this period`
                 : t`${left} days left in this period`}
@@ -277,7 +278,7 @@ const LicensePlanCard = ({
       )}
 
       {/* Billing at a glance */}
-      <div className='grid grid-cols-1 gap-3 px-5 pt-4 sm:grid-cols-3'>
+      <div className='grid grid-cols-1 gap-3 px-5 pt-4 sm:grid-cols-2'>
         {d ? (
           <>
             <Tile
@@ -286,13 +287,6 @@ const LicensePlanCard = ({
               label={t`Next payment`}
             >
               {next}
-            </Tile>
-            <Tile
-              hint={cardExp}
-              icon='lucide:credit-card'
-              label={t`Payment method`}
-            >
-              {card}
             </Tile>
           </>
         ) : (
@@ -361,7 +355,7 @@ const InvoiceRow = ({ inv }: { inv: SubscriptionInvoice }) => {
   }
   const s = status[inv.status] ?? { label: inv.status, tone: 'muted' as Tone }
   return (
-    <li className='flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-13'>
+    <li className='flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-14'>
       <span className='flex w-32 items-center gap-2 text-gray-12'>
         <Icon className='text-gray-9' name='lucide:receipt' />
         {day(inv.date)}

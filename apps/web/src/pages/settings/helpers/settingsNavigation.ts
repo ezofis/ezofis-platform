@@ -12,8 +12,6 @@ const SETTINGS_SUBPAGE_STATE_KEYS = [
 ]
 
 export const RESET_SETTINGS_VIEW_EVENT = 'ezofis:reset-settings-view'
-
-/** Settings is already open: switch it to the page in `detail`. */
 export const OPEN_SETTINGS_PAGE_EVENT = 'ezofis:open-settings-page'
 
 export function getSettingsReturnPath(modulePage: string): '/settings' | null {

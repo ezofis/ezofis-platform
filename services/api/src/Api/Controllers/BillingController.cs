@@ -36,7 +36,9 @@ public sealed class BillingController(
     }
 
     /// <param name="Origin">The web app's origin (window.location.origin), for the success and cancel links.</param>
-    public sealed record CheckoutRequest(string? Origin);
+    /// <param name="BillTo">Optional bill-to details, saved on the Stripe customer so they print on every invoice.</param>
+    /// <param name="Contact">Optional invoice contact (name, email, phone), kept with the bill-to details.</param>
+    public sealed record CheckoutRequest(string? Origin, BillToDetails? BillTo = null, BillingContact? Contact = null);
 
     /// <summary>Starts Stripe Checkout for Starter; returns the Stripe payment page URL and the checkout session id.</summary>
     [HttpPost("checkout")]
@@ -45,7 +47,8 @@ public sealed class BillingController(
     {
         if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
         var email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email) ?? "";
-        var (url, sessionId) = await billing.CreateCheckoutAsync(tenantId, email, ReturnBase(req.Origin), ct);
+        var (url, sessionId) = await billing.CreateCheckoutAsync(
+            tenantId, email, ReturnBase(req.Origin), ct, req.BillTo, req.Contact);
         // sessionId lets the app wait for this payment while Stripe is open in its own tab.
         return Ok(new { url, sessionId });
     });

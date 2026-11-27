@@ -70,6 +70,8 @@ export type SettingsWizardLayoutProps = {
   headerAction?: React.ReactNode
   headerDescription?: Translatable
   headerTitle: Translatable
+  /** No page-guide banner above the step (the stepper already says what each step is for). */
+  hideGuide?: boolean
   isBackDisabled?: boolean
   isLoading?: boolean
   /** Creating (never saved) rather than editing: the leave question's wording. */
@@ -105,6 +107,7 @@ export default function SettingsWizardLayout({
   headerAction,
   headerDescription,
   headerTitle,
+  hideGuide = false,
   isBackDisabled = false,
   isLoading = false,
   isNewItem = false,
@@ -345,7 +348,7 @@ export default function SettingsWizardLayout({
                 showHeader ? 'pt-3' : 'pt-7',
               )}
             >
-              {activeGuide ? (
+              {activeGuide && !hideGuide ? (
                 <InfoCard
                   description={activeGuide.description}
                   key={activeStep}

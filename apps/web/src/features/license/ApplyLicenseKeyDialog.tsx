@@ -69,8 +69,8 @@ const ApplyLicenseKeyDialog = ({
               <p>{t`Paste the activation code you received from EZOFIS.`}</p>
             </div>
           </div>
-          <label className='block space-y-1.5'>
-            <span className='text-13 font-medium text-gray-12'>{t`Activation code`}</span>
+          <label className='lic-apply-field'>
+            <span>{t`Activation code`}</span>
             <input
               className='lic-code-input'
               placeholder='EZV6-XXXX-XXXX-XXXX-XXXX'
@@ -91,7 +91,7 @@ const ApplyLicenseKeyDialog = ({
             {t`Your data, users and settings are kept.`}
           </p>
           {error && <div className='lic-error'>{error}</div>}
-          <div className='flex justify-end gap-2'>
+          <div className='lic-apply-actions'>
             <Button
               disabled={activate.isPending}
               label={t`Cancel`}

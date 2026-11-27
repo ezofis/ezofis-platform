@@ -41721,6 +41721,64 @@
         },
         "additionalProperties": false
       },
+      "BillToDetails": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "line1": {
+            "type": "string",
+            "nullable": true
+          },
+          "line2": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          },
+          "postalCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "country": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Bill-to details from the Billing details step: company name, postal address and (India) GST number. Saved on the\r\nStripe customer, so Stripe prints them on every invoice and receipt."
+      },
+      "BillingContact": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Contact from the Billing details step (who receives invoices)."
+      },
       "BrandingDto": {
         "type": "object",
         "properties": {
@@ -42148,6 +42206,12 @@
             "type": "string",
             "description": "The web app's origin (window.location.origin), for the success and cancel links.",
             "nullable": true
+          },
+          "billTo": {
+            "$ref": "#/components/schemas/BillToDetails"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/BillingContact"
           }
         },
         "additionalProperties": false

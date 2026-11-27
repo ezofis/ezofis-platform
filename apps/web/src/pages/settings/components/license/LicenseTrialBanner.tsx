@@ -54,11 +54,11 @@ export default function LicenseTrialBanner({ planName, summary }: Props) {
                   : t`Production Plan`}
             </span>
             {isTrial ? (
-              <span className='rounded-full border border-orange-6 bg-orange-3 px-2 py-px text-[10px] font-bold tracking-wide text-orange-11 uppercase'>
+              <span className='rounded-full border border-orange-6 bg-orange-3 px-2 py-px text-[11px] font-bold tracking-wide text-orange-11 uppercase'>
                 {t`Trial`}
               </span>
             ) : (
-              <span className='rounded-full border border-green-6 bg-green-3 px-2 py-px text-[10px] font-bold tracking-wide text-green-11 uppercase'>
+              <span className='rounded-full border border-green-6 bg-green-3 px-2 py-px text-[11px] font-bold tracking-wide text-green-11 uppercase'>
                 {t`Active`}
               </span>
             )}
@@ -78,7 +78,7 @@ export default function LicenseTrialBanner({ planName, summary }: Props) {
                 style={{ width: `${percentUsed}%` }}
               />
             </div>
-            <div className='mt-1 flex justify-between text-11 text-text-muted'>
+            <div className='mt-1 flex justify-between text-12 text-text-muted'>
               <span>{t`Day ${trialDay} of ${trialLengthDays}`}</span>
               <span>{t`${percentUsed}% used`}</span>
             </div>
@@ -87,7 +87,7 @@ export default function LicenseTrialBanner({ planName, summary }: Props) {
             <div className='text-20 leading-none font-semibold text-orange-11'>
               {summary.daysRemaining}
             </div>
-            <div className='mt-0.5 text-[10px] tracking-wide text-text-muted uppercase'>
+            <div className='mt-0.5 text-[11px] tracking-wide text-text-muted uppercase'>
               {t`days left`}
             </div>
           </div>

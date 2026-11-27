@@ -33,6 +33,17 @@ public sealed class StripeBillingOptions
     public bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(SecretKey);
 }
 
+/// <summary>
+/// Bill-to details from the Billing details step: company name, postal address and (India) GST number. Saved on the
+/// Stripe customer, so Stripe prints them on every invoice and receipt.
+/// </summary>
+public sealed record BillToDetails(
+    string? Name, string? Line1, string? Line2, string? City, string? State, string? PostalCode, string? Country,
+    string? GstNumber);
+
+/// <summary>Contact from the Billing details step (who receives invoices).</summary>
+public sealed record BillingContact(string? Name, string? Email, string? Phone);
+
 public sealed class StripeBillingException(string message, int status = 400) : Exception(message)
 {
     public int Status { get; } = status;
@@ -90,8 +101,13 @@ public sealed class StripeBillingService(
         : throw new StripeBillingException("Online payment is not set up yet. Request the plan instead.", 503);
 
     /// <summary>Starts Checkout for Starter and returns the Stripe-hosted payment page URL.</summary>
-    public async Task<(string Url, string SessionId)> CreateCheckoutAsync(Guid tenantId, string adminEmail, string returnBase, CancellationToken ct)
+    public async Task<(string Url, string SessionId)> CreateCheckoutAsync(
+        Guid tenantId, string adminEmail, string returnBase, CancellationToken ct, BillToDetails? billTo = null,
+        BillingContact? contact = null)
     {
+        var bill = billTo is null ? null : NormalizeBillTo(billTo);
+        // Kept first, so the form is saved even when Stripe is not set up or fails; the session id is added below.
+        await SaveBillingDetailsAsync(tenantId, contact, bill, null, ct);
         var client = Client();
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct)
@@ -125,6 +141,7 @@ public sealed class StripeBillingService(
             };
             db.LaBillingSubscriptions.Add(row);
         }
+        if (bill is not null) await SaveBillToAsync(client, row.StripeCustomerId, bill, ct);
 
         var lines = new List<StripeCheckout.SessionLineItemOptions>
         {
@@ -173,8 +190,74 @@ public sealed class StripeBillingService(
         row.LastCheckoutSessionId = session.Id;
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+        await SaveBillingDetailsAsync(tenantId, contact, bill, session.Id, ct);
         logger.LogInformation("Stripe Checkout {SessionId} started for tenant {TenantId}.", session.Id, tenantId);
         return (session.Url, session.Id);
+    }
+
+    private static int _detailsTableReady;
+
+    private const string DetailsTableSql = """
+        CREATE TABLE IF NOT EXISTS license_authority.la_billing_details (
+          tenant_id           uuid         PRIMARY KEY,
+          contact_name        varchar(256),
+          contact_email       varchar(256),
+          contact_phone       varchar(64),
+          company_name        varchar(256),
+          line1               varchar(256),
+          line2               varchar(256),
+          city                varchar(128),
+          state               varchar(128),
+          postal_code         varchar(32),
+          country             varchar(2),
+          gst_number          varchar(32),
+          checkout_session_id varchar(128),
+          created_at          timestamptz  NOT NULL DEFAULT now(),
+          updated_at          timestamptz  NOT NULL DEFAULT now()
+        );
+        """;
+
+    /// <summary>
+    /// Keeps the Billing details form (contact, bill-to address, GST number) in license_authority.la_billing_details, one
+    /// row per App tenant, updated on every checkout. A failure is logged and never blocks the payment.
+    /// </summary>
+    private async Task SaveBillingDetailsAsync(
+        Guid tenantId, BillingContact? contact, BillToDetails? bill, string? sessionId, CancellationToken ct)
+    {
+        if (contact is null && bill is null) return;
+        static string? Clip(string? v, int max) =>
+            string.IsNullOrWhiteSpace(v) ? null : v.Trim() is var t && t.Length > max ? t[..max] : v.Trim();
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            if (Interlocked.CompareExchange(ref _detailsTableReady, 1, 0) == 0)
+            {
+                try { await db.Database.ExecuteSqlRawAsync(DetailsTableSql, ct); }
+                catch { Interlocked.Exchange(ref _detailsTableReady, 0); throw; }
+            }
+            string? name = Clip(contact?.Name, 256), email = Clip(contact?.Email, 256), phone = Clip(contact?.Phone, 64),
+                company = Clip(bill?.Name, 256), line1 = Clip(bill?.Line1, 256), line2 = Clip(bill?.Line2, 256),
+                city = Clip(bill?.City, 128), state = Clip(bill?.State, 128), postal = Clip(bill?.PostalCode, 32),
+                country = Clip(bill?.Country, 2), gst = Clip(bill?.GstNumber, 32);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO license_authority.la_billing_details
+                  (tenant_id, contact_name, contact_email, contact_phone, company_name, line1, line2, city, state,
+                   postal_code, country, gst_number, checkout_session_id)
+                VALUES ({tenantId}, {name}, {email}, {phone}, {company}, {line1}, {line2}, {city}, {state},
+                   {postal}, {country}, {gst}, {sessionId})
+                ON CONFLICT (tenant_id) DO UPDATE SET
+                  contact_name = EXCLUDED.contact_name, contact_email = EXCLUDED.contact_email,
+                  contact_phone = EXCLUDED.contact_phone, company_name = EXCLUDED.company_name,
+                  line1 = EXCLUDED.line1, line2 = EXCLUDED.line2, city = EXCLUDED.city, state = EXCLUDED.state,
+                  postal_code = EXCLUDED.postal_code, country = EXCLUDED.country, gst_number = EXCLUDED.gst_number,
+                  checkout_session_id = COALESCE(EXCLUDED.checkout_session_id, la_billing_details.checkout_session_id),
+                  updated_at = now()
+                """, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not save billing details for tenant {TenantId}.", tenantId);
+        }
     }
 
     /// <summary>
@@ -321,6 +404,55 @@ public sealed class StripeBillingService(
         + (cents / 100m).ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Stripe Customer Portal (card, invoices, cancel at period end) for a workspace that pays in Stripe.</summary>
+    /// <summary>India GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, "Z", check character.</summary>
+    private static readonly System.Text.RegularExpressions.Regex GstinPattern =
+        new("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Trims and checks the bill-to details before anything is sent to Stripe.</summary>
+    internal static BillToDetails NormalizeBillTo(BillToDetails b)
+    {
+        static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        var country = Clean(b.Country)?.ToUpperInvariant();
+        var gst = Clean(b.GstNumber)?.Replace(" ", "").ToUpperInvariant();
+        if (country is not null && (country.Length != 2 || !country.All(char.IsAsciiLetterUpper)))
+            throw new StripeBillingException("Choose the country of the billing address.");
+        if (Clean(b.Line1) is null || Clean(b.City) is null || Clean(b.PostalCode) is null || country is null)
+            throw new StripeBillingException("Enter the bill-to address: street, city, postal code and country.");
+        if (gst is not null)
+        {
+            if (country != "IN") throw new StripeBillingException("A GST number goes with an address in India.");
+            if (!GstinPattern.IsMatch(gst))
+                throw new StripeBillingException("Enter a valid GST number: 15 characters, for example 29ABCDE1234F1Z5.");
+        }
+        return new BillToDetails(Clean(b.Name), Clean(b.Line1), Clean(b.Line2), Clean(b.City), Clean(b.State),
+            Clean(b.PostalCode), country, gst);
+    }
+
+    /// <summary>
+    /// Puts the bill-to name, address and GST number on the Stripe customer, so invoices and receipts show them.
+    /// A new GST number replaces the one saved before.
+    /// </summary>
+    private static async Task SaveBillToAsync(StripeClient client, string customerId, BillToDetails b, CancellationToken ct)
+    {
+        await new CustomerService(client).UpdateAsync(customerId, new CustomerUpdateOptions
+        {
+            Name = b.Name,
+            Address = new AddressOptions
+            {
+                Line1 = b.Line1, Line2 = b.Line2, City = b.City, State = b.State, PostalCode = b.PostalCode,
+                Country = b.Country,
+            },
+        }, cancellationToken: ct);
+
+        var taxIds = new CustomerTaxIdService(client);
+        var existing = await taxIds.ListAsync(customerId, new CustomerTaxIdListOptions { Limit = 100 }, cancellationToken: ct);
+        foreach (var old in existing.Data.Where(t => t.Type == "in_gst" && t.Value != b.GstNumber))
+            await taxIds.DeleteAsync(customerId, old.Id, cancellationToken: ct);
+        if (b.GstNumber is not null && !existing.Data.Any(t => t.Type == "in_gst" && t.Value == b.GstNumber))
+            await taxIds.CreateAsync(customerId, new CustomerTaxIdCreateOptions { Type = "in_gst", Value = b.GstNumber },
+                cancellationToken: ct);
+    }
+
     public async Task<string> CreatePortalAsync(Guid tenantId, string returnBase, CancellationToken ct)
     {
         var client = Client();
