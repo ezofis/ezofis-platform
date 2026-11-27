@@ -10909,6 +10909,208 @@
         }
       }
     },
+    "/api/files/uploads": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Start an upload: declare the file's name, exact size in bytes, optional SHA-256 and what it is for. Answers a signed\r\nURL that takes exactly those bytes once within 60 minutes (bigger files: in chunks, see `chunked`).",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartUploadRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartUploadRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/files/uploads/{id}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "The upload's state: waiting, receiving, received, finished, cancelled, expired or rejected. Only for the person who started it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Cancel an upload that was not finished; its bytes are removed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/files/uploads/{id}/finish": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "File the received upload into its target (a folder, a request's attachments, a form's entries, Agent Builder test files, or staged for later use).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishUploadRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishUploadRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/files/download-links": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "A signed download link (15 minutes) for a document or a request attachment you may open.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLinkRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLinkRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/folder-creation/drafts": {
       "put": {
         "tags": [
@@ -44559,6 +44761,17 @@
         },
         "additionalProperties": false
       },
+      "DownloadLinkRequest": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "description": "`{kind: \"document\", repository_id, item_id}` or `{kind: \"request_attachment\", workflow_id, request_id, attachment_id}`.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Body of `POST /api/files/download-links`."
+      },
       "DraftRollbackRequest": {
         "type": "object",
         "properties": {
@@ -45221,6 +45434,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "FinishUploadRequest": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "description": "Where the file goes: `{kind: \"repository\", repository_id, metadata?}`, `{kind: \"staged\"}`, … (design 7.4).",
+            "nullable": true
+          },
+          "confirm_live": {
+            "type": "boolean",
+            "description": "Set by the MCP server only after the person confirmed (design 5.4): finishing into a target others see at once\r\n(a request's attachments, a form's entries, outside storage) is refused with `409 target_is_live` without it.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Body of `POST /api/files/uploads/{id}/finish`."
       },
       "FolderChildrenResponse": {
         "type": "object",
@@ -51856,6 +52085,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "StartUploadRequest": {
+        "type": "object",
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "content_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "sha256": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Body of `POST /api/files/uploads`."
       },
       "StartWorkflowAttachmentPayload": {
         "type": "object",
