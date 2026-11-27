@@ -4,8 +4,9 @@ import type { Catalog, CatalogTool, Safety } from './catalog.js';
 import { errorResult, mapApiError, toolError } from './errors.js';
 import { successResult, type CallContext, type ExecResult, type Executor } from './executor.js';
 import type { ToolFinder } from './finder.js';
+import { FILE_BY_NAME, FILE_TOOLS, fileToolsOn } from './guided/files.js';
 import { JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobWait } from './jobs.js';
-import { activeToolsets, allowedToolsets, whyNotCallable, type EzofisSession, type SessionCache } from './session.js';
+import { activeToolsets, allowedToolsets, SHARED_TOOLSET, whyNotCallable, type EzofisSession, type SessionCache } from './session.js';
 
 /** What the core tools need from the connection they run in. */
 export interface Host {
@@ -221,7 +222,7 @@ export async function callCoreTool(host: Host, name: string, args: Record<string
           summary: summaryLine(h.tool),
           toolset: m.toolset,
           safety: m.safety,
-          enabled: active.includes(m.toolset),
+          enabled: m.toolset === SHARED_TOOLSET ? fileToolsOn(active) : active.includes(m.toolset),
           why: `matches ${h.matched.join(', ')}`,
         };
       });
@@ -233,12 +234,12 @@ export async function callCoreTool(host: Host, name: string, args: Record<string
       const toolName = String(args['name'] ?? '');
       const core = CORE_TOOLS.find((t) => t.name === toolName);
       if (core) return ok({ ...core, core: true });
-      const tool = host.catalog.byName.get(toolName);
+      const tool = host.catalog.byName.get(toolName) ?? FILE_BY_NAME.get(toolName);
       if (!tool || whyNotCallable(host.catalog, s, tool)) return fail(404, 'unknown_tool', `No tool named "${toolName}" is available to this person. Use ezofis_find_tools.`);
       const m = host.catalog.meta(tool);
       const noun = tool.name.split('_')[0];
-      const related = host.catalog
-        .toolsIn(m.toolset)
+      const active = activeToolsets(host.catalog, s, host.pinned);
+      const related = (m.toolset === SHARED_TOOLSET ? FILE_TOOLS : host.catalog.toolsIn(m.toolset))
         .filter((t) => t.name !== tool.name && t.name.split('_')[0]?.replace(/s$/, '') === noun?.replace(/s$/, '') && !whyNotCallable(host.catalog, s, t))
         .map((t) => t.name)
         .slice(0, 10);
@@ -249,7 +250,7 @@ export async function callCoreTool(host: Host, name: string, args: Record<string
         inputSchema: tool.inputSchema,
         annotations: tool.annotations,
         toolset: m.toolset,
-        enabled: activeToolsets(host.catalog, s, host.pinned).includes(m.toolset),
+        enabled: m.toolset === SHARED_TOOLSET ? fileToolsOn(active) : active.includes(m.toolset),
         safety: m.safety,
         confirm: m.confirm,
         uses_model_tokens: m.uses_model_tokens ?? false,

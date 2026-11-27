@@ -73,6 +73,20 @@ check_body "API answers (tenants lookup, through nginx)" "$BASE/api/auth/tenants
 JS=$(curl -s -m 30 "$BASE/" | grep -o '/assets/index-[^"]*\.js' | head -1)
 if [ -n "$JS" ]; then check "web bundle $JS" 200 "$BASE$JS"; else echo "FAIL  front page names no script bundle"; fail=1; fi
 
+# The MCP server sidecar (services/mcp), only when it is deployed (SMOKE_MCP=1; deploy-nonprod.yml sets it from NONPROD_MCP_SIDECAR).
+# On the app's own host nginx passes only /mcp/health to it, so this works before the MCP host name exists; the endpoint itself
+# (/mcp) answers 404 there, so it is never reachable through customer custom domains. SMOKE_MCP_HOST (for example
+# https://mcp-nonprod.ezofis.com) also checks the MCP host once its DNS name and certificate are set up.
+if [ "${SMOKE_MCP:-}" = "1" ]; then
+  check_body "MCP server answers /mcp/health (through nginx, over 127.0.0.1:8100)" "$BASE/mcp/health" '"catalog"'
+  check "MCP endpoint is not served on the app host" 404 "$BASE/mcp"
+  if [ -n "${SMOKE_MCP_HOST:-}" ]; then
+    MH="${SMOKE_MCP_HOST%/}"
+    check_body "MCP host answers /mcp/health" "$MH/mcp/health" '"catalog"'
+    check "MCP host serves nothing but /mcp" 404 "$MH/"
+  fi
+fi
+
 if [ -n "$VIEWER" ]; then
   check "viewer discovery"    200 "$VIEWER/hosting/discovery"
   # Our branding script (logo, no welcome dialog) must be the one served, not Collabora's own.

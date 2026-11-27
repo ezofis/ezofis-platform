@@ -92,6 +92,12 @@ export class SessionCache {
   }
 }
 
+/**
+ * Toolset of the guided tools that serve several toolsets (the file tools, design 5.5). It is never switched off for an
+ * organization: the API serves those routes as built-in ones and checks the target of each call.
+ */
+export const SHARED_TOOLSET = 'files';
+
 /** Toolsets the organization lets this person use. */
 export function allowedToolsets(catalog: Catalog, s: EzofisSession): string[] {
   const all = catalog.toolsets.map((t) => t.name);
@@ -111,7 +117,7 @@ export function activeToolsets(catalog: Catalog, s: EzofisSession, pinned: strin
  */
 export function whyNotCallable(catalog: Catalog, s: EzofisSession, tool: CatalogTool): { error: string; message: string } | null {
   const m = catalog.meta(tool);
-  if (!allowedToolsets(catalog, s).includes(m.toolset)) {
+  if (m.toolset !== SHARED_TOOLSET && !allowedToolsets(catalog, s).includes(m.toolset)) {
     return { error: 'toolset_off_for_organization', message: `The ${m.toolset} toolset is switched off for ${s.organization.name || 'the organization'}.` };
   }
   if (s.key.scope === 'mcp-read' && m.safety !== 'read') {

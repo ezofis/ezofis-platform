@@ -39,11 +39,13 @@ RUN npm run build
 # Stage 2: Serve with NGINX SPA server
 FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
-# nginx fills ${API_UPSTREAM} and ${AGENTS_UPSTREAM} into the template when the container starts, and only those two names
-# (NGINX_ENVSUBST_FILTER), so the other $variables in the file are left alone.
+# nginx fills ${API_UPSTREAM}, ${AGENTS_UPSTREAM} and ${MCP_UPSTREAM} into the template when the container starts, and only
+# names ending in _UPSTREAM (NGINX_ENVSUBST_FILTER), so the other $variables in the file are left alone. Each one needs a default
+# here: a name left unfilled would reach nginx as an unknown variable and stop it from starting.
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 ENV API_UPSTREAM=api:5000 \
     AGENTS_UPSTREAM=agents:8000 \
+    MCP_UPSTREAM=mcp:8100 \
     NGINX_ENVSUBST_FILTER=_UPSTREAM
 # The commit this image was built from, served at /version.txt. A deploy check reads it to confirm the new version is the one answering.
 ARG GIT_SHA=unknown
