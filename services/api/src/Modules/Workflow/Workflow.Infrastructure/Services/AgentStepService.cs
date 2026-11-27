@@ -40,6 +40,7 @@ public sealed class AgentStepService : IAgentStepService
     private readonly IAgentOutputMapper? _mapper;
     private readonly IAgentTicketSummaryWriter? _summaryWriter;
     private readonly IAgentTicketSummaryReader? _summaryReader;
+    private readonly IAgentApResultWriter? _apResult;
     private readonly TimeProvider _time;
 
     public AgentStepService(
@@ -51,7 +52,8 @@ public sealed class AgentStepService : IAgentStepService
         IAgentOutputMapper? mapper = null,
         IAgentTicketSummaryWriter? summaryWriter = null,
         IAgentTicketSummaryReader? summaryReader = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        IAgentApResultWriter? apResult = null)
     {
         _env = env;
         _runs = runs;
@@ -62,6 +64,7 @@ public sealed class AgentStepService : IAgentStepService
         _summaryWriter = summaryWriter;
         _summaryReader = summaryReader;
         _time = time ?? TimeProvider.System;
+        _apResult = apResult;
     }
 
     // ------------------------------------------------------------------ first run (Hangfire job)
@@ -324,6 +327,7 @@ public sealed class AgentStepService : IAgentStepService
     {
         // Order (integration notes): summary row, mapper, comment, move. Review/failed runs write no form values, but still get a summary row.
         await UpsertSummaryAsync(ctx, workflowId, instanceId, activityId, env, cancellationToken);
+        await TrySaveApResultAsync(ctx, workflowId, instanceId, userId, env, cancellationToken);
 
         var decision = AgentOutcomeRouter.Resolve(ctx.Settings, ctx.Step, ctx.AllSteps, env);
         AgentMapResult? map = null;
@@ -397,6 +401,49 @@ public sealed class AgentStepService : IAgentStepService
         _logger.LogInformation("Agent step {ActivityId} moved instance {InstanceId} with review {Review} to {Next} (rule {RuleId}).",
             activityId, instanceId, decision.Review, moved.NextStepName, decision.RuleId);
         return new FinishResult(true, null, mapping);
+    }
+
+    /// <summary>
+    /// Node setting <c>apResult</c> on: the AP-shaped part of a succeeded run's output becomes the ticket's AP result row, so the AP screens
+    /// show it. Best effort, like the summary row: a missing path or a failed write is logged and never changes the route or stops the move.
+    /// </summary>
+    private async Task TrySaveApResultAsync(AgentStepContext ctx, Guid workflowId, Guid instanceId, Guid userId, AgentRunEnvelope env, CancellationToken cancellationToken)
+    {
+        if (_apResult == null || ctx.Settings.ApResult is not { Enabled: true } setting
+            || env.Status != AgentRunStatuses.Succeeded || env.Output is not { } output)
+            return;
+        var response = SelectPath(output, setting.Path);
+        if (response is not { ValueKind: JsonValueKind.Object } value)
+        {
+            _logger.LogWarning("Agent step {ActivityId}: apResult path {Path} is not an object in the run output; no AP result row for instance {InstanceId}.",
+                ctx.Step.ActivityId, setting.Path, instanceId);
+            return;
+        }
+
+        try
+        {
+            await _apResult.SaveAsync(new AgentApResultRow(
+                workflowId, instanceId, ctx.Step, userId, value.GetRawText(),
+                Guid.TryParse(ctx.RepositoryId, out var repositoryId) ? repositoryId : null, ctx.FormId, ctx.FormEntryId), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent step {ActivityId}: the AP result row could not be saved for instance {InstanceId}.", ctx.Step.ActivityId, instanceId);
+        }
+    }
+
+    /// <summary>The value at a dotted path (<c>a.b</c>) of an object; the whole value for an empty path; null when a part is missing.</summary>
+    internal static JsonElement? SelectPath(JsonElement root, string? path)
+    {
+        var current = root;
+        foreach (var part in (path ?? string.Empty).Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(part, out var next))
+                return null;
+            current = next;
+        }
+
+        return current;
     }
 
     private static AgentMapRequest MapRequest(AgentStepContext ctx, Guid workflowId, Guid instanceId, string activityId, AgentRunEnvelope env, JsonElement output, bool isRerun) => new()

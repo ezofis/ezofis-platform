@@ -28,6 +28,8 @@ public static class AgentEngineRegistration
         // Each call has its own timeout inside the client (polling is a loop of short calls), so the HttpClient itself must not cut in.
         services.AddHttpClient<IAgentRunClient, AgentRunClient>(client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddScoped<IAgentStepEnvironment, AgentStepEnvironment>();
+        // A node with "apResult" on also saves its answer as the AP result row (the AP screens read it). Off per node by default.
+        services.AddScoped<IAgentApResultWriter, AgentApResultWriter>();
         services.AddScoped<IAgentStepService, AgentStepService>();
         services.AddScoped<IAgentJobClient, AgentJobClient>();
         services.AddScoped<RunAgentJob>();
