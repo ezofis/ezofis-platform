@@ -41,7 +41,18 @@ public sealed record CreateRepositoryRequest(
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
     string? PiiRedactionLevel = null,
     /// <summary>Cloud connector (dbo."connector"."Id") for GCP / OneDrive / Google Drive folders.</summary>
-    Guid? StorageConnectorId = null);
+    Guid? StorageConnectorId = null,
+    /// <summary>
+    /// Which versions the file list shows: <c>LATEST</c> (only the newest version of each file), <c>ALL</c> or
+    /// <c>HISTORY_PANEL</c>. The wizard labels ("Show Latest Version Only", …) are accepted too.
+    /// </summary>
+    string? VersionDisplayMode = null,
+    /// <summary>
+    /// What a re-upload of the same file does: <c>INCREMENTAL</c> (name_v2), <c>TIMESTAMP</c>
+    /// (name_yyyyMMdd_HHmmss) or <c>REPLACE</c> (keeps the name; the earlier file goes to the trash).
+    /// The wizard labels ("Incremental Version", …) are accepted too.
+    /// </summary>
+    string? VersionStrategy = null);
 
 public sealed record StorageProviderDto(Guid Id, string Code, string Name, bool IsActive);
 
@@ -60,7 +71,11 @@ public sealed record UpdateRepositoryRequest(
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
     string? PiiRedactionLevel = null,
     /// <summary>Cloud connector for GCP / OneDrive / Google Drive (see CreateRepositoryRequest).</summary>
-    Guid? StorageConnectorId = null);
+    Guid? StorageConnectorId = null,
+    /// <summary>See <see cref="CreateRepositoryRequest.VersionDisplayMode"/>. Omit to keep the current value.</summary>
+    string? VersionDisplayMode = null,
+    /// <summary>See <see cref="CreateRepositoryRequest.VersionStrategy"/>. Omit to keep the current value.</summary>
+    string? VersionStrategy = null);
 
 public sealed record RepositoryFieldDefinitionDto(
     string Name,
@@ -130,7 +145,11 @@ public sealed record RepositoryDetailDto(
     IReadOnlyList<Guid>? PiiRedactionUserIds = null,
     [property: JsonConverter(typeof(EmptyReadOnlyListJsonConverter<PiiRedactionUserDto>))]
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
-    string? PiiRedactionLevel = null);
+    string? PiiRedactionLevel = null,
+    /// <summary><c>LATEST</c>, <c>ALL</c>, <c>HISTORY_PANEL</c>, or null (never set: every version is listed).</summary>
+    string? VersionDisplayMode = null,
+    /// <summary><c>INCREMENTAL</c>, <c>TIMESTAMP</c>, <c>REPLACE</c>, or null (never set: incremental).</summary>
+    string? VersionStrategy = null);
 
 public sealed record RepositoryFieldDto(
     Guid Id,

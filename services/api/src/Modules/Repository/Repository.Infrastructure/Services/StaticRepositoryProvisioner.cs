@@ -104,6 +104,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
         var piiFieldIds = RepositoryPiiRedaction.ResolveFieldIds(
             request.PiiRedactionFieldIds,
             fields.Select(field => (field.Id!.Value, field.Name)));
+        var versionDisplayMode = RepositoryVersionDisplay.Normalize(request.VersionDisplayMode);
+        var versionStrategy = RepositoryVersionStrategy.Normalize(request.VersionStrategy);
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -116,9 +118,9 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             const string insertRepo = """
                 INSERT INTO repository."Repositories"
                 ("Id", "TenantId", "Name", "Description", "FieldsType", "StorageProviderId", "StorageDrive", "ItemsTableName", "StageTableName", "IsDefaultRepository", "CreatedBy",
-                 "PiiRedactionEnabled", "PiiRedactionFieldIds", "PiiRedactionUsers", "PiiRedactionLevel")
+                 "PiiRedactionEnabled", "PiiRedactionFieldIds", "PiiRedactionUsers", "PiiRedactionLevel", "VersionDisplayMode", "VersionStrategy")
                 VALUES (@Id, @TenantId, @Name, @Description, 'STATIC', @StorageProviderId, @StorageDrive, @ItemsTableName, @StageTableName, @IsDefaultRepository, @CreatedBy,
-                        @PiiRedactionEnabled, @PiiRedactionFieldIds, @PiiRedactionUsers, @PiiRedactionLevel);
+                        @PiiRedactionEnabled, @PiiRedactionFieldIds, @PiiRedactionUsers, @PiiRedactionLevel, @VersionDisplayMode, @VersionStrategy);
                 """;
 
             await using (var cmd = new NpgsqlCommand(insertRepo, connection, tx))
@@ -137,6 +139,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
                 cmd.Parameters.AddWithValue("@PiiRedactionFieldIds", RepositoryPiiRedaction.SerializeFieldIds(piiFieldIds));
                 cmd.Parameters.AddWithValue("@PiiRedactionUsers", RepositoryPiiRedaction.SerializeUsers(piiUsers));
                 cmd.Parameters.AddWithValue("@PiiRedactionLevel", (object?)RepositoryPiiRedaction.NormalizeLevel(request.PiiRedactionLevel) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@VersionDisplayMode", (object?)versionDisplayMode ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@VersionStrategy", (object?)versionStrategy ?? DBNull.Value);
                 await cmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -212,7 +216,9 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
                 r."PiiRedactionEnabled",
                 r."PiiRedactionFieldIds",
                 r."PiiRedactionUsers",
-                r."PiiRedactionLevel"
+                r."PiiRedactionLevel",
+                r."VersionDisplayMode",
+                r."VersionStrategy"
             FROM repository."Repositories" r
             LEFT JOIN repository."StorageProviders" sp ON sp."Id" = r."StorageProviderId" AND sp."IsDeleted" = false
             WHERE r."Id" = @Id AND r."TenantId" = @TenantId;
@@ -236,6 +242,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
         string? piiFieldIdsJson;
         string? piiUsersJson;
         string? piiRedactionLevel;
+        string? versionDisplayMode;
+        string? versionStrategy;
 
         await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
         {
@@ -256,6 +264,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             piiFieldIdsJson = reader.IsDBNull(12) ? null : reader.GetString(12);
             piiUsersJson = reader.IsDBNull(13) ? null : reader.GetString(13);
             piiRedactionLevel = reader.IsDBNull(14) ? null : reader.GetString(14);
+            versionDisplayMode = reader.IsDBNull(15) ? null : reader.GetString(15);
+            versionStrategy = reader.IsDBNull(16) ? null : reader.GetString(16);
         }
 
         var fields = await LoadFieldsAsync(connection, repositoryId, cancellationToken);
@@ -274,7 +284,9 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             PiiRedactionFieldIds: pii.FieldIds,
             PiiRedactionUserIds: pii.UserIds,
             PiiRedactionUsers: pii.Users,
-            PiiRedactionLevel: piiRedactionLevel);
+            PiiRedactionLevel: piiRedactionLevel,
+            VersionDisplayMode: versionDisplayMode,
+            VersionStrategy: versionStrategy);
     }
 
     public async Task<IReadOnlyList<RepositorySummaryDto>> ListRepositoriesAsync(
@@ -579,6 +591,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
                 var updatePiiFields = request.PiiRedactionFieldIds != null;
                 var updatePiiUsers = request.PiiRedactionUsers != null || request.PiiRedactionUserIds != null;
                 var updatePiiLevel = request.PiiRedactionLevel != null;
+                var versionDisplayMode = RepositoryVersionDisplay.Normalize(request.VersionDisplayMode);
+                var versionStrategy = RepositoryVersionStrategy.Normalize(request.VersionStrategy);
                 var piiUsers = updatePiiUsers
                     ? RepositoryPiiRedaction.MergeUsers(request.PiiRedactionUsers, request.PiiRedactionUserIds, existingPiiUsers)
                     : Array.Empty<PiiRedactionUserDto>();
@@ -598,6 +612,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
                         "PiiRedactionFieldIds" = CASE WHEN @UpdatePiiFields THEN @PiiRedactionFieldIds ELSE "PiiRedactionFieldIds" END,
                         "PiiRedactionUsers" = CASE WHEN @UpdatePiiUsers THEN @PiiRedactionUsers ELSE "PiiRedactionUsers" END,
                         "PiiRedactionLevel" = CASE WHEN @UpdatePiiLevel THEN @PiiRedactionLevel ELSE "PiiRedactionLevel" END,
+                        "VersionDisplayMode" = COALESCE(@VersionDisplayMode, "VersionDisplayMode"),
+                        "VersionStrategy" = COALESCE(@VersionStrategy, "VersionStrategy"),
                         "ModifiedAtUtc" = now(),
                         "ModifiedBy" = @ModifiedBy
                     WHERE "Id" = @Id AND "TenantId" = @TenantId AND "IsDeleted" = false;
@@ -621,6 +637,14 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
                     cmd.Parameters.AddWithValue("@PiiRedactionUsers", RepositoryPiiRedaction.SerializeUsers(piiUsers));
                     cmd.Parameters.AddWithValue("@UpdatePiiLevel", updatePiiLevel);
                     cmd.Parameters.AddWithValue("@PiiRedactionLevel", (object?)RepositoryPiiRedaction.NormalizeLevel(request.PiiRedactionLevel) ?? DBNull.Value);
+                    cmd.Parameters.Add(new NpgsqlParameter("@VersionDisplayMode", NpgsqlTypes.NpgsqlDbType.Varchar)
+                    {
+                        Value = (object?)versionDisplayMode ?? DBNull.Value
+                    });
+                    cmd.Parameters.Add(new NpgsqlParameter("@VersionStrategy", NpgsqlTypes.NpgsqlDbType.Varchar)
+                    {
+                        Value = (object?)versionStrategy ?? DBNull.Value
+                    });
                     cmd.Parameters.AddWithValue("@ModifiedBy", (object?)userId ?? DBNull.Value);
                     if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
                     {

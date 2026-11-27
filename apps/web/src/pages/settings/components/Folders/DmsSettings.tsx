@@ -91,6 +91,13 @@ import {
   resolveFolderPiiSettings,
   writeCachedFolderPiiSettings,
 } from '@/pages/folders/utils/folderPiiSettings'
+import {
+  VERSION_DISPLAY_OPTIONS,
+  versionDisplayCodeToLabel,
+  versionDisplayLabelToCode,
+  versionStrategyCodeToLabel,
+  versionStrategyLabelToCode,
+} from '@/pages/settings/helpers/versionDisplayMode'
 import usePiiAiFieldsStore, {
   flushPiiAiFields,
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
@@ -498,13 +505,13 @@ const versionOptions = [
   },
   {
     id: 'Timestamp Version',
-    sample: 'Invoice.pdf → Invoice_20260101_1000.pdf',
+    sample: 'Invoice.pdf → Invoice_20260101_100000.pdf',
     subtitle: staticT`Append timestamp to each version`,
     title: staticT`Timestamp Version`,
   },
   {
     id: 'Incremental Version',
-    sample: 'Invoice.pdf → Invoice_1.pdf → Invoice_2.pdf',
+    sample: 'Invoice.pdf → Invoice_v2.pdf → Invoice_v3.pdf',
     subtitle: staticT`Auto-increment version number`,
     title: staticT`Incremental Version`,
   },
@@ -1381,6 +1388,8 @@ export default function DmsFolderConfiguration({
             details,
           ),
         )
+        setDisplayMode(versionDisplayCodeToLabel(details.versionDisplayMode))
+        setVersioning(versionStrategyCodeToLabel(details.versionStrategy))
         setStep(1)
         setShowWizard(true)
 
@@ -1807,6 +1816,10 @@ export default function DmsFolderConfiguration({
         selectedStorageOption.storageProviderCode === 'EZOFIS'
           ? undefined
           : storageConnectorId || undefined,
+      versionDisplayMode: versionDisplayLabelToCode(displayMode),
+      versionStrategy: versionStrategyLabelToCode(
+        payload.versioning || versioning,
+      ),
     }
 
     try {
@@ -2032,6 +2045,8 @@ export default function DmsFolderConfiguration({
         selectedStorageOption.storageProviderCode === 'EZOFIS'
           ? undefined
           : storageConnectorId,
+      versionDisplayMode: versionDisplayLabelToCode(displayMode),
+      versionStrategy: versionStrategyLabelToCode(versioning),
     }
 
     // A folder that already has files can't simply change storage: ask whether to move the files to the new
@@ -5759,11 +5774,7 @@ function WizardContent({
   }
 
   if (step === 4) {
-    const displayOptions = [
-      'Show Latest Version Only',
-      'Show All Versions',
-      'Version History Panel',
-    ] as const
+    const displayOptions = VERSION_DISPLAY_OPTIONS
 
     return (
       <SettingsFormSection>

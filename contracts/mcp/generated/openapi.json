@@ -43302,6 +43302,14 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "versionDisplayMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "versionStrategy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -52515,6 +52523,14 @@
           "storageConnectorId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "versionDisplayMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "versionStrategy": {
+            "type": "string",
             "nullable": true
           }
         },

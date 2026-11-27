@@ -82,7 +82,8 @@ public sealed class RepositoryItemVersionService : IRepositoryItemVersionService
             folderId = reader.IsDBNull(1) ? null : reader.GetGuid(1);
         }
 
-        var baseFileName = RepositoryFilePathHelper.GetBaseFileName(currentName ?? string.Empty);
+        var versionStrategy = repo.VersionStrategy;
+        var baseFileName = RepositoryVersionStrategy.FamilyBaseName(currentName ?? string.Empty, versionStrategy);
         if (string.IsNullOrWhiteSpace(baseFileName))
             return new RepositoryItemVersionFamilyDto(itemId, currentName ?? string.Empty, Array.Empty<RepositoryItemVersionDto>());
 
@@ -96,6 +97,10 @@ public sealed class RepositoryItemVersionService : IRepositoryItemVersionService
             : string.Empty;
 
         // LIKE is only a coarse pre-filter ("_" is a wildcard); the exact base-name match is checked below.
+        // A timestamp folder also names versions name_yyyyMMdd_HHmmss.ext.
+        var timestampFilter = RepositoryVersionStrategy.IsTimestamp(versionStrategy)
+            ? @" OR i.file_name ILIKE @TimestampLike ESCAPE '\'"
+            : string.Empty;
         var familySql = $"""
             SELECT {selectList}
             FROM {table} i
@@ -103,7 +108,7 @@ public sealed class RepositoryItemVersionService : IRepositoryItemVersionService
               AND i.tenant_id = @TenantId
               AND i.is_deleted = false
               {folderFilter}
-              AND (lower(i.file_name) = lower(@BaseFileName) OR lower(i.file_name) LIKE lower(@VersionedLike))
+              AND (lower(i.file_name) = lower(@BaseFileName) OR lower(i.file_name) LIKE lower(@VersionedLike){timestampFilter})
             LIMIT {MaxVersions + 1};
             """;
 
@@ -116,6 +121,13 @@ public sealed class RepositoryItemVersionService : IRepositoryItemVersionService
             familyCmd.Parameters.AddWithValue(
                 "@VersionedLike",
                 RepositoryFilePathHelper.BuildVersionedFileNameLikePattern(baseFileName));
+            if (timestampFilter.Length > 0)
+            {
+                var stemPrefix = RepositoryItemVersionMatcher.BuildStemPrefixPattern(baseFileName).TrimEnd('%');
+                familyCmd.Parameters.AddWithValue(
+                    "@TimestampLike", stemPrefix + @"\_%" + Path.GetExtension(baseFileName));
+            }
+
             if (hasFolder)
             {
                 familyCmd.Parameters.Add(new NpgsqlParameter("FolderId", NpgsqlDbType.Uuid)
@@ -140,7 +152,7 @@ public sealed class RepositoryItemVersionService : IRepositoryItemVersionService
         {
             var fileName = GetString(row, "FileName") ?? string.Empty;
             if (!string.Equals(
-                    RepositoryFilePathHelper.GetBaseFileName(fileName),
+                    RepositoryVersionStrategy.FamilyBaseName(fileName, versionStrategy),
                     baseFileName,
                     StringComparison.OrdinalIgnoreCase))
             {

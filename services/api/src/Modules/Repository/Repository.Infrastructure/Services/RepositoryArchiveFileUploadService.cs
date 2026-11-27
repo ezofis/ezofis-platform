@@ -140,23 +140,30 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
                 fieldValues,
                 request.FileName);
 
-        var baseFileName = RepositoryFilePathHelper.GetBaseFileName(archiveBaseFileName);
-        var fileVersion = await RepositoryItemVersionResolver.ResolveNextFileVersionAsync(
+        // Same folder + same name as a file already there: the folder's version strategy decides the name
+        // (name_v2, name_yyyyMMdd_HHmmss, or the same name with the earlier file trashed).
+        var versionStrategy = repo.VersionStrategy;
+        var baseFileName = RepositoryVersionStrategy.FamilyBaseName(archiveBaseFileName, versionStrategy);
+        var (fileVersion, existingVersionIds) = await RepositoryItemVersionResolver.ResolveVersionAsync(
             connection,
             repo.ItemsTableName,
             tenantId,
             repositoryId,
             leafFolderId,
             baseFileName,
+            versionStrategy,
             cancellationToken);
 
-        var versionedFileName = RepositoryFilePathHelper.ApplyVersionToFileName(baseFileName, fileVersion);
+        var versionedFileName = RepositoryVersionStrategy.BuildFileName(
+            baseFileName, fileVersion, versionStrategy, DateTime.UtcNow);
 
-        var storageRelativePath = RepositoryFilePathHelper.BuildArchiveRelativePath(
+        var storageRelativePath = RepositoryVersionStrategy.BuildArchivePath(
             repositoryName,
             folderNames,
             archiveBaseFileName,
-            fileVersion);
+            versionedFileName,
+            fileVersion,
+            versionStrategy);
 
         var copyInsideStorage = !string.IsNullOrWhiteSpace(request.SourceStoragePath)
             && string.Equals(request.SourceStorageProviderCode, providerCode, StringComparison.OrdinalIgnoreCase);
@@ -210,6 +217,12 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
 
         await RepositoryItemInsertHelper.InsertItemAsync(
             connection, repo, tenantId, repositoryId, itemId, storageProviderId, createRequest, userId, cancellationToken);
+
+        if (RepositoryVersionStrategy.IsReplace(versionStrategy))
+        {
+            await RepositoryItemVersionResolver.TrashReplacedItemsAsync(
+                connection, repo.ItemsTableName, tenantId, repositoryId, existingVersionIds, userId, cancellationToken);
+        }
 
         var workflowAttached = false;
         if (request.WorkflowId is Guid workflowId && request.InstanceId is Guid workflowInstanceId)
