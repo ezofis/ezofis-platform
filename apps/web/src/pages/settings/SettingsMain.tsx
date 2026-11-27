@@ -53,7 +53,10 @@ import {
   createSettingsRootBreadcrumbs,
   markOpenedFromSettings,
 } from './helpers/settingsBreadcrumbs'
-import { RESET_SETTINGS_VIEW_EVENT } from './helpers/settingsNavigation'
+import {
+  OPEN_SETTINGS_PAGE_EVENT,
+  RESET_SETTINGS_VIEW_EVENT,
+} from './helpers/settingsNavigation'
 import useSettingsTopbar from './hooks/useSettingsTopbar'
 
 type SettingsItem = {
@@ -179,6 +182,16 @@ export default function SettingsMain() {
     const reset = () => setActivePage('settings')
     window.addEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
     return () => window.removeEventListener(RESET_SETTINGS_VIEW_EVENT, reset)
+  }, [])
+
+  // A link from elsewhere (e.g. the Setup guide) while Settings is already open.
+  useEffect(() => {
+    const open = (e: Event) => {
+      const page = (e as CustomEvent<string>).detail
+      if (SETTINGS_PAGES.has(page)) setActivePage(page)
+    }
+    window.addEventListener(OPEN_SETTINGS_PAGE_EVENT, open)
+    return () => window.removeEventListener(OPEN_SETTINGS_PAGE_EVENT, open)
   }, [])
 
   useEffect(() => {

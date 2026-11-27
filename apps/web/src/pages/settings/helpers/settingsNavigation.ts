@@ -13,8 +13,32 @@ const SETTINGS_SUBPAGE_STATE_KEYS = [
 
 export const RESET_SETTINGS_VIEW_EVENT = 'ezofis:reset-settings-view'
 
+/** Settings is already open: switch it to the page in `detail`. */
+export const OPEN_SETTINGS_PAGE_EVENT = 'ezofis:open-settings-page'
+
 export function getSettingsReturnPath(modulePage: string): '/settings' | null {
   return readSettingsActivePage() === modulePage ? '/settings' : null
+}
+
+/**
+ * Opens a Settings page (e.g. "user-management") from anywhere, also when Settings is already open:
+ * Settings reads its page once on mount, so the page is saved first and announced by an event.
+ */
+export function openSettingsPage(page: string) {
+  try {
+    sessionStorage.setItem(
+      SETTINGS_STATE_KEY,
+      JSON.stringify({ activePage: page }),
+    )
+  } catch {
+    // ignore
+  }
+  window.dispatchEvent(
+    new CustomEvent(OPEN_SETTINGS_PAGE_EVENT, { detail: page }),
+  )
+  void import('@/lib/tanstack-router/router').then(({ router }) =>
+    router.navigate({ to: '/settings' }),
+  )
 }
 
 export function readSettingsActivePage(): string | null {
