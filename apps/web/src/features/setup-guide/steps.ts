@@ -59,6 +59,18 @@ export const SANDBOX_STEPS: SetupStep[] = [
     title: msg`Set up document management`,
   },
   {
+    action: { label: msg`Open Workflows`, to: '/requests' },
+    bullets: [
+      msg`Upload a sample invoice`,
+      msg`Follow it through the approval steps`,
+      msg`Check the result in Folders`,
+    ],
+    description: msg`Run a sample document end to end to test your workflow before going live.`,
+    id: 'first-doc',
+    minutes: 3,
+    title: msg`Process your first document`,
+  },
+  {
     action: {
       label: msg`Open Users`,
       page: 'user-management',
