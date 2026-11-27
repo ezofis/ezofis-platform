@@ -2,9 +2,11 @@ import type { NavigateOptions } from '@tanstack/react-router'
 import apiRouter from '@/api/apiRouter'
 import { markUserSessionFetchedForRedirect } from '@/api/v6/auth'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import requestStore from '@/pages/requests/stores/useRequestStore'
 import authUserStore from '@/stores/authUserStore'
 import { isStaticPagePath, takeReturnTo } from '@/utils/returnTo'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
+import { resolveSharedRequestDeepLink } from './sharedRequestDeepLink'
 
 type RedirectAfterLoginOptions = {
   /** Optional return path (e.g. sign-request invite URL) */
@@ -69,8 +71,18 @@ export const redirectAfterLogin = async ({
         destination = shareCtx.sourceReportId
           ? (`/reports/${shareCtx.sourceReportId}` as NavigateOptions['to'])
           : '/reports'
+      } else if (shareCtx?.workflowInstanceId) {
+        // A shared request opens that request's overview, not the inbox list.
+        destination = '/requests'
+        const target = await resolveSharedRequestDeepLink(shareCtx)
+        if (target) {
+          requestStore.getState().setPendingDeepLink({
+            ...target,
+            tab: 'Details',
+          })
+        }
       } else {
-        destination = shareCtx?.workflowInstanceId ? '/requests' : '/folders'
+        destination = '/folders'
       }
     } else if (
       String(configuration) === '0' ||
