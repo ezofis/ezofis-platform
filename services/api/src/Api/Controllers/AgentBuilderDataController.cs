@@ -98,7 +98,7 @@ public sealed partial class AgentBuilderController
         }
 
         var path = $"agents/{slug}/data/{rest}" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
-        var reply = await _client.SendAsync(caller!, new HttpMethod(method), path, body, cancellationToken);
+        var reply = await Send(caller!, new HttpMethod(method), path, body, cancellationToken);
         if (write)
             Audit("data." + method.ToLowerInvariant(), caller!, $"agent={slug} path={rest} status={reply.Status}");
         return Reply(reply);

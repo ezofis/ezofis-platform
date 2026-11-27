@@ -4,7 +4,7 @@ Puts the real app on the lean nonprod stamp (`infra/azure/lean`). Nothing here t
 
 | File | What it does |
 |---|---|
-| `.github/workflows/build-images-nonprod.yml` | Manual run only. Builds `app`, `api`, `agents` into GHCR as `nonprod-<sha>`. Never pushes `:latest`. Needs an approver in `DEPLOY_APPROVERS`. |
+| `.github/workflows/build-images-nonprod.yml` | Builds `app`, `api`, `agents`, `mcp` into GHCR as `nonprod-<sha>`. Never pushes `:latest`. Needs an approver in `DEPLOY_APPROVERS`. |
 | `bootstrap-db.sh` | Creates the catalog tables (EF migrations as a script) and the agents' `orchestrator` tables plus pgvector. Opens the Postgres firewall to your address for the run and closes it again. Safe to re-run. |
 | `docker-compose.yml` | The container stack App Service runs (`@@TAG@@` is replaced by `apply.sh`). |
 | `apply.sh` | Sets all App Settings and the container stack, then restarts. Generates the app secrets once into `.nonprod-app-secrets.txt` (git-excluded). |
@@ -39,7 +39,7 @@ Puts the real app on the lean nonprod stamp (`infra/azure/lean`). Nothing here t
 1. A PR is merged into `main`.
 2. **Gate:** the commit must come from a merged PR and the `CI gate` check must have passed on the PR's last commit. A direct push is never deployed.
 3. **Build:** the three images are built and pushed as `nonprod-<short sha>` (`build-images-nonprod.yml`).
-4. **Deploy:** `sitecontainers.sh` points the four containers of `ezofis-nonprod-app` at that tag (Azure starts the new ones).
+4. **Deploy:** `sitecontainers.sh` points the four containers of `ezofis-nonprod-app` at that tag (Azure starts the new ones), plus the MCP container when `NONPROD_MCP_SIDECAR` is `true` (see MCP server sidecar below).
 5. **Check and smoke test:** all three images must be set to the new tag, then `smoke.sh` waits for the app and checks the web app, the API and the viewer.
 
 It changes only the containers (see Sidecar mode below). App Settings and secrets stay as set by `apply.sh`; run `apply.sh` when a setting changes.
@@ -80,3 +80,35 @@ Azure retires the Docker Compose feature of App Service on **31 March 2027** (af
 - The registry password stays an App Setting (`DOCKER_REGISTRY_SERVER_PASSWORD`); each container names it with `passwordSecret`.
 - The sidecar mode costs nothing extra: App Service bills the plan instance, not the containers.
 - **Back to Compose** (only before 31 Mar 2027): `git show <earlier commit>:infra/azure/nonprod/docker-compose.yml`, then `az webapp config container set --multicontainer-config-type compose --multicontainer-config-file <file>`.
+
+
+## MCP server sidecar (fifth container)
+
+The EZOFIS MCP server (`services/mcp`, design `docs/architecture/mcp-server-design.md` 3.3 and 3.4) runs as a fifth container next to the others, so coding agents reach the API over `127.0.0.1:5000` with no public hop, and the server always ships with the same tag as the API.
+
+| Container | Role | Port | Reached at |
+|---|---|---|---|
+| `mcp` | sidecar | 8100 | `127.0.0.1:8100` (nginx `MCP_UPSTREAM`) |
+
+**How it is wired**
+- `build-images-nonprod.yml` builds `ghcr.io/ezofis/ezofis-platform/mcp:nonprod-<sha>` on every deploy, with the tool catalogue baked in.
+- `sitecontainers.sh` writes the `mcp` container **only when `MCP_SIDECAR=true`**. Otherwise it leaves it out and deletes an `mcp` container left by an earlier run. `deploy-nonprod.yml` sets `MCP_SIDECAR` from the repository variable `NONPROD_MCP_SIDECAR`. A rollback to a tag that has no MCP image deploys without the container instead of failing.
+- nginx (`apps/web/nginx.conf`): the host names `mcp.ezofis.com` and `mcp-nonprod.ezofis.com` get their own `server` block, which serves only `/mcp` and `/mcp/*`. On every other host, including the app's own address and customer custom domains, only `/mcp/health` passes through (for the smoke check). `/mcp` answers 404 there.
+- `smoke.sh` checks `/mcp/health` and that `/mcp` answers 404 on the app host when `SMOKE_MCP=1`. With `SMOKE_MCP_HOST=https://mcp-nonprod.ezofis.com`, it checks the MCP host too.
+- `apply.sh` sets `MCP_UPSTREAM`, `EZOFIS_API_INTERNAL`, `EZOFIS_PUBLIC_BASE`, `Mcp__Enabled=true` and the limits (`Mcp__RateLimitPerMinute` 120, `Mcp__TenantRateLimitPerMinute` 600, `Mcp__DestructivePerHour` 20, `Mcp__KeyMaxDays` 90).
+
+**Why it is off by default:** the MCP server refuses to start without `Mcp__ServerSecret`. A sidecar that keeps failing can keep the whole site from starting. `apply.sh` never creates, reads or prints that secret. With `MCP_SIDECAR=true`, it refuses to run until the setting exists (it checks the name only).
+
+### Turning it on (Seth, by hand, in this order)
+1. **Plan size (costs money).** B1 already settles at about 81% memory with four containers. The MCP container measured about 35 MB idle locally; the design allows 80 to 120 MB under use. Move the plan to B2 before the pilot (`planSku=B2` in `infra/azure/lean`, or `az appservice plan update --sku B2`). This is a decision for Seth.
+2. **The shared secret, once.** It must be the same value for the API and the MCP server. Both read the one App Setting. This command creates it inside a private temporary file and sends it straight to Azure, so it never appears on screen or on a command line:
+   ```bash
+   umask 077; f=$(mktemp); python3 -c 'import json,secrets; print(json.dumps([{"name":"Mcp__ServerSecret","value":secrets.token_hex(32),"slotSetting":False}]))' > "$f"; az webapp config appsettings set -g ezofis-nonprod-rg -n ezofis-nonprod-app --subscription ezofis-nonprod --settings "@$f" -o none; rm -f "$f"
+   ```
+   Instead, if the secret is kept in Key Vault, pass `MCP_SECRET_REF='@Microsoft.KeyVault(SecretUri=https://<vault>.vault.azure.net/secrets/<name>/)'` to `apply.sh`. The app's managed identity then needs read access to that secret. Rotation: copy the old value to `Mcp__ServerSecretPrevious` first. The API accepts both values for a day.
+3. **Settings and containers:** `MCP_SIDECAR=true TAG=nonprod-<sha> ./infra/azure/nonprod/apply.sh`, with a tag built after this change.
+4. **Automatic deploys keep it:** `gh variable set NONPROD_MCP_SIDECAR --repo ezofis/ezofis-platform --body true`. Without this, the next merge removes the container again.
+5. **Host name (optional for the first tests):** add a CNAME `mcp-nonprod.ezofis.com` → `ezofis-nonprod-app.azurewebsites.net` and the `asuid.mcp-nonprod` TXT record, then add the host name and a managed certificate to the web app. Until then, nothing but the health check can be reached. The endpoint is served only on the MCP host.
+6. **Check:** `SMOKE_MCP=1 SMOKE_MCP_HOST=https://mcp-nonprod.ezofis.com bash infra/azure/nonprod/smoke.sh https://ezofis-nonprod-app.azurewebsites.net`, then the plan's memory working set in the portal. Then run S11 (end to end with Claude Code).
+
+**Turning it off:** `gh variable set NONPROD_MCP_SIDECAR --body false`, then redeploy (or run `sitecontainers.sh <tag>` without `MCP_SIDECAR`). To refuse MCP calls without redeploying, set `Mcp__Enabled=false`: the API refuses every MCP key, and the server answers 503.

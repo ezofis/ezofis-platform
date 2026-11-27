@@ -85,6 +85,7 @@ public sealed partial class WorkflowsController : ControllerBase
     private readonly SaaSApp.Api.Services.Requests.RequestActService? _requestAct;
     private readonly SaaSApp.Api.Services.Requests.RequestViaRecorder? _viaRecorder;
     private readonly IWorkflowRequestDraftService? _drafts;
+    private readonly SaaSApp.Api.Services.Files.IStagedUploads? _stagedUploads;
 
     public WorkflowsController(
         IMediator mediator,
@@ -113,8 +114,10 @@ public sealed partial class WorkflowsController : ControllerBase
         IAgentWorkflowCopyArchiver? agentCopyArchiver = null,
         SaaSApp.Api.Services.Requests.RequestActService? requestAct = null,
         SaaSApp.Api.Services.Requests.RequestViaRecorder? viaRecorder = null,
-        IWorkflowRequestDraftService? drafts = null)
+        IWorkflowRequestDraftService? drafts = null,
+        SaaSApp.Api.Services.Files.IStagedUploads? stagedUploads = null)
     {
+        _stagedUploads = stagedUploads;
         _requestAct = requestAct;
         _viaRecorder = viaRecorder;
         _drafts = drafts;
@@ -1559,27 +1562,37 @@ public sealed partial class WorkflowsController : ControllerBase
         if (request?.DraftId is { } draftId && await CheckStartDraftAsync(draftId, id, cancellationToken) is { } draftRefusal)
             return draftRefusal;
 
+        // N-05: files uploaded through an upload session (file_upload_finish {kind: "staged"}) instead of bytes in the body.
+        var uploads = await OpenStartUploadsAsync(request, cancellationToken);
+        if (uploads.Refusal is { } uploadRefusal)
+            return uploadRefusal;
+
         var parsedForm = ParseStartFormData(request?.FormData);
         var stagedFiles = request?.StagedFiles;
+        var attachment = request?.Attachment ?? uploads.First;
         var workflowSteps = await LoadWorkflowStepsForStartAsync(id, cancellationToken);
         var hasApAgent = HasDedicatedApAgentStep(workflowSteps);
-        var hasFile = request?.Attachment is { Content.Length: > 0 }
+        var hasFile = attachment is { Content.Length: > 0 }
             || HasStartStagedFile(stagedFiles);
 
-        return await ExecuteStartAsync(
+        var started = await ExecuteStartAsync(
             id,
             new StartWorkflowCommand(
                 id,
                 request?.Context,
                 request?.EnvType,
-                request?.Attachment,
+                attachment,
                 TriggerApAgentPythonJob: hasApAgent && hasFile,
                 Skills: request?.Skills,
                 parsedForm.Fields,
                 parsedForm.LineItemsJson,
-                stagedFiles),
+                stagedFiles,
+                ExtraAttachments: uploads.Extra),
             cancellationToken,
             request?.DraftId);
+        if (started is ObjectResult { StatusCode: >= 200 and < 300 })
+            await MarkStartUploadsUsedAsync(uploads.Ids);
+        return started;
     }
 
     /// <summary>N-08: the draft must be the caller's, unsent, and for this workflow. Null to go ahead.</summary>
@@ -3202,7 +3215,12 @@ public record StartWorkflowRequest(
     JsonElement? FormData = null,
     IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null,
     /// <summary>N-08: the caller's draft this request is made from; it is marked submitted once the request starts.</summary>
-    Guid? DraftId = null);
+    Guid? DraftId = null,
+    /// <summary>
+    /// N-05: ids of your finished staged uploads (file_upload_start purpose request_start, then file_upload_finish
+    /// {kind: "staged"}). The first is the request's document, the rest are attached next to it. Each id is used once.
+    /// </summary>
+    IReadOnlyList<Guid>? UploadIds = null);
 
 /// <summary>
 /// Raise ticket from a repository archive file. Repository comes from the body — not workflow form config.

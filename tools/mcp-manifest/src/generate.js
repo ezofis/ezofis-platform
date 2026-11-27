@@ -37,19 +37,18 @@ const ENTRY_KEYS = new Set([
 ]);
 // A response path the MCP server wraps as untrusted text (design 11.1): dotted, `[]` walks arrays (`items[].comment`, `[].text`).
 const UNTRUSTED_PATH = /^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)*$/;
-const FACT_ROUTE = /^(GET|POST) \/api\/\S+$/;
+// A read the MCP server makes before asking (design 5.4): GET, a read-only POST, or a destructive route's dry run (N-16).
+const FACT_ROUTE = /^(?:(?:GET|POST) \/api\/\S+|DELETE \/api\/\S+\?(?:\S+&)?dry_run=true(?:&\S*)?)$/;
+const LIVE_CHECK_ROUTE = /^GET \/api\/\S+$/;
 
-// Names a confirm_summary may use for read facts: `{as}` of each confirm_facts entry (a plain route is named as the MCP
-// server names it, services/mcp/src/executor.ts factSpec: its last fixed path part, singular), plus `facts` and `args`.
-export function factNames(e) {
-  const names = new Set(['facts', 'args']);
-  for (const f of e.confirm_facts ?? []) {
-    if (f && typeof f === 'object') { if (f.as) names.add(f.as); continue; }
-    const segs = String(f).trim().split(/\s+/).pop().split('?')[0].split('/').filter((x) => x && !x.startsWith('{'));
-    const last = segs[segs.length - 1] ?? 'fact';
-    names.add((last.length > 3 && last.endsWith('s') ? last.slice(0, -1) : last).replace(/[^A-Za-z0-9_]/g, '_'));
-  }
-  return names;
+/** The name a fact is stored under, as services/mcp names it (`factSpec`): `as`, else the route's last fixed segment, singular. */
+export function factName(entry) {
+  if (entry && typeof entry === 'object') return entry.as;
+  const route = String(entry).trim().split(/\s+/).pop().split('?')[0];
+  const segments = route.split('/').filter((x) => x && !x.startsWith('{'));
+  const last = segments[segments.length - 1] ?? 'fact';
+  const as = last.length > 3 && last.endsWith('s') ? last.slice(0, -1) : last;
+  return as.replace(/[^A-Za-z0-9_]/g, '_');
 }
 
 export function findRoot(start = process.cwd()) {
@@ -329,14 +328,14 @@ export function run(root = findRoot()) {
     if (e.live_check !== undefined) {
       const lc = e.live_check;
       if (e.safety !== 'live_if') errors.push(`${where}: "live_check" only applies to live_if tools`);
-      if (!lc || typeof lc.route !== 'string' || !FACT_ROUTE.test(lc.route.trim()) || typeof lc.field !== 'string' || !lc.field || !Array.isArray(lc.live_values) || !lc.live_values.length) {
+      if (!lc || typeof lc.route !== 'string' || !LIVE_CHECK_ROUTE.test(lc.route.trim()) || typeof lc.field !== 'string' || !lc.field || !Array.isArray(lc.live_values) || !lc.live_values.length) {
         errors.push(`${where}: "live_check" needs route ("GET /api/..."), field and live_values`);
       }
     }
     for (const f of e.confirm_facts ?? []) {
       const r = typeof f === 'string' ? f : f?.route;
       if (typeof r !== 'string' || !FACT_ROUTE.test(r.trim()) || (typeof f !== 'string' && !NAME.test(f.as ?? ''))) {
-        errors.push(`${where}: confirm_facts entries are "GET /api/..." or {as, route}`);
+        errors.push(`${where}: confirm_facts entries are "GET /api/...", a read-only "POST /api/...", "DELETE /api/...?dry_run=true", or {as, route}`);
       }
     }
     if (e.safety === 'read' && e.confirm_summary) warnings.push(`${where}: read tools never confirm; confirm_summary is ignored`);
@@ -348,8 +347,13 @@ export function run(root = findRoot()) {
     if (CONFIRM_REQUIRED.has(e.safety) && !e.confirm_summary) errors.push(`${where}: ${e.safety} tools need a "confirm_summary" (what the person is asked to agree to)`);
     if (!built) continue;
     if (JSON.stringify(built.inputSchema).includes('"format":"byte"')) errors.push(`${where}: an input carries file bytes (format: byte); files go through upload sessions (decision 7). Hide it with hide_params`);
+    // {input}, or {fact.path} for a fact of confirm_facts (filled by the MCP server from its own reads, design 5.4).
+    const facts = new Set((e.confirm_facts ?? []).map(factName));
     for (const m of String(e.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
-      if (!(m[1].split('.')[0] in built.inputSchema.properties) && !factNames(e).has(m[1].split('.')[0])) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'})`);
+      const head = m[1].split('.')[0];
+      // Dotted inputs (`{body.review}`) are inputs too (S8b).
+      const ok = m[1].includes('.') ? facts.has(head) || (head === 'facts' && facts.has(m[1].split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
+      if (!ok) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool or a fact (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'}; facts: ${[...facts].join(', ') || 'none'})`);
     }
     const meta = {
       toolset: ts,
@@ -381,20 +385,22 @@ export function run(root = findRoot()) {
     routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}) });
   }
 
-  // 3. The Agent Builder contract tools, merged unchanged (plus the common _meta) into the agents toolset.
+  // 3. The Agent Builder contract tools, merged unchanged (plus the common _meta) into the agents toolset. Aliases (`alias_of`, e.g.
+  //    evaluation_wait -> job_wait) are served by the MCP server itself and are not in the catalogue.
   const agents = files.find((f) => f.toolset === 'agents');
   if (agents?.meta.status === 'ready') {
     for (const t of ab.tools) {
       if (toolNames.has(t.name)) continue;
       const m = t._meta['ezofis/agent-builder'];
+      if (m.alias_of) {
+        if (abUsed.has(t.name)) errors.push(`agents: "${t.name}" is an alias of ${m.alias_of}; no manifest route may point at it`);
+        continue;
+      }
       if (!abUsed.has(t.name)) warnings.push(`agents: Agent Builder tool "${t.name}" calls no single manifest route (${m.method} ${m.route}); it is kept as the contract defines it`);
-      tools.push({
-        ...t,
-        _meta: {
-          ...t._meta,
-          'ezofis/mcp': { toolset: 'agents', safety: m.safety, confirm: m.confirm, source: 'agent-builder', method: m.method, route: m.route, uses_model_tokens: m.uses_model_tokens },
-        },
-      });
+      errors.push(...checkAgentBuilderTool(t));
+      const meta = { toolset: 'agents', safety: m.safety, confirm: m.confirm, source: 'agent-builder', method: m.method, route: m.route, uses_model_tokens: m.uses_model_tokens };
+      for (const k of AB_PASS_THROUGH) if (m[k] !== undefined) meta[k] = m[k];
+      tools.push({ ...t, _meta: { ...t._meta, 'ezofis/mcp': meta } });
     }
   }
 
@@ -426,6 +432,48 @@ export function run(root = findRoot()) {
     routes,
   };
   return { errors, warnings, tools: toolsJson, routes: routesJson, stats };
+}
+
+// Keys of `_meta["ezofis/agent-builder"]` that reach `_meta["ezofis/mcp"]` as they are (design 5.4, 10.2, 10.3).
+const AB_PASS_THROUGH = ['confirm_summary', 'confirm_facts', 'if_match_fact', 'poll', 'idempotency', 'tags'];
+
+/** Checks of one Agent Builder contract tool (slice S7): token confirm, summaries, facts, no file bytes. */
+export function checkAgentBuilderTool(t) {
+  const errors = [];
+  const m = t._meta['ezofis/agent-builder'];
+  const where = `contracts/agent-builder/mcp-tools.json: ${t.name}`;
+  const props = t.inputSchema?.properties ?? {};
+  if (!SAFETY.includes(m.safety)) errors.push(`${where}: unknown safety "${m.safety}"`);
+  if (m.confirm !== 'never') {
+    if (props.confirm?.type !== 'string') errors.push(`${where}: a confirming tool takes confirm as the token string (design 5.4)`);
+    if (!m.confirm_summary) errors.push(`${where}: a confirming tool needs a confirm_summary`);
+  } else if (props.confirm) {
+    errors.push(`${where}: a tool that never confirms has no confirm input`);
+  }
+  if (/content_base64|"format":"(byte|binary)"/.test(JSON.stringify(t.inputSchema))) errors.push(`${where}: an input carries file bytes; files go through upload sessions (decision 7)`);
+  const facts = [];
+  for (const [i, f] of (m.confirm_facts ?? []).entries()) {
+    const spec = typeof f === 'string' ? { route: f } : f;
+    const route = parseRouteKey(spec?.route ?? '');
+    if (!route || route.method !== 'GET' || !route.route.startsWith('/api/')) {
+      errors.push(`${where}: confirm_facts[${i}] must be "GET /api/..." (a read call)`);
+      continue;
+    }
+    for (const p of route.route.matchAll(/\{([^}]+)\}/g)) if (!(p[1] in props)) errors.push(`${where}: confirm_facts[${i}] route parameter {${p[1]}} is not an input`);
+    if (typeof f === 'object') {
+      if (!NAME.test(f.as ?? '')) errors.push(`${where}: confirm_facts[${i}].as must be a name`);
+      if (f.fields !== undefined && !(Array.isArray(f.fields) && f.fields.every((x) => typeof x === 'string' && x))) errors.push(`${where}: confirm_facts[${i}].fields is a list of dotted paths`);
+      facts.push(f.as);
+    }
+  }
+  for (const ph of String(m.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
+    const root = ph[1].split('.')[0];
+    if (!(root in props) && !facts.includes(root)) errors.push(`${where}: confirm_summary placeholder {${ph[1]}} is neither an input nor a fact (${facts.join(', ') || 'no facts'})`);
+  }
+  const hits = denyHits([t.title, t.description, m.confirm_summary].filter(Boolean).join('\n'));
+  if (hits.length) errors.push(`${where}: text shown to users has internal words: ${hits.join(', ')}`);
+  if (m.if_match_fact && !facts.includes(String(m.if_match_fact).split('.')[0])) errors.push(`${where}: if_match_fact must point into a confirm fact`);
+  return errors;
 }
 
 export function serialize(obj) {

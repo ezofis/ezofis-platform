@@ -10,7 +10,7 @@ import {
   makeConfirmToken,
 } from '../src/crypto.js';
 import { mapApiError } from '../src/errors.js';
-import { buildRequest, factSpec, markUntrusted, renderTemplate } from '../src/executor.js';
+import { buildRequest, factSpec, markUntrusted, pickFields, renderTemplate } from '../src/executor.js';
 import { ToolFinder } from '../src/finder.js';
 import { redact } from '../src/log.js';
 import { normalizeSession } from '../src/session.js';
@@ -91,6 +91,12 @@ describe('error mapping (design 10.1)', () => {
   });
   it('keeps Retry-After', () => {
     expect(mapApiError(429, { error: 'destructive_limit' }, '60')).toMatchObject({ error: 'destructive_limit', retry_after: '60' });
+  });
+});
+
+describe('confirm facts', () => {
+  it('keeps only the listed fields, in the same nesting', () => {
+    expect(pickFields({ name: 'A', used_by: { count: 2, items: [1] }, runs: 9 }, ['name', 'used_by.count', 'missing.x'])).toEqual({ name: 'A', used_by: { count: 2 } });
   });
 });
 

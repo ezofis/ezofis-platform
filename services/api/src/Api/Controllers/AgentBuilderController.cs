@@ -228,7 +228,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (overrides.Count > 0)
             body["overrides"] = overrides;
 
-        var reply = await _client.SendAsync(caller, HttpMethod.Post, "agent-runs", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller, HttpMethod.Post, "agent-runs", body.ToJsonString(), cancellationToken);
         if (!reply.Ok)
             return Reply(reply);
 
@@ -263,7 +263,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var (caller, denied) = await Gate(routeKey, cancellationToken);
         if (denied != null)
             return denied;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, cancellationToken);
         // Decision D11: model, tokens, cost, run id and the raw trace leave the API only for a Tenant Admin or EZOFIS staff. Everyone else
         // gets the plain-language record. An answer that cannot be filtered is not passed on.
         if (!reply.Ok || AgentRunVisibility.CanSeeInternals(caller!))
@@ -294,7 +294,16 @@ public sealed partial class AgentBuilderController : ControllerBase
         var body = new JsonObject();
         if (request?.EvaluationId != null)
             body["evaluation_id"] = request.EvaluationId;
-        return await Proxy(AgentBuilderRoutes.Publish, HttpMethod.Post, $"agent-versions/{gid:D}/publish", body.ToJsonString(), "publish", gid.ToString("D"), null, cancellationToken);
+        // Gap G-13: If-Match pins the publish to the content the person was shown; the agents answer 409 stale_etag when the head changed.
+        Dictionary<string, string>? headers = null;
+        if (!string.IsNullOrWhiteSpace(Request.Headers["If-Match"].FirstOrDefault()))
+        {
+            var etag = ReadEtag(null);
+            if (etag == null)
+                return StatusCode(422, new { error = "invalid", issues = new[] { new { path = "If-Match", message = "Send the ETag you read (v<number>-<hex>), or no If-Match." } } });
+            headers = new Dictionary<string, string> { ["If-Match"] = etag };
+        }
+        return await Proxy(AgentBuilderRoutes.Publish, HttpMethod.Post, $"agent-versions/{gid:D}/publish", body.ToJsonString(), "publish", gid.ToString("D"), null, cancellationToken, headers);
     }
 
     public sealed record RollbackRequest(int? Version);
@@ -332,7 +341,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsRead, cancellationToken);
         if (denied != null)
             return denied;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agents/{slug}/draft", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Get, $"agents/{slug}/draft", null, cancellationToken);
         if (!reply.Ok)
             return Reply(reply);
         try
@@ -374,7 +383,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var body = new JsonObject { ["value"] = JsonNode.Parse(value.GetRawText()), ["etag"] = etag };
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/sections/{section}", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/draft/sections/{section}", body.ToJsonString(), cancellationToken);
         Audit("drafts.save", caller!, $"agent={slug} section={section} status={reply.Status}");
         return Reply(reply);
     }
@@ -446,7 +455,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             body["required"] = request.Required;
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/formula/{name}", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/formula/{name}", body.ToJsonString(), cancellationToken);
         Audit("tools.formula.save", caller!, $"agent={slug} tool={name} status={reply.Status}");
         return Reply(reply);
     }
@@ -463,7 +472,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var etag = ReadEtag(null);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read in the If-Match header." });
-        var reply = await _client.SendAsync(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/formula/{name}?etag={etag}", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/formula/{name}?etag={etag}", null, cancellationToken);
         Audit("tools.formula.delete", caller!, $"agent={slug} tool={name} status={reply.Status}");
         return Reply(reply);
     }
@@ -518,7 +527,7 @@ public sealed partial class AgentBuilderController : ControllerBase
                 return StatusCode(422, new { error = "invalid", detail = $"{key} must be true or false." });
             body[key] = value.ValueKind == JsonValueKind.True;
         }
-        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/settings", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/settings", body.ToJsonString(), cancellationToken);
         Audit("tools.settings", caller!, $"agent={slug} status={reply.Status}");
         return Reply(reply);
     }
@@ -545,7 +554,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             body["required"] = request.Required;
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/{kind}/{name}", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/draft/tools/{kind}/{name}", body.ToJsonString(), cancellationToken);
         Audit($"tools.{kind}.save", caller!, $"agent={slug} tool={name} status={reply.Status}");
         return Reply(reply);
     }
@@ -560,7 +569,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var etag = ReadEtag(null);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read in the If-Match header." });
-        var reply = await _client.SendAsync(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/{kind}/{name}?etag={etag}", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Delete, $"agents/{slug}/draft/tools/{kind}/{name}?etag={etag}", null, cancellationToken);
         Audit($"tools.{kind}.delete", caller!, $"agent={slug} tool={name} status={reply.Status}");
         return Reply(reply);
     }
@@ -607,7 +616,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var body = new JsonObject { ["version"] = request.Version, ["etag"] = etag, ["discard_pending_draft"] = request.DiscardPendingDraft == true };
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Post, $"agents/{slug}/draft/rollback", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Post, $"agents/{slug}/draft/rollback", body.ToJsonString(), cancellationToken);
         Audit("drafts.rollback", caller!, $"agent={slug} version={request.Version} status={reply.Status}");
         return Reply(reply);
     }
@@ -630,7 +639,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             || gate.ValueKind is not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null))
             return StatusCode(422, new { error = "invalid", detail = "Send {\"evaluation_gate\": true | false | null}." });
         var body = new JsonObject { ["evaluation_gate"] = gate.ValueKind == JsonValueKind.Null ? null : gate.ValueKind == JsonValueKind.True };
-        var reply = await _client.SendAsync(caller!, HttpMethod.Put, $"agents/{slug}/draft/settings", body.ToJsonString(), cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/draft/settings", body.ToJsonString(), cancellationToken);
         Audit("drafts.settings", caller!, $"agent={slug} status={reply.Status}");
         return Reply(reply);
     }
@@ -782,13 +791,13 @@ public sealed partial class AgentBuilderController : ControllerBase
 
     private async Task<IActionResult> Proxy(
         string routeKey, HttpMethod method, string path, string? body, string auditRoute, string? target,
-        Func<string, JsonNode?>? map, CancellationToken cancellationToken)
+        Func<string, JsonNode?>? map, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? headers = null)
     {
         var (caller, denied) = await Gate(routeKey, cancellationToken);
         if (denied != null)
             return denied;
 
-        var reply = await _client.SendAsync(caller!, method, path, body, cancellationToken);
+        var reply = await Send(caller!, method, path, body, cancellationToken, headers);
         if (method != HttpMethod.Get)
             Audit(auditRoute, caller!, $"target={target} status={reply.Status}");
         if (reply.Ok && map != null)
@@ -805,6 +814,30 @@ public sealed partial class AgentBuilderController : ControllerBase
         }
 
         return Reply(reply);
+    }
+
+    /// <summary>
+    /// Calls the agents service. On writes, <c>X-Expect-Save-Mode: draft|live</c> from the caller is passed on (gap G-14: the MCP server
+    /// sends <c>draft</c> when it did not ask the person, and the agents refuse a save that would go live with 409 <c>save_would_be_live</c>).
+    /// <paramref name="extra"/> adds headers a route decided on (publish <c>If-Match</c>, evaluation <c>Idempotency-Key</c>).
+    /// </summary>
+    private Task<AgentBuilderReply> Send(
+        AgentBuilderCaller caller, HttpMethod method, string path, string? body, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? extra = null)
+    {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (method != HttpMethod.Get && ExpectedSaveMode() is { } mode)
+            headers["X-Expect-Save-Mode"] = mode;
+        foreach (var (name, value) in extra ?? new Dictionary<string, string>())
+            headers[name] = value;
+        return _client.SendAsync(caller, method, path, body, headers.Count > 0 ? headers : null, cancellationToken);
+    }
+
+    /// <summary><c>X-Expect-Save-Mode</c> of the request when it is <c>draft</c> or <c>live</c>; null otherwise (ignored).</summary>
+    private string? ExpectedSaveMode()
+    {
+        var raw = Request.Headers["X-Expect-Save-Mode"].FirstOrDefault()?.Trim().ToLowerInvariant();
+        return raw is "draft" or "live" ? raw : null;
     }
 
     /// <summary>
@@ -844,7 +877,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         var id = versionId;
         if (id == null)
         {
-            var versions = await _client.SendAsync(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
+            var versions = await Send(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
             if (!versions.Ok)
                 return (default, Reply(versions));
             var list = JsonNode.Parse(versions.Body)?["versions"]?.AsArray() ?? [];
@@ -860,7 +893,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             return (default, BadRequest(new { error = "invalid_version_id" }));
         }
 
-        var summary = await _client.SendAsync(caller, HttpMethod.Get, $"agent-versions/{id}/summary", null, cancellationToken);
+        var summary = await Send(caller, HttpMethod.Get, $"agent-versions/{id}/summary", null, cancellationToken);
         if (!summary.Ok)
             return (default, Reply(summary));
         var schema = JsonNode.Parse(summary.Body)?["output_schema"];
@@ -870,7 +903,7 @@ public sealed partial class AgentBuilderController : ControllerBase
 
     private async Task<int> ResolveVersionNumberAsync(AgentBuilderCaller caller, string slug, string? versionId, CancellationToken cancellationToken)
     {
-        var reply = await _client.SendAsync(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
+        var reply = await Send(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
         if (!reply.Ok)
             return 0;
         var list = JsonNode.Parse(reply.Body)?["versions"]?.AsArray() ?? [];

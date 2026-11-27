@@ -306,8 +306,9 @@ routes:
     hide_params: [attachment] # files go through file_upload_start / file_upload_finish (decision 7)
     title: Start a request
     description: "Start a new request in a workflow, with form field values. The request goes to the first step's people at
-      once. To send one of your drafts, pass its draftId: the draft is marked sent. Files: attach them afterwards with
-      request_attachment_link_add. A retry of the same call returns the first answer; if you are unsure whether a call
+      once. To send one of your drafts, pass its draftId: the draft is marked sent. Files: upload each with
+      file_upload_start (purpose request_start) and file_upload_finish (kind staged), then pass their ids in uploadIds;
+      the first is the request's document. A retry of the same call returns the first answer; if you are unsure whether a call
       went through, check requests_sent before starting again."
     confirm_summary: Start a request in {Workflow.name}. It goes to the first step's people at once.
     confirm_facts: ["GET /api/Workflows/{id}"]

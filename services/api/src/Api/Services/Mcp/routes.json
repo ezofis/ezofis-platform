@@ -57,6 +57,15 @@
       ]
     },
     {
+      "method": "GET",
+      "route": "/api/agent-builder/agents/{slug}",
+      "safety": "read",
+      "toolset": "agents",
+      "tools": [
+        "agent_get"
+      ]
+    },
+    {
       "method": "PATCH",
       "route": "/api/agent-builder/agents/{slug}",
       "safety": "draft",
@@ -129,6 +138,15 @@
       "toolset": "agents",
       "tools": [
         "agent_export"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/agent-builder/agents/{slug}/definition",
+      "safety": "draft_or_live",
+      "toolset": "agents",
+      "tools": [
+        "agent_definition_put"
       ]
     },
     {
@@ -662,15 +680,6 @@
       "toolset": "agents",
       "tools": [
         "test_case_update"
-      ]
-    },
-    {
-      "method": "POST",
-      "route": "/api/agent-builder/test-files",
-      "safety": "test",
-      "toolset": "agents",
-      "tools": [
-        "agent_test_file_upload"
       ]
     },
     {

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { scanControllers } from '../src/controllers.js';
-import { findRoot, run, TOOLSETS } from '../src/generate.js';
+import { checkAgentBuilderTool, findRoot, run, TOOLSETS } from '../src/generate.js';
 import { normalizeRoute } from '../src/routes.js';
 
 test('normalizeRoute: one spelling for templates from OpenAPI, controllers and the manifest', () => {
@@ -168,6 +168,44 @@ test('ready toolsets need plain text and a confirmation summary for live tools',
   has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].confirm_summary = 'Share {thing}'), m) })), 'placeholder {thing}');
 });
 
+test('confirmation facts: placeholders may name a fact, routes are reads or dry runs (S8a)', () => {
+  const withFacts = (facts, summary) => (m) => ((m.routes[1].confirm_facts = facts), (m.routes[1].confirm_summary = summary), m);
+  const ok = run(fixture({ manifest: withFacts([{ as: 'thing', route: 'GET /api/Things/{id}' }], 'Share {thing.name} with {email}.') }));
+  assert.deepEqual(ok.errors, []);
+  const share = ok.tools.tools.find((t) => t.name === 'thing_share');
+  assert.deepEqual(share._meta['ezofis/mcp'].confirm_facts, [{ as: 'thing', route: 'GET /api/Things/{id}' }]);
+  // A plain route is named like services/mcp names it: the last fixed segment, singular.
+  assert.deepEqual(run(fixture({ manifest: withFacts(['GET /api/Things/{id}/owners'], 'Share with {owner.name}.') })).errors, []);
+  assert.deepEqual(run(fixture({ manifest: withFacts([{ as: 'purge', route: 'DELETE /api/Things/{id}?dry_run=true' }], 'Delete {purge.count}.') })).errors, []);
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'thing', route: 'GET /api/Things/{id}' }], 'Share {other.name}.') })), 'placeholder {other.name}');
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'x', route: 'DELETE /api/Things/{id}' }], 'Share.') })), 'confirm_facts entries');
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'x', route: 'PUT /api/Things/{id}' }], 'Share.') })), 'confirm_facts entries');
+});
+
+test('untrusted_paths and live_check go into _meta and are checked (S8a)', () => {
+  const ok = run(
+    fixture({
+      manifest: (m) => (
+        (m.routes[0].untrusted_paths = ['[].name', 'items[].comments[].body']),
+        (m.routes[1].safety = 'live_if'),
+        (m.routes[1].live_check = { route: 'GET /api/Things/{id}', field: 'startsWorkflow', live_values: [true, null] }),
+        m
+      ),
+    }),
+  );
+  assert.deepEqual(ok.errors, []);
+  const tools = Object.fromEntries(ok.tools.tools.map((t) => [t.name, t._meta['ezofis/mcp']]));
+  assert.deepEqual(tools.things_list.untrusted_paths, ['[].name', 'items[].comments[].body']);
+  assert.deepEqual(tools.thing_share.live_check, { route: 'GET /api/Things/{id}', field: 'startsWorkflow', live_values: [true, null] });
+  assert.equal(tools.thing_share.confirm, 'when_target_is_live');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[0].untrusted_paths = ['items..body']), m) })), '"untrusted_paths"');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].live_check = { route: 'GET /api/Things/{id}', field: 'x', live_values: [true] }), m) })), 'only applies to live_if');
+  has(
+    errorsOf(fixture({ manifest: (m) => ((m.routes[1].safety = 'live_if'), (m.routes[1].live_check = { route: 'POST /api/Things', field: 'x', live_values: [true] }), m) })),
+    '"live_check" needs',
+  );
+});
+
 test('seeded toolsets need decisions only, and produce no tools yet', () => {
   const result = run(fixture({ manifest: (m) => ((m.status = 'seeded'), delete m.routes[1].confirm_summary, delete m.routes[0].title, m) }));
   assert.deepEqual(result.errors, []);
@@ -215,4 +253,59 @@ test('confirm_summary may use read facts and dotted inputs, but not unknown name
   assert.deepEqual(ok.errors, []);
   const bad = run(fixture({ manifest: (m) => { m.routes[1].confirm_summary = 'Share {nope.x}.'; return m; } }));
   has(bad.errors, 'placeholder {nope.x}');
+});
+
+// Slice S7: the Agent Builder contract tools (contracts/agent-builder/mcp-tools.json) are checked like generated ones.
+function abTool(meta = {}, props = {}) {
+  return {
+    name: 'agent_thing_set',
+    title: 'Set a thing',
+    description: 'Sets a thing.',
+    inputSchema: { type: 'object', properties: { slug: { type: 'string' }, confirm: { type: 'string' }, ...props } },
+    _meta: {
+      'ezofis/agent-builder': {
+        method: 'PUT', route: '/api/agent-builder/agents/{slug}/thing', safety: 'live', confirm: 'always',
+        confirm_summary: 'Set the thing of {agent.name} ({slug}).',
+        confirm_facts: [{ as: 'agent', route: 'GET /api/agent-builder/agents/{slug}', fields: ['name'] }],
+        ...meta,
+      },
+    },
+  };
+}
+
+test('Agent Builder tools: token confirm, a summary from inputs and facts, read-only facts, no file bytes', () => {
+  assert.deepEqual(checkAgentBuilderTool(abTool()), []);
+  const bool = abTool({}, { confirm: { type: 'boolean' } });
+  assert.match(checkAgentBuilderTool(bool).join('\n'), /token string/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_summary: undefined })).join('\n'), /needs a confirm_summary/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_summary: 'Set {nothing.here}.' })).join('\n'), /neither an input nor a fact/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_facts: [{ as: 'agent', route: 'POST /api/agent-builder/agents/{slug}' }] })).join('\n'), /read call/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_facts: [{ as: 'agent', route: 'GET /api/agent-builder/agents/{other}' }] })).join('\n'), /\{other\} is not an input/);
+  assert.match(checkAgentBuilderTool(abTool({}, { file: { type: 'string', format: 'byte' } })).join('\n'), /file bytes/);
+  assert.match(checkAgentBuilderTool(abTool({ if_match_fact: 'readiness.etag' })).join('\n'), /if_match_fact/);
+  const never = abTool({ safety: 'read', confirm: 'never', confirm_summary: undefined, confirm_facts: undefined });
+  assert.match(checkAgentBuilderTool(never).join('\n'), /never confirms has no confirm input/);
+  assert.match(checkAgentBuilderTool({ ...abTool(), description: 'Staff only.' }).join('\n'), /internal words: staff/);
+});
+
+test('the real Agent Builder contract: tokens, summaries, upload sessions, and job_wait instead of evaluation_wait', () => {
+  const root = findRoot();
+  const out = run(root);
+  const ab = out.tools.tools.filter((t) => t._meta['ezofis/mcp'].source === 'agent-builder');
+  const names = ab.map((t) => t.name);
+  assert.ok(!names.includes('evaluation_wait'), 'evaluation_wait is the MCP server alias of job_wait');
+  assert.ok(!names.includes('agent_test_file_upload'), 'files come through upload sessions');
+  assert.ok(names.includes('agent_definition_put') && names.includes('agent_get'));
+  const get = ab.find((t) => t.name === 'agent_get');
+  assert.equal(get._meta['ezofis/mcp'].route, '/api/agent-builder/agents/{slug}');
+  const publish = ab.find((t) => t.name === 'agent_publish')._meta['ezofis/mcp'];
+  assert.equal(publish.if_match_fact, 'readiness.etag');
+  assert.ok(publish.confirm_facts.some((f) => f.as === 'readiness'));
+  assert.equal(ab.find((t) => t.name === 'evaluation_start')._meta['ezofis/mcp'].poll, 'evaluation');
+  for (const t of ab) {
+    if (t._meta['ezofis/mcp'].confirm === 'never') continue;
+    assert.equal(t.inputSchema.properties.confirm.type, 'string', t.name);
+    assert.ok(t._meta['ezofis/mcp'].confirm_summary, t.name);
+  }
+  assert.ok(!JSON.stringify(out.tools).includes('content_base64'));
 });

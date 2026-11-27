@@ -54,13 +54,24 @@ public sealed partial class McpRouteCatalog
 {
     public const string ResourceName = "mcp-routes.json";
 
-    /// <summary>The MCP server's own routes. Toolset <see cref="McpToolsets.Core"/>, never off; usable with read keys.</summary>
+    /// <summary>
+    /// The MCP server's own routes and the file routes. Toolset <see cref="McpToolsets.Core"/>, never off; read keys may use
+    /// the ones whose safety is read.
+    /// </summary>
     public static readonly IReadOnlyList<McpRoute> CoreRoutes =
     [
         new("GET", "/api/mcp/session", "ezofis_session", McpToolsets.Core, McpSafety.Read),
         new("GET", "/api/mcp/me/toolsets", "ezofis_toolsets", McpToolsets.Core, McpSafety.Read),
         // Choosing which toolsets are listed changes only the person's own MCP view, so read keys may do it too.
-        new("PUT", "/api/mcp/me/toolsets", "ezofis_toolsets", McpToolsets.Core, McpSafety.Read)
+        new("PUT", "/api/mcp/me/toolsets", "ezofis_toolsets", McpToolsets.Core, McpSafety.Read),
+        // Upload sessions and download links (design 7.4, 9.4): the file tools serve every toolset that moves files
+        // (documents, requests, forms, connectors, sign, agents), so they belong to none and an organization's toolset choice
+        // does not switch them off. The target's own checks apply when an upload is finished.
+        new("POST", "/api/files/uploads", "file_upload_start", McpToolsets.Core, McpSafety.Draft),
+        new("GET", "/api/files/uploads/{id}", "file_upload_status", McpToolsets.Core, McpSafety.Read, poll: true),
+        new("POST", "/api/files/uploads/{id}/finish", "file_upload_finish", McpToolsets.Core, McpSafety.LiveIf),
+        new("DELETE", "/api/files/uploads/{id}", "file_upload_cancel", McpToolsets.Core, McpSafety.Draft),
+        new("POST", "/api/files/download-links", "file_download_link", McpToolsets.Core, McpSafety.Read)
     ];
 
     private readonly Dictionary<string, McpRoute> _routes;
@@ -116,7 +127,7 @@ public sealed partial class McpRouteCatalog
         return t.ToLowerInvariant();
     }
 
-    private static string Key(string method, string template) =>
+    internal static string Key(string method, string template) =>
         method.Trim().ToUpperInvariant() + " " + NormalizeTemplate(template);
 
     [GeneratedRegex(@"\{\**(?<name>[A-Za-z0-9_]+)[^}]*\}")]

@@ -126,7 +126,8 @@ class StoredCasesRunner(EvalRunner):
 
 
 async def start_evaluation(*, repo: Any, runner: Any, jobs: EvalJobs, version: dict[str, Any], sets: list[dict[str, Any]], cases: list[EvalCase],
-                           repeats: int, max_tokens_total: Optional[int], actor: str, tenant_id: str, slug: str, partial: bool = False) -> dict[str, Any]:
+                           repeats: int, max_tokens_total: Optional[int], actor: str, tenant_id: str, slug: str, partial: bool = False,
+                           idempotency_key: Optional[str] = None) -> dict[str, Any]:
     """Create the evaluation and start it in the background. Returns the stored ``eval_run`` row. Raises ``RuntimeError("full")`` when this process
     already runs its share of evaluations, ``EvalSetupError`` for settings the runner refuses."""
     if jobs.full():
@@ -144,6 +145,8 @@ async def start_evaluation(*, repo: Any, runner: Any, jobs: EvalJobs, version: d
 
     extras = {"set_ids": [str(s["id"]) for s in sets], "started_by": actor, "source": "evaluation_api",
               "case_ids": [c.case_id for c in cases], "total": len(cases) * repeats, "cases": len(cases)}
+    if idempotency_key:  # gap G-04: a hash of the caller's Idempotency-Key (eval_api), so a retry answers this evaluation
+        extras["idempotency_key"] = idempotency_key
     if partial:  # run on a few named cases: shown like any evaluation, never used for publishing (publish.judge, readiness)
         extras["partial"] = True
     hooked = _HookedRepo(repo, extras, on_created)

@@ -11,6 +11,8 @@ export interface FactSpec {
   as: string;
   /** `GET /api/workflows/{id}`; `{x}` is filled from the tool's route parameters. */
   route: string;
+  /** Dotted paths kept from the answer (the rest is dropped), so figures that move on their own (last run, counts) do not change the facts. */
+  fields?: string[];
 }
 
 /** How the server decides whether an `if_live` call is live (draft_or_live, live_if). */
@@ -50,13 +52,15 @@ export interface ToolMeta {
   confirm_body_flag?: string;
   /** The manifest's own confirm word (`when_save_is_live`, `when_target_is_live`, …), kept for describe. */
   confirm_rule?: string;
-  source?: 'openapi' | 'agent-builder' | 'fixture';
+  source?: 'openapi' | 'agent-builder' | 'fixture' | 'guided';
   /** `{route_name: input_name}`. */
   rename_params?: Record<string, string>;
   /** Never shown to the model and never sent (e.g. tenantId). */
   hidden_params?: string[];
   confirm_summary?: string;
   confirm_facts?: (string | FactSpec)[];
+  /** Dotted path into the confirm facts whose value is sent as `If-Match` (#616 G-13: publish exactly the head the person was shown). */
+  if_match_fact?: string;
   live_check?: LiveCheck;
   /** Job kind (see `polls`) the answer can be waited on with `job_wait`. */
   poll?: string | null;
@@ -243,6 +247,14 @@ export const DEFAULT_POLLS: Record<string, PollSpec> = {
     description: 'Moving a repository to other storage (id: the repository id).',
   },
   sandbox_job: { route: 'GET /api/sandbox/job', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Sandbox create or push (id is ignored).' },
+  upload: {
+    route: 'GET /api/files/uploads/{id}',
+    state_field: 'state',
+    done_states: ['received', 'finished', 'expired', 'rejected', 'cancelled'],
+    progress_field: 'chunks.received',
+    total_field: 'chunks.total',
+    description: 'A file upload until its bytes arrived (id: the upload_id).',
+  },
 };
 
 export const CONFIRM_INPUT = {

@@ -43,7 +43,7 @@ interface BuiltRequest {
 
 const CONTROL_INPUTS = new Set(['confirm', 'etag']);
 
-/** Used in summaries when the manifest has no `confirm_summary` (the Agent Builder tools until slice S7). */
+/** Used in summaries when the manifest has no `confirm_summary`. */
 const SAFETY_WORDS: Record<string, string> = {
   draft_or_live: 'This saves straight to live: the evaluation gate is off for this agent.',
   live_if: 'The target is live: others see the change at once.',
@@ -86,6 +86,23 @@ export function fillRoute(route: string, params: Record<string, unknown>): strin
     return encodeURIComponent(String(v));
   });
   return missing ? null : filled;
+}
+
+/** Only the listed dotted paths of `body`, in the same nesting (`used_by.count` → `{used_by: {count}}`); missing ones are left out. */
+export function pickFields(body: unknown, fields: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) {
+    const v = getPath(body, f);
+    if (v === undefined) continue;
+    const parts = f.split('.');
+    let cur = out;
+    for (const p of parts.slice(0, -1)) {
+      if (cur[p] === null || typeof cur[p] !== 'object') cur[p] = {};
+      cur = cur[p] as Record<string, unknown>;
+    }
+    cur[parts[parts.length - 1]!] = v;
+  }
+  return out;
 }
 
 /** A fact given as a plain route is named after its last fixed segment: `GET /api/workflows/{id}` → `workflow`. */
@@ -261,7 +278,7 @@ export class Executor {
       if (path === null) continue;
       const res = await this.opts.api.call(ctx.caller, { method, path, tool: tool.name, retryRead: true, signal: ctx.signal });
       if (!res.ok) return { error: this.apiError(res) };
-      facts[spec.as] = res.body;
+      facts[spec.as] = spec.fields ? pickFields(res.body, spec.fields) : res.body;
     }
     return { facts };
   }
@@ -333,6 +350,8 @@ export class Executor {
       outcome: 'cancelled',
     });
     const noFacts = sha256Hex(canonicalJson({}));
+    let expectDraft = false;
+    let shownFacts: Record<string, unknown> | undefined;
 
     if (apiDecides) {
       if (typeof confirm === 'string' && confirm) {
@@ -345,11 +364,14 @@ export class Executor {
     } else if (m.confirm !== 'never') {
       const live = m.confirm === 'always' ? true : await this.isLive(ctx, tool, built.params);
       if (typeof live === 'object') return err(live.error);
+      // #616 G-14: a save the server did not ask about must stay a draft; the API refuses it (409 save_would_be_live) if the gate went off meanwhile.
+      if (!live && m.live_check && m.safety === 'draft_or_live') expectDraft = true;
       if (live) {
         // Facts may use any input (bulk tools list their requests in the body), path parameters win.
         const read = await this.readFacts(ctx, tool, { ...args, ...built.params });
         if ('error' in read) return err(read.error);
         const facts = read.facts;
+        shownFacts = facts;
         const factsHash = sha256Hex(canonicalJson(facts));
         if (typeof confirm === 'string' && confirm) {
           const check = checkConfirmToken(confirm, { secret: this.opts.secret, key: ctx.caller.key, tool: tool.name, args, factsHash });
@@ -371,6 +393,12 @@ export class Executor {
     const send = (flag: boolean) => {
       const headers: Record<string, string> = {};
       if (typeof etag === 'string' && etag) headers['if-match'] = etag;
+      else if (m.if_match_fact && shownFacts) {
+        // #616 G-13: the head the person was shown (facts were re-read and hashed for this token), so a change after that is refused.
+        const shown = getPath(shownFacts, m.if_match_fact);
+        if (typeof shown === 'string' && shown) headers['if-match'] = shown;
+      }
+      if (expectDraft) headers['x-expect-save-mode'] = 'draft';
       if (method !== 'GET') headers['idempotency-key'] = idempotencyKey(ctx.caller.key, tool.name, args, flag ? (confirmToken ?? 'confirmed') : confirmToken);
       const body = flag && m.confirm_body_flag ? { ...((built.body as Record<string, unknown> | undefined) ?? {}), [m.confirm_body_flag]: true } : built.body;
       return this.opts.api.call(ctx.caller, {
@@ -393,6 +421,15 @@ export class Executor {
         if (answer === 'decline' || answer === 'cancel') return cancelled();
         if (answer === 'unsupported') return this.needsConfirmation(ctx, tool, args, {}, noFacts, false, summary);
         res = await send(true);
+      }
+    }
+    if (!res.ok && expectDraft && res.status === 409) {
+      const refusal = this.apiError(res);
+      if (refusal.error === 'save_would_be_live') {
+        // The gate went off between the check and the save: nothing was stored. Ask the person now.
+        const read = await this.readFacts(ctx, tool, built.params);
+        if ('error' in read) return err(read.error);
+        return this.needsConfirmation(ctx, tool, args, read.facts, sha256Hex(canonicalJson(read.facts)), true);
       }
     }
     if (!res.ok) return err(this.apiError(res));

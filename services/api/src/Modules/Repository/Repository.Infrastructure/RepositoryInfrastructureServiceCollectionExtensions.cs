@@ -78,6 +78,7 @@ public static class RepositoryInfrastructureServiceCollectionExtensions
         services.AddScoped<IRepositoryStorageConnectionTester, StorageConnectionTester>();
         services.AddScoped<IRepositoryStorageSwitchService, RepositoryStorageSwitchService>();
         services.AddScoped<IRepositoryTrashService, RepositoryTrashService>();
+        services.AddScoped<IRepositoryAutomationService, RepositoryAutomationService>();
         services.AddScoped<StorageSwitchJob>();
         services.AddScoped<IRepositoryAgentFileLinks, RepositoryAgentFileLinks>();
         services.AddHttpClient("repository-cloud-storage");

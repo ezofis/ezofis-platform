@@ -139,6 +139,11 @@ routes:
     source: agent-builder
     tools:
       - agents_overview
+  - route: GET /api/agent-builder/agents/{slug}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_get
   - route: POST /api/agent-builder/agents
     include: true
     source: agent-builder
@@ -154,6 +159,11 @@ routes:
     source: agent-builder
     tools:
       - agent_export
+  - route: PUT /api/agent-builder/agents/{slug}/definition
+    include: true
+    source: agent-builder
+    tools:
+      - agent_definition_put
   - route: PATCH /api/agent-builder/agents/{slug}
     include: true
     source: agent-builder
@@ -300,10 +310,8 @@ routes:
     include: false
     reason: Covered by `agent_draft_get` / `agent_export` (#616 §7.12)
   - route: POST /api/agent-builder/test-files
-    include: true
-    source: agent-builder
-    tools:
-      - agent_test_file_upload
+    include: false
+    reason: Multipart; sample files come through upload sessions instead (file_upload_finish with target agent_test_file; design 8, closes G-08)
   - route: POST /api/agent-builder/test-runs
     include: true
     source: agent-builder

@@ -56,9 +56,17 @@ internal static class AgentBuilderTestSupport
         public Func<string, AgentBuilderReply> Respond { get; set; } = path =>
             new AgentBuilderReply(200, path.Contains("versions") && !path.Contains("publish") ? "{\"versions\":[]}" : path.StartsWith("agents?") ? "{\"agents\":[]}" : "{}");
 
-        public Task<AgentBuilderReply> SendAsync(AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken)
+        /// <summary>The extra headers of each call (same order as <see cref="Calls"/>; empty when none).</summary>
+        public List<IReadOnlyDictionary<string, string>> Headers { get; } = new();
+
+        public Task<AgentBuilderReply> SendAsync(AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken) =>
+            SendAsync(caller, method, pathAndQuery, jsonBody, null, cancellationToken);
+
+        public Task<AgentBuilderReply> SendAsync(
+            AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, IReadOnlyDictionary<string, string>? headers, CancellationToken cancellationToken)
         {
             Calls.Add((caller, method, pathAndQuery, jsonBody));
+            Headers.Add(headers ?? new Dictionary<string, string>());
             return Task.FromResult(Respond(pathAndQuery));
         }
     }

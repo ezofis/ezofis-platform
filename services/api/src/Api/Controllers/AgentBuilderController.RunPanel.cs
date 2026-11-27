@@ -61,7 +61,7 @@ public sealed partial class AgentBuilderController
         if (denied != null)
             return denied;
         var take = Math.Clamp(limit ?? 20, 1, HistoryMax);
-        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agent-runs?agent={Uri.EscapeDataString(slug)}&limit={take}", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Get, $"agent-runs?agent={Uri.EscapeDataString(slug)}&limit={take}", null, cancellationToken);
         if (!reply.Ok)
             return Reply(reply);
         try

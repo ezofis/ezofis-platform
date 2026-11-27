@@ -155,6 +155,58 @@ public sealed partial class WorkflowsController
     private Task ViaRecordAsync(RequestViaMark? mark, IEnumerable<Guid> instanceIds, Guid? workflowId = null) =>
         _viaRecorder is null || mark is null ? Task.CompletedTask : _viaRecorder.RecordAsync(mark, instanceIds, workflowId);
 
+    /// <summary>Most staged uploads one request start may take.</summary>
+    private const int MaxStartUploads = 10;
+
+    private sealed record StartUploads(
+        IReadOnlyList<Guid> Ids,
+        SaaSApp.Workflow.Application.Workflows.Commands.StartWorkflow.StartWorkflowAttachmentPayload? First,
+        IReadOnlyList<SaaSApp.Workflow.Application.Workflows.Commands.StartWorkflow.StartWorkflowAttachmentPayload>? Extra,
+        IActionResult? Refusal);
+
+    /// <summary>
+    /// N-05: opens the caller's finished staged uploads named in <c>uploadIds</c> (S5's <c>IStagedUploads</c>: only theirs,
+    /// in this organization, finished as <c>staged</c>, unused, within 24 hours). Nothing is used up here; see
+    /// <see cref="MarkStartUploadsUsedAsync"/>.
+    /// </summary>
+    private async Task<StartUploads> OpenStartUploadsAsync(StartWorkflowRequest? request, CancellationToken cancellationToken)
+    {
+        var ids = request?.UploadIds?.Where(i => i != Guid.Empty).Distinct().ToList() ?? [];
+        if (ids.Count == 0)
+            return new StartUploads([], null, null, null);
+        if (request?.Attachment is not null)
+            return new StartUploads([], null, null, BadRequest(new { error = "invalid", message = "Send either uploadIds or attachment, not both." }));
+        if (ids.Count > MaxStartUploads)
+            return new StartUploads([], null, null, BadRequest(new { error = "invalid", message = $"At most {MaxStartUploads} uploads per request." }));
+
+        var (tenantId, connection, userId) = (_tenantProvider.GetTenantId(), _connectionProvider.ConnectionString, GetWorkflowUserId());
+        if (_stagedUploads is null || tenantId is null || string.IsNullOrWhiteSpace(connection) || userId is null)
+            return new StartUploads([], null, null, BadRequest(new { error = "invalid", message = "Uploads can't be used here." }));
+
+        var files = new List<SaaSApp.Workflow.Application.Workflows.Commands.StartWorkflow.StartWorkflowAttachmentPayload>();
+        foreach (var uploadId in ids)
+        {
+            var (upload, error) = await _stagedUploads.OpenStagedUploadAsync(tenantId.Value, connection, userId.Value, uploadId, cancellationToken);
+            if (error is not null)
+                return new StartUploads([], null, null, StatusCode(error.Status, error.Body));
+            await using var stream = await upload!.OpenAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, cancellationToken);
+            files.Add(new(buffer.ToArray(), upload.FileName, upload.ContentType));
+        }
+        return new StartUploads(ids, files[0], files.Count > 1 ? files.Skip(1).ToList() : null, null);
+    }
+
+    /// <summary>After the request started: each staged upload is used up, so a second start can't take the same file.</summary>
+    private async Task MarkStartUploadsUsedAsync(IReadOnlyList<Guid> ids)
+    {
+        if (ids.Count == 0 || _stagedUploads is null || _tenantProvider.GetTenantId() is not { } tenantId
+            || _connectionProvider.ConnectionString is not { Length: > 0 } connection)
+            return;
+        foreach (var id in ids)
+            await _stagedUploads.MarkStagedUploadUsedAsync(tenantId, connection, id, "request_start", CancellationToken.None);
+    }
+
     private static IReadOnlyList<Guid>? ParseIds(string? ids)
     {
         var list = new List<Guid>();

@@ -310,7 +310,7 @@ public sealed partial class AgentBuilderController
     /// <summary>The agent's live version as the Use-it routes need it (inputs, outcomes, output fields) and its output schema.</summary>
     private async Task<(AgentUseAgent? Agent, JsonElement Schema, IActionResult? Error)> UseAgentAsync(AgentBuilderCaller caller, string slug, CancellationToken cancellationToken)
     {
-        var versions = await _client.SendAsync(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
+        var versions = await Send(caller, HttpMethod.Get, $"agents/{slug}/versions", null, cancellationToken);
         if (!versions.Ok)
             return (null, default, Reply(versions));
         JsonNode? live;
@@ -336,7 +336,7 @@ public sealed partial class AgentBuilderController
             }));
         }
 
-        var summary = await _client.SendAsync(caller, HttpMethod.Get, $"agent-versions/{vid:D}/summary", null, cancellationToken);
+        var summary = await Send(caller, HttpMethod.Get, $"agent-versions/{vid:D}/summary", null, cancellationToken);
         if (!summary.Ok)
             return (null, default, Reply(summary));
         try
