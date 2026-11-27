@@ -9,7 +9,8 @@ public static class McpServiceCollectionExtensions
         services.AddSingleton(_ => McpRouteCatalog.LoadEmbedded());
         services.AddSingleton<McpRateLimiter>();
         services.AddSingleton(sp => new McpAttestation(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<McpOptions>>()));
-        services.AddSingleton<IMcpAccessService, McpAccessService>();
+        // Scoped: it uses the scoped tenant connection resolver. Its cache and version map are shared anyway.
+        services.AddScoped<IMcpAccessService, McpAccessService>();
         services.AddScoped<McpKeyRules>();
         services.AddScoped<McpSettingsService>();
         return services;
