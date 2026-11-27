@@ -150,6 +150,10 @@ def _norm_col(value: str) -> str:
     return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
 
 
+# PO master columns that hold the PO number (compared after _norm_col).
+_PO_NUMBER_COL_NORMS = frozenset({"ponumber", "pono", "po", "purchaseordernumber", "purchaseorder"})
+
+
 def guid_compact(value: str) -> str:
     """Hyphens/braces stripped so UUID text matches compact blob ids."""
     return "".join(ch for ch in str(value or "") if ch.isalnum()).lower()
@@ -1341,6 +1345,62 @@ class ApStore:
             )
             return None
 
+    async def ezfb_po_master_layout(
+        self,
+        *,
+        tenant_id: str,
+        form_id: str,
+        auto_prefix: str = "AUTO-",
+    ) -> Optional[dict[str, Any]]:
+        """Read-only: the PO master table's columns, its PO-number columns, and the highest ``AUTO-####`` number in it.
+
+        Used by the sandbox PO auto-add (po_auto_master) to know which columns to fill and which number to generate.
+        """
+        fid = str(form_id or "").strip()
+        if not fid:
+            return None
+        try:
+            db = await self._db(tenant_id)
+            loc = await self._locate_ezfb_table(db, form_id=fid, form_entry_id=None)
+            if loc is None:
+                guessed = ezfb_items_table(fid)
+                if guessed:
+                    loc = await self._locate_table_by_name(db, guessed)
+            if loc is None:
+                return None
+            schema, real_table = loc["schema"], loc["table"]
+            col_rows = await db.fetch(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = $1 AND table_name = $2
+                ORDER BY ordinal_position
+                """,
+                schema,
+                real_table,
+            )
+            columns = [str(_row_get(row, "column_name")) for row in col_rows or []]
+            po_cols = [c for c in columns if _norm_col(c) in _PO_NUMBER_COL_NORMS]
+            highest = 0
+            for col in po_cols:
+                rows = await db.fetch(
+                    f"SELECT CAST({quote_ident(col)} AS text) AS value "
+                    f"FROM {quote_ident(schema)}.{quote_ident(real_table)} "
+                    f"WHERE CAST({quote_ident(col)} AS text) ILIKE $1",
+                    f"{auto_prefix}%",
+                )
+                for row in rows or []:
+                    tail = str(_row_get(row, "value") or "").strip()[len(auto_prefix):]
+                    if tail.isdigit():
+                        highest = max(highest, int(tail))
+            return {"table": real_table, "columns": columns, "po_columns": po_cols, "highest_auto": highest}
+        except Exception as exc:
+            logger.warning(
+                "ap_ezfb_po_master_layout_failed",
+                extra={"error_type": type(exc).__name__, "error": str(exc)[:200], "form_id": fid},
+            )
+            return None
+
     async def lookup_ezfb_po(
         self,
         *,
@@ -1382,18 +1442,7 @@ class ApStore:
                 real_table,
             )
             columns = [str(_row_get(row, "column_name")) for row in col_rows or []]
-            po_cols = [
-                c
-                for c in columns
-                if _norm_col(c)
-                in {
-                    "ponumber",
-                    "pono",
-                    "po",
-                    "purchaseordernumber",
-                    "purchaseorder",
-                }
-            ]
+            po_cols = [c for c in columns if _norm_col(c) in _PO_NUMBER_COL_NORMS]
             if not po_cols:
                 logger.info(
                     "ap_ezfb_po_column_missing",

@@ -80,6 +80,16 @@ _PO_ROW_SCALARS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 async def run(ctx: ApContext) -> ApSkillResult:
     invoice = invoice_from(ctx)
     po_number = field_text(invoice, "po_number", "poNumber", "po")
+    # Sandbox accounts only (po_auto_master): an invoice without a PO number gets a generated AUTO-#### PO.
+    po_generated = False
+    sandbox_form_id: str | None = None
+    if not po_number:
+        sandbox_form_id = await _sandbox_master_form_id(ctx)
+        if sandbox_form_id:
+            from app.ap_skills import po_auto_master
+
+            po_number = await po_auto_master.next_auto_po_number(ctx, sandbox_form_id)
+            po_generated = bool(po_number)
     if not po_number:
         return ApSkillResult(
             skill_id=SKILL_ID,
@@ -93,6 +103,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
         )
 
     po = None
+    auto_notice: str | None = None
     sap_lookup_reason: str | None = None
     for connector_skill in ("po_lookup_sap", "po_lookup_quickbooks", "po_lookup_sage"):
         artifact = ctx.artifacts.get(connector_skill) or {}
@@ -122,35 +133,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
                 },
             )
 
-        # InternalForm: Workflow PoMaster form (master_form_id); invoice form_id is write-back only.
-        # Prefer Core-stamped master_form_id, then tenant thresholds. Never treat the invoice
-        # write-back form as the PO master (extract writes InvoiceAmount/PO# there → false MATCH).
-        thresholds = ctx.thresholds or {}
-        invoice_form_id = (
-            str(ctx.form_id or "").strip()
-            or str(job.get("form_id") or job.get("formid") or job.get("formId") or "").strip()
-            or None
-        )
-        form_id = (
-            str(job.get("master_form_id") or job.get("masterFormId") or "").strip()
-            or str(
-                thresholds.get("master_form_id")
-                or thresholds.get("po_master_form_id")
-                or ""
-            ).strip()
-            or None
-        )
-        if form_id and invoice_form_id and form_id.lower() == invoice_form_id.lower():
-            form_id = None
-        if not form_id:
-            from app.ap_skills.po_master_resolve import recover_master_form_id
-
-            form_id = await recover_master_form_id(
-                job,
-                ezofis=ctx.ezofis,
-                tenant_id=ctx.tenant_id,
-                invoice_form_id=invoice_form_id,
-            ) or None
+        form_id, invoice_form_id = await _master_form_ids(ctx, job)
         if not form_id and invoice_form_id:
             return ApSkillResult(
                 skill_id=SKILL_ID,
@@ -180,6 +163,32 @@ async def run(ctx: ApContext) -> ApSkillResult:
                 )
             except Exception:
                 po = None
+        # Sandbox accounts only: add the missing PO to the PO master from this invoice, then match as usual.
+        if not po:
+            sandbox_form_id = sandbox_form_id or await _sandbox_master_form_id(ctx)
+            if sandbox_form_id:
+                from app.ap_skills import po_auto_master
+
+                po = await po_auto_master.add_po_from_invoice(
+                    ctx, invoice, form_id=sandbox_form_id, po_number=po_number
+                )
+                if po:
+                    auto_notice = po_auto_master.notice(po_number, generated=po_generated)
+                    if po_generated:
+                        # Later steps and the request read the PO number from the invoice.
+                        invoice["po_number"] = po_number
+    if not po and po_generated:
+        # The generated number was never saved: the invoice still has no PO number.
+        return ApSkillResult(
+            skill_id=SKILL_ID,
+            data={
+                "po_number": None,
+                "po": None,
+                "score": 0,
+                "decision": "NOT_MATCHED",
+                "reason": "Invoice has no PO number.",
+            },
+        )
     if not po:
         reason = sap_lookup_reason or f"PO {po_number} was not found."
         return ApSkillResult(
@@ -256,6 +265,9 @@ async def run(ctx: ApContext) -> ApSkillResult:
         "reason": " ".join(reasons),
         "line_pairs": llm_pairs,
     }
+    if auto_notice:
+        data["notice"] = auto_notice
+        data["po_auto_added"] = {"po_number": po_number, "generated": po_generated, "form_id": sandbox_form_id}
     if isinstance(po, dict) and po.get("form_id"):
         data["form_id"] = po.get("form_id")
     if isinstance(po, dict) and po.get("ezfb_table"):
@@ -270,6 +282,56 @@ async def run(ctx: ApContext) -> ApSkillResult:
         skill_id=SKILL_ID,
         data=data,
     )
+
+
+async def _master_form_ids(ctx: ApContext, job: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(PO master form id, invoice form id) for a Master Form PO source.
+
+    InternalForm: Workflow PoMaster form (master_form_id); invoice form_id is write-back only.
+    Prefer Core-stamped master_form_id, then tenant thresholds. Never treat the invoice
+    write-back form as the PO master (extract writes InvoiceAmount/PO# there → false MATCH).
+    """
+    thresholds = ctx.thresholds or {}
+    invoice_form_id = (
+        str(ctx.form_id or "").strip()
+        or str(job.get("form_id") or job.get("formid") or job.get("formId") or "").strip()
+        or None
+    )
+    form_id = (
+        str(job.get("master_form_id") or job.get("masterFormId") or "").strip()
+        or str(
+            thresholds.get("master_form_id")
+            or thresholds.get("po_master_form_id")
+            or ""
+        ).strip()
+        or None
+    )
+    if form_id and invoice_form_id and form_id.lower() == invoice_form_id.lower():
+        form_id = None
+    if not form_id:
+        from app.ap_skills.po_master_resolve import recover_master_form_id
+
+        form_id = await recover_master_form_id(
+            job,
+            ezofis=ctx.ezofis,
+            tenant_id=ctx.tenant_id,
+            invoice_form_id=invoice_form_id,
+        ) or None
+    return form_id, invoice_form_id
+
+
+async def _sandbox_master_form_id(ctx: ApContext) -> str | None:
+    """The PO master form id when this run may auto-add a PO: sandbox tenant + Master Form source only."""
+    from app.ap_skills import po_auto_master
+    from app.ap_skills.hana_po import wants_form_po_master
+
+    job = ctx.document_job or {}
+    if not wants_form_po_master(job, thresholds=ctx.thresholds):
+        return None
+    form_id, _invoice_form_id = await _master_form_ids(ctx, job)
+    if not form_id or not await po_auto_master.can_auto_add(ctx, form_id):
+        return None
+    return form_id
 
 
 async def _name_score_fn(ctx: ApContext, invoice: dict[str, Any], po: dict[str, Any], inv_vendor: str, po_vendor: str):
