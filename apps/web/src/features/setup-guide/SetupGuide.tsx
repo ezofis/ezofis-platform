@@ -1,12 +1,16 @@
 import { useLingui } from '@lingui/react/macro'
-import { useNavigate } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { axiosV6 } from '@/api/axios'
+import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getUsersUncancelled } from '@/api/v6/user'
 import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import { queryClient } from '@/lib/tanstack-query/queryClient'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
+import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import authUserStore from '@/stores/authUserStore'
 import { isAdminRole } from '@/utils/sessionPermissions'
 import type { SetupStep } from './steps'
@@ -42,13 +46,36 @@ const Ring = ({ value }: { value: number }) => {
   )
 }
 
+/** Any workflow request in the tenant (inbox, sent, completed or active). */
+const hasAnyRequest = async () => {
+  try {
+    const { data } = await axiosV6({ method: 'GET', url: '/Workflows/counts' })
+    const c = (typeof data === 'string' ? JSON.parse(data) : data) as Record<
+      string,
+      number
+    >
+    return (
+      (c.inboxCount ?? 0) +
+        (c.sentCount ?? 0) +
+        (c.completedCount ?? 0) +
+        (c.totalActive ?? 0) >
+      0
+    )
+  } catch {
+    return false
+  }
+}
+
 /**
- * Detects steps the app already knows are done, for the current tenant:
- * onboarding (AP or DMS setup) finished, more than one user.
+ * Detects steps the app already knows are done, for the current tenant: onboarding (AP or DMS
+ * setup) finished, a folder of your own, a first request, more than one user. Checks again on
+ * every page change and when the panel opens, until each step is done.
  */
 const useAutoDetect = (tenantId: string) => {
   const markDone = useSetupGuideStore((s) => s.markDone)
   const loadedTenant = useSetupGuideStore((s) => s.tenantId)
+  const open = useSetupGuideStore((s) => s.open)
+  const { pathname } = useLocation()
   // Comes from session.configuration of the current tenant (set on every sign-in / session load).
   const apDone = useSetupStore((s) => s.isApSetUpCompleted)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
@@ -61,15 +88,30 @@ const useAutoDetect = (tenantId: string) => {
   }, [apDone, dmsDone, markDone, ready])
 
   useEffect(() => {
-    if (!ready || useSetupGuideStore.getState().done.includes('team')) return
+    if (!ready) return
+    const done = useSetupGuideStore.getState().done
+    const need = (id: string) => !done.includes(id)
     let alive = true
-    void getUsersUncancelled().then(({ data }) => {
-      if (alive && data.length > 1) markDone('team')
-    })
+    const mark = (id: string) => alive && markDone(id)
+
+    if (need('dms'))
+      void queryClient
+        .fetchQuery({ ...getRepositoriesQueryOptions(), staleTime: 0 })
+        .then((folders) => {
+          // The AP setup creates one folder of its own; any folder beyond it was made by the user.
+          if (folders.length > (apDone ? 1 : 0)) mark('dms')
+        })
+        .catch(() => undefined)
+    if (need('first-doc'))
+      void hasAnyRequest().then((yes) => yes && mark('first-doc'))
+    if (need('team'))
+      void getUsersUncancelled().then(({ data }) => {
+        if (data.length > 1) mark('team')
+      })
     return () => {
       alive = false
     }
-  }, [markDone, ready])
+  }, [apDone, markDone, open, pathname, ready])
 }
 
 /** Top bar: "Setup guide" pill with a progress ring; opens the floating checklist. */
@@ -109,8 +151,7 @@ const SetupGuide = () => {
   const go = (step: SetupStep) => {
     const action = step.action
     if (!action) return
-    if (action.to === '/settings')
-      void navigate({ search: { page: action.page }, to: '/settings' })
+    if (action.to === '/settings' && action.page) openSettingsPage(action.page)
     else void navigate({ to: action.to })
     guide.setMinimised(true)
   }
