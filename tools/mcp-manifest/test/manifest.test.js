@@ -168,6 +168,44 @@ test('ready toolsets need plain text and a confirmation summary for live tools',
   has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].confirm_summary = 'Share {thing}'), m) })), 'placeholder {thing}');
 });
 
+test('confirmation facts: placeholders may name a fact, routes are reads or dry runs (S8a)', () => {
+  const withFacts = (facts, summary) => (m) => ((m.routes[1].confirm_facts = facts), (m.routes[1].confirm_summary = summary), m);
+  const ok = run(fixture({ manifest: withFacts([{ as: 'thing', route: 'GET /api/Things/{id}' }], 'Share {thing.name} with {email}.') }));
+  assert.deepEqual(ok.errors, []);
+  const share = ok.tools.tools.find((t) => t.name === 'thing_share');
+  assert.deepEqual(share._meta['ezofis/mcp'].confirm_facts, [{ as: 'thing', route: 'GET /api/Things/{id}' }]);
+  // A plain route is named like services/mcp names it: the last fixed segment, singular.
+  assert.deepEqual(run(fixture({ manifest: withFacts(['GET /api/Things/{id}/owners'], 'Share with {owner.name}.') })).errors, []);
+  assert.deepEqual(run(fixture({ manifest: withFacts([{ as: 'purge', route: 'DELETE /api/Things/{id}?dry_run=true' }], 'Delete {purge.count}.') })).errors, []);
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'thing', route: 'GET /api/Things/{id}' }], 'Share {other.name}.') })), 'placeholder {other.name}');
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'x', route: 'DELETE /api/Things/{id}' }], 'Share.') })), 'confirm_facts entries');
+  has(errorsOf(fixture({ manifest: withFacts([{ as: 'x', route: 'PUT /api/Things/{id}' }], 'Share.') })), 'confirm_facts entries');
+});
+
+test('untrusted_paths and live_check go into _meta and are checked (S8a)', () => {
+  const ok = run(
+    fixture({
+      manifest: (m) => (
+        (m.routes[0].untrusted_paths = ['[].name', 'items[].comments[].body']),
+        (m.routes[1].safety = 'live_if'),
+        (m.routes[1].live_check = { route: 'GET /api/Things/{id}', field: 'startsWorkflow', live_values: [true, null] }),
+        m
+      ),
+    }),
+  );
+  assert.deepEqual(ok.errors, []);
+  const tools = Object.fromEntries(ok.tools.tools.map((t) => [t.name, t._meta['ezofis/mcp']]));
+  assert.deepEqual(tools.things_list.untrusted_paths, ['[].name', 'items[].comments[].body']);
+  assert.deepEqual(tools.thing_share.live_check, { route: 'GET /api/Things/{id}', field: 'startsWorkflow', live_values: [true, null] });
+  assert.equal(tools.thing_share.confirm, 'when_target_is_live');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[0].untrusted_paths = ['items..body']), m) })), '"untrusted_paths"');
+  has(errorsOf(fixture({ manifest: (m) => ((m.routes[1].live_check = { route: 'GET /api/Things/{id}', field: 'x', live_values: [true] }), m) })), 'only applies to live_if');
+  has(
+    errorsOf(fixture({ manifest: (m) => ((m.routes[1].safety = 'live_if'), (m.routes[1].live_check = { route: 'POST /api/Things', field: 'x', live_values: [true] }), m) })),
+    '"live_check" needs',
+  );
+});
+
 test('seeded toolsets need decisions only, and produce no tools yet', () => {
   const result = run(fixture({ manifest: (m) => ((m.status = 'seeded'), delete m.routes[1].confirm_summary, delete m.routes[0].title, m) }));
   assert.deepEqual(result.errors, []);

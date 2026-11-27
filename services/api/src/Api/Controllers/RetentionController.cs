@@ -13,6 +13,7 @@ namespace SaaSApp.Api.Controllers;
 /// </summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.Admin)]
+[TypeFilter(typeof(SaaSApp.Api.Services.Mcp.McpDocumentTimelineFilter))]
 public sealed class RetentionController : ControllerBase
 {
     private readonly ITenantProvider _tenantProvider;
@@ -80,17 +81,35 @@ public sealed class RetentionController : ControllerBase
             ? Ok(r)
             : NotFound(new { error = "Approval request not found." }));
 
-    /// <summary>Approve or reject several requests; each is decided on its own and reported back.</summary>
+    /// <summary>
+    /// Approve or reject several requests; each is decided on its own and reported back. With <c>?dry_run=true</c> nothing is
+    /// decided: the answer says how many are pending and what approving would do (<see cref="RetentionBulkPreview"/>).
+    /// </summary>
     [HttpPost("/api/retention/approvals/bulk")]
-    public Task<IActionResult> Bulk([FromBody] RetentionBulkDecisionRequest request, CancellationToken cancellationToken) =>
+    public Task<IActionResult> Bulk(
+        [FromBody] RetentionBulkDecisionRequest? request,
+        [FromQuery(Name = "dry_run")] bool dryRun,
+        CancellationToken cancellationToken) =>
         Run(async tenantId =>
         {
+            // A dry run may name the ids and the decision in the query instead (the MCP server reads its confirmation
+            // facts without a body): ?dry_run=true&decision=approve&ids=a,b
+            request ??= dryRun ? FromQuery(Request.Query) : null;
+            if (request is null)
+                return BadRequest(new { error = "Send the request ids and the decision." });
             var decision = (request.Decision ?? string.Empty).Trim().ToLowerInvariant();
             if (decision is not ("approve" or "reject"))
                 return BadRequest(new { error = "Decision must be 'approve' or 'reject'." });
             var ids = (request.Ids ?? Array.Empty<Guid>()).Distinct().ToList();
             if (ids.Count is 0 or > 200)
                 return BadRequest(new { error = "Send between 1 and 200 request ids." });
+
+            // N-16: counts and the first ids for the "This cannot be undone" confirmation; decides nothing.
+            if (dryRun)
+            {
+                var pending = await _approvals.ListAsync(tenantId, RetentionApprovalStatuses.Pending, null, cancellationToken);
+                return Ok(RetentionBulkPreview.Build(ids, decision, pending));
+            }
 
             var results = new List<RetentionDecisionResult>();
             foreach (var id in ids)
@@ -103,6 +122,15 @@ public sealed class RetentionController : ControllerBase
 
             return Ok(results);
         });
+
+    internal static RetentionBulkDecisionRequest FromQuery(IQueryCollection query)
+    {
+        var ids = query["ids"].SelectMany(v => (v ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(v => Guid.TryParse(v, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
+        return new RetentionBulkDecisionRequest(ids, query["decision"].ToString());
+    }
 
     /// <summary>A document's retention state (legal hold, exempt, hidden, in the bin). Read-only.</summary>
     [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/retention-state")]

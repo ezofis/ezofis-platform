@@ -20641,6 +20641,13 @@
             }
           },
           {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "X-Tenant-Id",
             "in": "header",
             "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
@@ -23641,8 +23648,15 @@
         "tags": [
           "Retention"
         ],
-        "summary": "Approve or reject several requests; each is decided on its own and reported back.",
+        "summary": "Approve or reject several requests; each is decided on its own and reported back. With `?dry_run=true` nothing is\r\ndecided: the answer says how many are pending and what approving would do (SaaSApp.Repository.Application.Contracts.RetentionBulkPreview).",
         "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "X-Tenant-Id",
             "in": "header",

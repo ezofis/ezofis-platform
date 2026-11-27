@@ -116,9 +116,57 @@ public sealed class RepositoryTrashService : IRepositoryTrashService
         return new RepositoryPurgeResult(true, true, deleted, []);
     }
 
+    public async Task<RepositoryPurgePreview?> PreviewPurgeAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        var repo = await LoadTrashedAsync(connection, repositoryId, tenantId, cancellationToken);
+        if (repo is null)
+            return null;
+
+        string? blocked = null;
+        var workflows = await CountLinkedWorkflowsAsync(connection, repositoryId, cancellationToken);
+        if (workflows > 0)
+            blocked = $"This folder is used by {workflows} workflow(s). Change or delete those workflows first.";
+        else if (await _storageSwitch.GetLatestAsync(repositoryId, tenantId, cancellationToken) is { Status: "Queued" or "Running" })
+            blocked = "A storage switch is still running for this folder. Try again when it has finished.";
+
+        var files = await ListStoredFilesAsync(connection, repo, tenantId, cancellationToken);
+        var (documents, first) = await CountDocumentsAsync(connection, repo, tenantId, cancellationToken);
+        return new RepositoryPurgePreview(repositoryId, repo.Name, documents, files.Count, first, blocked);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------------
 
-    private sealed record TrashedRepository(string ItemsTable, string StageTable, Guid StorageProviderId);
+    internal const int PreviewFirst = 10;
+
+    private sealed record TrashedRepository(string ItemsTable, string StageTable, Guid StorageProviderId, string Name = "");
+
+    /// <summary>Documents of the folder (rows not marked deleted) and the first <see cref="PreviewFirst"/> of them, oldest first.</summary>
+    private static async Task<(int Count, IReadOnlyList<RepositoryPurgePreviewItem> First)> CountDocumentsAsync(
+        NpgsqlConnection connection, TrashedRepository repo, Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (!RepositorySqlHelper.IsValidItemsTableName(repo.ItemsTable))
+            throw new InvalidOperationException("Invalid folder table names.");
+        var name = repo.ItemsTable.ToLowerInvariant();
+        var existing = await ExistingTablesAsync(connection, cancellationToken);
+        if (!existing.Contains($"repository.{name}"))
+            return (0, []);
+
+        var sql = $"""
+            SELECT COUNT(*) FROM repository.{name} WHERE tenant_id = @TenantId AND is_deleted = false;
+            SELECT id, file_name FROM repository.{name} WHERE tenant_id = @TenantId AND is_deleted = false
+            ORDER BY created_at_utc, id LIMIT {PreviewFirst};
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@TenantId", tenantId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        var count = await reader.ReadAsync(cancellationToken) ? Convert.ToInt32(reader.GetValue(0)) : 0;
+        await reader.NextResultAsync(cancellationToken);
+        var first = new List<RepositoryPurgePreviewItem>();
+        while (await reader.ReadAsync(cancellationToken))
+            first.Add(new RepositoryPurgePreviewItem(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
+        return (count, first);
+    }
 
     private async Task<bool> SetDeletedAsync(Guid repositoryId, Guid tenantId, Guid? userId, bool deleted, CancellationToken cancellationToken)
     {
@@ -141,7 +189,7 @@ public sealed class RepositoryTrashService : IRepositoryTrashService
         NpgsqlConnection connection, Guid repositoryId, Guid tenantId, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT "ItemsTableName", "StageTableName", "StorageProviderId"
+            SELECT "ItemsTableName", "StageTableName", "StorageProviderId", "Name"
             FROM repository."Repositories"
             WHERE "Id" = @Id AND "TenantId" = @TenantId AND "IsDeleted" = true;
             """;
@@ -151,7 +199,7 @@ public sealed class RepositoryTrashService : IRepositoryTrashService
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             return null;
-        return new TrashedRepository(reader.GetString(0), reader.GetString(1), reader.GetGuid(2));
+        return new TrashedRepository(reader.GetString(0), reader.GetString(1), reader.GetGuid(2), reader.IsDBNull(3) ? "" : reader.GetString(3));
     }
 
     /// <summary>Workflows (not deleted) that archive into this folder. workflow."Workflows"."RepositoryId" is text.</summary>

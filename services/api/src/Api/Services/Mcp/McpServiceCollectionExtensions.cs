@@ -13,6 +13,9 @@ public static class McpServiceCollectionExtensions
         services.AddScoped<IMcpAccessService, McpAccessService>();
         services.AddScoped<McpKeyRules>();
         services.AddScoped<McpSettingsService>();
+        // Audit writers (document timeline, request history) say "via MCP (client, key hint)" (N-06).
+        services.AddHttpContextAccessor();
+        services.AddSingleton<SaaSApp.SharedKernel.Audit.IRequestVia, HttpRequestVia>();
         return services;
     }
 }
