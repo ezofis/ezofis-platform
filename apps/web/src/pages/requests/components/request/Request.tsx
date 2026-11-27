@@ -45,6 +45,7 @@ import { useComments } from '../../hooks/useComments'
 import { useHeaderBudget } from '../../hooks/useMasterFormValue'
 import { useRequestDetail } from '../../hooks/useRequestDetails'
 import requestStore from '../../stores/useRequestStore'
+import { showApPoRecordToast } from '../../utils/apPoRecordToasts'
 import { loadAppliedValues } from '../../utils/appliedSuggestions'
 import {
   isDecorativeFieldType,
@@ -722,6 +723,8 @@ const handleJobData = (
 
   const stage = jobData.stage || 'OCR Extraction'
   const message = jobData.message || jobData.hangfireStatus || ''
+  // Sandbox: the AP agent added a missing PO to the purchase order records.
+  showApPoRecordToast(apAgentJobId, jobData.message)
   const isFailed = isJobStatusFailed(jobData)
   const isCompleted =
     isFailed ||

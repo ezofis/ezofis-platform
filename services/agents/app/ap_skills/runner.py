@@ -391,6 +391,7 @@ class ApSkillRunner:
             workflow_id=wf_id,
             instance_id=inst_id,
         )
+        ctx.progress = progress
         has_invoice_json = isinstance(ctx.invoice_json, dict) and bool(ctx.invoice_json)
 
         skills_run: list[str] = []

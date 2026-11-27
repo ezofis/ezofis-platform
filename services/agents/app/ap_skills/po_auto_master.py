@@ -9,10 +9,12 @@ usual. Rules:
   customer's real ERP);
 - one record per missing PO number (the write matches on the PO number column, so it never adds a duplicate);
 - an invoice without a PO number gets a generated ``AUTO-####`` number;
-- the user is told on the request (``notice``).
+- the user is told while the run is going (progress messages the web shows as toasts) and on the request
+  (``notice``, shown as a banner).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -93,6 +95,30 @@ async def next_auto_po_number(ctx: ApContext, form_id: str) -> Optional[str]:
     if not layout or not layout.get("po_columns"):
         return None
     return f"{AUTO_PREFIX}{int(layout.get('highest_auto') or 0) + 1:04d}"
+
+
+# Progress messages sent while the run is still going. The web turns them into toasts
+# (apps/web .../requests/utils/apPoRecordToasts.ts matches these exact texts).
+PROGRESS_PO_NOT_FOUND = "No purchase order found: PO {po}"
+PROGRESS_PO_GENERATED = "No PO number on this invoice: generated PO {po}"
+PROGRESS_PO_ADDED = "Purchase order added: PO {po}"
+# The request page polls every 5 seconds: keep each message long enough to be seen before the next step's progress.
+NOTICE_HOLD_SECONDS = 6.0
+_NOTICE_PERCENT = 56
+
+
+async def announce(ctx: ApContext, template: str, po_number: str) -> None:
+    """Report one PO-records progress message now and hold it for one poll. No-op outside a progress run."""
+    progress = getattr(ctx, "progress", None)
+    if progress is None or not getattr(progress, "enabled", False):
+        return
+    try:
+        await progress.report("EXTRACTING", template.format(po=po_number), _NOTICE_PERCENT)
+    except Exception as exc:  # noqa: BLE001 - progress is best-effort
+        logger.warning("ap_po_auto_progress_failed", extra={"error_type": type(exc).__name__})
+        return
+    if NOTICE_HOLD_SECONDS > 0:
+        await asyncio.sleep(NOTICE_HOLD_SECONDS)
 
 
 def notice(po_number: str, *, generated: bool) -> str:

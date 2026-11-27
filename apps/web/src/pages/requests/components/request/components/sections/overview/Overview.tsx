@@ -4288,50 +4288,6 @@ const Overview = (props: any) => {
     selectedItem?.apAgentJobId ? `job-${selectedItem.apAgentJobId}` : undefined,
   ])
 
-  // Sandbox accounts: the AP agent added this invoice's PO to the purchase order
-  // records (agents po_auto_master). Two toasts, once per request in this browser.
-  const poAutoAdded = resolvedAgentData?.po_auto_added
-  const poAutoAddedNumber =
-    poAutoAdded && typeof poAutoAdded.po_number === 'string'
-      ? poAutoAdded.po_number
-      : ''
-  const poAutoAddedGenerated = Boolean(poAutoAdded?.generated)
-  useEffect(() => {
-    if (!poAutoAddedNumber || !requestFileKey) return
-    const storageKey = `ap-po-auto-added:${requestFileKey}:${poAutoAddedNumber}`
-    try {
-      if (window.localStorage.getItem(storageKey)) return
-      window.localStorage.setItem(storageKey, '1')
-    } catch {
-      // No storage (private window): the toasts may show again next time.
-    }
-    showToast(
-      poAutoAddedGenerated
-        ? {
-            id: 'ap-po-auto-added-first',
-            keepVariant: true,
-            message: t`We generated PO ${poAutoAddedNumber} for it.`,
-            toastTitle: t`No PO number on this invoice`,
-            variant: 'warning',
-          }
-        : {
-            id: 'ap-po-auto-added-first',
-            keepVariant: true,
-            message: t`PO ${poAutoAddedNumber} is not in your purchase order records.`,
-            toastTitle: t`No purchase order found`,
-            variant: 'warning',
-          },
-    )
-    window.setTimeout(() => {
-      showToast({
-        id: 'ap-po-auto-added-second',
-        message: t`PO ${poAutoAddedNumber} was added to your purchase order records from this invoice.`,
-        toastTitle: t`Purchase order added`,
-        variant: 'success',
-      })
-    }, 1200)
-  }, [poAutoAddedGenerated, poAutoAddedNumber, requestFileKey, t])
-
   const zoomTo = (nextScale: number) => {
     const boundedScale = Math.min(
       1.5,

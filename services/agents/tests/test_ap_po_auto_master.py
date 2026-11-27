@@ -202,6 +202,35 @@ async def test_failed_write_keeps_the_normal_result(environment):
     assert "po_number" not in invoice
 
 
+class _Progress:
+    enabled = True
+
+    def __init__(self):
+        self.messages: list[str] = []
+
+    async def report(self, stage, message, percent):
+        self.messages.append(message)
+
+
+@pytest.mark.asyncio
+async def test_progress_tells_the_user_while_the_run_goes_on(environment, monkeypatch):
+    monkeypatch.setattr(po_auto_master, "NOTICE_HOLD_SECONDS", 0)
+    store = _Store(highest_auto=2)
+
+    ctx = _ctx(_invoice(), store, _Ezofis(store))
+    ctx.progress = _Progress()
+    await run_po_match(ctx)
+    assert ctx.progress.messages == ["No purchase order found: PO 1005", "Purchase order added: PO 1005"]
+
+    ctx = _ctx(_invoice(po_number=None), store, _Ezofis(store))
+    ctx.progress = _Progress()
+    await run_po_match(ctx)
+    assert ctx.progress.messages == [
+        "No PO number on this invoice: generated PO AUTO-0003",
+        "Purchase order added: PO AUTO-0003",
+    ]
+
+
 def test_master_with_vendor_code_name_and_gross_amount():
     """Invoice Process_MF style: PO_Number, Vendor (code) + Vendor_Name, Gross_Amount (before tax), PODetail grid."""
     invoice = {"vendor": "Acme Ltd", "total": 110.0, "tax": 10.0, "line_items": [{"description": "Bolt", "qty": 2,

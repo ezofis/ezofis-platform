@@ -89,6 +89,8 @@ class ApContext:
     llm_fallback_overrides: Optional[dict[str, Any]] = None
     # Name-only embedder (text-embedding-3-small). None keeps letter matching.
     name_embedder: Any = None
+    # ApProgressReporter for this run (None outside the runner). Skills may report extra progress messages.
+    progress: Any = None
 
 
 class ApSkill(Protocol):

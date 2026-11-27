@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import workflowsApiV6 from '@/api/v6/workflows'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
 import requestStore from '../stores/useRequestStore'
+import { showApPoRecordToast } from '../utils/apPoRecordToasts'
 import {
   finalizeApAgentJobIfSucceeded,
   markApAgentJobHandled,
@@ -75,6 +76,8 @@ export const ProcessingBackgroundManager = () => {
 
               const stage = jobData.stage || 'OCR Extraction'
               const message = jobData.message || jobData.hangfireStatus || ''
+              // Sandbox: the AP agent added a missing PO to the purchase order records.
+              showApPoRecordToast(apAgentJobId, jobData.message)
               const isCompleted =
                 jobData.isTerminal ||
                 jobData.stage === 'COMPLETED' ||

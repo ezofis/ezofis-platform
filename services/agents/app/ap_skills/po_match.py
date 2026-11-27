@@ -169,6 +169,9 @@ async def run(ctx: ApContext) -> ApSkillResult:
             if sandbox_form_id:
                 from app.ap_skills import po_auto_master
 
+                if not po_generated:
+                    # Told right away, while the run goes on (the web shows it as a toast).
+                    await po_auto_master.announce(ctx, po_auto_master.PROGRESS_PO_NOT_FOUND, po_number)
                 po = await po_auto_master.add_po_from_invoice(
                     ctx, invoice, form_id=sandbox_form_id, po_number=po_number
                 )
@@ -177,6 +180,8 @@ async def run(ctx: ApContext) -> ApSkillResult:
                     if po_generated:
                         # Later steps and the request read the PO number from the invoice.
                         invoice["po_number"] = po_number
+                        await po_auto_master.announce(ctx, po_auto_master.PROGRESS_PO_GENERATED, po_number)
+                    await po_auto_master.announce(ctx, po_auto_master.PROGRESS_PO_ADDED, po_number)
     if not po and po_generated:
         # The generated number was never saved: the invoice still has no PO number.
         return ApSkillResult(
