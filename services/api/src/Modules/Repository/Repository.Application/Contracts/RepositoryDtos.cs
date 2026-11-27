@@ -118,7 +118,13 @@ public sealed record RepositorySummaryDto(
     IReadOnlyList<Guid>? PiiRedactionUserIds = null,
     [property: JsonConverter(typeof(EmptyReadOnlyListJsonConverter<PiiRedactionUserDto>))]
     IReadOnlyList<PiiRedactionUserDto>? PiiRedactionUsers = null,
-    string? PiiRedactionLevel = null);
+    string? PiiRedactionLevel = null,
+    /// <summary>What starts when a document is added (design N-11); filled by the repository reads, null elsewhere.</summary>
+    IReadOnlyList<RepositoryAutomationDto>? Automations = null)
+{
+    /// <summary>True when adding a document starts something (a request), false when not, null when not known.</summary>
+    public bool? StartsWorkflow => Automations is null ? null : Automations.Count > 0;
+}
 
 public sealed record RepositoryDetailDto(
     Guid Id,
@@ -149,7 +155,13 @@ public sealed record RepositoryDetailDto(
     /// <summary><c>LATEST</c>, <c>ALL</c>, <c>HISTORY_PANEL</c>, or null (never set: every version is listed).</summary>
     string? VersionDisplayMode = null,
     /// <summary><c>INCREMENTAL</c>, <c>TIMESTAMP</c>, <c>REPLACE</c>, or null (never set: incremental).</summary>
-    string? VersionStrategy = null);
+    string? VersionStrategy = null,
+    /// <summary>What starts when a document is added (design N-11); filled by the repository reads, null elsewhere.</summary>
+    IReadOnlyList<RepositoryAutomationDto>? Automations = null)
+{
+    /// <summary>True when adding a document starts something (a request), false when not, null when not known.</summary>
+    public bool? StartsWorkflow => Automations is null ? null : Automations.Count > 0;
+}
 
 public sealed record RepositoryFieldDto(
     Guid Id,
@@ -450,7 +462,9 @@ public sealed record RepositoryItemTimelineEventDto(
     DateTime CreatedAtUtc,
     bool IsDerived = false,
     /// <summary>Set on <c>metadata</c> events: each edited field with old and new value.</summary>
-    IReadOnlyList<RepositoryItemMetadataChangeDto>? MetadataChanges = null);
+    IReadOnlyList<RepositoryItemMetadataChangeDto>? MetadataChanges = null,
+    /// <summary>How the person did it when not in the web app, e.g. "via MCP (Claude Code, key …a1b2)" (design N-06).</summary>
+    string? Via = null);
 
 /// <summary>One step in the ticket history shown when opening a raise-ticket file.</summary>
 public sealed record RepositoryItemTicketHistoryStepDto(

@@ -89,7 +89,7 @@ public sealed partial class McpKeyRules
             return McpDecision.Refuse(StatusCodes.Status403Forbidden, "toolset_off_for_organization",
                 $"Your organization has switched off the \"{route.Toolset}\" toolset for MCP.", client);
 
-        switch (_limiter.TryAcquire(pass.KeyHash, pass.Key.TenantId, route))
+        switch (_limiter.TryAcquire(pass.KeyHash, pass.Key.TenantId, IsDryRun(request, route) ? route with { Safety = McpSafety.Read } : route))
         {
             case McpLimit.Key:
                 return McpDecision.Refuse(StatusCodes.Status429TooManyRequests, "rate_limited",
@@ -104,6 +104,22 @@ public sealed partial class McpKeyRules
 
         return McpDecision.Allow(new McpCallContext(client, pass.Key.KeyHint, scope, route, ToolName(request)));
     }
+
+    /// <summary>
+    /// Destructive routes that answer <c>?dry_run=true</c> with counts and change nothing (design N-16). The MCP server reads
+    /// them for confirmation facts, so such a preview does not use up the key's hourly destructive limit. Any other route
+    /// with <c>dry_run</c> still counts: only these honour it.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> DryRunRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        McpRouteCatalog.Key("DELETE", "/api/repositories/{id}/permanent"),
+        McpRouteCatalog.Key("POST", "/api/retention/approvals/bulk"),
+    };
+
+    internal static bool IsDryRun(HttpRequest request, McpRoute route) =>
+        route.Safety == McpSafety.Destructive
+        && string.Equals(request.Query["dry_run"].ToString(), "true", StringComparison.OrdinalIgnoreCase)
+        && DryRunRoutes.Contains(McpRouteCatalog.Key(route.Method, route.Route));
 
     /// <summary>The path as the MCP server sent it (raw, without the query) and as ASP.NET decoded it.</summary>
     private static IEnumerable<string> SignedPaths(HttpContext context)

@@ -9055,7 +9055,7 @@
         "tags": [
           "DocumentIntelligentAgent"
         ],
-        "summary": "Classify a document into a tenant repository via agents `/chat`.\r\nJSON body: sessionId, ocrText and/or filepath, optional pageno/model.\r\nTenant comes from the access token / `X-Tenant-Id` — do not send tenantId.",
+        "summary": "Classify a document into a tenant repository via agents `/chat`.\r\nJSON body: sessionId, ocrText and/or filepath, or `upload_ids` (one finished staged upload, design N-05),\r\noptional pageno/model.\r\nTenant comes from the access token / `X-Tenant-Id` — do not send tenantId.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -20922,6 +20922,13 @@
             }
           },
           {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "X-Tenant-Id",
             "in": "header",
             "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
@@ -23922,8 +23929,15 @@
         "tags": [
           "Retention"
         ],
-        "summary": "Approve or reject several requests; each is decided on its own and reported back.",
+        "summary": "Approve or reject several requests; each is decided on its own and reported back. With `?dry_run=true` nothing is\r\ndecided: the answer says how many are pending and what approving would do (SaaSApp.Repository.Application.Contracts.RetentionBulkPreview).",
         "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "X-Tenant-Id",
             "in": "header",
@@ -26440,7 +26454,7 @@
         "tags": [
           "StaticMetadataOcr"
         ],
-        "summary": "JSON: the file is already in the tenant blob container. Body: filepath, parameters\r\n([\"Invoice Number,SHORT_TEXT\", …]), optional tableparameters, pageno, ocrtype, validatetype,\r\nenvType, workflowId, repositoryId.",
+        "summary": "JSON: the file is already in the tenant blob container (filepath), or is one finished staged upload\r\n(`upload_ids`, design N-05; saved to the container like the multipart route). Body: filepath, parameters\r\n([\"Invoice Number,SHORT_TEXT\", …]), optional tableparameters, pageno, ocrtype, validatetype,\r\nenvType, workflowId, repositoryId.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -44800,6 +44814,15 @@
           "includeRepositoryCatalog": {
             "type": "boolean",
             "nullable": true
+          },
+          "upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "One finished staged upload (`file_upload_finish {target: {kind: \"staged\"}}`) to classify instead of a path (N-05).",
+            "nullable": true
           }
         },
         "additionalProperties": false,
@@ -52405,6 +52428,15 @@
             "nullable": true
           },
           "repositoryId": {
+            "nullable": true
+          },
+          "upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "One finished staged upload (`file_upload_finish {target: {kind: \"staged\"}}`) to read instead of filepath (N-05).",
             "nullable": true
           },
           "tenantId": {

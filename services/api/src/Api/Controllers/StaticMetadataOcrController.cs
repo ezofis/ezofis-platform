@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using SaaSApp.Api.Services.Files;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Security;
@@ -26,21 +29,28 @@ public sealed class StaticMetadataOcrController : ControllerBase
     private readonly ITenantProvider _tenantProvider;
     private readonly IActivityCreditCharger _credits;
     private readonly ILogger<StaticMetadataOcrController> _logger;
+    private readonly IStagedUploads? _staged;
+    private readonly ITenantConnectionProvider? _connection;
 
     public StaticMetadataOcrController(
         IStaticMetadataOcrClient client,
         ITenantProvider tenantProvider,
         IActivityCreditCharger credits,
-        ILogger<StaticMetadataOcrController> logger)
+        ILogger<StaticMetadataOcrController> logger,
+        IStagedUploads? staged = null,
+        ITenantConnectionProvider? connection = null)
     {
         _client = client;
         _tenantProvider = tenantProvider;
         _credits = credits;
         _logger = logger;
+        _staged = staged;
+        _connection = connection;
     }
 
     /// <summary>
-    /// JSON: the file is already in the tenant blob container. Body: filepath, parameters
+    /// JSON: the file is already in the tenant blob container (filepath), or is one finished staged upload
+    /// (<c>upload_ids</c>, design N-05; saved to the container like the multipart route). Body: filepath, parameters
     /// (["Invoice Number,SHORT_TEXT", …]), optional tableparameters, pageno, ocrtype, validatetype,
     /// envType, workflowId, repositoryId.
     /// </summary>
@@ -52,6 +62,8 @@ public sealed class StaticMetadataOcrController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         body ??= new StaticMetadataOcrJsonRequest();
+        if (body.UploadIds is { Count: > 0 })
+            return await ExtractStagedAsync(body, cancellationToken);
         var filePath = Clean(Text(body.FilePath) ?? Text(body.Filepath));
         if (filePath is null)
             return BadRequest(new { error = "filepath is required." });
@@ -124,6 +136,47 @@ public sealed class StaticMetadataOcrController : ControllerBase
             workflowId,
             repositoryId);
         return await ExtractCoreAsync(request, file.FileName, cancellationToken);
+    }
+
+    /// <summary>N-05: read a staged upload; it is used up only when the reading succeeded.</summary>
+    private async Task<IActionResult> ExtractStagedAsync(StaticMetadataOcrJsonRequest body, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var connection = _connection?.ConnectionString;
+        var (upload, error) = await StagedUploadInput.ResolveAsync(_staged, body.UploadIds, tenantId, connection, GetUserId(), cancellationToken);
+        if (error is not null)
+            return error;
+
+        string blobPath;
+        try
+        {
+            await using var stream = await upload!.OpenAsync(cancellationToken);
+            blobPath = await _client.SaveUploadAsync(tenantId, stream, upload.FileName, cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Static metadata OCR: staged upload could not be saved to storage.");
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "The file could not be saved to storage." });
+        }
+
+        var request = BuildRequest(
+            blobPath,
+            body.Parameters,
+            body.TableParameters,
+            Text(body.PageNo),
+            Text(body.OcrType),
+            Text(body.ValidateType),
+            Text(body.EnvType),
+            Text(body.WorkflowId),
+            Text(body.RepositoryId));
+        var result = await ExtractCoreAsync(request, upload.FileName, cancellationToken);
+        if (result is IStatusCodeActionResult { StatusCode: >= 200 and < 300 })
+            await StagedUploadInput.MarkUsedAsync(_staged!, tenantId, connection!, upload, "doc_ocr_extract", cancellationToken);
+        return result;
     }
 
     private StaticMetadataOcrRequest BuildRequest(
@@ -293,6 +346,10 @@ public sealed class StaticMetadataOcrJsonRequest
     public JsonElement? EnvType { get; set; }
     public JsonElement? WorkflowId { get; set; }
     public JsonElement? RepositoryId { get; set; }
+
+    /// <summary>One finished staged upload (<c>file_upload_finish {target: {kind: "staged"}}</c>) to read instead of filepath (N-05).</summary>
+    [JsonPropertyName("upload_ids")]
+    public List<Guid>? UploadIds { get; set; }
 
     /// <summary>Accepted for V5 compatibility and ignored: the tenant comes from the token.</summary>
     public JsonElement? TenantId { get; set; }
