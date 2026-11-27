@@ -273,6 +273,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
     public async Task<IActionResult> Switch(
         [FromServices] IDbContextFactory<CatalogDbContext> catalogFactory,
         [FromServices] IServiceScopeFactory scopeFactory,
+        [FromServices] SandboxSetupCopier copier,
         CancellationToken ct)
     {
         var email = Email();
@@ -285,6 +286,22 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         if (target is null) return NotFound(new { error = "The paired organization is not available." });
         var member = await db.UserTenants.AsNoTracking().AnyAsync(u => u.TenantId == targetId && u.Email.ToLower() == email.ToLower(), ct);
         if (!member) return StatusCode(StatusCodes.Status403Forbidden, new { error = $"Your account is not a user in {target.Environment}." });
+
+        // App → its sandbox: a sandbox that existed before the App was set up gets the App's setup now (once), so it
+        // opens on the dashboard rather than the setup wizard. Before the token, so the new session reads Configuration = 1.
+        if (target.Environment == SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox && target.PairedTenantId == current.Id)
+        {
+            try
+            {
+                await copier.SyncAppSetupIntoSandboxAsync(current.ConnectionString, current.Id, target.ConnectionString, target.Id,
+                    current.Email ?? email, ct);
+            }
+            catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+            {
+                // Never block the switch: the sandbox still opens, with the setup wizard as before.
+                logger.LogError(ex, "Copying App {App} setup into sandbox {Sandbox} failed.", current.Id, target.Id);
+            }
+        }
 
         // The tenant provider reads this item first; point it at the target so the users query filter matches.
         var tenantItemKey = HttpTenantProvider.ResolvedTenantIdFromEmailItemKey;
