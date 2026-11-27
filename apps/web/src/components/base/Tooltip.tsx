@@ -9,6 +9,8 @@ interface Props {
   className?: string
   closeDelay?: number
   color?: TooltipColor
+  /** Extra classes for the tooltip card itself (className styles the trigger wrapper). */
+  contentClassName?: string
   disabled?: boolean
   offset?: BaseProps['offset']
   openDelay?: number
@@ -36,6 +38,7 @@ const Tooltip = ({
   closeDelay = 0,
   color = 'gray',
   content,
+  contentClassName,
   disabled,
   offset,
   openDelay = 0,
@@ -47,6 +50,7 @@ const Tooltip = ({
   const _className = cn(
     color !== 'white' && 'rounded px-2 py-1 text-xs text-white',
     colorClassName[color],
+    contentClassName,
   )
 
   return (

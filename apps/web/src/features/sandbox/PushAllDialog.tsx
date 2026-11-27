@@ -8,6 +8,7 @@ import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/com
 import type { PushAllPreview, PushResult } from './api'
 import { getPushAllPreview, getSandboxJob, goLive, pushAllToApp } from './api'
 import useSandboxStore from './useSandboxStore'
+import '@/features/license/license.css'
 import './sandbox.css'
 
 /**
@@ -28,15 +29,23 @@ const PushAllDialog = () => {
   // Sign-up sandbox without an App: the push creates the App first (go live), with a progress step.
   const preLive = useSandboxStore((s) => !!s.status?.preLive)
   const [step, setStep] = useState('')
+  // First switch to App: which step of the loader is running (0 ready, 1 setup, 2 check, 3 open).
+  const [phase, setPhase] = useState(0)
 
   useEffect(() => {
     if (!open) return
+    // First time (no App yet): no popup, create the App straight away with a full-screen loader.
+    if (preLive) {
+      void goLiveNow()
+      return
+    }
     setPreview(null)
     setError('')
     void getPushAllPreview().then(({ data, error: e }) => {
       if (data) setPreview(data)
       else setError(e)
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const close = () => {
@@ -74,6 +83,7 @@ const PushAllDialog = () => {
       setError(started.error)
       return null
     }
+    setPhase(1)
     // Up to 10 minutes; creating the App usually takes under a minute.
     for (let i = 0; i < 300; i += 1) {
       await new Promise((r) => setTimeout(r, 2000))
@@ -122,6 +132,37 @@ const PushAllDialog = () => {
     setDone(data)
   }
 
+  /** First push (no App yet): create the App, tell the user, then open it. */
+  const goLiveNow = async () => {
+    if (pushing) return
+    setPushing(true)
+    setError('')
+    setStep('')
+    setPhase(0)
+    const data = await runGoLive()
+    if (!data) {
+      setPushing(false)
+      return
+    }
+    // Short pauses so each finished step is seen ticking off.
+    setPhase(2)
+    await new Promise((r) => setTimeout(r, 800))
+    setPhase(3)
+    showToast({
+      message: t`Your App is ready. Switching now…`,
+      variant: 'success',
+    })
+    // A moment to read the toast, then the App opens (the page reloads there).
+    await new Promise((r) => setTimeout(r, 1500))
+    const e = await switchTo('live')
+    if (e) {
+      setPushing(false)
+      setOpen({ pushAllOpen: false })
+      showToast({ message: e, variant: 'error' })
+      void load()
+    }
+  }
+
   const goToApp = async () => {
     const e = await switchTo('live')
     if (e) showToast({ message: e, variant: 'error' })
@@ -141,6 +182,74 @@ Your team can start working there. Later changes: ⋯ → Push to App on each it
       />
     )
 
+  if (preLive && open)
+    return (
+      <div aria-modal='true' className='sbx-full' role='dialog'>
+        <div className='sbx-fcard sbx-ready'>
+          {error ? (
+            <>
+              <div className='sbx-ic'>!</div>
+              <h3>{t`We couldn't switch to your App`}</h3>
+              <p>{error}</p>
+              <div className='flex justify-center gap-2'>
+                <Button
+                  label={t`Stay in sandbox`}
+                  variant='outline'
+                  onClick={() => setOpen({ pushAllOpen: false })}
+                />
+                <Button
+                  icon='lucide:rotate-cw'
+                  label={t`Try again`}
+                  onClick={() => void goLiveNow()}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <span className='sbx-ready-spin' />
+              <h3>{t`Switching to your App…`}</h3>
+              <p>{t`Bringing your setup from the sandbox along. This takes a few moments.`}</p>
+              <ol className='pay-steps sbx-switch-steps'>
+                {[
+                  {
+                    label: t`Getting your App ready`,
+                    note: t`Your workspace and users`,
+                  },
+                  {
+                    label: t`Bringing over your setup`,
+                    note: t`Folders, forms and workflows from the sandbox`,
+                  },
+                  {
+                    label: t`Checking everything is in place`,
+                    note: t`Nothing in the sandbox changes`,
+                  },
+                  { label: t`Opening your App`, note: '' },
+                ].map((s, i) => {
+                  const state =
+                    i < phase ? 'done' : i === phase ? 'wait' : 'todo'
+                  return (
+                    <li className={state} key={s.label}>
+                      <span className='pay-step-ic'>
+                        {state === 'done' ? (
+                          <Icon name='lucide:check' />
+                        ) : state === 'wait' ? (
+                          <span className='pay-spin sm' />
+                        ) : null}
+                      </span>
+                      <div>
+                        <b>{s.label}</b>
+                        {s.note && <span>{s.note}</span>}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            </>
+          )}
+        </div>
+      </div>
+    )
+
   return (
     <Modal
       closeOnInteractOutside={!pushing}
@@ -157,7 +266,7 @@ Your team can start working there. Later changes: ⋯ → Push to App on each it
             <h3 className='text-16 font-semibold text-gray-13'>{t`Push everything to App`}</h3>
             <p className='text-13 text-gray-10'>
               {preLive
-                ? t`Create your live App with everything from this sandbox. Your App starts a 7-day free trial.`
+                ? t`Create your live App with everything from this sandbox. Your App starts a 14-day free trial.`
                 : t`Copy all new and changed setup from this sandbox to your live App.`}
             </p>
           </div>

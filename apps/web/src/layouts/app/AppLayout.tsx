@@ -6,7 +6,10 @@ import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
-import { SandboxMobileBar } from '@/features/sandbox/SandboxTopbar'
+import {
+  SandboxBanner,
+  SandboxMobileBar,
+} from '@/features/sandbox/SandboxTopbar'
 import BrandingSync from '@/lib/branding/BrandingSync'
 import {
   isSignInReloadPending,
@@ -163,10 +166,12 @@ const AppLayout = ({ children }: Props) => {
   return (
     <>
       <BrandingSync />
+      {/* Full-width sandbox strip above the sidebar and the page (only inside a sandbox). */}
+      <SandboxBanner />
       <Sidebar />
 
       <div
-        className='flex h-svh flex-col transition-[margin-right] duration-200 xl:ml-[56px]'
+        className='flex h-svh flex-col pt-[var(--sbx-h,0px)] transition-[margin-right] duration-200 xl:ml-[56px]'
         style={{
           marginRight:
             (isAskAIOpen && !isAskAIMaximized) || isPlaygroundOpen
