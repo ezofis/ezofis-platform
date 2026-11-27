@@ -1,0 +1,215 @@
+/* Setup guide: header pill + floating checklist (bottom right). */
+.sg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 5px 8px 5px 14px;
+  background: var(--gray-3, #ececf2);
+  color: var(--gray-12, #33335c);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.sg-btn:hover {
+  background: var(--gray-4, #e0e0ea);
+}
+.sg-ring circle:first-child {
+  stroke: var(--gray-6, #c1c1d2);
+}
+.sg-ring circle:last-child {
+  stroke: #7c5cff;
+  transition: stroke-dashoffset 0.3s;
+}
+
+.sg-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 150;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: var(--surface-primary, #fff);
+  color: var(--gray-12, #33335c);
+  border: 1px solid var(--gray-3, #e6e6ef);
+  border-radius: 14px;
+  box-shadow:
+    0 12px 32px rgba(20, 20, 50, 0.14),
+    0 2px 6px rgba(20, 20, 50, 0.06);
+  animation: sg-in 0.18s ease-out;
+}
+@keyframes sg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.sg-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px 8px 16px;
+}
+.sg-head h2 {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sg-head h2 span {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-10, #8b8ba7);
+}
+.sg-head button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--gray-11, #4d4d73);
+  font-size: 14px;
+}
+.sg-head button:hover {
+  background: var(--gray-3, #e6e6ef);
+}
+.sg-bar {
+  height: 4px;
+  margin: 0 16px 6px;
+  border-radius: 999px;
+  background: var(--gray-3, #e6e6ef);
+  overflow: hidden;
+}
+.sg-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #22b8d9, #7c5cff);
+  transition: width 0.3s;
+}
+.sg-panel:has(.sg-steps) .sg-bar {
+  margin-bottom: 4px;
+}
+.sg-steps {
+  padding: 2px 8px 6px;
+}
+.sg-step {
+  border-radius: 10px;
+}
+.sg-step.open {
+  background: var(--primary-3, #f3f0ff);
+}
+.sg-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  text-align: left;
+}
+.sg-row:disabled {
+  cursor: default;
+}
+.sg-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--gray-6, #c1c1d2);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+}
+.sg-step.open .sg-dot {
+  border-color: #7c5cff;
+}
+.sg-dot.done {
+  border-color: var(--green-9, #30a46c);
+  background: var(--green-9, #30a46c);
+}
+.sg-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+}
+.sg-title.done {
+  color: var(--gray-10, #8b8ba7);
+  text-decoration: line-through;
+}
+.sg-meta {
+  font-size: 11.5px;
+  color: var(--gray-10, #8b8ba7);
+  white-space: nowrap;
+}
+.sg-body {
+  padding: 0 10px 10px 38px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--gray-11, #4d4d73);
+}
+.sg-body ul {
+  margin: 4px 0 8px;
+}
+.sg-body li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 12px;
+  color: var(--gray-10, #8b8ba7);
+}
+.sg-body li::before {
+  content: '';
+  position: absolute;
+  top: 0.65em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #b9a8ff;
+}
+.sg-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sg-primary {
+  border-radius: 7px;
+  padding: 5px 12px;
+  background: #7c5cff;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sg-primary:hover {
+  background: #6b4bf0;
+}
+.sg-link {
+  font-size: 12.5px;
+  color: var(--gray-10, #8b8ba7);
+}
+.sg-link:hover {
+  color: var(--gray-12, #33335c);
+}
+.sg-allset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  font-size: 12.5px;
+  color: var(--green-11, #18794e);
+}
+.sg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--gray-3, #e6e6ef);
+  font-size: 11.5px;
+  color: var(--gray-10, #8b8ba7);
+}
+.sg-foot b {
+  color: var(--gray-12, #33335c);
+}

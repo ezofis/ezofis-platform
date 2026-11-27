@@ -9,6 +9,7 @@ import {
   SandboxRight,
   useIsSandbox,
 } from '@/features/sandbox/SandboxTopbar'
+import SetupGuide from '@/features/setup-guide/SetupGuide'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -68,6 +69,7 @@ const Topbar = () => {
       <div className='flex items-center'>
         {isGuestShare ? null : (
           <>
+            <SetupGuide />
             <SandboxRight />
             <StorageMoveActivity />
             <ExportActivity />
