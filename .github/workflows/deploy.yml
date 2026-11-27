@@ -201,7 +201,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable=true
             type=sha,format=short
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./apps/web
           file: ./apps/web/Dockerfile
@@ -243,7 +243,7 @@ jobs:
             type=raw,value=latest,enable=true
             type=sha,format=short
       - if: steps.check_api.outputs.exists == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: ./services/api
           file: ./services/api/Dockerfile
@@ -278,7 +278,7 @@ jobs:
             type=raw,value=latest,enable=true
             type=sha,format=short
       - if: steps.check_agents.outputs.exists == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: ./services/agents
           file: ./services/agents/Dockerfile

@@ -56,7 +56,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,format=short
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./services/ocr
           file: ./services/ocr/Dockerfile
@@ -84,7 +84,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,format=short
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./services/office-viewer
           file: ./services/office-viewer/Dockerfile
