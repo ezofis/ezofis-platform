@@ -6,7 +6,6 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import {
   billingConfigQueryKey,
-  type CheckoutPayment,
   getCheckoutStatus,
   licenseQueryKey,
 } from '@/features/license/api'
@@ -15,7 +14,6 @@ import {
   lastCheckoutUrl,
   reportToAppTab,
 } from '@/features/license/checkoutTab'
-import LicenseActivatedPopup from '@/features/license/LicenseActivatedPopup'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import cn from '@/utils/cn'
 import '@/features/license/license.css'
@@ -24,28 +22,16 @@ import '@/features/license/license.css'
 const MAX_POLLS = 60
 /** Waiting while the user pays in the Stripe tab: keep asking for up to 30 minutes. */
 const MAX_POLLS_WAITING = 900
-/** Starter's monthly price in cents (10 users × $21); the rest of the first payment is the setup fee. */
-const STARTER_MONTHLY = 21_000
-
-const money = (cents: number, currency: string) =>
-  new Intl.NumberFormat(undefined, { currency, style: 'currency' }).format(
-    cents / 100,
-  )
-const day = (d?: null | string) =>
-  d
-    ? new Date(d).toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-    : ''
+/** Keep the all-green checklist on screen this long before opening the workspace. */
+const GO_HOME_DELAY_MS = 1200
 
 type StepState = 'done' | 'todo' | 'wait'
 
 /**
  * /upgrade/success?session_id=…: Stripe sends the admin back here after paying for Starter. Shows a receipt while the
- * API confirms the payment, issues and applies the Starter key and emails key, certificate and receipt; then the
- * activation popup.
+ * API confirms the payment, issues and applies the Starter key and emails key, certificate and receipt (the receipt
+ * is emailed and Settings, License & Subscription has the subscription). Once every step is green it opens the
+ * workspace by itself.
  */
 const CheckoutSuccessPage = () => {
   const { t } = useLingui()
@@ -62,7 +48,6 @@ const CheckoutSuccessPage = () => {
   const load = useSandboxStore((s) => s.load)
   const setOpen = useSandboxStore((s) => s.setOpen)
   const [polls, setPolls] = useState(0)
-  const [celebrated, setCelebrated] = useState(false)
 
   const maxPolls = hosting ? MAX_POLLS_WAITING : MAX_POLLS
   const status = useQuery({
@@ -107,12 +92,23 @@ const CheckoutSuccessPage = () => {
 
   useEffect(() => {
     if (state !== 'active') return
-    // Paid now: the trial chip, lock and view-only mode go away; Create sandbox appears.
-    void queryClient.invalidateQueries({ queryKey: licenseQueryKey })
-    void queryClient.invalidateQueries({ queryKey: billingConfigQueryKey })
+    let gone = false
+    // Paid now: the trial chip, lock and view-only mode go away; Create sandbox appears. Refresh all of it, show the
+    // green checklist for a moment, then open the workspace (no success page or popup).
     setOpen({ viewOnly: false })
-    void load()
-  }, [state, queryClient, setOpen, load])
+    const refreshed = Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: licenseQueryKey }),
+      queryClient.invalidateQueries({ queryKey: billingConfigQueryKey }),
+      load(),
+    ])
+    const shown = new Promise((r) => setTimeout(r, GO_HOME_DELAY_MS))
+    void Promise.all([refreshed, shown]).then(() => {
+      if (!gone) void navigate({ replace: true, to: '/' })
+    })
+    return () => {
+      gone = true
+    }
+  }, [state, queryClient, setOpen, load, navigate])
 
   const goHome = () => void navigate({ to: '/' })
   const waiting =
@@ -146,8 +142,8 @@ const CheckoutSuccessPage = () => {
     },
   ]
 
-  let title = t`Payment successful`
-  let subtitle = t`Your Starter plan is active. Welcome aboard!`
+  let title = t`Starter plan is active`
+  let subtitle = t`Taking you to your workspace…`
   let tone: 'bad' | 'ok' | 'wait' = 'ok'
   if (!sessionId) {
     title = t`No payment to check`
@@ -217,15 +213,6 @@ const CheckoutSuccessPage = () => {
                 </span>
                 <h1>{title}</h1>
                 <p>{subtitle}</p>
-                {payment && (
-                  <div className='pay-amount'>
-                    {money(payment.amountTotal, payment.currency)}
-                    <span>
-                      {t`paid`}
-                      {payment.paidAt ? ` · ${day(payment.paidAt)}` : ''}
-                    </span>
-                  </div>
-                )}
               </div>
 
               <ol className='pay-steps'>
@@ -246,20 +233,7 @@ const CheckoutSuccessPage = () => {
                 ))}
               </ol>
 
-              {payment && <Receipt payment={payment} />}
-
               <div className='pay-acts'>
-                {payment?.receiptUrl && (
-                  <a
-                    className='pay-link'
-                    href={payment.receiptUrl}
-                    rel='noreferrer'
-                    target='_blank'
-                  >
-                    <Icon name='lucide:receipt' />
-                    {t`View receipt`}
-                  </a>
-                )}
                 <span className='flex-1' />
                 {hosting && waiting && !paid && (
                   <>
@@ -290,13 +264,14 @@ const CheckoutSuccessPage = () => {
                     onClick={() => void navigate({ to: '/upgrade' })}
                   />
                 )}
-                <Button
-                  disabled={waiting}
-                  label={t`Go to workspace`}
-                  size='md'
-                  suffixIcon='lucide:arrow-right'
-                  onClick={goHome}
-                />
+                {!active && !waiting && (
+                  <Button
+                    label={t`Go to workspace`}
+                    size='md'
+                    suffixIcon='lucide:arrow-right'
+                    onClick={goHome}
+                  />
+                )}
               </div>
               <p className='pay-secure'>
                 <Icon name='lucide:lock' />
@@ -306,50 +281,6 @@ const CheckoutSuccessPage = () => {
           </main>
         </div>
       </div>
-      <LicenseActivatedPopup
-        result={
-          active && !celebrated && data?.license
-            ? { license: data.license }
-            : null
-        }
-        onContinue={() => setCelebrated(true)}
-      />
-    </div>
-  )
-}
-
-/** Line items of the first payment: the month of Starter, the one-time setup fee, and the next payment. */
-const Receipt = ({ payment }: { payment: CheckoutPayment }) => {
-  const { t } = useLingui()
-  const monthly = payment.nextAmount ?? STARTER_MONTHLY
-  const setup = Math.max(0, payment.amountTotal - monthly)
-  const cur = payment.currency
-  return (
-    <div className='pay-receipt'>
-      <div className='pay-receipt-hd'>
-        <b>{t`Receipt`}</b>
-        {payment.invoiceNumber && <span>{payment.invoiceNumber}</span>}
-      </div>
-      <div className='pay-line'>
-        <span>{t`Starter plan · 10 users · first month`}</span>
-        <b>{money(Math.min(monthly, payment.amountTotal), cur)}</b>
-      </div>
-      {setup > 0 && (
-        <div className='pay-line'>
-          <span>{t`One-time setup fee`}</span>
-          <b>{money(setup, cur)}</b>
-        </div>
-      )}
-      <div className='pay-line total'>
-        <span>{t`Total paid`}</span>
-        <b>{money(payment.amountTotal, cur)}</b>
-      </div>
-      {payment.nextPaymentAt && (
-        <div className='pay-next'>
-          <Icon name='lucide:calendar-clock' />
-          {t`Next payment ${money(monthly, cur)} on ${day(payment.nextPaymentAt)}. Renews monthly; cancel anytime in Manage billing.`}
-        </div>
-      )}
     </div>
   )
 }
