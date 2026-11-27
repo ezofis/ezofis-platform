@@ -50,7 +50,7 @@ export interface ToolMeta {
   confirm_body_flag?: string;
   /** The manifest's own confirm word (`when_save_is_live`, `when_target_is_live`, …), kept for describe. */
   confirm_rule?: string;
-  source?: 'openapi' | 'agent-builder' | 'fixture';
+  source?: 'openapi' | 'agent-builder' | 'fixture' | 'guided';
   /** `{route_name: input_name}`. */
   rename_params?: Record<string, string>;
   /** Never shown to the model and never sent (e.g. tenantId). */
@@ -243,6 +243,14 @@ export const DEFAULT_POLLS: Record<string, PollSpec> = {
     description: 'Moving a repository to other storage (id: the repository id).',
   },
   sandbox_job: { route: 'GET /api/sandbox/job', state_field: 'status', done_states: ['done', 'failed', 'completed'], description: 'Sandbox create or push (id is ignored).' },
+  upload: {
+    route: 'GET /api/files/uploads/{id}',
+    state_field: 'state',
+    done_states: ['received', 'finished', 'expired', 'rejected', 'cancelled'],
+    progress_field: 'chunks.received',
+    total_field: 'chunks.total',
+    description: 'A file upload until its bytes arrived (id: the upload_id).',
+  },
 };
 
 export const CONFIRM_INPUT = {
