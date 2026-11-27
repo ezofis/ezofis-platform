@@ -332,6 +332,12 @@ class Settings(BaseSettings):
     # Workflow step name used to resolve ActivityId from workflow.WorkflowSteps
     # (same default as apagentv6). Env: AP_AGENT_WORKFLOW_STEP_NAME.
     ap_agent_workflow_step_name: str = "AP AGENT 1"
+    # AP form fields (ApStore.fetch_form_controls) are read from dbo.wformcontrol / wformcontrol, names that do not exist in
+    # tenant databases where the table is dbo."wFormControl" (quoted, as the API reads it): there the list is silently empty.
+    # When true, dbo."wFormControl" is tried as a LAST fallback, only when the old queries find nothing, so tenants where
+    # they work are unchanged. Off by default: switching it on changes PO line decoding, the metadata push and form
+    # write-back on the affected tenants, so turn it on per environment after checking. Env: AP_FORM_CONTROLS_API_TABLE.
+    ap_form_controls_api_table: bool = False
     # De-duplication window (Phase 1 item 2, code-review finding #2): a
     # retried/duplicate document job for the same (tenant_id, item_key)
     # within this many seconds of a prior *completed* run short-circuits
