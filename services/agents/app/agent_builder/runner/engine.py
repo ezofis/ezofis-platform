@@ -137,7 +137,11 @@ class AgentRunner:
         dns_resolver: Any = None,
         secret_store: Any = None,
         policy_loader: Optional[Callable[[], Any]] = None,
+        credit_charger: Optional[Callable[..., Any]] = None,
     ):
+        # credit_charger (app/agent_builder/credits.py): None = no credits (the default; api.build_runner passes one when
+        # agent_builder_charge_credits is on).
+        self._credit_charger = credit_charger
         # transport / dns_resolver / secret_store / policy_loader: the pieces web-service tools need (tools/services.py). None = the real ones,
         # built on first use; tests inject fakes, so no test ever reaches the network.
         self._transport, self._dns, self._secret_store, self._policy_loader = transport, dns_resolver, secret_store, policy_loader
@@ -246,7 +250,23 @@ class AgentRunner:
         )
         observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
                                  latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats, cached_tokens_in=usage.get("cached", 0))
+        await self._charge_credit({**run, "instance_id": run.get("instance_id") or instance_id}, agent["slug"], status, usage, lineage, fields)
         return await self._envelope(run["id"], version["number"], agent["slug"])
+
+    async def _charge_credit(self, run: dict[str, Any], agent: str, status: str, usage: dict[str, int], lineage: Optional[Lineage],
+                             fields: dict[str, Any]) -> None:
+        """1 credit for a finished run (credits.py). Charged: succeeded and review (the agent answered or handed the case to a person).
+        Not charged: failed runs, and runs asked by another agent (depth > 0: part of the asking run, which is charged once). An
+        idempotent repeat returns before this point, so a run is never charged twice. A charging problem never fails the run."""
+        if self._credit_charger is None or status not in ("succeeded", "review"):
+            return
+        if lineage is not None and lineage.depth > 0:
+            return
+        try:
+            await self._credit_charger(tenant_id=self.repo.tenant_id, agent=agent, run_id=str(run["id"]), status=status,
+                                       instance_id=run.get("instance_id"), tokens_in=usage.get("in", 0), tokens_out=usage.get("out", 0))
+        except Exception:  # noqa: BLE001 - billing must not break a finished run
+            logger.warning("agent_run_credit_failed", extra=fields)
 
     # ------------------------------------------------------------- tool services
     def _services(self, run_id: str, definition: AgentDefinition, usage: dict[str, int], lineage: Optional[Lineage], correlation_id: Optional[str]) -> ToolServices:

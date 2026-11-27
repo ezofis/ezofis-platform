@@ -244,6 +244,11 @@ class Settings(BaseSettings):
     # Edit scope (workflow copies): True = a customer can no longer edit an agent EZOFIS installed in place (draft, tables, rules, settings);
     # they edit an own copy for the workflow instead. Staff are exempt. Default False (nothing changes) until the web app offers the copy.
     agent_builder_shared_agents_read_only: bool = False
+    # Credits: when true, every finished Agent Builder run (succeeded or review; workflow, Try it, test case and evaluation runs alike) is
+    # charged 1 credit through the API's credit ledger (POST /billing/credits/update, activity AGENT_BUILDER, sub-activity = the agent).
+    # Failed runs, idempotent repeats and runs asked by another agent (part of the asking run) are not charged. Off by default.
+    # Env: AGENT_BUILDER_CHARGE_CREDITS.
+    agent_builder_charge_credits: bool = False
     # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0
