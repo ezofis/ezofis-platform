@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.SharedKernel.Audit;
 
 namespace SaaSApp.Repository.Infrastructure.Services;
 
@@ -9,13 +10,16 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
 {
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IStaticRepositoryProvisioner _provisioner;
+    private readonly IRequestVia? _via;
 
     public RepositoryItemActivityService(
         ITenantConnectionProvider connectionProvider,
-        IStaticRepositoryProvisioner provisioner)
+        IStaticRepositoryProvisioner provisioner,
+        IRequestVia? via = null)
     {
         _connectionProvider = connectionProvider;
         _provisioner = provisioner;
+        _via = via;
     }
 
     public async Task<RepositoryItemTimelineResultDto?> GetTimelineAsync(
@@ -34,8 +38,10 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
         var stored = new List<RepositoryItemTimelineEventDto>();
         if (await TimelineTableExistsAsync(connection, cancellationToken))
         {
-            const string sql = """
-                SELECT "Id", "EventType", "Title", "Description", "ActorType", "ActorName", "ActorUserId", "CreatedAtUtc"
+            var hasVia = await TimelineViaColumnsExistAsync(connection, cancellationToken);
+            var sql = $"""
+                SELECT "Id", "EventType", "Title", "Description", "ActorType", "ActorName", "ActorUserId", "CreatedAtUtc",
+                       {(hasVia ? "\"Via\", \"ViaClient\", \"ViaKeyHint\"" : "NULL::text, NULL::text, NULL::text")}
                 FROM repository."ItemTimelineEvents"
                 WHERE "RepositoryId" = @RepositoryId AND "ItemId" = @ItemId AND "TenantId" = @TenantId AND "IsDeleted" = false
                 ORDER BY "CreatedAtUtc" ASC;
@@ -62,7 +68,11 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
                     reader.IsDBNull(4) ? null : reader.GetString(4),
                     reader.IsDBNull(5) ? null : reader.GetString(5),
                     reader.GetDateTime(7),
-                    IsDerived: false));
+                    IsDerived: false,
+                    Via: TimelineVia.Describe(
+                        reader.IsDBNull(8) ? null : reader.GetString(8),
+                        reader.IsDBNull(9) ? null : reader.GetString(9),
+                        reader.IsDBNull(10) ? null : reader.GetString(10))));
             }
         }
 
@@ -675,12 +685,23 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
             actorName = RepositoryUserNameResolver.PreferEmail(profile?.Email, profile?.DisplayName, uid);
         }
 
-        const string sql = """
-            INSERT INTO repository."ItemTimelineEvents"
-                ("Id", "TenantId", "RepositoryId", "ItemId", "EventType", "Title", "Description", "ActorType", "ActorName", "ActorUserId", "CreatedBy")
-            VALUES
-                (@Id, @TenantId, @RepositoryId, @ItemId, @EventType, @Title, @Description, @ActorType, @ActorName, @ActorUserId, @CreatedBy);
-            """;
+        // "via MCP (client, key hint)" next to the person (design N-06). Only written when the request has a channel and the
+        // tenant's table has the columns (older tenants get them from CreateRepositorySchema.sql on their next repository call).
+        var via = _via?.Current;
+        var writeVia = via is not null && await TimelineViaColumnsExistAsync(connection, cancellationToken);
+        var sql = writeVia
+            ? """
+                INSERT INTO repository."ItemTimelineEvents"
+                    ("Id", "TenantId", "RepositoryId", "ItemId", "EventType", "Title", "Description", "ActorType", "ActorName", "ActorUserId", "CreatedBy", "Via", "ViaClient", "ViaKeyHint")
+                VALUES
+                    (@Id, @TenantId, @RepositoryId, @ItemId, @EventType, @Title, @Description, @ActorType, @ActorName, @ActorUserId, @CreatedBy, @Via, @ViaClient, @ViaKeyHint);
+                """
+            : """
+                INSERT INTO repository."ItemTimelineEvents"
+                    ("Id", "TenantId", "RepositoryId", "ItemId", "EventType", "Title", "Description", "ActorType", "ActorName", "ActorUserId", "CreatedBy")
+                VALUES
+                    (@Id, @TenantId, @RepositoryId, @ItemId, @EventType, @Title, @Description, @ActorType, @ActorName, @ActorUserId, @CreatedBy);
+                """;
 
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@Id", id);
@@ -694,6 +715,12 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
         cmd.Parameters.AddWithValue("@ActorName", (object?)actorName ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@ActorUserId", (object?)actorUserId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@CreatedBy", (object?)createdBy ?? DBNull.Value);
+        if (writeVia)
+        {
+            cmd.Parameters.AddWithValue("@Via", TimelineVia.Clip(via!.Via, TimelineVia.ViaMax)!);
+            cmd.Parameters.AddWithValue("@ViaClient", (object?)TimelineVia.Clip(via.Client, TimelineVia.ClientMax) ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ViaKeyHint", (object?)TimelineVia.Clip(via.KeyHint, TimelineVia.KeyHintMax) ?? DBNull.Value);
+        }
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1482,6 +1509,16 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
 
     private static Task<bool> TimelineTableExistsAsync(NpgsqlConnection connection, CancellationToken cancellationToken) =>
         TableExistsAsync(connection, "repository", "ItemTimelineEvents", cancellationToken);
+
+    private static async Task<bool> TimelineViaColumnsExistAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'repository' AND table_name = 'ItemTimelineEvents' AND column_name = 'Via';
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        return await cmd.ExecuteScalarAsync(cancellationToken) != null;
+    }
 
     private static Task<bool> CommentsTableExistsAsync(NpgsqlConnection connection, CancellationToken cancellationToken) =>
         TableExistsAsync(connection, "repository", "ItemComments", cancellationToken);

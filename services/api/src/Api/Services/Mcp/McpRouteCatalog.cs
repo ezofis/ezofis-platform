@@ -119,7 +119,7 @@ public sealed partial class McpRouteCatalog
         return t.ToLowerInvariant();
     }
 
-    private static string Key(string method, string template) =>
+    internal static string Key(string method, string template) =>
         method.Trim().ToUpperInvariant() + " " + NormalizeTemplate(template);
 
     [GeneratedRegex(@"\{\**(?<name>[A-Za-z0-9_]+)[^}]*\}")]

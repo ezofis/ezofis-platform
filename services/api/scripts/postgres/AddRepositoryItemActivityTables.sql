@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS repository."ItemTimelineEvents" (
     "IsDeleted" boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS "IX_ItemTimelineEvents_Item" ON repository."ItemTimelineEvents" ("TenantId", "RepositoryId", "ItemId", "IsDeleted", "CreatedAtUtc");
+-- "via MCP (client, key hint)" next to the person on events made through the EZOFIS MCP server (design N-06).
+ALTER TABLE repository."ItemTimelineEvents" ADD COLUMN IF NOT EXISTS "Via" varchar(16) NULL;
+ALTER TABLE repository."ItemTimelineEvents" ADD COLUMN IF NOT EXISTS "ViaClient" varchar(64) NULL;
+ALTER TABLE repository."ItemTimelineEvents" ADD COLUMN IF NOT EXISTS "ViaKeyHint" varchar(32) NULL;
 
 CREATE TABLE IF NOT EXISTS repository."ItemComments" (
     "Id" uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT "PK_ItemComments" PRIMARY KEY,

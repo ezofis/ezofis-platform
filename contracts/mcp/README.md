@@ -57,6 +57,12 @@ routes:
 
 Optional keys on an "in" entry: `rename_params` (`{apiName: toolName}`), `hide_params`, `open_world: true` (sends something outside: email, share link, signature invite), `idempotency` (`required` / `optional` / `none`), `confirm_facts` (read calls the server makes before asking), `lookup` (`{param: list_tool}`), `poll` (on a job status route: the job kind it reports on, for example `bulk_upload`; `job_wait` polls it and the API counts it as a tenth of a call), `tags` (extra words for the tool finder), `uses_model_tokens` (default: true for `test`).
 
+Confirmation and content keys (slice S8a):
+- `confirm_facts`: reads the MCP server makes before it asks, so the summary states real names and counts. Each is `"GET /api/..."` or `{as, route}`; also allowed are a read-only `POST` and a destructive route's dry run (`"DELETE /api/...?dry_run=true"`, design N-16). `{x}` in the route is filled from the tool's inputs (also in the query: `?ids={ids}`). The summary uses `{<as>.<field>}`, for example `{purge.documents}`; a plain route is named after its last fixed segment, singular (`GET /api/repositories/{id}` → `repository`), so prefer `{as, route}`.
+- `live_check` (only `live_if` tools): `{route: "GET /api/...", field, live_values}`; the server asks only when the field's value is one of `live_values` (`[true, null]`: also when it is not known).
+- `untrusted_paths`: answer paths holding text other people wrote or that comes from files (`comments[].body`, `[].itemName`); the server wraps them as `{untrusted: true, text}` (design 11.1). Mark every free-text field you know; say it in the description for answers without a fixed shape.
+- Destructive routes with a dry run hide the switch from the model: `hide_params: [dry_run]`.
+
 **Agent Builder routes** (`agents.yaml`) do not define tools; they point at the tools of the Agent Builder contract ([`contracts/agent-builder/mcp-tools.json`](../agent-builder/mcp-tools.json), PR #616), which are copied into `tools.json` unchanged:
 
 ```yaml

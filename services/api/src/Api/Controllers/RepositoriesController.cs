@@ -25,6 +25,7 @@ namespace SaaSApp.Api.Controllers;
 /// <summary>STATIC document repositories (GUID, repository schema, paged items).</summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+[TypeFilter(typeof(SaaSApp.Api.Services.Mcp.McpDocumentTimelineFilter))]
 public sealed class RepositoriesController : ControllerBase
 {
     private readonly ITenantProvider _tenantProvider;
@@ -47,6 +48,7 @@ public sealed class RepositoriesController : ControllerBase
     private readonly ILogger<RepositoriesController> _logger;
     private readonly TenantPilotUserOptions _pilotUserOptions;
     private readonly bool _allowPilotEmailBypass;
+    private readonly IRepositoryAutomationService? _automations;
 
     public RepositoriesController(
         ITenantProvider tenantProvider,
@@ -68,7 +70,8 @@ public sealed class RepositoriesController : ControllerBase
         IMediator mediator,
         ILogger<RepositoriesController> logger,
         IOptions<TenantPilotUserOptions> pilotUserOptions,
-        IOptions<ServiceAuthOptions>? serviceAuth = null)
+        IOptions<ServiceAuthOptions>? serviceAuth = null,
+        IRepositoryAutomationService? automations = null)
     {
         _tenantProvider = tenantProvider;
         _provisioner = provisioner;
@@ -90,6 +93,7 @@ public sealed class RepositoriesController : ControllerBase
         _logger = logger;
         _pilotUserOptions = pilotUserOptions.Value;
         _allowPilotEmailBypass = serviceAuth?.Value.AllowPilotEmailBypass ?? true;
+        _automations = automations;
     }
 
     /// <summary>Seed default storage providers (EZOFIS, GCP, ONEDRIVE) for current tenant.</summary>
@@ -236,7 +240,7 @@ public sealed class RepositoriesController : ControllerBase
         }
 
         if (IsCurrentUserAdmin())
-            return Ok(MergeRepositoryLists(list, grantedHidden));
+            return Ok(await WithAutomationsAsync(MergeRepositoryLists(list, grantedHidden), cancellationToken));
 
         if (userId is null)
             return Ok(Array.Empty<RepositorySummaryDto>());
@@ -248,7 +252,36 @@ public sealed class RepositoriesController : ControllerBase
             isAdmin: false,
             cancellationToken);
         var allowed = allowedIds.ToHashSet();
-        return Ok(MergeRepositoryLists(list.Where(r => allowed.Contains(r.Id)), grantedHidden));
+        return Ok(await WithAutomationsAsync(MergeRepositoryLists(list.Where(r => allowed.Contains(r.Id)), grantedHidden), cancellationToken));
+    }
+
+    /// <summary>N-11: what starts when a document is added, per repository (empty when nothing does).</summary>
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<RepositoryAutomationDto>?>> AutomationsAsync(
+        IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken)
+    {
+        if (_automations is not null)
+        {
+            try
+            {
+                return (await _automations.ListAsync(repositoryIds, cancellationToken))
+                    .ToDictionary(kv => kv.Key, kv => (IReadOnlyList<RepositoryAutomationDto>?)kv.Value);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The list must still load.
+                _logger.LogWarning(ex, "Repository automations could not be read");
+            }
+        }
+        // Unknown (null), not "none": startsWorkflow is then null and the MCP server asks before adding a document.
+        return repositoryIds.Distinct().ToDictionary(id => id, _ => (IReadOnlyList<RepositoryAutomationDto>?)null);
+    }
+
+    private async Task<List<RepositorySummaryDto>> WithAutomationsAsync(List<RepositorySummaryDto> list, CancellationToken cancellationToken)
+    {
+        if (list.Count == 0)
+            return list;
+        var automations = await AutomationsAsync(list.Select(r => r.Id).ToList(), cancellationToken);
+        return list.Select(r => r with { Automations = automations[r.Id] }).ToList();
     }
 
     [PublicApi]
@@ -267,7 +300,10 @@ public sealed class RepositoriesController : ControllerBase
             return denied;
 
         var repo = await _provisioner.GetRepositoryAsync(repoId, tenantId, cancellationToken);
-        return repo == null ? NotFound() : Ok(repo);
+        if (repo == null)
+            return NotFound();
+        var automations = await AutomationsAsync([repo.Id], cancellationToken);
+        return Ok(repo with { Automations = automations[repo.Id] });
     }
 
     /// <summary>Get folder security policies for a repository (Admin configures; TenantUser may read own effective policies).</summary>
@@ -425,9 +461,31 @@ public sealed class RepositoriesController : ControllerBase
     /// </summary>
     [HttpDelete("/api/repositories/{id:guid}/permanent")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
-    public async Task<IActionResult> DeletePermanently(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> DeletePermanently(
+        Guid id,
+        [FromQuery(Name = "dry_run")] bool dryRun,
+        CancellationToken cancellationToken)
     {
         var tenantId = RequireTenantId();
+        if (dryRun)
+        {
+            // N-16: the numbers for "This cannot be undone" confirmations; deletes nothing.
+            var preview = await _trash.PreviewPurgeAsync(id, tenantId, cancellationToken);
+            return preview is null
+                ? NotFound(new { error = "Folder is not in Trash." })
+                : Ok(new
+                {
+                    dryRun = true,
+                    id = preview.RepositoryId,
+                    name = preview.Name,
+                    documents = preview.Documents,
+                    storedFiles = preview.StoredFiles,
+                    firstIds = preview.FirstDocuments.Select(d => d.Id),
+                    firstNames = preview.FirstDocuments.Select(d => d.Name ?? d.Id.ToString()),
+                    firstDocuments = preview.FirstDocuments,
+                    blocked = preview.Blocked,
+                });
+        }
         try
         {
             var result = await _trash.PurgeAsync(id, tenantId, cancellationToken);
