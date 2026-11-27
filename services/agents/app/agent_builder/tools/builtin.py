@@ -312,6 +312,9 @@ ALL_TOOLS.extend(TABLE_TOOLS)
 from app.agent_builder.tools.variants import VARIANT_TOOLS  # noqa: E402  (derive_variant)
 
 ALL_TOOLS.extend(VARIANT_TOOLS)
+from app.agent_builder.tools.records import RECORD_TOOLS  # noqa: E402  (find_record: the tenant's own master forms, read only)
+
+ALL_TOOLS.extend(RECORD_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 

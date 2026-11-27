@@ -47,6 +47,7 @@ const RESERVED = new Set([
 const BUILTIN = new Set([
   'calculate',
   'derive_variant',
+  'find_record',
   'get_rule',
   'load_rule',
   'load_skill',

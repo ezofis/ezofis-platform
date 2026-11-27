@@ -298,6 +298,27 @@ required_tools: [derive_variant]     # optional, default []
 
 A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
 
+## `find_record` (entries of the tenant's own master forms, read only)
+
+```yaml
+tools: [submit_output, find_record]
+records:
+  - name: po_master              # what the model passes as source (lowercase, digits, _)
+    form: Purchase Orders        # the form's name in this tenant, or form_id: <uuid>
+    key_fields: [PO Number]      # optional: the only fields a search may use (default: any field)
+    fields: []                   # optional: the only fields returned (default: every field of the form)
+```
+
+- The model calls `find_record(source, match={"PO Number": "4500123"}, limit=5)`: an exact match (trimmed, case ignored) on one to three
+  fields. The answer is `{source, found, count, more, records}`; each record has `record_id` and the form's field labels; a grid field
+  (order lines) comes back as rows with the grid columns' labels.
+- The model can read only the forms listed under `records`, and only forms of the run's tenant (`wForm."tenantId"`). Deleted entries and
+  bookkeeping columns are left out. Only SELECTs; values are bound parameters, table and column names come from the database catalog.
+- Limits: 20 entries per call, 12,000 characters per answer (`truncated`), the tool's 20 s timeout. A problem (unknown source or field, a
+  field outside `key_fields`, two forms with the same name, a missing form) goes back to the model as an error; the run continues.
+- `records` is checked when the definition loads: `find_record` needs at least one entry, and `records` need the tool. A definition
+  without `records` keeps its content hash. Code: `tools/records.py`, `store/records_repo.py`. Tests: `test_find_record.py`.
+
 ## `derive_variant` (table-driven alternatives of a quote)
 
 Generic: the model supplies base lines (`code`, `category`, `qty`, `unit_price`) and boolean `facts`; a rules table (kind `table`) decides, a price table gives codes and prices (integer cents). Arguments `price_field`, `status_field`, `category_field`, `blocked_status` name the price table's columns. Rules table columns (all text): `key`, `variant`, `order`, `title`, `rule_ids`, `action` (`replace` | `add`, else the rule is reported as not derivable), `requires_categories`, `forbids_categories`, `requires_facts`, `forbids_facts`, `source_category`, `source_code_regex` (named groups become `{placeholders}`), `target_codes` (`|` separated templates), `target_category`, `remove_category`, `skip_target_regex`, `skip_reason`, `qty_multiplier`, `place` (`after_source` | `append`), `line_note`, `no_option_reason`. Full semantics: the docstring of `tools/variants.py`; an insurance example is in `tests/agent_builder/test_required_tools_and_generic.py`. Engine code must not name a customer or product: a test scans for that (customer-specific data lives in `builtin/`).
