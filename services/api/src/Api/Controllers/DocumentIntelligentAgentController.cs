@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using SaaSApp.Api.Services.Files;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Repository.Infrastructure.Services;
@@ -22,20 +25,30 @@ public sealed class DocumentIntelligentAgentController : ControllerBase
     private readonly IDocumentIntelligentAgentClient _client;
     private readonly ITenantProvider _tenantProvider;
     private readonly IActivityCreditCharger _credits;
+    private readonly IStagedUploads? _staged;
+    private readonly ITenantConnectionProvider? _connection;
+
+    /// <summary>Largest staged upload read into memory for classification (same as the multipart route).</summary>
+    internal const long MaxUploadBytes = 104_857_600;
 
     public DocumentIntelligentAgentController(
         IDocumentIntelligentAgentClient client,
         ITenantProvider tenantProvider,
-        IActivityCreditCharger credits)
+        IActivityCreditCharger credits,
+        IStagedUploads? staged = null,
+        ITenantConnectionProvider? connection = null)
     {
         _client = client;
         _tenantProvider = tenantProvider;
         _credits = credits;
+        _staged = staged;
+        _connection = connection;
     }
 
     /// <summary>
     /// Classify a document into a tenant repository via agents <c>/chat</c>.
-    /// JSON body: sessionId, ocrText and/or filepath, optional pageno/model.
+    /// JSON body: sessionId, ocrText and/or filepath, or <c>upload_ids</c> (one finished staged upload, design N-05),
+    /// optional pageno/model.
     /// Tenant comes from the access token / <c>X-Tenant-Id</c> — do not send tenantId.
     /// </summary>
     [HttpPost]
@@ -46,6 +59,8 @@ public sealed class DocumentIntelligentAgentController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         body ??= new DocumentIntelligentAgentJsonRequest();
+        if (body.UploadIds is { Count: > 0 })
+            return await ClassifyStagedAsync(body, cancellationToken);
         var request = new DocumentIntelligentAgentRequest
         {
             SessionId = CleanOptional(body.SessionId ?? body.Session_Id) ?? $"doc-intel-{Guid.NewGuid():N}",
@@ -108,6 +123,42 @@ public sealed class DocumentIntelligentAgentController : ControllerBase
         };
 
         return await ClassifyCoreAsync(request, cancellationToken);
+    }
+
+    /// <summary>N-05: classify a staged upload; it is used up only when the classification succeeded.</summary>
+    private async Task<IActionResult> ClassifyStagedAsync(DocumentIntelligentAgentJsonRequest body, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var connection = _connection?.ConnectionString;
+        var (upload, error) = await StagedUploadInput.ResolveAsync(_staged, body.UploadIds, tenantId, connection, GetUserId(), cancellationToken);
+        if (error is not null)
+            return error;
+        if (upload!.SizeBytes > MaxUploadBytes)
+            return StagedUploadInput.Problem(StatusCodes.Status413PayloadTooLarge, "too_large", "The file is too large to classify (100 MB at most).");
+
+        byte[] bytes;
+        await using (var stream = await upload.OpenAsync(cancellationToken))
+        using (var ms = new MemoryStream())
+        {
+            await stream.CopyToAsync(ms, cancellationToken);
+            bytes = ms.ToArray();
+        }
+
+        var request = new DocumentIntelligentAgentRequest
+        {
+            SessionId = CleanOptional(body.SessionId ?? body.Session_Id) ?? $"doc-intel-{Guid.NewGuid():N}",
+            TenantId = tenantId,
+            PageNo = CleanOptional(body.PageNo ?? body.Pageno) ?? "1",
+            Model = CleanOptional(body.Model),
+            FileBytes = bytes,
+            FileName = upload.FileName,
+            FileContentType = upload.ContentType,
+            IncludeRepositoryCatalog = body.IncludeRepositoryCatalog ?? true
+        };
+        var result = await ClassifyCoreAsync(request, cancellationToken);
+        if (result is IStatusCodeActionResult { StatusCode: >= 200 and < 300 })
+            await StagedUploadInput.MarkUsedAsync(_staged!, tenantId, connection!, upload, "doc_classify", cancellationToken);
+        return result;
     }
 
     private static string? CleanOptional(string? value)
@@ -266,4 +317,8 @@ public sealed class DocumentIntelligentAgentJsonRequest
     public string? Pageno { get; set; }
     public string? Model { get; set; }
     public bool? IncludeRepositoryCatalog { get; set; }
+
+    /// <summary>One finished staged upload (<c>file_upload_finish {target: {kind: "staged"}}</c>) to classify instead of a path (N-05).</summary>
+    [JsonPropertyName("upload_ids")]
+    public List<Guid>? UploadIds { get; set; }
 }
