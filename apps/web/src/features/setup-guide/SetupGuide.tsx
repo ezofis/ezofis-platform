@@ -1,12 +1,15 @@
 import { useLingui } from '@lingui/react/macro'
-import { useNavigate } from '@tanstack/react-router'
+import { useLocation } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getUsersUncancelled } from '@/api/v6/user'
 import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import { queryClient } from '@/lib/tanstack-query/queryClient'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
+import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import authUserStore from '@/stores/authUserStore'
 import { isAdminRole } from '@/utils/sessionPermissions'
 import type { SetupStep } from './steps'
@@ -43,12 +46,15 @@ const Ring = ({ value }: { value: number }) => {
 }
 
 /**
- * Detects steps the app already knows are done, for the current tenant:
- * onboarding (AP or DMS setup) finished, more than one user.
+ * Detects steps the app already knows are done, for the current tenant: onboarding (AP or DMS
+ * setup) finished, a folder of your own, more than one user. Checks again on
+ * every page change and when the panel opens, until each step is done.
  */
 const useAutoDetect = (tenantId: string) => {
   const markDone = useSetupGuideStore((s) => s.markDone)
   const loadedTenant = useSetupGuideStore((s) => s.tenantId)
+  const open = useSetupGuideStore((s) => s.open)
+  const { pathname } = useLocation()
   // Comes from session.configuration of the current tenant (set on every sign-in / session load).
   const apDone = useSetupStore((s) => s.isApSetUpCompleted)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
@@ -61,21 +67,33 @@ const useAutoDetect = (tenantId: string) => {
   }, [apDone, dmsDone, markDone, ready])
 
   useEffect(() => {
-    if (!ready || useSetupGuideStore.getState().done.includes('team')) return
+    if (!ready) return
+    const done = useSetupGuideStore.getState().done
+    const need = (id: string) => !done.includes(id)
     let alive = true
-    void getUsersUncancelled().then(({ data }) => {
-      if (alive && data.length > 1) markDone('team')
-    })
+    const mark = (id: string) => alive && markDone(id)
+
+    if (need('dms'))
+      void queryClient
+        .fetchQuery({ ...getRepositoriesQueryOptions(), staleTime: 0 })
+        .then((folders) => {
+          // The AP setup creates one folder of its own; any folder beyond it was made by the user.
+          if (folders.length > (apDone ? 1 : 0)) mark('dms')
+        })
+        .catch(() => undefined)
+    if (need('team'))
+      void getUsersUncancelled().then(({ data }) => {
+        if (data.length > 1) mark('team')
+      })
     return () => {
       alive = false
     }
-  }, [markDone, ready])
+  }, [apDone, markDone, open, pathname, ready])
 }
 
 /** Top bar: "Setup guide" pill with a progress ring; opens the floating checklist. */
 const SetupGuide = () => {
   const { i18n, t } = useLingui()
-  const navigate = useNavigate()
   const status = useSandboxStore((s) => s.status)
   const role = authUserStore((s) => s.session?.role)
   const guide = useSetupGuideStore()
@@ -104,14 +122,13 @@ const SetupGuide = () => {
     [doneCount, steps.length],
   )
 
-  if (!canSee) return null
+  // Everything done: the guide goes away (an open panel stays on "You're all set" until closed).
+  if (!canSee || guide.tenantId !== tenantId || (!current && !guide.open))
+    return null
 
   const go = (step: SetupStep) => {
-    const action = step.action
-    if (!action) return
-    if (action.to === '/settings')
-      void navigate({ search: { page: action.page }, to: '/settings' })
-    else void navigate({ to: action.to })
+    if (!step.action) return
+    openSettingsPage(step.action.page)
     guide.setMinimised(true)
   }
 

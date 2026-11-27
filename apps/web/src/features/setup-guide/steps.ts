@@ -4,9 +4,8 @@ import { msg } from '@lingui/core/macro'
 export type SetupStep = {
   action?: {
     label: MessageDescriptor
-    /** Settings page (with to: '/settings'). */
-    page?: string
-    to: '/requests' | '/settings'
+    /** Settings page the button opens, e.g. "user-management". */
+    page: string
   }
   bullets: MessageDescriptor[]
   description: MessageDescriptor
@@ -30,7 +29,6 @@ export const SANDBOX_STEPS: SetupStep[] = [
     action: {
       label: msg`Open Workflows`,
       page: 'workflow-configuration',
-      to: '/settings',
     },
     bullets: [
       msg`Pick a template or start blank`,
@@ -46,7 +44,6 @@ export const SANDBOX_STEPS: SetupStep[] = [
     action: {
       label: msg`Open Folders`,
       page: 'folder-configuration',
-      to: '/settings',
     },
     bullets: [
       msg`Create a folder structure`,
@@ -62,7 +59,6 @@ export const SANDBOX_STEPS: SetupStep[] = [
     action: {
       label: msg`Open Users`,
       page: 'user-management',
-      to: '/settings',
     },
     bullets: [
       msg`Invite colleagues by email`,
@@ -76,7 +72,7 @@ export const SANDBOX_STEPS: SetupStep[] = [
   },
 ]
 
-/** App (live): the same build steps, then a real document, then the team. */
+/** App (live): the same build steps, then the team. */
 export const LIVE_STEPS: SetupStep[] = [
   {
     bullets: [],
@@ -88,22 +84,9 @@ export const LIVE_STEPS: SetupStep[] = [
   SANDBOX_STEPS[1],
   SANDBOX_STEPS[2],
   {
-    action: { label: msg`Open Workflows`, to: '/requests' },
-    bullets: [
-      msg`Send or upload a real invoice`,
-      msg`Follow it through the approval steps`,
-      msg`Check the result in Folders`,
-    ],
-    description: msg`Run your first real document end to end through your workflow.`,
-    id: 'first-doc',
-    minutes: 3,
-    title: msg`Process your first real document`,
-  },
-  {
     action: {
       label: msg`Open Users`,
       page: 'user-management',
-      to: '/settings',
     },
     bullets: [
       msg`Invite colleagues by email`,

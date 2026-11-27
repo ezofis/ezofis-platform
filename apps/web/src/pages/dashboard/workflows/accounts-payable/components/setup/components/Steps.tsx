@@ -139,9 +139,11 @@ const getSetupProgress = (state: {
     system?: string
   } | null
 }) => {
-  if (state?.isApSetUpCompleted) return 100
-
   const currentStep = Math.max(0, Math.min(state?.step ?? 0, steps.length - 1))
+
+  // 100% only once the last step is activated. The completed flag alone also comes from the
+  // session (or another tenant), so on step 1 of a fresh setup it must not fill the bar.
+  if (state?.isApSetUpCompleted && currentStep === steps.length - 1) return 100
 
   // Step 4 is review-only — show 90% once reached with prior steps configured
   if (currentStep === 3) {
