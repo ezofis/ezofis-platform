@@ -22,7 +22,6 @@ import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/com
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
-import SuccessCelebration from './components/SuccessCelebration'
 import WorkflowPreview from './components/WorkflowPreview'
 
 const ProtocolCard = ({
@@ -535,12 +534,12 @@ const StepFour = () => {
     (state) => state.setIsActivatingAutomation,
   )
   const navigate = useNavigate()
+  const closeNewRequest = requestStore((state) => state.closeNewRequest)
   const setPendingOpenNewRequest = requestStore(
     (state) => state.setPendingOpenNewRequest,
   )
 
   const [isSaving, setIsSaving] = useState(false)
-  const [showCelebration, setShowCelebration] = useState(false)
 
   const handleClose = async () => {
     setIsSaving(true)
@@ -780,11 +779,13 @@ const StepFour = () => {
         return
       }
 
-      // Proceed with setup completion after all V6 APIs run successfully
+      // Setup is done: go straight to the "Try with Sample Invoice" request page (no popup).
+      closeNewRequest()
       setPendingOpenNewRequest(true)
-
-      // Show celebratory success screen with flowers and sparkles
-      setShowCelebration(true)
+      apComplete(true)
+      clearNavigationLock(false)
+      closeSetup()
+      void navigate({ to: '/requests' })
     } catch (e: any) {
       console.error(e)
       showToast({
@@ -804,10 +805,6 @@ const StepFour = () => {
       return 'PO Master File'
     }
     return erpSettings.system ? `${erpSettings.system} ERP` : 'NetSuite ERP'
-  }
-
-  if (showCelebration) {
-    return <SuccessCelebration onClose={() => setShowCelebration(false)} />
   }
 
   return (
