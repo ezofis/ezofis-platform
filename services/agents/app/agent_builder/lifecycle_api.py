@@ -35,6 +35,7 @@ router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-lifecy
 ENDPOINT_ROUTES.update({
     "agent_create": "agent_create", "agent_import": "agent_create", "agent_export": "agent_export", "agent_update": "agent_update",
     "agent_archive": "agent_remove", "agent_restore": "agent_remove", "agent_delete": "agent_remove",
+    "agent_definition_put": "draft_write",
 })
 DEFAULT_ROUTE_ACTIONS.setdefault("agent_create", ["create"])
 DEFAULT_ROUTE_ACTIONS.setdefault("agent_export", ["export"])
@@ -62,6 +63,15 @@ class ImportBody(BaseModel):
 
     definition: Any
     format: Optional[str] = None
+
+
+class DefinitionPutBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    definition: Any
+    format: Optional[str] = None
+    etag: Optional[str] = None
+    note: Optional[str] = None
 
 
 class UpdateBody(BaseModel):
@@ -302,6 +312,62 @@ async def agent_export(tenant_id: str, slug: str, version: Optional[int] = Query
         raise HTTPException(status_code=404, detail="Version not found.") from None
     return {"slug": slug, "version": row["number"], "format": format, "filename": f"{slug}-v{row['number']}.{'json' if format == 'json' else 'yaml'}",
             "content": dump_definition(row["definition"], format)}  # type: ignore[arg-type]
+
+
+@router.put("/tenants/{tenant_id}/agents/{slug}/definition")
+async def agent_definition_put(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version, for a coding agent that keeps the
+    definition in a file. The same loader as import (422 ``invalid`` with every problem and its path, nothing stored), the head's ETag (If-Match
+    or body ``etag``; 409 ``stale_etag``), then the same save as a section: a draft with the evaluation gate on, live at once with it off (and
+    refused with 409 ``save_would_be_live`` when the caller sent ``X-Expect-Save-Mode: draft``). The definition's ``agent`` must be this agent."""
+    from app.agent_builder.definition import DefinitionError, definition_from_dict
+    from app.agent_builder.draft_api import _etag_from, _note, commit_candidate
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
+
+    body = await _body(request, DefinitionPutBody)
+    expected = _etag_from(request, body.etag)
+    note = _note(body.note)
+    try:
+        definition = _read_definition(ImportBody(definition=body.definition, format=body.format))
+    except DefinitionError as exc:
+        raise refuse(422, "invalid", issues=definition_issues(exc)) from None
+    if definition.agent != slug:
+        raise refuse(422, "invalid", issues=[{"path": "agent", "message": f"The definition is for agent {definition.agent!r}, not {slug!r}. Use agent_import for a new agent."}])
+    agent = await _agent_or_404(repo, slug)
+    if agent.get("status") == "archived":
+        raise refuse(409, "archived", detail="This agent is archived. Restore it first.")
+    try:
+        head = await DraftRepository(repo).head(str(agent["id"]))
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Agent has no version.") from None
+    if etag_of(head) != expected:
+        raise refuse(409, "stale_etag", current_etag=etag_of(head), detail="The agent was changed by someone else since you read it. Read it again and merge.")
+    raw = {k: v for k, v in definition.to_dict().items() if k != "version"}
+    try:
+        candidate = definition_from_dict(raw).to_dict()
+    except DefinitionError as exc:
+        raise refuse(422, "invalid", issues=definition_issues(exc)) from None
+    if candidate.get("custom_tools"):  # formula expressions, as the formula-tools save checks them
+        from app.agent_builder.tools.custom import check_formula_tools
+
+        bad = check_formula_tools(definition_from_dict(candidate))
+        if bad:
+            raise refuse(422, "invalid", issues=[{"path": i.path, "message": observability.clip(i.message, 300)} for i in bad][:30])
+    secrets = None
+    if candidate.get("http_tools") or candidate.get("agent_tools"):  # the tenant-data checks of the per-tool routes (saved secret, published agent, no cycle)
+        from app.agent_builder.connector_tools_api import tool_services
+        from app.agent_builder.draft_api import _issue, _refuse
+        from app.agent_builder.tools.connector_checks import check_connector_tools
+
+        secrets = getattr(tool_services(request, repo), "secrets", None)
+        found = await check_connector_tools(repo, definition_from_dict(candidate), secrets)
+        if found:
+            raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
+    out = await commit_candidate(repo, agent, candidate, section="definition", expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug,
+                                 default_note="Saved the whole definition")
+    out["found"] = definition_counts(definition)
+    return out
 
 
 async def _agent_or_404(repo: Any, slug: str) -> dict[str, Any]:

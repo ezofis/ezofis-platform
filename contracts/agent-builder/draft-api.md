@@ -10,6 +10,7 @@ What the node panel (and later the Agents area) uses to read an agent's definiti
 ## 2. Concepts
 * **Head**: the agent's newest version (a draft when one is open, otherwise the live one). Editors always work on the head.
 * **ETag**: `v<number>-<16 hex>` of the head. It changes on every save, rollback and import (and when an open draft is edited in place). A write must carry the ETag it read: header `If-Match` (quotes allowed) **or** body field `etag`. A stale ETag is **409 `stale_etag`** with `current_etag`: nothing is written; the panel reloads. (409, not 412, because the .NET proxy passes 404/409/422/429 through with their bodies.) A missing ETag is **422 `etag_required`**.
+* **Expected save mode** (MCP gap G-14): a write may send `X-Expect-Save-Mode: draft`. When the save would be live (the gate is off) it is refused with **409 `save_would_be_live`** (+ `save`, the save mode) and nothing is written. `live` or no header changes nothing. It applies to every definition and data write: sections, formula, web-service and agent tools, the whole-definition `PUT agents/{slug}/definition`, and the data editor's table and rule-set saves and rollbacks. The API passes the header on to the agents service only for `draft` or `live`.
 * **One open draft per agent** (database rule). With the gate on, a second Save edits that draft in place (same version number); the live version is never touched.
 * **Unchanged**: saving content equal to the head writes no version and answers `outcome: "unchanged"` (so opening and saving a section is a no-op).
 

@@ -143,3 +143,29 @@ async def agent_overview(tenant_id: str, filter: str = "all", q: str = "", actor
     agents = [a for a in await repo.list_agents() if str(a["id"]) not in copies]
     return build_overview(agents, await fetch_overview_data(repo), flt=filter, q=q[:Q_MAX], actor_id=actor.id)
 
+
+
+ENDPOINT_ROUTES["agent_overview_one"] = "agent_overview"
+
+
+@router.get("/tenants/{tenant_id}/agent-overview/{slug}")
+async def agent_overview_one(tenant_id: str, slug: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Gap G-02: one agent, by slug: its list row (status, runs, review rate), the head and live versions, the head's ETag and the save mode
+    (whether a save is a draft or live). No section text; the .NET API adds ``used_by``. Unlike the list, a workflow's own copy is found too."""
+    from app.agent_builder.draft_api import _version_view, save_mode
+    from app.agent_builder.store import NotFoundError
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
+
+    agent = await repo.find_agent_by_slug(slug)
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found.")
+    try:
+        head: Optional[dict[str, Any]] = await DraftRepository(repo).head(str(agent["id"]))
+    except NotFoundError:
+        head = None
+    live_id = agent.get("current_version_id")
+    live = await repo.get_version(str(live_id)) if live_id else None
+    row = agent_row(agent, await fetch_overview_data(repo), actor.id)
+    return {**row, "kind": agent.get("kind"), "etag": etag_of(head) if head else None,
+            "head": _version_view(head, live_id) if head else None, "live": _version_view(live, live_id) if live else None,
+            "pending_draft": bool(head and head["state"] == "draft"), "save": await save_mode(repo, agent)}

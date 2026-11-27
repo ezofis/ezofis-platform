@@ -22,10 +22,11 @@ Every write is audited by the agents service (`agents.agent_lifecycle_audit`: wh
 
 | Route key | Routes | Action |
 |---|---|---|
-| `agents.overview` | `GET agents/overview` | view |
+| `agents.overview` | `GET agents/overview`, `GET agents/{slug}` | view |
 | `agents.create` | `POST agents` | create |
 | `agents.import` | `POST agents/import` (also `?check=true`) | create |
 | `agents.export` | `GET agents/{slug}/definition` | export |
+| `drafts.write` | `PUT agents/{slug}/definition` | edit |
 | `agents.update` | `PATCH agents/{slug}` | edit |
 | `agents.archive` | `POST agents/{slug}/archive`, `POST agents/{slug}/restore` | delete |
 | `agents.delete` | `DELETE agents/{slug}` | delete |
@@ -53,6 +54,23 @@ Needs `view`. One row per agent for the list page. `filter`: `all` (everything e
 | `owner` | user id as stored; the web resolves the name from its user directory |
 
 No cost, token or model figure is ever in this answer. `counts` feeds the filter chips (every filter's size for the current `q`). Fixture: `overview.get.json`.
+
+## `GET agents/{slug}` (one agent; MCP gap G-02)
+
+Needs `view`. One agent without its section text: the overview row above (also for a workflow's own copy), plus `kind`, `etag` (the head's,
+as in `draft-api.md`), `head` and `live` (version views as in the editor view, or null), `pending_draft`, `save` (the save mode: `mode`
+`draft` or `live`) and `used_by: {count}` (workflows with an agent step on it, counted by the API; null when it could not be read).
+404 for an unknown slug. Agents service route: `GET agent-overview/{slug}`.
+
+## `PUT agents/{slug}/definition` (whole-definition save; MCP gap G-06)
+
+Needs `edit` (route key `drafts.write`). Body `{ definition, format?, etag, note? }` (`etag` may come as `If-Match`): a whole definition
+as `import` takes it, for a coding agent that keeps the definition in a file. The definition's `agent` must be this agent (else 422
+`invalid` with path `agent`). The same checks as import (422 `invalid` with every issue and its path), formula expressions and web-service
+or agent tools as their own saves check them, the head's ETag (409 `stale_etag` + `current_etag`; 422 `etag_required`), then the same
+save as a section (`draft-api.md` section 5): a draft with the evaluation gate on, live at once with it off. `X-Expect-Save-Mode: draft`
+refuses a save that would be live (409 `save_would_be_live`, nothing stored). Answer: the section save answer plus `found` (counts per
+section). An archived agent is 409 `archived`.
 
 ## `POST agents` (create blank)
 

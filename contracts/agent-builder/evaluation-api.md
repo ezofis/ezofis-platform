@@ -53,7 +53,9 @@ Such a run is **partial** (`partial: true` on the estimate, the start answer, th
 
 ## Start, progress, results
 
-`POST agents/{slug}/evaluations` body `{version_id?, sets?, cases?, repeats?}` → `202 {evaluation: {id, state: "running", progress: {done, total}, partial}}`. Runs as a background job in the agents service; the screen polls `GET`. Errors: 409 `evaluation_running` (one at a time per agent), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations`.
+`POST agents/{slug}/evaluations` body `{version_id?, sets?, cases?, repeats?}` → `202 {evaluation: {id, state: "running", progress: {done, total}, partial}}`. Runs as a background job in the agents service; the screen polls `GET`. Errors: 409 `evaluation_running` (one at a time per agent; the body names it: `evaluation: {id, state, progress, partial}`), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations`.
+
+Retries (MCP gap G-04): an `Idempotency-Key` header (8 to 200 of `A-Z a-z 0-9 . _ : -`; another shape is 422 at the API) makes a repeat safe: the same key from the same person within 10 minutes answers the evaluation it started (202, the same `evaluation`, plus `replayed: true`) instead of a second one or a 409. Only a hash of key and person is stored with the evaluation.
 
 `GET agents/{slug}/evaluations?limit=` → `{evaluations: [summary]}`, newest first, `view`.
 
@@ -88,6 +90,7 @@ state        blocked | passing | published
 can_publish  bool        true only when state is passing
 headline     one plain sentence
 version      {id, number, state}      the version that would be published (or the live one)
+etag         the head's ETag (draft-api.md); send it as If-Match on publish to publish exactly this content (MCP gap G-13); absent when there is no version
 reasons      [{code, text, action}]   empty unless blocked; action: add_cases | run_evaluation | fix_cases | null
 meters       {correct_decisions: {value, threshold, ok}, important_cases: {value, threshold, ok, count}, cases: {count, minimum, ok}}
 evaluation   {id, state, finished_at, out_of_date} | null

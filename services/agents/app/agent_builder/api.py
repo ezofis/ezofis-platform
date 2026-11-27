@@ -596,6 +596,24 @@ def _version_view(v: dict[str, Any]) -> dict[str, Any]:
             "published_at": _iso(v.get("published_at")), "meta": v.get("meta") or {}}
 
 
+async def _check_publish_etag(request: Request, repo: Any, version: dict[str, Any]) -> None:
+    """Gap G-13: with ``If-Match`` the publish goes ahead only while this version is still the agent's head with that ETag, i.e. exactly what
+    the person was shown. A draft edited in place (gate on) keeps its id but changes its ETag, so a change after the confirmation is refused
+    with 409 ``stale_etag``. Without the header nothing changes (the web)."""
+    from app.agent_builder.store.draft_repo import DraftRepository, etag_of
+
+    raw = (request.headers.get("if-match") or "").strip()
+    if raw.startswith("W/"):
+        raw = raw[2:]
+    expected = raw.strip('"')
+    if not expected:
+        return
+    head = await DraftRepository(repo).head(str(version["agent_id"]))
+    if str(head["id"]) != str(version["id"]) or etag_of(head) != expected:
+        raise HTTPException(status_code=409, detail={"error": "stale_etag", "current_etag": etag_of(head),
+                                                     "detail": "The agent changed after you read it. Read it again and ask the person again before publishing."})
+
+
 @router.post("/tenants/{tenant_id}/agent-versions/{version_id}/publish")
 async def publish_version(tenant_id: str, version_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     """Publish a draft version. Needs a passing stored evaluation of exactly this definition (publish.py), unless the server runs
@@ -614,6 +632,7 @@ async def publish_version(tenant_id: str, version_id: str, request: Request, act
         version = await repo.get_version(vid)
         if version["state"] != "draft":
             raise HTTPException(status_code=409, detail=f"version {version['number']} is already {version['state']}; only a draft can be published")
+        await _check_publish_etag(request, repo, version)
         if getattr(st, "agent_builder_publish_gate", True):
             evidence = await check_gate(repo, version, evaluation_id=body.evaluation_id, server=server_thresholds())
         else:

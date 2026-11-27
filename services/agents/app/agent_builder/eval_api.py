@@ -11,10 +11,12 @@ when the request carries ``include_holdout=true``, which the controller sets for
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
 import math
+import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -573,6 +575,34 @@ def eval_state(er: dict[str, Any]) -> str:
     return status if status in ("completed", "failed", "cancelled") else "failed"
 
 
+IDEMPOTENCY_WINDOW_S = 600
+_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{8,200}$")
+
+
+def _idempotency_hash(request: Request, actor: Actor) -> Optional[str]:
+    """``Idempotency-Key`` (gap G-04), bound to the person: only a hash is stored. A key of the wrong shape is ignored."""
+    raw = (request.headers.get("idempotency-key") or "").strip()
+    if not _IDEMPOTENCY_KEY_RE.match(raw):
+        return None
+    return hashlib.sha256(f"{actor.id}|{raw}".encode("utf-8")).hexdigest()
+
+
+def _age_s(er: dict[str, Any]) -> float:
+    started = er.get("started_at")
+    if not isinstance(started, datetime):
+        return float("inf")
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - started).total_seconds()
+
+
+async def _start_view(store: Any, er: dict[str, Any]) -> dict[str, Any]:
+    """The start answer's ``evaluation`` for an evaluation that already exists: id, state, progress."""
+    s = er.get("summary") or {}
+    done = len(await store.list_eval_results(str(er["id"])))
+    return {"id": str(er["id"]), "state": eval_state(er), "progress": {"done": done, "total": max(int(s.get("total") or 0), done)}, "partial": bool(s.get("partial"))}
+
+
 @router.post("/tenants/{tenant_id}/agents/{slug}/evaluations", status_code=202)
 async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     from app.agent_builder.evaluation.runner import EvalSetupError
@@ -588,9 +618,15 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
         raise _fail(422, "cases_need_files", plan["problems"][-1], cases=plan["need_files"][:50])
     if not plan["runnable"] or plan["problems"]:
         raise _fail(422, "no_cases", plan["problems"][0] if plan["problems"] else "There are no test cases to run. Add test cases first.")
-    for er in await store.list_eval_runs_for_agent(str(agent["id"]), limit=10):
+    idem = _idempotency_hash(request, actor)
+    recent = await store.list_eval_runs_for_agent(str(agent["id"]), limit=10)
+    if idem:  # gap G-04: the same key within 10 minutes answers the evaluation it started, instead of a second one or a 409
+        same = next((er for er in recent if (er.get("summary") or {}).get("idempotency_key") == idem and _age_s(er) <= IDEMPOTENCY_WINDOW_S), None)
+        if same is not None:
+            return {"evaluation": await _start_view(store, same), "replayed": True}
+    for er in recent:
         if eval_state(er) == "running":
-            raise _fail(409, "evaluation_running", "An evaluation of this agent is already running.")
+            raise _fail(409, "evaluation_running", "An evaluation of this agent is already running.", evaluation=await _start_view(store, er))
     rules = await readiness.load_rules(store, tenant_id)
     jobs = eval_jobs.jobs_for(request.app.state, int(getattr(get_settings(), "agent_builder_max_concurrent_evaluations", 2)))
     cases = [eval_jobs.case_to_eval_case(c, s["name"]) for s, c in plan["runnable"]]
@@ -598,7 +634,7 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
     try:
         rec = await eval_jobs.start_evaluation(repo=repo, runner=build_runner(request, repo), jobs=jobs, version=plan["version"], sets=used_sets, cases=cases,
                                                repeats=repeats, max_tokens_total=rules.max_evaluation_tokens, actor=actor.id, tenant_id=tenant_id, slug=slug,
-                                               partial=plan["partial"])
+                                               partial=plan["partial"], idempotency_key=idem)
     except RuntimeError as exc:
         if str(exc) == "full":
             raise HTTPException(status_code=429, detail={"error": "too_many_evaluations", "detail": "Too many evaluations are running. Try again in a minute."},

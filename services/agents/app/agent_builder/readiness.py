@@ -169,6 +169,9 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
         base.update(headline="This agent has no version yet.", reasons=[{"code": "cannot_verify", "text": "This agent has no version to publish.", "action": None}])
         return base
     base["version"] = _version_view(head)
+    from app.agent_builder.store.draft_repo import etag_of
+
+    base["etag"] = etag_of(head)  # gap G-13: send it as If-Match on publish to publish exactly this content
     if head["state"] == "published" or str(head["id"]) == str(agent.get("current_version_id")):
         base.update(state="published", headline=f"Published as version {head['number']}.")
         # Still show the meters of the evaluation that let this version go live, so the Evaluation tab does not look empty.

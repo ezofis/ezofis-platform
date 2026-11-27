@@ -57,12 +57,13 @@ claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Autho
 - `tools.json`: `{version, toolsets?, tools: [MCP Tool + _meta["ezofis/mcp"]], polls: {kind: {route, state_field, done_states, progress_field?, total_field?}}}`.
   `_meta["ezofis/mcp"]` fields are typed in `src/catalog.ts` (`ToolMeta`): `method`, `route`, `toolset`, `safety`, `confirm`
   (`never` / `always` / `if_live`), `path_params`, `query_params`, `body_param`, `rename_params` (`{route_name: input_name}`),
-  `hidden_params`, `confirm_summary` (`{facts.x}` / `{args.x}` placeholders), `confirm_facts` (`"GET /route"` or `{as, route}`),
+  `hidden_params`, `confirm_summary` (`{facts.x}` / `{args.x}` placeholders), `confirm_facts` (`"GET /route"` or `{as, route, fields?}`; `fields` keeps only those dotted paths, so figures that move on their own do not change the facts), `if_match_fact` (a fact path sent as `If-Match`, e.g. `agent_publish` sends the `readiness.etag` the person was shown),
   `live_check` (`{route, field, live_values}` for `if_live`), `poll`, `uses_model_tokens`, `admin_only`, `required_action`,
   `untrusted_paths`, `tags`, `example`. `Catalog` refuses a file that breaks the safety rules at start-up.
 - The S2 generator's shape is accepted as is and normalized at load (`normalizeCatalog`): `params[{name, in, api_name}]`,
   `body {mode: fields|whole}` / `null`, the #616 confirm words (`when_save_is_live` reads the agent's gate mode;
   `when_target_is_live` lets the API refuse with `409 …_is_live` and then asks, setting `confirmLive` only after the person
   confirms), Agent Builder path rules (`{tables|rules}` from `kind`, `{id}` from the one required `*_id`), and `confirm`
-  becomes the token string on every confirming tool. Tools with no single API route (#616 `agent_get`) are skipped and
-  logged at start (S7). `job_wait` kinds: the manifest's `polls`, else the built-in ones of design 10.2 (`DEFAULT_POLLS`).
+  becomes the token string on every confirming tool. Tools with no single API route are skipped and logged at start.
+- `draft_or_live` writes the server did not ask about carry `X-Expect-Save-Mode: draft`; when the API answers
+  `409 save_would_be_live` (the gate went off in between, nothing stored) the server answers a new `needs_confirmation`. `job_wait` kinds: the manifest's `polls`, else the built-in ones of design 10.2 (`DEFAULT_POLLS`).

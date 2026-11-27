@@ -17,6 +17,8 @@ public class AgentBuilderLifecycleTests
     private static readonly (string Name, string[] Needs, Func<AgentBuilderController, Task<IActionResult>> Call)[] Endpoints =
     {
         ("overview", new[] { "view" }, c => c.AgentsOverview(null, null, default)),
+        ("get one", new[] { "view" }, c => c.AgentGet("expense-check", default)),
+        ("definition save", new[] { "edit" }, c => c.AgentDefinitionPut("expense-check", new(JsonDocument.Parse("\"agent: expense-check\"").RootElement, "yaml", "v1-0123456789abcdef", null), default)),
         ("create", new[] { "create" }, c => c.AgentCreate(new("Expense check", "Check claims", null), default)),
         ("import", new[] { "create" }, c => c.AgentImport(new(JsonDocument.Parse("\"agent: x\"").RootElement, "yaml"), false, default)),
         ("import check", new[] { "create" }, c => c.AgentImport(new(JsonDocument.Parse("\"agent: x\"").RootElement, "yaml"), true, default)),
