@@ -293,6 +293,19 @@ describe('confirmation (design 5.4)', () => {
     await client.close();
   });
 
+  it('reads bulk facts from body inputs, so the summary lists every request (open question 3)', async () => {
+    h.api.on('GET /api/Workflows/instances/next', () => ({ body: { count: 2, text: '1. R-1 (Purchases), at Manager: Approve → Finance (a@example.com).\n2. R-2 (Purchases), at Manager: Approve → Finance (a@example.com).' } }));
+    const { client } = await connect(h);
+    const body = structured(await client.callTool({ name: 'ezofis_call_tool', arguments: { name: 'requests_move_next_bulk', arguments: { review: 'Approve', instanceIds: ['r1', 'r2'] } } }));
+    expect(body).toMatchObject({ needs_confirmation: true, action: 'requests_move_next_bulk' });
+    expect(body['summary']).toContain('Send these 2 requests on with "Approve".');
+    expect(body['summary']).toContain('2. R-2');
+    const read = h.api.calls('GET /api/Workflows/instances/next')[0]!;
+    expect(read.query).toEqual({ ids: 'r1,r2', action: 'Approve' });
+    expect(h.api.calls('POST /api/Workflows/instances/bulk-move-next')).toHaveLength(0);
+    await client.close();
+  });
+
   it('starts destructive summaries with "This cannot be undone."', async () => {
     h.api.session = sessionBody({ permissions: { is_admin: true } });
     h.api.on('GET /api/repositories/3', () => ({ body: { name: 'Invoices 2024', item_count: 37 } }));

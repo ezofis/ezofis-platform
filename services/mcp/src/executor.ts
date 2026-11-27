@@ -346,7 +346,8 @@ export class Executor {
       const live = m.confirm === 'always' ? true : await this.isLive(ctx, tool, built.params);
       if (typeof live === 'object') return err(live.error);
       if (live) {
-        const read = await this.readFacts(ctx, tool, built.params);
+        // Facts may use any input (bulk tools list their requests in the body), path parameters win.
+        const read = await this.readFacts(ctx, tool, { ...args, ...built.params });
         if ('error' in read) return err(read.error);
         const facts = read.facts;
         const factsHash = sha256Hex(canonicalJson(facts));

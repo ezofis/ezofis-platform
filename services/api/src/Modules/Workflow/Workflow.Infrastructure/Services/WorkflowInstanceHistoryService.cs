@@ -73,6 +73,17 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
             flows.Add(MapTransactionToFlow(sequence, timeline[i], profileByUserId, movedToStage));
         }
 
+        // N-06: steps a key call wrote say how (via MCP / the API, client, key hint).
+        var via = await LoadViaAsync(connection, workflowId, instanceId, cancellationToken);
+        if (via.Count > 0)
+        {
+            for (var i = 0; i < flows.Count; i++)
+            {
+                if (via.TryGetValue(flows[i].TransactionRowId, out var v))
+                    flows[i] = flows[i] with { Via = v.Via, ViaClient = v.Client, ViaKeyHint = v.KeyHint };
+            }
+        }
+
         var nextOpen = transactions.LastOrDefault(t => t.ActionStatus == ActionStatusOpen);
         Guid? nextActionUserId = nextOpen?.ActivityUserId is { } a && a != Guid.Empty ? a : null;
         var nextActionUser = ResolveUserEmail(nextActionUserId, profileByUserId);
@@ -524,6 +535,39 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
         }
 
         return list;
+    }
+
+    /// <summary>Rows of <c>mcp.request_via</c> (written by the API for key calls) by transaction row id; empty when the table does not exist.</summary>
+    private static async Task<IReadOnlyDictionary<int, (string Via, string? Client, string? KeyHint)>> LoadViaAsync(
+        NpgsqlConnection connection,
+        Guid workflowId,
+        Guid instanceId,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<int, (string, string?, string?)>();
+        await using (var exists = new NpgsqlCommand("SELECT to_regclass('mcp.request_via') IS NOT NULL;", connection))
+        {
+            if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
+                return result;
+        }
+
+        const string sql = """
+            SELECT "TransactionRowId", "Via", "Client", "KeyHint"
+            FROM mcp.request_via
+            WHERE "WorkflowId" = @WorkflowId AND "InstanceId" = @InstanceId;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
+        cmd.Parameters.AddWithValue("@InstanceId", instanceId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result[reader.GetInt32(0)] = (
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3));
+        }
+        return result;
     }
 
     private static async Task<bool> TableExistsAsync(

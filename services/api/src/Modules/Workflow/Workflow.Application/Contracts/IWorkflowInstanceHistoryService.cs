@@ -61,4 +61,10 @@ public sealed record WorkflowInstanceHistoryFlowDto(
     string? Review,
     int ActionStatus,
     /// <summary>True when the performer is a portal visitor (users.Users Role <c>ExternalUser</c>): the action was done from a portal.</summary>
-    bool PerformedViaPortal = false);
+    bool PerformedViaPortal = false,
+    /// <summary>N-06: <c>mcp</c> when a coding assistant did this through the EZOFIS MCP server, <c>api</c> for a public-API key; null in the app.</summary>
+    string? Via = null,
+    /// <summary>The MCP client (for example "claude-code") when <see cref="Via"/> is <c>mcp</c>.</summary>
+    string? ViaClient = null,
+    /// <summary>The last characters of the key used, for example "…a1b2".</summary>
+    string? ViaKeyHint = null);

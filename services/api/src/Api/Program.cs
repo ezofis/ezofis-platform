@@ -75,6 +75,10 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, S
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);
+// Request rules for key calls and MCP confirmations: what happens next (N-10), the password rule (N-07), field
+// corrections (N-09) and the "via" history writer (N-06). Services/Requests.
+builder.Services.AddScoped<SaaSApp.Api.Services.Requests.RequestActService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Requests.RequestViaRecorder>();
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
 builder.Services.Configure<SaaSApp.Api.Services.Brevo.BrevoOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Brevo.BrevoOptions.SectionName));
 builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
@@ -550,6 +554,9 @@ if (activityLogEnabled)
 if (eventLogEnabled)
     app.UseMiddleware<ApiEventLoggingMiddleware>();
 
+// N-04: writes with an Idempotency-Key on routes the MCP manifest marks `idempotency: required` run once; a retry gets
+// the first answer. Innermost, so the activity and event logs still see every call (also a replayed one).
+app.UseMiddleware<IdempotencyMiddleware>();
 app.MapControllers();
 app.MapHealthChecks("/health");
 

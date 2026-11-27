@@ -33,7 +33,24 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 const ENTRY_KEYS = new Set([
   'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
+  'untrusted_paths', 'live_check',
 ]);
+// A response path the MCP server wraps as untrusted text (design 11.1): dotted, `[]` walks arrays (`items[].comment`, `[].text`).
+const UNTRUSTED_PATH = /^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)*$/;
+const FACT_ROUTE = /^(GET|POST) \/api\/\S+$/;
+
+// Names a confirm_summary may use for read facts: `{as}` of each confirm_facts entry (a plain route is named as the MCP
+// server names it, services/mcp/src/executor.ts factSpec: its last fixed path part, singular), plus `facts` and `args`.
+export function factNames(e) {
+  const names = new Set(['facts', 'args']);
+  for (const f of e.confirm_facts ?? []) {
+    if (f && typeof f === 'object') { if (f.as) names.add(f.as); continue; }
+    const segs = String(f).trim().split(/\s+/).pop().split('?')[0].split('/').filter((x) => x && !x.startsWith('{'));
+    const last = segs[segs.length - 1] ?? 'fact';
+    names.add((last.length > 3 && last.endsWith('s') ? last.slice(0, -1) : last).replace(/[^A-Za-z0-9_]/g, '_'));
+  }
+  return names;
+}
 
 export function findRoot(start = process.cwd()) {
   let dir = path.resolve(start);
@@ -306,6 +323,22 @@ export function run(root = findRoot()) {
     if (hits.length) errors.push(`${where}: text shown to users has internal words: ${hits.join(', ')}`);
     if (e.poll !== undefined && !(typeof e.poll === 'string' && NAME.test(e.poll))) errors.push(`${where}: "poll" is the job kind this status route reports on (for example bulk_upload)`);
     if (e.idempotency !== undefined && !['required', 'optional', 'none'].includes(e.idempotency)) errors.push(`${where}: idempotency must be required, optional or none`);
+    if (e.untrusted_paths !== undefined && !(Array.isArray(e.untrusted_paths) && e.untrusted_paths.length && e.untrusted_paths.every((u) => typeof u === 'string' && u && UNTRUSTED_PATH.test(u)))) {
+      errors.push(`${where}: "untrusted_paths" is a list of response paths such as items[].comment`);
+    }
+    if (e.live_check !== undefined) {
+      const lc = e.live_check;
+      if (e.safety !== 'live_if') errors.push(`${where}: "live_check" only applies to live_if tools`);
+      if (!lc || typeof lc.route !== 'string' || !FACT_ROUTE.test(lc.route.trim()) || typeof lc.field !== 'string' || !lc.field || !Array.isArray(lc.live_values) || !lc.live_values.length) {
+        errors.push(`${where}: "live_check" needs route ("GET /api/..."), field and live_values`);
+      }
+    }
+    for (const f of e.confirm_facts ?? []) {
+      const r = typeof f === 'string' ? f : f?.route;
+      if (typeof r !== 'string' || !FACT_ROUTE.test(r.trim()) || (typeof f !== 'string' && !NAME.test(f.as ?? ''))) {
+        errors.push(`${where}: confirm_facts entries are "GET /api/..." or {as, route}`);
+      }
+    }
     if (e.safety === 'read' && e.confirm_summary) warnings.push(`${where}: read tools never confirm; confirm_summary is ignored`);
     const built = inputOf(found, e, resolver, errors, where);
     if (!ready) continue;
@@ -316,7 +349,7 @@ export function run(root = findRoot()) {
     if (!built) continue;
     if (JSON.stringify(built.inputSchema).includes('"format":"byte"')) errors.push(`${where}: an input carries file bytes (format: byte); files go through upload sessions (decision 7). Hide it with hide_params`);
     for (const m of String(e.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
-      if (!(m[1] in built.inputSchema.properties)) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'})`);
+      if (!(m[1].split('.')[0] in built.inputSchema.properties) && !factNames(e).has(m[1].split('.')[0])) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'})`);
     }
     const meta = {
       toolset: ts,
@@ -335,6 +368,8 @@ export function run(root = findRoot()) {
     if (e.lookup) meta.lookup = e.lookup;
     if (e.poll) meta.poll = e.poll;
     if (e.tags) meta.tags = e.tags;
+    if (e.untrusted_paths) meta.untrusted_paths = e.untrusted_paths;
+    if (e.live_check) meta.live_check = e.live_check;
     tools.push({
       name: e.tool,
       title: e.title,
@@ -343,7 +378,7 @@ export function run(root = findRoot()) {
       annotations: annotationsOf(e.title, e.safety, found.method, e.open_world),
       _meta: { 'ezofis/mcp': meta },
     });
-    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}) });
+    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}) });
   }
 
   // 3. The Agent Builder contract tools, merged unchanged (plus the common _meta) into the agents toolset.

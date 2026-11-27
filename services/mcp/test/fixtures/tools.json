@@ -1087,6 +1087,62 @@
           "confirm_summary": "Comment on request {instanceId}: \"{comments}\"."
         }
       }
+    },
+    {
+      "name": "requests_move_next_bulk",
+      "title": "Send many requests on",
+      "description": "Send several requests at the same step on with one action. At most 50; the confirmation lists every request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "type": "string",
+            "description": "The action, for example Approve."
+          },
+          "instanceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Request ids."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Only send it after the person agreed to the summary."
+          }
+        },
+        "required": [
+          "review",
+          "instanceIds"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send many requests on",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "method": "POST",
+          "route": "/api/Workflows/instances/bulk-move-next",
+          "toolset": "requests",
+          "safety": "live",
+          "confirm": "always",
+          "confirm_facts": [
+            {
+              "as": "next",
+              "route": "GET /api/Workflows/instances/next?ids={instanceIds}&action={review}"
+            }
+          ],
+          "confirm_summary": "Send these {next.count} requests on with \"{review}\".\n{next.text}",
+          "idempotency": "required",
+          "uses_model_tokens": false,
+          "path_params": []
+        }
+      }
     }
   ],
   "polls": {

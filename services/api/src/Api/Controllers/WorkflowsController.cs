@@ -56,7 +56,7 @@ namespace SaaSApp.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
-public sealed class WorkflowsController : ControllerBase
+public sealed partial class WorkflowsController : ControllerBase
 {
     private readonly IMediator _mediator;
     private readonly IWorkflowSchemaService _workflowSchemaService;
@@ -82,6 +82,9 @@ public sealed class WorkflowsController : ControllerBase
     private readonly IAgentBuilderAuthorizer? _agentAuthorizer;
     private readonly IAgentWorkflowCopyArchiver? _agentCopyArchiver;
     private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
+    private readonly SaaSApp.Api.Services.Requests.RequestActService? _requestAct;
+    private readonly SaaSApp.Api.Services.Requests.RequestViaRecorder? _viaRecorder;
+    private readonly IWorkflowRequestDraftService? _drafts;
 
     public WorkflowsController(
         IMediator mediator,
@@ -107,8 +110,14 @@ public sealed class WorkflowsController : ControllerBase
         IAgentStepService? agentSteps = null,
         IAgentBuilderAuthorizer? agentAuthorizer = null,
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
-        IAgentWorkflowCopyArchiver? agentCopyArchiver = null)
+        IAgentWorkflowCopyArchiver? agentCopyArchiver = null,
+        SaaSApp.Api.Services.Requests.RequestActService? requestAct = null,
+        SaaSApp.Api.Services.Requests.RequestViaRecorder? viaRecorder = null,
+        IWorkflowRequestDraftService? drafts = null)
     {
+        _requestAct = requestAct;
+        _viaRecorder = viaRecorder;
+        _drafts = drafts;
         _mediator = mediator;
         _workflowSchemaService = workflowSchemaService;
         _connectionProvider = connectionProvider;
@@ -1546,6 +1555,10 @@ public sealed class WorkflowsController : ControllerBase
         [FromBody] StartWorkflowRequest? request,
         CancellationToken cancellationToken)
     {
+        // N-08: starting from a draft checks the draft first and marks it submitted on the server afterwards.
+        if (request?.DraftId is { } draftId && await CheckStartDraftAsync(draftId, id, cancellationToken) is { } draftRefusal)
+            return draftRefusal;
+
         var parsedForm = ParseStartFormData(request?.FormData);
         var stagedFiles = request?.StagedFiles;
         var workflowSteps = await LoadWorkflowStepsForStartAsync(id, cancellationToken);
@@ -1565,7 +1578,21 @@ public sealed class WorkflowsController : ControllerBase
                 parsedForm.Fields,
                 parsedForm.LineItemsJson,
                 stagedFiles),
-            cancellationToken);
+            cancellationToken,
+            request?.DraftId);
+    }
+
+    /// <summary>N-08: the draft must be the caller's, unsent, and for this workflow. Null to go ahead.</summary>
+    private async Task<IActionResult?> CheckStartDraftAsync(Guid draftId, Guid workflowId, CancellationToken cancellationToken)
+    {
+        if (_drafts is null || GetWorkflowUserId() is not { } userId)
+            return null;
+        var draft = await _drafts.GetAsync(draftId, userId, cancellationToken);
+        if (draft is null)
+            return NotFound(new { error = "draft_not_found", message = "No unsent draft of yours has this id." });
+        if (draft.WorkflowId != workflowId)
+            return BadRequest(new { error = "invalid", message = "This draft belongs to another workflow." });
+        return null;
     }
 
     /// <summary>
@@ -1751,11 +1778,16 @@ public sealed class WorkflowsController : ControllerBase
     private async Task<IActionResult> ExecuteStartAsync(
         Guid workflowId,
         StartWorkflowCommand command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? draftId = null)
     {
         try
         {
+            var mark = await ViaBeginAsync(cancellationToken);
             var result = await _mediator.Send(command, cancellationToken);
+            await ViaRecordAsync(mark, [result.InstanceId], workflowId);
+            if (draftId is { } d && _drafts is not null && GetWorkflowUserId() is { } draftUser)
+                await _drafts.MarkSubmittedAsync(d, draftUser, result.InstanceId, CancellationToken.None);
             return CreatedAtAction(nameof(GetInstance), new { workflowId, instanceId = result.InstanceId }, result);
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("do not have access", StringComparison.OrdinalIgnoreCase))
@@ -2273,8 +2305,12 @@ public sealed class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ApproveStep(Guid instanceId, Guid stepInstanceId, [FromBody] ApproveStepRequest request, CancellationToken cancellationToken)
     {
+        if (await KeyCallRefusalAsync([instanceId], null, "Approve", cancellationToken) is { } refused)
+            return refused;
+        var mark = await ViaBeginAsync(cancellationToken);
         var command = new ApproveStepCommand(instanceId, stepInstanceId, request.Comments, request.MoveToNextStep);
         var result = await _mediator.Send(command, cancellationToken);
+        await ViaRecordAsync(mark, [instanceId]);
         return Ok(result);
     }
 
@@ -2284,8 +2320,12 @@ public sealed class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RejectStep(Guid instanceId, Guid stepInstanceId, [FromBody] RejectStepRequest request, CancellationToken cancellationToken)
     {
+        if (await KeyCallRefusalAsync([instanceId], null, "Reject", cancellationToken) is { } refused)
+            return refused;
+        var mark = await ViaBeginAsync(cancellationToken);
         var command = new RejectStepCommand(instanceId, stepInstanceId, request.Reason, request.CancelWorkflow, request.ReassignToUserId);
         var result = await _mediator.Send(command, cancellationToken);
+        await ViaRecordAsync(mark, [instanceId]);
         return Ok(result);
     }
 
@@ -2584,6 +2624,8 @@ public sealed class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MoveToNextStep(Guid instanceId, [FromBody] MoveToNextStepRequest request, CancellationToken cancellationToken)
     {
+        if (await KeyCallRefusalAsync([instanceId], request.ActivityId, request.Review ?? "Submit", cancellationToken) is { } refused)
+            return refused;
         var apAgent = request.ToApAgentPayload(instanceId);
         var (formId, formEntryId) = request.ResolveFormIdentity();
         var parsedFormData = MoveToNextStepFormDataParser.Parse(request.FormData);
@@ -2606,7 +2648,9 @@ public sealed class WorkflowsController : ControllerBase
             submittedFormDataJson);
         try
         {
+            var mark = await ViaBeginAsync(cancellationToken);
             var result = await _mediator.Send(command, cancellationToken);
+            await ViaRecordAsync(mark, [instanceId]);
             return Ok(result);
         }
         catch (WorkflowDynamicAssignmentException ex)
@@ -2675,6 +2719,11 @@ public sealed class WorkflowsController : ControllerBase
         try
         {
             var instanceIds = BulkMoveInstanceIdParser.Parse(request.InstanceId, request.InstanceIds);
+            if (KeyCallBulkLimit(instanceIds.Count) is { } tooMany)
+                return tooMany;
+            if (await KeyCallRefusalAsync(instanceIds, request.ActivityId, request.Review ?? "Submit", cancellationToken) is { } refused)
+                return refused;
+            var mark = await ViaBeginAsync(cancellationToken);
             var command = new BulkMoveToNextStepCommand(
                 instanceIds,
                 request.ActivityId,
@@ -2682,6 +2731,7 @@ public sealed class WorkflowsController : ControllerBase
                 request.Comments,
                 request.ActivityUserId);
             var result = await _mediator.Send(command, cancellationToken);
+            await ViaRecordAsync(mark, instanceIds);
             return Ok(result);
         }
         catch (ArgumentException ex)
@@ -2696,8 +2746,12 @@ public sealed class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PerformAction(Guid instanceId, [FromBody] PerformActionRequest request, CancellationToken cancellationToken)
     {
+        if (await KeyCallRefusalAsync([instanceId], null, request.Action.ToString(), cancellationToken) is { } refused)
+            return refused;
+        var mark = await ViaBeginAsync(cancellationToken);
         var command = new PerformActionCommand(instanceId, request.Action, request.Comments, request.AssignToUserId, request.MoveToNextStep);
         var result = await _mediator.Send(command, cancellationToken);
+        await ViaRecordAsync(mark, [instanceId]);
         return Ok(result);
     }
 
@@ -3146,7 +3200,9 @@ public record StartWorkflowRequest(
     StartWorkflowAttachmentPayload? Attachment = null,
     IReadOnlyList<string>? Skills = null,
     JsonElement? FormData = null,
-    IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null);
+    IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null,
+    /// <summary>N-08: the caller's draft this request is made from; it is marked submitted once the request starts.</summary>
+    Guid? DraftId = null);
 
 /// <summary>
 /// Raise ticket from a repository archive file. Repository comes from the body — not workflow form config.
@@ -3327,6 +3383,8 @@ public record BulkMoveToNextStepRequest(
 
 /// <summary>Request to perform a custom action on workflow.</summary>
 public record PerformActionRequest(
+    /// <summary>Approve, Reject, Hold, Resume, Cancel, Reassign, RequestInfo or Complete (the numbers 1-8 still work).</summary>
+    [property: JsonConverter(typeof(JsonStringEnumConverter))]
     SaaSApp.Workflow.Application.Workflows.Commands.PerformAction.WorkflowAction Action,
     string? Comments = null,
     Guid? AssignToUserId = null,
