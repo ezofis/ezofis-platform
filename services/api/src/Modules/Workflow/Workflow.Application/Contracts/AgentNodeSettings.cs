@@ -26,6 +26,21 @@ public sealed record AgentNodeSettings
     /// <summary>Validator id -> <c>error</c> | <c>warn</c>.</summary>
     [JsonPropertyName("validatorOverrides")] public Dictionary<string, string>? ValidatorOverrides { get; init; }
     [JsonPropertyName("display")] public AgentNodeDisplay? Display { get; init; }
+    /// <summary>Optional: also save the run's answer as the ticket's AP result row (see <see cref="AgentNodeApResult"/>). Absent = off.</summary>
+    [JsonPropertyName("apResult")] public AgentNodeApResult? ApResult { get; init; }
+}
+
+/// <summary>
+/// Makes a generic agent node feed the screens built for the AP agent (Decision Details, AP Dashboard, request list columns, Agent
+/// Activity): after a succeeded run, the object at <see cref="Path"/> of the run output (the whole output when empty) is stored as the
+/// ticket's <c>workflow.agent_data_validation_&lt;wf&gt;</c> row, the same row the AP agent writes. The object is expected to have the
+/// shape of the AP agent's response (AIAGENTResponse). Off unless <see cref="Enabled"/> is true; it never changes the route or the form.
+/// </summary>
+public sealed record AgentNodeApResult
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; init; }
+    /// <summary>Dotted path in the run output, e.g. <c>ap_result</c>. Empty or absent = the whole output.</summary>
+    [JsonPropertyName("path")] public string? Path { get; init; }
 }
 
 public static class AgentVersionPolicies
