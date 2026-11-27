@@ -11,6 +11,8 @@ export interface FactSpec {
   as: string;
   /** `GET /api/workflows/{id}`; `{x}` is filled from the tool's route parameters. */
   route: string;
+  /** Dotted paths kept from the answer (the rest is dropped), so figures that move on their own (last run, counts) do not change the facts. */
+  fields?: string[];
 }
 
 /** How the server decides whether an `if_live` call is live (draft_or_live, live_if). */
@@ -57,6 +59,8 @@ export interface ToolMeta {
   hidden_params?: string[];
   confirm_summary?: string;
   confirm_facts?: (string | FactSpec)[];
+  /** Dotted path into the confirm facts whose value is sent as `If-Match` (#616 G-13: publish exactly the head the person was shown). */
+  if_match_fact?: string;
   live_check?: LiveCheck;
   /** Job kind (see `polls`) the answer can be waited on with `job_wait`. */
   poll?: string | null;

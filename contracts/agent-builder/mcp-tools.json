@@ -1,6 +1,6 @@
 {
   "$comment": "MCP tools of the Agent Builder (contract M0). Shape of an MCP tools/list result plus `_meta[\"ezofis/agent-builder\"]` with the HTTP route, route key, Agent Builder action and confirmation rule each tool maps to. The prose contract is mcp-tools.md in this folder; this file and that one change together.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tools": [
     {
       "name": "agent_builder_status",
@@ -84,7 +84,7 @@
     {
       "name": "agent_get",
       "title": "Get one agent",
-      "description": "Composite (no single route yet, see gap G-02): the agent's overview row, its published versions and its publish readiness in one answer.",
+      "description": "One agent without its section text (gap G-02): name, purpose, status, the head and live versions, the head's `etag`, `save.mode` (draft or live: what a save does now), `pending_draft`, last run, runs in 30 days, review rate and `used_by.count` (workflows with a step on it). Use agent_draft_get for the sections.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -110,8 +110,8 @@
       "_meta": {
         "ezofis/agent-builder": {
           "method": "GET",
-          "route": "agents/overview + agents/{slug}/versions + agents/{slug}/publish-readiness",
-          "route_key": "agents.overview, agents.versions, agents.list",
+          "route": "/api/agent-builder/agents/{slug}",
+          "route_key": "agents.overview",
           "action": "view",
           "safety": "read",
           "confirm": "never",
@@ -450,8 +450,8 @@
             "description": "Archive even though workflows use the agent (their agent steps will fail)."
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -475,7 +475,23 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Archive the agent {agent.name}. It refuses new runs; {agent.used_by.count} workflows use it.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -493,8 +509,8 @@
             "maxLength": 120
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -518,7 +534,23 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Restore the agent {agent.name}, so workflows can run it again.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -536,8 +568,8 @@
             "maxLength": 120
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -561,7 +593,23 @@
           "safety": "destructive",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Delete the agent {agent.name} and all its versions.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -816,8 +864,8 @@
             "minLength": 1
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -844,7 +892,109 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Save the {section} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent_definition_put",
+      "title": "Save the whole definition",
+      "description": "Saves a whole definition (YAML or JSON text, or a JSON object, as agent_export gives it) as the agent's next version (gap G-06), for a definition you keep in a file. Same checks as agent_import (`invalid` with every problem and its path; nothing stored). The definition's `agent` must be this agent. Needs the head's `etag` (agent_get or agent_draft_get). With the evaluation gate on it stays a draft; with the gate off it is LIVE at once, so the server asks for confirmation then.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "definition": {
+            "description": "The whole definition: YAML or JSON text, or a JSON object.",
+            "type": [
+              "string",
+              "object"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "description": "How `definition` text is written (default: worked out from the text).",
+            "enum": [
+              "yaml",
+              "json"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "Short note stored with the new version (who reads the history sees it).",
+            "maxLength": 300
+          },
+          "etag": {
+            "type": "string",
+            "description": "The ETag of the agent's head version you last read (`v<number>-<16 hex>`, from agent_draft_get or the previous save). A stale value is refused with `stale_etag`.",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "definition",
+          "etag"
+        ]
+      },
+      "annotations": {
+        "title": "Save the whole definition",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "PUT",
+          "route": "/api/agent-builder/agents/{slug}/definition",
+          "route_key": "drafts.write",
+          "action": "edit",
+          "safety": "draft_or_live",
+          "confirm": "when_save_is_live",
+          "uses_model_tokens": false,
+          "query_params": [],
+          "confirm_summary": "Save the whole definition of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1019,8 +1169,8 @@
             "description": "Delete the open draft. Its edits are lost."
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1046,7 +1196,23 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Make version {version} of {agent.name} live again as a new version. The {agent.used_by.count} workflows that use it run it at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1110,8 +1276,8 @@
             "description": "true, false or null."
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1136,7 +1302,23 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Set the evaluation gate of {agent.name} to {evaluation_gate}. With the gate off, every save of this agent goes live at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1434,8 +1616,8 @@
             "minLength": 1
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1463,7 +1645,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Save the {kind} tool {name} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1500,8 +1698,8 @@
             "minLength": 1
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1528,7 +1726,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Remove the {kind} tool {name} from {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1661,8 +1875,8 @@
             "description": ""
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1686,7 +1900,8 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Change the tool switches of your organization (plain http allowed: {allow_insecure_http}; live web-service tests: {live_test_enabled}). They apply to every agent."
         }
       }
     },
@@ -1811,8 +2026,8 @@
             "additionalProperties": true
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1838,7 +2053,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Create a {kind} for {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1885,8 +2116,8 @@
             "pattern": "^r\\d{1,9}$"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -1914,7 +2145,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Save the {kind} {name} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -1993,8 +2240,8 @@
             "pattern": "^r\\d{1,9}$"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2022,7 +2269,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Change rows of the {kind} {name} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2078,8 +2341,8 @@
             "pattern": "^r\\d{1,9}$"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2106,7 +2369,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Paste rows into the table {name} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2202,8 +2481,8 @@
             "maxLength": 64
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2229,7 +2508,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Rename the table {name} of {agent.name} to {new_name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2266,8 +2561,8 @@
             "pattern": "^r\\d{1,9}$"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2294,7 +2589,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Remove the {kind} {name} from {agent.name} (earlier revisions are kept) straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2464,8 +2775,8 @@
             "pattern": "^r\\d{1,9}$"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2493,7 +2804,23 @@
           "safety": "draft_or_live",
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Make revision {revision} of the {kind} {name} of {agent.name} current again straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2530,8 +2857,8 @@
             "minimum": 1
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -2558,7 +2885,23 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Publish revision {revision} of the {kind} {name} of {agent.name}. The {agent.used_by.count} workflows that use the agent read it at once; no evaluation checks tables and rule sets first.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            }
+          ]
         }
       }
     },
@@ -2738,7 +3081,7 @@
           },
           "files": {
             "type": "array",
-            "description": "Sample files uploaded with agent_test_file_upload (at most 25).",
+            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
             "items": {
               "type": "object",
               "description": "",
@@ -2749,7 +3092,7 @@
                 },
                 "blob_path": {
                   "type": "string",
-                  "description": "blobPath from agent_test_file_upload."
+                  "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                 }
               },
               "required": [
@@ -2848,7 +3191,7 @@
           },
           "files": {
             "type": "array",
-            "description": "Sample files uploaded with agent_test_file_upload (at most 25).",
+            "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
             "items": {
               "type": "object",
               "description": "",
@@ -2859,7 +3202,7 @@
                 },
                 "blob_path": {
                   "type": "string",
-                  "description": "blobPath from agent_test_file_upload."
+                  "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                 }
               },
               "required": [
@@ -3020,67 +3363,6 @@
       }
     },
     {
-      "name": "agent_test_file_upload",
-      "title": "Upload a sample file",
-      "description": "Uploads sample files for try sessions and test runs. The route takes multipart only; the MCP server accepts base64 and sends multipart (gap G-08).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "files": {
-            "type": "array",
-            "description": "At most 25 files, 50 MB each.",
-            "items": {
-              "type": "object",
-              "description": "",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "File name."
-                },
-                "content_base64": {
-                  "type": "string",
-                  "description": "File bytes, base64."
-                },
-                "content_type": {
-                  "type": "string",
-                  "description": ""
-                }
-              },
-              "required": [
-                "name",
-                "content_base64"
-              ]
-            },
-            "minItems": 1,
-            "maxItems": 25
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "files"
-        ]
-      },
-      "annotations": {
-        "title": "Upload a sample file",
-        "openWorldHint": false,
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false
-      },
-      "_meta": {
-        "ezofis/agent-builder": {
-          "method": "POST",
-          "route": "/api/agent-builder/test-files",
-          "route_key": "test-files",
-          "action": "create",
-          "safety": "test",
-          "confirm": "never",
-          "uses_model_tokens": false,
-          "query_params": []
-        }
-      }
-    },
-    {
       "name": "agent_test_run",
       "title": "Start a test run",
       "description": "Run-panel test run (async): on a typed message, sample files or a real ticket read-only. Never writes to a ticket. Poll agent_run_get.",
@@ -3136,14 +3418,15 @@
           "safety": "test",
           "confirm": "never",
           "uses_model_tokens": true,
-          "query_params": []
+          "query_params": [],
+          "poll": "test_run"
         }
       }
     },
     {
       "name": "agent_run_get",
       "title": "Read a run",
-      "description": "A run in plain language (narrative and step sentences). Admins and staff also get the technical record; `detail: full` (prompts) needs manage.",
+      "description": "A run in plain language (narrative and step sentences). Administrators also get the technical record; `detail: full` (prompts) needs manage.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3388,8 +3671,8 @@
             "format": "uuid"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -3413,7 +3696,8 @@
           "safety": "destructive",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Delete the test set {id} and all its test cases."
         }
       }
     },
@@ -3496,7 +3780,7 @@
               },
               "files": {
                 "type": "array",
-                "description": "Sample files uploaded with agent_test_file_upload (at most 25).",
+                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
                 "items": {
                   "type": "object",
                   "description": "",
@@ -3507,7 +3791,7 @@
                     },
                     "blob_path": {
                       "type": "string",
-                      "description": "blobPath from agent_test_file_upload."
+                      "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                     }
                   },
                   "required": [
@@ -3705,7 +3989,7 @@
               },
               "files": {
                 "type": "array",
-                "description": "Sample files uploaded with agent_test_file_upload (at most 25).",
+                "description": "Sample files (at most 25): for each, upload it first: file_upload_start {purpose: agent_test_file, ...}, run the `curl` it gives, then file_upload_finish {upload_id, target: {kind: agent_test_file}}; pass its `test_file.path` as `blob_path`.",
                 "items": {
                   "type": "object",
                   "description": "",
@@ -3716,7 +4000,7 @@
                     },
                     "blob_path": {
                       "type": "string",
-                      "description": "blobPath from agent_test_file_upload."
+                      "description": "`test_file.path` from file_upload_finish with target agent_test_file."
                     }
                   },
                   "required": [
@@ -3878,7 +4162,7 @@
     {
       "name": "evaluation_start",
       "title": "Start an evaluation",
-      "description": "Starts a background evaluation (202) and answers its id; poll evaluation_get. One at a time per agent. Uses model tokens (call evaluation_estimate first).",
+      "description": "Starts a background evaluation (202) and answers its id; wait with job_wait {kind: evaluation, id, params: {slug}}. One at a time per agent: `evaluation_running` names the running one. A retry of the same call answers the same evaluation (Idempotency-Key, gap G-04). Uses model tokens (call evaluation_estimate first).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3931,7 +4215,9 @@
           "safety": "test",
           "confirm": "never",
           "uses_model_tokens": true,
-          "query_params": []
+          "query_params": [],
+          "poll": "evaluation",
+          "idempotency": "required"
         }
       }
     },
@@ -4031,7 +4317,7 @@
     {
       "name": "evaluation_wait",
       "title": "Wait for an evaluation",
-      "description": "MCP-server helper (no route of its own): polls evaluation_get every 5 seconds, sends MCP progress notifications, and returns when the evaluation ends or after `max_seconds` (then with `state: running`; call again).",
+      "description": "Alias of the MCP server's job_wait {kind: evaluation, id, params: {slug}} (kept from the first contract; not listed): waits up to `max_seconds` for the evaluation to end, with progress notifications, then answers it, or `state: running` (call again).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4070,13 +4356,14 @@
       "_meta": {
         "ezofis/agent-builder": {
           "method": "GET",
-          "route": "/api/agent-builder/agents/{slug}/evaluations/{id} (polled)",
+          "route": "(MCP server) job_wait {kind: evaluation}",
           "route_key": "drafts.read",
           "action": "edit",
           "safety": "read",
           "confirm": "never",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "alias_of": "job_wait"
         }
       }
     },
@@ -4218,7 +4505,7 @@
     {
       "name": "agent_publish",
       "title": "Publish",
-      "description": "Makes the draft version live for every workflow that uses the agent. The evaluation gate still applies (409 `publish_gate_failed`). Needs confirmation; the server first checks agent_publish_readiness and where it is used.",
+      "description": "Makes the draft version live for every workflow that uses the agent. The evaluation gate still applies (409 `publish_gate_failed`). Needs confirmation: the server reads agent_publish_readiness and where the agent is used, shows that, and publishes exactly the head it showed (it sends the readiness `etag` as If-Match; a change in between answers `stale_etag`: read again and ask again).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4239,8 +4526,13 @@
             "format": "uuid"
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
+          },
+          "etag": {
+            "type": "string",
+            "description": "Optional: the `etag` from agent_publish_readiness you looked at. Publishing is refused with `stale_etag` if the agent changed since.",
+            "minLength": 1
           }
         },
         "additionalProperties": false,
@@ -4265,7 +4557,36 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Publish version {readiness.version.number} of {agent.name}. {readiness.headline} The {agent.used_by.count} workflows that use it run this version at once.",
+          "confirm_facts": [
+            {
+              "as": "agent",
+              "route": "GET /api/agent-builder/agents/{slug}",
+              "fields": [
+                "name",
+                "status",
+                "etag",
+                "save.mode",
+                "used_by.count",
+                "head.number",
+                "live.number"
+              ]
+            },
+            {
+              "as": "readiness",
+              "route": "GET /api/agent-builder/agents/{slug}/publish-readiness",
+              "fields": [
+                "state",
+                "can_publish",
+                "headline",
+                "version.id",
+                "version.number",
+                "etag"
+              ]
+            }
+          ],
+          "if_match_fact": "readiness.etag"
         }
       }
     },
@@ -4336,8 +4657,8 @@
             "maximum": 500
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false
@@ -4358,7 +4679,8 @@
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Change the publish rules for every agent of your organization. Only the values you sent change."
         }
       }
     },
@@ -4536,8 +4858,8 @@
             "maxLength": 120
           },
           "confirm": {
-            "type": "boolean",
-            "description": "Set to true only after a person has confirmed this change. Without it nothing is changed: the tool answers `needs_confirmation` with what would happen."
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
           }
         },
         "additionalProperties": false,
@@ -4563,7 +4885,8 @@
           "safety": "live_if",
           "confirm": "when_target_is_live",
           "uses_model_tokens": false,
-          "query_params": []
+          "query_params": [],
+          "confirm_summary": "Put the agent {slug} into workflow {workflowId} after step {afterStepId}. The workflow is published: new requests run the agent step at once."
         }
       }
     },

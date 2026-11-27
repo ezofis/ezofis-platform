@@ -24,8 +24,9 @@ MCP-ready tools) and 5 (permissions). Every route below was checked against `ori
    what is allowed. The MCP server never calls the agents service directly and never holds a gateway key, so it cannot do more than the
    person could do in the browser.
 2. **No logic only in the MCP server.** Readiness, plain-language reasons, validation, the gate and the admin-only filtering come from the
-   API. The server adds only: the confirmation step (section 5), polling helpers (section 6), base64-to-multipart for file upload, and the
-   composite `agent_get` until the API has a single-agent route (gap G-02).
+   API. The server adds only: the confirmation step (section 5) and the polling helper `job_wait` (section 6). Files never pass through the
+   model: sample files come through the MCP server's upload sessions (`file_upload_start` / `file_upload_finish` with target
+   `agent_test_file`; design `docs/architecture/mcp-server-design.md` section 8).
 3. **Plain language by default.** Answers are passed through as the API gives them. The API already removes model names, tokens, cost
    and run ids for callers who are neither a Tenant Admin nor EZOFIS staff (`AgentRunVisibility`, the `admin` blocks of the evaluation
    API). The MCP server must not add them back from anywhere else.
@@ -86,7 +87,7 @@ route key needs `manage` (closed by default). Summary, matching design section 5
 |---|---|
 | signed in | `agent_builder_status` |
 | `view` | `agents_overview`, `agent_get`, `agent_versions`, `templates_list`, `template_get`, `agent_run_get`, `agent_run_history`, `evaluations_list`, `agent_publish_readiness`, `settings_get`, `agent_where_used`; `agent_use_new_workflow` and `agent_use_attach` (plus the workflow `Admin` policy, checked in code: `403 workflow_forbidden`) |
-| `create` | `agent_create`, `agent_import_check`, `agent_import`, `template_install`, `agent_test_file_upload`, `agent_test_run`, `agent_try`, `agent_try_turn`, `agent_try_end` |
+| `create` | `agent_create`, `agent_import_check`, `agent_import`, `template_install`, `agent_test_run`, `agent_try`, `agent_try_turn`, `agent_try_end` |
 | `edit` | everything that reads or writes the definition, tables, rule sets, checks, tools, test sets and cases, evaluations (start, results, why), `agent_update`, `agent_rollback`, `agent_publish` (decision 2: anyone who may edit may publish once the gate passes) |
 | `export` | `agent_export` |
 | `delete` | `agent_archive`, `agent_restore`, `agent_delete` |
@@ -101,35 +102,47 @@ results in plain words and where the agent is used, nothing more.
 | Class | Meaning | Confirmation | Tools |
 |---|---|---|---|
 | `read` | Reads only (some are POSTs that compute something: compile, test, estimate, import check) | never | 43 tools |
-| `test` | Test runs, try sessions, evaluations: write run records, may use model tokens, never touch a ticket, a workflow or a live version | never (but see "Cost" below) | `agent_try`, `agent_try_turn`, `agent_try_end`, `agent_test_file_upload`, `agent_test_run`, `evaluation_start`, `evaluation_cancel` |
+| `test` | Test runs, try sessions, evaluations: write run records, may use model tokens, never touch a ticket, a workflow or a live version | never (but see "Cost" below) | `agent_try`, `agent_try_turn`, `agent_try_end`, `agent_test_run`, `evaluation_start`, `evaluation_cancel` |
 | `draft` | Changes drafts, test data, names, or makes something new that is not live | never | `agent_create`, `agent_import`, `template_install`, `agent_update`, `agent_try_save_case`, test set and case writes (except set delete), `agent_policy_set` (can only make publishing stricter), `agent_use_new_workflow` (a **draft** workflow) |
-| `draft_or_live` | A save of the definition or its data. **With the evaluation gate on it is a draft; with the gate off it is live at once** for every workflow that uses the agent | when the save would be live | `agent_section_set`, `agent_tool_set`, `agent_tool_delete`, `agent_data_create`, `agent_data_save`, `agent_data_rows`, `agent_table_paste` (with `apply`), `agent_table_rename`, `agent_data_delete`, `agent_data_rollback` |
+| `draft_or_live` | A save of the definition or its data. **With the evaluation gate on it is a draft; with the gate off it is live at once** for every workflow that uses the agent | when the save would be live | `agent_section_set`, `agent_definition_put`, `agent_tool_set`, `agent_tool_delete`, `agent_data_create`, `agent_data_save`, `agent_data_rows`, `agent_table_paste` (with `apply`), `agent_table_rename`, `agent_data_delete`, `agent_data_rollback` |
 | `live_if` | Live only when the target is live | when the workflow is published | `agent_use_attach` |
 | `live` | Changes what live runs, workflows or the whole account do | always | `agent_publish`, `agent_rollback`, `agent_archive`, `agent_restore`, `agent_gate_set`, `agent_tool_settings_set`, `settings_set`, `agent_data_publish` |
 | `destructive` | Removes something that cannot be brought back | always | `agent_delete`, `test_set_delete` |
 
 ### The confirmation protocol
-A tool that needs confirmation takes `confirm: boolean`. Without `confirm: true` the server **changes nothing** and answers (not an
-error) with:
+(Amended by the MCP server design, section 5.4, in slice S7: `confirm` is a token string, no longer `true`.)
+A tool that needs confirmation takes `confirm: string`. Without a valid token the server **changes nothing** and answers (not an error)
+with:
 
 ```json
 { "needs_confirmation": true,
   "action": "agent_publish",
-  "summary": "Publish version 4 of Purchase request triage. 2 workflows use it (1 live); new requests use version 4 at once.",
-  "facts": { "version": 4, "used_by": 2, "live_workflows": 1, "readiness": "passing" },
-  "how_to_confirm": "Ask the person. If they agree, call agent_publish again with the same input and confirm: true." }
+  "safety": "live",
+  "summary": "Publish version 4 of Purchase request triage. Ready to publish. The 2 workflows that use it run this version at once.",
+  "facts": { "agent": { "name": "Purchase request triage", "etag": "v4-1f2e...", "used_by": { "count": 2 } },
+             "readiness": { "headline": "Ready to publish.", "version": { "id": "...", "number": 4 }, "etag": "v4-1f2e..." } },
+  "confirm_token": "v1....",
+  "expires_at": "2026-11-27T10:10:00Z",
+  "how_to_confirm": "Show the summary to the person. Only if they agree, call agent_publish again with the same input and confirm: \"<confirm_token>\"." }
 ```
 
-`facts` come from read calls the server makes first (no write): `agent_publish` and `agent_rollback` read `publish-readiness` and
-`use/where-used`; `agent_archive` and `agent_delete` read `use/where-used`; `agent_use_attach` reads the workflow's state; settings tools
-read the current settings and say what changes. Where the MCP client supports **elicitation**, the server asks the person directly instead
-of returning `needs_confirmation`.
+The token is an HMAC over the key, the tool, the exact arguments and the facts, valid 10 minutes. A changed argument answers
+`409 confirmation_mismatch`, an old token `409 confirmation_expired`. At confirm time the server reads the facts again; if they changed
+it answers a new `needs_confirmation` with `facts_changed: true` instead of acting.
+
+Each confirming tool carries its summary and facts in `_meta["ezofis/agent-builder"]`: `confirm_summary` (placeholders are inputs or
+`fact.path`), `confirm_facts` (`[{as, route: "GET /api/...", fields}]`: read calls the server makes first, keeping only `fields` so that
+figures that move on their own, such as runs in the last 30 days, do not change the facts) and, for `agent_publish`, `if_match_fact`
+(the `readiness.etag` the person was shown goes to the API as `If-Match`, gap G-13). Most tools read `GET agents/{slug}` (gap G-02: name,
+`etag`, `save.mode`, `used_by.count`). Where the MCP client supports **elicitation**, the server asks the person directly instead of
+returning `needs_confirmation`.
 
 Rules for the server:
 * `draft_or_live` tools: before the write, the server reads `GET agents/{slug}/draft/settings` (`mode`). `mode: draft` -> write without
   confirmation. `mode: live` -> confirmation, and the summary says "This saves straight to live: the evaluation gate is off for this agent".
-  The read and the write are two calls, so an admin could switch the gate in between; gap G-14 closes that with an "expect draft" check
-  on the write. The answer's `outcome` (`published`, `draft`, `unchanged`) is always shown to the client.
+  The read and the write are two calls, so an admin could switch the gate in between: the server sends `X-Expect-Save-Mode: draft` on a
+  write it did not ask about, and the API then refuses a save that would be live (`409 save_would_be_live`, nothing stored; gap G-14). The
+  server turns that refusal into a new `needs_confirmation`. The answer's `outcome` (`published`, `draft`, `unchanged`) is always shown.
 * `agent_use_attach`: the API itself refuses a live workflow without `confirmLive: true` (`409 workflow_is_live`). The server sets
   `confirmLive` only from `confirm`; the coding agent never sends `confirmLive`.
 * `confirm` is a speed bump for the person, not a security control: the model can set it. What protects the account is the permission
@@ -159,15 +172,15 @@ an outside web service and works only when an administrator switched live testin
 
 | Call | Behaviour | MCP pattern |
 |---|---|---|
-| `evaluation_start` | `202 {evaluation: {id, state: "running", progress}}`; a background job in the agents service | Poll `evaluation_get` (every 5 to 10 s), or call `evaluation_wait` |
-| `evaluation_wait` | MCP-server helper, no route: polls `evaluation_get` every 5 s for up to `max_seconds` (default 60, max 120), sends MCP progress notifications (`progress: done`, `total`), returns the evaluation when it ends, or the current state with `state: running` when time is up (call again) | Keeps each tool call short; no call blocks longer than 2 minutes |
-| `agent_test_run` | Async: answers `{runId, status: "running", location}` | Poll `agent_run_get` |
+| `evaluation_start` | `202 {evaluation: {id, state: "running", progress}}`; a background job in the agents service | `job_wait {kind: "evaluation", id, params: {slug}}`, or poll `evaluation_get` (every 5 to 10 s) |
+| `job_wait` | MCP-server core tool (design 5.6, 10.2), no route of its own: polls the job's status route every 5 s for up to `max_seconds` (default 60, max 120), sends MCP progress notifications (`progress: done`, `total`), returns the job when it ends, or the current state with `state: running` when time is up (call again). `evaluation_wait {slug, id}` of the first contract is kept as an alias (not listed) | Keeps each tool call short; no call blocks longer than 2 minutes |
+| `agent_test_run` | Async: answers `{runId, status: "running", location}` | `job_wait {kind: "test_run", id}`, or poll `agent_run_get` |
 | `agent_try`, `agent_try_turn` | Synchronous: the answer comes when the run ends (seconds; up to the agent's own timeout, 90 s for a blank agent) | One call; on a client timeout do **not** retry blindly, the run may have finished: read `agent_run_history` |
 | Try sessions | Kept in the agents service's memory: 30 minutes after the last turn, at most 20 turns, owned by the person who started it; a restart ends them (`404 session_expired`) | Start a new session with `agent_try` |
 
-Retries: `evaluation_start` has no idempotency key yet. A retried start answers `409 evaluation_running` without the id of the running
-one (gap G-04); the server then reads `evaluations_list` (newest first) and returns the running evaluation instead of an error. Other
-writes are not retried by the server.
+Retries: `evaluation_start` takes `Idempotency-Key` (the MCP server sends one on every write): the same key from the same person within
+10 minutes answers the evaluation it started (`replayed: true`), and `409 evaluation_running` names the running one in `evaluation:
+{id, state, progress}` (gap G-04). Other writes are not retried by the server.
 
 ## 7. Tool catalogue
 
@@ -180,7 +193,7 @@ specific ones; every tool can also return the common errors of section 8.
 |---|---|---|---|---|---|---|
 | `agent_builder_status` | `GET status` | signed in | read | - | `{enabled, tenantAllowed, features: {agentsModule, ...}, permissions}` | none (always 200) |
 | `agents_overview` | `GET agents/overview` | view | read | `filter?`, `q?` | `{window_days, review_rate_basis, attention_threshold, counts, agents: [row]}`; row: slug, name, purpose, status, versions, `changes_waiting`, last run, `runs_30d`, `review_rate`, `needs_attention`, owner | - |
-| `agent_get` | composite: `GET agents/overview?q=` (exact slug picked), `GET agents/{slug}/versions`, `GET agents/{slug}/publish-readiness` | view | read | `slug` | `{agent: row, versions, readiness}` | 404 `not_found` when no row has the slug |
+| `agent_get` | `GET agents/{slug}` (G-02) | view | read | `slug` | the list row (`slug, name, purpose, status, current_version, draft_version, changes_waiting, last_run_at, runs_30d, review_rate, needs_attention, owner, icon, updated_at`) + `kind, etag, head, live, pending_draft, save` + `used_by: {count}` (null when it could not be read); no section text | 404 |
 | `agent_versions` | `GET agents/{slug}/versions` | view | read | `slug` | `{versions: [{id, number, state, publishedAt, note, contentHash}]}` | 404 |
 
 ### 7.2 Lifecycle and templates (outputs: [`lifecycle-api.md`](lifecycle-api.md), fixtures `lifecycle/*`)
@@ -204,6 +217,7 @@ specific ones; every tool can also return the common errors of section 8.
 | `agent_draft_get` | `GET agents/{slug}/draft` | edit | read | `slug` | editor view: `etag`, `head`, `live`, `pending_draft`, `save`, `writable_sections`, `sections`, `used_by` | 404 |
 | `agent_section_get` | `GET agents/{slug}/draft/sections/{section}` | edit | read | `slug`, `section` | `{section, writable, etag, head, value}` | 404 unknown section |
 | `agent_section_set` | `PUT agents/{slug}/draft/sections/{section}` | edit | draft_or_live | `slug`, `section`, `value`, `note?`, `etag`, `confirm?` | `{etag, outcome: published\|draft\|unchanged, version, live, save, needs?, publish_blocked?, warnings?}` | 409 `stale_etag` (+ `current_etag`), 422 `etag_required`, 422 `section_read_only`, 422 `invalid` (+ `issues[{path, message}]`); `outcome: draft` + `needs: fixes` + `publish_blocked` is a stored edit that cannot be published yet |
+| `agent_definition_put` | `PUT agents/{slug}/definition` (G-06) | edit | draft_or_live | `slug`, `definition` (YAML or JSON text, or an object), `format?`, `note?`, `etag`, `confirm?` | the section save answer + `found` (counts per section) | 409 `stale_etag` (+ `current_etag`), 409 `save_would_be_live`, 409 `archived`, 422 `etag_required`, 422 `invalid` (+ `issues[{path, message}]`; also when the definition's `agent` is another agent) |
 | `agent_history` | `GET agents/{slug}/draft/history` | edit | read | `slug` | `{versions: [...]}` | - |
 | `agent_diff` | `GET agents/{slug}/draft/diff` | edit | read | `slug`, `from?`, `to?` | diff per section | 404 `no_previous_version` |
 | `agent_audit` | `GET agents/{slug}/draft/audit` | edit | read | `slug`, `limit?` | `{entries: [...]}` | - |
@@ -266,13 +280,16 @@ All go through the .NET catch-all `agents/{slug}/data/{**rest}` with its allow-l
 | `agent_try_turn` | `POST agents/{slug}/draft/try/{session}/turns` | create | test (tokens) | `slug`, `session`, `message?`, `fields?`, `files?` | `{try}` | 404 `session_expired` |
 | `agent_try_end` | `DELETE agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{ended: true}` | 404 `session_expired` |
 | `agent_try_save_case` | `POST agents/{slug}/draft/try/{session}/save-case` | edit | draft | `slug`, `session`, `name`, `test_set?`, `turn?`, `expected?`, `important?`, `notes?` | `201 {test_set, case}` | 409 `case_exists`, 404 `session_expired` |
-| `agent_test_file_upload` | `POST test-files` (multipart `files[]`) | create | test | `files: [{name, content_base64, content_type?}]` | `{files: [{name, blobPath, size}]}` | 413 too large |
 | `agent_test_run` | `POST test-runs` | create | test (tokens) | `agentSlug`, `source`, `versionId?`, `message?`, `fields?` | `{runId, status, mode: async, location, ...}` | 404 `ticket_or_node_not_found`, 422 `bad_input`, 503 `engine_unavailable` |
 | `agent_run_get` | `GET runs/{id}` | view (`full`: + manage) | read | `id`, `detail?` | `{run, record, trace}`, restricted (`restricted: true`, narrative only) for non-admins | 404 |
 | `agent_run_history` | `GET agents/{slug}/run-history` | view | read | `slug`, `limit?` | `{runs: [...]}` | - |
 
-The server converts `files[].content_base64` to the multipart body. It caps one call at 10 MB in total (base64 in a tool call is
-expensive); larger files need gap G-08.
+Sample files never pass through the model (slice S7, closes G-08; the first contract's `agent_test_file_upload` with base64 is gone):
+`file_upload_start {file_name, size_bytes, purpose: "agent_test_file"}` answers an upload URL and a `curl` line the client runs, then
+`file_upload_finish {upload_id, target: {kind: "agent_test_file"}}` stores the file where `POST test-files` would (`agent-test/...`) and
+answers `test_file: {name, path, size}`; `agent_try`, `agent_try_turn`, `agent_test_run` and `test_case_add` take `test_file.path` in
+`files[].blob_path`. Up to 50 MiB a file; the finish checks the same Agent Builder gate as `test-files`. The upload-session routes are
+`contracts/files/upload-sessions.md` (`FilesController`, slice S5, #700).
 
 ### 7.8 Test sets and cases (outputs: [`evaluation-api.md`](evaluation-api.md), fixtures `evaluation/*`)
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
@@ -292,14 +309,14 @@ expensive); larger files need gap G-08.
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
 |---|---|---|---|---|---|---|
 | `evaluation_estimate` | `POST agents/{slug}/evaluations/estimate` | edit | read | `slug`, `sets?`, `repeats?`, `version_id?` | `{cases, runs, version, time_text, cases_need_files, ready, problems, admin?}` | 422 |
-| `evaluation_start` | `POST agents/{slug}/evaluations` | edit | test (tokens) | `slug`, `sets?`, `repeats?`, `version_id?` | `202 {evaluation: {id, state, progress}}` | 409 `evaluation_running`, 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations` |
+| `evaluation_start` | `POST agents/{slug}/evaluations` (`Idempotency-Key`, G-04) | edit | test (tokens) | `slug`, `sets?`, `repeats?`, `version_id?` | `202 {evaluation: {id, state, progress}}`; a repeat with the same key: the same evaluation and `replayed: true` | 409 `evaluation_running` (+ `evaluation: {id, state, progress}`), 422 `no_cases`, 422 `cases_need_files`, 429 `too_many_evaluations` |
 | `evaluations_list` | `GET agents/{slug}/evaluations` | view | read | `slug`, `limit?` | `{evaluations: [summary]}` | - |
 | `evaluation_get` | `GET agents/{slug}/evaluations/{id}` | edit | read | `slug`, `id` | `{evaluation: {state, progress, version, out_of_date, meters, cases, admin?}}` | 404 |
-| `evaluation_wait` | polls `evaluation_get` | edit | read | `slug`, `id`, `max_seconds?` | as `evaluation_get` | as `evaluation_get` |
+| `evaluation_wait` | alias of the MCP server's `job_wait {kind: evaluation}` (not listed) | edit | read | `slug`, `id`, `max_seconds?` | as `evaluation_get` | as `evaluation_get` |
 | `evaluation_cancel` | `POST agents/{slug}/evaluations/{id}/cancel` | edit | test | `slug`, `id` | `{evaluation}` | 404, 409 |
 | `evaluation_case_why` | `GET agents/{slug}/evaluations/{id}/cases/{case_id}` | edit | read | `slug`, `id`, `case_id` | `{case, expected, got, result, summary, reasons, steps, suggestion: {text, tab}, admin?}` | 404 |
 | `agent_publish_readiness` | `GET agents/{slug}/publish-readiness` | view | read | `slug` | `{state, can_publish, headline, version, reasons: [{code, text, action}], meters, evaluation, gate_enabled}` | 404 |
-| `agent_publish` | `POST agent-versions/{version_id}/publish` | edit | live | `slug`, `version_id`, `evaluation_id?`, `confirm` | `{version, gate}` | 409 `publish_gate_failed` (+ technical `reasons`; show readiness instead), 404 |
+| `agent_publish` | `POST agent-versions/{version_id}/publish` (`If-Match`, G-13) | edit | live | `slug`, `version_id`, `evaluation_id?`, `etag?`, `confirm` | `{version, gate}` | 409 `publish_gate_failed` (+ technical `reasons`; show readiness instead), 409 `stale_etag` (+ `current_etag`: the agent changed after the person was shown it), 404 |
 
 `slug` on `agent_publish` is for the confirmation facts (readiness, where used); the route itself takes the version id. The server
 refuses to publish when `version_id` differs from `agent_publish_readiness.version.id` at confirmation time (content changed since).
@@ -346,7 +363,7 @@ has one (`detail`, `message`, `headline`), else a sentence from this table.
 | 409 | `stale_etag` (+ `current_etag`) | Someone saved in between | Re-read (`agent_draft_get` / `agent_data_get`), merge, write again with the new ETag. Never overwrite blindly |
 | 409 | `slug_exists` (+ `suggested_slug`) | Name taken | Use the suggestion or ask |
 | 409 | `publish_gate_failed` | The gate refused | Call `agent_publish_readiness`, follow `reasons[].action` |
-| 409 | `evaluation_running` | One already runs | `evaluations_list`, then `evaluation_wait` |
+| 409 | `evaluation_running` | One already runs (named in `evaluation`) | `job_wait {kind: evaluation, id: evaluation.id}` |
 | 409 | other (`in_use`, `has_history`, `pending_draft_exists`, `workflow_is_live`, ...) | A rule of the route | Read `detail`; may need confirmation |
 | 413 | - | Body too large | Split (for example import cases in parts) |
 | 422 | `invalid` / `invalid_definition` (+ `issues[{path, message}]`) | Nothing was stored | Fix the named paths |
@@ -392,13 +409,13 @@ is merged, steps 2 to 4 can be `template_install` instead; this example builds i
    "name,amount,category,description,expected,important\nChairs,450,office,3 office chairs,approve,no\n..."}` -> 12 rows, no problems;
    the same call with `check: false` stores them (3 marked important).
 9. **Evaluate.** `evaluation_estimate {}` -> `cases: 13`, `time_text: "about a minute"`, `ready: true`. `evaluation_start {}` -> `202`,
-   `id`. `evaluation_wait {id}` -> `state: completed`, `meters.correct_decisions.value: 0.85` (threshold 0.9). `evaluation_get` shows two
+   `id`. `job_wait {kind: evaluation, id}` -> `state: completed`, `meters.correct_decisions.value: 0.85` (threshold 0.9). `evaluation_get` shows two
    cases `different`; `evaluation_case_why` on one -> "It answered *approve* where you expected *needs_review*", suggestion `{tab:
    "instructions", text: "Say what to do when the category has no limit."}`. The coding agent edits the instructions
-   (`agent_section_set`), which makes the evaluation out of date, and runs `evaluation_start` + `evaluation_wait` again -> 13 of 13 right.
+   (`agent_section_set`), which makes the evaluation out of date, and runs `evaluation_start` + `job_wait` again -> 13 of 13 right.
 10. **Publish.** `agent_publish_readiness` -> `state: passing`, `version.id`. `agent_publish {slug, version_id}` without `confirm` ->
     `needs_confirmation` ("Publish version 1 of Purchase request triage. No workflow uses it yet."). The person agrees; the call is repeated
-    with `confirm: true` -> version 1 is live.
+    with `confirm: "<confirm_token>"` -> version 1 is live (the server sends the readiness `etag` it showed as `If-Match`).
 11. **Use it.** `agent_use_new_workflow {slug, name: "Purchase requests"}` -> a **draft** workflow with a start form (Amount, Category,
     Description), the agent step, a review step, end, and `editorUrl` for the person to open and publish in the workflow editor.
     Later changes go through steps 5 to 10 again: drafts while editing, publish only after a passing evaluation and a confirmation.
@@ -411,19 +428,19 @@ Each gap names what is missing, why an MCP client needs it, and a concrete propo
 | # | Kind | Gap | Proposal |
 |---|---|---|---|
 | G-01 | API (blocker) | API keys cannot call `/api/agent-builder/*` (not `[PublicApi]`), and read-only keys allow only GET although several read calls are POSTs (`checks/compile`, `checks/test`, `tools/*/test`, `evaluations/estimate`, `agents/import?check=true`) | Add key scopes `agent-builder` and `agent-builder:read` to the Playground keys. `PlaygroundApiKeyMiddleware` lets a key with such a scope call `/api/agent-builder/**` without marking the routes `[PublicApi]` (which would publish their XML summaries in `llms.txt` and freeze them). For `agent-builder:read`, allow by route key: every route whose key's action is `view` or `export`, plus the read-only POSTs listed, never a write. The key-creation page explains the scope |
-| G-02 | API | No single-agent read: `agents/overview?q=` is a text search in name and purpose, so `agent_get` has to filter | `GET agents/{slug}` -> the overview row + `head`/`live` versions + `etag` + `save.mode` + `used_by.count` (view; no section text) |
+| G-02 | API | No single-agent read: `agents/overview?q=` is a text search in name and purpose, so `agent_get` has to filter | **Done (S7)**: `GET agents/{slug}`; `agent_get` calls it. `GET agents/{slug}` -> the overview row + `head`/`live` versions + `etag` + `save.mode` + `used_by.count` (view; no section text) |
 | G-03 | API | "Improve instructions" (design section 4) has no route | `POST agents/{slug}/draft/instructions/improve {goal?}` -> `{proposed_text, diff}`, applies nothing, counted in usage (edit) |
-| G-04 | API | `evaluation_start` has no idempotency key, and `409 evaluation_running` does not name the running evaluation | Accept `Idempotency-Key` (same key within 10 minutes answers the same evaluation); add `evaluation: {id, state, progress}` to the 409 body |
+| G-04 | API | `evaluation_start` has no idempotency key, and `409 evaluation_running` does not name the running evaluation | **Done (S7)**: as proposed; only a hash of the key and the person's id is stored. Accept `Idempotency-Key` (same key within 10 minutes answers the same evaluation); add `evaluation: {id, state, progress}` to the 409 body |
 | G-05 | API | `inputs`, `output` (schema, routing, display), built-in `tools` (on/off, required), `model.params` and `on_failure` are read-only sections. An existing agent cannot get a new decision value, input field or `read_document` except by importing a new agent | Make `inputs`, `output`, `tools` writable sections with the same save rules (validated by the import loader; an output change marks every evaluation out of date and every workflow mapping is re-validated, warnings listed in the answer) |
-| G-06 | API | A coding agent keeps the definition in a file; there is no "save this whole definition as the next draft" | `PUT agents/{slug}/definition {definition, format, etag, note}` (edit): same check as import, stored as the open draft (gated) or a new version; `409 stale_etag`; refused fields as `issues` |
+| G-06 | API | A coding agent keeps the definition in a file; there is no "save this whole definition as the next draft" | **Done (S7)**: `PUT agents/{slug}/definition`, tool `agent_definition_put`. `PUT agents/{slug}/definition {definition, format, etag, note}` (edit): same check as import, stored as the open draft (gated) or a new version; `409 stale_etag`; refused fields as `issues` |
 | G-07 | API | No single-case run; `evaluation_start` takes `sets` only (noted by W2b) | `case_ids` on `evaluations/estimate` and `evaluations`; such a run is marked partial and never counts for publishing |
-| G-08 | API | `test-files` is multipart only (the server converts base64, capped at 10 MB a call) | Either a JSON upload route with a short-lived upload URL (`POST test-files/upload-url` -> `{url, blob_path, expires_at}`) for large files, or accept the MCP cap as final |
+| G-08 | API | `test-files` is multipart only (the server converts base64, capped at 10 MB a call) | **Done (S7)**: replaced by upload sessions (`file_upload_finish` target `agent_test_file`, section 7.7). Either a JSON upload route with a short-lived upload URL (`POST test-files/upload-url` -> `{url, blob_path, expires_at}`) for large files, or accept the MCP cap as final |
 | G-09 | API | Cases with files or a ticket cannot be evaluated (`422 cases_need_files`), so document agents cannot pass the gate through MCP | Evaluate file cases (the run panel already runs them) |
 | G-10 | API | Uploading a rule book or document (resource revision) has no Agent Builder route; it goes through the existing ingest | `POST agents/{slug}/data/documents` (multipart or upload URL), with the same revision states as today |
 | G-11 | API | Error bodies differ: `{error, detail}` (agents), `{error, message}` (use, camelCase), `{error: "<sentence>"}` (key middleware), `{error, issues}` (validation) | One envelope everywhere: `{error: <code>, message: <plain sentence>, ...}`; keep old fields one release. Until then the MCP server maps all of them (section 8) |
 | G-12 | API | `POST agents/{slug}/draft/try` checks only `create` (route key `test-runs`), although it runs the draft and its answer reflects the draft text the screen hides from users without `edit` | Own route keys `try.start`, `try.turn` with default `create,edit` |
-| G-13 | API | `agent_publish` cannot pin what was confirmed: it takes a version id; with the gate on the draft is edited in place (same id), so content can change after the person said yes (the gate then needs a new evaluation, but another person could run it) | Accept `If-Match: <etag>` on publish and refuse with `409 stale_etag` when the head changed |
-| G-14 | API | `draft_or_live` writes cannot say "only if this stays a draft"; the server has to read `save.mode` first (two calls, a race) | Header `X-Expect-Save-Mode: draft` on every definition and data write; when the save would be live the API answers `409 save_would_be_live` and stores nothing |
+| G-13 | API | `agent_publish` cannot pin what was confirmed: it takes a version id; with the gate on the draft is edited in place (same id), so content can change after the person said yes (the gate then needs a new evaluation, but another person could run it) | **Done (S7)**: as proposed; without `If-Match` (the web) nothing changes. The MCP server sends the `readiness.etag` the person was shown. Accept `If-Match: <etag>` on publish and refuse with `409 stale_etag` when the head changed |
+| G-14 | API | `draft_or_live` writes cannot say "only if this stays a draft"; the server has to read `save.mode` first (two calls, a race) | **Done (S7)**: as proposed, on section, tool, whole-definition and data writes; `live` or no header changes nothing. Header `X-Expect-Save-Mode: draft` on every definition and data write; when the save would be live the API answers `409 save_would_be_live` and stores nothing |
 | G-15 | API | Audit rows cannot tell a key or MCP call from a browser call (actor = key owner) | Add `via: "api_key"` and the key hint to the actor headers and to `agent_edit_audit`, `agent_lifecycle_audit` and the .NET write log (from `PlaygroundKeyPass` in `HttpContext.Items`) |
 | G-16 | Decision + API | EZOFIS staff cannot use MCP: key tokens have no `amr=mfa` and pin one organization | Decide whether staff need MCP. If yes: staff keys carry `amr=mfa` when created after a two-step sign-in, and a staff key may name the organization per connection (never per tool) |
 | G-17 | API | Table and rule-set publish (`data/.../publish`) is not evaluation-gated, and a draft data revision is not evaluated with the draft definition | Gate data publish with the same `judge()`; evaluations of a draft use its draft data revisions; readiness already has `data_changed` |
@@ -432,7 +449,7 @@ Each gap names what is missing, why an MCP client needs it, and a concrete propo
 | G-20 | API | No cost or budget figures beyond the evaluation estimate (the usage slice is not built) | When the usage slice lands, add `usage_get` (manage) |
 | G-21 | API | Key rate limit is 60 calls a minute per key; one build session with polling can reach it | Polling of `evaluations/{id}` and `runs/{id}` does not count, or a higher limit for `agent-builder` keys (`Playground:RateLimitPerMinute` per scope) |
 | G-22 | API | No push when an evaluation or test run ends; polling only | SSE `GET agents/{slug}/evaluations/{id}/events` later; MCP server turns it into progress notifications |
-| G-23 | MCP | Confirmation protocol, elicitation, `evaluation_wait`, base64 upload, `agent_get` composite, error mapping, tool filtering by permission | Build in the MCP server (sections 2, 5, 6, 8) |
+| G-23 | MCP | Confirmation protocol, elicitation, `job_wait` (`evaluation_wait` alias), upload sessions, error mapping, tool filtering by permission | Build in the MCP server (sections 2, 5, 6, 8) |
 | G-24 | MCP | Prompts and resources: definitions and contracts as MCP resources (`ezofis://agents/{slug}/definition`, this document), and a "build an agent" prompt following section 9 | Add with the server; read-only, same permission checks |
 | G-25 | Template | The purchase-triage template (W4) is not on `main` yet | Section 9 works without it; when merged, `template_install {id: "purchase-request-triage"}` replaces steps 2 to 4 |
 | G-26 | Later | OAuth 2.1 for a hosted remote MCP server (MCP authorization spec) instead of pasted keys | After the key-based first release; same rule: one person, one organization |

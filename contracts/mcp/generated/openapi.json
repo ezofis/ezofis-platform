@@ -2688,62 +2688,12 @@
         }
       }
     },
-    "/api/agent-builder/agents/import": {
-      "post": {
-        "tags": [
-          "AgentBuilder"
-        ],
-        "summary": "Check a definition (`?check=true`, stores nothing) or create a draft from it. Never adds a version to an existing agent.",
-        "parameters": [
-          {
-            "name": "check",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportAgentRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportAgentRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ImportAgentRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent-builder/agents/{slug}/definition": {
+    "/api/agent-builder/agents/{slug}": {
       "get": {
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "A version's definition as YAML or JSON text for download (default: the newest version, YAML).",
+        "summary": "Gap G-02: one agent by slug, without section text: its list row (status, runs, review rate), head and live versions, the head's ETag, the\r\nsave mode (draft or live) and `used_by.count` (workflows with an agent step on it; null when it could not be read).",
         "parameters": [
           {
             "name": "slug",
@@ -2754,21 +2704,6 @@
             }
           },
           {
-            "name": "version",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "format",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "X-Tenant-Id",
             "in": "header",
             "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
@@ -2783,9 +2718,7 @@
             "description": "OK"
           }
         }
-      }
-    },
-    "/api/agent-builder/agents/{slug}": {
+      },
       "patch": {
         "tags": [
           "AgentBuilder"
@@ -2859,6 +2792,152 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent-builder/agents/{slug}/definition": {
+      "put": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version: the import's checks, the head's ETag\r\n(`If-Match` or body `etag`; 409 `stale_etag`), then a draft with the evaluation gate on or live at once with it off.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionPutRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionPutRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionPutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "A version's definition as YAML or JSON text for download (default: the newest version, YAML).",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent-builder/agents/import": {
+      "post": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "Check a definition (`?check=true`, stores nothing) or create a draft from it. Never adds a version to an existing agent.",
+        "parameters": [
+          {
+            "name": "check",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAgentRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAgentRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAgentRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -44655,6 +44734,27 @@
         "type": "object",
         "properties": {
           "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DefinitionPutRequest": {
+        "type": "object",
+        "properties": {
+          "definition": {
+            "nullable": true
+          },
+          "format": {
+            "type": "string",
+            "nullable": true
+          },
+          "etag": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
             "type": "string",
             "nullable": true
           }

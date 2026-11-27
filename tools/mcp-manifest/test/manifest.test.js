@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { scanControllers } from '../src/controllers.js';
-import { findRoot, run, TOOLSETS } from '../src/generate.js';
+import { checkAgentBuilderTool, findRoot, run, TOOLSETS } from '../src/generate.js';
 import { normalizeRoute } from '../src/routes.js';
 
 test('normalizeRoute: one spelling for templates from OpenAPI, controllers and the manifest', () => {
@@ -232,4 +232,59 @@ test('the real manifest passes and its generated files are up to date', () => {
   assert.equal(read('routes.json'), JSON.stringify(result.routes, null, 2) + '\n');
   // never a staff or anonymous route, never a blocked prefix
   for (const r of result.routes.routes) assert.doesNotMatch(r.route.toLowerCase(), /^\/api\/(auth|admin|signup)\//);
+});
+
+// Slice S7: the Agent Builder contract tools (contracts/agent-builder/mcp-tools.json) are checked like generated ones.
+function abTool(meta = {}, props = {}) {
+  return {
+    name: 'agent_thing_set',
+    title: 'Set a thing',
+    description: 'Sets a thing.',
+    inputSchema: { type: 'object', properties: { slug: { type: 'string' }, confirm: { type: 'string' }, ...props } },
+    _meta: {
+      'ezofis/agent-builder': {
+        method: 'PUT', route: '/api/agent-builder/agents/{slug}/thing', safety: 'live', confirm: 'always',
+        confirm_summary: 'Set the thing of {agent.name} ({slug}).',
+        confirm_facts: [{ as: 'agent', route: 'GET /api/agent-builder/agents/{slug}', fields: ['name'] }],
+        ...meta,
+      },
+    },
+  };
+}
+
+test('Agent Builder tools: token confirm, a summary from inputs and facts, read-only facts, no file bytes', () => {
+  assert.deepEqual(checkAgentBuilderTool(abTool()), []);
+  const bool = abTool({}, { confirm: { type: 'boolean' } });
+  assert.match(checkAgentBuilderTool(bool).join('\n'), /token string/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_summary: undefined })).join('\n'), /needs a confirm_summary/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_summary: 'Set {nothing.here}.' })).join('\n'), /neither an input nor a fact/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_facts: [{ as: 'agent', route: 'POST /api/agent-builder/agents/{slug}' }] })).join('\n'), /read call/);
+  assert.match(checkAgentBuilderTool(abTool({ confirm_facts: [{ as: 'agent', route: 'GET /api/agent-builder/agents/{other}' }] })).join('\n'), /\{other\} is not an input/);
+  assert.match(checkAgentBuilderTool(abTool({}, { file: { type: 'string', format: 'byte' } })).join('\n'), /file bytes/);
+  assert.match(checkAgentBuilderTool(abTool({ if_match_fact: 'readiness.etag' })).join('\n'), /if_match_fact/);
+  const never = abTool({ safety: 'read', confirm: 'never', confirm_summary: undefined, confirm_facts: undefined });
+  assert.match(checkAgentBuilderTool(never).join('\n'), /never confirms has no confirm input/);
+  assert.match(checkAgentBuilderTool({ ...abTool(), description: 'Staff only.' }).join('\n'), /internal words: staff/);
+});
+
+test('the real Agent Builder contract: tokens, summaries, upload sessions, and job_wait instead of evaluation_wait', () => {
+  const root = findRoot();
+  const out = run(root);
+  const ab = out.tools.tools.filter((t) => t._meta['ezofis/mcp'].source === 'agent-builder');
+  const names = ab.map((t) => t.name);
+  assert.ok(!names.includes('evaluation_wait'), 'evaluation_wait is the MCP server alias of job_wait');
+  assert.ok(!names.includes('agent_test_file_upload'), 'files come through upload sessions');
+  assert.ok(names.includes('agent_definition_put') && names.includes('agent_get'));
+  const get = ab.find((t) => t.name === 'agent_get');
+  assert.equal(get._meta['ezofis/mcp'].route, '/api/agent-builder/agents/{slug}');
+  const publish = ab.find((t) => t.name === 'agent_publish')._meta['ezofis/mcp'];
+  assert.equal(publish.if_match_fact, 'readiness.etag');
+  assert.ok(publish.confirm_facts.some((f) => f.as === 'readiness'));
+  assert.equal(ab.find((t) => t.name === 'evaluation_start')._meta['ezofis/mcp'].poll, 'evaluation');
+  for (const t of ab) {
+    if (t._meta['ezofis/mcp'].confirm === 'never') continue;
+    assert.equal(t.inputSchema.properties.confirm.type, 'string', t.name);
+    assert.ok(t._meta['ezofis/mcp'].confirm_summary, t.name);
+  }
+  assert.ok(!JSON.stringify(out.tools).includes('content_base64'));
 });

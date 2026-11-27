@@ -337,6 +337,58 @@ describe('confirmation (design 5.4)', () => {
     expect(h.api.calls('PUT /api/agent-builder/agents/triage/draft/sections/instructions')).toHaveLength(1);
     await client.close();
   });
+
+  it('draft_or_live: an unasked save says X-Expect-Save-Mode: draft, and asks when the API says it would be live (#616 G-14)', async () => {
+    let refuse = false;
+    h.api.on('GET /api/agent-builder/agents/triage/draft/settings', () => ({ body: { mode: 'draft' } }));
+    h.api.on('PUT /api/agent-builder/agents/triage/draft/sections/instructions', () =>
+      refuse ? { status: 409, body: { error: 'save_would_be_live', detail: 'The gate is off.' } } : { body: { outcome: 'draft' } },
+    );
+    const { client } = await connect(h);
+    const args = { slug: 'triage', section: 'instructions', value: 'Be brief.', etag: 'v3-abc' };
+    await client.callTool({ name: 'agent_section_set', arguments: args });
+    expect(h.api.calls('PUT /api/agent-builder/agents/triage/draft/sections/instructions')[0]!.headers['x-expect-save-mode']).toBe('draft');
+    refuse = true;
+    const res = structured(await client.callTool({ name: 'agent_section_set', arguments: args }));
+    expect(res).toMatchObject({ needs_confirmation: true, facts_changed: true, action: 'agent_section_set' });
+    expect(typeof res['confirm_token']).toBe('string');
+    await client.close();
+  });
+
+  it('draft_or_live: a confirmed live save does not say draft', async () => {
+    h.api.on('GET /api/agent-builder/agents/triage/draft/settings', () => ({ body: { mode: 'live' } }));
+    h.api.on('PUT /api/agent-builder/agents/triage/draft/sections/instructions', () => ({ body: { outcome: 'published' } }));
+    const { client } = await connect(h);
+    const args = { slug: 'triage', section: 'instructions', value: 'Be brief.', etag: 'v3-abc' };
+    const { confirm_token } = structured(await client.callTool({ name: 'agent_section_set', arguments: args }));
+    await client.callTool({ name: 'agent_section_set', arguments: { ...args, confirm: confirm_token } });
+    const put = h.api.calls('PUT /api/agent-builder/agents/triage/draft/sections/instructions')[0]!;
+    expect(put.headers['x-expect-save-mode']).toBeUndefined();
+    await client.close();
+  });
+
+  it('publish: facts keep only the listed fields, and the head that was shown goes as If-Match (#616 G-13)', async () => {
+    let readiness = { state: 'passing', headline: 'Ready to publish.', version: { id: 'ver-4', number: 4 }, etag: 'v4-aaaa', meters: { correct: 0.95 } };
+    h.api.on('GET /api/agent-builder/agents/triage', () => ({ body: { name: 'Triage', etag: 'v4-aaaa', runs_30d: Math.random(), used_by: { count: 2, items: [] } } }));
+    h.api.on('GET /api/agent-builder/agents/triage/publish-readiness', () => ({ body: readiness }));
+    h.api.on('POST /api/agent-builder/agent-versions/ver-4/publish', () => ({ body: { version: { number: 4 } } }));
+    const { client } = await connect(h);
+    const args = { slug: 'triage', version_id: 'ver-4' };
+    const preview = structured(await client.callTool({ name: 'agent_publish', arguments: args }));
+    expect(preview['summary']).toBe('Publish version 4 of Triage. Ready to publish. The 2 workflows that use it run this version at once.');
+    expect(preview['facts']).toEqual({ agent: { name: 'Triage', etag: 'v4-aaaa', used_by: { count: 2 } }, readiness: { headline: 'Ready to publish.', version: { id: 'ver-4', number: 4 }, etag: 'v4-aaaa' } });
+    // runs_30d moves on its own and is not a fact, so the token still matches
+    const done = await client.callTool({ name: 'agent_publish', arguments: { ...args, confirm: preview['confirm_token'] } });
+    expect(done.isError).toBeFalsy();
+    expect(h.api.calls('POST /api/agent-builder/agent-versions/ver-4/publish')[0]!.headers['if-match']).toBe('v4-aaaa');
+    // a change of the head after the summary asks again instead of publishing
+    const again = structured(await client.callTool({ name: 'agent_publish', arguments: args }));
+    readiness = { ...readiness, etag: 'v4-bbbb' };
+    const changed = structured(await client.callTool({ name: 'agent_publish', arguments: { ...args, confirm: again['confirm_token'] } }));
+    expect(changed).toMatchObject({ needs_confirmation: true, facts_changed: true });
+    expect(h.api.calls('POST /api/agent-builder/agent-versions/ver-4/publish')).toHaveLength(1);
+    await client.close();
+  });
 });
 
 describe('job_wait (design 10.2)', () => {

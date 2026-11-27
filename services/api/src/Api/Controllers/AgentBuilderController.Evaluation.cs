@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
@@ -48,7 +49,7 @@ public sealed partial class AgentBuilderController
         if (denied != null)
             return denied;
         var holdout = AgentRunVisibility.CanSeeInternals(caller!) ? "?include_holdout=true" : string.Empty;
-        return EvaluationReply(caller!, await _client.SendAsync(caller!, HttpMethod.Get, $"test-sets/{id:D}/cases{holdout}", null, cancellationToken));
+        return EvaluationReply(caller!, await Send(caller!, HttpMethod.Get, $"test-sets/{id:D}/cases{holdout}", null, cancellationToken));
     }
 
     /// <summary>Adds one case to a test set.</summary>
@@ -98,7 +99,24 @@ public sealed partial class AgentBuilderController
     public async Task<IActionResult> StartEvaluation(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) =>
         !IsSlug(slug) ? NotFound()
             : request.ValueKind != JsonValueKind.Object ? BadRequest(new { error = "body_required" })
-            : await EvaluationProxy(AgentBuilderRoutes.DraftsWrite, HttpMethod.Post, $"agents/{slug}/evaluations", request.GetRawText(), "evaluations.start", slug, cancellationToken);
+            : IdempotencyKey() is { Valid: false } ? StatusCode(422, new { error = "invalid", issues = new[] { new { path = "Idempotency-Key", message = "8 to 200 letters, digits, '.', '_', ':' or '-'." } } })
+            : await EvaluationProxy(AgentBuilderRoutes.DraftsWrite, HttpMethod.Post, $"agents/{slug}/evaluations", request.GetRawText(), "evaluations.start", slug, cancellationToken,
+                IdempotencyKey() is { Value: { } key } ? new Dictionary<string, string> { ["Idempotency-Key"] = key } : null);
+
+    /// <summary>
+    /// Gap G-04: the caller's <c>Idempotency-Key</c>. The same key within 10 minutes answers the evaluation it started (the agents keep a hash of it
+    /// with the person's id). Absent: (true, null).
+    /// </summary>
+    private (bool Valid, string? Value) IdempotencyKey()
+    {
+        var raw = Request.Headers["Idempotency-Key"].FirstOrDefault()?.Trim();
+        if (string.IsNullOrEmpty(raw))
+            return (true, null);
+        return IdempotencyKeyPattern().IsMatch(raw) ? (true, raw) : (false, null);
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]{8,200}$")]
+    private static partial Regex IdempotencyKeyPattern();
 
     /// <summary>The latest evaluations of an agent (state and progress; no case text).</summary>
     [HttpGet("agents/{slug}/evaluations")]
@@ -182,12 +200,13 @@ public sealed partial class AgentBuilderController
     // ------------------------------------------------------------------------------------------------ plumbing
 
     private async Task<IActionResult> EvaluationProxy(
-        string routeKey, HttpMethod method, string path, string? body, string auditRoute, string? target, CancellationToken cancellationToken)
+        string routeKey, HttpMethod method, string path, string? body, string auditRoute, string? target, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         var (caller, denied) = await Gate(routeKey, cancellationToken);
         if (denied != null)
             return denied;
-        var reply = await _client.SendAsync(caller!, method, path, body, cancellationToken);
+        var reply = await Send(caller!, method, path, body, cancellationToken, headers);
         if (method != HttpMethod.Get)
             Audit(auditRoute, caller!, $"target={target} status={reply.Status}");
         return EvaluationReply(caller!, reply);

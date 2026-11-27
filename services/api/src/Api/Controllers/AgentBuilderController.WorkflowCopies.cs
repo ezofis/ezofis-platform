@@ -88,7 +88,7 @@ public sealed partial class AgentBuilderController
         if (note is { Length: > 300 })
             return BadRequest(new { error = "note_too_long" });
         var body = new JsonObject { ["note"] = note }.ToJsonString();
-        var reply = await _client.SendAsync(caller, HttpMethod.Post, $"workflow-copies/{copySlug}/promote", body, cancellationToken);
+        var reply = await Send(caller, HttpMethod.Post, $"workflow-copies/{copySlug}/promote", body, cancellationToken);
         Audit("copies.promote", caller, $"target={copySlug} status={reply.Status}");
         if (reply.Ok)
         {

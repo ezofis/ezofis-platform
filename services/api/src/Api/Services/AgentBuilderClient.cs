@@ -24,6 +24,15 @@ public interface IAgentBuilderClient
     /// <summary>Calls <c>/internal/agent-builder/tenants/{tenant}/{pathAndQuery}</c> on the agents service as <paramref name="caller"/>.</summary>
     Task<AgentBuilderReply> SendAsync(
         AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// As above, with extra request headers the API decided to pass on (only <see cref="AgentBuilderClient.ForwardableHeaders"/>: the publish
+    /// <c>If-Match</c>, the evaluation <c>Idempotency-Key</c>, <c>X-Expect-Save-Mode</c>). Others are dropped.
+    /// </summary>
+    Task<AgentBuilderReply> SendAsync(
+        AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, IReadOnlyDictionary<string, string>? headers,
+        CancellationToken cancellationToken) =>
+        SendAsync(caller, method, pathAndQuery, jsonBody, cancellationToken);
 }
 
 /// <summary>
@@ -66,8 +75,17 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
     public static string PermsHeader(AgentBuilderCaller caller) =>
         string.Join(",", AgentActions.All.Where(a => caller.IsStaff || caller.Actions.Contains(a, StringComparer.OrdinalIgnoreCase)));
 
+    /// <summary>Headers a controller may pass on (gaps G-04, G-13, G-14 of contracts/agent-builder/mcp-tools.md). Identity headers never.</summary>
+    public static readonly IReadOnlySet<string> ForwardableHeaders =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "If-Match", "Idempotency-Key", "X-Expect-Save-Mode" };
+
+    public Task<AgentBuilderReply> SendAsync(
+        AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken) =>
+        SendAsync(caller, method, pathAndQuery, jsonBody, null, cancellationToken);
+
     public async Task<AgentBuilderReply> SendAsync(
-        AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, CancellationToken cancellationToken)
+        AgentBuilderCaller caller, HttpMethod method, string pathAndQuery, string? jsonBody, IReadOnlyDictionary<string, string>? headers,
+        CancellationToken cancellationToken)
     {
         var baseUrl = AiGatewayAdminClient.BaseUrl(_agents.ResolveChatUrl());
         var key = string.IsNullOrWhiteSpace(_options.GatewayKey) ? _gateway.AdminKey : _options.GatewayKey;
@@ -84,6 +102,11 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
         request.Headers.Add("X-Actor-Perms", PermsHeader(caller));
         if (!string.IsNullOrWhiteSpace(caller.CorrelationId))
             request.Headers.Add("X-Correlation-ID", caller.CorrelationId);
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            if (ForwardableHeaders.Contains(name) && !string.IsNullOrWhiteSpace(value))
+                request.Headers.TryAddWithoutValidation(name, value);
+        }
         if (jsonBody is not null)
             request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 

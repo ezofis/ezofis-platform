@@ -40,7 +40,7 @@ from app.agent_builder import data_edit as de
 from app.agent_builder import observability
 from app.agent_builder.api import _body, _iso, get_actor, get_repo
 from app.agent_builder.api_common import Actor
-from app.agent_builder.draft_api import _issue, _refuse, save_mode
+from app.agent_builder.draft_api import _issue, _refuse, require_expected_mode, save_mode
 from app.agent_builder.store.data_repo import DataRepository, KindMismatchError, StaleDataError, etag_of, parse_etag
 from app.llm.gateway_admin import require_key
 
@@ -237,6 +237,7 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
     if dry_run:
         return {"changed": True, "live": None}
     mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
     publish = not mode["evaluation_gate"]
     issues = [observability.clip(str(i), 300) for i in await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})][:20] if publish else []
     verb = "Added" if (present and not new_name) else ("Removed" if not new_name else "Renamed")
@@ -318,6 +319,7 @@ async def _store_table(repo: Any, agent: dict[str, Any], actor: Actor, name: str
     data = DataRepository(repo)
     lookup, keys = de.to_lookup(name, model)
     mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
     editor_meta = {"columns": model["columns"], "key_columns": model["key_columns"], "alias_columns": model["alias_columns"], **({"template": template["id"]} if template else {})}
     try:
         return await data.save_revision(
@@ -335,6 +337,7 @@ async def _store_rules(repo: Any, agent: dict[str, Any], actor: Actor, name: str
     data = DataRepository(repo)
     stored = de.rules_to_stored(rows)
     mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
     try:
         return await data.save_revision(
             str(agent["id"]), name, "rulebook", expected=expected, activate=not mode["evaluation_gate"], content_hash=de.hash_model({"r": rows, "p": prose_of and "keep"}),
@@ -754,6 +757,7 @@ async def data_rollback(tenant_id: str, slug: str, collection: str, name: str, r
     if src is None or src["parsed_state"] != "parsed":
         raise HTTPException(status_code=404, detail="Revision not found.")
     mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
     meta = {"rolled_back_from": body.revision}
     if (src.get("meta") or {}).get("editor"):
         meta["editor"] = src["meta"]["editor"]

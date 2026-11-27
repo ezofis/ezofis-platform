@@ -139,6 +139,15 @@ async def save_mode(repo: Any, agent: Optional[dict[str, Any]] = None) -> dict[s
     return out
 
 
+def require_expected_mode(actor: Actor, mode: dict[str, Any]) -> None:
+    """Gap G-14: a caller that sent ``X-Expect-Save-Mode: draft`` (the MCP server, after checking the gate without asking the person) never
+    saves straight to live. When the gate is off the write is refused with 409 ``save_would_be_live`` and nothing is stored; ``live`` and no
+    header change nothing."""
+    if actor.expect_save_mode == "draft" and not mode.get("evaluation_gate"):
+        raise _refuse(409, "save_would_be_live", save=mode,
+                      detail="The evaluation gate is off for this agent, so this save would go live at once. Nothing was saved; ask the person first.")
+
+
 def _version_view(v: dict[str, Any], live_id: Optional[str] = None) -> dict[str, Any]:
     meta = v.get("meta") or {}
     return {"id": str(v["id"]), "number": v["number"], "state": v["state"], "content_hash": v.get("content_hash"), "note": v.get("note"),
@@ -476,6 +485,7 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
             raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
     drafts = DraftRepository(repo)
     mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
     publish = not mode["evaluation_gate"]
     publish_issues: list[str] = []
     if publish:

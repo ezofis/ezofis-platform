@@ -34,6 +34,65 @@ public sealed partial class AgentBuilderController
         return Proxy(AgentBuilderLifecycleRoutes.AgentsOverview, HttpMethod.Get, $"agent-overview?filter={f}&q={Uri.EscapeDataString(text)}", null, "agents.overview", null, null, cancellationToken);
     }
 
+    /// <summary>
+    /// Gap G-02: one agent by slug, without section text: its list row (status, runs, review rate), head and live versions, the head's ETag, the
+    /// save mode (draft or live) and <c>used_by.count</c> (workflows with an agent step on it; null when it could not be read).
+    /// </summary>
+    [HttpGet("agents/{slug}")]
+    public async Task<IActionResult> AgentGet(string slug, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderLifecycleRoutes.AgentsOverview, cancellationToken);
+        if (denied != null)
+            return denied;
+        var reply = await Send(caller!, HttpMethod.Get, $"agent-overview/{slug}", null, cancellationToken);
+        if (!reply.Ok)
+            return Reply(reply);
+        try
+        {
+            if (JsonNode.Parse(reply.Body) is not JsonObject root)
+                throw new JsonException("not an object");
+            var usedBy = await UsedByAsync(slug, cancellationToken);
+            root["used_by"] = usedBy == null ? null : new JsonObject { ["count"] = usedBy["count"]?.DeepClone() };
+            return new ContentResult { StatusCode = reply.Status, ContentType = "application/json", Content = root.ToJsonString() };
+        }
+        catch (JsonException)
+        {
+            _logger.LogWarning("Agent Builder: unexpected answer shape on agents.get");
+            return StatusCode(503, new { error = "agents_unavailable" });
+        }
+    }
+
+    public sealed record DefinitionPutRequest(JsonElement? Definition, string? Format, string? Etag, string? Note);
+
+    /// <summary>
+    /// Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version: the import's checks, the head's ETag
+    /// (<c>If-Match</c> or body <c>etag</c>; 409 <c>stale_etag</c>), then a draft with the evaluation gate on or live at once with it off.
+    /// </summary>
+    [HttpPut("agents/{slug}/definition")]
+    public async Task<IActionResult> AgentDefinitionPut(string slug, [FromBody] DefinitionPutRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (request?.Definition is not { } definition || definition.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return BadRequest(new { error = "definition_required" });
+        var etag = ReadEtag(request.Etag);
+        if (etag == null)
+            return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
+        var body = new JsonObject { ["definition"] = JsonNode.Parse(definition.GetRawText()), ["etag"] = etag };
+        if (!string.IsNullOrWhiteSpace(request.Format))
+            body["format"] = request.Format.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(request.Note))
+            body["note"] = request.Note;
+        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/definition", body.ToJsonString(), cancellationToken);
+        Audit("agents.definition.save", caller!, $"agent={slug} status={reply.Status}");
+        return Reply(reply);
+    }
+
     /// <summary>A blank agent as a draft. Nothing is live.</summary>
     [HttpPost("agents")]
     public Task<IActionResult> AgentCreate([FromBody] CreateAgentRequest? request, CancellationToken cancellationToken)
@@ -100,7 +159,7 @@ public sealed partial class AgentBuilderController
             return denied;
         if (request?.ConfirmInUse != true && await InUseAsync(slug, cancellationToken) is { } inUse)
             return inUse;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Post, $"agents/{slug}/archive", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Post, $"agents/{slug}/archive", null, cancellationToken);
         Audit("agents.archive", caller!, $"target={slug} confirmed={request?.ConfirmInUse == true} status={reply.Status}");
         return Reply(reply);
     }
@@ -121,7 +180,7 @@ public sealed partial class AgentBuilderController
             return denied;
         if (await InUseAsync(slug, cancellationToken) is { } inUse)
             return inUse;
-        var reply = await _client.SendAsync(caller!, HttpMethod.Delete, $"agents/{slug}", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Delete, $"agents/{slug}", null, cancellationToken);
         Audit("agents.delete", caller!, $"target={slug} status={reply.Status}");
         return Reply(reply);
     }

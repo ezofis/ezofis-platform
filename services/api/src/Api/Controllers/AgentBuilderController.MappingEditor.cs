@@ -54,7 +54,7 @@ public sealed partial class AgentBuilderController
         if (editor == null)
             return StatusCode(503, new { error = "mapper_unavailable" });
 
-        var reply = await _client.SendAsync(caller!, HttpMethod.Get, $"agent-runs/{runId:D}?detail=summary", null, cancellationToken);
+        var reply = await Send(caller!, HttpMethod.Get, $"agent-runs/{runId:D}?detail=summary", null, cancellationToken);
         if (!reply.Ok)
             return Reply(reply);
 
