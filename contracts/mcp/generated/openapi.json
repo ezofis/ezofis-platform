@@ -39249,6 +39249,19 @@
         },
         "additionalProperties": false
       },
+      "AgentNodeApResult": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AgentNodeDisplay": {
         "type": "object",
         "properties": {
@@ -39462,6 +39475,9 @@
           },
           "display": {
             "$ref": "#/components/schemas/AgentNodeDisplay"
+          },
+          "apResult": {
+            "$ref": "#/components/schemas/AgentNodeApResult"
           }
         },
         "additionalProperties": false
