@@ -129,7 +129,6 @@ const ResetPasswordPage = () => {
       setError(
         t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
-      setLoading(false)
     }
   }
 
