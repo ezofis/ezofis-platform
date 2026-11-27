@@ -238,6 +238,31 @@ routes:
   - route: DELETE /api/folder-creation/drafts/{draftId}
     include: false
     reason: Autosave of the web "new folder" wizard; tools call the final create routes
+  # FilesController (upload sessions and download links, design 7.4 and 9.4). The five key routes are built into the API's
+  # MCP route list as toolset core (McpRouteCatalog.CoreRoutes) and served by the guided file_* tools of services/mcp
+  # (src/guided/files.ts): they serve every toolset that moves files, so they belong to none and no organization's toolset
+  # choice switches them off. Each finish target still runs its own service's checks.
+  - route: POST /api/files/uploads
+    include: false
+    reason: Core route of the guided tool file_upload_start (built into the API as toolset core, safety draft)
+  - route: GET /api/files/uploads/{id}
+    include: false
+    reason: Core route of the guided tool file_upload_status (built into the API as toolset core, safety read, job_wait kind upload)
+  - route: POST /api/files/uploads/{id}/finish
+    include: false
+    reason: Core route of the guided tool file_upload_finish (built into the API as toolset core, safety live_if; the API refuses live targets until the person confirmed)
+  - route: DELETE /api/files/uploads/{id}
+    include: false
+    reason: Core route of the guided tool file_upload_cancel (built into the API as toolset core, safety draft)
+  - route: POST /api/files/download-links
+    include: false
+    reason: Core route of the guided tool file_download_link (built into the API as toolset core, safety read)
+  - route: PUT /api/files/u/{token}
+    include: false
+    reason: Anonymous signed upload URL; the person's shell sends the bytes with curl, never through a tool (decision 7)
+  - route: GET /api/files/d/{token}
+    include: false
+    reason: Anonymous signed download URL; the person's shell downloads with curl, never through a tool (decision 7)
   # FtlCatalogController
   - route: POST /api/ftl/catalog
     include: false

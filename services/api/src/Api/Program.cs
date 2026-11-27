@@ -10,6 +10,7 @@ using SaaSApp.Api.Configuration;
 using SaaSApp.Api.Options;
 using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Jira;
+using SaaSApp.Api.Services.Files;
 using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.MobilePush;
 using SaaSApp.Api.Swagger;
@@ -75,6 +76,7 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, S
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);
+builder.Services.AddFilesServices(builder.Configuration);
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
 builder.Services.Configure<SaaSApp.Api.Services.Brevo.BrevoOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Brevo.BrevoOptions.SectionName));
 builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
@@ -582,6 +584,9 @@ if (hangfireEnabled)
         // Daily: sandbox trial reminder mails (2 days and 1 day left by default; catch-up safe).
         RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Sandbox.SandboxService>(
             "sandbox-trial-reminders", s => s.SendTrialRemindersAsync(CancellationToken.None), "0 4 * * *");
+        // Hourly: remove the bytes of ended upload sessions (MCP file tools).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Files.UploadSessionCleanupJob>(
+            SaaSApp.Api.Services.Files.UploadSessionCleanupJob.JobId, j => j.Execute(), "17 * * * *");
     }
     catch (Exception ex)
     {

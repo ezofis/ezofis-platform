@@ -25,3 +25,15 @@ Run **Swap prod** again with the tag that was live before (the previous swap's s
 - Staging and production share one database, so a release's schema changes must still work with the previous version.
 - App Settings are applied to both the slot and production by `apply.sh`; they are not slot-sticky.
 - The prod Hangfire schema is `hangfire_prod` (the API never auto-creates the name `hangfire`).
+
+## MCP server sidecar (prepared, not applied)
+Prepared the same way as nonprod (`infra/azure/nonprod/README.md`, "MCP server sidecar"). Nothing here has been run against prod. Each step needs Seth's explicit OK.
+- `apply.sh` now also sets `MCP_UPSTREAM`, `EZOFIS_API_INTERNAL`, `EZOFIS_PUBLIC_BASE` (= `PROD_HOST`), the limits and **`Mcp__Enabled=false`**: the kill switch stays off on prod until the pilot ends (design 3.4). It never creates, reads or prints `Mcp__ServerSecret`. `MCP_SECRET_REF` (a Key Vault reference) and `MCP_SIDECAR=true` work as on nonprod, and the settings go to production and the staging slot.
+- nginx already routes `mcp.ezofis.com` to the sidecar. That host serves nothing else, and `/mcp` answers 404 on every other host, so it is never reachable through customer custom domains.
+
+**Before the MCP container can run on prod (all manual, each with Seth's OK):**
+1. Set prod's own `Mcp__ServerSecret` (a different value from nonprod), with the command in the nonprod README pointed at `-g ezofis-prod-rg -n ezofis-prod-app --subscription ezofis-prod`, once for production and once with `--slot staging`. Or use a Key Vault reference through `MCP_SECRET_REF`.
+2. **Workflow changes, not made yet** (a follow-up PR): `build-images-prod.yml` must copy `mcp:nonprod-<sha>` to `mcp:prod-<sha>` as it does for api and agents. `deploy-prod-staging.yml` must pass `MCP_SIDECAR` (for example from a `PROD_MCP_SIDECAR` variable) and `SMOKE_MCP=1` to `sitecontainers.sh` and `smoke.sh`. Until then, a staging deploy writes no MCP container and removes one that `apply.sh` added.
+3. DNS: CNAME `mcp.ezofis.com` → `ezofis-prod-app.azurewebsites.net` plus the `asuid.mcp` TXT record, then the custom host name and a managed certificate on the prod app.
+4. `MCP_SIDECAR=true TAG=prod-<sha> bash infra/azure/prod/apply.sh`, then the release flow. Turn on `Mcp__Enabled=true` only when the pilot starts.
+5. Memory: P1v3 (8 GB) has room. Check the working set after the first start anyway.

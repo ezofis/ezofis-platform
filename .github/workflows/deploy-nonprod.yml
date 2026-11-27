@@ -13,6 +13,8 @@ name: Deploy to nonprod (staging)
 # Switches and one-time setup (see infra/azure/nonprod/README.md, "Automatic deploys"):
 #   repository variable NONPROD_AUTODEPLOY = true  turns the automatic run on (any other value leaves only manual runs)
 #   repository variables AZURE_NONPROD_CLIENT_ID, AZURE_TENANT_ID, AZURE_NONPROD_SUBSCRIPTION_ID  = the deploy identity
+#   repository variable NONPROD_MCP_SIDECAR = true  adds the fifth container, the MCP server (services/mcp). Off by default:
+#     set it only after the Mcp__ServerSecret App Setting exists (infra/azure/nonprod/README.md, "MCP server sidecar").
 # App Settings and secrets are NOT changed here. They stay as set by infra/azure/nonprod/apply.sh.
 on:
   push:
@@ -22,6 +24,7 @@ on:
       - 'apps/web/**'
       - 'services/api/**'
       - 'services/agents/**'
+      - 'services/mcp/**'
       - 'infra/azure/nonprod/**'
       - '.github/workflows/deploy-nonprod.yml'
       - '.github/workflows/build-images-nonprod.yml'
@@ -47,6 +50,7 @@ env:
   NONPROD_APP: ezofis-nonprod-app
   NONPROD_HOST: https://ezofis-nonprod-app.azurewebsites.net
   NONPROD_VIEWER: https://ezofis-vm.canadacentral.cloudapp.azure.com:9443
+  IMAGE_BASE: ghcr.io/${{ github.repository }}
 
 jobs:
   gate:
@@ -122,6 +126,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: read
     steps:
       - uses: actions/checkout@v7
       - name: Azure login (nonprod web app only)
@@ -137,6 +142,29 @@ jobs:
           if [ -n "$INPUT_TAG" ]; then TAG="$INPUT_TAG"; else TAG="nonprod-${GITHUB_SHA::7}"; fi
           echo "value=$TAG" >> "$GITHUB_OUTPUT"
           echo "Deploying $TAG"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Decide whether the MCP server sidecar runs
+        id: mcp
+        env:
+          WANT: ${{ vars.NONPROD_MCP_SIDECAR }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          # On only when the repository variable says so AND an MCP image exists for this tag. A rollback to a tag built
+          # before services/mcp existed has no MCP image; that deploy then runs without the MCP container instead of failing.
+          ON=false
+          if [ "$WANT" = "true" ]; then
+            if docker manifest inspect "$IMAGE_BASE/mcp:$TAG" >/dev/null 2>&1; then
+              ON=true
+            else
+              echo "::warning::NONPROD_MCP_SIDECAR is true but $IMAGE_BASE/mcp:$TAG does not exist. Deploying without the MCP container."
+            fi
+          fi
+          echo "on=$ON" >> "$GITHUB_OUTPUT"
+          echo "MCP server sidecar: $ON"
       - name: Note the version that is running now (for a rollback)
         id: before
         run: |
@@ -148,6 +176,7 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.value }}
           SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
+          MCP_SIDECAR: ${{ steps.mcp.outputs.on }}
         run: |
           # The app runs in sidecar mode (Docker Compose is retired by Azure on 31 March 2027). Writing the containers makes Azure
           # start the new ones; the version check below fails the deploy if the new version never answers.
@@ -155,15 +184,18 @@ jobs:
       - name: Check the app is configured for this tag
         env:
           TAG: ${{ steps.tag.outputs.value }}
+          MCP_ON: ${{ steps.mcp.outputs.on }}
         run: |
+          WANT=3; [ "$MCP_ON" = "true" ] && WANT=4   # app, api, agents (+ mcp); redis is a public image with its own tag
           N=$(az rest --method GET --url "https://management.azure.com/subscriptions/$AZURE_SUB/resourceGroups/$NONPROD_RG/providers/Microsoft.Web/sites/$NONPROD_APP/sitecontainers?api-version=2023-12-01" \
             --query "value[].properties.image" -o tsv | grep -c "$TAG" || true)
-          echo "Images set to $TAG: $N of 3"
-          [ "$N" -eq 3 ]
+          echo "Images set to $TAG: $N of $WANT"
+          [ "$N" -eq "$WANT" ]
       - name: Smoke test
         env:
           EXPECT_VERSION: ${{ steps.tag.outputs.value }}
           SMOKE_SKIP_VERSION: ${{ inputs.skip_version_check && '1' || '' }}
+          SMOKE_MCP: ${{ steps.mcp.outputs.on == 'true' && '1' || '' }}
         run: |
           # the tag is "nonprod-<7 characters of the commit>"; the web app's /version.txt starts with those 7 characters
           export EXPECT_VERSION="${EXPECT_VERSION#nonprod-}"
@@ -173,11 +205,13 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.value }}
           PREV: ${{ steps.before.outputs.previous }}
+          MCP_ON: ${{ steps.mcp.outputs.on }}
           RESULT: ${{ job.status }}
         run: |
           {
             echo "### Nonprod deploy: $RESULT"
             echo "- Deployed: \`$TAG\`  (commit ${GITHUB_SHA::7})"
             echo "- Was running: \`${PREV:-unknown}\`"
+            echo "- MCP server sidecar: ${MCP_ON:-false}"
             echo "- Put the old version back: run this workflow by hand and enter the old tag."
           } >> "$GITHUB_STEP_SUMMARY"

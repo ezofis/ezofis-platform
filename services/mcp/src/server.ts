@@ -26,6 +26,7 @@ import { cleanClientName, keyHash, keyHint } from './crypto.js';
 import { errorResult, toolError, type ToolError } from './errors.js';
 import { Executor, type CallContext, type ElicitAnswer, type ExecResult } from './executor.js';
 import { ToolFinder } from './finder.js';
+import { callFileTool, FILE_BY_NAME, FILE_TOOLS, listedFileTools } from './guided/files.js';
 import { Logger } from './log.js';
 import { activeToolsets, whyNotCallable, SessionCache, type EzofisSession } from './session.js';
 
@@ -81,7 +82,7 @@ function parsePinned(value: unknown): string[] | null {
 
 /** The listed form of a generated tool: route details stay on the server. */
 function listed(tool: Tool & { _meta?: Record<string, unknown> }, catalog: Catalog): Tool {
-  const m = catalog.byName.get(tool.name)!._meta['ezofis/mcp'];
+  const m = (catalog.byName.get(tool.name) ?? FILE_BY_NAME.get(tool.name)!)._meta['ezofis/mcp'];
   return {
     name: tool.name,
     title: tool.title,
@@ -99,7 +100,8 @@ export function createApp(deps: AppDeps) {
   const api = new ApiClient({ base: config.apiBase, secret: config.serverSecret, timeoutMs: config.apiTimeoutMs, fetch: deps.fetch });
   const sessions = new SessionCache(api, config.sessionCacheMs);
   const executor = new Executor({ api, catalog, secret: config.serverSecret, confirmTtlMs: config.confirmTtlMs });
-  const finder = new ToolFinder(catalog.tools);
+  // The finder also knows the guided file tools (they are in no generated toolset).
+  const finder = new ToolFinder([...catalog.tools, ...FILE_TOOLS]);
   const connections = new Map<string, Connection>();
   const inFlight = new Map<string, number>();
 
@@ -141,7 +143,8 @@ export function createApp(deps: AppDeps) {
       if ('error' in got) return { tools: CORE_TOOLS };
       const active = activeToolsets(catalog, got.session, state.pinned);
       const generated = catalog.tools.filter((t) => active.includes(catalog.meta(t).toolset) && !whyNotCallable(catalog, got.session, t));
-      return { tools: [...CORE_TOOLS, ...generated.map((t) => listed(t, catalog))] };
+      const files = listedFileTools(active, got.session);
+      return { tools: [...CORE_TOOLS, ...generated.map((t) => listed(t, catalog)), ...files.map((t) => listed(t, catalog))] };
     });
 
     server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
@@ -225,6 +228,8 @@ export function createApp(deps: AppDeps) {
           return finish({ result: errorResult(toolError(422, 'invalid', 'ezofis_call_tool needs the name of another tool.')), outcome: 'error:invalid', httpStatus: 422 });
         }
         if (CORE_NAMES.has(name)) return finish(await callCoreTool(host, name, args, ctx));
+        const fileTool = FILE_BY_NAME.get(name);
+        if (fileTool) return finish(await callFileTool(executor, fileTool, args, ctx), catalog.meta(fileTool).toolset);
         const tool = catalog.byName.get(name);
         if (!tool) {
           return finish({ result: errorResult(toolError(404, 'unknown_tool', `No tool named "${name}". Use ezofis_find_tools.`)), outcome: 'error:unknown_tool', httpStatus: 404 });
@@ -301,7 +306,7 @@ export function createApp(deps: AppDeps) {
   app.disable('x-powered-by');
 
   const health = (_req: Request, res: Response) => {
-    res.json({ status: 'ok', version: config.version, catalog: catalog.version, tools: catalog.tools.length + CORE_TOOLS.length, enabled: config.enabled });
+    res.json({ status: 'ok', version: config.version, catalog: catalog.version, tools: catalog.tools.length + CORE_TOOLS.length + FILE_TOOLS.length, enabled: config.enabled });
   };
   app.get('/health', health);
   app.get('/mcp/health', health);
