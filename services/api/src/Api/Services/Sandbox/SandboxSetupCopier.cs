@@ -24,7 +24,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
 
     private sealed record CopySpec(string Table, string Where, string Kind);
 
-    // Kind: w = workflow ids, f = form ids, r = repository ids. @ids is a text[] of that kind.
+    // Kind: w = workflow ids, f = form ids, r = repository ids, c = connector ids. @ids is a text[] of that kind.
     private static readonly CopySpec[] Specs =
     [
         new("workflow.\"Workflows\"", "\"Id\"::text = ANY(@ids)", "w"),
@@ -41,7 +41,12 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         new("repository.\"FolderSecurityPrincipals\"", "\"PolicyId\" IN (SELECT \"Id\" FROM repository.\"FolderSecurityPolicies\" WHERE \"RepositoryId\"::text = ANY(@ids) AND \"FolderId\" IS NULL AND NOT \"IsDeleted\")", "r"),
         new("dms.\"Repository\"", "\"Id\"::text = ANY(@ids)", "r"),
         new("dms.\"RepositoryFolderConfig\"", "\"RepositoryId\"::text = ANY(@ids)", "r"),
+        // Email / ERP connectors the copied workflows point at (e.g. the AP mail-in connector). The mailbox link
+        // (dbo.EmailIngestMailbox) is not copied, so the copy never starts reading the same inbox twice.
+        new("dbo.\"connector\"", "\"Id\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "c"),
     ];
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> SyncGates = new();
 
     /// <summary>
     /// Create sandbox: copy ALL setup (every workflow, form and folder, plus what they point at) from the App into its
@@ -52,6 +57,57 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
     {
         var (w, r, f) = await AllIdsAsync(fromConn, ct);
         return await RunAsync(fromConn, fromTenantId, toConn, toTenantId, ownerEmail, w, r, f, false, ct);
+    }
+
+    /// <summary>
+    /// A sandbox that already existed when its App was set up (e.g. a sign-up sandbox that went live before any setup,
+    /// then Accounts Payable was set up in the App): when the App has setup and the sandbox was never set up, copy all
+    /// the App's setup into the sandbox and mark its users set up, so the sandbox opens on the dashboard instead of the
+    /// setup wizard. Runs once: afterwards the sandbox counts as set up. Null when nothing needed doing.
+    /// </summary>
+    public async Task<SetupCopyResult?> SyncAppSetupIntoSandboxAsync(
+        string appConn, Guid appTenantId, string sandboxConn, Guid sandboxTenantId, string ownerEmail, CancellationToken ct)
+    {
+        var gate = SyncGates.GetOrAdd(sandboxTenantId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (await IsSetUpAsync(sandboxConn, false, ct) || !await IsSetUpAsync(appConn, true, ct)) return null;
+            var copy = await CopyAllAsync(appConn, appTenantId, sandboxConn, sandboxTenantId, ownerEmail, ct);
+            await using (var sbx = new NpgsqlConnection(sandboxConn))
+            {
+                await sbx.OpenAsync(ct);
+                await using var cmd = new NpgsqlCommand("UPDATE users.\"Users\" SET \"Configuration\" = 1 WHERE \"Configuration\" = 0", sbx);
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            logger.LogInformation("Synced App {App} setup into existing sandbox {Sandbox}: {W} workflows, {F} forms, {R} folders.",
+                appTenantId, sandboxTenantId, copy.Workflows, copy.Forms, copy.Folders);
+            return copy;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Set up = a user finished (or skipped) the setup wizard (users.Configuration = 1). With <paramref name="needsSetup"/>
+    /// it must also hold a workflow or folder: an App that went live from an empty sandbox is marked done but has nothing to copy.
+    /// </summary>
+    private static async Task<bool> IsSetUpAsync(string conn, bool needsSetup, CancellationToken ct)
+    {
+        await using var db = new NpgsqlConnection(conn);
+        await db.OpenAsync(ct);
+        async Task<bool> Any(string table, string sql)
+        {
+            if (!await TableExistsAsync(db, table, ct)) return false;
+            await using var cmd = new NpgsqlCommand(sql, db);
+            return await cmd.ExecuteScalarAsync(ct) is true;
+        }
+        if (!await Any("users.\"Users\"", "SELECT EXISTS (SELECT 1 FROM users.\"Users\" WHERE \"Configuration\" = 1)")) return false;
+        return !needsSetup
+            || await Any("workflow.\"Workflows\"", "SELECT EXISTS (SELECT 1 FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\")")
+            || await Any("repository.\"Repositories\"", "SELECT EXISTS (SELECT 1 FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\")");
     }
 
     /// <summary>Every workflow, folder and form id in a tenant DB (what CopyAllAsync copies).</summary>
@@ -102,7 +158,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await src.OpenAsync(ct);
         await dst.OpenAsync(ct);
 
-        var (w, f, r, wfJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId, workflowNames, folderNames, formIds, notes, ct);
+        var (w, f, r, c, wfJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId, workflowNames, folderNames, formIds, notes, ct);
 
         var Rewrite = await BuildRewriteAsync(src, dst, sandboxTenantId, appTenantId, ownerEmail, notes, ct);
 
@@ -115,7 +171,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         var active = new List<CopySpec>();
         foreach (var spec in Specs)
         {
-            var specIds = spec.Kind switch { "w" => w, "f" => f, _ => r };
+            var specIds = spec.Kind switch { "w" => w, "f" => f, "c" => c, _ => r };
             if (specIds.Count == 0 || !await TableExistsAsync(src, spec.Table, ct)) continue;
             if (!await TableExistsAsync(dst, spec.Table, ct))
             {
@@ -125,7 +181,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             }
             active.Add(spec);
         }
-        string[] IdsOf(CopySpec spec) => (spec.Kind switch { "w" => w, "f" => f, _ => r }).ToArray();
+        string[] IdsOf(CopySpec spec) => (spec.Kind switch { "w" => w, "f" => f, "c" => c, _ => r }).ToArray();
         var sourceRows = new Dictionary<CopySpec, List<string[]>>();
         foreach (var spec in active)
             sourceRows[spec] = await QueryAsync(src, $"SELECT row_to_json(t)::text FROM {spec.Table} t WHERE {spec.Where}", ct, IdsOf(spec));
@@ -159,7 +215,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         return new SetupCopyResult(w.Count, f.Count, r.Count, rows, tables, notes);
     }
 
-    private async Task<(HashSet<string> W, HashSet<string> F, HashSet<string> R, Dictionary<Guid, string> WfJson)> ResolveAsync(
+    private async Task<(HashSet<string> W, HashSet<string> F, HashSet<string> R, HashSet<string> C, Dictionary<Guid, string> WfJson)> ResolveAsync(
         NpgsqlConnection src, string sandboxConn, Guid sandboxTenantId,
         IReadOnlyCollection<string> workflowNames, IReadOnlyCollection<string> folderNames, IReadOnlyCollection<string> formIds,
         List<string> notes, CancellationToken ct)
@@ -173,6 +229,9 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         var forms = (await Rows("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)")).Select(r => r[0].ToLowerInvariant()).ToHashSet();
         var repos = await Rows("repository.\"Repositories\"", "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
         var repoIds = repos.Select(r => r[0].ToLowerInvariant()).ToHashSet();
+        var connectorIds = (await Rows("dbo.\"connector\"", "SELECT \"Id\"::text FROM dbo.\"connector\" WHERE NOT \"IsDeleted\""))
+            .Select(x => x[0].ToLowerInvariant()).ToHashSet();
+        var c = new HashSet<string>();
 
         var wanted = workflowNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var w = workflows.Where(r => wanted.Contains(r[1]) || wanted.Contains(r[0])).Select(r => r[0].ToLowerInvariant()).ToHashSet();
@@ -200,10 +259,11 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             var before = f.Count + r.Count;
             f.UnionWith(found.Where(forms.Contains));
             r.UnionWith(found.Where(repoIds.Contains));
+            c.UnionWith(found.Where(connectorIds.Contains));
             if (f.Count + r.Count == before) break;
         }
 
-        return (w, f, r, wfJson);
+        return (w, f, r, c, wfJson);
     }
 
     /// <summary>Push to App popup: what will be sent (the item first, then what it uses) and whether App already has each.</summary>
@@ -214,7 +274,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await using var dst = new NpgsqlConnection(appConn);
         await src.OpenAsync(ct);
         await dst.OpenAsync(ct);
-        var (w, f, r, _) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
+        var (w, f, r, _, _) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
             kind == "workflow" ? new[] { id } : Array.Empty<string>(), kind == "folder" ? new[] { id } : Array.Empty<string>(), kind == "form" ? new[] { id } : Array.Empty<string>(), new List<string>(), ct);
 
         var items = new List<PushPreviewItem>();
