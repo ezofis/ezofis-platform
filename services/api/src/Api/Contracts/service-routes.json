@@ -68,6 +68,14 @@
     },
     {
       "methods": [
+        "POST"
+      ],
+      "path": "form/{id}/entry/upsert",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "sandbox AP: add a missing PO to the purchase order records (po_auto_master)"
+    },
+    {
+      "methods": [
         "GET"
       ],
       "path": "repositories",
