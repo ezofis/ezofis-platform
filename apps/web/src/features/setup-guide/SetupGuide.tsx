@@ -1,8 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
-import { useLocation, useNavigate } from '@tanstack/react-router'
+import { useLocation } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { axiosV6 } from '@/api/axios'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getUsersUncancelled } from '@/api/v6/user'
 import Icon from '@/components/base/icon/Icon'
@@ -46,29 +45,9 @@ const Ring = ({ value }: { value: number }) => {
   )
 }
 
-/** Any workflow request in the tenant (inbox, sent, completed or active). */
-const hasAnyRequest = async () => {
-  try {
-    const { data } = await axiosV6({ method: 'GET', url: '/Workflows/counts' })
-    const c = (typeof data === 'string' ? JSON.parse(data) : data) as Record<
-      string,
-      number
-    >
-    return (
-      (c.inboxCount ?? 0) +
-        (c.sentCount ?? 0) +
-        (c.completedCount ?? 0) +
-        (c.totalActive ?? 0) >
-      0
-    )
-  } catch {
-    return false
-  }
-}
-
 /**
  * Detects steps the app already knows are done, for the current tenant: onboarding (AP or DMS
- * setup) finished, a folder of your own, a first request, more than one user. Checks again on
+ * setup) finished, a folder of your own, more than one user. Checks again on
  * every page change and when the panel opens, until each step is done.
  */
 const useAutoDetect = (tenantId: string) => {
@@ -102,8 +81,6 @@ const useAutoDetect = (tenantId: string) => {
           if (folders.length > (apDone ? 1 : 0)) mark('dms')
         })
         .catch(() => undefined)
-    if (need('first-doc'))
-      void hasAnyRequest().then((yes) => yes && mark('first-doc'))
     if (need('team'))
       void getUsersUncancelled().then(({ data }) => {
         if (data.length > 1) mark('team')
@@ -117,7 +94,6 @@ const useAutoDetect = (tenantId: string) => {
 /** Top bar: "Setup guide" pill with a progress ring; opens the floating checklist. */
 const SetupGuide = () => {
   const { i18n, t } = useLingui()
-  const navigate = useNavigate()
   const status = useSandboxStore((s) => s.status)
   const role = authUserStore((s) => s.session?.role)
   const guide = useSetupGuideStore()
@@ -146,13 +122,13 @@ const SetupGuide = () => {
     [doneCount, steps.length],
   )
 
-  if (!canSee) return null
+  // Everything done: the guide goes away (an open panel stays on "You're all set" until closed).
+  if (!canSee || guide.tenantId !== tenantId || (!current && !guide.open))
+    return null
 
   const go = (step: SetupStep) => {
-    const action = step.action
-    if (!action) return
-    if (action.to === '/settings' && action.page) openSettingsPage(action.page)
-    else void navigate({ to: action.to })
+    if (!step.action) return
+    openSettingsPage(step.action.page)
     guide.setMinimised(true)
   }
 
