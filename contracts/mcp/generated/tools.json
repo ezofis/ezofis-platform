@@ -14458,6 +14458,18 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "versionDisplayMode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versionStrategy": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -14494,7 +14506,9 @@
               "piiRedactionUserIds",
               "piiRedactionUsers",
               "piiRedactionLevel",
-              "storageConnectorId"
+              "storageConnectorId",
+              "versionDisplayMode",
+              "versionStrategy"
             ]
           },
           "uses_model_tokens": false,
@@ -15215,6 +15229,18 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "versionDisplayMode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versionStrategy": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -15259,7 +15285,9 @@
               "piiRedactionUserIds",
               "piiRedactionUsers",
               "piiRedactionLevel",
-              "storageConnectorId"
+              "storageConnectorId",
+              "versionDisplayMode",
+              "versionStrategy"
             ]
           },
           "uses_model_tokens": false,
