@@ -132,7 +132,9 @@ export const listPortalWorkflowSummaries = async ({
     workflows.map(async (workflow) => {
       const id = String(workflow.id)
       try {
-        const { data } = await workflowsApiV6.getWorkflowById(id)
+        const { data } = await workflowsApiV6.getWorkflowById(id, {
+          skipCancellation: true,
+        })
         return { data, id }
       } catch {
         return { data: null, id }

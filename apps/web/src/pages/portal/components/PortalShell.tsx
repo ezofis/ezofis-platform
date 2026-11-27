@@ -64,7 +64,8 @@ type PortalWizardHeader = {
   submitLabel?: string
   submitting: boolean
   title: string
-  onCancel: () => void
+  // Missing = no Back button (New Submission Only portals)
+  onCancel?: () => void
   // Opens Attachments / Comments in the side drawer (instead of scrolling)
   onOpenPanel?: (panel: 'attachments' | 'comments') => void
   onSubmit: () => void
@@ -201,7 +202,9 @@ export default function PortalShell({
               )}
             >
               <div className='flex min-w-0 items-center gap-3'>
-                <PortalBackButton label={t`Back`} onClick={wizard.onCancel} />
+                {wizard.onCancel ? (
+                  <PortalBackButton label={t`Back`} onClick={wizard.onCancel} />
+                ) : null}
                 {/* The current stage (the workflow's start step), falling
                     back to the workflow name */}
                 <h1
@@ -351,26 +354,28 @@ function PortalBudget({ value }: { value?: string | null }) {
   )
 }
 
-// "Draft" badge beside Attachments: its colour shows the auto-save state,
-// the tooltip spells it out
+// "Draft" badge beside Attachments: it stays orange while the request is a
+// draft (saving and saved included), and turns red only when saving fails.
+// The tooltip spells out the auto-save state.
 function PortalDraftIndicator({ status }: { status?: DraftSaveStatus }) {
   const { t } = useLingui()
   if (!status) return null
+  const draftBadge = 'bg-orange-3 text-orange-11'
   const view = {
     error: {
       badge: 'bg-red-3 text-red-11',
       text: t`Couldn't save your draft. Retrying…`,
     },
     idle: {
-      badge: 'bg-orange-3 text-orange-11',
+      badge: draftBadge,
       text: t`Draft`,
     },
     saved: {
-      badge: 'bg-green-3 text-green-11',
+      badge: draftBadge,
       text: t`Draft saved`,
     },
     saving: {
-      badge: 'bg-gray-3 text-gray-11',
+      badge: draftBadge,
       text: t`Saving draft…`,
     },
   }[status]
