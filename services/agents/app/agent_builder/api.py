@@ -123,7 +123,12 @@ def build_runner(request: Request, repo: Any) -> Any:
         factory = cel_validator_factory()
         st.agent_builder_validator_factory = factory
     resolver = TenantDefaultResolver(getattr(st, "catalog_store", None), byo_provider=provider)
-    return AgentRunner(repo, resolver, validator_factory=factory)
+    charger = None
+    if get_settings().agent_builder_charge_credits and getattr(st, "ezofis_client", None) is not None:
+        from app.agent_builder.credits import ezofis_credit_charger
+
+        charger = ezofis_credit_charger(st.ezofis_client)
+    return AgentRunner(repo, resolver, validator_factory=factory, credit_charger=charger)
 
 
 class AsyncRuns:

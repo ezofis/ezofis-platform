@@ -694,8 +694,10 @@ class EzofisClient:
         credit: int = 1,
         remarks: str = "",
         usage: Optional[dict[str, Any]] = None,
+        activity_type: str = "AP_AGENT",
     ) -> dict[str, Any]:
-        """POST /billing/credits/update — 1 credit per executed AP skill.
+        """POST /billing/credits/update — 1 credit per executed AP skill (``activity_type`` AP_AGENT, the default).
+        Agent Builder runs use the same ledger with activity_type AGENT_BUILDER and the agent's slug as ``skill_id``.
 
         `usage` (prompt_tokens/completion_tokens/total_tokens, as returned
         by LLMAdapter.chat_completion) is real per-skill token spend when
@@ -704,7 +706,7 @@ class EzofisClient:
         this always hardcoded 0 regardless (code-review finding #5)."""
         usage = usage or {}
         payload = {
-            "activityType": "AP_AGENT",
+            "activityType": activity_type,
             "subActivity": skill_id,
             "identify": identify or "Document",
             "remarks": remarks or skill_id,
