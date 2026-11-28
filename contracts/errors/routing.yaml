@@ -54,7 +54,7 @@ skip_notify:
   DB-001: [seth683]
 
 # Daily digest goes to these people (morning, one email).
-digest: [seth683, arasutl, Raja-ezofis, bilal, santhanamari, muthahar]
+digest: [seth683, arasutl, Raja-ezofis, arun, bilal, santhanamari, muthahar]
 
 limits:
   realert_hours: 24        # an unresolved problem is emailed again after this long, at most
