@@ -89,7 +89,8 @@ export const getRememberedEnv = () =>
 
 const inFlight = new Set<PushKind>()
 
-const useSandboxStore = create<Store>()((set, get) => ({
+const createSandboxStore = () =>
+  create<Store>()((set, get) => ({
   bgCreating: false,
   chooserOpen: false,
   confirmCreateOpen: false,
@@ -187,6 +188,12 @@ const useSandboxStore = create<Store>()((set, get) => ({
   setPushTarget: (pushTarget) => set({ pushTarget }),
 
   setStatus: (status) => set({ status }),
-}))
+  }))
+
+// Dev server only: after a live code update Vite can load this file twice, and a screen using the second, empty copy
+// (the sandbox top bar) would disappear. Every copy shares one store; a page reload picks up changes made in here.
+const useSandboxStore: ReturnType<typeof createSandboxStore> =
+  import.meta.hot?.data.store ?? createSandboxStore()
+if (import.meta.hot) import.meta.hot.data.store = useSandboxStore
 
 export default useSandboxStore

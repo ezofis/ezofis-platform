@@ -70,6 +70,8 @@ export type SettingsWizardLayoutProps = {
   headerAction?: React.ReactNode
   headerDescription?: Translatable
   headerTitle: Translatable
+  /** Read-only steps (nothing to continue or save): no footer buttons. */
+  hideFooter?: boolean
   /** No page-guide banner above the step (the stepper already says what each step is for). */
   hideGuide?: boolean
   isBackDisabled?: boolean
@@ -107,6 +109,7 @@ export default function SettingsWizardLayout({
   headerAction,
   headerDescription,
   headerTitle,
+  hideFooter = false,
   hideGuide = false,
   isBackDisabled = false,
   isLoading = false,
@@ -365,6 +368,7 @@ export default function SettingsWizardLayout({
                 className={cn(
                   'mt-2 flex flex-wrap items-center gap-3 border-t border-gray-3 pt-6',
                   activeStep === 0 ? 'justify-end' : 'justify-between',
+                  hideFooter && 'hidden',
                 )}
               >
                 {activeStep > 0 ? (

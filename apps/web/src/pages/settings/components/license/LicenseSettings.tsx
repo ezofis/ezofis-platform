@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { getRepositorys } from '@/api/v6/folder/folder'
 import { getLicenseSummary } from '@/api/v6/license'
@@ -10,13 +10,12 @@ import workflowsApiV6, {
 import Button from '@/components/base/button/Button'
 import AnimateSlideUp from '@/components/common/animations/AnimateSlideUp'
 import {
-  openBillingPortal,
   useBillingConfig,
   useCurrentLicense,
   useSubscriptionDetails,
 } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
-import { openPaymentTab } from '@/features/license/checkoutTab'
+import useManageBilling from '@/features/license/useManageBilling'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import {
@@ -103,20 +102,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const { data: license } = useCurrentLicense()
   // Starter paid through Stripe: card, invoices and cancelling live in the Stripe Customer Portal.
   const billing = useBillingConfig()
-  // Manage billing opens the Stripe Customer Portal in its own tab. The tab is opened inside the click (so the
-  // browser allows it) and Stripe is loaded into it once the API answers; if the browser blocked it, this tab goes.
-  const portal = useMutation({
-    mutationFn: (_tab: null | Window) => openBillingPortal(),
-    onError: (_err, tab) => tab?.close(),
-    onSuccess: (url, tab) => {
-      if (tab && !tab.closed) {
-        tab.opener = null
-        tab.location.href = url
-      } else globalThis.location.assign(url)
-    },
-  })
-  const manageBilling = () =>
-    portal.mutate(openPaymentTab(t`Opening billing in Stripe…`))
+  const { manageBilling, opening } = useManageBilling()
   // Subscription card: status (kept current by the payment webhooks), next payment, card and invoices.
   const subscription = useSubscriptionDetails(
     Boolean(billing.data?.hasSubscription),
@@ -268,7 +254,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
               <Button
                 icon='lucide:credit-card'
                 label={t`Manage billing`}
-                loading={portal.isPending}
+                loading={opening}
                 size='md'
                 variant='outline'
                 onClick={manageBilling}
@@ -298,7 +284,7 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
                 details={subscription.data}
                 keyApplied={Boolean(billing.data?.hasSubscription)}
                 license={license}
-                managing={portal.isPending}
+                managing={opening}
                 tenantName={tenantName}
                 onManage={manageBilling}
                 onUpgrade={() => setShowPlans(true)}

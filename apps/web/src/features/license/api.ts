@@ -112,19 +112,6 @@ export type RequestContact = { email: string; orgName: string; phone: string }
  * Request upgrade: sends the chosen plan and the contact to EZOFIS (License Center, Approvals, and an email to sales).
  * No key is created for the customer. Starter is always 10 users; the API fixes that.
  */
-export const requestUpgrade = async (
-  plan: UpgradePlan,
-  users: number,
-  contact: RequestContact,
-) =>
-  (
-    await axiosV6.post<UpgradeRequestView>('license/upgrade', {
-      plan,
-      users,
-      ...contact,
-    })
-  ).data
-
 /** Prefill for the request form: the last request's contact, else the workspace name and the admin's email. */
 export const useRequestContact = (enabled: boolean) =>
   useQuery({
@@ -165,6 +152,8 @@ export type BillingConfig = {
   enabled: boolean
   /** This workspace pays through Stripe (shows "Manage billing"). */
   hasSubscription: boolean
+  /** The one-time expert setup fee was already paid (charged once per workspace). */
+  setupFeePaid?: boolean
   status: null | string
 }
 
@@ -191,6 +180,8 @@ export type SubscriptionDetails = {
   /** active · trialing · past_due · unpaid · incomplete · canceled … */
   status: string
   users: number
+  /** Billed once a year (otherwise monthly). */
+  yearly?: boolean
 }
 
 /** One invoice in the License page's Recent invoices. Amount in cents. */
@@ -277,16 +268,28 @@ export type BillTo = {
 
 /** Starts Stripe Checkout for Starter (the Billing details are also saved by the API); returns the Stripe payment page and its checkout session id. */
 export const startStarterCheckout = async ({
+  annual,
   billTo,
   contact,
+  expertSetup,
 }: {
+  /** Billed once a year instead of every month. */
+  annual: boolean
   billTo?: BillTo
   contact?: { email: string; name: string; phone: string }
+  /** EZOFIS experts set the workspace up: the one-time setup fee is added to the first payment. */
+  expertSetup: boolean
 }) =>
   (
     await axiosV6.post<{ sessionId: string; url: string }>(
       'license/billing/checkout',
-      { billTo, contact, origin: globalThis.location.origin },
+      {
+        annual,
+        billTo,
+        contact,
+        expertSetup,
+        origin: globalThis.location.origin,
+      },
     )
   ).data
 

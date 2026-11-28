@@ -1013,6 +1013,9 @@ html.sbx-on .sbx-topbar {
   justify-content: flex-end;
 }
 .sbx-banner-r button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
   padding: 0 14px;
   border: 1px solid var(--sb-line);
