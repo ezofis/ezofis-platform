@@ -29,6 +29,7 @@ public sealed class BillingController(
         {
             enabled = billing.IsConfigured,
             hasSubscription = sub != null,
+            setupFeePaid = sub?.SetupFeePaid ?? false,
             status = sub?.Status,
             currentPeriodEnd = sub?.CurrentPeriodEnd,
             cancelAtPeriodEnd = sub?.CancelAtPeriodEnd ?? false,
@@ -38,7 +39,10 @@ public sealed class BillingController(
     /// <param name="Origin">The web app's origin (window.location.origin), for the success and cancel links.</param>
     /// <param name="BillTo">Optional bill-to details, saved on the Stripe customer so they print on every invoice.</param>
     /// <param name="Contact">Optional invoice contact (name, email, phone), kept with the bill-to details.</param>
-    public sealed record CheckoutRequest(string? Origin, BillToDetails? BillTo = null, BillingContact? Contact = null);
+    /// <param name="ExpertSetup">false: the customer sets the workspace up themselves, so no setup fee. true or not sent: EZOFIS experts set it up and the one-time setup fee is added.</param>
+    /// <param name="Annual">true: Starter is billed once a year. false or not sent: every month.</param>
+    public sealed record CheckoutRequest(string? Origin, BillToDetails? BillTo = null, BillingContact? Contact = null,
+        bool? ExpertSetup = null, bool? Annual = null);
 
     /// <summary>Starts Stripe Checkout for Starter; returns the Stripe payment page URL and the checkout session id.</summary>
     [HttpPost("checkout")]
@@ -48,7 +52,8 @@ public sealed class BillingController(
         if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
         var email = User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email) ?? "";
         var (url, sessionId) = await billing.CreateCheckoutAsync(
-            tenantId, email, ReturnBase(req.Origin), ct, req.BillTo, req.Contact);
+            tenantId, email, ReturnBase(req.Origin), ct, req.BillTo, req.Contact, req.ExpertSetup ?? true,
+            req.Annual ?? false);
         // sessionId lets the app wait for this payment while Stripe is open in its own tab.
         return Ok(new { url, sessionId });
     });

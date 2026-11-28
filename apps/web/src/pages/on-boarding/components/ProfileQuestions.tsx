@@ -2,6 +2,7 @@ import { Combobox, useCombobox } from '@mantine/core'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import ComboboxOption from '@/components/base/inputs/select/ComboboxOption'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import onBoardingStore from '../stores/onBoardingStore'
 import './setupFlow.css'
@@ -159,6 +160,10 @@ const InlineSelect = ({
 const ProfileQuestions = () => {
   const answers = onBoardingStore((s) => s.answers)
   const setAnswer = onBoardingStore((s) => s.setAnswer)
+  // The company typed on the Complete setup page fills its blank in the sentence (Back changes it).
+  const company = String(
+    authUserStore((s) => s.signUpUserData.organisation) ?? '',
+  ).trim()
 
   const rows = QUESTIONS.map((q) => {
     const saved = String(answers[q.question] ?? '')
@@ -189,9 +194,19 @@ const ProfileQuestions = () => {
         <p className='sf-ml-line'>
           I&apos;m a {pick(role, 'role')} in {pick(dept, 'department')}
         </p>
-        <p className='sf-ml-line'>
-          at a {pick(size, 'size')} company in {pick(industry, 'industry')}.
-        </p>
+        {company ? (
+          <>
+            <p className='sf-ml-line'>
+              at <span className='sf-ml sf-ml-fixed'>{company}</span>, a{' '}
+              {pick(size, 'size')} company
+            </p>
+            <p className='sf-ml-line'>in {pick(industry, 'industry')}.</p>
+          </>
+        ) : (
+          <p className='sf-ml-line'>
+            at a {pick(size, 'size')} company in {pick(industry, 'industry')}.
+          </p>
+        )}
         <div className='sf-ml-done'>
           {filled === 4 ? (
             <>

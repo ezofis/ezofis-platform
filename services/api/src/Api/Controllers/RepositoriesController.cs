@@ -207,6 +207,12 @@ public sealed class RepositoriesController : ControllerBase
             var result = await _provisioner.CreateRepositoryAsync(body, tenantId, GetUserId(), cancellationToken);
             return CreatedAtAction(nameof(GetById), new { id = result.RepositoryId }, result);
         }
+        // Two folders cannot share a name (folders in Trash do not count).
+        catch (Npgsql.PostgresException ex) when (ex is
+            { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "UX_Repositories_TenantId_Name" })
+        {
+            return Conflict(new { error = $"A folder named \"{body.Name.Trim()}\" already exists. Choose another name." });
+        }
         catch (ArgumentException ex)
         {
             return BadRequest(new { error = ex.Message });

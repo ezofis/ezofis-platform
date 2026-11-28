@@ -15,7 +15,7 @@ namespace SaaSApp.Api.Services.Licensing;
 /// The payment behind a self-serve plan (Stripe): shown in the activation email, with the receipt PDF attached when
 /// Stripe provided one.
 /// </summary>
-public sealed record PaymentReceipt(string AmountPaid, string? InvoiceNumber, string? ReceiptUrl, byte[]? ReceiptPdf, DateOnly? NextPayment, string? NextAmount);
+public sealed record PaymentReceipt(string AmountPaid, string? InvoiceNumber, string? ReceiptUrl, byte[]? ReceiptPdf, DateOnly? NextPayment, string? NextAmount, bool Yearly = false);
 
 /// <summary>Who the license email went to, or why it was not sent (the key is issued either way).</summary>
 public sealed record LicenseMailResult(string? SentTo, string? Error);
@@ -384,7 +384,7 @@ public sealed class LicenseKeyMailer(
         var block = Button(appUrl, "Open EZOFIS")
             + "<p style=\"margin:10px 0 0\">Attached: your <strong>payment receipt</strong> and your <strong>License Certificate</strong> (PDF), plus the signed license file (.lic) for your records.</p>"
             + receiptLink
-            + "<p style=\"margin:10px 0 0\">The plan renews every month. Manage your card, invoices or cancellation in <strong>Settings → License &amp; Subscription → Manage billing</strong>.</p>";
+            + "<p style=\"margin:10px 0 0\">The plan renews every " + (paid.Yearly ? "year" : "month") + ". Manage your card, invoices or cancellation in <strong>Settings → License &amp; Subscription → Manage billing</strong>.</p>";
         return Card($"Payment received – your {H(c.PlanName ?? "plan")} plan is active, <strong>{H(c.Customer.Name)}</strong>", lead,
             Rows(rows.ToArray()), block,
             "You're receiving this email because you bought an EZOFIS plan for your workspace. Questions about your payment? Reply to this email.");

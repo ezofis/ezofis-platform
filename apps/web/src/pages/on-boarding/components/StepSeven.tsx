@@ -92,8 +92,16 @@ const StepSeven = () => {
   const [setup, setSetup] = useState<null | SetupChoice>(
     SETUPS.find((s) => s.answer === answers[SETUP_QUESTION])?.id ?? 'ap',
   )
-  // Always starts in the Sandbox (the default); the Sandbox / App choice is not shown.
-  const [env] = useState<Env>('sandbox')
+  // "Sandbox activation" switch: on (default) starts in the Sandbox, off starts in the live App.
+  const [env, setEnv] = useState<Env>(
+    answers[WHERE_QUESTION] === 'App' ? 'app' : 'sandbox',
+  )
+  const sandboxOn = env === 'sandbox'
+  const toggleSandbox = () => {
+    const next: Env = sandboxOn ? 'app' : 'sandbox'
+    setEnv(next)
+    setAnswer(WHERE_QUESTION, next === 'app' ? 'App' : 'Sandbox')
+  }
   const [loading, setLoading] = useState(false)
   const chooseSetup = (id: SetupChoice) => {
     setSetup(id)
@@ -192,7 +200,7 @@ const StepSeven = () => {
   const company = authUserStore((st) => st.signUpUserData.organisation)
 
   // While the workspace opens: "Your workspace is active".
-  if (loading) return <LaunchScreen setup={setup} />
+  if (loading) return <LaunchScreen env={env} setup={setup} />
 
   // Look follows the sign-up design's "Activate your workspace" step.
   return (
@@ -252,15 +260,24 @@ const StepSeven = () => {
         ))}
       </div>
 
-      {/* Display only: the workspace always starts in the Sandbox, which comes with sample data. */}
       <div className='sf-act-switch'>
-        <span aria-hidden='true' className='sf-sw on' />
+        <button
+          aria-checked={sandboxOn}
+          aria-describedby='sf-sandbox-hint'
+          aria-label='Sandbox activation'
+          className={sandboxOn ? 'sf-sw on' : 'sf-sw'}
+          role='switch'
+          type='button'
+          onClick={toggleSandbox}
+        />
         <span>
-          <b>Start with sample data</b>{' '}
+          <b>Sandbox activation</b>{' '}
           <span className='sf-tag-ok'>Recommended</span>
           <br />
-          <span className='sf-act-hint'>
-            Watch the agent work on sample documents. Nothing touches live data.
+          <span className='sf-act-hint' id='sf-sandbox-hint'>
+            {sandboxOn
+              ? 'On: we also create a Sandbox with sample documents to practise in. Nothing there touches live data.'
+              : 'Off: you start in your live workspace. You can open a Sandbox later from your profile menu.'}
           </span>
         </span>
       </div>

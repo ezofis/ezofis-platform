@@ -4,16 +4,42 @@ import authUserStore from '@/stores/authUserStore'
 import './setupFlow.css'
 
 interface Props {
+  /** Where the workspace opens: the Sandbox or the live App. */
+  env: 'app' | 'sandbox'
   /** Agentic Workflow (ap) or Document Management (dms). */
   setup: 'ap' | 'dms' | null
   /** Shown in preview only: closes the screen again. */
   onClose?: () => void
 }
 
+const RECS = [
+  [
+    'lucide:circle-play',
+    '2-minute guided tour',
+    'Upload, search and automate your first task.',
+  ],
+  [
+    'lucide:file-text',
+    'Upload your first documents',
+    'Drag & drop — AI auto-tags and indexes them.',
+  ],
+  [
+    'lucide:notepad-text',
+    'Build a smart form',
+    'Collect data with AI-assisted forms.',
+  ],
+]
+
 /** "Your workspace is active" (sign-up design): shown while the workspace opens after Activate workspace. */
-const LaunchScreen = ({ setup, onClose }: Props) => {
-  const first = authUserStore((s) => s.signUpUserData.firstName) || ''
-  const company = authUserStore((s) => s.signUpUserData.organisation) || ''
+const LaunchScreen = ({ env, setup, onClose }: Props) => {
+  // Read once when the screen opens: signing in to the new account can clear the sign-up details.
+  const [{ company, first }] = useState(() => {
+    const data = authUserStore.getState().signUpUserData
+    return {
+      company: String(data.organisation || ''),
+      first: String(data.firstName || ''),
+    }
+  })
   // Follows the real work: creeps towards 92% while the workspace is being set up (never "done" early);
   // the page moves on when the API finishes.
   const [pct, setPct] = useState(6)
@@ -25,43 +51,8 @@ const LaunchScreen = ({ setup, onClose }: Props) => {
     return () => clearInterval(id)
   }, [])
 
-  const what = setup === 'dms' ? 'AI Document Management' : 'Agentic Workflow'
-  const recs =
-    setup === 'dms'
-      ? [
-          [
-            'lucide:folder-cog',
-            'Smart document repository',
-            'Folders with AI index fields, ready to fill.',
-          ],
-          [
-            'lucide:scan-text',
-            'AI extraction',
-            'Every upload is classified and made searchable.',
-          ],
-          [
-            'lucide:users',
-            'Invite your team',
-            'Share folders and set who sees what.',
-          ],
-        ]
-      : [
-          [
-            'lucide:bot',
-            'Accounts Payable agent',
-            'Reads invoices, matches POs and routes approvals.',
-          ],
-          [
-            'lucide:file-text',
-            'Sample invoices',
-            'Watch the agent work before using your own.',
-          ],
-          [
-            'lucide:users',
-            'Invite your team',
-            'Add approvers when you are ready.',
-          ],
-        ]
+  const what =
+    setup === 'dms' ? 'Smart document repository' : 'Accounts Payable agent'
 
   return (
     <div className='sf-launch'>
@@ -72,22 +63,23 @@ const LaunchScreen = ({ setup, onClose }: Props) => {
         Your workspace is active{first ? `, ${first}` : ''}!
       </h1>
       <p className='mt-1.5 text-13/5 text-gray-11'>
-        Opening <b className='font-semibold text-gray-13'>{what}</b> with sample
-        data{company ? ` for ${company}` : ''}…
+        Opening the <b className='font-semibold text-gray-13'>{what}</b> in your{' '}
+        {env === 'app' ? 'live workspace' : 'Sandbox'}
+        {company ? ` for ${company}` : ''}…
       </p>
       <div className='sf-launch-bar'>
         <i style={{ width: `${pct}%` }} />
       </div>
       <div className='sf-launch-recs'>
-        {recs.map(([icon, title, desc]) => (
+        {RECS.map(([icon, title, desc]) => (
           <div className='sf-rec' key={title}>
-            <span className='sf-rec-ico'>
-              <Icon name={icon} />
-            </span>
-            <span>
+            <span className='sf-rec-head'>
+              <span className='sf-rec-ico'>
+                <Icon name={icon} />
+              </span>
               <b>{title}</b>
-              <span>{desc}</span>
             </span>
+            <span className='sf-rec-d'>{desc}</span>
           </div>
         ))}
       </div>

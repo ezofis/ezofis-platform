@@ -22,11 +22,14 @@ public sealed class StripeBillingOptions
     public string Currency { get; set; } = "usd";
     /// <summary>Starter: 10 users × $21 = $210 per month, in cents. Used when no price id is set.</summary>
     public long StarterMonthlyCents { get; set; } = 21_000;
+    /// <summary>Starter billed yearly: 10 users × $17.85 × 12 months (15% off) = $2,142, in cents.</summary>
+    public long StarterAnnualCents { get; set; } = 214_200;
     /// <summary>One-time setup fee, in cents ($1,750). Charged once per workspace, not refundable.</summary>
     public long StarterSetupCents { get; set; } = 175_000;
     /// <summary>Optional Stripe Price ids instead of the amounts above (price_…).</summary>
     public string? StarterMonthlyPriceId { get; set; }
     public string? StarterSetupPriceId { get; set; }
+    public string? StarterAnnualPriceId { get; set; }
     /// <summary>Stripe Tax on Checkout (needs Stripe Tax set up in the account).</summary>
     public bool AutomaticTax { get; set; }
 
@@ -66,15 +69,16 @@ public sealed record SubscriptionInvoice(string Id, string? Number, DateTime Dat
 public sealed record SubscriptionDetails(string Plan, int Users, string Status, DateTime? StartedAt,
     DateTime? CurrentPeriodEnd, bool CancelAtPeriodEnd, DateTime? CancelAt, DateTime? CanceledAt,
     long? NextAmount, string Currency, string? CardBrand, string? CardLast4, int? CardExpMonth, int? CardExpYear,
-    IReadOnlyList<SubscriptionInvoice> Invoices, bool Live, string? BillingName = null, string? BillingEmail = null);
+    IReadOnlyList<SubscriptionInvoice> Invoices, bool Live, string? BillingName = null, string? BillingEmail = null,
+    bool Yearly = false);
 
 /// <summary>Where a Checkout payment stands for the success page.</summary>
 public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
     CheckoutPayment? Payment = null, string? KeyId = null);
 
 /// <summary>
-/// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode ($210/month for 10 users, plus the
-/// one-time $1,750 setup fee on the first invoice). When the payment succeeds the Starter key is issued, applied to
+/// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode ($210/month or $2,142/year for 10 users, plus the
+/// one-time $1,750 setup fee on the first invoice when EZOFIS experts set the workspace up). When the payment succeeds the Starter key is issued, applied to
 /// the workspace and emailed with the certificate, without staff approval. The success page and the webhook both
 /// call <see cref="ActivateAsync"/>; a claim on the billing row makes sure only one of them issues the key.
 /// Renewals extend the term; failed payments put the license in grace; a cancelled subscription expires it.
@@ -91,6 +95,12 @@ public sealed class StripeBillingService(
 {
     public const string Actor = "stripe";
     private const string Claimed = "CLAIMED";
+    /// <summary>Checkout metadata: who sets the workspace up. Sessions without it always included the setup fee.</summary>
+    private const string SetupKey = "setup";
+    private const string SelfSetup = "self";
+    /// <summary>Checkout metadata: how Starter renews. Sessions without it are monthly.</summary>
+    private const string CycleKey = "cycle";
+    private const string AnnualCycle = "annual";
     private readonly StripeBillingOptions _o = options.Value;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -98,12 +108,12 @@ public sealed class StripeBillingService(
 
     private StripeClient Client() => _o.IsConfigured
         ? new StripeClient(_o.SecretKey)
-        : throw new StripeBillingException("Online payment is not set up yet. Request the plan instead.", 503);
+        : throw new StripeBillingException("Online payment is not set up on this server yet.", 503);
 
     /// <summary>Starts Checkout for Starter and returns the Stripe-hosted payment page URL.</summary>
     public async Task<(string Url, string SessionId)> CreateCheckoutAsync(
         Guid tenantId, string adminEmail, string returnBase, CancellationToken ct, BillToDetails? billTo = null,
-        BillingContact? contact = null)
+        BillingContact? contact = null, bool expertSetup = true, bool annual = false)
     {
         var bill = billTo is null ? null : NormalizeBillTo(billTo);
         // Kept first, so the form is saved even when Stripe is not set up or fails; the session id is added below.
@@ -143,22 +153,24 @@ public sealed class StripeBillingService(
         }
         if (bill is not null) await SaveBillToAsync(client, row.StripeCustomerId, bill, ct);
 
+        var priceId = annual ? _o.StarterAnnualPriceId : _o.StarterMonthlyPriceId;
         var lines = new List<StripeCheckout.SessionLineItemOptions>
         {
-            string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId)
+            string.IsNullOrWhiteSpace(priceId)
                 ? new()
                 {
                     Quantity = 1,
                     PriceData = new()
                     {
-                        Currency = _o.Currency, UnitAmount = _o.StarterMonthlyCents,
-                        Recurring = new() { Interval = "month" },
+                        Currency = _o.Currency, UnitAmount = annual ? _o.StarterAnnualCents : _o.StarterMonthlyCents,
+                        Recurring = new() { Interval = annual ? "year" : "month" },
                         ProductData = new() { Name = "EZOFIS Starter (10 users)" },
                     },
                 }
-                : new() { Quantity = 1, Price = _o.StarterMonthlyPriceId },
+                : new() { Quantity = 1, Price = priceId },
         };
-        if (!row.SetupFeePaid)
+        // Self-setup pays the plan only; expert setup adds the fee, once per workspace.
+        if (expertSetup && !row.SetupFeePaid)
         {
             lines.Add(string.IsNullOrWhiteSpace(_o.StarterSetupPriceId)
                 ? new()
@@ -179,7 +191,12 @@ public sealed class StripeBillingService(
             Customer = row.StripeCustomerId,
             ClientReferenceId = tenantId.ToString(),
             LineItems = lines,
-            Metadata = new() { ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter },
+            Metadata = new()
+            {
+                ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter,
+                [SetupKey] = expertSetup ? "expert" : SelfSetup,
+                [CycleKey] = annual ? AnnualCycle : "monthly",
+            },
             SubscriptionData = new() { Metadata = new() { ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter } },
             SuccessUrl = $"{returnBase}/upgrade/success?session_id={{CHECKOUT_SESSION_ID}}",
             CancelUrl = $"{returnBase}/upgrade?cancelled=1",
@@ -297,7 +314,7 @@ public sealed class StripeBillingService(
             row.LastCheckoutSessionId = session.Id;
             row.Status = sub?.Status ?? "active";
             row.CurrentPeriodEnd = periodEnd;
-            row.SetupFeePaid = true;
+            if (session.Metadata?.GetValueOrDefault(SetupKey) != SelfSetup) row.SetupFeePaid = true;
             row.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }
@@ -341,7 +358,8 @@ public sealed class StripeBillingService(
             tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var termEnd = periodEnd is { } pe ? DateOnly.FromDateTime(pe) : today.AddMonths(1);
+        var termEnd = periodEnd is { } pe ? DateOnly.FromDateTime(pe)
+            : IsAnnual(session) ? today.AddYears(1) : today.AddMonths(1);
         var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
         var created = await center.CreateKeyAsync(
             new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: LicensePlanCode.Starter,
@@ -363,6 +381,9 @@ public sealed class StripeBillingService(
         return created.Key.KeyId;
     }
 
+    private static bool IsAnnual(StripeCheckout.Session session) =>
+        session.Metadata?.GetValueOrDefault(CycleKey) == AnnualCycle;
+
     /// <summary>Amount, receipt and card of a paid Checkout session (invoice expanded).</summary>
     private CheckoutPayment PaymentOf(StripeCheckout.Session session, DateTime? periodEnd)
     {
@@ -376,7 +397,9 @@ public sealed class StripeBillingService(
             ReceiptUrl: invoice?.HostedInvoiceUrl,
             PaidAt: invoice?.StatusTransitions?.PaidAt ?? invoice?.Created,
             NextPaymentAt: periodEnd,
-            NextAmount: string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            NextAmount: IsAnnual(session)
+                ? string.IsNullOrWhiteSpace(_o.StarterAnnualPriceId) ? _o.StarterAnnualCents : null
+                : string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
             CardBrand: pm?.Card?.Brand,
             CardLast4: pm?.Card?.Last4);
     }
@@ -396,7 +419,7 @@ public sealed class StripeBillingService(
         return new PaymentReceipt(
             Money(payment.AmountTotal, payment.Currency), payment.InvoiceNumber, payment.ReceiptUrl, pdf,
             payment.NextPaymentAt is { } next ? DateOnly.FromDateTime(next) : null,
-            payment.NextAmount is { } n ? Money(n, payment.Currency) : null);
+            payment.NextAmount is { } n ? Money(n, payment.Currency) : null, IsAnnual(session));
     }
 
     private static string Money(long cents, string currency) =>
@@ -490,7 +513,7 @@ public sealed class StripeBillingService(
             var periodEnd = item?.CurrentPeriodEnd ?? row.CurrentPeriodEnd;
             var card = sub.DefaultPaymentMethod?.Card;
             var invoices = await new InvoiceService(client).ListAsync(
-                new InvoiceListOptions { Customer = row.StripeCustomerId, Limit = 6 }, cancellationToken: ct);
+                new InvoiceListOptions { Customer = row.StripeCustomerId, Limit = 24 }, cancellationToken: ct);
             var ended = sub.Status == "canceled";
             // Cancelling = it ends when the paid month ends (Manage billing → Cancel sets cancel_at_period_end, or
             // cancel_at at the period end). A cancel_at months later is Stripe test mode's 90-day auto-cancel: ignored.
@@ -520,6 +543,7 @@ public sealed class StripeBillingService(
                 // Billing information as the Stripe customer holds it (edited in Manage billing).
                 BillingName = sub.Customer?.Name,
                 BillingEmail = sub.Customer?.Email,
+                Yearly = item?.Price?.Recurring?.Interval == "year",
                 Live = true,
             };
         }

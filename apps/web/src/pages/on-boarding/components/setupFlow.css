@@ -405,7 +405,7 @@
   background: var(--primary-1);
 }
 
-/* "Start with sample data" row */
+/* "Sandbox activation" row */
 .sf-act-switch {
   display: flex;
   align-items: flex-start;
@@ -427,8 +427,22 @@
   flex: 0 0 34px;
   height: 20px;
   margin-top: 1px;
+  padding: 0;
+  border: 0;
   border-radius: 20px;
   background: var(--gray-6);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.sf-sw:focus-visible {
+  box-shadow: 0 0 0 3px var(--primary-4);
+  outline: none;
+}
+.sf-sw:active::after {
+  width: 18px;
+}
+.sf-sw.on:active::after {
+  left: 14px;
 }
 .sf-sw::after {
   position: absolute;
@@ -440,6 +454,9 @@
   background: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
   content: '';
+  transition:
+    left 0.2s,
+    width 0.2s;
 }
 .sf-sw.on {
   background: var(--green-9);
@@ -465,9 +482,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
+  align-self: center;
+  width: min(880px, calc(100vw - 48px));
   text-align: center;
   animation: sf-in 0.3s ease;
 }
@@ -498,61 +514,69 @@
 }
 .sf-launch-bar {
   width: 100%;
-  height: 6px;
-  margin: 22px 0;
+  max-width: 350px;
+  height: 5px;
+  margin: 28px 0;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--gray-3);
 }
 .sf-launch-bar i {
   display: block;
   height: 100%;
-  border-radius: 6px;
-  background: linear-gradient(
-    90deg,
-    var(--secondary-9, #00bcd4),
-    var(--primary-9)
-  );
+  border-radius: 5px;
+  background: var(--primary-9);
   transition: width 0.4s linear;
 }
+/* Three cards in a row: icon on top, then the heading and its description, all on one left edge. */
 .sf-launch-recs {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   width: 100%;
   text-align: left;
 }
+@media (max-width: 640px) {
+  .sf-launch-recs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .sf-rec {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
   border: 1px solid var(--gray-3);
   border-radius: 10px;
   background: var(--surface);
 }
+.sf-rec-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .sf-rec-ico {
   display: grid;
-  flex: 0 0 30px;
+  flex: none;
   place-items: center;
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: var(--primary-1);
+  background: var(--primary-2);
   color: var(--primary-9);
 }
 .sf-rec-ico svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .sf-rec b {
-  display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
   color: var(--gray-13);
 }
-.sf-rec span span,
-.sf-rec > span:last-child > span {
-  font-size: 12.5px;
-  line-height: 18px;
+.sf-rec-d {
+  font-size: 13px;
+  line-height: 20px;
   color: var(--gray-10);
 }

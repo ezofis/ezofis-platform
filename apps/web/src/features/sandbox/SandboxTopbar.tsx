@@ -93,6 +93,7 @@ export const SandboxBanner = () => {
         {!appSetUp && (
           <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
             {t`Switch to App`}
+            <Icon name='lucide:chevron-right' />
           </button>
         )}
         {appSetUp && canSwitch && (
@@ -105,6 +106,7 @@ export const SandboxBanner = () => {
             }}
           >
             {t`Switch to App`}
+            <Icon name='lucide:chevron-right' />
           </button>
         )}
       </span>

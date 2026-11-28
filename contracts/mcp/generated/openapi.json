@@ -42212,6 +42212,16 @@
           },
           "contact": {
             "$ref": "#/components/schemas/BillingContact"
+          },
+          "expertSetup": {
+            "type": "boolean",
+            "description": "false: the customer sets the workspace up themselves, so no setup fee. true or not sent: EZOFIS experts set it up and the one-time setup fee is added.",
+            "nullable": true
+          },
+          "annual": {
+            "type": "boolean",
+            "description": "true: Starter is billed once a year. false or not sent: every month.",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -17,7 +17,7 @@ export const createRepository = async (payload: any) => {
     response.data = data // Should be Folder ID/Details
   } catch (e) {
     console.error(e)
-    response.error = 'Error creating folder'
+    response.error = apiErrorMessage(e, 'Error creating folder')
   }
   return response
 }

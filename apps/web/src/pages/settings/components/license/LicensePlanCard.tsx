@@ -161,7 +161,7 @@ const LicensePlanCard = ({
 
   const monthly =
     d?.nextAmount != null && !ended && !cancelling
-      ? ` · ${t`${money(d.nextAmount, d.currency)} / month`}`
+      ? ` · ${d.yearly ? t`${money(d.nextAmount, d.currency)} / year` : t`${money(d.nextAmount, d.currency)} / month`}`
       : ''
 
   let action: React.ReactNode = null

@@ -14,11 +14,8 @@ import showToast from '@/components/base/toast/showToast'
 import {
   type BillTo,
   type RequestContact,
-  requestUpgrade,
   startStarterCheckout,
-  type UpgradePlan,
   upgradeRequestQueryKey,
-  type UpgradeRequestView,
   useBillingConfig,
   useCurrentLicense,
   useRequestContact,
@@ -31,6 +28,7 @@ import {
   reportToAppTab,
 } from '@/features/license/checkoutTab'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import cn from '@/utils/cn'
 import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
@@ -43,16 +41,14 @@ type Cycle = 'annual' | 'monthly'
 const STARTER_PRICE = 21
 const ANNUAL_DISCOUNT = 0.15
 const STARTER_USERS = 10
+const STARTER_CREDITS = 1500
+/** One-time fee when EZOFIS experts set the workspace up (the API charges it; self-setup has none). */
+const SETUP_FEE = 1750
 
-/** Same limits as the plan catalogue (license_authority.la_plan_catalogue); the API checks them again. */
-const PLAN_USERS: Record<UpgradePlan, { max?: number; min: number }> = {
-  Business: { min: 25 },
-  Enterprise: { min: 100 },
-  Starter: { max: STARTER_USERS, min: STARTER_USERS },
-}
+/** Systems named on the Business & Enterprise card (product names are not translated). */
+const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE = /^\+?[0-9(][0-9 ()\-.]{4,30}$/
 /** India GSTIN, e.g. 29ABCDE1234F1Z5 (the API checks it again). */
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
@@ -127,7 +123,12 @@ const STEPS = [
 const DRAFT_KEY = 'ezo-billing-draft'
 /** Set when a payment was cancelled: the License page then opens on Billing details with the "cancelled" note. */
 export const PAYMENT_CANCELLED_KEY = 'ezo-billing-cancelled'
-type Draft = { address: Address; contact: RequestContact }
+type Draft = {
+  address: Address
+  contact: RequestContact
+  cycle?: Cycle
+  expertSetup?: boolean
+}
 const readDraft = (): Draft | null => {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY)
@@ -159,8 +160,8 @@ type Props = { onBack: () => void }
 
 /**
  * Settings → License & Subscription, and the /upgrade page (every Upgrade button): a two-step wizard (Plan →
- * Billing details, whose button pays or sends the request). Starter billed monthly is paid online through Stripe when the server has it set up;
- * every other choice (annual Starter, Business, Enterprise) is sent to EZOFIS sales, who email the activation code.
+ * Billing details). Continue to payment saves the details and opens Stripe, for Starter billed monthly or yearly.
+ * Business and Enterprise go to the Talk to sales form.
  */
 export default function PlanBilling({ onBack }: Props) {
   const { i18n, t } = useLingui()
@@ -176,11 +177,10 @@ export default function PlanBilling({ onBack }: Props) {
   // Back from a cancelled payment: open Billing details again, already filled in.
   const [backFromCancel] = useState(takeCancelled)
   const [step, setStep] = useState(() => (backFromCancel && draft ? 1 : 0))
-  const [plan, setPlan] = useState<UpgradePlan>('Starter')
-  // Card payment on: monthly until picked (Stripe bills Starter monthly; annual goes to EZOFIS sales). Otherwise annual until picked.
-  const [cycleChoice, setCycle] = useState<Cycle | null>(null)
-  const cycle: Cycle =
-    cycleChoice ?? (billing.data?.enabled ? 'monthly' : 'annual')
+  const [cycle, setCycle] = useState<Cycle>(() => draft?.cycle ?? 'monthly')
+  const [expertSetup, setExpertSetup] = useState(
+    () => draft?.expertSetup ?? false,
+  )
   const [contact, setContact] = useState<RequestContact>(
     () => draft?.contact ?? { email: '', orgName: '', phone: '' },
   )
@@ -198,11 +198,14 @@ export default function PlanBilling({ onBack }: Props) {
   )
   useEffect(() => {
     try {
-      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ address, contact }))
+      sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ address, contact, cycle, expertSetup }),
+      )
     } catch {
       // Storage off (private window): the form just starts empty next time.
     }
-  }, [address, contact])
+  }, [address, contact, cycle, expertSetup])
   // Back from Stripe without paying (/upgrade?cancelled=1).
   const [cancelledInTab] = useState(
     () =>
@@ -218,7 +221,6 @@ export default function PlanBilling({ onBack }: Props) {
       new URLSearchParams(globalThis.location?.search ?? '').get('apply') ===
       '1',
   )
-  const [sent, setSent] = useState<null | UpgradeRequestView>(null)
 
   useEffect(() => {
     if (prefill.data)
@@ -229,13 +231,6 @@ export default function PlanBilling({ onBack }: Props) {
   const isTrial = Boolean(lic?.isTrial)
   const inUse = lic?.usersInUse ?? 1
   const starterTooSmall = inUse > STARTER_USERS
-  const users =
-    plan === 'Starter' ? STARTER_USERS : Math.max(PLAN_USERS[plan].min, inUse)
-
-  // Same as the App's Upgrade page: Starter is paid online (Stripe) whenever the server has card payment on;
-  // Business / Enterprise (and Starter without card payment) go through EZOFIS sales.
-  const payOnline = plan === 'Starter'
-
   const perUser =
     cycle === 'annual'
       ? +(STARTER_PRICE * (1 - ANNUAL_DISCOUNT)).toFixed(2)
@@ -266,11 +261,6 @@ export default function PlanBilling({ onBack }: Props) {
     orgName: contact.orgName.trim()
       ? undefined
       : t`Enter your organisation name.`,
-    phone:
-      PHONE.test(contact.phone.trim()) &&
-      contact.phone.replace(/\D/g, '').length >= 6
-        ? undefined
-        : t`Enter a valid phone number, with the country code.`,
   }
   const gst = address.gstNumber.replace(/\s/g, '').toUpperCase()
   const addressErrors = {
@@ -284,14 +274,19 @@ export default function PlanBilling({ onBack }: Props) {
     postalCode: address.postalCode.trim()
       ? undefined
       : t`Enter the postal code.`,
+    // A GST invoice names the state.
+    state:
+      address.country !== 'IN' || address.state.trim()
+        ? undefined
+        : t`Enter the state.`,
   }
   const contactInvalid = Boolean(
     contactErrors.email ??
     contactErrors.orgName ??
-    contactErrors.phone ??
     addressErrors.line1 ??
     addressErrors.city ??
     addressErrors.postalCode ??
+    addressErrors.state ??
     addressErrors.country ??
     addressErrors.gstNumber,
   )
@@ -313,10 +308,9 @@ export default function PlanBilling({ onBack }: Props) {
       (a, b) => a.name.localeCompare(b.name),
     )
   }, [i18n.locale])
-  const planError =
-    plan === 'Starter' && starterTooSmall
-      ? t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`
-      : null
+  const planError = starterTooSmall
+    ? t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`
+    : null
 
   const navigate = useNavigate()
   // Stripe opens in its own tab; this tab waits on /upgrade/success. Blocked new tab: Stripe opens here instead.
@@ -364,25 +358,12 @@ export default function PlanBilling({ onBack }: Props) {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cancelledInTab])
-  const send = useMutation({
-    mutationFn: () =>
-      requestUpgrade(plan, users, {
-        email: contact.email.trim(),
-        orgName: contact.orgName.trim(),
-        phone: contact.phone.trim(),
-      }),
-    onSuccess: (r) => {
-      queryClient.setQueryData(upgradeRequestQueryKey, r)
-      setSent(r)
-    },
-  })
-  const actionError =
-    (pay.error ?? send.error)
-      ? getV6ApiErrorMessage(
-          ((pay.error ?? send.error) as AxiosError).response?.data,
-          t`That did not go through. Try again.`,
-        )
-      : null
+  const actionError = pay.error
+    ? getV6ApiErrorMessage(
+        (pay.error as AxiosError).response?.data,
+        t`That did not go through. Try again.`,
+      )
+    : null
 
   const steps = useMemo(
     () =>
@@ -414,99 +395,52 @@ export default function PlanBilling({ onBack }: Props) {
       setContactTouched(true)
       return setStep(1)
     }
-    if (payOnline) {
-      // Opened inside the click, so the browser allows the new tab.
-      payTab.current = openPaymentTab(t`Opening secure payment…`)
-      pay.mutate({
-        billTo,
-        contact: {
-          email: contact.email.trim(),
-          name: contact.orgName.trim(),
-          phone: contact.phone.trim(),
-        },
-      })
-    } else send.mutate()
+    // Opened inside the click, so the browser allows the new tab.
+    payTab.current = openPaymentTab(t`Opening secure payment…`)
+    pay.mutate({
+      annual: cycle === 'annual',
+      billTo,
+      contact: {
+        email: contact.email.trim(),
+        name: contact.orgName.trim(),
+        phone: contact.phone.trim(),
+      },
+      expertSetup,
+    })
   }
 
   const setField = (k: keyof RequestContact) => (v: string) => {
     setContact((c) => ({ ...c, [k]: v }))
-    send.reset()
+    pay.reset()
   }
   const setAddr = (k: keyof Address) => (v: string) => {
     setAddress((a) => ({ ...a, [k]: v }))
     pay.reset()
   }
 
-  const cards: {
-    creditsLabel: string
-    creditsValue: string
-    desc: string
-    featTitle: string
-    features: string[]
-    icon: string
-    id: UpgradePlan
-    priceNote: string
-    usersLabel: string
-    usersValue: string
-  }[] = [
-    {
-      creditsLabel: t`AI credits / month`,
-      creditsValue: '1,500',
-      desc: t`For small teams getting started`,
-      featTitle: t`Keep working with`,
-      features: [
-        t`Folders, forms and workflows`,
-        t`AI document processing`,
-        t`Credits shared by all users`,
-      ],
-      icon: 'lucide:sparkles',
-      id: 'Starter',
-      priceNote: '',
-      usersLabel: t`users included`,
-      usersValue: '10',
-    },
-    {
-      creditsLabel: t`AI credits / year`,
-      creditsValue: '60,000+',
-      desc: t`For growing teams that automate more`,
-      featTitle: t`Starter, plus`,
-      features: [t`Multi-agent workflows`, t`API access and ERP connectors`],
-      icon: 'lucide:briefcase-business',
-      id: 'Business',
-      priceNote: t`Custom per-user and credit bundle for 25+ users`,
-      usersLabel: t`users or more`,
-      usersValue: '25+',
-    },
-    {
-      creditsLabel: t`AI credits / year`,
-      creditsValue: '300,000+',
-      desc: t`For large or regulated organisations`,
-      featTitle: t`Business, plus`,
-      features: [
-        t`SSO / SAML`,
-        t`Advanced audit and retention`,
-        t`Cloud, hybrid or on-premise`,
-      ],
-      icon: 'lucide:building-2',
-      id: 'Enterprise',
-      priceNote: t`Custom per-user and credit bundle for 100+ users`,
-      usersLabel: t`users or more`,
-      usersValue: '100+',
-    },
-  ]
-  const isCurrent = (id: UpgradePlan) =>
-    Boolean(lic?.isPaid) && lic?.plan === id.toUpperCase()
   const annual = cycle === 'annual'
-  const perUserAmt = Number.isInteger(perUser)
-    ? String(perUser)
-    : perUser.toFixed(2)
+  const money = (amount: number) =>
+    `$${amount.toLocaleString('en-US', {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    })}`
+  // The setup fee is charged once per workspace.
+  const setupFeePaid = Boolean(billing.data?.setupFeePaid)
+  const setupFee = expertSetup && !setupFeePaid ? SETUP_FEE : 0
+  const planTotal = +(perUser * STARTER_USERS * (annual ? 12 : 1)).toFixed(2)
+  const planTotalText = money(planTotal)
+  const setupFeeText = money(SETUP_FEE)
+  const credits = STARTER_CREDITS.toLocaleString('en-US')
+  const onStarter = Boolean(lic?.isPaid) && lic?.plan === 'STARTER'
 
-  /** Plan card button: pick the plan and go on to Billing details (Starter stays put when the workspace is too big). */
-  const choose = (id: UpgradePlan) => {
-    setPlan(id)
-    if (id === 'Starter' && starterTooSmall) return
-    setStep(1)
-  }
+  // Business and Enterprise are quoted by EZOFIS: open the contact form.
+  const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
+  const talkToSales = () =>
+    openDemoForm({
+      category: 'support',
+      focusDescription: true,
+      priority: 'high',
+    })
 
   // Trial: one box in the same style as the step guide, with a ring of the days left where the video button sits.
   // A paid plan shows the step guide only.
@@ -544,9 +478,6 @@ export default function PlanBilling({ onBack }: Props) {
   ) : null
 
   const req = request.data
-  const sentUsers = sent?.users ?? users
-  const sentKeyId = sent?.keyId ?? ''
-  const sentText = fmtDate(sent?.requestedAt ?? null)
   const pendingBanner =
     req?.status === 'approved' ? (
       <div className={cn('lic-request', req.status)}>
@@ -577,58 +508,6 @@ export default function PlanBilling({ onBack }: Props) {
     />
   )
 
-  if (sent) {
-    return (
-      <div className='flex h-full min-h-0 flex-col overflow-hidden'>
-        <SettingsWizardLayout
-          activeStep={2}
-          headerDescription={t`EZOFIS will review your request and email the activation code to you.`}
-          headerTitle={t`Request sent`}
-          moduleTitle={msg`License & Subscription`}
-          saveLabel={t`Done`}
-          steps={steps}
-          hideGuide
-          isNextHidden
-          onBackToSettings={onBack}
-          onSave={onBack}
-          onStepChange={() => undefined}
-        >
-          <div className='lic-upgrade'>
-            <div className='lic-keycard'>
-              <div className='lic-keycard-head'>
-                <span className='lic-keycard-ic'>
-                  <Icon name='lucide:send' />
-                </span>
-                <div>
-                  <b>{t`${plan} plan · ${sentUsers} users`}</b>
-                  <span>{t`Request ${sentKeyId} · sent ${sentText}`}</span>
-                </div>
-              </div>
-              <ol className='lic-steps'>
-                <li className='done'>
-                  <span>1</span>
-                  {t`You sent the request`}
-                </li>
-                <li>
-                  <span>2</span>
-                  {t`EZOFIS reviews it and emails your activation code`}
-                </li>
-                <li>
-                  <span>3</span>
-                  {t`You apply the code here or in License & Subscription`}
-                </li>
-              </ol>
-              <p className='lic-keycard-note'>
-                {t`Your trial keeps running until then. Your workspace, users and data stay as they are.`}
-              </p>
-            </div>
-          </div>
-        </SettingsWizardLayout>
-        {applyDialog}
-      </div>
-    )
-  }
-
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden'>
       <SettingsWizardLayout
@@ -637,17 +516,12 @@ export default function PlanBilling({ onBack }: Props) {
         headerTitle={STEPS[step]?.title}
         hideGuide={step === 0 && isTrial}
         isNextDisabled={step === 0 && Boolean(planError)}
-        isSaving={pay.isPending || send.isPending}
+        isNextHidden={step === 0}
+        isSaving={pay.isPending}
         moduleTitle={msg`License & Subscription`}
         nextLabel={t`Continue`}
+        saveLabel={t`Continue to payment`}
         steps={steps}
-        saveLabel={
-          payOnline
-            ? t`Continue to payment`
-            : req?.status === 'pending'
-              ? t`Send new request`
-              : t`Request ${plan} plan`
-        }
         onBack={() => setStep((s) => Math.max(s - 1, 0))}
         onBackToSettings={onBack}
         onCancel={onBack}
@@ -669,269 +543,237 @@ export default function PlanBilling({ onBack }: Props) {
                   </div>
                 </div>
               )}
-              <div className='pbx-head'>
-                <h1>
-                  {t`Upgrade`}{' '}
-                  <span className='pbx-grad'>{t`your workspace`}</span>
-                </h1>
-                <p>{t`Continue after your trial. Your workspace, users and data stay exactly as they are.`}</p>
-                {/* Card payment bills Starter monthly; an annual choice is sent to EZOFIS sales as a request. */}
-                <div className='pbx-toggle-row'>
+              <div className='pln-head'>
+                <h2>{t`Plan`}</h2>
+                <div
+                  aria-label={t`Billing cycle`}
+                  className='pln-cycle'
+                  role='radiogroup'
+                >
                   <button
-                    className={cn('pbx-cyc', !annual && 'active')}
+                    aria-checked={!annual}
+                    role='radio'
                     type='button'
                     onClick={() => setCycle('monthly')}
                   >
-                    {t`Billed monthly`}
+                    {t`Monthly`}
                   </button>
                   <button
                     aria-checked={annual}
-                    aria-label={t`Billed annually`}
-                    className={cn('pbx-switch', annual && 'on')}
-                    role='switch'
-                    type='button'
-                    onClick={() => setCycle(annual ? 'monthly' : 'annual')}
-                  />
-                  <button
-                    className={cn('pbx-cyc', annual && 'active')}
+                    role='radio'
                     type='button'
                     onClick={() => setCycle('annual')}
                   >
-                    {t`Billed annually`}
+                    {t`Annually`}
+                    <span className='pln-tag ok'>{t`Save 15%`}</span>
                   </button>
-                  <span
-                    className={cn('pbx-chip purple pbx-save', annual && 'show')}
-                  >
-                    {t`Save 15%`}
-                  </span>
                 </div>
               </div>
 
-              <div className='pbx-plans'>
-                {cards.map((c) => {
-                  const current = isCurrent(c.id)
-                  return (
-                    // Clicking a card only selects it; its Activate / Contact Sales button moves on.
-                    <div
-                      aria-pressed={plan === c.id}
-                      className={cn('pbx-plan', plan === c.id && 'featured')}
-                      key={c.id}
-                      role='button'
-                      tabIndex={0}
-                      onClick={() => setPlan(c.id)}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget) return
-                        if (e.key !== 'Enter' && e.key !== ' ') return
-                        e.preventDefault()
-                        setPlan(c.id)
-                      }}
-                    >
-                      <div className='pbx-plan-main'>
-                        <div className='pbx-plan-top'>
-                          <div className='pbx-plan-ic'>
-                            <Icon name={c.icon} />
-                          </div>
-                          <div className='grow'>
-                            <h3>{c.id}</h3>
-                            <p>{c.desc}</p>
-                          </div>
-                          {current && (
-                            <span className='pbx-badge ok'>{t`Current plan`}</span>
+              <section className='pln-card'>
+                <div className='pln-top'>
+                  <div className='pln-main'>
+                    <div className='pln-name'>
+                      <span className='pln-ic'>
+                        <Icon name='lucide:sparkles' variant='outline-white' />
+                      </span>
+                      <div>
+                        <h3>
+                          Starter
+                          {onStarter && (
+                            <span className='pln-tag ok'>{t`Current plan`}</span>
                           )}
-                        </div>
-
-                        <div className='pbx-feat-title'>{c.featTitle}</div>
-                        <ul className='pbx-feats'>
-                          {c.features.map((f) => (
-                            <li key={f}>
-                              <Icon name='lucide:circle-check' />
-                              {f}
-                            </li>
-                          ))}
-                        </ul>
-                        {c.id === 'Starter' && !current && (
-                          <div className='pbx-code-link'>
-                            {t`Already have an activation code?`}{' '}
-                            <button
-                              type='button'
-                              onClick={() => setApplyOpen(true)}
-                            >
-                              {t`Enter code`}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <div className='pbx-plan-side'>
-                        <div className='pbx-price'>
-                          {c.id === 'Starter' ? (
-                            <>
-                              {annual && <span className='was'>$21</span>}
-                              <span className='cur'>$</span>
-                              <span className='amt'>{perUserAmt}</span>
-                              <span className='per'>{t`/user/month`}</span>
-                              {annual && (
-                                <span className='save-line'>{t`Save 15%`}</span>
-                              )}
-                              <small>
-                                {annual
-                                  ? t`Billed annually for 10 users · $1,750 one-time setup, non-refundable`
-                                  : t`Billed monthly for 10 users · $1,750 one-time setup, non-refundable`}
-                              </small>
-                            </>
-                          ) : (
-                            <>
-                              <div className='tailored'>{t`Tailored pricing`}</div>
-                              <small>{c.priceNote}</small>
-                            </>
-                          )}
-                        </div>
-
-                        <div className='pbx-stats'>
-                          <div>
-                            <b>
-                              <Icon name='lucide:users' />
-                              {c.usersValue}
-                            </b>
-                            <span>{c.usersLabel}</span>
-                          </div>
-                          <div>
-                            <b>
-                              <Icon name='lucide:zap' />
-                              {c.creditsValue}
-                            </b>
-                            <span>{c.creditsLabel}</span>
-                          </div>
-                        </div>
-
-                        {current ? (
-                          <button
-                            className='pbx-btn ghost block'
-                            type='button'
-                            disabled
-                          >
-                            {t`Your current plan`}
-                          </button>
-                        ) : (
-                          <button
-                            type='button'
-                            className={cn(
-                              'pbx-btn block',
-                              plan === c.id ? 'primary' : 'outline',
-                            )}
-                            onClick={() => choose(c.id)}
-                          >
-                            {c.id === 'Starter'
-                              ? t`Activate now`
-                              : t`Contact Sales`}
-                            <Icon name='lucide:arrow-right' />
-                          </button>
-                        )}
+                        </h3>
+                        <p>{t`For teams starting with AI automation`}</p>
                       </div>
                     </div>
-                  )
-                })}
-              </div>
+                    <ul className='pln-feats'>
+                      {[
+                        t`${STARTER_USERS} users`,
+                        t`${credits} AI credits / month`,
+                        t`Agentic workflows`,
+                        t`AI document management`,
+                      ].map((f) => (
+                        <li key={f}>
+                          <Icon name='lucide:check' />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className='pln-price'>
+                    {annual && <s>{money(STARTER_PRICE)}</s>}
+                    <b>{money(perUser)}</b>
+                    <span>
+                      {annual
+                        ? t`per user / month, billed yearly`
+                        : t`per user / month, billed monthly`}
+                    </span>
+                    <button
+                      className='pln-link'
+                      type='button'
+                      onClick={talkToSales}
+                    >
+                      {t`Need more than ${STARTER_USERS} users?`}
+                    </button>
+                  </div>
+                </div>
 
-              {planError && <div className='lic-error'>{planError}</div>}
+                {!onStarter && (
+                  <div className='pln-setup'>
+                    <h4>{t`Setup`}</h4>
+                    <div
+                      aria-label={t`Setup`}
+                      className='pln-options'
+                      role='radiogroup'
+                    >
+                      {[
+                        {
+                          desc: t`Guided setup inside the app.`,
+                          expert: false,
+                          tag: t`Included`,
+                          title: t`I'll set it up myself`,
+                          tone: 'ok',
+                        },
+                        {
+                          desc: t`We configure and train your team.`,
+                          expert: true,
+                          tag: setupFeePaid
+                            ? t`Already paid`
+                            : t`from ${setupFeeText}`,
+                          title: t`Configured by EZOFIS experts`,
+                          tone: 'brand',
+                        },
+                      ].map((o) => (
+                        <button
+                          aria-checked={expertSetup === o.expert}
+                          className='pln-option'
+                          key={String(o.expert)}
+                          role='radio'
+                          type='button'
+                          onClick={() => setExpertSetup(o.expert)}
+                        >
+                          <span aria-hidden='true' className='pln-radio' />
+                          <span className='pln-option-text'>
+                            <span className='pln-option-title'>
+                              {o.title}
+                              <span className={cn('pln-tag', o.tone)}>
+                                {o.tag}
+                              </span>
+                            </span>
+                            <span className='pln-option-desc'>{o.desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-              <div className='pbx-faq'>
-                <div>
-                  <h5>
-                    <Icon name='lucide:shield' />
-                    {t`Nothing is lost`}
-                  </h5>
-                  <p>{t`Your folders, forms, workflows, users and documents all stay in place.`}</p>
+                <div className='pln-foot'>
+                  {onStarter ? (
+                    <p className='pln-due-note'>{t`This workspace is on Starter.`}</p>
+                  ) : (
+                    <div className='pln-due'>
+                      <span className='pln-due-label'>{t`Due today`}</span>
+                      <b>{money(planTotal + setupFee)}</b>
+                      <p className='pln-due-note'>
+                        {annual
+                          ? t`Plan ${planTotalText}/year`
+                          : t`Plan ${planTotalText}/month`}
+                        {setupFee > 0 &&
+                          ` \u00b7 ${t`${setupFeeText} one-time setup, non-refundable`}`}
+                      </p>
+                      <p className='pln-due-note'>
+                        {t`Already have an activation code?`}{' '}
+                        <button
+                          className='pln-link'
+                          type='button'
+                          onClick={() => setApplyOpen(true)}
+                        >
+                          {t`Enter code`}
+                        </button>
+                      </p>
+                    </div>
+                  )}
+                  <Button
+                    className='pln-cta'
+                    disabled={onStarter || starterTooSmall}
+                    label={onStarter ? t`Your current plan` : t`Continue`}
+                    size='md'
+                    suffixIcon={onStarter ? undefined : 'lucide:chevron-right'}
+                    onClick={() => goTo(1)}
+                  />
                 </div>
-                <div>
-                  <h5>
-                    <Icon name='lucide:user-plus' />
-                    {t`Add users any time`}
-                  </h5>
-                  <p>{t`Starter fits 10 to 24 users. From 25, Business costs less per user.`}</p>
+              </section>
+
+              {starterTooSmall && (
+                <div className='lic-error'>
+                  {t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`}
                 </div>
-                <div>
-                  <h5>
-                    <Icon name='lucide:zap' />
-                    {t`Shared AI credits`}
-                  </h5>
-                  <p>{t`1,500 credits a month, shared by everyone and reset each month.`}</p>
+              )}
+
+              <section className='pln-ent'>
+                <div className='pln-ent-top'>
+                  <span className='pln-ic'>
+                    <Icon name='lucide:building-2' />
+                  </span>
+                  <div className='pln-ent-text'>
+                    <h3>{t`Business & Enterprise plans`}</h3>
+                    <p>{t`For 25+ users, enterprise integrations and custom configuration.`}</p>
+                  </div>
+                  <Button
+                    className='pln-cta'
+                    icon='lucide:phone'
+                    label={t`Talk to sales`}
+                    size='md'
+                    onClick={talkToSales}
+                  />
                 </div>
-              </div>
+                <ul className='pln-chips'>
+                  {[
+                    ...ENTERPRISE_SYSTEMS,
+                    'Active Directory',
+                    t`Custom APIs`,
+                    t`Private cloud / on-premise`,
+                    t`Dedicated success manager`,
+                  ].map((chip) => (
+                    <li key={chip}>{chip}</li>
+                  ))}
+                </ul>
+              </section>
             </>
           )}
 
           {step === 1 && (
             <div className='pb-form'>
+              <p className='pln-due-note'>
+                {t`Already have an activation code?`}{' '}
+                <button
+                  className='pln-link'
+                  type='button'
+                  onClick={() => setApplyOpen(true)}
+                >
+                  {t`Enter code`}
+                </button>
+              </p>
               <InputText
                 autoComplete='organization'
                 error={contactTouched ? contactErrors.orgName : undefined}
-                label={t`Company / organisation name`}
+                label={t`Legal business name`}
+                placeholder={t`As registered for tax`}
                 value={contact.orgName}
                 required
                 onChange={setField('orgName')}
               />
-              <InputText
-                autoComplete='email'
-                description={t`Invoices, receipts and your activation code are sent here.`}
-                error={contactTouched ? contactErrors.email : undefined}
-                label={t`Billing email`}
-                type='email'
-                value={contact.email}
-                required
-                onChange={setField('email')}
-              />
-              <InputText
-                autoComplete='tel'
-                error={contactTouched ? contactErrors.phone : undefined}
-                label={t`Phone number`}
-                placeholder='+91 98765 43210'
-                type='tel'
-                value={contact.phone}
-                required
-                onChange={setField('phone')}
-              />
-
-              <div className='pb-section-title'>{t`Bill-to address`}</div>
-              <InputText
-                autoComplete='address-line1'
-                error={contactTouched ? addressErrors.line1 : undefined}
-                label={t`Street address`}
-                placeholder={t`Building, street`}
-                value={address.line1}
-                required
-                onChange={setAddr('line1')}
-              />
-              <InputText
-                autoComplete='address-line2'
-                label={t`Address line 2`}
-                placeholder={t`Area, landmark (optional)`}
-                value={address.line2}
-                onChange={setAddr('line2')}
-              />
               <div className='pb-row'>
                 <InputText
-                  autoComplete='address-level2'
-                  error={contactTouched ? addressErrors.city : undefined}
-                  label={t`City`}
-                  value={address.city}
+                  autoComplete='email'
+                  error={contactTouched ? contactErrors.email : undefined}
+                  label={t`Billing email`}
+                  type='email'
+                  value={contact.email}
                   required
-                  onChange={setAddr('city')}
-                />
-                <InputText
-                  autoComplete='address-level1'
-                  label={t`State / province`}
-                  value={address.state}
-                  onChange={setAddr('state')}
-                />
-              </div>
-              <div className='pb-row'>
-                <InputText
-                  autoComplete='postal-code'
-                  error={contactTouched ? addressErrors.postalCode : undefined}
-                  label={t`Postal code`}
-                  value={address.postalCode}
-                  required
-                  onChange={setAddr('postalCode')}
+                  onChange={setField('email')}
                 />
                 <InputSelect
                   error={contactTouched ? addressErrors.country : undefined}
@@ -947,14 +789,58 @@ export default function PlanBilling({ onBack }: Props) {
               </div>
               {address.country === 'IN' && (
                 <InputText
-                  description={t`Optional. Printed on your invoices for GST input credit.`}
+                  description={t`Add your GSTIN to get a GST invoice and claim input tax credit.`}
                   error={contactTouched ? addressErrors.gstNumber : undefined}
-                  label={t`GST number (GSTIN)`}
+                  label={t`GSTIN (optional)`}
                   placeholder='29ABCDE1234F1Z5'
                   value={address.gstNumber}
                   onChange={(v) => setAddr('gstNumber')(v.toUpperCase())}
                 />
               )}
+              <InputText
+                autoComplete='address-line1'
+                error={contactTouched ? addressErrors.line1 : undefined}
+                label={t`Billing address`}
+                placeholder={t`Street, building`}
+                value={address.line1}
+                required
+                onChange={setAddr('line1')}
+              />
+              <InputText
+                aria-label={t`Address line 2`}
+                autoComplete='address-line2'
+                placeholder={t`Area, landmark (optional)`}
+                value={address.line2}
+                onChange={setAddr('line2')}
+              />
+              <div className='pb-row'>
+                <InputText
+                  autoComplete='address-level2'
+                  error={contactTouched ? addressErrors.city : undefined}
+                  label={t`City`}
+                  value={address.city}
+                  required
+                  onChange={setAddr('city')}
+                />
+                <InputText
+                  autoComplete='address-level1'
+                  error={contactTouched ? addressErrors.state : undefined}
+                  label={t`State`}
+                  required={address.country === 'IN'}
+                  value={address.state}
+                  onChange={setAddr('state')}
+                />
+              </div>
+              <div className='pb-row'>
+                <InputText
+                  autoComplete='postal-code'
+                  error={contactTouched ? addressErrors.postalCode : undefined}
+                  label={t`Postal code`}
+                  value={address.postalCode}
+                  required
+                  onChange={setAddr('postalCode')}
+                />
+              </div>
 
               {actionError && <div className='lic-error'>{actionError}</div>}
             </div>
