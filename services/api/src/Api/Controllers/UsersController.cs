@@ -13,6 +13,7 @@ using SaaSApp.Catalog;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 using SaaSApp.Users.Application.Contracts;
+using SaaSApp.Users.Application.Users.Commands.AddSetupGuideSteps;
 using SaaSApp.Users.Application.Users.Commands.CompleteUserConfiguration;
 using SaaSApp.Users.Application.Users.Commands.CreateUser;
 using SaaSApp.Users.Application.Users.Commands.DeleteUser;
@@ -603,6 +604,33 @@ public sealed class UsersController : ControllerBase
         return Ok(new UserConfigurationResponse(userId, result.Configuration, request.Message));
     }
 
+    /// <summary>Save setup guide steps the signed-in user has finished. Saved steps are kept; the full list comes back and is also in /api/usersession.</summary>
+    [HttpPost("setup-guide/steps")]
+    [ProducesResponseType(typeof(SetupGuideStepsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AddSetupGuideSteps(
+        [FromBody] AddSetupGuideStepsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null)
+            return Unauthorized();
+
+        var result = await _mediator.Send(
+            new AddSetupGuideStepsCommand(userId.Value, request.Steps ?? []),
+            cancellationToken);
+
+        if (!string.IsNullOrEmpty(result.Error))
+            return BadRequest(new { error = result.Error });
+
+        if (!result.Found)
+            return NotFound(new { error = "User not found in this tenant." });
+
+        return Ok(new SetupGuideStepsResponse(result.Steps));
+    }
+
     /// <summary>Save onboarding pre-questions and answers as JSON in catalog.UserTenants for the user.</summary>
     [HttpPut("{userId:guid}/pre-questions")]
     [ProducesResponseType(typeof(UserPreQuestionsResponse), StatusCodes.Status200OK)]
@@ -940,3 +968,9 @@ public record CompleteUserConfigurationRequest(string Message);
 
 /// <summary>User configuration flag after update (0 = pending, 1 = completed).</summary>
 public record UserConfigurationResponse(Guid UserId, int Configuration, string? Message);
+
+/// <summary>Setup guide step ids the user has just finished (e.g. <c>workflow</c>).</summary>
+public record AddSetupGuideStepsRequest(IReadOnlyList<string>? Steps);
+
+/// <summary>Every setup guide step the user has finished.</summary>
+public record SetupGuideStepsResponse(IReadOnlyList<string> Steps);

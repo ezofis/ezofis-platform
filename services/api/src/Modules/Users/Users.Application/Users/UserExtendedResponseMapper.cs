@@ -39,6 +39,7 @@ internal static class UserExtendedResponseMapper
             IdCardPath = user.IdCardPath,
             SignaturePath = user.SignaturePath,
             Configuration = user.Configuration,
+            SetupGuideSteps = user.GetSetupGuideSteps(),
             CreatedAtUtc = user.CreatedAtUtc,
             CreatedBy = user.CreatedBy,
             ModifiedAtUtc = user.ModifiedAtUtc,

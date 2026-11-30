@@ -22,6 +22,7 @@ public static class UsersSchemaEnsurer
         ALTER TABLE IF EXISTS users."Users" ADD COLUMN IF NOT EXISTS "GroupName" varchar(128) NULL;
         ALTER TABLE IF EXISTS users."Users" ADD COLUMN IF NOT EXISTS "MfaMethods" varchar(64) NULL;
         ALTER TABLE IF EXISTS users."Users" ADD COLUMN IF NOT EXISTS "Configuration" integer NOT NULL DEFAULT 0;
+        ALTER TABLE IF EXISTS users."Users" ADD COLUMN IF NOT EXISTS "SetupGuideSteps" varchar(512) NULL;
         """;
 
     public static async Task EnsureExtendedUserColumnsAsync(

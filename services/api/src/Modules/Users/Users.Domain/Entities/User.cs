@@ -75,6 +75,12 @@ public sealed class User : Entity<Guid>, ITenantEntity
     /// </summary>
     public int Configuration { get; private set; }
 
+    /// <summary>Setup guide steps this user has finished, as comma-separated step ids (e.g. <c>account,workflow</c>).</summary>
+    public string? SetupGuideSteps { get; private set; }
+
+    /// <summary>Length of the <see cref="SetupGuideSteps"/> column.</summary>
+    public const int SetupGuideStepsMaxLength = 512;
+
     // Audit
     public DateTime? ModifiedAtUtc { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -320,6 +326,37 @@ public sealed class User : Entity<Guid>, ITenantEntity
     {
         Configuration = 1;
         ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>The finished setup guide step ids, in the order they were finished.</summary>
+    public IReadOnlyList<string> GetSetupGuideSteps() =>
+        string.IsNullOrWhiteSpace(SetupGuideSteps)
+            ? []
+            : SetupGuideSteps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Adds finished setup guide steps. Steps already saved stay; nothing is ever removed.</summary>
+    /// <returns>True when a new step was added.</returns>
+    public bool AddSetupGuideSteps(IEnumerable<string> stepIds)
+    {
+        var steps = GetSetupGuideSteps().ToList();
+        var added = false;
+        foreach (var id in stepIds)
+        {
+            if (string.IsNullOrWhiteSpace(id) || steps.Contains(id, StringComparer.OrdinalIgnoreCase))
+                continue;
+            // The column holds 512 characters; ignore steps that would not fit.
+            if (string.Join(',', steps.Append(id.Trim())).Length > SetupGuideStepsMaxLength)
+                continue;
+            steps.Add(id.Trim());
+            added = true;
+        }
+
+        if (!added)
+            return false;
+
+        SetupGuideSteps = string.Join(',', steps);
+        ModifiedAtUtc = DateTime.UtcNow;
+        return true;
     }
 
     /// <summary>Set PIN hash for PIN-based login.</summary>
