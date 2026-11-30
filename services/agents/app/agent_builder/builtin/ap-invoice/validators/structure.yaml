@@ -12,6 +12,25 @@ validators:
   expect: invoice.invoice_number != '' || invoice.total != null
   message: "An invoice shows an invoice number or a total; check that both were read."
   applies_to: invoice
+- id: A1-NO-LABEL-IN-ADDRESS
+  severity: error
+  expect: >-
+    [invoice.vendor_address, invoice.bill_to_address, invoice.ship_to_address].all(a,
+    !a.matches('(?i)^\\s*((bill|ship|sold|remit|invoice|deliver)\\s*-?\\s*to|vendor|supplier|seller)\\b'))
+  message: "An address is the value only: drop a printed label such as 'Ship-To Address' or 'Bill To:' from the start."
+  applies_to: invoice
+- id: A1-NO-LABEL-IN-BUYER
+  severity: error
+  expect: >-
+    !invoice.buyer.matches('(?i)^\\s*buyer\\b')
+  message: "The buyer is the name only: drop a printed label such as 'Buyer Name' from the start."
+  applies_to: invoice.buyer
+- id: A1-VENDOR-ADDRESS-NOT-BILL-TO
+  severity: warn
+  when: invoice.vendor_address != '' && invoice.bill_to_address != ''
+  expect: invoice.vendor_address != invoice.bill_to_address
+  message: "The supplier address equals the Bill-To address; check that vendor_address is the seller's own address."
+  applies_to: invoice.vendor_address
 - id: A1-LINE-HAS-CONTENT
   severity: error
   when: doc_type == 'invoice'

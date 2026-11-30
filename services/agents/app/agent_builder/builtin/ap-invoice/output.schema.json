@@ -70,7 +70,9 @@
         "tax",
         "total",
         "lines",
-        "invoice_date_iso"
+        "invoice_date_iso",
+        "bill_to_address",
+        "notes"
       ],
       "properties": {
         "document_type": {
@@ -91,13 +93,19 @@
           "description": "The seller (letterhead or Bill From), never Bill To."
         },
         "vendor_address": {
-          "type": "string"
+          "type": "string",
+          "description": "The seller's own address (letterhead or Bill From), never the Bill-To or Ship-To address. Without its printed label."
+        },
+        "bill_to_address": {
+          "type": "string",
+          "description": "The Bill-To (Invoice To, Sold To) address, without its printed label."
         },
         "buyer": {
           "type": "string"
         },
         "ship_to_address": {
-          "type": "string"
+          "type": "string",
+          "description": "The Ship-To (Deliver To) address, without its printed label."
         },
         "currency": {
           "type": "string"
@@ -284,6 +292,10 @@
         "invoice_date_iso": {
           "type": "string",
           "description": "The invoice date as YYYY-MM-DD (convert the printed date; empty when there is no date or it is ambiguous)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notes or remarks printed on the invoice (for example a delivery instruction); empty when none."
         }
       }
     },

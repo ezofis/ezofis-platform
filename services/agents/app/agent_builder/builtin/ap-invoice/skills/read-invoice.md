@@ -12,6 +12,13 @@ description: "How to read the invoice header and its lines (ported from the AP a
 - `total`: Invoice Total or Amount Due. `tax`: Sales Tax, GST, HST, VAT, Invoice Tax Amount, or "Tax (13%)": the tax amount, never a tax id. `subtotal`: the amount before tax when printed.
 - `currency`: only when printed (a code or a clear symbol such as "CAD", "US$"). Do not assume USD.
 - If the text has only form labels (Terms, Currency, PO Number) with no values, leave those fields empty. Never copy a label as a value.
+- **Values without their labels.** Write only the value: "205 Oak Logistics Road, Sample City", never "Ship-To Address 205 Oak Logistics Road, Sample City". OCR often puts the label and the value on one line; drop the label.
+
+**Addresses**
+- `vendor_address`: the seller's own address, from the letterhead or the "Bill From" / Supplier block. Never the Bill-To or Ship-To address. Empty when the seller's address is not printed.
+- `bill_to_address`: the Bill-To address ("Bill To", "Invoice To", "Sold To"): the buyer's billing address.
+- `ship_to_address`: the Ship-To address ("Ship To", "Deliver To").
+- `notes`: notes or remarks printed on the invoice (a delivery instruction, a reference); empty when none. Not the terms, not a footer such as "Thank you for your business".
 
 **Lines** (one entry per row of the invoice table, in printed order)
 - Take item_no, description, quantity, rate and line_amount from the SAME row. Never move a value from one row to another. A description printed on the line below the numbers still belongs to that row.

@@ -9,7 +9,7 @@ agent.yaml               settings, tools, the PO master (records), this workflow
 instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
 skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
-validators/<group>.yaml  A1 structure, A2 PO answer, A3 duplicates and terms
+validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -72,13 +72,20 @@ Known differences from the old agent:
   format money themselves; check Decision Details and the list columns on nonprod (4d).
 - `matter_validation` is the old agent's default "not present" block (matter validation is not part of this agent).
 
+## Form fields
+The agent's answer fills a workflow's form through the node's `form.mapping` (dotted paths such as `invoice.total`, `ap_label`,
+`ap_terms_raw`). `invoice.bill_to_address` and `invoice.notes` exist for forms with Bill-To and Notes fields (Invoice Process has both).
+Addresses and the buyer are refused when they start with their printed label ("Ship-To Address 205 Oak Road"), which the nonprod test
+showed the model can copy from OCR text. They are not part of `ap_result` (the old agent's AIAGENTResponse has neither).
+
 ## Work packages
 | | What | Status |
 |---|---|---|
 | 4a | Classify, read the invoice and lines, the output contract, `ap_result`, structure checks | merged (#713) |
 | 4b | PO match: `find_record` on the PO master, line pairing, field and line matching, score, decision, `po_row` | merged (#715) |
-| 4c | `search_tickets` duplicates, supplier check, back order, payment terms and due date, the full decision | this package |
-| 4d | Import on nonprod, a copy of Invoice Process with `apResult` on, one Quick Try ticket to the Verifier | next |
+| 4c | `search_tickets` duplicates, supplier check, back order, payment terms and due date, the full decision | merged (#717) |
+| 4d | Nonprod test: a copy of Invoice Process with this agent, `apResult` on and a 13-field form mapping; two tickets Matched | done (30 Nov 2026) |
+| 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | this package |
 
 Not included, as they were opt-in in the old agent and need a master the tenants do not have yet: GL coding (a GL master) and 3-way
 matching (a goods-receipt master; none on nonprod as of 30 Nov 2026). Each can be added later as one more `records` source and a skill.
