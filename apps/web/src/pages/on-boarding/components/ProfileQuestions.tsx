@@ -223,7 +223,8 @@ const ProfileQuestions = () => {
     <div className='space-y-4'>
       <div className='sf-ml-card'>
         <p className='sf-ml-line'>
-          I&apos;m a {pick(role, 'role')} in {pick(dept, 'department', true)}
+          I&apos;m a {pick(role, 'role', true)} in{' '}
+          {pick(dept, 'department', true)}
         </p>
         {company ? (
           <>
