@@ -554,6 +554,13 @@ public sealed class StripeBillingService(
         }
     }
 
+    /// <summary>
+    /// Cancels a Stripe subscription straight away (no proration, no final invoice). Used when staff delete a test tenant,
+    /// so the subscription does not try to renew a workspace that no longer exists.
+    /// </summary>
+    public async Task CancelSubscriptionNowAsync(string subscriptionId, CancellationToken ct) =>
+        await new SubscriptionService(Client()).CancelAsync(subscriptionId, cancellationToken: ct);
+
     /// <summary>Whether this workspace pays through Stripe (for the "Manage billing" button).</summary>
     public async Task<LaBillingSubscription?> GetSubscriptionAsync(Guid tenantId, CancellationToken ct)
     {
