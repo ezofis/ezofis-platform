@@ -543,7 +543,7 @@ public sealed class TenantSignupService : ITenantSignupService
         var normalizedEmail = email.Trim();
         var existing = await context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
         if (existing != null)
             return existing.Id;
 

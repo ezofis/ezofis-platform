@@ -51,7 +51,7 @@ public sealed class PasswordResetDirectory : IPasswordResetDirectory
                 await using var users = await CreateUsersContextAsync(organisation.TenantId, cancellationToken);
                 var user = await users.Users
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Email == normalized && !u.IsDeleted, cancellationToken);
+                    .FirstOrDefaultAsync(u => u.Email.ToLower() == normalized && !u.IsDeleted, cancellationToken);
 
                 if (user != null && IsPasswordAccount(user))
                     accounts.Add(organisation);
@@ -71,7 +71,7 @@ public sealed class PasswordResetDirectory : IPasswordResetDirectory
         var normalized = email.Trim().ToLowerInvariant();
         await using var users = await CreateUsersContextAsync(tenantId, cancellationToken);
         var user = await users.Users
-            .FirstOrDefaultAsync(u => u.Email == normalized && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalized && !u.IsDeleted, cancellationToken);
 
         if (user == null || !IsPasswordAccount(user))
             return false;

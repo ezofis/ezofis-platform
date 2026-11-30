@@ -35,7 +35,7 @@ public sealed class MeController : ControllerBase
             await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
             var items = await context.UserTenants
                 .AsNoTracking()
-                .Where(ut => ut.Email == email)
+                .Where(ut => ut.Email.ToLower() == email.ToLower())
                 .Join(
                     context.Tenants.Where(t => t.IsActive),
                     ut => ut.TenantId,

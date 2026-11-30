@@ -602,7 +602,7 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
         await using var connection = new NpgsqlConnection(tenantConnectionString);
         await connection.OpenAsync(cancellationToken);
 
-        var lookupSql = """SELECT "Id" FROM users."Users" WHERE "TenantId" = @TenantId AND "Email" = @Email AND "IsDeleted" = false ORDER BY "CreatedAtUtc" DESC LIMIT 1;""";
+        var lookupSql = """SELECT "Id" FROM users."Users" WHERE "TenantId" = @TenantId AND lower("Email") = lower(@Email) AND "IsDeleted" = false ORDER BY "CreatedAtUtc" DESC LIMIT 1;""";
         await using (var lookup = new NpgsqlCommand(lookupSql, connection))
         {
             lookup.Parameters.AddWithValue("@TenantId", tenantId.Value);

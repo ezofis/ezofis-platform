@@ -47,9 +47,11 @@ public sealed class UserRepository : IUserRepository
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(email)) return null;
+        // Email addresses are not case sensitive: Microsoft returns "Raja@example.com" for an account stored as "raja@example.com".
+        var normalized = email.Trim().ToLower();
         return await Context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == email.Trim(), cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalized, cancellationToken);
     }
 
     public async Task<User?> FindByEmailOrDisplayNameAsync(string emailOrDisplayName, CancellationToken cancellationToken = default)
@@ -64,7 +66,7 @@ public sealed class UserRepository : IUserRepository
 
         return await Context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.DisplayName == value, cancellationToken);
+            .FirstOrDefaultAsync(u => u.DisplayName.ToLower() == value.ToLower(), cancellationToken);
     }
 
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default)
@@ -111,7 +113,7 @@ public sealed class UserRepository : IUserRepository
 
         // Broad filter; exact token match is applied in memory for comma-separated Role values.
         var candidates = await Context.Users
-            .Where(u => u.Role == trimmed || u.Role.Contains(trimmed))
+            .Where(u => u.Role.ToLower() == trimmed.ToLower() || u.Role.ToLower().Contains(trimmed.ToLower()))
             .ToListAsync(cancellationToken);
 
         var updated = new List<(string Email, string Role)>();

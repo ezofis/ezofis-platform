@@ -33,7 +33,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         await using var context = await CreateUsersContextAsync(tenantId, cancellationToken);
 
         var existing = await context.Users
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
 
         if (existing != null)
         {
@@ -178,7 +178,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         await using var context = await CreateUsersContextAsync(tenantId, cancellationToken);
         var user = await context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
 
         if (user == null)
         {
@@ -232,7 +232,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         var normalizedEmail = NormalizeEmail(email);
         await using var context = await CreateUsersContextAsync(tenantId, cancellationToken);
         var user = await context.Users
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
 
         if (user == null)
             throw new InvalidOperationException("User not found for this share invite.");
@@ -272,7 +272,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         var normalizedEmail = NormalizeEmail(email);
         await using var context = await CreateUsersContextAsync(tenantId, cancellationToken);
         var user = await context.Users
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
 
         if (user == null)
             return false;

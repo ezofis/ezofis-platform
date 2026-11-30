@@ -107,7 +107,7 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
 
         var normalizedEmail = email.Trim();
         var existing = await context.Users
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
         if (existing != null)
         {
             if (resetPasswordIfExists)

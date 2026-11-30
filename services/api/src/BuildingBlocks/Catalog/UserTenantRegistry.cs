@@ -46,7 +46,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
             }
 
             existing ??= await context.UserTenants
-                .FirstOrDefaultAsync(ut => ut.Email == normalizedEmail && ut.TenantId == tenantId, cancellationToken);
+                .FirstOrDefaultAsync(ut => ut.Email.ToLower() == normalizedEmail.ToLower() && ut.TenantId == tenantId, cancellationToken);
 
             if (existing != null)
             {
@@ -170,7 +170,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
             return byUserId;
 
         var byEmail = await context.UserTenants
-            .FirstOrDefaultAsync(ut => ut.TenantId == tenantId && ut.Email == email, cancellationToken);
+            .FirstOrDefaultAsync(ut => ut.TenantId == tenantId && ut.Email.ToLower() == email.ToLower(), cancellationToken);
         if (byEmail == null)
             return null;
 
