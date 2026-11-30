@@ -16069,6 +16069,7 @@
                 "url": ""
               },
               "specific": {
+                "uniqueCheck": true,
                 "optionsType": "CUSTOM",
                 "masterTable": "",
                 "masterTableColumn": "",

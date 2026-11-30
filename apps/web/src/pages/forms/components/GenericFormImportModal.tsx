@@ -17,6 +17,12 @@ import {
 import { findBestHeaderMatch } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/headerSimilarity'
 import cn from '@/utils/cn'
 import { sheetRowsToRecords } from '../utils/sheetRows'
+import {
+  getUniqueKeyField,
+  keyText,
+  matchTableSheets,
+  type WorkbookSheet,
+} from '../utils/tableSheets'
 
 export type GenericImportStrategy = 'replace' | 'append'
 
@@ -32,6 +38,8 @@ type Props = {
   fields: Question[]
   formId: string
   formName: string
+  /** The form's `settings.general.uniqueColumns` (field ids). */
+  uniqueColumns?: string[]
   onClose: () => void
   onComplete: () => void
 }
@@ -42,6 +50,7 @@ export default function GenericFormImportModal({
   fields,
   formId,
   formName,
+  uniqueColumns,
   onClose,
   onComplete,
 }: Props) {
@@ -90,6 +99,8 @@ export default function GenericFormImportModal({
     useState<GenericImportStrategy>('append')
   const [uploadedColumns, setUploadedColumns] = useState<string[]>([])
   const [parsedRows, setParsedRows] = useState<any[]>([])
+  // The workbook's other sheets (table rows), read with the main one.
+  const [otherSheets, setOtherSheets] = useState<WorkbookSheet[]>([])
   const [mapping, setMapping] = useState<Record<string, string>>({}) // excelHeader -> fieldId
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -203,6 +214,18 @@ export default function GenericFormImportModal({
       // header cell had a trailing space or line break.
       const { headers, rows: allRows } = sheetRowsToRecords(rawRows)
 
+      // Sheets 2..N can hold table rows; which ones are used is worked out
+      // from the unique key once the columns are mapped.
+      const nextOtherSheets: WorkbookSheet[] = wb.SheetNames.slice(1).map(
+        (name) => {
+          const sheetRows = XLSX.utils.sheet_to_json(wb.Sheets[name], {
+            header: 1,
+          }) as unknown[][]
+          const parsed = sheetRowsToRecords(sheetRows ?? [])
+          return { headers: parsed.headers, name, rows: parsed.rows }
+        },
+      )
+
       // Progress animation
       let currentProgress = 0
       const timer = setInterval(() => {
@@ -214,6 +237,7 @@ export default function GenericFormImportModal({
           setTimeout(() => {
             setUploadedColumns(headers)
             setParsedRows(allRows)
+            setOtherSheets(nextOtherSheets)
             runTimelineSimulation(headers)
           }, 300)
         } else {
@@ -292,6 +316,33 @@ export default function GenericFormImportModal({
     })
   }
 
+  // Table sheets: matched to the form's table fields by sheet name, and to
+  // the main sheet's rows by the form's unique column (see getUniqueKeyField).
+  const keyField = useMemo(
+    () => getUniqueKeyField(validFields, uniqueColumns),
+    [uniqueColumns, validFields],
+  )
+  const keyColumn = useMemo(
+    () =>
+      keyField
+        ? Object.keys(mapping).find((col) => mapping[col] === keyField.id)
+        : undefined,
+    [keyField, mapping],
+  )
+  const keyFieldName = keyField ? keyField.label || keyField.id : ''
+  const tableSheets = useMemo(() => {
+    if (!keyColumn) return []
+    const mainKeys = new Set(
+      parsedRows.map((row) => keyText(row?.[keyColumn])).filter(Boolean),
+    )
+    return matchTableSheets({
+      fields: validFields,
+      keyField,
+      mainKeys,
+      sheets: otherSheets,
+    })
+  }, [keyColumn, keyField, otherSheets, parsedRows, validFields])
+
   // Process and ingest records into backend
   const handleConfirmImport = async () => {
     if (!parsedRows || parsedRows.length === 0) return
@@ -308,6 +359,13 @@ export default function GenericFormImportModal({
             entryValues[fieldId] = row[excelCol]
           }
         })
+        if (keyColumn) {
+          const key = keyText(row[keyColumn])
+          for (const sheet of tableSheets) {
+            const items = sheet.rowsByKey.get(key)
+            if (items?.length) entryValues[sheet.field.id] = items
+          }
+        }
 
         if (Object.keys(entryValues).length > 0) {
           const { error } = await formApi.saveFormEntry(
@@ -644,7 +702,10 @@ export default function GenericFormImportModal({
                   </div>
                   <div className='flex justify-between border-b border-border-default/45 pb-1.5'>
                     <span className='text-gray-11'>{t`Sheets Used`}</span>
-                    <span className='font-bold text-gray-12'>{t`1 sheet`}</span>
+                    <span className='font-bold text-gray-12'>
+                      {tableSheets.length + 1}{' '}
+                      {tableSheets.length === 0 ? t`sheet` : t`sheets`}
+                    </span>
                   </div>
                 </div>
               )}
@@ -910,6 +971,62 @@ export default function GenericFormImportModal({
                       )
                     })}
                   </div>
+
+                  {tableSheets.length > 0 && (
+                    <div className='space-y-2 border-t border-border-default pt-3'>
+                      <p className='text-[12px] font-semibold text-gray-10'>
+                        {t`Table sheets`}
+                      </p>
+                      {tableSheets.map((sheet) => {
+                        const sheetName = sheet.sheetName
+                        const fieldName = sheet.field.label || sheet.field.id
+                        const matched = sheet.matchedRows
+                        const skipped = sheet.skippedRows
+                        const keyHeader = sheet.keyHeader
+                        return (
+                          <div
+                            className='flex items-center justify-between gap-4 rounded-lg bg-surface-muted px-3 py-2'
+                            key={sheetName}
+                          >
+                            <div className='flex min-w-0 items-center gap-1.5'>
+                              <Icon
+                                className='size-3.5 shrink-0'
+                                name='vscode-icons:file-type-excel'
+                              />
+                              <span
+                                className='truncate font-semibold text-gray-12'
+                                title={sheetName}
+                              >
+                                {sheetName}
+                              </span>
+                              <Icon
+                                className='size-3.5 shrink-0 text-gray-8'
+                                name='tabler:arrow-right'
+                              />
+                              <span className='truncate text-gray-11'>
+                                {fieldName}
+                              </span>
+                            </div>
+                            <span className='shrink-0 text-[11px] text-gray-9'>
+                              {skipped > 0
+                                ? t`${matched} rows, ${skipped} skipped (no matching ${keyHeader})`
+                                : t`${matched} rows`}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {otherSheets.length > 0 && !keyField && (
+                    <p className='border-t border-border-default pt-3 text-[11px] text-gray-9'>
+                      {t`Only the first sheet is imported. To import table rows from the other sheets, turn on "Unique Value Check" for a field in the form builder.`}
+                    </p>
+                  )}
+                  {otherSheets.length > 0 && keyField && !keyColumn && (
+                    <p className='border-t border-border-default pt-3 text-[11px] text-gray-9'>
+                      {t`Map a column to ${keyFieldName} to import table rows from the other sheets.`}
+                    </p>
+                  )}
 
                   {/* Action Bar */}
                   <div className='flex items-center justify-between border-t border-border-default pt-3'>
