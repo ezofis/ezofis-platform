@@ -23,22 +23,21 @@ export const SandboxMobileBar = () => {
   const isSandbox = useIsSandbox()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const appSetUp = useSandboxStore((s) => s.status?.appSetUp !== false)
+  // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
+  const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
   if (!isSandbox) return null
   return (
     <div className='sbx-mbar'>
       <span className='sbx-pill'>{t`SANDBOX`}</span>
       <span className='sbx-mbar-note'>{t`Not your live App`}</span>
-      {!appSetUp && (
-        <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
-          {t`Push to App`}
-        </button>
-      )}
-      {appSetUp && (
-        <button type='button' onClick={() => void switchTo('live')}>
-          {t`Switch to App`}
-        </button>
-      )}
+      <button
+        type='button'
+        onClick={() =>
+          preLive ? setOpen({ pushAllOpen: true }) : void switchTo('live')
+        }
+      >
+        {t`Switch to App`}
+      </button>
     </div>
   )
 }
@@ -53,7 +52,8 @@ export const SandboxBanner = () => {
   const isGuestShare = useIsGuestShare()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const appSetUp = useSandboxStore((s) => s.status?.appSetUp !== false)
+  // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
+  const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
   // Same rule as the profile menu: only when this person may switch, and the App exists.
   const canSwitch = useSandboxStore((s) => Boolean(s.status?.canSwitch))
   const switching = useSandboxStore((s) => s.switching)
@@ -121,13 +121,13 @@ export const SandboxBanner = () => {
         <b>{t`Nothing here affects your live workspace.`}</b>
       </span>
       <span className='sbx-banner-r'>
-        {!appSetUp && (
+        {preLive && (
           <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
             {t`Switch to App`}
             <Icon name='lucide:chevron-right' />
           </button>
         )}
-        {appSetUp && canSwitch && (
+        {!preLive && canSwitch && (
           <button
             disabled={switching}
             type='button'

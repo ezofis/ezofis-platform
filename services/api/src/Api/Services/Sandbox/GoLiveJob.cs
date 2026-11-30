@@ -75,13 +75,7 @@ public sealed class GoLiveJob(
             await Step("Copying your workflows, forms and folders", 60);
             var copy = await copier.CopyAllAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id,
                 sbx.Email ?? job.RequestedBy ?? "", ct);
-            // The App now has the setup: its users go straight to the dashboard, not the setup wizard.
-            await using (var appDb = new Npgsql.NpgsqlConnection(app.ConnectionString))
-            {
-                await appDb.OpenAsync(ct);
-                await using var cmd = new Npgsql.NpgsqlCommand("UPDATE users.\"Users\" SET \"Configuration\" = 1 WHERE \"Configuration\" = 0", appDb);
-                await cmd.ExecuteNonQueryAsync(ct);
-            }
+            // The App's own first-run setup (users.Configuration) stays as created: App and Sandbox each run it once.
 
             await Step("Linking Sandbox and App", 90);
             var appRow = await db.Tenants.FirstAsync(t => t.Id == p.AppTenantId, ct);

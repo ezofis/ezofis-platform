@@ -66,9 +66,8 @@ const UserMenu = () => {
             label={t`Preferences`}
             onClick={() => goto('preferences')}
           />
-          {/* Started in the sandbox: no Switch to App until the setup has been pushed (the App does not exist yet). */}
-          {sandbox?.canSwitch &&
-          !(sandbox.environment === 'sandbox' && sandbox.appSetUp === false) ? (
+          {/* App and Sandbox each run their own setup: switching never needs a push first. */}
+          {sandbox?.canSwitch ? (
             <MenuItem
               icon='lucide:arrow-left-right'
               label={
@@ -93,11 +92,11 @@ const UserMenu = () => {
               }}
             />
           ) : null}
-          {/* First push only (it creates the App for a sign-up sandbox); later changes: ⋯ → Push to App per item. */}
-          {inSandbox && sandbox?.appSetUp === false ? (
+          {/* Sign-up sandbox with no App yet: Switch to App creates the App first (go live), then opens it. */}
+          {inSandbox && sandbox?.preLive ? (
             <MenuItem
-              icon='lucide:cloud-upload'
-              label={t`Push everything to App`}
+              icon='lucide:arrow-left-right'
+              label={t`Switch to App`}
               onClick={() => setSandboxOpen({ pushAllOpen: true })}
             />
           ) : null}

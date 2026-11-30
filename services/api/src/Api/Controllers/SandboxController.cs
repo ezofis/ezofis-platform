@@ -122,7 +122,6 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             var result = await copier.PushAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id, Email() ?? "", kind, request.Id.Trim(), ct);
             if (result.Workflows + result.Forms + result.Folders == 0)
                 return NotFound(new { error = $"That {kind} was not found in the sandbox." });
-            await MarkAppSetUpAsync(app.ConnectionString, ct);
             logger.LogInformation("Pushed {Kind} {Id} from sandbox {Sandbox} to App {App} by {Email}.", kind, request.Id, sbx.Id, app.Id, Email());
             return Ok(result);
         }
@@ -182,7 +181,6 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         try
         {
             var result = await copier.PushManyAsync(sbx.ConnectionString, sbx.Id, app.ConnectionString, app.Id, Email() ?? "", w, r, f, ct);
-            await MarkAppSetUpAsync(app.ConnectionString, ct);
             logger.LogInformation("Pushed everything from sandbox {Sandbox} to App {App} by {Email}: {Workflows} workflows, {Folders} folders, {Forms} forms.",
                 sbx.Id, app.Id, Email(), w.Length, r.Length, f.Length);
             return Ok(result);
@@ -214,18 +212,6 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         await using var db = await catalogFactory.CreateDbContextAsync(ct);
         var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
         return t is not null && SandboxService.IsPreLiveSandbox(t) ? t : null;
-    }
-
-    /// <summary>
-    /// Setup pushed from the sandbox: the App's users skip the Accounts Payable setup wizard (users.Configuration = 1),
-    /// as a sandbox made from a set-up App does. Without this the App would ask for the setup that was just pushed.
-    /// </summary>
-    private static async Task MarkAppSetUpAsync(string appConnectionString, CancellationToken ct)
-    {
-        await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
-        await conn.OpenAsync(ct);
-        await using var cmd = new Npgsql.NpgsqlCommand("UPDATE users.\"Users\" SET \"Configuration\" = 1 WHERE \"Configuration\" = 0", conn);
-        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     private static int Count(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> changes, string kind, string state) =>
@@ -273,7 +259,6 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
     public async Task<IActionResult> Switch(
         [FromServices] IDbContextFactory<CatalogDbContext> catalogFactory,
         [FromServices] IServiceScopeFactory scopeFactory,
-        [FromServices] SandboxSetupCopier copier,
         CancellationToken ct)
     {
         var email = Email();
@@ -287,21 +272,7 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         var member = await db.UserTenants.AsNoTracking().AnyAsync(u => u.TenantId == targetId && u.Email.ToLower() == email.ToLower(), ct);
         if (!member) return StatusCode(StatusCodes.Status403Forbidden, new { error = $"Your account is not a user in {target.Environment}." });
 
-        // App → its sandbox: a sandbox that existed before the App was set up gets the App's setup now (once), so it
-        // opens on the dashboard rather than the setup wizard. Before the token, so the new session reads Configuration = 1.
-        if (target.Environment == SaaSApp.Catalog.Entities.TenantEnvironment.Sandbox && target.PairedTenantId == current.Id)
-        {
-            try
-            {
-                await copier.SyncAppSetupIntoSandboxAsync(current.ConnectionString, current.Id, target.ConnectionString, target.Id,
-                    current.Email ?? email, ct);
-            }
-            catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
-            {
-                // Never block the switch: the sandbox still opens, with the setup wizard as before.
-                logger.LogError(ex, "Copying App {App} setup into sandbox {Sandbox} failed.", current.Id, target.Id);
-            }
-        }
+        // No setup is copied or marked here: App and Sandbox each keep their own first-run setup (users.Configuration).
 
         // The tenant provider reads this item first; point it at the target so the users query filter matches.
         var tenantItemKey = HttpTenantProvider.ResolvedTenantIdFromEmailItemKey;

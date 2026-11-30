@@ -91,103 +91,117 @@ const inFlight = new Set<PushKind>()
 
 const createSandboxStore = () =>
   create<Store>()((set, get) => ({
-  bgCreating: false,
-  chooserOpen: false,
-  confirmCreateOpen: false,
-  itemStates: {},
-  preparingOpen: false,
-  progressOpen: false,
-  pushAllOpen: false,
-  pushTarget: null,
-  status: null,
-  switching: false,
-  viewOnly: false,
+    bgCreating: false,
+    chooserOpen: false,
+    confirmCreateOpen: false,
+    itemStates: {},
+    preparingOpen: false,
+    progressOpen: false,
+    pushAllOpen: false,
+    pushTarget: null,
+    status: null,
+    switching: false,
+    viewOnly: false,
 
-  askCreateSandbox: () => set({ confirmCreateOpen: true }),
+    askCreateSandbox: () => set({ confirmCreateOpen: true }),
 
-  closeChooser: () => {
-    safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
-    set({ chooserOpen: false })
-  },
-
-  createSandbox: async () => {
-    const { data, error } = await createSandbox()
-    if (!data) return error
-    set({ confirmCreateOpen: false, progressOpen: true })
-    return ''
-  },
-
-  load: async () => {
-    const { data } = await getSandboxStatus()
-    if (!data) return
-    // Sign-in always lands in the App; the sandbox is opened only from the App ⇄ Sandbox switcher in the top bar.
-    // No "Where do you want to go?" screen and no automatic switch to a remembered environment.
-    set({ status: data })
-  },
-  loadItemStates: async (kind, force) => {
-    if (inFlight.has(kind) || (!force && get().itemStates[kind])) return
-    inFlight.add(kind)
-    const { data } = await getItemStates(kind)
-    inFlight.delete(kind)
-    if (data) set((s) => ({ itemStates: { ...s.itemStates, [kind]: data } }))
-  },
-
-  openUpgrade: () => {
-    const { status, viewOnly } = get()
-    // Trial ended: the trial-ended screen covers every page but /upgrade.
-    const trialEnded = Boolean(status?.locked || viewOnly)
-    // Upgrading belongs to the App: from a sandbox, switch to the App and open it there.
-    if (status?.environment === 'sandbox') {
-      void get().switchTo(
-        'live',
-        false,
-        trialEnded ? '/upgrade' : '/settings?page=license',
-      )
-      return
-    }
-    // Lazy imports: the router imports the route tree, which imports this store.
-    void Promise.all([
-      import('@/lib/tanstack-router/router'),
-      import('@/pages/settings/helpers/settingsNavigation'),
-      import('@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'),
-    ]).then(
-      ([{ router }, { openSettingsPage }, { shouldLockAppNavigation }]) => {
-        if (trialEnded || shouldLockAppNavigation())
-          return router.navigate({ to: '/upgrade' })
-        openSettingsPage('license')
-        return router.navigate({ search: { page: 'license' }, to: '/settings' })
-      },
-    )
-  },
-
-  /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
-  switchTo: async (target, remember, path) => {
-    safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
-    if (remember)
-      safe(() => localStorage.setItem(CHOICE_KEY, target), undefined)
-    if (get().status?.environment === target) {
+    closeChooser: () => {
+      safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
       set({ chooserOpen: false })
+    },
+
+    createSandbox: async () => {
+      const { data, error } = await createSandbox()
+      if (!data) return error
+      set({ confirmCreateOpen: false, progressOpen: true })
       return ''
-    }
-    set({ switching: true })
-    const { data, error } = await switchEnvironment()
-    if (!data) {
-      set({ switching: false })
-      return error
-    }
-    const identity = { ...data.login, tenantId: data.tenantId }
-    setToLocalStorage(identity, 'identity')
-    setToLocalStorage(String(data.tenantId), 'tenantId', 'STRING')
-    safe(() => localStorage.removeItem('session'), undefined)
-    globalThis.location.assign(path ?? '/')
-    return ''
-  },
+    },
 
-  setOpen: (patch) => set(patch),
+    load: async () => {
+      const { data } = await getSandboxStatus()
+      if (!data) return
+      // Sign-in always lands in the App; the sandbox is opened only from the App ⇄ Sandbox switcher in the top bar.
+      // No "Where do you want to go?" screen and no automatic switch to a remembered environment.
+      set({ status: data })
+    },
+    loadItemStates: async (kind, force) => {
+      if (inFlight.has(kind) || (!force && get().itemStates[kind])) return
+      inFlight.add(kind)
+      const { data } = await getItemStates(kind)
+      inFlight.delete(kind)
+      if (data) set((s) => ({ itemStates: { ...s.itemStates, [kind]: data } }))
+    },
 
-  setPushTarget: (pushTarget) => set({ pushTarget }),
+    openUpgrade: () => {
+      const { status, viewOnly } = get()
+      // Trial ended: the trial-ended screen covers every page but /upgrade.
+      const trialEnded = Boolean(status?.locked || viewOnly)
+      // Upgrading belongs to the App: from a sandbox, switch to the App and open it there.
+      if (status?.environment === 'sandbox') {
+        void get().switchTo(
+          'live',
+          false,
+          trialEnded ? '/upgrade' : '/settings?page=license',
+        )
+        return
+      }
+      // Lazy imports: the router imports the route tree, which imports this store.
+      void Promise.all([
+        import('@/lib/tanstack-router/router'),
+        import('@/pages/settings/helpers/settingsNavigation'),
+        import('@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'),
+      ]).then(
+        ([{ router }, { openSettingsPage }, { shouldLockAppNavigation }]) => {
+          if (trialEnded || shouldLockAppNavigation())
+            return router.navigate({ to: '/upgrade' })
+          openSettingsPage('license')
+          return router.navigate({
+            search: { page: 'license' },
+            to: '/settings',
+          })
+        },
+      )
+    },
 
-  setStatus: (status) => set({ status }),
+    /** Swaps the token to the paired tenant and reloads the app there. Returns an error text or ''. */
+    switchTo: async (target, remember, path) => {
+      safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+      if (remember)
+        safe(() => localStorage.setItem(CHOICE_KEY, target), undefined)
+      if (get().status?.environment === target) {
+        set({ chooserOpen: false })
+        return ''
+      }
+      set({ switching: true })
+      const { data, error } = await switchEnvironment()
+      if (!data) {
+        set({ switching: false })
+        return error
+      }
+      const identity = { ...data.login, tenantId: data.tenantId }
+      setToLocalStorage(identity, 'identity')
+      setToLocalStorage(String(data.tenantId), 'tenantId', 'STRING')
+      safe(() => localStorage.removeItem('session'), undefined)
+      // The other workspace has its own user session and its own first-run setup: drop this one's, so the next page
+      // load fetches /userSession again (a leftover "already fetched" flag from sign-in left the name blank, "U").
+      safe(
+        () => sessionStorage.removeItem('ezofis.userSessionFetched'),
+        undefined,
+      )
+      safe(() => localStorage.removeItem('isApSetUpCompleted'), undefined)
+      safe(
+        () => localStorage.removeItem('restrictNavigationUntilApSetup'),
+        undefined,
+      )
+      globalThis.location.assign(path ?? '/')
+      return ''
+    },
+
+    setOpen: (patch) => set(patch),
+
+    setPushTarget: (pushTarget) => set({ pushTarget }),
+
+    setStatus: (status) => set({ status }),
   }))
 
 // Dev server only: after a live code update Vite can load this file twice, and a screen using the second, empty copy
