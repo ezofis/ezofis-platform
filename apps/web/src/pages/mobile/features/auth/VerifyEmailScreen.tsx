@@ -137,7 +137,7 @@ export function VerifyEmailScreen({ onBack }: VerifyEmailScreenProps) {
 
       showToast({ message: t`Email verified`, variant: 'success' })
       setSignUpUserData({ loginType: loginType || 'EZOFIS' })
-      void navigate({ to: '/reset-password' })
+      void navigate({ to: '/account-creation' })
     } catch {
       setError(t`We couldn't verify your code. Try again.`)
     } finally {

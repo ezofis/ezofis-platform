@@ -191,7 +191,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         // skip verify screen
         navigate({
           to: resolveAuthPath(
-            '/reset-password',
+            '/account-creation',
             isWhiteLabel,
           ) as NavigateOptions['to'],
         })
@@ -255,7 +255,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         return
       }
 
-      navigate({ to: '/reset-password' })
+      navigate({ to: '/account-creation' })
     } catch (e: unknown) {
       console.error(e)
       const errorMsg = errorMessage(e)

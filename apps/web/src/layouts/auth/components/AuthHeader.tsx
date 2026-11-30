@@ -37,7 +37,7 @@ const AuthHeader = ({ className, logoClassName }: Props) => {
       to: resolveAuthPath('/sign-in', isWhiteLabel),
     },
     {
-      currentPath: resolveAuthPath('/reset-password', isWhiteLabel),
+      currentPath: resolveAuthPath('/account-creation', isWhiteLabel),
       description: t`Changed your mind?`,
       label: t`Go Back`,
       // Complete setup is only reached from sign-up, so go back to it.

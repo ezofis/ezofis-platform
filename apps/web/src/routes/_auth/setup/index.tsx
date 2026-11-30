@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import ResetPasswordPage from '@/pages/reset-password/ResetPasswordPage'
+import AccountCreationPage from '@/pages/account-creation/AccountCreationPage'
 
 export const Route = createFileRoute('/_auth/setup/')({
   component: RouteComponent,
@@ -9,5 +9,5 @@ export const Route = createFileRoute('/_auth/setup/')({
 })
 
 function RouteComponent() {
-  return <ResetPasswordPage />
+  return <AccountCreationPage />
 }
