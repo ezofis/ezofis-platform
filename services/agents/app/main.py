@@ -3530,8 +3530,15 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
         Intent.RAMCO_OCR: get_settings().ramco_ocr_model,
     }.get(intent, "")
     agent_default_model = (agent_default_model or "").strip()
+    # Classification / Ramco OCR: the tenant's catalog models (per-agent row,
+    # then tenant-wide, with their fallbacks) come before CLASSIFICATION_MODEL /
+    # RAMCO_OCR_MODEL, the way generic OCR treats OCR_AGENT_MODEL. The agent's
+    # own model is used only when the tenant has no catalog model. A model the
+    # request names (a preset with a key) still wins over both.
+    catalog_first_default_model = ""
     if agent_default_model and not preset_has_api_key(explicit_model.strip()):
-        explicit_model = agent_default_model
+        explicit_model = ""
+        catalog_first_default_model = agent_default_model
 
     # Resolve this request's tenant/agent model selection once, up front.
     # Document-job agents (AP, OCR, Summary) get a frozen override dict carried on
@@ -3587,6 +3594,8 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
         ocr_model = (get_settings().ocr_agent_model or "").strip()
         if ocr_model and preset_has_api_key(ocr_model):
             llm_overrides = preset_call_overrides(ocr_model)
+    if llm_overrides is None and catalog_first_default_model:
+        llm_overrides = preset_call_overrides(catalog_first_default_model) or {"model": catalog_first_default_model}
     if llm_overrides is None:
         # No explicit/tenant selection — freeze the adapter's current
         # process-wide default so a document-job request's LLM call(s) are

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from app.agents.ocr_helpers import resolve_pageno
+from app.catalog.tenant_llm import job_fallback_chain
 from app.classification_skills.contract import numeric_id
 from app.config import Settings, get_settings
 from app.core.dispatcher import Dispatcher
@@ -174,5 +175,7 @@ class RamcoOcrAgent:
             ocr_engine=DispatcherOcrEngine(self._dispatcher),
             llm=self._llm,
             llm_overrides=job.get("llm_overrides"),
+            # Catalog fallback, then 2nd fallback: tried in order if the main model's call fails.
+            fallback_overrides=job_fallback_chain(job),
         )
 

@@ -30,7 +30,7 @@ import litellm
 
 from app.config import Settings, get_settings
 from app.control import agent_request_log
-from app.llm.model_presets import preset_call_overrides
+from app.llm.model_presets import is_reasoning_model, preset_call_overrides
 from app.llm.failover import AllModelsFailed, FailoverPolicy, failover_candidates, run_with_failover
 
 logger = logging.getLogger("orchestrator.llm")
@@ -352,9 +352,10 @@ class LLMAdapter:
             kwargs["api_key"] = resolved_api_key
         if resolved_api_version:
             kwargs["api_version"] = resolved_api_version
-        # GPT-5 / Azure reasoning deployments reject temperature and
+        # Reasoning deployments (GPT-5, GPT-6 such as gpt-6-luna, or any preset
+        # with reasoning_effort / the Responses API) reject temperature and
         # max_tokens; LiteLLM maps completion tokens when this is set.
-        if "gpt-5" in (model or "").lower():
+        if is_reasoning_model(model):
             kwargs["max_completion_tokens"] = max_completion_tokens or 4096
             if reasoning_effort:
                 kwargs["reasoning_effort"] = reasoning_effort
