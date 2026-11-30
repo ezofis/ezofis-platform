@@ -20,7 +20,7 @@ const StepFooter = ({ disabled, loading, onNext }: Props) => {
     step === FIRST_STEP
       ? navigate({
           to: resolveAuthPath(
-            '/reset-password',
+            '/account-creation',
             isWhiteLabel,
           ) as NavigateOptions['to'],
         })

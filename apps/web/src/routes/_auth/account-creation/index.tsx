@@ -1,11 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
+import AccountCreationPage from '@/pages/account-creation/AccountCreationPage'
 import { AdaptiveScreen, CompleteSetupScreen } from '@/pages/mobile'
-import ResetPasswordPage from '@/pages/reset-password/ResetPasswordPage'
 
-export const Route = createFileRoute('/_auth/reset-password/')({
+export const Route = createFileRoute('/_auth/account-creation/')({
   component: RouteComponent,
   staticData: {
-    pageTitle: 'Reset Password',
+    pageTitle: 'Account Creation',
   },
 })
 
@@ -13,7 +13,7 @@ function RouteComponent() {
   return (
     <AdaptiveScreen
       mobile={<CompleteSetupScreen />}
-      web={<ResetPasswordPage />}
+      web={<AccountCreationPage />}
     />
   )
 }

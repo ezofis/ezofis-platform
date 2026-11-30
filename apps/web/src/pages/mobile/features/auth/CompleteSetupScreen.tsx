@@ -35,7 +35,6 @@ export function CompleteSetupScreen() {
     signUpUserData.organisation || '',
   )
   const [password, setPassword] = useState(signUpUserData.password || '')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [consentError, setConsentError] = useState<string | null>(null)
@@ -75,8 +74,6 @@ export function CompleteSetupScreen() {
       if (unmet) {
         return "Your password doesn't meet the requirements. Please check the password requirements and try again."
       }
-      if (password !== confirmPassword)
-        return "The passwords don't match. Please try again."
     }
     return null
   }
@@ -289,19 +286,6 @@ export function CompleteSetupScreen() {
                   )
                 })}
               </ul>
-
-              <AppInput
-                autoComplete='new-password'
-                label='Confirm password'
-                name='confirmPassword'
-                placeholder='••••••••'
-                type={showPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value)
-                  setError(null)
-                }}
-              />
             </>
           ) : null}
 

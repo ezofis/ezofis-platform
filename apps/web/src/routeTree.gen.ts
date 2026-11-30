@@ -99,11 +99,11 @@ import { Route as AppFoldersCompareRouteImport } from './routes/_app/folders_.co
 import { Route as AppMyAccountChar123SlugChar125RouteImport } from './routes/_app/my-account.{-$slug}'
 import { Route as AppReportsReportIdRouteImport } from './routes/_app/reports_.$reportId'
 import { Route as AppUpgradeSuccessRouteImport } from './routes/_app/upgrade_.success'
+import { Route as AuthAccountCreationIndexRouteImport } from './routes/_auth/account-creation/index'
 import { Route as AuthForgotPasswordIndexRouteImport } from './routes/_auth/forgot-password/index'
 import { Route as AuthLoginIndexRouteImport } from './routes/_auth/login/index'
 import { Route as AuthNewuserIndexRouteImport } from './routes/_auth/newuser/index'
 import { Route as AuthRecoverIndexRouteImport } from './routes/_auth/recover/index'
-import { Route as AuthResetPasswordIndexRouteImport } from './routes/_auth/reset-password/index'
 import { Route as AuthSetupIndexRouteImport } from './routes/_auth/setup/index'
 import { Route as AuthSignInIndexRouteImport } from './routes/_auth/sign-in/index'
 import { Route as AuthSignUpIndexRouteImport } from './routes/_auth/sign-up/index'
@@ -567,6 +567,12 @@ const AppUpgradeSuccessRoute = AppUpgradeSuccessRouteImport.update({
   path: '/upgrade/success',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AuthAccountCreationIndexRoute =
+  AuthAccountCreationIndexRouteImport.update({
+    id: '/account-creation/',
+    path: '/account-creation/',
+    getParentRoute: () => AuthRouteRoute,
+  } as any)
 const AuthForgotPasswordIndexRoute = AuthForgotPasswordIndexRouteImport.update({
   id: '/forgot-password/',
   path: '/forgot-password/',
@@ -585,11 +591,6 @@ const AuthNewuserIndexRoute = AuthNewuserIndexRouteImport.update({
 const AuthRecoverIndexRoute = AuthRecoverIndexRouteImport.update({
   id: '/recover/',
   path: '/recover/',
-  getParentRoute: () => AuthRouteRoute,
-} as any)
-const AuthResetPasswordIndexRoute = AuthResetPasswordIndexRouteImport.update({
-  id: '/reset-password/',
-  path: '/reset-password/',
   getParentRoute: () => AuthRouteRoute,
 } as any)
 const AuthSetupIndexRoute = AuthSetupIndexRouteImport.update({
@@ -728,11 +729,11 @@ export interface FileRoutesByFullPath {
   '/upgrade/success': typeof AppUpgradeSuccessRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents/': typeof AppAgentsIndexRoute
+  '/account-creation/': typeof AuthAccountCreationIndexRoute
   '/forgot-password/': typeof AuthForgotPasswordIndexRoute
   '/login/': typeof AuthLoginIndexRoute
   '/newuser/': typeof AuthNewuserIndexRoute
   '/recover/': typeof AuthRecoverIndexRoute
-  '/reset-password/': typeof AuthResetPasswordIndexRoute
   '/setup/': typeof AuthSetupIndexRoute
   '/sign-in/': typeof AuthSignInIndexRoute
   '/sign-up/': typeof AuthSignUpIndexRoute
@@ -830,11 +831,11 @@ export interface FileRoutesByTo {
   '/upgrade/success': typeof AppUpgradeSuccessRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents': typeof AppAgentsIndexRoute
+  '/account-creation': typeof AuthAccountCreationIndexRoute
   '/forgot-password': typeof AuthForgotPasswordIndexRoute
   '/login': typeof AuthLoginIndexRoute
   '/newuser': typeof AuthNewuserIndexRoute
   '/recover': typeof AuthRecoverIndexRoute
-  '/reset-password': typeof AuthResetPasswordIndexRoute
   '/setup': typeof AuthSetupIndexRoute
   '/sign-in': typeof AuthSignInIndexRoute
   '/sign-up': typeof AuthSignUpIndexRoute
@@ -937,11 +938,11 @@ export interface FileRoutesById {
   '/_app/upgrade_/success': typeof AppUpgradeSuccessRoute
   '/portals_/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
+  '/_auth/account-creation/': typeof AuthAccountCreationIndexRoute
   '/_auth/forgot-password/': typeof AuthForgotPasswordIndexRoute
   '/_auth/login/': typeof AuthLoginIndexRoute
   '/_auth/newuser/': typeof AuthNewuserIndexRoute
   '/_auth/recover/': typeof AuthRecoverIndexRoute
-  '/_auth/reset-password/': typeof AuthResetPasswordIndexRoute
   '/_auth/setup/': typeof AuthSetupIndexRoute
   '/_auth/sign-in/': typeof AuthSignInIndexRoute
   '/_auth/sign-up/': typeof AuthSignUpIndexRoute
@@ -1043,11 +1044,11 @@ export interface FileRouteTypes {
     | '/upgrade/success'
     | '/portals/$tenantId/$portalId'
     | '/agents/'
+    | '/account-creation/'
     | '/forgot-password/'
     | '/login/'
     | '/newuser/'
     | '/recover/'
-    | '/reset-password/'
     | '/setup/'
     | '/sign-in/'
     | '/sign-up/'
@@ -1145,11 +1146,11 @@ export interface FileRouteTypes {
     | '/upgrade/success'
     | '/portals/$tenantId/$portalId'
     | '/agents'
+    | '/account-creation'
     | '/forgot-password'
     | '/login'
     | '/newuser'
     | '/recover'
-    | '/reset-password'
     | '/setup'
     | '/sign-in'
     | '/sign-up'
@@ -1251,11 +1252,11 @@ export interface FileRouteTypes {
     | '/_app/upgrade_/success'
     | '/portals_/$tenantId/$portalId'
     | '/_app/agents/'
+    | '/_auth/account-creation/'
     | '/_auth/forgot-password/'
     | '/_auth/login/'
     | '/_auth/newuser/'
     | '/_auth/recover/'
-    | '/_auth/reset-password/'
     | '/_auth/setup/'
     | '/_auth/sign-in/'
     | '/_auth/sign-up/'
@@ -1917,6 +1918,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUpgradeSuccessRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_auth/account-creation/': {
+      id: '/_auth/account-creation/'
+      path: '/account-creation'
+      fullPath: '/account-creation/'
+      preLoaderRoute: typeof AuthAccountCreationIndexRouteImport
+      parentRoute: typeof AuthRouteRoute
+    }
     '/_auth/forgot-password/': {
       id: '/_auth/forgot-password/'
       path: '/forgot-password'
@@ -1943,13 +1951,6 @@ declare module '@tanstack/react-router' {
       path: '/recover'
       fullPath: '/recover/'
       preLoaderRoute: typeof AuthRecoverIndexRouteImport
-      parentRoute: typeof AuthRouteRoute
-    }
-    '/_auth/reset-password/': {
-      id: '/_auth/reset-password/'
-      path: '/reset-password'
-      fullPath: '/reset-password/'
-      preLoaderRoute: typeof AuthResetPasswordIndexRouteImport
       parentRoute: typeof AuthRouteRoute
     }
     '/_auth/setup/': {
@@ -2095,22 +2096,22 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 )
 
 interface AuthRouteRouteChildren {
+  AuthAccountCreationIndexRoute: typeof AuthAccountCreationIndexRoute
   AuthForgotPasswordIndexRoute: typeof AuthForgotPasswordIndexRoute
   AuthLoginIndexRoute: typeof AuthLoginIndexRoute
   AuthNewuserIndexRoute: typeof AuthNewuserIndexRoute
   AuthRecoverIndexRoute: typeof AuthRecoverIndexRoute
-  AuthResetPasswordIndexRoute: typeof AuthResetPasswordIndexRoute
   AuthSetupIndexRoute: typeof AuthSetupIndexRoute
   AuthSignInIndexRoute: typeof AuthSignInIndexRoute
   AuthSignUpIndexRoute: typeof AuthSignUpIndexRoute
 }
 
 const AuthRouteRouteChildren: AuthRouteRouteChildren = {
+  AuthAccountCreationIndexRoute: AuthAccountCreationIndexRoute,
   AuthForgotPasswordIndexRoute: AuthForgotPasswordIndexRoute,
   AuthLoginIndexRoute: AuthLoginIndexRoute,
   AuthNewuserIndexRoute: AuthNewuserIndexRoute,
   AuthRecoverIndexRoute: AuthRecoverIndexRoute,
-  AuthResetPasswordIndexRoute: AuthResetPasswordIndexRoute,
   AuthSetupIndexRoute: AuthSetupIndexRoute,
   AuthSignInIndexRoute: AuthSignInIndexRoute,
   AuthSignUpIndexRoute: AuthSignUpIndexRoute,

@@ -20,7 +20,7 @@ const AuthLayout = ({ children }: Props) => {
   const isMobile = useIsMobile()
   const pathname = location.pathname.replace(/\/$/, '')
   const isResetPassword =
-    pathname === '/reset-password' || pathname === '/setup'
+    pathname === '/account-creation' || pathname === '/setup'
 
   useWhiteLabelDocumentTitle(WHITE_LABEL_TITLES[pathname] ?? 'Account')
 

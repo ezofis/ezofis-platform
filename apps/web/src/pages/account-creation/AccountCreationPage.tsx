@@ -23,7 +23,8 @@ import { companyFromEmail } from '@/utils/companyFromEmail'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
-const ResetPasswordPage = () => {
+/** Sign-up step 2 (Account): name, company and password. Route /account-creation (white-label: /setup). */
+const AccountCreationPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
   const isWhiteLabel = useIsWhiteLabel()
@@ -46,11 +47,8 @@ const ResetPasswordPage = () => {
     // A work email suggests the company (name@ezofis.com → Ezofis); Gmail etc. don't.
     signUpUserData.organisation || companyFromEmail(signUpUserData.email),
   )
-  const [password, setPassword] = useState(signUpUserData.password || '')
   // Coming back from onboarding keeps what was typed.
-  const [confirmPassword, setConfirmPassword] = useState(
-    signUpUserData.password || '',
-  )
+  const [password, setPassword] = useState(signUpUserData.password || '')
 
   const acceptedTerms = onBoardingStore((s) => s.termsAccepted)
   const setAcceptedTerms = onBoardingStore((s) => s.setTermsAccepted)
@@ -97,10 +95,6 @@ const ResetPasswordPage = () => {
       )
       if (unmetRequirement) {
         return "Your password doesn't meet the requirements. Please check the password requirements and try again."
-      }
-
-      if (password !== confirmPassword) {
-        return "The passwords don't match. Please try again."
       }
     }
     return null
@@ -232,15 +226,6 @@ const ResetPasswordPage = () => {
               }}
             />
             <PasswordRequirements password={password} />
-            <InputPassword
-              label='Confirm password'
-              value={confirmPassword}
-              required
-              onChange={(v) => {
-                setConfirmPassword(v)
-                setError(null)
-              }}
-            />
           </>
         )}
 
@@ -284,5 +269,5 @@ const ResetPasswordPage = () => {
   )
 }
 
-ResetPasswordPage.displayName = 'Reset' + 'PasswordPage'
-export default ResetPasswordPage
+AccountCreationPage.displayName = 'AccountCreationPage'
+export default AccountCreationPage

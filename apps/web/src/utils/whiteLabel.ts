@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react'
  * all EZOFIS branding (logo, copyright, "EZOFIS" copy, ezofis.com placeholders).
  */
 export const WHITE_LABEL_ROUTE_MAP: Record<string, string> = {
+  '/account-creation': '/setup',
   '/forgot-password': '/recover',
-  '/reset-password': '/setup',
   '/sign-in': '/login',
   '/sign-up': '/newuser',
 }

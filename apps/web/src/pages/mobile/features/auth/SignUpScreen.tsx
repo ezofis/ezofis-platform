@@ -176,7 +176,7 @@ export function SignUpScreen({
           return
         }
 
-        void navigate({ to: '/reset-password' })
+        void navigate({ to: '/account-creation' })
       } catch (e: unknown) {
         setError(errorMessage(e) || 'Google sign-up failed')
       } finally {
@@ -232,7 +232,7 @@ export function SignUpScreen({
         return
       }
 
-      void navigate({ to: '/reset-password' })
+      void navigate({ to: '/account-creation' })
     } catch (e: unknown) {
       console.error(e)
       const errorMsg = errorMessage(e)

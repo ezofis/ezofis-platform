@@ -94,7 +94,7 @@ const VerifyEmailForm = ({ onBack }: Props) => {
 
       navigate({
         to: resolveAuthPath(
-          '/reset-password',
+          '/account-creation',
           isWhiteLabel,
         ) as NavigateOptions['to'],
       })
