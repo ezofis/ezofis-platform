@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
+import { HoverCard } from '@mantine/core'
 import { useEffect } from 'react'
 import Icon from '@/components/base/icon/Icon'
-import Popover from '@/components/base/Popover'
 import showToast from '@/components/base/toast/showToast'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSandboxStore from './useSandboxStore'
@@ -13,6 +13,11 @@ import './sandbox.css'
  */
 const useIsSandbox = () =>
   useSandboxStore((s) => s.status?.environment === 'sandbox')
+
+/** Same look as the base Popover; the "What is Sandbox?" card opens on hover. */
+const hoverCardClassNames = {
+  dropdown: 'bg-surface-raised p-0 shadow-md border border-gray-3',
+}
 
 /**
  * Mobile layout (no top bar): a slim orange bar on top inside a sandbox, so it is always clear where you are,
@@ -73,11 +78,16 @@ export const SandboxBanner = () => {
     <div className='sbx-banner' role='status'>
       <span className='sbx-banner-l'>
         <b>{t`Sandbox`}</b>
-        <Popover
+        <HoverCard
+          classNames={hoverCardClassNames}
+          closeDelay={150}
           offset={10}
+          openDelay={100}
           position='bottom-start'
+          transitionProps={{ duration: 150 }}
           width={300}
-          target={
+        >
+          <HoverCard.Target>
             <button
               aria-label={t`What is the sandbox?`}
               className='sbx-banner-info'
@@ -85,36 +95,37 @@ export const SandboxBanner = () => {
             >
               <Icon name='lucide:info' />
             </button>
-          }
-        >
-          <div className='sbx-about'>
-            <b className='sbx-about-title'>
-              <Icon name='lucide:flask-conical' />
-              {t`What is Sandbox?`}
-            </b>
-            <p>
-              {t`A safe practice copy of your EZOFIS workspace, filled with sample documents.`}
-            </p>
-            <ul>
-              {points.map((point) => (
-                <li key={point}>
-                  <Icon name='lucide:check' />
-                  {point}
-                </li>
-              ))}
-            </ul>
-            <div className='sbx-about-ft'>
-              <span>{t`Open it any time from your profile menu.`}</span>
-              <a
-                href='https://help.ezofis.com/'
-                rel='noopener noreferrer'
-                target='_blank'
-              >
-                {t`Learn more`}
-              </a>
+          </HoverCard.Target>
+          <HoverCard.Dropdown>
+            <div className='sbx-about'>
+              <b className='sbx-about-title'>
+                <Icon name='lucide:flask-conical' />
+                {t`What is Sandbox?`}
+              </b>
+              <p>
+                {t`A safe practice copy of your EZOFIS workspace, filled with sample documents.`}
+              </p>
+              <ul>
+                {points.map((point) => (
+                  <li key={point}>
+                    <Icon name='lucide:check' />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+              <div className='sbx-about-ft'>
+                <span>{t`Open it any time from your profile menu.`}</span>
+                <a
+                  href='https://help.ezofis.com/'
+                  rel='noopener noreferrer'
+                  target='_blank'
+                >
+                  {t`Learn more`}
+                </a>
+              </div>
             </div>
-          </div>
-        </Popover>
+          </HoverCard.Dropdown>
+        </HoverCard>
       </span>
       <span className='sbx-banner-msg'>
         {t`You're testing in a sandbox.`}{' '}
