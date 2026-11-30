@@ -605,7 +605,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         // Same text for "no such user" and "user of another organization", so it does not say which emails exist.
         const string noAccount =
-            "We couldn't find an account for this email. Sign in with the method you signed up with, or use the same email address.";
+            "No account found for this email. Use the email you signed up with.";
 
         var user = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken);
         if (user == null)
@@ -700,16 +700,17 @@ public sealed class EzofisAuthService : IEzofisAuthService
                authStrategy.Equals(SaaSApp.Users.Domain.Entities.User.AuthStrategyOffice365, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The sign-in method to name in "You should login with ...": plain "Google" / "Microsoft", not the stored code (GoogleSSO, MS Entra ID ...).</summary>
     private static string DescribeExpectedProvider(SaaSApp.Users.Domain.Entities.User user)
     {
+        if (MatchesSocialProvider(user, "google"))
+            return "Google";
+
+        if (MatchesSocialProvider(user, "microsoft"))
+            return "Microsoft";
+
         if (!string.IsNullOrWhiteSpace(user.LoginType))
             return user.LoginType;
-
-        if (user.AuthStrategy?.Equals(SaaSApp.Users.Domain.Entities.User.AuthStrategyGoogle, StringComparison.OrdinalIgnoreCase) == true)
-            return "GOOGLE";
-
-        if (user.AuthStrategy?.Equals(SaaSApp.Users.Domain.Entities.User.AuthStrategyOffice365, StringComparison.OrdinalIgnoreCase) == true)
-            return "MICROSOFT";
 
         return user.AuthStrategy ?? "social provider";
     }
