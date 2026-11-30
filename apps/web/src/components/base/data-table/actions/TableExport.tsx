@@ -30,8 +30,14 @@ const LoadingDots = () => (
   </span>
 )
 
+export interface ExportSheet {
+  data: string[][]
+  headers: string[]
+  name: string
+}
 type ColumnScope = 'visible' | 'all'
 type FileFormat = 'csv' | 'excel'
+
 interface Props<TData> {
   table: TanstackTable<TData>
   fileName?: string
@@ -42,10 +48,32 @@ interface Props<TData> {
    */
   excelHeader?: () => ExcelExportHeader
   /**
+   * Excel only: more sheets after the main one, built from the exported
+   * records in the same order (for example one sheet per table field).
+   */
+  extraSheets?: (records: TData[]) => ExportSheet[]
+  /**
    * When set, "All rows" loads every record from the server (all pages, not
    * just the rows on screen) and exports those.
    */
   loadAllRows?: () => Promise<TData[]>
+}
+
+/** Excel sheet names: at most 31 characters, none of : \ / ? * [ ], unique. */
+const toSheetName = (name: string, used: Set<string>) => {
+  const base =
+    name
+      .replace(/[:\\/?*[\]]/g, ' ')
+      .replace(/^'+|'+$/g, '')
+      .trim()
+      .slice(0, 31) || 'Sheet'
+  let candidate = base
+  for (let n = 2; used.has(candidate.toLowerCase()); n++) {
+    const suffix = ` (${n})`
+    candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`
+  }
+  used.add(candidate.toLowerCase())
+  return candidate
 }
 
 type RowScope = 'selected' | 'all'
@@ -165,7 +193,12 @@ const buildExportRows = <TData,>(
     columns.map((column) => getCellValue(row, column.id)),
   )
 
-  return { data, headers, rowCount: rows.length }
+  return {
+    data,
+    headers,
+    records: rows.map((row) => row.original),
+    rowCount: rows.length,
+  }
 }
 
 const getColumnMetaExportValue = <TData,>(
@@ -173,8 +206,7 @@ const getColumnMetaExportValue = <TData,>(
 ) =>
   (
     column.columnDef.meta as
-      | { exportValue?: (row: unknown) => unknown }
-      | undefined
+      { exportValue?: (row: unknown) => unknown } | undefined
   )?.exportValue
 
 /** Builds the sheet from raw records (e.g. fetched from the database) instead of table rows. */
@@ -200,7 +232,7 @@ const buildExportRowsFromRecords = <TData,>(
     }),
   )
 
-  return { data, headers, rowCount: records.length }
+  return { data, headers, records, rowCount: records.length }
 }
 
 const downloadBlob = (blob: Blob, fileName: string) => {
@@ -219,6 +251,7 @@ const EXCEL_TYPE =
 
 const TableExport = <TData,>({
   excelHeader,
+  extraSheets,
   fileName = 'export',
   iconOnly = true,
   loadAllRows,
@@ -264,7 +297,7 @@ const TableExport = <TData,>({
     })
 
     try {
-      const { data, headers, rowCount } =
+      const { data, headers, records, rowCount } =
         rowScope === 'all' && loadAllRows
           ? buildExportRowsFromRecords(table, columnScope, await loadAllRows())
           : buildExportRows(table, columnScope, rowScope)
@@ -282,6 +315,16 @@ const TableExport = <TData,>({
       const sheet = XLSX.utils.aoa_to_sheet([headers, ...data])
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, sheet, 'Data')
+      if (fileFormat === 'excel' && extraSheets) {
+        const usedNames = new Set(['data'])
+        for (const extra of extraSheets(records)) {
+          XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.aoa_to_sheet([extra.headers, ...extra.data]),
+            toSheetName(extra.name, usedNames),
+          )
+        }
+      }
 
       const stamp = new Date().toISOString().slice(0, 10)
       const baseName = `${fileName}-${stamp}`
