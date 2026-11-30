@@ -4,11 +4,7 @@ import { createPortal } from 'react-dom'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
-import {
-  AUTO_OPEN_SANDBOX_KEY,
-  flag,
-  START_IN_SANDBOX_KEY,
-} from './startInSandbox'
+import { flag, START_IN_SANDBOX_KEY } from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -24,14 +20,14 @@ const wasSeen = (tenantId: string) => {
 
 /**
  * One-time tip for an App without a sandbox (trial or paid), pointing at the profile menu (like a game's first-run hint): the
- * workspace can now have a sandbox to practise in. Shown once per workspace while it has no sandbox yet; "Create
- * sandbox" opens the usual confirm dialog. Placed next to the profile menu trigger in the top bar; the dim layer,
- * ring and card go to <body> (fixed, measured from the trigger) so no page toolbar can cover them.
+ * workspace can have a sandbox to practise in. Shown once per workspace while it has no sandbox yet, as a small
+ * tooltip under the profile menu trigger (in <body>, measured from the trigger, so no page toolbar covers it).
  */
 const SandboxTip = () => {
   const { t } = useLingui()
   const isGuestShare = useIsGuestShare()
   const status = useSandboxStore((s) => s.status)
+  // Creates the sandbox if needed and opens it (no confirm screen).
   const askCreateSandbox = useSandboxStore((s) => s.askCreateSandbox)
   // Not while a sandbox screen is up (confirm, progress, running in the background).
   const busy = useSandboxStore(
@@ -82,29 +78,18 @@ const SandboxTip = () => {
   }
 
   const right = rect ? Math.max(8, window.innerWidth - rect.right - 4) : 16
+  // A small tooltip like the sandbox banner's (i): one short text and Open Sandbox under the profile menu.
+  // A click anywhere closes it for good.
   return (
     <>
       <span ref={anchor} hidden />
       {createPortal(
         <>
-          <div aria-hidden='true' className='sbx-tip-dim' onClick={dismiss} />
-          {rect && (
-            <span
-              aria-hidden='true'
-              className='sbx-tip-ring'
-              style={{
-                height: rect.height + 8,
-                left: rect.left - 4,
-                top: rect.top - 4,
-                width: rect.width + 8,
-              }}
-            />
-          )}
+          <div aria-hidden='true' className='sbx-tip-catch' onClick={dismiss} />
           <div
-            aria-labelledby='sbx-tip-title'
-            className='sbx-tip'
-            role='dialog'
-            style={{ right, top: (rect?.bottom ?? 56) + 14 }}
+            className='sbx-tip sbx-tip-simple'
+            role='tooltip'
+            style={{ right, top: (rect?.bottom ?? 56) + 12 }}
           >
             <button
               aria-label={t`Close`}
@@ -114,36 +99,16 @@ const SandboxTip = () => {
             >
               <Icon name='lucide:x' />
             </button>
-            <div className='sbx-tip-hd'>
-              <span className='sbx-tip-ic'>
-                <Icon name='lucide:flask-conical' />
-              </span>
-              <div>
-                <span className='sbx-tip-new'>{t`Tip`}</span>
-                <b id='sbx-tip-title'>{t`Practise safely in a sandbox`}</b>
-              </div>
-            </div>
             <p>
-              {t`A sandbox is a private copy of your setup: try new folders, forms and workflows there before your team sees them. Your real documents stay untouched.`}
+              {t`Practise first in your Sandbox: try your workflow with demo data and sample invoices. Nothing there changes your live App.`}
             </p>
-            <p className='sbx-tip-where'>
-              <Icon name='lucide:circle-user-round' />
-              {t`Find it any time in your profile menu → Switch to Sandbox / Switch to App. When you're ready, Push to App moves your setup to live.`}
-            </p>
-            <div className='sbx-tip-acts'>
-              <Button
-                label={t`Got it`}
-                size='sm'
-                variant='outline'
-                onClick={dismiss}
-              />
+            <div className='sbx-tip-simple-act'>
               <Button
                 icon='lucide:flask-conical'
-                label={t`Switch to Sandbox`}
+                label={t`Open Sandbox`}
                 size='sm'
                 onClick={() => {
                   dismiss()
-                  flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
                   askCreateSandbox()
                 }}
               />

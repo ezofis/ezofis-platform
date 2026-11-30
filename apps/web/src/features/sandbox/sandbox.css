@@ -1171,3 +1171,33 @@ html.sbx-on .sbx-topbar {
   margin-top: 8px;
   text-align: left;
 }
+
+/* App: the one-time sandbox tip as a small tooltip (same look as the sandbox banner's (i) tooltip). */
+.sbx-tip-catch {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.sbx-tip.sbx-tip-simple {
+  width: 300px;
+  gap: 0;
+  padding: 12px 34px 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+.sbx-tip.sbx-tip-simple p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--gray-12);
+}
+.sbx-tip.sbx-tip-simple .sbx-tip-x {
+  top: 8px;
+  right: 8px;
+}
+.sbx-tip-simple-act {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  margin-right: -20px;
+}

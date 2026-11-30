@@ -4,7 +4,6 @@ import Menu from '@/components/base/menu/Menu'
 import MenuDivider from '@/components/base/menu/MenuDivider'
 import MenuItem from '@/components/base/menu/MenuItem'
 import showToast from '@/components/base/toast/showToast'
-import { AUTO_OPEN_SANDBOX_KEY, flag } from '@/features/sandbox/startInSandbox'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { reloadToSignIn, resolveSignInPath } from '@/lib/branding/session'
@@ -23,10 +22,11 @@ const UserMenu = () => {
   const isGuestShare = useIsGuestShare()
   const sandbox = useSandboxStore((state) => state.status)
   const switchEnv = useSandboxStore((state) => state.switchTo)
-  const askCreateSandbox = useSandboxStore((state) => state.askCreateSandbox)
   const setSandboxOpen = useSandboxStore((state) => state.setOpen)
+  const createAndOpenSandbox = useSandboxStore(
+    (state) => state.createAndOpenSandbox,
+  )
   const inSandbox = sandbox?.environment === 'sandbox'
-  const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
   const goto = (slug: string) => {
     navigate({ params: { slug }, to: '/my-account/{-$slug}' })
@@ -46,7 +46,8 @@ const UserMenu = () => {
   }
 
   return (
-    <Menu position='bottom-end' target={<UserMenuTrigger />} width={224}>
+    <Menu position='bottom-end' target={<UserMenuTrigger />} width={260}>
+      {/* No Upgrade item here: Upgrade has its own button in the top bar. */}
       <User />
       <MenuDivider />
       {isGuestShare ? null : (
@@ -66,29 +67,39 @@ const UserMenu = () => {
             label={t`Preferences`}
             onClick={() => goto('preferences')}
           />
-          {/* App and Sandbox each run their own setup: switching never needs a push first. */}
-          {sandbox?.canSwitch ? (
+          {/* In the sandbox: straight to the App (nothing is copied; each runs its own setup). An older sign-up
+              sandbox without an App uses the preLive item below, which creates the App first. */}
+          {inSandbox && sandbox?.canSwitch && !sandbox.preLive ? (
             <MenuItem
-              icon='lucide:arrow-left-right'
-              label={
-                switchTarget === 'live'
-                  ? t`Switch to App`
-                  : t`Switch to Sandbox`
-              }
+              description={t`Go to your live workspace`}
+              icon='lucide:globe'
+              label={t`Switch to App`}
               onClick={async () => {
-                const error = await switchEnv(switchTarget)
+                const error = await switchEnv('live')
                 if (error) showToast({ message: error, variant: 'error' })
               }}
             />
           ) : null}
-          {!sandbox?.canSwitch && sandbox?.canCreateSandbox ? (
+          {/* In the App: open the sandbox. Not there yet (Activate with Sandbox off): it is created empty now and
+              opens on its own setup page, with the demo data and sample invoices. */}
+          {!inSandbox && (sandbox?.canSwitch || sandbox?.canCreateSandbox) ? (
             <MenuItem
-              icon='lucide:arrow-left-right'
-              label={t`Switch to Sandbox`}
-              onClick={() => {
-                // No sandbox yet: create it (a copy of the App's setup), then open it when ready.
-                flag.set(AUTO_OPEN_SANDBOX_KEY, '1')
-                askCreateSandbox()
+              description={t`Practise safely with sample data`}
+              icon='lucide:flask-conical'
+              label={t`Open Sandbox`}
+              onClick={async () => {
+                if (sandbox?.canSwitch) {
+                  const error = await switchEnv('sandbox')
+                  if (error) showToast({ message: error, variant: 'error' })
+                  return
+                }
+                // No sandbox yet: create it (empty) and open it, no extra screen in between.
+                showToast({
+                  message: t`Opening your sandbox…`,
+                  variant: 'success',
+                })
+                const error = await createAndOpenSandbox()
+                if (error) showToast({ message: error, variant: 'error' })
               }}
             />
           ) : null}

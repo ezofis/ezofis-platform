@@ -65,6 +65,8 @@ export interface V6SignupPayload {
   password?: string
   platform?: string
   signupSource?: string
+  /** Activate workspace with Sandbox activation on: sign-in opens the sandbox until the App is opened. */
+  startInSandbox?: boolean
   tenantId?: string | null
 }
 

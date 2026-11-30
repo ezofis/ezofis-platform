@@ -18,6 +18,7 @@ export const signUp = async (payload: any) => {
     password: payload.password,
     platform: 'Windows',
     signupSource: 'Web',
+    startInSandbox: Boolean(payload.startInSandbox),
     tenantId: null,
   }
   return await authApiV6.signUp(v6Payload)

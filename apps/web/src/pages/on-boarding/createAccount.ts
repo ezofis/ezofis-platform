@@ -1,16 +1,48 @@
 import { apiRouter } from '@/api/apiRouter'
+import { savePendingSignup } from '@/api/v6/pendingSignup'
 import showToast from '@/components/base/toast/showToast'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
+import onBoardingStore from './stores/onBoardingStore'
 
 let created = false
 
 /**
- * Creates the account from the details typed on the Complete setup page and signs in to it. It runs at the end of
- * onboarding, so Back can still change every detail until then. Returns an error text, or '' when the account exists
- * (a second call after a success does nothing, so a retry later in the last step never signs up twice).
+ * Personalize done: saves the answers and that sign-up should resume at `step` (Activate), so signing out and in
+ * again opens Activate. Never blocks the flow.
  */
-export const createAccount = async (isWhiteLabel: boolean): Promise<string> => {
+export const saveOnboardingProgress = async (step: number) => {
+  const data = authUserStore.getState().signUpUserData
+  if (!data.email || authUserStore.getState().isAuthenticated) return
+  const loginType = String(data.loginType || 'EZOFIS').toUpperCase()
+  const isSocial = loginType === 'GOOGLE' || loginType === 'MICROSOFT'
+  try {
+    await savePendingSignup({
+      answers: onBoardingStore.getState().answers,
+      email: String(data.email),
+      firstName: String(data.firstName ?? '').trim(),
+      lastName: String(data.lastName ?? '').trim(),
+      loginType,
+      organisation: String(data.organisation ?? '').trim(),
+      password: isSocial ? '' : String(data.password ?? ''),
+      step,
+    })
+  } catch (e: unknown) {
+    console.error(e)
+  }
+}
+
+/**
+ * Creates the workspace (the App database, on the 7-day trial) from the details typed on the Complete setup page and
+ * signs in to it. It runs at "Activate workspace", so Back can still change every detail until then. With
+ * `startInSandbox` the caller creates the sandbox next, and sign-in opens the sandbox until the App is opened.
+ * Returns an error text, or '' when the account exists (a second call after a success does nothing, so a retry later
+ * in the last step never signs up twice).
+ */
+export const createAccount = async (
+  isWhiteLabel: boolean,
+  startInSandbox = false,
+): Promise<string> => {
   if (created && authUserStore.getState().isAuthenticated) return ''
 
   const data = authUserStore.getState().signUpUserData
@@ -38,6 +70,7 @@ export const createAccount = async (isWhiteLabel: boolean): Promise<string> => {
       loginType,
       organisation: String(data.organisation ?? '').trim(),
       password,
+      startInSandbox,
     })
 
     if (!(status === 200 || status === 201 || result === 'Success')) {
