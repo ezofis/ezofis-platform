@@ -246,3 +246,28 @@ def test_master_with_vendor_code_name_and_gross_amount():
     # No grid column controls known: plain labels, which the PO lookup still reads back.
     lines = decode_form_line_items(fields["PODetail"], [])
     assert lines[0]["description"] == "Bolt" and lines[0]["qty"] == 2
+
+
+@pytest.mark.parametrize(
+    "po_number, label",
+    [
+        ("1005", "PO 1005"),
+        ("4500123", "PO 4500123"),
+        ("AUTO-0003", "PO AUTO-0003"),
+        ("PO-1001", "PO-1001"),
+        ("PO 1001", "PO 1001"),
+        ("po1234", "po1234"),
+        ("P.O. 77", "P.O. 77"),
+        ("POLAR-9", "PO POLAR-9"),
+    ],
+)
+def test_po_label_never_doubles_po(po_number, label):
+    assert po_auto_master.po_label(po_number) == label
+
+
+def test_notice_and_progress_do_not_say_po_po():
+    text = po_auto_master.notice("PO-1001", generated=False)
+    assert text.startswith("PO-1001 was not in your purchase order records.")
+    assert "PO PO" not in text
+    progress = po_auto_master.PROGRESS_PO_ADDED.format(po=po_auto_master.po_label("PO-1001"))
+    assert progress == "Purchase order added: PO-1001"
