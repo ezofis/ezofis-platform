@@ -1,0 +1,217 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "doc_type",
+    "decision",
+    "reason",
+    "ai_insight",
+    "confidence",
+    "invoice"
+  ],
+  "properties": {
+    "doc_type": {
+      "type": "string",
+      "enum": [
+        "invoice",
+        "other"
+      ],
+      "description": "invoice = a supplier invoice (or credit/debit note); other = anything else."
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "MATCHED",
+        "PARTIALLY_MATCHED",
+        "NOT_MATCHED",
+        "DUPLICATE",
+        "NON_INVOICE"
+      ],
+      "description": "The AP decision; routes the ticket. NON_INVOICE exactly when doc_type is other."
+    },
+    "reason": {
+      "type": "string",
+      "description": "One or two sentences a Verifier can act on: what the document is and why this decision."
+    },
+    "ai_insight": {
+      "type": "string",
+      "description": "One sentence for the inbox row (about 100 characters).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "invoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The invoice as printed. Text not on the document is an empty string; a number not printed is null.",
+      "required": [
+        "document_type",
+        "invoice_number",
+        "po_number",
+        "po_date",
+        "vendor",
+        "vendor_address",
+        "buyer",
+        "ship_to_address",
+        "currency",
+        "terms",
+        "invoice_date",
+        "due_date",
+        "subtotal",
+        "tax",
+        "total",
+        "lines"
+      ],
+      "properties": {
+        "document_type": {
+          "type": "string",
+          "description": "The document's title in capitals: INVOICE, TAX INVOICE, CREDIT NOTE, ..."
+        },
+        "invoice_number": {
+          "type": "string"
+        },
+        "po_number": {
+          "type": "string"
+        },
+        "po_date": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string",
+          "description": "The seller (letterhead or Bill From), never Bill To."
+        },
+        "vendor_address": {
+          "type": "string"
+        },
+        "buyer": {
+          "type": "string"
+        },
+        "ship_to_address": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string",
+          "description": "Payment terms as printed (Net 30)."
+        },
+        "invoice_date": {
+          "type": "string"
+        },
+        "due_date": {
+          "type": "string",
+          "description": "Only when printed."
+        },
+        "subtotal": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tax": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Invoice Total or Amount Due."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item_no",
+              "description",
+              "quantity",
+              "uom",
+              "rate",
+              "line_amount"
+            ],
+            "properties": {
+              "line_no": {
+                "type": "integer",
+                "computed": "index + 1",
+                "description": "Platform-computed 1-based row number."
+              },
+              "item_no": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Qty / Qty Shipped / Qty Invoiced, never Qty B/O."
+              },
+              "uom": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Unit price."
+              },
+              "line_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Row total."
+              }
+            }
+          }
+        }
+      }
+    },
+    "ap_label": {
+      "type": "string",
+      "computed": "{'MATCHED': 'Matched', 'PARTIALLY_MATCHED': 'Partially Matched', 'NOT_MATCHED': 'Not Matched', 'DUPLICATE': 'Duplicate', 'NON_INVOICE': 'Non-Invoice'}[decision]",
+      "description": "Platform-computed: the AP screens' label of the decision (the AP agent's default review labels).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_payment_terms": {
+      "type": "object",
+      "computed": "{'raw': invoice.terms != '' ? invoice.terms : null, 'normalized': null, 'invoice_date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'due_date': invoice.due_date != '' ? invoice.due_date : null}",
+      "description": "Platform-computed: the AP result's payment_terms block.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_extracted": {
+      "type": "object",
+      "computed": "{'invoice_header': {'Document Type': doc_type == 'other' ? 'other' : (invoice.document_type != '' ? invoice.document_type : 'INVOICE'), 'Invoice No': invoice.invoice_number != '' ? invoice.invoice_number : null, 'PO Number': invoice.po_number != '' ? invoice.po_number : null, 'PO DATE': invoice.po_date != '' ? invoice.po_date : null, 'Vendor Name': invoice.vendor != '' ? invoice.vendor : null, 'Currency': invoice.currency != '' ? invoice.currency : null, 'TERMS': invoice.terms != '' ? invoice.terms : null, 'PO Amount': null, 'Invoice Date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'Due Date': invoice.due_date != '' ? invoice.due_date : null, 'Invoice Amount': invoice.total, 'Invoice Tax Amount': invoice.tax, 'Buyer': invoice.buyer != '' ? invoice.buyer : null, 'Vendor Address': invoice.vendor_address != '' ? invoice.vendor_address : null, 'Ship To Address': invoice.ship_to_address != '' ? invoice.ship_to_address : null, 'Matched Status': decision == 'NON_INVOICE' ? null : ap_label}, 'Line Item': invoice.lines.map(l, {'line_no': l.line_no, 'item_no': l.item_no != '' ? l.item_no : null, 'description': l.description != '' ? l.description : null, 'quantity': l.quantity, 'uom': l.uom != '' ? l.uom : null, 'rate': l.rate, 'line_amount': l.line_amount})}",
+      "description": "Platform-computed: the AP result's 'Extracted Invoice JSON' block.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_result": {
+      "type": "object",
+      "computed": "{'decision': ap_label, 'score': 0.0, 'ai_insight': ai_insight, 'reason': reason, 'source_type': '', 'debug': {'Side-by-side Field Matching': [], 'Side-by-side Line Item matching': []}, 'payment_terms': ap_payment_terms, 'supplier_validation': {'status': null, 'mismatch': [], 'vendor_master_match': null, 'validation_details': {'reason': ''}}, 'invoice_errors': {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []}, 'back_order': {'detected': false, 'missing_qty_by_item': [], 'recommendation': 'NO_ACTION'}, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse. 4a: score and the match, supplier, duplicate and back-order blocks are their empty defaults; 4b and 4c fill them.",
+      "x-display": {
+        "hidden": true
+      }
+    }
+  }
+}

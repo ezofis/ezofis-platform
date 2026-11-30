@@ -1,0 +1,67 @@
+# Built-in agent: AP Invoice (generic). DIRECTORY form: see ../directory.py. The AP Agent as configuration: instructions, skills,
+# validators and an output contract, run by the generic runner. No AP code of its own.
+# 4a (this package): classify the document, read the invoice and its lines, and the AP-shaped `ap_result` the platform builds from the
+# answer (the object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b adds the PO match (find_record),
+# 4c the other checks (search_tickets, supplier, back order, GL coding, payment terms) and the full decision.
+agent: ap-invoice
+name: AP Invoice (generic)
+description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
+  the AP result the AP screens show (Decision Details, AP Dashboard, Matched Status columns).
+kind: decide
+model:
+  source: tenant_default
+  params:
+    temperature: 0.0
+    max_tool_rounds: 8
+    timeout_s: 300
+    # Output cap per model call (reasoning tokens count against it). A long invoice with many lines is the largest answer.
+    max_tokens: 16000
+    # A run that has used this many tokens without an accepted answer ends as a review instead of running on.
+    token_budget: 120000
+    # The fixed prompt (instructions and skills) is re-sent every tool round: cached input counts a quarter towards the budget.
+    cached_token_weight: 0.25
+tools:
+- read_document
+- load_skill
+- submit_output
+inputs:
+  documents:
+  - documents
+output:
+  routing:
+    field: decision
+    map:
+      MATCHED: MATCHED
+      PARTIALLY_MATCHED: PARTIALLY_MATCHED
+      NOT_MATCHED: NOT_MATCHED
+      DUPLICATE: DUPLICATE
+      NON_INVOICE: NON_INVOICE
+on_failure:
+  max_repairs: 2
+  outcome: needs_review
+  reason: validator_errors
+display:
+  tab_title: AP Agent
+  insight_field: ai_insight
+  summary_field: reason
+  headline_amount_field: invoice.total
+  currency_field: invoice.currency
+  reference_field: invoice.invoice_number
+  score_field: confidence
+  party_field: invoice.vendor
+  status_map:
+    MATCHED:
+      label: Matched
+      tone: success
+    PARTIALLY_MATCHED:
+      label: Partially matched
+      tone: warning
+    NOT_MATCHED:
+      label: Not matched
+      tone: danger
+    DUPLICATE:
+      label: Duplicate
+      tone: danger
+    NON_INVOICE:
+      label: Not an invoice
+      tone: neutral

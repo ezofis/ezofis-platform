@@ -1,0 +1,25 @@
+# A1 group: the answer is consistent with itself (doc type, decision, lines).
+validators:
+- id: A1-NON-INVOICE-DECISION
+  severity: error
+  expect: (doc_type == 'other') == (decision == 'NON_INVOICE')
+  message: "A document that is not an invoice (doc_type other) has decision NON_INVOICE, and NON_INVOICE is only for doc_type other."
+  applies_to: decision
+- id: A1-NON-INVOICE-NO-LINES
+  severity: error
+  when: doc_type == 'other'
+  expect: size(invoice.lines) == 0
+  message: "A document that is not an invoice has no invoice lines."
+  applies_to: invoice.lines
+- id: A1-INVOICE-HAS-NUMBER-OR-TOTAL
+  severity: warn
+  when: doc_type == 'invoice'
+  expect: invoice.invoice_number != '' || invoice.total != null
+  message: "An invoice shows an invoice number or a total; check that both were read."
+  applies_to: invoice
+- id: A1-LINE-HAS-CONTENT
+  severity: error
+  when: doc_type == 'invoice'
+  expect: invoice.lines.all(l, l.description != '' || l.item_no != '' || l.line_amount != null)
+  message: "Every invoice line has a description, an item number or an amount; drop empty rows."
+  applies_to: invoice.lines
