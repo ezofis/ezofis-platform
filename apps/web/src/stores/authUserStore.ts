@@ -29,6 +29,8 @@ export type Session = {
   name?: string
   permissionKeys?: SessionPermission[] | null
   role?: string
+  /** Setup guide steps this user has finished (step ids), saved on the server. */
+  setupGuideSteps?: string[]
   tenantId: string
 }
 /** What the user session says about the tenant's saved branding. The images are loaded by name only when it changed. */

@@ -188,6 +188,7 @@ internal static class TenantSchemaEnsureHelper
               AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'users' AND table_name = 'Users' AND column_name = 'Location')
               AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'users' AND table_name = 'Users' AND column_name = 'GroupName')
               AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'users' AND table_name = 'Users' AND column_name = 'MfaMethods')
+              AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'users' AND table_name = 'Users' AND column_name = 'SetupGuideSteps')
             """,
             applySchema,
             cancellationToken);

@@ -58,6 +58,9 @@ public sealed class UserExtendedResponse
     /// <summary>0 = onboarding not completed, 1 = completed.</summary>
     public int Configuration { get; set; }
 
+    /// <summary>Setup guide steps this user has finished (step ids).</summary>
+    public IReadOnlyList<string> SetupGuideSteps { get; set; } = [];
+
     public DateTime CreatedAtUtc { get; set; }
     public Guid? CreatedBy { get; set; }
     public DateTime? ModifiedAtUtc { get; set; }

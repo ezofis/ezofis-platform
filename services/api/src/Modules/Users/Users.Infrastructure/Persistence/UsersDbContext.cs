@@ -75,6 +75,7 @@ public sealed class UsersDbContext : DbContext
             entity.Property(e => e.SignaturePath).HasMaxLength(512);
             entity.Property(e => e.UiPreference).HasMaxLength(512);
             entity.Property(e => e.Configuration).HasDefaultValue(0);
+            entity.Property(e => e.SetupGuideSteps).HasMaxLength(User.SetupGuideStepsMaxLength);
             entity.Property(e => e.ModifiedAtUtc);
         });
 

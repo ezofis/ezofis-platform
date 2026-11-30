@@ -50,15 +50,15 @@ const Ring = ({ value }: { value: number }) => {
  * setup) finished, a folder of your own, more than one user. Checks again on
  * every page change and when the panel opens, until each step is done.
  */
-const useAutoDetect = (tenantId: string) => {
+const useAutoDetect = (owner: string) => {
   const markDone = useSetupGuideStore((s) => s.markDone)
-  const loadedTenant = useSetupGuideStore((s) => s.tenantId)
+  const loadedOwner = useSetupGuideStore((s) => s.owner)
   const open = useSetupGuideStore((s) => s.open)
   const { pathname } = useLocation()
   // Comes from session.configuration of the current tenant (set on every sign-in / session load).
   const apDone = useSetupStore((s) => s.isApSetUpCompleted)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
-  const ready = loadedTenant === tenantId && Boolean(tenantId)
+  const ready = loadedOwner === owner && Boolean(owner)
 
   useEffect(() => {
     if (!ready) return
@@ -96,19 +96,24 @@ const SetupGuide = () => {
   const { i18n, t } = useLingui()
   const status = useSandboxStore((s) => s.status)
   const role = authUserStore((s) => s.session?.role)
+  const userId = authUserStore((s) => s.session?.id) ?? ''
+  // Saved on the server per user; comes with every /userSession (sign-in, refresh).
+  const serverSteps = authUserStore((s) => s.session?.setupGuideSteps)
   const guide = useSetupGuideStore()
   const [expanded, setExpanded] = useState<null | string>(null)
 
   const tenantId = status?.tenantId ?? ''
+  const owner = tenantId && userId ? `${tenantId}:${userId}` : ''
   const isSandbox = status?.environment === 'sandbox'
   const steps = isSandbox ? SANDBOX_STEPS : LIVE_STEPS
   const canSee = Boolean(status) && isAdminRole(role)
 
+  const { load } = guide
   useEffect(() => {
-    if (canSee) guide.loadTenant(tenantId)
-  }, [canSee, guide, tenantId])
+    if (canSee) load(tenantId, userId, serverSteps)
+  }, [canSee, load, serverSteps, tenantId, userId])
 
-  useAutoDetect(canSee ? tenantId : '')
+  useAutoDetect(canSee ? owner : '')
 
   const isDone = (s: SetupStep) =>
     Boolean(s.initiallyDone) || guide.done.includes(s.id)
@@ -116,6 +121,10 @@ const SetupGuide = () => {
   const total = steps.length
   const current = steps.find((s) => !isDone(s))
   const openId = expanded ?? current?.id ?? null
+  // Steps after "Configure a workflow" stay locked until that step is done.
+  const workflowIndex = steps.findIndex((s) => s.id === 'workflow')
+  const workflowDone = workflowIndex < 0 || isDone(steps[workflowIndex])
+  const isLocked = (index: number) => !workflowDone && index > workflowIndex
 
   const progress = useMemo(
     () => (steps.length ? doneCount / steps.length : 0),
@@ -123,7 +132,7 @@ const SetupGuide = () => {
   )
 
   // Everything done: the guide goes away (an open panel stays on "You're all set" until closed).
-  if (!canSee || guide.tenantId !== tenantId || (!current && !guide.open))
+  if (!canSee || !owner || guide.owner !== owner || (!current && !guide.open))
     return null
 
   const go = (step: SetupStep) => {
@@ -170,20 +179,36 @@ const SetupGuide = () => {
       {!guide.minimised && (
         <>
           <ol className='sg-steps'>
-            {steps.map((step) => {
+            {steps.map((step, index) => {
               const done = isDone(step)
+              const locked = !done && isLocked(index)
               const minutes = step.minutes ?? 0
-              const open = !done && step.id === openId
+              const open = !done && !locked && step.id === openId
               return (
-                <li className={open ? 'sg-step open' : 'sg-step'} key={step.id}>
+                <li
+                  key={step.id}
+                  className={
+                    open
+                      ? 'sg-step open'
+                      : locked
+                        ? 'sg-step locked'
+                        : 'sg-step'
+                  }
+                >
                   <button
                     className='sg-row'
-                    disabled={done}
+                    disabled={done || locked}
                     type='button'
+                    title={
+                      locked
+                        ? t`Complete "Configure a workflow" first`
+                        : undefined
+                    }
                     onClick={() => setExpanded(step.id)}
                   >
                     <span className={done ? 'sg-dot done' : 'sg-dot'}>
                       {done && <Icon name='lucide:check' />}
+                      {locked && <Icon name='lucide:lock' />}
                     </span>
                     <span className={done ? 'sg-title done' : 'sg-title'}>
                       {i18n._(step.title)}

@@ -203,6 +203,9 @@ routes:
   - route: POST /api/Users/{userId}/configuration
     include: false
     reason: First-sign-in onboarding questions of the web app
+  - route: POST /api/Users/setup-guide/steps
+    include: false
+    reason: Setup guide checklist progress of the web app
   - route: PUT /api/Users/{userId}/pre-questions
     include: false
     reason: First-sign-in onboarding questions of the web app
