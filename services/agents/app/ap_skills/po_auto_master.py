@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from typing import Any, Optional
 
@@ -99,9 +100,10 @@ async def next_auto_po_number(ctx: ApContext, form_id: str) -> Optional[str]:
 
 # Progress messages sent while the run is still going. The web turns them into toasts
 # (apps/web .../requests/utils/apPoRecordToasts.ts matches these exact texts).
-PROGRESS_PO_NOT_FOUND = "No purchase order found: PO {po}"
-PROGRESS_PO_GENERATED = "No PO number on this invoice: generated PO {po}"
-PROGRESS_PO_ADDED = "Purchase order added: PO {po}"
+# {po} is po_label(...): "PO 1005" for a bare number, "PO-1001" as is when the number already starts with PO.
+PROGRESS_PO_NOT_FOUND = "No purchase order found: {po}"
+PROGRESS_PO_GENERATED = "No PO number on this invoice: generated {po}"
+PROGRESS_PO_ADDED = "Purchase order added: {po}"
 # The request page polls every 5 seconds: keep each message long enough to be seen before the next step's progress.
 NOTICE_HOLD_SECONDS = 6.0
 _NOTICE_PERCENT = 56
@@ -113,7 +115,7 @@ async def announce(ctx: ApContext, template: str, po_number: str) -> None:
     if progress is None or not getattr(progress, "enabled", False):
         return
     try:
-        await progress.report("EXTRACTING", template.format(po=po_number), _NOTICE_PERCENT)
+        await progress.report("EXTRACTING", template.format(po=po_label(po_number)), _NOTICE_PERCENT)
     except Exception as exc:  # noqa: BLE001 - progress is best-effort
         logger.warning("ap_po_auto_progress_failed", extra={"error_type": type(exc).__name__})
         return
@@ -121,15 +123,26 @@ async def announce(ctx: ApContext, template: str, po_number: str) -> None:
         await asyncio.sleep(NOTICE_HOLD_SECONDS)
 
 
+# "PO", "P.O." at the start of the number, followed by a separator or a digit ("PO-1001", "PO 45", "PO1234").
+_PO_PREFIX = re.compile(r"^p\.?o\.?(?=[\s#:_.\-]|\d)", re.IGNORECASE)
+
+
+def po_label(po_number: str) -> str:
+    """``PO 1005`` for a bare number; a number that already starts with PO (``PO-1001``) is kept as is."""
+    text = str(po_number or "").strip()
+    return text if _PO_PREFIX.match(text) else f"PO {text}"
+
+
 def notice(po_number: str, *, generated: bool) -> str:
     """One-line message for the request (the web also shows it as two toasts)."""
+    label = po_label(po_number)
     if generated:
         return (
-            f"This invoice has no PO number. We generated PO {po_number} and added it to your purchase order "
+            f"This invoice has no PO number. We generated {label} and added it to your purchase order "
             "records from this invoice."
         )
     return (
-        f"PO {po_number} was not in your purchase order records. We added it to your purchase order records "
+        f"{label} was not in your purchase order records. We added it to your purchase order records "
         "from this invoice."
     )
 
