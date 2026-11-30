@@ -2,8 +2,9 @@
 # validators and an output contract, run by the generic runner. No AP code of its own.
 # 4a: classify the document, read the invoice and its lines, and the AP-shaped `ap_result` the platform builds from the answer (the
 # object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b: the PO match (find_record on the PO master,
-# line pairing; the platform computes the scores and the decision). 4c: the other checks (search_tickets, supplier, back order, GL
-# coding, payment terms).
+# line pairing; the platform computes the scores and the decision). 4c: duplicates (search_tickets), the supplier check, back order,
+# payment terms and the due date, the full decision (the old agent's default checks; GL coding and 3-way matching were opt-in there
+# and wait for a GL / GRN master).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -25,6 +26,7 @@ tools:
 - read_document
 - load_skill
 - find_record
+- search_tickets
 - submit_output
 # The PO master the agent may read (find_record). "PO Master" is the AP agent's standard form; a workflow with another master
 # (for example "Invoice Process_MF") sets its form name here when the agent is installed for it. Read only.
@@ -33,6 +35,12 @@ records:
   description: The PO master. One entry per purchase order, with its supplier (a name, or a code and a name), the PO amount and the
     order lines. Search it by its PO number field.
   form: PO Master
+# Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
+# ticket is never returned.
+tickets:
+- name: this_workflow
+  description: Earlier tickets of this AP workflow, newest first, with their form values (invoice number, supplier, amount). Search by
+    the invoice number field, or by the supplier field.
 inputs:
   documents:
   - documents
