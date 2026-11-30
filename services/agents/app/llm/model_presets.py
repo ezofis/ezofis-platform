@@ -284,6 +284,28 @@ def preset_has_api_key(preset_id: str) -> bool:
     return bool(resolve_api_key(preset))
 
 
+# Model families that are reasoning models: they reject `max_tokens`/temperature and take `max_completion_tokens`
+# and `reasoning_effort` instead.
+_REASONING_MODEL_MARKERS = ("gpt-5", "gpt-6")
+
+
+def is_reasoning_model(model: Optional[str]) -> bool:
+    """True when `model` (a model name as sent to LiteLLM, e.g. "azure/gpt-6-luna") is a reasoning model: its name is
+    in a reasoning family, or a preset with that model sets `reasoning_effort` or the Responses API."""
+    name = (model or "").strip().lower()
+    if not name:
+        return False
+    if any(marker in name for marker in _REASONING_MODEL_MARKERS):
+        return True
+    bare = name.split("/", 1)[1] if name.startswith("openai/") else name
+    for preset in _preset_source():
+        preset_model = str(preset.get("model") or "").strip().lower()
+        if preset_model and preset_model in (name, bare):
+            if preset.get("reasoning_effort") or preset.get("api_style") == "responses":
+                return True
+    return False
+
+
 def resolve_default_preset_id(preferred: str) -> str:
     """Pick a default preset that has an API key in .env, else keep preferred."""
     if preset_has_api_key(preferred):
