@@ -475,6 +475,7 @@ const QuestionSettings = ({
     'DIVIDER',
     'LABEL',
     'HEADING',
+    'PARAGRAPH',
     'TEXT_BUILDER',
   ]
   const assignOtherControlsOptions = allQuestions
@@ -547,6 +548,7 @@ const QuestionSettings = ({
     activeQuestion.type === 'FILE_UPLOAD' ||
     activeQuestion.type === 'IMAGE_UPLOAD'
   const isTextBuilder = activeQuestion.type === 'TEXT_BUILDER'
+  const isParagraph = activeQuestion.type === 'PARAGRAPH'
   const isTable =
     activeQuestion.type === 'TABLE' || activeQuestion.type === 'DYNAMIC_TABLE'
   const isRating = activeQuestion.type === 'RATING'
@@ -1083,7 +1085,7 @@ const QuestionSettings = ({
             </button>
           </Tooltip>
 
-          {!isCalculated && (
+          {!isCalculated && !isParagraph && (
             <InputText
               description='Grey example text shown inside an empty box.'
               label='Placeholder text'
@@ -1111,7 +1113,8 @@ const QuestionSettings = ({
             !isDate &&
             !isDateTime &&
             !isSelect &&
-            !isCalculated && (
+            !isCalculated &&
+            !isParagraph && (
               <InputText
                 description='What this field shows when the form first opens.'
                 label='Starting value'
@@ -1285,6 +1288,7 @@ const QuestionSettings = ({
         isCalculated ||
         isCountryCode ||
         isTextBuilder ||
+        isParagraph ||
         isTable ||
         isRating ||
         isOpinionScale ||
@@ -3384,6 +3388,23 @@ const QuestionSettings = ({
                     updateNested('specific', { fileInStageOnly: v })
                   }
                 />
+              </div>
+            )}
+
+            {isParagraph && (
+              <div className='space-y-4'>
+                <SettingRow
+                  help='The text shown on the form. People filling the form see it but cannot change it.'
+                  label='Content'
+                >
+                  <InputRichText
+                    minHeight={160}
+                    value={activeQuestion.settings.specific.textContent || ''}
+                    onChange={(html) =>
+                      updateNested('specific', { textContent: html })
+                    }
+                  />
+                </SettingRow>
               </div>
             )}
 

@@ -38,7 +38,7 @@ const Fields = () => {
         {
           icon: 'lucide:pilcrow',
           label: 'Paragraph',
-          type: 'TEXT_BUILDER',
+          type: 'PARAGRAPH',
         },
         {
           icon: 'lucide:minus',

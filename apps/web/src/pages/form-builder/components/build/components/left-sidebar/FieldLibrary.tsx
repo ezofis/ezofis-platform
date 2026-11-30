@@ -31,12 +31,7 @@ export interface SectionConfig {
 }
 
 export type SectionTier =
-  | 'tier1'
-  | 'tier2'
-  | 'tier3'
-  | 'tier4'
-  | 'tier5'
-  | 'tier6'
+  'tier1' | 'tier2' | 'tier3' | 'tier4' | 'tier5' | 'tier6'
 
 export const SECTION_CONFIGS: SectionConfig[] = [
   { hideHeader: true, id: 'tier1' },
@@ -192,6 +187,13 @@ export const ALL_FIELDS: FieldType[] = [
     label: 'Divider',
     section: 'tier3',
     type: 'DIVIDER',
+  },
+  {
+    description: 'Fixed text shown on the form, such as notes or instructions',
+    icon: 'lucide:pilcrow',
+    label: 'Paragraph',
+    section: 'tier3',
+    type: 'PARAGRAPH',
   },
   {
     description: 'Spreadsheet-style data entry',
@@ -516,6 +518,13 @@ const FieldLibrary = () => {
                           key={field.type + field.label}
                           transition={{ delay: sectionIdx * 0.04 + idx * 0.02 }}
                           draggable
+                          className={cn(
+                            'group relative flex cursor-grab items-center gap-2.5 rounded-xl border p-2 text-left transition-all duration-200 active:scale-[0.98] active:cursor-grabbing',
+                            isSelected
+                              ? 'border-primary-4 bg-primary-3/60 shadow-2xs'
+                              : 'border-transparent bg-surface hover:border-gray-3 hover:bg-gray-2',
+                          )}
+                          onClick={() => handleSelect(field.type)}
                           // Native HTML drag: on a motion element `onDragStart`
                           // is Framer's gesture handler (no dataTransfer).
                           onDragStartCapture={(e) => {
@@ -526,13 +535,6 @@ const FieldLibrary = () => {
                             e.dataTransfer.setData('text/plain', field.type)
                             e.dataTransfer.effectAllowed = 'copy'
                           }}
-                          className={cn(
-                            'group relative flex cursor-grab active:cursor-grabbing items-center gap-2.5 rounded-xl border p-2 text-left transition-all duration-200 active:scale-[0.98]',
-                            isSelected
-                              ? 'border-primary-4 bg-primary-3/60 shadow-2xs'
-                              : 'border-transparent bg-surface hover:border-gray-3 hover:bg-gray-2',
-                          )}
-                          onClick={() => handleSelect(field.type)}
                           onMouseEnter={() => setSelectedIndex(flatIndex)}
                         >
                           <div className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-9 transition-transform duration-200 group-hover:scale-105'>

@@ -27,6 +27,7 @@ const FIELD_ICONS: Record<string, string> = {
   MATRIX: 'lucide:grid-3x3',
   MULTI_SELECT: 'lucide:list-checks',
   MULTIPLE_CHOICE: 'lucide:square-check',
+  PARAGRAPH: 'lucide:pilcrow',
   PASSWORD: 'lucide:lock',
   PHONE_NUMBER: 'lucide:phone',
   RATING: 'lucide:star',
@@ -34,7 +35,7 @@ const FIELD_ICONS: Record<string, string> = {
   SINGLE_CHOICE: 'mdi:radiobox-marked',
   SINGLE_SELECT: 'lucide:list-todo',
   TABLE: 'lucide:table',
-  TEXT_BUILDER: 'lucide:pilcrow',
+  TEXT_BUILDER: 'lucide:type',
   TIME: 'lucide:clock',
 }
 

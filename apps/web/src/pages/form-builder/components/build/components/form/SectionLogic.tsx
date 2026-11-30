@@ -1,4 +1,5 @@
 import { Button } from '@mantine/core'
+import type { Option } from '@/types/option'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
@@ -9,7 +10,6 @@ import {
   useFormStore,
 } from '@/pages/form-builder/store/formStore'
 import { getFieldOptions } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
-import type { Option } from '@/types/option'
 import cn from '@/utils/cn'
 
 interface Props {
@@ -43,9 +43,15 @@ const CHOICE_TYPES = [
   'YES_NO_TOGGLE',
 ]
 
-const NON_INPUT_TYPES = ['DIVIDER', 'LABEL', 'HEADING', 'TEXT_BUILDER']
+const NON_INPUT_TYPES = [
+  'DIVIDER',
+  'LABEL',
+  'HEADING',
+  'PARAGRAPH',
+  'TEXT_BUILDER',
+]
 
-const SectionLogic = ({ onBack, panel }: Props) => {
+const SectionLogic = ({ panel, onBack }: Props) => {
   const panels = useFormStore((s) => s.panels)
   const updatePanel = useFormStore((s) => s.updatePanel)
 
@@ -139,8 +145,8 @@ const SectionLogic = ({ onBack, panel }: Props) => {
             <InputSelect
               options={fieldOptions}
               placeholder='Select a field'
-              searchable
               value={fieldOptions.find((o) => o.id === rule.fieldId) || null}
+              searchable
               onChange={(val) =>
                 val &&
                 updateRule(rule.id, { fieldId: String(val.id), value: '' })
@@ -220,10 +226,10 @@ const SectionLogic = ({ onBack, panel }: Props) => {
         className='w-full border border-dashed border-gray-2 bg-surface transition-all active:scale-[0.99]'
         color='gray'
         disabled={fieldOptions.length === 0}
+        leftSection={<Icon height={12} name='lucide:plus' width={12} />}
         size='xs'
         variant='subtle'
         fullWidth
-        leftSection={<Icon height={12} name='lucide:plus' width={12} />}
         onClick={addRule}
       >
         {rules.length === 0 ? 'Add Rule' : 'Add Another Rule'}

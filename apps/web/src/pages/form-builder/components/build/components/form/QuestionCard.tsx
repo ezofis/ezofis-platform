@@ -2,6 +2,7 @@ import { ActionIcon, Card, Menu, Rating, Tooltip } from '@mantine/core'
 import React, { memo, useMemo } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
+import RichTextView from '@/components/base/inputs/RichTextView'
 // import Menu from '@/components/base/menu/Menu'
 // import MenuDivider from '@/components/base/menu/MenuDivider'
 // import MenuItem from '@/components/base/menu/MenuItem'
@@ -103,20 +104,22 @@ const QuestionCard = ({
                           ? 'lucide:banknote'
                           : question.type === 'DIVIDER'
                             ? 'lucide:separator-horizontal'
-                            : question.type === 'FILE_UPLOAD'
-                              ? 'lucide:upload-cloud'
-                              : question.type === 'SINGLE_SELECT' ||
-                                  question.type === 'MULTI_SELECT'
-                                ? 'lucide:list-todo'
-                                : question.type === 'MULTIPLE_CHOICE'
-                                  ? 'lucide:check-square'
-                                  : question.type === 'SINGLE_CHOICE'
-                                    ? 'lucide:radio'
-                                    : question.type === 'DATE' ||
-                                        question.type === 'TIME' ||
-                                        question.type === 'DATE_TIME'
-                                      ? 'lucide:calendar'
-                                      : 'mdi:form-textbox'
+                            : (question.type as string) === 'PARAGRAPH'
+                              ? 'lucide:pilcrow'
+                              : question.type === 'FILE_UPLOAD'
+                                ? 'lucide:upload-cloud'
+                                : question.type === 'SINGLE_SELECT' ||
+                                    question.type === 'MULTI_SELECT'
+                                  ? 'lucide:list-todo'
+                                  : question.type === 'MULTIPLE_CHOICE'
+                                    ? 'lucide:check-square'
+                                    : question.type === 'SINGLE_CHOICE'
+                                      ? 'lucide:radio'
+                                      : question.type === 'DATE' ||
+                                          question.type === 'TIME' ||
+                                          question.type === 'DATE_TIME'
+                                        ? 'lucide:calendar'
+                                        : 'mdi:form-textbox'
                 }
               />
             </div>
@@ -315,7 +318,7 @@ const QuestionCard = ({
               )}
             >
               {/* Toolbar Simulation */}
-              <div className='bg-surface-muted/50 flex items-center gap-1 border-b border-gray-1 p-1.5'>
+              <div className='flex items-center gap-1 border-b border-gray-1 bg-surface-muted/50 p-1.5'>
                 <div className='mr-1 flex items-center gap-0.5 border-r border-gray-2 pr-1'>
                   <Icon
                     className='rounded p-0.5 text-gray-4 transition-colors hover:bg-surface'
@@ -368,7 +371,7 @@ const QuestionCard = ({
               <div className='flex min-h-[80px] flex-col gap-1.5 p-2.5'>
                 <div className='flex items-center gap-1.5 text-[13px] text-gray-12'>
                   <span>Hello</span>
-                  <div className='border-blue-4 bg-blue-2 text-blue-11 flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-bold shadow-xs'>
+                  <div className='flex items-center gap-1 rounded border border-blue-4 bg-blue-2 px-1.5 py-0.5 text-[11px] font-bold text-blue-11 shadow-xs'>
                     <Icon height={10} name='lucide:user' width={10} />
                     FULL_NAME
                   </div>
@@ -404,9 +407,7 @@ const QuestionCard = ({
                     width={28}
                     className={cn(
                       'cursor-pointer transition-all duration-300',
-                      i <= 3
-                        ? 'text-yellow-8 fill-yellow-8'
-                        : 'text-gray-2',
+                      i <= 3 ? 'fill-yellow-8 text-yellow-8' : 'text-gray-2',
                     )}
                     name={
                       question.settings.specific.iconType === 'HEART'
@@ -447,7 +448,7 @@ const QuestionCard = ({
               </div>
             </div>
           ) : (question.type as string) === 'SIGNATURE' ? (
-            <div className='bg-surface-muted/30 group/sig flex w-full max-w-md flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-gray-2 p-6 transition-all hover:border-accent-soft hover:bg-surface'>
+            <div className='group/sig flex w-full max-w-md flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-gray-2 bg-surface-muted/30 p-6 transition-all hover:border-accent-soft hover:bg-surface'>
               <div className='relative flex w-full flex-col items-center'>
                 <span className='font-cursive pointer-events-none -rotate-2 transform text-[32px] text-gray-8 opacity-60 select-none'>
                   Johnathon Doe
@@ -455,7 +456,7 @@ const QuestionCard = ({
                 <div className='mt-2 h-px w-full bg-gray-2' />
               </div>
               <div className='flex items-center gap-2 opacity-40 transition-opacity group-hover/sig:opacity-100'>
-                <div className='hover:bg-surface-hover flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-1 bg-surface px-3 py-1.5 text-[11px] font-bold text-gray-6 shadow-xs'>
+                <div className='flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-1 bg-surface px-3 py-1.5 text-[11px] font-bold text-gray-6 shadow-xs hover:bg-surface-hover'>
                   <Icon height={14} name='lucide:rotate-ccw' width={14} />
                   Clear
                 </div>
@@ -486,9 +487,9 @@ const QuestionCard = ({
                   )}
                 >
                   {/* Table Toolbar */}
-                  <div className='bg-surface-muted/50 flex items-center justify-between border-b border-gray-1 px-3 py-2'>
+                  <div className='flex items-center justify-between border-b border-gray-1 bg-surface-muted/50 px-3 py-2'>
                     <div className='flex items-center gap-2'>
-                      <div className='hover:bg-surface-hover flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-1 bg-surface px-2 py-1 shadow-xs transition-colors'>
+                      <div className='flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-1 bg-surface px-2 py-1 shadow-xs transition-colors hover:bg-surface-hover'>
                         <Icon
                           className='text-gray-6'
                           height={14}
@@ -526,7 +527,7 @@ const QuestionCard = ({
                     <div className='overflow-x-auto'>
                       {/* Grid Header */}
                       <div
-                        className='bg-surface-muted/80 grid border-b border-gray-1 px-3 py-2 text-[10px] font-bold tracking-wider text-gray-5 uppercase'
+                        className='grid border-b border-gray-1 bg-surface-muted/80 px-3 py-2 text-[10px] font-bold tracking-wider text-gray-5 uppercase'
                         style={{ gridTemplateColumns: gridTemplate }}
                       >
                         <div className='flex items-center justify-center'>
@@ -546,7 +547,7 @@ const QuestionCard = ({
 
                       {/* Placeholder Row */}
                       <div
-                        className='hover:bg-surface-hover/30 grid items-center px-3 py-2.5 transition-colors'
+                        className='grid items-center px-3 py-2.5 transition-colors hover:bg-surface-hover/30'
                         style={{ gridTemplateColumns: gridTemplate }}
                       >
                         <div className='flex items-center justify-center'>
@@ -554,7 +555,7 @@ const QuestionCard = ({
                         </div>
                         {tableColumns.map((col) => (
                           <div className='px-2' key={col.id}>
-                            <div className='bg-surface-muted/40 flex h-7 w-full items-center rounded border border-dashed border-gray-2 px-2 text-[11px] text-gray-4 italic'>
+                            <div className='flex h-7 w-full items-center rounded border border-dashed border-gray-2 bg-surface-muted/40 px-2 text-[11px] text-gray-4 italic'>
                               {col.name}...
                             </div>
                           </div>
@@ -564,7 +565,7 @@ const QuestionCard = ({
                   )}
 
                   {/* Grid Footer */}
-                  <div className='bg-surface-muted/50 flex items-center justify-between border-t border-gray-1 px-3 py-2'>
+                  <div className='flex items-center justify-between border-t border-gray-1 bg-surface-muted/50 px-3 py-2'>
                     <div className='flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-accent-primary/50 bg-surface px-3 py-1.5 text-accent-primary shadow-xs transition-all hover:bg-accent-soft/10'>
                       <Icon height={14} name='lucide:plus' width={14} />
                       <span className='text-[11px] font-bold tracking-tight uppercase'>
@@ -583,14 +584,14 @@ const QuestionCard = ({
             <div className='space-y-3'>
               <div
                 className={cn(
-                  'group-hover:bg-surface-muted/30 flex h-[80px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-surface transition-all duration-300',
+                  'flex h-[80px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-surface transition-all duration-300 group-hover:bg-surface-muted/30',
                   isActive
                     ? 'border-accent-primary/60 bg-accent-soft/5'
-                    : 'bg-surface-muted/50 border-dashed border-gray-2 group-hover:border-gray-3',
+                    : 'border-dashed border-gray-2 bg-surface-muted/50 group-hover:border-gray-3',
                 )}
               >
                 <div className='flex items-center gap-3'>
-                  <div className='bg-surface-muted flex items-center gap-2 rounded-lg border border-gray-1 px-3 py-1.5 shadow-sm transition-colors group-hover:bg-surface'>
+                  <div className='flex items-center gap-2 rounded-lg border border-gray-1 bg-surface-muted px-3 py-1.5 shadow-sm transition-colors group-hover:bg-surface'>
                     <Icon
                       className='text-accent-primary'
                       height={16}
@@ -602,7 +603,7 @@ const QuestionCard = ({
                     </span>
                   </div>
                   {question.settings.specific.qrCodeEnabled !== false && (
-                    <div className='bg-surface-muted cursor-pointer rounded-lg border border-gray-1 p-2 transition-colors hover:bg-surface'>
+                    <div className='cursor-pointer rounded-lg border border-gray-1 bg-surface-muted p-2 transition-colors hover:bg-surface'>
                       <Icon
                         className='text-gray-6'
                         height={16}
@@ -712,7 +713,7 @@ const QuestionCard = ({
                   : 'border-gray-2 group-hover:border-gray-3',
               )}
             >
-              <div className='bg-surface-muted/50 flex items-center gap-2 border-r border-gray-1 px-3 py-2'>
+              <div className='flex items-center gap-2 border-r border-gray-1 bg-surface-muted/50 px-3 py-2'>
                 <div className='h-3.5 w-5 flex-shrink-0 rounded-sm border border-gray-3 bg-gray-2' />
                 <span className='text-[13px] font-bold text-gray-8'>+1</span>
                 <Icon
@@ -765,7 +766,7 @@ const QuestionCard = ({
               <div className='flex flex-1 items-center px-4 text-[13px] font-medium text-gray-12'>
                 {question.settings.specific.defaultValue || '0'}
               </div>
-              <div className='bg-surface-muted/30 flex w-10 flex-col border-l border-gray-1'>
+              <div className='flex w-10 flex-col border-l border-gray-1 bg-surface-muted/30'>
                 <div className='flex flex-1 cursor-pointer items-center justify-center transition-colors hover:bg-gray-1'>
                   <Icon
                     className='text-gray-5'
@@ -809,7 +810,7 @@ const QuestionCard = ({
                   className={cn(
                     'w-full transition-all',
                     showWrapper &&
-                      'bg-surface-muted/50 rounded-xl border border-gray-2 p-2.5 shadow-2xs',
+                      'rounded-xl border border-gray-2 bg-surface-muted/50 p-2.5 shadow-2xs',
                   )}
                 >
                   {displayOptions.length > 0 ? (
@@ -826,34 +827,37 @@ const QuestionCard = ({
                           : undefined
                       }
                     >
-                    {displayOptions.map((opt: string, i: number) => (
-                      <div
-                        key={i}
-                        className={cn(
-                          'flex min-h-[34px] items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors',
-                          isAutoFlex ? 'flex-shrink-0' : '',
-                          isActive
-                            ? 'border-primary-4 bg-surface shadow-2xs'
-                            : 'border-gray-2 bg-surface group-hover:border-gray-3',
-                        )}
-                      >
+                      {displayOptions.map((opt: string, i: number) => (
                         <div
+                          key={i}
                           className={cn(
-                            'size-3.5 shrink-0 border border-gray-4',
-                            question.type === 'SINGLE_CHOICE'
-                              ? 'rounded-full'
-                              : 'rounded-sm',
+                            'flex min-h-[34px] items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors',
+                            isAutoFlex ? 'flex-shrink-0' : '',
+                            isActive
+                              ? 'border-primary-4 bg-surface shadow-2xs'
+                              : 'border-gray-2 bg-surface group-hover:border-gray-3',
                           )}
-                        />
-                        <span className='truncate text-[11px] font-medium text-gray-8'>
-                          {opt}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                        >
+                          <div
+                            className={cn(
+                              'size-3.5 shrink-0 border border-gray-4',
+                              question.type === 'SINGLE_CHOICE'
+                                ? 'rounded-full'
+                                : 'rounded-sm',
+                            )}
+                          />
+                          <span className='truncate text-[11px] font-medium text-gray-8'>
+                            {opt}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   ) : (
                     <div className='flex h-10 w-full items-center justify-between rounded-lg border border-dashed border-gray-3 bg-surface px-4 text-xs font-medium text-gray-7'>
-                      <span>{question.settings.general.placeholder || 'No options configured...'}</span>
+                      <span>
+                        {question.settings.general.placeholder ||
+                          'No options configured...'}
+                      </span>
                     </div>
                   )}
                   {specific.allowCustomEntries && (
@@ -868,7 +872,7 @@ const QuestionCard = ({
             <div className='w-full overflow-x-auto rounded-xl border border-gray-1 bg-surface/50 shadow-sm backdrop-blur-sm'>
               <table className='w-full min-w-[400px] border-collapse text-left'>
                 <thead>
-                  <tr className='bg-surface-muted/50 border-b border-gray-1'>
+                  <tr className='border-b border-gray-1 bg-surface-muted/50'>
                     <th className='w-[30%] p-3 text-[10px] font-bold tracking-wider text-gray-4 uppercase'>
                       Rows
                     </th>
@@ -913,7 +917,7 @@ const QuestionCard = ({
               </table>
             </div>
           ) : (question.type as string) === 'YES_NO_TOGGLE' ? (
-            <div className='bg-surface-muted flex w-full max-w-[280px] gap-1 rounded-xl border border-gray-1 p-1 shadow-inner'>
+            <div className='flex w-full max-w-[280px] gap-1 rounded-xl border border-gray-1 bg-surface-muted p-1 shadow-inner'>
               <div className='group/yes flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-2 bg-surface px-3 py-1.5 shadow-sm transition-all hover:border-accent-soft/50 active:scale-[0.98]'>
                 <div className='flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-accent-primary'>
                   <div className='h-1.5 w-1.5 animate-pulse rounded-full bg-accent-primary' />
@@ -922,7 +926,7 @@ const QuestionCard = ({
                   Yes
                 </span>
               </div>
-              <div className='hover:bg-gray-3 flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-bold text-gray-4 transition-all'>
+              <div className='flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-[12px] font-bold text-gray-4 transition-all hover:bg-gray-3'>
                 <div className='h-3.5 w-3.5 rounded-full border-2 border-gray-3' />
                 <span>No</span>
               </div>
@@ -1001,7 +1005,7 @@ const QuestionCard = ({
               <div className='h-12 w-12 animate-spin rounded-full border-4 border-accent-primary/20 border-t-accent-primary' />
             </div>
           ) : (question.type as string) === 'FILL_IN_THE_BLANKS' ? (
-            <div className='bg-surface-muted/50 w-full rounded-xl border border-gray-1 p-4 text-[13px] leading-relaxed font-medium text-gray-12'>
+            <div className='w-full rounded-xl border border-gray-1 bg-surface-muted/50 p-4 text-[13px] leading-relaxed font-medium text-gray-12'>
               The quick brown{' '}
               <span className='mx-1 inline-block rounded-md border border-gray-2 bg-surface px-3 py-1 font-bold text-accent-primary shadow-sm'>
                 fox
@@ -1018,11 +1022,24 @@ const QuestionCard = ({
                 Section Heading
               </h2>
             </div>
+          ) : (question.type as string) === 'PARAGRAPH' ? (
+            <div className='w-full rounded-lg border border-gray-2 bg-surface p-3'>
+              {question.settings?.specific?.textContent ? (
+                <RichTextView
+                  className='w-full'
+                  html={String(question.settings.specific.textContent)}
+                />
+              ) : (
+                <p className='text-[12px] text-gray-8 italic'>
+                  Add the paragraph text under Field options.
+                </p>
+              )}
+            </div>
           ) : (question.type as string) === 'LABEL' ? (
             <div className='w-full py-1'>
-              <div className='bg-blue-2/30 border-blue-2 flex items-start gap-2 rounded-lg border p-3 text-[12px] leading-relaxed text-gray-11'>
+              <div className='flex items-start gap-2 rounded-lg border border-blue-2 bg-blue-2/30 p-3 text-[12px] leading-relaxed text-gray-11'>
                 <Icon
-                  className='text-blue-9 mt-0.5 shrink-0'
+                  className='mt-0.5 shrink-0 text-blue-9'
                   height={14}
                   name='lucide:info'
                   width={14}

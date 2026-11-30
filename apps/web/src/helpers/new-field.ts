@@ -25,10 +25,7 @@ export const getField = (fieldType: string) => {
     displayLabel: '',
     id,
     label:
-      fieldType.toLowerCase() === 'text_builder'
-        ? 'Paragraph'
-        : (getFieldTypeName(fieldType) ??
-          toTitleCase(fieldType.replace(/_/g, ' '))),
+      getFieldTypeName(fieldType) ?? toTitleCase(fieldType.replace(/_/g, ' ')),
     type: fieldType.toUpperCase(),
     settings: {
       aiSettings: {
@@ -92,6 +89,11 @@ export const getField = (fieldType: string) => {
           type: 'SHORT_TEXT',
         },
       ]
+      break
+    case 'PARAGRAPH':
+      // Fixed text shown on the form (HTML); nothing is entered by the user.
+      s.textContent = ''
+      baseField.settings.general.size = 'col-12'
       break
     case 'MATRIX':
       s.matrixRowLabels = ['Row 1', 'Row 2']
