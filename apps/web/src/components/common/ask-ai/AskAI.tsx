@@ -1098,11 +1098,12 @@ const AskAI = () => {
           transition={{ duration: 0.18, ease: 'easeOut' }}
           className={`fixed right-0 bottom-0 z-[9999] flex flex-col overflow-hidden bg-[var(--bg)] font-['Inter',system-ui,sans-serif] ${
             isMaximized
-              ? 'top-[56px] left-0 w-auto max-w-none border-l border-[var(--border)] xl:left-[56px]'
-              : 'top-0 w-[420px] max-w-[calc(100vw-16px)] border-l border-[var(--border)] shadow-[-8px_0_24px_rgba(0,0,0,.06)]'
+              ? 'top-[calc(56px+var(--sbx-h,0px))] left-0 w-auto max-w-none border-l border-[var(--border)] xl:left-[56px]'
+              : 'sbx-aside top-[var(--sbx-h,0px)] w-[420px] max-w-[calc(100vw-16px)] border-l border-[var(--border)] shadow-[-8px_0_24px_rgba(0,0,0,.06)]'
           } ${isOpen ? '' : 'pointer-events-none invisible'}`}
         >
-          <div className='flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-4 pt-3.5 pb-3'>
+          {/* Same height as the top bar (56px), so the two bottom lines line up when the panel is docked. */}
+          <div className='flex h-14 shrink-0 items-center gap-2 border-b border-[var(--border)] px-4'>
             {view === 'history' ? (
               <HeaderIconButton
                 title='Back to chat'
