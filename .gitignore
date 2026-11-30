@@ -43,3 +43,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local-only helper: resets a sign-up in the local database
+scripts/local-db/reset-signup.ps1

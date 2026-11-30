@@ -284,7 +284,7 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
         description={t`Everything you set up stays when you upgrade.`}
         descriptionClassName='mt-1.5 text-13/5 text-gray-11'
         level={1}
-        title={t`Start your free 14-day trial`}
+        title={t`Start your free 7-day trial`}
       />
 
       <div className='flex flex-col gap-3'>

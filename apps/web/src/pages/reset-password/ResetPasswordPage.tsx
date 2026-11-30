@@ -19,6 +19,7 @@ import PasswordRequirements, {
 import SetupNav from '@/pages/on-boarding/components/SetupNav'
 import onBoardingStore from '@/pages/on-boarding/stores/onBoardingStore'
 import authUserStore from '@/stores/authUserStore'
+import { companyFromEmail } from '@/utils/companyFromEmail'
 import { PRIVACY_URL, TERMS_URL } from '@/utils/legalLinks'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 
@@ -42,7 +43,8 @@ const ResetPasswordPage = () => {
   const [firstName, setFirstName] = useState(signUpUserData.firstName || '')
   const [lastName, setLastName] = useState(signUpUserData.lastName || '')
   const [organisation, setOrganisation] = useState(
-    signUpUserData.organisation || '',
+    // A work email suggests the company (name@ezofis.com → Ezofis); Gmail etc. don't.
+    signUpUserData.organisation || companyFromEmail(signUpUserData.email),
   )
   const [password, setPassword] = useState(signUpUserData.password || '')
   // Coming back from onboarding keeps what was typed.

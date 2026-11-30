@@ -67,6 +67,25 @@ const setManuallySelectedWorkflowId = (id: string | number) => {
   }
 }
 
+// The Procurement option (an outside agent page) is only for these accounts.
+const PROCUREMENT_EMAILS = new Set([
+  'admin@ezofis.com',
+  'kenneth@quanticslt.com',
+])
+
+const canSeeProcurement = () => {
+  const { session, user } = useAuthUserStore.getState()
+  const email = String(
+    session?.email ||
+      user?.email ||
+      (user as null | { Email?: string })?.Email ||
+      '',
+  )
+    .trim()
+    .toLowerCase()
+  return PROCUREMENT_EMAILS.has(email)
+}
+
 const isAccountsPayableWorkflowName = (name: string) =>
   name.trim().toLowerCase().includes('accounts payable')
 
@@ -654,6 +673,27 @@ const RequestsPage = () => {
       id: 'procurement',
       name: 'Procurement',
     }
+    const showProcurement = canSeeProcurement()
+    // No workflows (or the list failed): Procurement for its users, else the empty state.
+    const showFallback = () => {
+      if (!showProcurement) {
+        setAllWorkflow([])
+        setWorkflow(null)
+        setSelectedWorkflow(null)
+        setWorkflowLoadStatus('empty')
+        return
+      }
+      setAllWorkflow([procurementOption])
+      setWorkflow(procurementOption)
+      setSelectedWorkflow({
+        flowJson: '',
+        formJson: '',
+        id: 'procurement',
+        name: 'Procurement',
+        wFormId: '',
+      })
+      setWorkflowLoadStatus('ready')
+    }
     const preferAccountsPayable = requestStore.getState().pendingOpenNewRequest
     try {
       const { data, error } = await workflowsApiV6.getWorkflows()
@@ -677,6 +717,7 @@ const RequestsPage = () => {
 
       const options = [...publishedOptions]
       if (
+        showProcurement &&
         !options.some((opt) => String(opt.id).toLowerCase() === 'procurement')
       ) {
         options.push(procurementOption)
@@ -705,29 +746,11 @@ const RequestsPage = () => {
 
         setWorkflow(selectedOpt)
       } else {
-        setAllWorkflow([procurementOption])
-        setWorkflow(procurementOption)
-        setSelectedWorkflow({
-          flowJson: '',
-          formJson: '',
-          id: 'procurement',
-          name: 'Procurement',
-          wFormId: '',
-        })
-        setWorkflowLoadStatus('ready')
+        showFallback()
       }
       setIsLoading(false)
     } catch {
-      setAllWorkflow([procurementOption])
-      setWorkflow(procurementOption)
-      setSelectedWorkflow({
-        flowJson: '',
-        formJson: '',
-        id: 'procurement',
-        name: 'Procurement',
-        wFormId: '',
-      })
-      setWorkflowLoadStatus('ready')
+      showFallback()
       setIsLoading(false)
     }
   }, [])
