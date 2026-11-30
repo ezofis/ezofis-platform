@@ -32,7 +32,8 @@ COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap
                  "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_due_from_terms", "ap_due_date", "ap_supplier_status",
                  "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision"}
-VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL",
+VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
+              "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
               "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE"}
 
@@ -65,7 +66,7 @@ def invoice_output() -> dict[str, Any]:
         "invoice": {
             "document_type": "INVOICE", "invoice_number": "INV-1001", "po_number": "PO-500", "po_date": "2026-10-20",
             "vendor": "Example Supplies Ltd", "vendor_address": "1 Example Road, Toronto", "buyer": "Pat Example",
-            "ship_to_address": "", "currency": "CAD", "terms": "Net 30", "invoice_date": "2026-11-01", "invoice_date_iso": "2026-11-01", "due_date": "",
+            "bill_to_address": "10 Buyer Street, Toronto", "notes": "Deliver against PO PO-500.", "ship_to_address": "", "currency": "CAD", "terms": "Net 30", "invoice_date": "2026-11-01", "invoice_date_iso": "2026-11-01", "due_date": "",
             "subtotal": 1106.64, "tax": 143.86, "total": 1250.5,
             "lines": [
                 inv_line("ICP1001", "Copy paper", 2, 500.0, 1000.0, "BOX", po_line=1, similarity=1.0),
@@ -596,3 +597,57 @@ async def test_due_date_falls_back_to_the_printed_one_and_po_terms_are_used():
     out["invoice"]["terms"] = ""  # the PO's terms (Net 30) are used, as the old agent does
     done = await V.finalized(out)
     assert done["ap_terms_raw"] == "Net 30" and done["ap_due_date"] == "2026-12-01"
+
+
+# ------------------------------------------------------------------ 4e: addresses without labels, Bill-To and Notes
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("ship_to_address", "Ship-To Address 205 Oak Logistics Road, Sample City"),  # as seen on nonprod (REQ-2)
+        ("vendor_address", "Bill-To Address 105 Maple Industrial Way, Sample City"),  # the Bill-To in the supplier address (REQ-2)
+        ("bill_to_address", "Bill To: 105 Maple Industrial Way"),
+        ("bill_to_address", "INVOICE TO 105 Maple Industrial Way"),
+        ("ship_to_address", "Deliver to - 205 Oak Logistics Road"),
+        ("vendor_address", "Supplier Address 1 Example Road"),
+    ],
+)
+async def test_an_address_with_its_label_is_refused(field, value):
+    out = invoice_output()
+    out["invoice"][field] = value
+    assert "A1-NO-LABEL-IN-ADDRESS" in await V.issues(out)
+
+
+@pytest.mark.parametrize("value", ["205 Oak Logistics Road, Sample City", "Suppliers Way 5, Toronto", "Shipton House, 1 Road", "Vendome Street 2", ""])
+async def test_plain_addresses_pass(value):
+    out = invoice_output()
+    out["invoice"].update(vendor_address=value, bill_to_address=value or "", ship_to_address=value)
+    assert "A1-NO-LABEL-IN-ADDRESS" not in await V.issues(out)
+
+
+async def test_a_buyer_with_its_label_is_refused():
+    out = invoice_output()
+    out["invoice"]["buyer"] = "Buyer Name Jordan Blake"
+    assert "A1-NO-LABEL-IN-BUYER" in await V.issues(out)
+    out["invoice"]["buyer"] = "Jordan Blake"
+    assert "A1-NO-LABEL-IN-BUYER" not in await V.issues(out)
+
+
+async def test_supplier_address_equal_to_bill_to_is_a_warning():
+    out = invoice_output()
+    out["invoice"]["vendor_address"] = out["invoice"]["bill_to_address"]
+    assert "A1-VENDOR-ADDRESS-NOT-BILL-TO" in await V.issues(out, "warn") and "A1-VENDOR-ADDRESS-NOT-BILL-TO" not in await V.issues(out)
+
+
+def test_bill_to_and_notes_are_asked_for_and_explained():
+    d = definition()
+    inv = d.output.json_schema["properties"]["invoice"]
+    assert {"bill_to_address", "notes"} <= set(inv["required"])
+    read = next(s.body for s in d.skills if s.name == "read-invoice")
+    assert "`bill_to_address`" in read and "`notes`" in read and "without" in read.lower()
+    assert "never the bill-to" in read.lower()  # the supplier address is the seller's own
+
+
+async def test_ap_result_shape_is_unchanged_by_the_new_fields():
+    done = await V.finalized(invoice_output())
+    header = done["ap_result"]["Extracted Invoice JSON"]["invoice_header"]
+    assert "Bill To Address" not in header and "Notes" not in header  # the old agent's AIAGENTResponse has neither
