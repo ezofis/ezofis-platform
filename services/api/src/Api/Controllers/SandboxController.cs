@@ -273,6 +273,8 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
         if (!member) return StatusCode(StatusCodes.Status403Forbidden, new { error = $"Your account is not a user in {target.Environment}." });
 
         // No setup is copied or marked here: App and Sandbox each keep their own first-run setup (users.Configuration).
+        if (target.Environment == SaaSApp.Catalog.Entities.TenantEnvironment.Live)
+            await sandbox.MarkAppOpenedAsync(target.Id, ct);
 
         // The tenant provider reads this item first; point it at the target so the users query filter matches.
         var tenantItemKey = HttpTenantProvider.ResolvedTenantIdFromEmailItemKey;

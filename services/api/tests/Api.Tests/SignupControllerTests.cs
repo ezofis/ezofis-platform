@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Services;
 
@@ -10,12 +11,17 @@ public class SignupControllerTests
 {
     private sealed class FakeSignupService : ITenantSignupService
     {
+        public TenantSignupRequest? Last { get; private set; }
+
         public Task<TenantSignupResult> SignupAsync(TenantSignupRequest request, CancellationToken cancellationToken = default)
-            => Task.FromResult(new TenantSignupResult(
+        {
+            Last = request;
+            return Task.FromResult(new TenantSignupResult(
                 Guid.Parse("11111111-2222-3333-4444-555555555555"),
                 "Acme",
                 "ezofis_Tenant_11111111",
                 "Host=db.example.com;Database=ezofis_Tenant_11111111;Username=admin;Password=super-secret"));
+        }
 
         public Task<int> CopyUsersAsync(string sandboxConnectionString, Guid sandboxTenantId, string appConnectionString, Guid appTenantId,
             IReadOnlyCollection<string> emails, CancellationToken cancellationToken)
@@ -25,7 +31,7 @@ public class SignupControllerTests
     [Fact]
     public async Task Signup_ReturnsTheTenantIdentity_WithoutTheConnectionString()
     {
-        var controller = new SignupController(new FakeSignupService());
+        var controller = NewController(new FakeSignupService());
 
         var result = await controller.Signup(new SignupRequest(Name: "Acme", Email: "owner@example.com"), CancellationToken.None);
 
@@ -38,4 +44,22 @@ public class SignupControllerTests
         Assert.DoesNotContain("super-secret", json);
         Assert.DoesNotContain("Password", json, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Signup_PassesSandboxActivationThrough(bool startInSandbox)
+    {
+        var service = new FakeSignupService();
+        var controller = NewController(service);
+
+        await controller.Signup(new SignupRequest(Name: "Acme", Email: "owner@example.com", StartInSandbox: startInSandbox),
+            CancellationToken.None);
+
+        Assert.Equal(startInSandbox, service.Last?.StartInSandbox);
+    }
+
+    // The sign-up call itself never touches the catalog or a social token: those are for the saved "Create account" details.
+    private static SignupController NewController(ITenantSignupService service) =>
+        new(service, null!, null!, NullLogger<SignupController>.Instance);
 }

@@ -48,7 +48,10 @@ public record TenantSignupRequest(
     // Set by "Create sandbox": creates the sandbox of this App (no trial of its own) instead of a new workspace.
     Guid? SandboxOfTenantId = null,
     // Set by go live (first "Push everything to App" of a sign-up sandbox): creates that sandbox's App on the 7-day trial.
-    Guid? AppOfSandboxId = null);
+    Guid? AppOfSandboxId = null,
+    // Activate workspace with Sandbox activation on: the web creates the sandbox next and opens it, so sign-in opens
+    // the sandbox until the App is opened (Tenant.AppOpenedAtUtc stays null).
+    bool StartInSandbox = false);
 /// <summary>Result of tenant signup. Save TenantId for X-Tenant-Id header and catalog linkage.</summary>
 public record TenantSignupResult(Guid TenantId, string Name, string DatabaseName, string ConnectionString);
 
@@ -202,7 +205,8 @@ public sealed class TenantSignupService : ITenantSignupService
                 SubscriptionStatus = request.SandboxOfTenantId is null ? TenantSubscriptionStatus.Trial : TenantSubscriptionStatus.Paid,
                 TrialEndsAtUtc = request.SandboxOfTenantId is not null ? null
                     : now.AddDays(signupSandbox ? _sandboxOptions.SandboxTrialDays : _brevoOptions.TrialDays),
-                Environment = isSandbox ? TenantEnvironment.Sandbox : TenantEnvironment.Live
+                Environment = isSandbox ? TenantEnvironment.Sandbox : TenantEnvironment.Live,
+                AppOpenedAtUtc = isSandbox || request.StartInSandbox ? null : now
             });
             try
             {
@@ -248,28 +252,28 @@ public sealed class TenantSignupService : ITenantSignupService
                 cancellationToken);
 
             await EnsureBuiltinRolesAsync(tenantConnectionString, tenantId, cancellationToken);
+
+            // The saved "Create account" details are done with once the workspace exists.
+            if (!string.IsNullOrEmpty(adminEmail) && request.SandboxOfTenantId is null)
+            {
+                var key = adminEmail.ToLowerInvariant();
+                try
+                {
+                    await catalog.PendingSignups.Where(p => p.Email == key).ExecuteDeleteAsync(cancellationToken);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+                {
+                    _logger.LogWarning("catalog.PendingSignups is missing: run scripts/2026-11-30_catalog_pending_signups.sql.");
+                }
+            }
         }
 
-        // Mails never block or fail sign-up. A sign-up sandbox gets one "30 days in your sandbox" mail; the Brevo
-        // welcome / 7-day trial mails start when its App is created (GoLiveJob). Old model (flag off): Brevo at sign-up.
-        if (signupSandbox)
-            QueueSandboxWelcome(tenantId);
-        else if (request.SandboxOfTenantId is null && request.AppOfSandboxId is null)
+        // Mails never block or fail sign-up. The App gets the Brevo welcome + 7-day trial mails; a sandbox gets no
+        // mail of its own (no "30 days in your sandbox" mail). Older model: a sign-up sandbox's App starts Brevo in GoLiveJob.
+        if (!signupSandbox && request.SandboxOfTenantId is null && request.AppOfSandboxId is null)
             _brevo.Signup(tenantId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
-    }
-
-    private void QueueSandboxWelcome(Guid tenantId)
-    {
-        try
-        {
-            _jobs.Enqueue<SandboxService>(s => s.SendSandboxWelcomeAsync(tenantId, CancellationToken.None));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Could not queue the sandbox welcome mail for tenant {TenantId}.", tenantId);
-        }
     }
 
     /// <summary>
