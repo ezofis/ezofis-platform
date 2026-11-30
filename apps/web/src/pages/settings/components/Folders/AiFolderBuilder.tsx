@@ -9,6 +9,10 @@ import {
   useRef,
   useState,
 } from 'react'
+import {
+  getMyProfileAnswers,
+  type ProfileAnswers,
+} from '@/api/v6/profileAnswers'
 import { getActiveWizardDraft, saveWizardDraft } from '@/api/v6/wizardDrafts'
 import GoogleDriveLogo from '@/assets/brands/googledrive.svg'
 import OneDriveLogo from '@/assets/brands/onedrive.svg'
@@ -42,6 +46,10 @@ import {
   folderStepKey,
   hydrateFolderFromDraft,
 } from '../../helpers/wizardDraftState'
+import {
+  profileSummary,
+  suggestFolders,
+} from '../../helpers/folderSuggestions'
 import useSettingsTopbar from '../../hooks/useSettingsTopbar'
 import {
   BuilderTimelineStep,
@@ -1361,38 +1369,42 @@ export default function AiFolderBuilder({
     [t],
   )
 
+  // Role, department and industry from sign-up pick the first suggestions; null until loaded.
+  const [profile, setProfile] = useState<null | ProfileAnswers>(null)
+  useEffect(() => {
+    let cancelled = false
+    void getMyProfileAnswers().then((answers) => {
+      if (!cancelled) setProfile(answers)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const suggestions = useMemo(() => suggestFolders(profile ?? {}), [profile])
+
   const nameChips = useMemo<ChipOption[]>(
-    () => [
-      { label: t`Accounts Payable`, value: 'Accounts Payable' },
-      { label: t`Accounts Receivable`, value: 'Accounts Receivable' },
-      { label: t`HR Documents`, value: 'HR Documents' },
-      { label: t`Legal Contracts`, value: 'Legal Contracts' },
-    ],
-    [t],
+    () =>
+      suggestions.names.map((n) => ({
+        label: i18n._(n.label),
+        value: n.value,
+      })),
+    [i18n, suggestions],
   )
 
   const examplePrompts = useMemo<ChipOption[]>(
-    () => [
-      {
-        label: t`HR payslips folder`,
-        value:
-          '__prompt__:Create an HR folder for payslips and employee documents',
-      },
-      {
-        label: t`Legal contracts folder`,
-        value:
-          '__prompt__:Create a Legal folder for contracts and compliance documents',
-      },
-      {
-        label: t`Accounts payable folder`,
-        value:
-          '__prompt__:Create an Accounts Payable folder for invoices, POs, and vendor bills',
-      },
-    ],
-    [t],
+    () =>
+      suggestions.prompts.map((p) => ({
+        label: i18n._(p.label),
+        value: `__prompt__:${p.prompt}`,
+      })),
+    [i18n, suggestions],
   )
 
-  const nameQuestion = t`To begin: what should this folder be named? Use a clear business name, choose an example below, or describe a full folder idea to generate a complete setup.`
+  const summary = profile ? profileSummary(profile) : ''
+  const nameQuestion =
+    suggestions.personalised && summary
+      ? t`To begin: what should this folder be named? The examples below are picked for ${summary}. Choose one, type a clear business name, or describe a full folder idea to generate a complete setup.`
+      : t`To begin: what should this folder be named? Use a clear business name, choose an example below, or describe a full folder idea to generate a complete setup.`
 
   const [phase, setPhase] = useState<ChatPhase>('name')
   const [activeStep, setActiveStep] = useState<BuilderStepId>(1)
@@ -1545,7 +1557,7 @@ export default function AiFolderBuilder({
 
   useEffect(() => {
     if (greetingInitialized.current) return
-    if (!isDraftReady) return
+    if (!isDraftReady || !profile) return
     greetingInitialized.current = true
     setMessages([
       {
@@ -1557,7 +1569,14 @@ export default function AiFolderBuilder({
       },
     ])
     setTypingId(initialGreetingId)
-  }, [examplePrompts, initialGreetingId, isDraftReady, nameChips, nameQuestion])
+  }, [
+    examplePrompts,
+    initialGreetingId,
+    isDraftReady,
+    nameChips,
+    nameQuestion,
+    profile,
+  ])
 
   useEffect(() => {
     if (!persistReadyRef.current) return

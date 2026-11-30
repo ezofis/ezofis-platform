@@ -4,6 +4,7 @@ import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import ComboboxOption from '@/components/base/inputs/select/ComboboxOption'
 import ComboboxSearch from '@/components/base/inputs/select/ComboboxSearch'
+import { PROFILE_QUESTION } from '@/constants/profileQuestions'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import onBoardingStore from '../stores/onBoardingStore'
@@ -33,7 +34,7 @@ const QUESTIONS: Q[] = [
       'Other',
     ],
     otherLabel: 'Please specify your role',
-    question: "What's Your Role?",
+    question: PROFILE_QUESTION.role,
   },
   {
     label: 'Department',
@@ -52,7 +53,7 @@ const QUESTIONS: Q[] = [
       'Other',
     ],
     otherLabel: 'Please specify your department',
-    question: 'Which Department Do You Work In?',
+    question: PROFILE_QUESTION.department,
   },
   {
     label: 'Company size',
@@ -64,7 +65,7 @@ const QUESTIONS: Q[] = [
       'Large Organization (201-1,000)',
       'Enterprise (1,000+)',
     ],
-    question: 'How Big Is Your Company?',
+    question: PROFILE_QUESTION.companySize,
   },
   {
     label: 'Industry',
@@ -83,7 +84,7 @@ const QUESTIONS: Q[] = [
       'Other',
     ],
     otherLabel: 'Please specify your industry',
-    question: 'Which industry is your company?',
+    question: PROFILE_QUESTION.industry,
   },
 ]
 
