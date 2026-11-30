@@ -44,7 +44,7 @@ const SETUPS: {
 }[] = [
   {
     answer: 'Accounts Payable Setup',
-    desc: 'Automate a process end to end. AI agents read, check and route each step.',
+    desc: 'AI agents read documents, run checks and route approvals for you, end to end.',
     example: 'Accounts Payable',
     icon: 'lucide:bot',
     id: 'ap',
@@ -53,10 +53,10 @@ const SETUPS: {
   },
   {
     answer: 'DMS Folder Setup',
-    desc: 'Set up folders, index fields and storage for your documents.',
+    desc: 'AI classifies every upload, extracts index fields and makes it instantly searchable.',
     icon: 'lucide:folder-cog',
     id: 'dms',
-    title: 'Document Management',
+    title: 'AI Document Management',
   },
 ]
 
@@ -253,7 +253,7 @@ const StepSeven = () => {
                 <span className='sf-act-k'>Start with</span>{' '}
                 {s.id === 'ap'
                   ? 'Accounts Payable agent'
-                  : 'Smart document repository'}
+                  : 'AI folder setup for your team'}
               </span>
             </span>
           </button>

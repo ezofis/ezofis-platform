@@ -1,7 +1,9 @@
 import { Combobox, useCombobox } from '@mantine/core'
+import { useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import ComboboxOption from '@/components/base/inputs/select/ComboboxOption'
+import ComboboxSearch from '@/components/base/inputs/select/ComboboxSearch'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import onBoardingStore from '../stores/onBoardingStore'
@@ -105,18 +107,31 @@ const InlineSelect = ({
   label,
   options,
   placeholder,
+  searchable = false,
   value,
   onChange,
 }: {
   label: string
   options: string[]
   placeholder: string
+  searchable?: boolean
   value: string
   onChange: (value: string) => void
 }) => {
+  const [search, setSearch] = useState('')
   const store = useCombobox({
-    onDropdownClose: () => store.resetSelectedOption(),
+    onDropdownClose: () => {
+      setSearch('')
+      store.resetSelectedOption()
+    },
+    onDropdownOpen: () => {
+      if (searchable) store.focusSearchInput()
+    },
   })
+  const query = search.trim().toLowerCase()
+  const shown = query
+    ? options.filter((o) => (SHORT[o] ?? o).toLowerCase().includes(query))
+    : options
   return (
     <Combobox
       position='bottom-start'
@@ -142,8 +157,18 @@ const InlineSelect = ({
         </button>
       </Combobox.Target>
       <Combobox.Dropdown className='border border-gray-3 bg-surface-raised p-0 shadow-md'>
+        {searchable && (
+          <ComboboxSearch
+            placeholder={`Search ${label.toLowerCase()}`}
+            search={search}
+            onSearch={(s) => {
+              setSearch(s)
+              store.selectFirstOption()
+            }}
+          />
+        )}
         <Combobox.Options className='max-h-60 overflow-y-auto p-1'>
-          {options.map((o) => (
+          {shown.map((o) => (
             <ComboboxOption
               id={o}
               isSelected={value === o}
@@ -151,6 +176,11 @@ const InlineSelect = ({
               name={SHORT[o] ?? o}
             />
           ))}
+          {shown.length === 0 && (
+            <Combobox.Empty className='px-3 py-2 text-13/5 text-gray-9'>
+              No matches
+            </Combobox.Empty>
+          )}
         </Combobox.Options>
       </Combobox.Dropdown>
     </Combobox>
@@ -178,11 +208,12 @@ const ProfileQuestions = () => {
   const [role, dept, size, industry] = rows
   const filled = rows.filter((r) => r.selected).length
 
-  const pick = (r: (typeof rows)[number], word: string) => (
+  const pick = (r: (typeof rows)[number], word: string, searchable = false) => (
     <InlineSelect
       label={r.q.label}
       options={r.q.options}
       placeholder={word}
+      searchable={searchable}
       value={r.selected}
       onChange={(v) => setAnswer(r.q.question, v)}
     />
@@ -192,7 +223,8 @@ const ProfileQuestions = () => {
     <div className='space-y-4'>
       <div className='sf-ml-card'>
         <p className='sf-ml-line'>
-          I&apos;m a {pick(role, 'role')} in {pick(dept, 'department')}
+          I&apos;m a {pick(role, 'role', true)} in{' '}
+          {pick(dept, 'department', true)}
         </p>
         {company ? (
           <>
@@ -200,11 +232,12 @@ const ProfileQuestions = () => {
               at <span className='sf-ml sf-ml-fixed'>{company}</span>, a{' '}
               {pick(size, 'size')} company
             </p>
-            <p className='sf-ml-line'>in {pick(industry, 'industry')}.</p>
+            <p className='sf-ml-line'>in {pick(industry, 'industry', true)}.</p>
           </>
         ) : (
           <p className='sf-ml-line'>
-            at a {pick(size, 'size')} company in {pick(industry, 'industry')}.
+            at a {pick(size, 'size')} company in{' '}
+            {pick(industry, 'industry', true)}.
           </p>
         )}
         <div className='sf-ml-done'>

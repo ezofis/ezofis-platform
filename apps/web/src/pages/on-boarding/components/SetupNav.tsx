@@ -21,7 +21,7 @@ const SetupNav = ({ active, provider, skipped }: Props) => {
       label: 'Personalize',
       note: 'Optional',
     },
-    { label: 'Activate', note: '1 click' },
+    { label: 'Activate' },
   ]
 
   return (
