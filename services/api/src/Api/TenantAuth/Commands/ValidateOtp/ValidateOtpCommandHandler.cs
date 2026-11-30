@@ -23,7 +23,7 @@ public sealed class ValidateOtpCommandHandler : IRequestHandler<ValidateOtpComma
 
         await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
         var userOtp = await catalog.OtpVerifications
-            .FirstOrDefaultAsync(s => s.Email == email && s.OTP == otp && !s.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(s => s.Email.ToLower() == email && s.OTP == otp && !s.IsDeleted, cancellationToken);
 
         if (userOtp == null)
             return new ValidateOtpResult(404, "Email or OTP is not valid");

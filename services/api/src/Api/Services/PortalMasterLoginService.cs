@@ -509,7 +509,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         var normalized = email.Trim().ToLowerInvariant();
         await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
         var row = await catalog.OtpVerifications
-            .Where(x => x.Email == normalized && x.OTP == otp && x.Status == LoginOtpStatus && !x.IsDeleted)
+            .Where(x => x.Email.ToLower() == normalized && x.OTP == otp && x.Status == LoginOtpStatus && !x.IsDeleted)
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 

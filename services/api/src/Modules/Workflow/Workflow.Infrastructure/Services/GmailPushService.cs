@@ -259,7 +259,7 @@ public sealed class GmailPushService : IGmailPushService
         const string sql = """
             SELECT "TenantId", "ConnectorId", "ExpirationUtc"
             FROM catalog."GmailPushWatch"
-            WHERE "Email" = @Email;
+            WHERE lower("Email") = lower(@Email);
             """;
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@Email", email);
