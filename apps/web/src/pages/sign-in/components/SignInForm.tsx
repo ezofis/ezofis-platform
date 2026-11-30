@@ -1035,7 +1035,7 @@ const SignInForm = ({
                 />
               </div>
               {error && (
-                <Alert className='mt-2' text={error} variant='primary' />
+                <Alert className='-mt-4 -mb-2' text={error} variant='primary' />
               )}
             </>
           ) : (
@@ -1070,7 +1070,7 @@ const SignInForm = ({
                 />
               </div>
               {error && (
-                <Alert className='mt-2' text={error} variant='primary' />
+                <Alert className='-mt-4 -mb-2' text={error} variant='primary' />
               )}
             </>
           )}
@@ -1199,7 +1199,9 @@ const SignInForm = ({
             onClick={validate}
           />
 
-          {error && <Alert className='mt-2' text={error} variant='primary' />}
+          {error && (
+            <Alert className='-mt-4 -mb-2' text={error} variant='primary' />
+          )}
 
           {/* Social section – Vue used <SocialAuths>, here we expose Google + Microsoft directly */}
           {!checkAdLogin && showSocial && (showGoogle || showMicrosoft) ? (
