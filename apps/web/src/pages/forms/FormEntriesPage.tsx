@@ -15,11 +15,17 @@ import userApi from '@/api/user'
 import { getRepositoryItemFacets } from '@/api/v6/folder/folder'
 import { formAccessQueryOptions } from '@/api/v6/formAccess'
 import { getUsers } from '@/api/v6/user'
+import {
+  type SlaFormUsage,
+  slaFormUsageQueryOptions,
+} from '@/api/v6/workflowSla'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
-import TableExport from '@/components/base/data-table/actions/TableExport'
+import TableExport, {
+  type ExportSheet,
+} from '@/components/base/data-table/actions/TableExport'
 import TableSearch from '@/components/base/data-table/actions/TableSearch'
 // DataTable and pagination imports
 import DataTable from '@/components/base/data-table/DataTable'
@@ -33,7 +39,6 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
-import MasterFillSync from '@/pages/requests/components/workflow-request/components/MasterFillSync'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
@@ -55,17 +60,19 @@ import {
   evaluateFormRules,
   resetRuleDrivenValues,
 } from '@/pages/form-builder/helpers/ruleEngine'
+import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
 import { executeSearchFieldSync } from '@/pages/form-builder/helpers/searchFieldSync'
 import {
   hasConfiguredTableColumns,
   withParsedTableValues,
 } from '@/pages/form-builder/helpers/tableEntryValue'
 import PoSetupFlowPage from '@/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage'
+import MasterFillSync from '@/pages/requests/components/workflow-request/components/MasterFillSync'
 import {
   buildInitialFormModel,
+  buildMasterConditions,
   computeTableColumnTotals,
   ensureNormalizedRuntimeFormJson,
-  buildMasterConditions,
   evaluateTableRows,
   extractCurrencyCode,
   extractCurrencyNumericValue,
@@ -89,54 +96,49 @@ import {
   isFieldReadOnly,
   normalizeScannedValue,
   resolveRuntimeFieldType,
+  selectOptionStoredValue,
   shouldShowTableSummaryRow,
   updateCurrencyFieldValue,
   updatePhoneFieldValue,
-  selectOptionStoredValue,
   withExtraFieldOptions,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
-import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import authUserStore from '@/stores/authUserStore'
-import {
-  type SlaFormUsage,
-  slaFormUsageQueryOptions,
-} from '@/api/v6/workflowSla'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import { isAdminRole } from '@/utils/sessionPermissions'
-import { formatTableCellValue } from '@/utils/formatTableCellValue'
 import {
   matchesCategoryFilterValue,
   matchesDateRangeValue,
 } from '@/utils/filterUtils'
+import { formatTableCellValue } from '@/utils/formatTableCellValue'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import FormEntryTableField from './components/FormEntryTableField'
-import { getTablePreviewColumns } from './utils/tablePreviewColumns'
 import GenericFormImportModal from './components/GenericFormImportModal'
 import RestoreEntriesDialog, {
   type RestoreOptions,
 } from './components/RestoreEntriesDialog'
+import SlaUsageDialog from './components/SlaUsageDialog'
 import {
   buildEntrySearchPayload,
   buildEntryTrashPayload,
   resolveEntryColumn,
 } from './utils/entrySearchFilter'
 import { runEntryBatch } from './utils/runEntryBatch'
-import SlaUsageDialog from './components/SlaUsageDialog'
 import { isSlaForm } from './utils/slaForm'
+import { getTablePreviewColumns } from './utils/tablePreviewColumns'
 
 const FormEntriesChoiceInput = ({
-  field,
-  isMultiple,
   allFields = [],
+  field,
   formModel = {},
+  isMultiple,
   val,
   onChange,
 }: {
-  field: Question
-  isMultiple?: boolean
   allFields?: Question[]
+  field: Question
   formModel?: Record<string, any>
+  isMultiple?: boolean
   val?: any
   onChange: (value: any) => void
 }) => {
@@ -330,16 +332,16 @@ const FormEntriesChoiceInput = ({
 }
 
 const FormEntriesSelectInput = ({
+  allFields = [],
   field,
   fieldDistinctOptions = [],
-  allFields = [],
   formModel = {},
   val,
   onChange,
 }: {
+  allFields?: Question[]
   field: Question
   fieldDistinctOptions?: Option[]
-  allFields?: Question[]
   formModel?: Record<string, any>
   val?: any
   onChange: (value: any) => void
@@ -515,10 +517,10 @@ const FormEntriesSelectInput = ({
     console.log('[FormEntriesSelectInput] Resolved options:', {
       fieldId: field.id,
       fieldLabel: field.label,
-      optionsType,
-      masterInfo,
       masterFieldOptions,
+      masterInfo,
       normalizedDistinctOptions,
+      optionsType,
       resolved,
     })
 
@@ -574,10 +576,10 @@ const FormEntriesSelectInput = ({
 
     return (
       <InputSelectMultiple
-        options={withExtraFieldOptions(selectOptions, selectedOpts)}
-        value={selectedOpts}
         creatable={allowAddNew}
         createOptionLabel={(query) => `Add "${query}"`}
+        options={withExtraFieldOptions(selectOptions, selectedOpts)}
+        value={selectedOpts}
         searchable
         placeholder={
           field.settings?.general?.placeholder || 'Select options...'
@@ -599,10 +601,10 @@ const FormEntriesSelectInput = ({
 
   return (
     <InputSelect
-      placeholder={field.settings?.general?.placeholder || 'Select an option'}
-      value={selectedOpt}
       creatable={allowAddNew}
       createOptionLabel={(query) => `Add "${query}"`}
+      placeholder={field.settings?.general?.placeholder || 'Select an option'}
+      value={selectedOpt}
       searchable
       options={withExtraFieldOptions(
         selectOptions,
@@ -616,21 +618,21 @@ const FormEntriesSelectInput = ({
 }
 
 const FormEntriesSearchableInput = ({
-  field,
-  val,
-  formId,
-  editValues,
   allFields = [],
-  onUpdateModel,
   children,
+  editValues,
+  field,
+  formId,
+  val,
+  onUpdateModel,
 }: {
-  field: Question
-  val: any
-  formId?: string
-  editValues: Record<string, any>
   allFields?: Question[]
-  onUpdateModel: (patch: Record<string, any>) => void
   children: React.ReactNode
+  editValues: Record<string, any>
+  field: Question
+  formId?: string
+  val: any
+  onUpdateModel: (patch: Record<string, any>) => void
 }) => {
   const [isSearching, setIsSearching] = useState(false)
   const [isScannerOpen, setIsScannerOpen] = useState(false)
@@ -657,12 +659,12 @@ const FormEntriesSearchableInput = ({
 
   const handleSearch = () => {
     executeSearchFieldSync({
-      field,
-      searchValue: val,
       currentFormId: formId,
+      field,
       formModel: editValues,
-      onUpdateModel,
+      searchValue: val,
       onSearchingStateChange: setIsSearching,
+      onUpdateModel,
     })
   }
 
@@ -684,8 +686,8 @@ const FormEntriesSearchableInput = ({
         {qrEnabled && (
           <Tooltip label='Scan QR / Barcode' withArrow>
             <button
-              type='button'
               className='flex size-9 shrink-0 items-center justify-center rounded-lg border border-accent-soft bg-accent-soft text-accent-primary transition-all hover:bg-accent-primary hover:text-white active:scale-95'
+              type='button'
               onClick={() => setIsScannerOpen((prev) => !prev)}
             >
               <Icon className='size-4' name='lucide:qr-code' />
@@ -695,9 +697,9 @@ const FormEntriesSearchableInput = ({
         {isSearchField && (
           <Tooltip label='Search & Auto-Sync Fields' withArrow>
             <button
-              type='button'
-              disabled={isSearching}
               className='flex size-9 shrink-0 items-center justify-center rounded-lg border border-accent-soft bg-accent-soft text-accent-primary transition-all hover:bg-accent-primary hover:text-white disabled:opacity-50'
+              disabled={isSearching}
+              type='button'
               onClick={handleSearch}
             >
               {isSearching ? (
@@ -1461,16 +1463,16 @@ const parseFetchedEntry = (e: any) => {
   return {
     createdAt,
     createdBy,
-    modifiedAt: e.modifiedAt || e.modified_at || createdAt,
-    modifiedBy:
-      rawModifiedBy && String(rawModifiedBy) !== '0'
-        ? rawModifiedBy
-        : createdBy,
     entryId: rawEntryId,
     id: rawEntryId
       ? `Entry #${rawEntryId}`
       : e.id || e.uid || `Entry #${Math.random()}`,
     isDeleted: !!e.isDeleted,
+    modifiedAt: e.modifiedAt || e.modified_at || createdAt,
+    modifiedBy:
+      rawModifiedBy && String(rawModifiedBy) !== '0'
+        ? rawModifiedBy
+        : createdBy,
     values,
   }
 }
@@ -1853,6 +1855,83 @@ const FormEntriesPage = () => {
     }
     return all.map(parseFetchedEntry).filter((entry: any) => !entry.isDeleted)
   }, [formId])
+
+  // Excel export: one extra sheet per table field, named after the field,
+  // with every table row of every exported entry. "Entry No." is the entry's
+  // row number on the main sheet. On the PO Master form the PO Number links
+  // a line item to its PO, so it is added after "Entry No.".
+  const buildTableExportSheets = useCallback(
+    (records: any[]): ExportSheet[] => {
+      const poNumberField = isPoMasterForm
+        ? fields.find((field: Question) =>
+            ['ponumber', 'pono', 'purchaseordernumber'].includes(
+              getEffectiveFieldLabel(field, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, ''),
+            ),
+          )
+        : undefined
+      const poNumberOf = (record: any) =>
+        poNumberField
+          ? formatRuntimeFieldDisplayValue(
+              record?.values?.[poNumberField.id],
+              poNumberField,
+            )
+          : ''
+      return fields
+        .filter((field: Question) => {
+          const type = resolveRuntimeFieldType(field)
+          return type === 'TABLE' || type === 'DYNAMIC_TABLE'
+        })
+        .map((field: Question) => {
+          const tableRows: {
+            entryNo: number
+            item: Record<string, unknown>
+            poNumber: string
+          }[] = []
+          records.forEach((record, index) => {
+            let raw = record?.values?.[field.id]
+            if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+              try {
+                raw = JSON.parse(raw)
+              } catch {
+                raw = []
+              }
+            }
+            if (!Array.isArray(raw)) return
+            raw.forEach((item) => {
+              if (item && typeof item === 'object') {
+                tableRows.push({
+                  entryNo: index + 1,
+                  item,
+                  poNumber: poNumberOf(record),
+                })
+              }
+            })
+          })
+          const columns = getTablePreviewColumns(
+            field,
+            tableRows.map((row) => row.item),
+          )
+          return {
+            data: tableRows.map(({ entryNo, item, poNumber }) => [
+              String(entryNo),
+              ...(poNumberField ? [poNumber] : []),
+              ...columns.map((key) => formatTableCellValue(item[key])),
+            ]),
+            headers: [
+              t`Entry No.`,
+              ...(poNumberField
+                ? [getEffectiveFieldLabel(poNumberField, t`PO Number`)]
+                : []),
+              ...columns.map(getFieldLabel),
+            ],
+            name: getEffectiveFieldLabel(field, t`Table`),
+          }
+        })
+    },
+    [fields, getFieldLabel, isPoMasterForm],
+  )
 
   // Search button / Enter in the column search: query again even when the
   // text did not change (a changed text already refetches via the query key).
@@ -2358,10 +2437,10 @@ const FormEntriesPage = () => {
       colList.push({
         id: field.id,
         label: fieldLabel,
-        exportValue: (row: any) =>
-          formatRuntimeFieldDisplayValue(row.values?.[field.id], field),
         // minSize: dynamicSize,
         size: dynamicSize,
+        exportValue: (row: any) =>
+          formatRuntimeFieldDisplayValue(row.values?.[field.id], field),
         renderCell: (row: any) => {
           const val = row.values?.[field.id]
 
@@ -2526,8 +2605,8 @@ const FormEntriesPage = () => {
       {
         id: 'createdBy',
         label: t`Created By`,
-        exportValue: (row: any) => resolveUserName(row.createdBy),
         size: 180,
+        exportValue: (row: any) => resolveUserName(row.createdBy),
         renderCell: (row: any) => userCell(row.createdBy),
       },
       {
@@ -2773,9 +2852,9 @@ const FormEntriesPage = () => {
         <div className='mt-6 flex items-center gap-3'>
           <Button
             color='gray'
-            variant='outline'
             icon='lucide:arrow-left'
             label={t`Back to Forms`}
+            variant='outline'
             onClick={() => navigate({ to: '/forms' })}
           />
           {canEditForm && (
@@ -3109,11 +3188,6 @@ const FormEntriesPage = () => {
                           return (
                             <div
                               aria-disabled={isReadOnly || undefined}
-                              inert={
-                                isReadOnly && type !== 'CALCULATED'
-                                  ? true
-                                  : undefined
-                              }
                               key={field.id}
                               className={cn(
                                 'flex flex-col justify-start',
@@ -3122,6 +3196,11 @@ const FormEntriesPage = () => {
                                   type !== 'CALCULATED' &&
                                   'opacity-60 select-none',
                               )}
+                              inert={
+                                isReadOnly && type !== 'CALCULATED'
+                                  ? true
+                                  : undefined
+                              }
                             >
                               {/* Label / Required Indicators (rendered internally for table fields) */}
                               {!isTableType && !isFieldLabelHidden(field) && (
@@ -3165,12 +3244,12 @@ const FormEntriesPage = () => {
                                     Consent / Enable
                                   </span>
                                   <InputSwitch
+                                    disabled={isReadOnly}
                                     checked={
                                       val === 'Yes' ||
                                       val === true ||
                                       val === 'true'
                                     }
-                                    disabled={isReadOnly}
                                     onChange={(checked) =>
                                       handleFieldChange(
                                         field.id,
@@ -3210,10 +3289,10 @@ const FormEntriesPage = () => {
                                   ) : (
                                     <InputDate
                                       disabled={isReadOnly}
+                                      value={val ? val : null}
                                       placeholder={getEffectiveFieldPlaceholder(
                                         field,
                                       )}
-                                      value={val ? val : null}
                                       onChange={(dateString) =>
                                         handleFieldChange(field.id, dateString)
                                       }
@@ -3236,10 +3315,10 @@ const FormEntriesPage = () => {
                                 >
                                   <InputNumber
                                     disabled={isReadOnly}
+                                    value={val}
                                     placeholder={getEffectiveFieldPlaceholder(
                                       field,
                                     )}
-                                    value={val}
                                     onChange={(num) =>
                                       handleFieldChange(field.id, num)
                                     }
@@ -3286,10 +3365,10 @@ const FormEntriesPage = () => {
                                 >
                                   <InputText
                                     disabled={isReadOnly}
+                                    value={extractPhoneInputString(val)}
                                     placeholder={getEffectiveFieldPlaceholder(
                                       field,
                                     )}
-                                    value={extractPhoneInputString(val)}
                                     onChange={(text) =>
                                       handleFieldChange(
                                         field.id,
@@ -3325,12 +3404,12 @@ const FormEntriesPage = () => {
                                 <div className='py-1'>
                                   <Rating
                                     color='yellow'
-                                    count={
-                                      field.settings?.specific?.iconCount || 5
-                                    }
                                     readOnly={isReadOnly}
                                     size='md'
                                     value={Number(val || 0)}
+                                    count={
+                                      field.settings?.specific?.iconCount || 5
+                                    }
                                     onChange={(v) =>
                                       handleFieldChange(field.id, v)
                                     }
@@ -3379,8 +3458,8 @@ const FormEntriesPage = () => {
                                   allFields={renderableFields}
                                   field={field}
                                   formModel={editValues}
-                                  isMultiple
                                   val={val}
+                                  isMultiple
                                   onChange={(next) => {
                                     if (!isReadOnly)
                                       handleFieldChange(field.id, next)
@@ -3404,11 +3483,11 @@ const FormEntriesPage = () => {
                                   <FormEntriesSelectInput
                                     allFields={renderableFields}
                                     field={field}
+                                    formModel={editValues}
+                                    val={val}
                                     fieldDistinctOptions={
                                       fieldDistinctOptions[field.id] || []
                                     }
-                                    formModel={editValues}
-                                    val={val}
                                     onChange={(next) => {
                                       if (!isReadOnly)
                                         handleFieldChange(field.id, next)
@@ -3454,10 +3533,10 @@ const FormEntriesPage = () => {
                               ) : type === 'LONG_TEXT' ? (
                                 <InputTextarea
                                   disabled={isReadOnly}
+                                  value={val != null ? String(val) : ''}
                                   placeholder={getEffectiveFieldPlaceholder(
                                     field,
                                   )}
-                                  value={val != null ? String(val) : ''}
                                   onChange={(text) =>
                                     handleFieldChange(field.id, text)
                                   }
@@ -3713,24 +3792,7 @@ const FormEntriesPage = () => {
           <CustomFilter
             activeFilters={activeFilters}
             searchPlaceholder={t`Search entries...`}
-            customSearchComponent={
-              <TableSearch
-                loading={
-                  tabValue === 'Trash' ? isTrashFetching : isEntriesFetching
-                }
-                table={table as any}
-                onSearch={handleEntrySearch}
-              />
-            }
             searchQuery=''
-            trailingActions={
-              <TableExport
-                loadAllRows={
-                  tabValue === 'Browse' ? loadAllEntriesForExport : undefined
-                }
-                table={table as any}
-              />
-            }
             actionButtons={[
               {
                 color: 'gray',
@@ -3747,6 +3809,15 @@ const FormEntriesPage = () => {
                 },
               },
             ]}
+            customSearchComponent={
+              <TableSearch
+                table={table as any}
+                loading={
+                  tabValue === 'Trash' ? isTrashFetching : isEntriesFetching
+                }
+                onSearch={handleEntrySearch}
+              />
+            }
             filters={[
               ...(nameFieldFilter
                 ? [
@@ -3776,6 +3847,15 @@ const FormEntriesPage = () => {
             showReset={
               Object.keys(activeFilters).some((k) => activeFilters[k]) ||
               !!searchState?.value
+            }
+            trailingActions={
+              <TableExport
+                extraSheets={buildTableExportSheets}
+                table={table as any}
+                loadAllRows={
+                  tabValue === 'Browse' ? loadAllEntriesForExport : undefined
+                }
+              />
             }
             onFilterChange={(id, value) => {
               setActiveFilters((prev) => ({ ...prev, [id]: value }))
