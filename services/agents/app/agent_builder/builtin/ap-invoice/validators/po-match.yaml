@@ -1,0 +1,30 @@
+# A2 group: the PO answer is consistent (the platform computes the scores from it, so a wrong pairing would give a wrong score).
+validators:
+- id: A2-NON-INVOICE-NO-PO
+  severity: error
+  when: doc_type == 'other'
+  expect: '!po.found'
+  message: "A document that is not an invoice is not matched to a PO: po.found is false."
+  applies_to: po
+- id: A2-NO-PO-IS-EMPTY
+  severity: error
+  when: '!po.found'
+  expect: size(po.lines) == 0 && po.total == null && vendor_similarity == 0.0 && invoice.lines.all(l, l.po_line == null)
+  message: "When no PO was found, po has no lines and no total, vendor_similarity is 0 and no invoice line has a po_line."
+  applies_to: po
+- id: A2-FOUND-PO-HAS-NUMBER
+  severity: error
+  when: po.found
+  expect: po.po_number != '' && po.record_id != ''
+  message: "A found PO has its po_number and the record_id find_record returned."
+  applies_to: po
+- id: A2-PO-LINE-EXISTS
+  severity: error
+  expect: invoice.lines.all(l, l.po_line == null || int(l.po_line) <= size(po.lines))
+  message: "Each po_line is the number (1-based) of a line in po.lines."
+  applies_to: invoice.lines
+- id: A2-NO-PO-LINE-NO-SIMILARITY
+  severity: error
+  expect: invoice.lines.all(l, l.po_line != null || l.description_similarity == 0.0)
+  message: "An invoice line with no PO line has description_similarity 0."
+  applies_to: invoice.lines

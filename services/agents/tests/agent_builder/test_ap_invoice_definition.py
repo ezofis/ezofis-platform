@@ -1,12 +1,13 @@
-"""AP Invoice (generic AP agent, Phase 4a): the directory-form definition, the output contract and the AP result it builds.
+"""AP Invoice (generic AP agent, Phase 4a + 4b): the directory-form definition, the output contract and the AP result it builds.
 
 The AP result (``ap_result``) is what a node with ``apResult`` stores for the AP screens, so it must have the shape the old AP agent
-writes (``build_aiagent_response``). Runs the shipped validators and computed fields through the REAL CEL engine. No model, no network,
-synthetic data only."""
+writes (``build_aiagent_response``), and the PO match score must follow the old agent's rules (``po_match``: PO found 30, supplier up to
+30, totals within 2 % 30, lines up to 10; ``_field_score`` for every number). Runs the shipped validators and computed fields through the
+REAL CEL engine. No model, no network, synthetic data only."""
 import copy
 import json
 import re
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -21,24 +22,43 @@ from app.agent_builder.definition import load_definition  # noqa: E402
 from app.agent_builder.validators.adapter import CelValidator  # noqa: E402
 from app.agent_builder.validators.integration import check_definition_validators  # noqa: E402
 from app.agent_builder.validators.schema_info import strip_computed_schema  # noqa: E402
-from app.ap_skills.agent_validation_response import build_aiagent_response  # noqa: E402
+from app.ap_skills.agent_validation_response import _field_score, build_aiagent_response  # noqa: E402
 
 AGENT = "ap-invoice"
 DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_INVOICE"]
-MODEL_KEYS = {"doc_type", "decision", "reason", "ai_insight", "confidence", "invoice"}
-COMPUTED_KEYS = {"ap_label", "ap_payment_terms", "ap_extracted", "ap_result"}
+MODEL_KEYS = {"doc_type", "decision", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity"}
+COMPUTED_KEYS = {"ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
+                 "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
+                 "ap_line_matching", "ap_po_row"}
+VALIDATORS = {"A1-NON-INVOICE-DECISION", "A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL",
+              "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY"}
 
 
 def definition():
     return builtin_definition(AGENT)
 
 
+def inv_line(item_no, description, quantity, rate, amount, uom="EA", po_line: Optional[int] = None, similarity=0.0):
+    return {"item_no": item_no, "description": description, "quantity": quantity, "uom": uom, "rate": rate, "line_amount": amount,
+            "po_line": po_line, "description_similarity": similarity}
+
+
+def po_line(item_no, description, quantity, rate, amount, uom="EA"):
+    return {"item_no": item_no, "description": description, "quantity": quantity, "uom": uom, "rate": rate, "line_amount": amount}
+
+
+def no_po() -> dict[str, Any]:
+    return {"found": False, "record_id": "", "po_number": "", "vendor": "", "vendor_code": "", "po_date": "", "terms": "", "currency": "",
+            "total": None, "total_is_gross": False, "lines": []}
+
+
 def invoice_output() -> dict[str, Any]:
+    """An invoice whose PO is in the master and agrees on everything: score 100, MATCHED."""
     return {
         "doc_type": "invoice",
-        "decision": "NOT_MATCHED",
-        "reason": "PO matching is not set up for this agent yet.",
-        "ai_insight": "Example Supplies INV-1001 for 1250.50; PO PO-500 to check.",
+        "decision": "MATCHED",
+        "reason": "PO PO-500 found; supplier, total and both lines agree.",
+        "ai_insight": "Example Supplies INV-1001 for 1250.50 matches PO-500; ready to approve.",
         "confidence": 0.9,
         "invoice": {
             "document_type": "INVOICE", "invoice_number": "INV-1001", "po_number": "PO-500", "po_date": "2026-10-20",
@@ -46,15 +66,29 @@ def invoice_output() -> dict[str, Any]:
             "ship_to_address": "", "currency": "CAD", "terms": "Net 30", "invoice_date": "2026-11-01", "due_date": "",
             "subtotal": 1106.64, "tax": 143.86, "total": 1250.5,
             "lines": [
-                {"item_no": "ICP1001", "description": "Copy paper", "quantity": 2, "uom": "BOX", "rate": 500.0, "line_amount": 1000.0},
-                {"item_no": "", "description": "Delivery", "quantity": 1, "uom": "", "rate": 106.64, "line_amount": 106.64},
+                inv_line("ICP1001", "Copy paper", 2, 500.0, 1000.0, "BOX", po_line=1, similarity=1.0),
+                inv_line("", "Delivery", 1, 106.64, 106.64, "", po_line=2, similarity=1.0),
             ],
         },
+        "po": {
+            "found": True, "record_id": "42", "po_number": "PO-500", "vendor": "Example Supplies Ltd", "vendor_code": "VND001",
+            "po_date": "2026-10-20", "terms": "Net 30", "currency": "CAD", "total": 1250.5, "total_is_gross": False,
+            "lines": [po_line("ICP1001", "Copy paper", 2, 500.0, 1000.0, "BOX"), po_line("", "Delivery", 1, 106.64, 106.64, "")],
+        },
+        "vendor_similarity": 1.0,
     }
 
 
-def other_output() -> dict[str, Any]:
+def not_found_output() -> dict[str, Any]:
     out = invoice_output()
+    out.update(decision="NOT_MATCHED", reason="PO PO-500 was not found.", po=no_po(), vendor_similarity=0.0)
+    for l in out["invoice"]["lines"]:
+        l.update(po_line=None, description_similarity=0.0)
+    return out
+
+
+def other_output() -> dict[str, Any]:
+    out = not_found_output()
     out.update(doc_type="other", decision="NON_INVOICE", reason="This is a packing list, not an invoice.", ai_insight="Packing list - no invoice to process.")
     out["invoice"] = {**out["invoice"], "document_type": "PACKING LIST", "invoice_number": "", "subtotal": None, "tax": None, "total": None, "lines": []}
     return out
@@ -82,12 +116,14 @@ def test_definition_loads_as_a_directory():
     assert builtin_path(AGENT).is_dir() and d.agent == AGENT and d.kind == "decide" and d.model.source == "tenant_default"
     from app.agent_builder.tools import IMPLEMENTED
 
-    assert set(d.tools) <= IMPLEMENTED and {"read_document", "load_skill", "submit_output"} <= set(d.tools)
+    assert set(d.tools) <= IMPLEMENTED and {"read_document", "load_skill", "find_record", "submit_output"} <= set(d.tools)
+    assert "search_tickets" not in d.tools  # duplicates are 4c
+    assert [(r.name, r.form) for r in d.records] == [("po_master", "PO Master")] and not d.records[0].fields  # every PO field is read
     assert d.inputs.documents == ["documents"]
     assert d.output.routing.field == "decision" and d.output.routing.map == {k: k for k in DECISIONS}
     assert set(d.display.status_map) == set(DECISIONS)
     assert d.display.headline_amount_field == "invoice.total" and d.display.reference_field == "invoice.invoice_number"
-    assert {s.name for s in d.skills} == {"classify-document", "read-invoice", "output-fields"} and all(s.mode == "always" for s in d.skills)
+    assert {s.name for s in d.skills} == {"classify-document", "read-invoice", "po-match", "output-fields"} and all(s.mode == "always" for s in d.skills)
 
 
 def test_directory_loader_is_stable():
@@ -101,21 +137,25 @@ def test_output_schema_model_part_and_computed_part():
     s = definition().output.json_schema
     jsonschema.Draft202012Validator.check_schema(s)
     assert set(s["required"]) == MODEL_KEYS and set(s["properties"]) == MODEL_KEYS | COMPUTED_KEYS
-    assert all(s["properties"][k].get("computed") for k in COMPUTED_KEYS)
+    assert all(s["properties"][k].get("computed") for k in COMPUTED_KEYS | {"decision"})
     assert s["properties"]["decision"]["enum"] == DECISIONS
-    # What the model is asked for: no AP result, no line numbers.
+    # What the model is asked for: no AP result, no scores, no line numbers; decision stays (its computed value reads the model's).
     model = strip_computed_schema(s)
-    assert set(model["properties"]) == MODEL_KEYS
-    assert "line_no" not in model["properties"]["invoice"]["properties"]["lines"]["items"]["properties"]
+    assert set(model["properties"]) == MODEL_KEYS and "decision" in model["required"]
+    line = model["properties"]["invoice"]["properties"]["lines"]["items"]["properties"]
+    assert set(line) == {"item_no", "description", "quantity", "uom", "rate", "line_amount", "po_line", "description_similarity"}
+    po_lines = model["properties"]["po"]["properties"]["lines"]["items"]["properties"]
+    assert set(po_lines) == {"item_no", "description", "quantity", "uom", "rate", "line_amount"}  # line_no is numbered by the platform
 
 
 def test_output_fields_skill_lists_every_key_the_model_sends():
     d = definition()
     shape = next(s.body for s in d.skills if s.name == "output-fields")
     assert all(f"`{k}`" in shape for k in MODEL_KEYS)
-    inv = d.output.json_schema["properties"]["invoice"]
-    line_keys = set(inv["properties"]["lines"]["items"]["required"])
+    line_keys = set(d.output.json_schema["properties"]["invoice"]["properties"]["lines"]["items"]["required"])
     assert all(f"`{k}`" in shape for k in line_keys)
+    po_skill = next(s.body for s in d.skills if s.name == "po-match")
+    assert all(f"`{k}`" in po_skill for k in d.output.json_schema["properties"]["po"]["required"] if k not in {"found"}) and "`po_master`" in po_skill
 
 
 def test_prompt_is_bounded_and_text_is_synthetic():
@@ -131,27 +171,37 @@ def test_static_publish_check():
     assert [str(i) for i in check_definition_validators(definition(), known_rule_ids=set(), known_tables=set())] == []
 
 
-def test_samples_fit_the_schema():
-    jsonschema.validate(invoice_output(), definition().output.json_schema)
-    jsonschema.validate(other_output(), definition().output.json_schema)
+@pytest.mark.parametrize("make", [invoice_output, not_found_output, other_output])
+def test_samples_fit_the_schema(make):
+    jsonschema.validate(make(), definition().output.json_schema)
 
 
 # ------------------------------------------------------------------ validators
-async def test_valid_answers_pass_every_validator():
-    assert await V.issues(invoice_output()) == [] and await V.issues(invoice_output(), "warn") == []
-    assert await V.issues(other_output()) == []
+@pytest.mark.parametrize("make", [invoice_output, not_found_output, other_output])
+async def test_valid_answers_pass_every_validator(make):
+    assert await V.issues(make()) == [] and await V.issues(make(), "warn") == []
+
+
+def _add_empty_line(o):
+    o["invoice"]["lines"].append(inv_line("", "", None, None, None, ""))
 
 
 @pytest.mark.parametrize(
-    "vid, breaks",
+    "vid, make, breaks",
     [
-        ("A1-NON-INVOICE-DECISION", lambda o: o.update(decision="NON_INVOICE")),
-        ("A1-NON-INVOICE-NO-LINES", lambda o: o.update(doc_type="other", decision="NON_INVOICE")),
-        ("A1-LINE-HAS-CONTENT", lambda o: o["invoice"]["lines"].append({"item_no": "", "description": "", "quantity": None, "uom": "", "rate": None, "line_amount": None})),
+        ("A1-NON-INVOICE-DECISION", invoice_output, lambda o: o.update(decision="NON_INVOICE")),
+        ("A1-NON-INVOICE-NO-LINES", not_found_output, lambda o: o.update(doc_type="other", decision="NON_INVOICE")),
+        ("A1-LINE-HAS-CONTENT", invoice_output, _add_empty_line),
+        ("A2-NON-INVOICE-NO-PO", other_output, lambda o: o.update(po=invoice_output()["po"])),
+        ("A2-NO-PO-IS-EMPTY", not_found_output, lambda o: o.update(vendor_similarity=0.7)),
+        ("A2-NO-PO-IS-EMPTY", not_found_output, lambda o: o["invoice"]["lines"][0].update(po_line=1, description_similarity=1.0)),
+        ("A2-FOUND-PO-HAS-NUMBER", invoice_output, lambda o: o["po"].update(record_id="")),
+        ("A2-PO-LINE-EXISTS", invoice_output, lambda o: o["invoice"]["lines"][1].update(po_line=3)),
+        ("A2-NO-PO-LINE-NO-SIMILARITY", invoice_output, lambda o: o["invoice"]["lines"][1].update(po_line=None)),
     ],
 )
-async def test_each_error_validator_catches_its_mistake(vid, breaks):
-    out = invoice_output()
+async def test_each_error_validator_catches_its_mistake(vid, make, breaks):
+    out = make()
     breaks(out)
     assert vid in await V.issues(out)
 
@@ -164,8 +214,84 @@ async def test_invoice_with_nothing_read_is_a_warning():
 
 
 def test_every_shipped_validator_is_tested():
-    tested = {"A1-NON-INVOICE-DECISION", "A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL"}
-    assert {v.id for v in definition().validators} == tested
+    assert {v.id for v in definition().validators} == VALIDATORS
+
+
+# ------------------------------------------------------------------ the PO match score and decision (the old agent's rules)
+async def test_full_match_scores_100_and_is_matched():
+    done = await V.finalized(invoice_output())
+    assert done["ap_score"] == 100.0 and done["po_decision"] == "MATCHED" and done["decision"] == "MATCHED" and done["ap_label"] == "Matched"
+    assert [l["line_score"] for l in done["invoice"]["lines"]] == [100.0, 100.0]
+
+
+async def test_po_not_found_scores_0_and_is_not_matched():
+    done = await V.finalized(not_found_output())
+    assert done["ap_score"] == 0.0 and done["decision"] == "NOT_MATCHED"
+    assert done["ap_field_matching"] == [] and done["ap_line_matching"] == [] and done["ap_po_row"] is None
+    assert done["ap_result"]["source_type"] == "Not validated"
+
+
+@pytest.mark.parametrize(
+    "change, score, decision",
+    [
+        # supplier only 80 % alike: 30 + 24 + 30 + 10 = 94, but a full match needs the same supplier (>= 0.85)
+        (lambda o: o.update(vendor_similarity=0.8), 94.0, "PARTIALLY_MATCHED"),
+        # supplier the same, PO total 3 % off: no 30 for the totals -> 70
+        (lambda o: o["po"].update(total=1288.0), 70.0, "PARTIALLY_MATCHED"),
+        # PO total within the 2 % tolerance still counts
+        (lambda o: o["po"].update(total=1270.0), 100.0, "MATCHED"),
+        # different supplier and different total: 30 + 0 + 0 + 10 = 40
+        (lambda o: (o.update(vendor_similarity=0.0), o["po"].update(total=2000.0)), 40.0, "NOT_MATCHED"),
+        # no PO amount in the master: 30 + 30 + 0 + 10 = 70 (and never MATCHED without a PO amount)
+        (lambda o: o["po"].update(total=None), 70.0, "PARTIALLY_MATCHED"),
+        # the model's own decision is replaced for an invoice
+        (lambda o: o.update(decision="NOT_MATCHED"), 100.0, "MATCHED"),
+    ],
+)
+async def test_score_and_decision_follow_the_old_rules(change, score, decision):
+    out = invoice_output()
+    change(out)
+    done = await V.finalized(out)
+    assert done["ap_score"] == score and done["decision"] == decision and done["ap_result"]["score"] == score
+
+
+async def test_line_scores_follow_the_old_number_rules():
+    out = invoice_output()
+    out["invoice"]["lines"][0].update(quantity=2, rate=520.0, line_amount=1040.0)  # price 4 % over (80), amount 4 % over (80)
+    out["invoice"]["lines"][1].update(po_line=None, description_similarity=0.0)  # freight not on the PO
+    done = await V.finalized(out)
+    first, second = done["invoice"]["lines"]
+    assert (first["description_score"], first["quantity_score"], first["price_score"], first["amount_score"]) == (100.0, 100.0, 80.0, 80.0)
+    assert first["line_score"] == 90.0
+    assert second["line_score"] == 0.0 and second["po_description"] is None
+    # 30 + 30 + totals (1250.5 vs 1250.5) 30 + 10 x average 45 % = 94.5
+    assert done["ap_line_average"] == 45.0 and done["ap_score"] == 94.5
+
+
+@pytest.mark.parametrize("a, b", [(100, 100), (100, 100.9), (100, 101.5), (100, 104), (100, 106), (0, 0), (5, 0), (None, 3), (None, None), (2, 2.0)])
+async def test_number_score_equals_the_old_field_score(a, b):
+    out = invoice_output()
+    out["invoice"]["lines"][0].update(quantity=a)
+    out["po"]["lines"][0].update(quantity=b)
+    done = await V.finalized(out)
+    assert done["invoice"]["lines"][0]["quantity_score"] == _field_score(a, b, kind="number")
+
+
+async def test_gross_po_amount_is_compared_with_the_amount_before_tax():
+    out = invoice_output()
+    out["po"].update(total=1106.64, total_is_gross=True)
+    done = await V.finalized(out)
+    assert done["ap_inv_amount"] == 1106.64 and done["ap_total_score"] == 100.0 and done["ap_score"] == 100.0
+    out["invoice"]["subtotal"] = None  # no subtotal printed: total minus tax
+    assert (await V.finalized(out))["ap_inv_amount"] == 1106.64
+
+
+async def test_duplicate_and_non_invoice_decisions_are_kept():
+    out = invoice_output()
+    out["decision"] = "DUPLICATE"
+    assert (await V.finalized(out))["decision"] == "DUPLICATE"
+    done = await V.finalized(other_output())
+    assert done["decision"] == "NON_INVOICE" and done["ap_label"] == "Non-Invoice"
 
 
 # ------------------------------------------------------------------ the AP result (parity with the old AP agent)
@@ -173,18 +299,29 @@ def old_invoice(out: dict[str, Any]) -> dict[str, Any]:
     """The same invoice in the old agent's extraction keys."""
     inv = out["invoice"]
     return {
-        "doc_type": out["doc_type"], "doc_type_label": inv["document_type"], "Document Type": inv["document_type"],
+        "doc_type": out["doc_type"], "Document Type": inv["document_type"],
         "invoice_number": inv["invoice_number"], "po_number": inv["po_number"], "po_date": inv["po_date"], "vendor": inv["vendor"],
         "vendor_address": inv["vendor_address"], "buyer": inv["buyer"], "ship_to_address": inv["ship_to_address"], "currency": inv["currency"],
         "terms": inv["terms"], "invoice_date": inv["invoice_date"], "due_date": inv["due_date"], "total": inv["total"], "tax": inv["tax"],
+        "subtotal": inv["subtotal"],
         "line_items": [{"item_no": l["item_no"], "description": l["description"], "qty": l["quantity"], "uom": l["uom"], "price": l["rate"],
                         "amount": l["line_amount"]} for l in inv["lines"]],
     }
 
 
+def old_po(out: dict[str, Any]) -> Optional[dict[str, Any]]:
+    po = out["po"]
+    if not po["found"]:
+        return None
+    return {"po_number": po["po_number"], "vendor": po["vendor"], "supplier_id": po["vendor_code"], "po_date": po["po_date"], "terms": po["terms"],
+            "currency": po["currency"], "total": po["total"], "itemId": po["record_id"], "source": "form",
+            "lines": [{"item_no": l["item_no"], "description": l["description"], "quantity": l["quantity"], "uom": l["uom"], "rate": l["rate"],
+                       "line_amount": l["line_amount"]} for l in po["lines"]]}
+
+
 def same_value(old: Any, new: Any) -> bool:
     """The old agent writes amounts as text ('1250.50', '2'); the new one keeps numbers. Anything else must be equal."""
-    if isinstance(new, (int, float)) and not isinstance(new, bool) and isinstance(old, str):
+    if isinstance(new, (int, float)) and not isinstance(new, bool) and isinstance(old, (str, int, float)) and not isinstance(old, bool):
         try:
             return abs(float(old) - float(new)) < 0.005
         except ValueError:
@@ -192,15 +329,23 @@ def same_value(old: Any, new: Any) -> bool:
     return old == new
 
 
-@pytest.mark.parametrize("make", [invoice_output, other_output])
+def old_response(out: dict[str, Any], done: dict[str, Any]) -> dict[str, Any]:
+    po = old_po(out)
+    artifacts = {"po_match": {"po": po, "score": done["ap_score"], "decision": done["decision"]}} if po else {}
+    return build_aiagent_response(decision=done["decision"], reason=out["reason"], artifacts=artifacts, invoice=old_invoice(out),
+                                  ai_insight=out["ai_insight"], source_type=done["ap_result"]["source_type"])
+
+
+@pytest.mark.parametrize("make", [invoice_output, not_found_output, other_output])
 async def test_ap_result_has_the_old_agents_shape(make):
     out = make()
-    new = (await V.finalized(out))["ap_result"]
-    old = build_aiagent_response(decision=out["decision"], reason=out["reason"], artifacts={}, invoice=old_invoice(out),
-                                 ai_insight=out["ai_insight"], source_type="none")
+    done = await V.finalized(out)
+    new, old = done["ap_result"], old_response(out, done)
+    if new.get("po_row") is None:  # the old agent leaves the key out when there is no PO
+        new = {k: v for k, v in new.items() if k != "po_row"}
     assert set(new) == set(old), (set(new) ^ set(old))
-    for key in ("decision", "reason", "ai_insight", "invoice_errors", "back_order", "matter_validation", "debug"):
-        assert new[key] == old[key], key
+    for key in ("decision", "reason", "ai_insight", "score", "invoice_errors", "back_order", "matter_validation"):
+        assert same_value(old[key], new[key]) if key == "score" else new[key] == old[key], key
     assert set(new["supplier_validation"]) == set(old["supplier_validation"])
     assert set(new["payment_terms"]) == set(old["payment_terms"])
     assert new["payment_terms"]["raw"] == old["payment_terms"]["raw"] and new["payment_terms"]["invoice_date"] == old["payment_terms"]["invoice_date"]
@@ -215,28 +360,78 @@ async def test_ap_result_has_the_old_agents_shape(make):
         assert set(o) == set(n) and all(same_value(o[k], n[k]) for k in n), (o, n)
 
 
+def _rows_equal(old_rows, new_rows):
+    assert len(old_rows) == len(new_rows), (old_rows, new_rows)
+    for o, n in zip(old_rows, new_rows):
+        assert set(o) == set(n), (o, n)
+        for k in n:
+            if isinstance(n[k], dict):
+                assert set(o[k]) == set(n[k]) and all(same_value(o[k][x], n[k][x]) for x in n[k]), (k, o[k], n[k])
+            else:
+                assert same_value(o[k], n[k]), (k, o[k], n[k])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda o: None,
+        lambda o: o["invoice"]["lines"][0].update(rate=520.0, line_amount=1040.0),
+        lambda o: o["po"].update(total=1288.0, currency=""),
+        lambda o: o["invoice"]["lines"][1].update(po_line=None, description_similarity=0.0),
+    ],
+)
+async def test_field_and_line_matching_rows_equal_the_old_agents(change):
+    out = invoice_output()
+    change(out)
+    done = await V.finalized(out)
+    old = old_response(out, done)
+    _rows_equal(old["debug"]["Side-by-side Field Matching"], done["ap_result"]["debug"]["Side-by-side Field Matching"])
+    old_lines = old["debug"]["Side-by-side Line Item matching"]
+    if out["invoice"]["lines"][1]["po_line"] is None:
+        # The old agent pairs lines itself by description; the new one uses the model's pairing, so compare only the paired line.
+        old_lines = old_lines[:1]
+        _rows_equal(old_lines, done["ap_result"]["debug"]["Side-by-side Line Item matching"][:1])
+    else:
+        _rows_equal(old_lines, done["ap_result"]["debug"]["Side-by-side Line Item matching"])
+
+
+async def test_po_row_carries_the_old_agents_fields():
+    out = invoice_output()
+    done = await V.finalized(out)
+    new, old = done["ap_result"]["po_row"], old_response(out, done)["po_row"]
+    for k, v in new.items():
+        if k == "PO Line Item Mapped":
+            continue
+        assert k in old and same_value(old[k], v), (k, old.get(k), v)
+    for o, n in zip(old["PO Line Item Mapped"], new["PO Line Item Mapped"]):
+        for k, v in n.items():
+            if v in ("", None):  # the old agent leaves out empty cells
+                assert k not in o or o[k] in ("", None)
+            else:
+                assert k in o and same_value(o[k], v), (k, o.get(k), v)
+    assert done["ap_result"]["source_type"] == "EZOFIS DB"
+
+
 async def test_ap_result_labels_and_empty_values():
     inv = await V.finalized(invoice_output())
-    assert inv["ap_label"] == "Not Matched" and inv["ap_result"]["decision"] == "Not Matched"
+    assert inv["ap_label"] == "Matched" and inv["ap_result"]["decision"] == "Matched"
     header = inv["ap_result"]["Extracted Invoice JSON"]["invoice_header"]
-    assert header["Matched Status"] == "Not Matched" and header["Ship To Address"] is None and header["PO Amount"] is None
+    assert header["Matched Status"] == "Matched" and header["Ship To Address"] is None and header["PO Amount"] is None
+    assert header["Document Type"] == "INVOICE"
     assert [l["line_no"] for l in inv["invoice"]["lines"]] == [1, 2]
     assert inv["ap_result"]["Extracted Invoice JSON"]["Line Item"][1]["item_no"] is None
     other = await V.finalized(other_output())
     assert other["ap_result"]["decision"] == "Non-Invoice"
     assert other["ap_result"]["Extracted Invoice JSON"]["invoice_header"]["Matched Status"] is None
     assert other["ap_result"]["Extracted Invoice JSON"]["invoice_header"]["Document Type"] == "other"  # as the old agent writes it
-    assert header["Document Type"] == "INVOICE"
     assert other["ap_result"]["Extracted Invoice JSON"]["Line Item"] == []
-    for decision, label in zip(DECISIONS, ["Matched", "Partially Matched", "Not Matched", "Duplicate", "Non-Invoice"]):
-        out = invoice_output() if decision != "NON_INVOICE" else other_output()
-        out["decision"] = decision
-        assert (await V.finalized(out))["ap_label"] == label
 
 
-async def test_the_model_cannot_overwrite_the_ap_result():
-    out = invoice_output()
+async def test_the_model_cannot_overwrite_the_ap_result_or_the_score():
+    out = not_found_output()
     out["ap_result"] = {"decision": "Matched", "score": 100.0}
+    out["ap_score"] = 100.0
+    out["decision"] = "MATCHED"
     done = await V.finalized(out)
-    assert done["ap_result"]["decision"] == "Not Matched" and done["ap_result"]["score"] == 0.0
+    assert done["ap_result"]["decision"] == "Not Matched" and done["ap_result"]["score"] == 0.0 and done["decision"] == "NOT_MATCHED"
     assert json.dumps(done["ap_result"])  # plain JSON, storable as the AP row
