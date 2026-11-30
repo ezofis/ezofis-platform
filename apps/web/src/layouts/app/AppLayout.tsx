@@ -21,6 +21,7 @@ import { useIsMobile } from '@/pages/mobile'
 import authUserStore from '@/stores/authUserStore'
 import useGeoStore from '@/stores/useGeoStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import cn from '@/utils/cn'
 import { isStaffPath } from '@/utils/staffRoutes'
 import requestStore from '../../pages/requests/stores/useRequestStore'
 import NewRequest from './components/NewRequest'
@@ -42,6 +43,9 @@ const AppLayout = ({ children }: Props) => {
   const isAskAIOpen = useAskAIStore((state) => state.isOpen)
   const isAskAIMaximized = useAskAIStore((state: any) => state.isMaximized)
   const isPlaygroundOpen = usePlaygroundStore((state) => state.isOpen)
+  // A side panel is docked beside the app (the maximized chat covers it instead).
+  const isSidePanelDocked =
+    (isAskAIOpen && !isAskAIMaximized) || isPlaygroundOpen
   const isDemoFormOpen = useRequestDemoStore((s) => s.isDemoFormOpen)
   const closeDemoForm = useRequestDemoStore((s) => s.closeDemoForm)
   const { pathname } = useLocation()
@@ -171,13 +175,11 @@ const AppLayout = ({ children }: Props) => {
       <Sidebar />
 
       <div
-        className='flex h-svh flex-col pt-[var(--sbx-h,0px)] transition-[margin-right] duration-200 xl:ml-[56px]'
-        style={{
-          marginRight:
-            (isAskAIOpen && !isAskAIMaximized) || isPlaygroundOpen
-              ? SIDE_PANEL_WIDTH
-              : 0,
-        }}
+        style={{ marginRight: isSidePanelDocked ? SIDE_PANEL_WIDTH : 0 }}
+        className={cn(
+          'flex h-svh flex-col pt-[var(--sbx-h,0px)] transition-[margin-right] duration-200 xl:ml-[56px]',
+          isSidePanelDocked && 'sbx-docked',
+        )}
       >
         <Topbar />
         <ShareGuestBanner />

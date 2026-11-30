@@ -1004,6 +1004,18 @@ html.sbx-on .sbx-topbar {
       inset -1px 0 0 var(--sb-line);
   }
 }
+/*
+ * While a side panel (AI Assistant, API Playground) is docked beside the app, the top bar's right corner stays
+ * square so the panel continues the app instead of looking like a second window.
+ */
+html.sbx-on .sbx-docked .sbx-topbar {
+  border-top-right-radius: 0;
+}
+/* The docked panel takes over that corner: its outer (right) top corner curves, the inner one stays square. */
+html.sbx-on .sbx-aside {
+  overflow: hidden;
+  border-top-right-radius: 14px;
+}
 .sbx-banner-l {
   display: inline-flex;
   align-items: center;
