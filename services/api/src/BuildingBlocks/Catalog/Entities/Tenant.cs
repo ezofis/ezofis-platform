@@ -44,6 +44,36 @@ public sealed class Tenant
     /// <summary>A paused, never-live sandbox is deleted after this date.</summary>
     public DateTime? DeleteAfterUtc { get; set; }
     public string? SchemaVersion { get; set; }
+    /// <summary>
+    /// App only: first time the App itself was opened (Switch to App, or a sign-up without a sandbox). While it is null
+    /// and the App has a sandbox, sign-in opens the sandbox; from then on sign-in opens the App.
+    /// </summary>
+    public DateTime? AppOpenedAtUtc { get; set; }
+}
+
+/// <summary>
+/// catalog.PendingSignups: the details typed on "Complete setup" (Create account). Only these are saved then; the App
+/// (and Sandbox) databases are created at "Activate workspace". Signing in before that resumes at Personalize.
+/// </summary>
+public sealed class PendingSignup
+{
+    public Guid Id { get; set; }
+    /// <summary>Lower-case email. One row per email.</summary>
+    public string Email { get; set; } = null!;
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Organisation { get; set; }
+    /// <summary>EZOFIS | GOOGLE | MICROSOFT</summary>
+    public string LoginType { get; set; } = "EZOFIS";
+    /// <summary>BCrypt hash (EZOFIS login only).</summary>
+    public string? PasswordHash { get; set; }
+    /// <summary>
+    /// Onboarding progress as JSON: {"step": 6, "answers": {...}}. Saved when Personalize is done, so signing in again
+    /// opens Activate with the answers kept. Null until then (sign-in opens Personalize).
+    /// </summary>
+    public string? ProgressJson { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? ModifiedAtUtc { get; set; }
 }
 
 /// <summary>catalog.TenantJobs: long tenant operations (Move to App, later push) and their progress.</summary>

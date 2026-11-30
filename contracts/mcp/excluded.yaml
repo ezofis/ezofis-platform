@@ -379,6 +379,12 @@ routes:
   - route: POST /api/Signup
     include: false
     reason: Sign-up (decision 4)
+  - route: POST /api/Signup/pending
+    include: false
+    reason: Sign-up, saves the Create account details (decision 4)
+  - route: POST /api/Signup/pending/resume
+    include: false
+    reason: Sign-up, resumes an unfinished sign-up at sign-in (decision 4)
   # StorageSignedController
   - route: GET /api/storage/signed/{token}
     include: false

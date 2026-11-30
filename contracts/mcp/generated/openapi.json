@@ -26244,7 +26244,7 @@
         "tags": [
           "Signup"
         ],
-        "summary": "Sign up a new tenant: creates a new database, applies migrations, and registers in the catalog.\r\nTenantId is optional (auto-generated). Provide Name and optionally Email, OrganizationName.",
+        "summary": "Sign up a new tenant: creates a new database, applies migrations, and registers in the catalog.\r\nTenantId is optional (auto-generated). Provide Name and optionally Email, OrganizationName.\r\nThe web calls this at \"Activate workspace\".",
         "description": "**No authentication required.**\n\nCreates a new tenant: provisions a dedicated database, runs migrations, and registers the tenant in the catalog.\n\n- **tenantId**: Optional. Omit to auto-generate; provide only when linking to an existing identity (e.g. Entra ID tenant).\n- **name**: Your name or contact name (required if organizationName is not set).\n- **organizationName**: Company/org name; used as the tenant display name when set.\n- **email**: Contact email (admin user; stored for Ezofis login).\n- **password**: Optional. Admin password for Ezofis login.\n- **loginType**: Optional. Login source/type, e.g. `EZOFIS`, `GOOGLE`, `MICROSOFT`. Defaults to `EZOFIS`.\n- **licenseType**: Optional. `1` = DMS, `2` = Workflow, `3` = DMS+Workflow. Defaults to `3`.\n- **firstName**, **lastName**: Optional. Admin profile.\n- **databaseName**: Optional. Auto-derived (e.g. ezofis_Tenant_0b3e1b77 from first 8 chars of tenantId) if omitted.\n- **signupSource**: Where the signup came from: e.g. `MobileApp`, `Web`, `System`, `Api`.\n- **platform**: Client platform: e.g. `iOS`, `Android`, `Web`, `Windows`.\n- **appVersion**: Application version (for tracking).",
         "requestBody": {
           "content": {
@@ -26323,6 +26323,196 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Signup/pending": {
+      "post": {
+        "tags": [
+          "Signup"
+        ],
+        "summary": "\"Create account\" (Complete setup): saves only the typed details in the catalog. No workspace or database is\r\ncreated yet; that happens at \"Activate workspace\" (POST /api/signup). Saving again for the same email replaces\r\nthe details. Never blocks sign-up: when the table is missing it answers saved = false.",
+        "description": "**No authentication required.**\n\nCreates a new tenant: provisions a dedicated database, runs migrations, and registers the tenant in the catalog.\n\n- **tenantId**: Optional. Omit to auto-generate; provide only when linking to an existing identity (e.g. Entra ID tenant).\n- **name**: Your name or contact name (required if organizationName is not set).\n- **organizationName**: Company/org name; used as the tenant display name when set.\n- **email**: Contact email (admin user; stored for Ezofis login).\n- **password**: Optional. Admin password for Ezofis login.\n- **loginType**: Optional. Login source/type, e.g. `EZOFIS`, `GOOGLE`, `MICROSOFT`. Defaults to `EZOFIS`.\n- **licenseType**: Optional. `1` = DMS, `2` = Workflow, `3` = DMS+Workflow. Defaults to `3`.\n- **firstName**, **lastName**: Optional. Admin profile.\n- **databaseName**: Optional. Auto-derived (e.g. ezofis_Tenant_0b3e1b77 from first 8 chars of tenantId) if omitted.\n- **signupSource**: Where the signup came from: e.g. `MobileApp`, `Web`, `System`, `Api`.\n- **platform**: Client platform: e.g. `iOS`, `Android`, `Web`, `Windows`.\n- **appVersion**: Application version (for tracking).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingSignupRequest"
+              },
+              "example": {
+                "tenantId": null,
+                "name": "Arasu",
+                "organizationName": "Acme Corp",
+                "email": "arasu@acme.com",
+                "password": "YourSecurePassword123",
+                "loginType": "EZOFIS",
+                "licenseType": 3,
+                "firstName": "Arasu",
+                "lastName": "K",
+                "databaseName": null,
+                "signupSource": "MobileApp",
+                "platform": "Android",
+                "appVersion": "1.0.0"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingSignupRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/PendingSignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupSaved"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupSaved"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Signup/pending/resume": {
+      "post": {
+        "tags": [
+          "Signup"
+        ],
+        "summary": "Sign-in by someone who created an account but never activated the workspace: proves the person (password, or\r\nthe Google / Microsoft token) and returns the saved details, so the web resumes sign-up at Personalize.\r\n404 when there is nothing to resume.",
+        "description": "**No authentication required.**\n\nCreates a new tenant: provisions a dedicated database, runs migrations, and registers the tenant in the catalog.\n\n- **tenantId**: Optional. Omit to auto-generate; provide only when linking to an existing identity (e.g. Entra ID tenant).\n- **name**: Your name or contact name (required if organizationName is not set).\n- **organizationName**: Company/org name; used as the tenant display name when set.\n- **email**: Contact email (admin user; stored for Ezofis login).\n- **password**: Optional. Admin password for Ezofis login.\n- **loginType**: Optional. Login source/type, e.g. `EZOFIS`, `GOOGLE`, `MICROSOFT`. Defaults to `EZOFIS`.\n- **licenseType**: Optional. `1` = DMS, `2` = Workflow, `3` = DMS+Workflow. Defaults to `3`.\n- **firstName**, **lastName**: Optional. Admin profile.\n- **databaseName**: Optional. Auto-derived (e.g. ezofis_Tenant_0b3e1b77 from first 8 chars of tenantId) if omitted.\n- **signupSource**: Where the signup came from: e.g. `MobileApp`, `Web`, `System`, `Api`.\n- **platform**: Client platform: e.g. `iOS`, `Android`, `Web`, `Windows`.\n- **appVersion**: Application version (for tracking).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumePendingSignupRequest"
+              },
+              "example": {
+                "tenantId": null,
+                "name": "Arasu",
+                "organizationName": "Acme Corp",
+                "email": "arasu@acme.com",
+                "password": "YourSecurePassword123",
+                "loginType": "EZOFIS",
+                "licenseType": 3,
+                "firstName": "Arasu",
+                "lastName": "K",
+                "databaseName": null,
+                "signupSource": "MobileApp",
+                "platform": "Android",
+                "appVersion": "1.0.0"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumePendingSignupRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumePendingSignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupView"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupView"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingSignupView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "text/plain": {
                 "schema": {
@@ -49280,6 +49470,89 @@
         },
         "additionalProperties": false
       },
+      "PendingSignupRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "organisation": {
+            "type": "string",
+            "nullable": true
+          },
+          "loginType": {
+            "type": "string",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "nullable": true
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "answers": {
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "\"Create account\": the details typed on Complete setup. Password only for EZOFIS login."
+      },
+      "PendingSignupSaved": {
+        "type": "object",
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PendingSignupView": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "organisation": {
+            "type": "string",
+            "nullable": true
+          },
+          "loginType": {
+            "type": "string",
+            "nullable": true
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "answers": {
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "The saved sign-up details (no password)."
+      },
       "PerformActionCommandResult": {
         "type": "object",
         "properties": {
@@ -51455,6 +51728,33 @@
         },
         "additionalProperties": false
       },
+      "ResumePendingSignupRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "nullable": true
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "idToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "accessToken": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Resume a saved sign-up: the password (EZOFIS) or the provider token (Google / Microsoft)."
+      },
       "RetentionAiDraftRequest": {
         "type": "object",
         "properties": {
@@ -51865,6 +52165,13 @@
           },
           "preLive": {
             "type": "boolean"
+          },
+          "openSandboxFirst": {
+            "type": "boolean"
+          },
+          "chosenSetup": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -52847,6 +53154,9 @@
           "appVersion": {
             "type": "string",
             "nullable": true
+          },
+          "startInSandbox": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,

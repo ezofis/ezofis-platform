@@ -84,9 +84,25 @@ public sealed class UsersController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(CreateUserCommandResult), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Create([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(
+        [FromBody] CreateUserRequest request,
+        [FromServices] SaaSApp.Api.Services.Licensing.LicenseApplyService licenses,
+        CancellationToken cancellationToken)
     {
         var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
+
+        // Starter is a flat 10-user plan: no user beyond its limit (the App's users; a sandbox shares the App's license).
+        var license = await licenses.GetCurrentAsync(tenantId, cancellationToken);
+        if (license is { Plan: SaaSApp.Catalog.Entities.LicensePlanCode.Starter, MaxUsers: > 0 }
+            && license.UsersInUse >= license.MaxUsers)
+        {
+            return BadRequest(new
+            {
+                error = $"The Starter plan includes up to {license.MaxUsers} users. Remove a user or upgrade your plan to add more.",
+                code = "user_limit_reached"
+            });
+        }
+
         var createdBy = GetCurrentUserId();
         var command = new CreateUserCommand(
             request.Email,

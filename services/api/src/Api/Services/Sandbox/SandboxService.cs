@@ -36,10 +36,11 @@ public sealed class SandboxOptions
     /// <summary>Link in reminder mails.</summary>
     public string AppUrl { get; set; } = "https://app.ezofis.com";
     /// <summary>
-    /// Sign-up creates only a sandbox (no live App). The App is created on the first "Push everything to App" and then
-    /// starts its 7-day trial. False = the older model: sign-up creates the App on the 7-day trial.
+    /// True = the older model: sign-up creates only a sandbox and the App comes with the first "Push everything to App".
+    /// False (default): "Activate workspace" creates the App on the 7-day trial, plus its sandbox when Sandbox
+    /// activation is on. App and sandbox are each set up on their own; nothing is copied between them.
     /// </summary>
-    public bool SignupStartsInSandbox { get; set; } = true;
+    public bool SignupStartsInSandbox { get; set; } = false;
     /// <summary>How long a sandbox made at sign-up can be used before it goes live (not shown in the app).</summary>
     public int SandboxTrialDays { get; set; } = 30;
 }
@@ -64,11 +65,17 @@ public sealed record SandboxStatus(
     string? Plan,
     // App without a sandbox yet, on a trial that is still open or on an active paid plan.
     bool CanCreateSandbox,
-    // In a sandbox: whether its App has any setup yet (pushed from the sandbox or done in the App). A workspace that
-    // started in the sandbox gets "Switch to App" only after it pushed its setup. Always true in the App.
+    // False only in an older sign-up sandbox that has no App yet (Switch to App is not possible there). Always true
+    // otherwise: App and sandbox are set up on their own, so Switch to App never waits for a push.
     bool AppSetUp = true,
     // A sandbox made at sign-up that has no App yet: "Push everything to App" creates the App (go live).
-    bool PreLive = false);
+    bool PreLive = false,
+    // App with a sandbox whose own setup is not finished yet: sign-in opens the sandbox. Once the App is configured,
+    // sign-in opens the App.
+    bool OpenSandboxFirst = false,
+    // The first setup picked at "Activate workspace" for this person: "ap" (Agentic Workflow / Accounts Payable) or
+    // "dms" (AI Document Management). Null when unknown. Read from the App, so the sandbox gets the same answer.
+    string? ChosenSetup = null);
 
 /// <summary>Stored in TenantJobs.PayloadJson. SandboxTenantId is fixed up front so a rerun (or a retry) reuses it.</summary>
 public sealed record CreateSandboxPayload(Guid SandboxTenantId);
@@ -164,32 +171,93 @@ public sealed class SandboxService(
             app.TrialEndsAtUtc, preLive ? _opt.SandboxTrialDays : brevoOptions.Value.TrialDays, DaysLeft(app, now), locked,
             app.DeleteAfterUtc, app.TrialExtendedAtUtc != null, _opt.ExtensionDays,
             IsTrialApp(app) && !preLive, plan.Plan, CanCreateSandbox(t, plan, now),
-            AppSetUp: !preLive && (t.Environment != TenantEnvironment.Sandbox || ReferenceEquals(app, t) || await AppIsSetUpAsync(app.ConnectionString, ct)),
-            PreLive: preLive);
+            AppSetUp: !preLive,
+            PreLive: preLive,
+            OpenSandboxFirst: t.Environment == TenantEnvironment.Live && canSwitch
+                && !await AppIsConfiguredAsync(t.ConnectionString, ct),
+            ChosenSetup: await ChosenSetupAsync(db, app.Id, email, ct));
     }
 
-    /// <summary>Sign-up into a sandbox: one mail that says the sandbox is ready for 30 days and how to go live.</summary>
-    public async Task SendSandboxWelcomeAsync(Guid tenantId, CancellationToken ct)
+    private const string SetupQuestion = "What would you like to set up?";
+
+    /// <summary>The setup picked at Activate ("ap" or "dms"), from the App's saved onboarding answers. Null when unknown.</summary>
+    private static async Task<string?> ChosenSetupAsync(CatalogDbContext db, Guid appId, string? email, CancellationToken ct)
     {
-        await using var db = await catalogFactory.CreateDbContextAsync(ct);
-        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
-        if (t is null || string.IsNullOrWhiteSpace(t.Email)) return;
-        var days = _opt.SandboxTrialDays;
-        var name = string.IsNullOrWhiteSpace(t.OwnerFirstName) ? t.Name : t.OwnerFirstName!.Trim();
-        var body =
-            SandboxMail.P($"Hi {SandboxMail.H(name)},") +
-            SandboxMail.P($"Your sandbox for <strong>{SandboxMail.H(t.Name)}</strong> is ready. You can use it free for " +
-                $"<strong>{days} days</strong> (until {t.TrialEndsAtUtc:dd MMM yyyy}).") +
-            SandboxMail.P("Set up your folders, forms and workflows there and try them with sample documents. " +
-                "Nothing you do in the sandbox reaches your team or your live data.") +
-            SandboxMail.P("When you are ready, choose <strong>Push everything to App</strong> in the profile menu. " +
-                "That creates your live App with all your setup and starts its 7-day free trial.");
-        var html = SandboxMail.Layout(
-            $"Welcome to EZOFIS, <strong>{SandboxMail.H(name)}</strong>",
-            body, _opt.AppUrl, "Open your sandbox",
-            "You're receiving this email because you signed up for EZOFIS with this address.");
-        await TrySendAsync(db, t.Email!, $"Your EZOFIS sandbox is ready: {days} days to set up", html, ct);
+        if (string.IsNullOrWhiteSpace(email)) return null;
+        var json = await db.UserTenants.AsNoTracking()
+            .Where(u => u.TenantId == appId && u.Email.ToLower() == email.ToLower())
+            .Select(u => u.PreQuestionsJson).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var items = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
+                : doc.RootElement.TryGetProperty("questions", out var q) || doc.RootElement.TryGetProperty("Questions", out q) ? q
+                : default;
+            if (items.ValueKind != JsonValueKind.Array) return null;
+            foreach (var item in items.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string? question = null, answer = null;
+                foreach (var p in item.EnumerateObject())
+                {
+                    if (p.NameEquals("question") || p.NameEquals("Question")) question = p.Value.ToString();
+                    else if ((p.NameEquals("answer") || p.NameEquals("Answer")) && p.Value.ValueKind == JsonValueKind.String)
+                        answer = p.Value.GetString();
+                }
+                if (question == SetupQuestion && answer is not null)
+                    return answer.Contains("DMS", StringComparison.OrdinalIgnoreCase) ? "dms" : "ap";
+            }
+        }
+        catch (JsonException) { /* unknown format: no choice */ }
+        return null;
     }
+
+    /// <summary>
+    /// True when the App's first setup is finished: a user completed the AP or DMS setup (users.Configuration = 1).
+    /// Read errors count as configured, so sign-in never gets stuck going to the sandbox.
+    /// </summary>
+    private async Task<bool> AppIsConfiguredAsync(string appConnectionString, CancellationToken ct)
+    {
+        try
+        {
+            await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
+            await conn.OpenAsync(ct);
+            await using var cmd = new Npgsql.NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM users.\"Users\" WHERE \"Configuration\" = 1)", conn);
+            return await cmd.ExecuteScalarAsync(ct) is true;
+        }
+        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Could not check whether the App is configured; sign-in opens the App.");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The App was opened (Switch to App, or a sign-up that started in the App): from now on sign-in opens the App.
+    /// Never fails the caller.
+    /// </summary>
+    public async Task MarkAppOpenedAsync(Guid appTenantId, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = await catalogFactory.CreateDbContextAsync(ct);
+            await db.Tenants
+                .Where(x => x.Id == appTenantId && x.Environment == TenantEnvironment.Live && x.AppOpenedAtUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.AppOpenedAtUtc, DateTime.UtcNow), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not mark App {TenantId} as opened.", appTenantId);
+        }
+    }
+
+    /// <summary>
+    /// The "your sandbox is ready: 30 days" mail is no longer sent: Brevo's 7-day trial mails are enough. Kept as a
+    /// no-op only so mail jobs already queued in Hangfire finish without sending anything.
+    /// </summary>
+    [Obsolete("The sandbox welcome mail is no longer sent.")]
+    public Task SendSandboxWelcomeAsync(Guid tenantId, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
     /// Go live: a sign-up sandbox without an App creates its App (7-day trial), copies its users and all its setup into it
@@ -232,40 +300,6 @@ public sealed class SandboxService(
         await db.SaveChangesAsync(ct);
         StartNow(job.Id, goLive: true);
         return (job, null);
-    }
-
-    /// <summary>
-    /// The App has setup when a user finished the setup wizard (or it was skipped after a push), or it already has a
-    /// workflow or folder (e.g. a workspace that started in the App with the DMS folder setup).
-    /// </summary>
-    private async Task<bool> AppIsSetUpAsync(string appConnectionString, CancellationToken ct)
-    {
-        string[] checks =
-        [
-            "SELECT EXISTS (SELECT 1 FROM users.\"Users\" WHERE \"Configuration\" = 1)",
-            "SELECT EXISTS (SELECT 1 FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\")",
-            "SELECT EXISTS (SELECT 1 FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\")",
-        ];
-        try
-        {
-            await using var conn = new Npgsql.NpgsqlConnection(appConnectionString);
-            await conn.OpenAsync(ct);
-            foreach (var sql in checks)
-            {
-                try
-                {
-                    await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
-                    if (await cmd.ExecuteScalarAsync(ct) is true) return true;
-                }
-                catch (Npgsql.PostgresException ex) when (ex.SqlState == "42P01") { /* table not in this tenant */ }
-            }
-            return false;
-        }
-        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
-        {
-            logger.LogWarning(ex, "Could not check whether the App is set up; showing Switch to App.");
-            return true;
-        }
     }
 
     /// <summary>

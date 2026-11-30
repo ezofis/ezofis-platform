@@ -8,15 +8,15 @@ using SaaSApp.Catalog.Persistence;
 namespace SaaSApp.Api.Services.Sandbox;
 
 /// <summary>
-/// "Create sandbox" for an App on a paid plan (Starter, Business or Enterprise). Started in-process at once by SandboxService; a Hangfire run
-/// on the tenant-ops queue is only the backup. Creates the sandbox tenant with its own DB (no trial), copies every App
-/// user with their password, copies ALL the App's setup (workflows, forms, folders; no documents) and links
-/// App ⇄ Sandbox. Each step is safe to rerun: the sandbox tenant id is fixed in the payload and reused.
+/// "Create sandbox" for an App (Activate workspace with Sandbox on, Open Sandbox from the profile menu, or a paid
+/// plan). Started in-process at once by SandboxService; a Hangfire run on the tenant-ops queue is only the backup.
+/// Creates the sandbox tenant with its own DB, copies every App user with their password and links App ⇄ Sandbox.
+/// No setup is copied: the sandbox opens on its own setup page, with the demo data and sample invoices. Each step is
+/// safe to rerun: the sandbox tenant id is fixed in the payload and reused.
 /// </summary>
 public sealed class CreateSandboxJob(
     IDbContextFactory<CatalogDbContext> catalogFactory,
     ITenantSignupService signup,
-    SandboxSetupCopier copier,
     SandboxService sandbox,
     IOptions<SandboxOptions> options,
     ILogger<CreateSandboxJob> logger)
@@ -74,17 +74,12 @@ public sealed class CreateSandboxJob(
             await Step($"Adding {emails.Count} user(s)", 50);
             await signup.CopyUsersAsync(app.ConnectionString, app.Id, sbx.ConnectionString, sbx.Id, emails, ct);
 
-            await Step("Copying your workflows, forms and folders", 65);
-            // The sandbox's own first-run setup (users.Configuration) stays as created: App and Sandbox each run it once.
-            var copy = await copier.CopyAllAsync(app.ConnectionString, app.Id, sbx.ConnectionString, sbx.Id,
-                app.Email ?? job.RequestedBy ?? "", ct);
-
             await Step("Linking App and Sandbox", 90);
             var sbxRow = await db.Tenants.FirstAsync(t => t.Id == p.SandboxTenantId, ct);
             var now = DateTime.UtcNow;
             sbxRow.Email = app.Email ?? job.RequestedBy;
             sbxRow.PairedTenantId = app.Id;
-            sbxRow.GoLiveRequestJson = JsonSerializer.Serialize(new { createdBy = job.RequestedBy, createdAtUtc = now, setupCopied = copy });
+            sbxRow.GoLiveRequestJson = JsonSerializer.Serialize(new { createdBy = job.RequestedBy, createdAtUtc = now, setupCopied = false });
             sbxRow.ModifiedAtUtc = now;
             app.PairedTenantId = sbxRow.Id;
             app.ModifiedAtUtc = now;

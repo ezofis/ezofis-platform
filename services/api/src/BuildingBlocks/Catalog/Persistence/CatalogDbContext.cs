@@ -15,6 +15,7 @@ public sealed class CatalogDbContext : DbContext
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<UserTenant> UserTenants => Set<UserTenant>();
     public DbSet<TenantJob> TenantJobs => Set<TenantJob>();
+    public DbSet<PendingSignup> PendingSignups => Set<PendingSignup>();
     public DbSet<MailSetting> MailSettings => Set<MailSetting>();
     public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
     public DbSet<RepositoryItemShare> RepositoryItemShares => Set<RepositoryItemShare>();
@@ -68,6 +69,19 @@ public sealed class CatalogDbContext : DbContext
             entity.Property(e => e.GoLiveRequestJson).HasColumnType("jsonb");
             entity.Property(e => e.SchemaVersion).HasMaxLength(64);
             entity.HasIndex(e => e.PairedTenantId);
+        });
+
+        modelBuilder.Entity<PendingSignup>(entity =>
+        {
+            entity.ToTable("PendingSignups", t => t.ExcludeFromMigrations());
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Email).HasMaxLength(256).IsRequired();
+            entity.Property(e => e.FirstName).HasMaxLength(128);
+            entity.Property(e => e.LastName).HasMaxLength(128);
+            entity.Property(e => e.Organisation).HasMaxLength(256);
+            entity.Property(e => e.LoginType).HasMaxLength(32).IsRequired();
+            entity.Property(e => e.ProgressJson).HasColumnType("jsonb");
+            entity.HasIndex(e => e.Email).IsUnique();
         });
 
         modelBuilder.Entity<TenantJob>(entity =>
