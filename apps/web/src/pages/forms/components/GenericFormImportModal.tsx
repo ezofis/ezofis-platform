@@ -20,11 +20,15 @@ import cn from '@/utils/cn'
 import { sheetRowsToRecords } from '../utils/sheetRows'
 import {
   findSheetsMissingKey,
+  getTableColumns,
   getUniqueKeyField,
   keyText,
   matchTableSheets,
+  type TableSheetImport,
   type WorkbookSheet,
 } from '../utils/tableSheets'
+
+const MAIN_TAB = '__main__'
 
 export type GenericImportStrategy = 'replace' | 'append'
 
@@ -103,6 +107,13 @@ export default function GenericFormImportModal({
   const [parsedRows, setParsedRows] = useState<any[]>([])
   // The workbook's other sheets (table rows), read with the main one.
   const [otherSheets, setOtherSheets] = useState<WorkbookSheet[]>([])
+  const [mainSheetName, setMainSheetName] = useState('')
+  // Mapping tabs, as in the PO import: the main sheet, then each table sheet.
+  const [activeSheetTab, setActiveSheetTab] = useState<string>(MAIN_TAB)
+  // Table sheet columns the user re-mapped: sheet -> header -> column id ('' = skip).
+  const [tableColumnOverrides, setTableColumnOverrides] = useState<
+    Record<string, Record<string, string>>
+  >({})
   const [mapping, setMapping] = useState<Record<string, string>>({}) // excelHeader -> fieldId
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -240,6 +251,9 @@ export default function GenericFormImportModal({
             setUploadedColumns(headers)
             setParsedRows(allRows)
             setOtherSheets(nextOtherSheets)
+            setMainSheetName(firstSheetName)
+            setActiveSheetTab(MAIN_TAB)
+            setTableColumnOverrides({})
             runTimelineSimulation(headers)
           }, 300)
         } else {
@@ -298,6 +312,19 @@ export default function GenericFormImportModal({
   }
 
   const handleResetMapping = () => {
+    if (activeTableSheet) {
+      const sheetName = activeTableSheet.sheetName
+      setTableColumnOverrides((prev) => {
+        const next = { ...prev }
+        delete next[sheetName]
+        return next
+      })
+      showToast({
+        message: t`Reset mappings to matching suggestions.`,
+        variant: 'default',
+      })
+      return
+    }
     const initialMapping: Record<string, string> = {}
     displayUploadedColumns.forEach((col) => {
       const matchedField = validFields.find((f) => {
@@ -345,12 +372,25 @@ export default function GenericFormImportModal({
       parsedRows.map((row) => keyText(row?.[keyColumn])).filter(Boolean),
     )
     return matchTableSheets({
+      columnOverrides: tableColumnOverrides,
       fields: validFields,
       keyField,
       mainKeys,
       sheets: otherSheets,
     })
-  }, [keyColumn, keyField, otherSheets, parsedRows, validFields])
+  }, [
+    keyColumn,
+    keyField,
+    otherSheets,
+    parsedRows,
+    tableColumnOverrides,
+    validFields,
+  ])
+  // The open tab's table sheet (none on the main tab, or if the sheet is no
+  // longer used, e.g. the unique column was un-mapped).
+  const activeTableSheet = tableSheets.find(
+    (sheet) => sheet.sheetName === activeSheetTab,
+  )
 
   // Process and ingest records into backend
   const handleConfirmImport = async () => {
@@ -892,138 +932,162 @@ export default function GenericFormImportModal({
                     </Tooltip>
                   </div>
 
-                  {/* Table Column Headers */}
-                  <div className='grid grid-cols-[1.2fr_1.2fr_1.6fr] gap-4 border-b border-border-default pb-2 text-[12px] font-semibold text-gray-10 select-none'>
-                    <div className='flex items-center gap-1.5'>
-                      <Icon
-                        className='size-3.5'
-                        name='vscode-icons:file-type-excel'
-                      />
-                      <span>{t`Excel Fields`}</span>
-                    </div>
-                    <div className='flex items-center gap-1.5 pl-2'>
-                      <span>{t`Example`}</span>
-                    </div>
-                    <div className='flex items-center gap-1.5 pl-2'>
-                      <img
-                        alt='EZOFIS Logo'
-                        className='size-3.5 shrink-0 object-contain'
-                        src={logoMark}
-                      />
-                      <span>{t`EZOFIS Fields`}</span>
-                    </div>
-                  </div>
-
-                  {/* Table Rows (Filtered displayUploadedColumns - no EntryId row!) */}
-                  <div className='divide-y divide-border-default/60'>
-                    {displayUploadedColumns.map((excelCol) => {
-                      const currentMappedFieldId = mapping[excelCol] || ''
-                      const rawPreviewVal = parsedRows?.[0]?.[excelCol]
-                      const previewVal =
-                        rawPreviewVal !== undefined &&
-                        rawPreviewVal !== null &&
-                        rawPreviewVal !== ''
-                          ? String(rawPreviewVal)
-                          : ''
-
-                      const fieldOptions = [
-                        { id: '', name: t`Skip this field` },
-                        ...validFields.map((f) => ({
-                          id: f.id,
-                          name: f.label || f.id,
-                        })),
-                      ]
-
-                      const selectedOpt = fieldOptions.find(
-                        (o) => o.id === currentMappedFieldId,
-                      ) || { id: '', name: t`Skip this field` }
-
-                      return (
-                        <div
-                          className='grid grid-cols-[1.2fr_1.2fr_1.6fr] items-center gap-4 py-2.5 first:pt-1'
-                          key={excelCol}
-                        >
-                          <div className='flex min-w-0 items-center'>
-                            <span
-                              className='truncate font-semibold text-gray-12'
-                              title={excelCol}
-                            >
-                              {excelCol}
-                            </span>
-                          </div>
-
-                          <div
-                            className='truncate pl-2 text-[11px] text-gray-8'
-                            title={previewVal}
-                          >
-                            {previewVal ? (
-                              <span>{previewVal}</span>
-                            ) : (
-                              <span className='text-gray-5 italic'>{t`Empty`}</span>
-                            )}
-                          </div>
-
-                          <div className='pl-2'>
-                            <InputSelect
-                              options={fieldOptions}
-                              placeholder={t`Skip this field`}
-                              value={selectedOpt}
-                              onChange={(opt) =>
-                                setMapping((prev) => ({
-                                  ...prev,
-                                  [excelCol]: opt ? String(opt.id) : '',
-                                }))
-                              }
-                            />
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-
+                  {/* Sheet tabs: the main sheet, then each table sheet. */}
                   {tableSheets.length > 0 && (
-                    <div className='space-y-2 border-t border-border-default pt-3'>
-                      <p className='text-[12px] font-semibold text-gray-10'>
-                        {t`Table sheets`}
-                      </p>
-                      {tableSheets.map((sheet) => {
-                        const sheetName = sheet.sheetName
-                        const fieldName = sheet.field.label || sheet.field.id
-                        const matched = sheet.matchedRows
-                        const skipped = sheet.skippedRows
-                        const keyHeader = sheet.keyHeader
+                    <div className='flex flex-wrap justify-start gap-4 border-b border-border-default'>
+                      {[
+                        {
+                          count: `${matchedCount}/${validFields.length}`,
+                          id: MAIN_TAB,
+                          label: mainSheetName || t`Main sheet`,
+                        },
+                        ...tableSheets.map((sheet) => ({
+                          count: `${Object.keys(sheet.columnMap).length}/${getTableColumns(sheet.field).length}`,
+                          id: sheet.sheetName,
+                          label: sheet.sheetName,
+                        })),
+                      ].map((tab) => {
+                        const isActive =
+                          tab.id === MAIN_TAB
+                            ? !activeTableSheet
+                            : activeTableSheet?.sheetName === tab.id
                         return (
-                          <div
-                            className='flex items-center justify-between gap-4 rounded-lg bg-surface-muted px-3 py-2'
-                            key={sheetName}
+                          <button
+                            key={tab.id}
+                            type='button'
+                            className={cn(
+                              '-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 py-2 pr-2 pl-0 text-left text-13 font-semibold transition-all',
+                              isActive
+                                ? 'border-primary-9 text-primary-9'
+                                : 'border-transparent text-gray-11 hover:text-gray-13',
+                            )}
+                            onClick={() => setActiveSheetTab(tab.id)}
                           >
-                            <div className='flex min-w-0 items-center gap-1.5'>
-                              <Icon
-                                className='size-3.5 shrink-0'
-                                name='vscode-icons:file-type-excel'
-                              />
-                              <span
-                                className='truncate font-semibold text-gray-12'
-                                title={sheetName}
-                              >
-                                {sheetName}
-                              </span>
-                              <Icon
-                                className='size-3.5 shrink-0 text-gray-8'
-                                name='tabler:arrow-right'
-                              />
-                              <span className='truncate text-gray-11'>
-                                {fieldName}
-                              </span>
-                            </div>
-                            <span className='shrink-0 text-[11px] text-gray-9'>
-                              {skipped > 0
-                                ? t`${matched} rows, ${skipped} skipped (no matching ${keyHeader})`
-                                : t`${matched} rows`}
+                            <span
+                              className='max-w-48 truncate'
+                              title={tab.label}
+                            >
+                              {tab.label}
                             </span>
-                          </div>
+                            <span
+                              className={cn(
+                                'rounded-full px-1.5 text-11',
+                                isActive
+                                  ? 'bg-primary-2 text-primary-9'
+                                  : 'bg-gray-2 text-gray-9',
+                              )}
+                            >
+                              {tab.count}
+                            </span>
+                          </button>
                         )
                       })}
+                    </div>
+                  )}
+
+                  {activeTableSheet ? (
+                    <TableSheetMapping
+                      sheet={activeTableSheet}
+                      onChange={(header, columnId) =>
+                        setTableColumnOverrides((prev) => ({
+                          ...prev,
+                          [activeTableSheet.sheetName]: {
+                            ...prev[activeTableSheet.sheetName],
+                            [header]: columnId,
+                          },
+                        }))
+                      }
+                    />
+                  ) : (
+                    <div className='animate-in fade-in space-y-3 duration-300'>
+                      {/* Table Column Headers */}
+                      <div className='grid grid-cols-[1.2fr_1.2fr_1.6fr] gap-4 border-b border-border-default pb-2 text-[12px] font-semibold text-gray-10 select-none'>
+                        <div className='flex items-center gap-1.5'>
+                          <Icon
+                            className='size-3.5'
+                            name='vscode-icons:file-type-excel'
+                          />
+                          <span>{t`Excel Fields`}</span>
+                        </div>
+                        <div className='flex items-center gap-1.5 pl-2'>
+                          <span>{t`Example`}</span>
+                        </div>
+                        <div className='flex items-center gap-1.5 pl-2'>
+                          <img
+                            alt='EZOFIS Logo'
+                            className='size-3.5 shrink-0 object-contain'
+                            src={logoMark}
+                          />
+                          <span>{t`EZOFIS Fields`}</span>
+                        </div>
+                      </div>
+
+                      {/* Table Rows (Filtered displayUploadedColumns - no EntryId row!) */}
+                      <div className='divide-y divide-border-default/60'>
+                        {displayUploadedColumns.map((excelCol) => {
+                          const currentMappedFieldId = mapping[excelCol] || ''
+                          const rawPreviewVal = parsedRows?.[0]?.[excelCol]
+                          const previewVal =
+                            rawPreviewVal !== undefined &&
+                            rawPreviewVal !== null &&
+                            rawPreviewVal !== ''
+                              ? String(rawPreviewVal)
+                              : ''
+
+                          const fieldOptions = [
+                            { id: '', name: t`Skip this field` },
+                            ...validFields.map((f) => ({
+                              id: f.id,
+                              name: f.label || f.id,
+                            })),
+                          ]
+
+                          const selectedOpt = fieldOptions.find(
+                            (o) => o.id === currentMappedFieldId,
+                          ) || { id: '', name: t`Skip this field` }
+
+                          return (
+                            <div
+                              className='grid grid-cols-[1.2fr_1.2fr_1.6fr] items-center gap-4 py-2.5 first:pt-1'
+                              key={excelCol}
+                            >
+                              <div className='flex min-w-0 items-center'>
+                                <span
+                                  className='truncate font-semibold text-gray-12'
+                                  title={excelCol}
+                                >
+                                  {excelCol}
+                                </span>
+                              </div>
+
+                              <div
+                                className='truncate pl-2 text-[11px] text-gray-8'
+                                title={previewVal}
+                              >
+                                {previewVal ? (
+                                  <span>{previewVal}</span>
+                                ) : (
+                                  <span className='text-gray-5 italic'>{t`Empty`}</span>
+                                )}
+                              </div>
+
+                              <div className='pl-2'>
+                                <InputSelect
+                                  options={fieldOptions}
+                                  placeholder={t`Skip this field`}
+                                  value={selectedOpt}
+                                  onChange={(opt) =>
+                                    setMapping((prev) => ({
+                                      ...prev,
+                                      [excelCol]: opt ? String(opt.id) : '',
+                                    }))
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
                   )}
                   {otherSheets.length > 0 && !keyField && (
@@ -1122,6 +1186,116 @@ export default function GenericFormImportModal({
           </AnimateFadeIn>
         )}
       </main>
+    </div>
+  )
+}
+
+/** One table sheet's columns, mapped to the table field's columns. */
+function TableSheetMapping({
+  sheet,
+  onChange,
+}: {
+  sheet: TableSheetImport<Question>
+  onChange: (header: string, columnId: string) => void
+}) {
+  const { t } = useLingui()
+  const fieldName = sheet.field.label || sheet.field.id
+  const keyHeader = sheet.keyHeader
+  const matched = sheet.matchedRows
+  const skipped = sheet.skippedRows
+  const options = [
+    { id: '', name: t`Skip this column` },
+    ...getTableColumns(sheet.field).map((col) => ({
+      id: col.id,
+      name: col.label,
+    })),
+  ]
+  const exampleOf = (header: string) => {
+    const value = sheet.sampleRow?.[header]
+    return value === undefined || value === null || value === ''
+      ? ''
+      : String(value)
+  }
+
+  return (
+    <div className='animate-in fade-in space-y-3 duration-300'>
+      <div className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-muted px-3 py-2 text-[11px] text-gray-11'>
+        <span>
+          {t`Rows go into the table "${fieldName}" of the entry with the same ${keyHeader}.`}
+        </span>
+        <span className='font-semibold text-gray-12'>
+          {skipped > 0
+            ? t`${matched} rows, ${skipped} skipped (no matching ${keyHeader})`
+            : t`${matched} rows`}
+        </span>
+      </div>
+
+      <div className='grid grid-cols-[1.2fr_1.2fr_1.6fr] gap-4 border-b border-border-default pb-2 text-[12px] font-semibold text-gray-10 select-none'>
+        <div className='flex items-center gap-1.5'>
+          <Icon className='size-3.5' name='vscode-icons:file-type-excel' />
+          <span>{t`Excel Fields`}</span>
+        </div>
+        <div className='flex items-center gap-1.5 pl-2'>
+          <span>{t`Example`}</span>
+        </div>
+        <div className='flex items-center gap-1.5 pl-2'>
+          <img
+            alt='EZOFIS Logo'
+            className='size-3.5 shrink-0 object-contain'
+            src={logoMark}
+          />
+          <span>{t`Table Columns`}</span>
+        </div>
+      </div>
+
+      <div className='divide-y divide-border-default/60'>
+        {sheet.headers.map((header) => {
+          const example = exampleOf(header)
+          const isKey = header === keyHeader
+          const mappedId = sheet.columnMap[header] || ''
+          const selected = options.find((o) => o.id === mappedId) ?? options[0]
+          return (
+            <div
+              className='grid grid-cols-[1.2fr_1.2fr_1.6fr] items-center gap-4 py-2.5 first:pt-1'
+              key={header}
+            >
+              <span
+                className='truncate font-semibold text-gray-12'
+                title={header}
+              >
+                {header}
+              </span>
+              <div
+                className='truncate pl-2 text-[11px] text-gray-8'
+                title={example}
+              >
+                {example ? (
+                  <span>{example}</span>
+                ) : (
+                  <span className='text-gray-5 italic'>{t`Empty`}</span>
+                )}
+              </div>
+              <div className='pl-2'>
+                {isKey ? (
+                  <span className='inline-flex items-center gap-1.5 rounded-full bg-primary-2 px-2 py-0.5 text-[11px] font-medium text-primary-9'>
+                    <Icon className='size-3.5' name='tabler:link' />
+                    {t`Unique column (links rows to entries)`}
+                  </span>
+                ) : (
+                  <InputSelect
+                    options={options}
+                    placeholder={t`Skip this column`}
+                    value={selected}
+                    onChange={(opt) =>
+                      onChange(header, opt ? String(opt.id) : '')
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
