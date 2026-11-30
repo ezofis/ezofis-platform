@@ -1,7 +1,6 @@
 import { Combobox, useCombobox } from '@mantine/core'
 import { useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
-import InputText from '@/components/base/inputs/InputText'
 import ComboboxOption from '@/components/base/inputs/select/ComboboxOption'
 import ComboboxSearch from '@/components/base/inputs/select/ComboboxSearch'
 import { PROFILE_QUESTION } from '@/constants/profileQuestions'
@@ -13,7 +12,6 @@ import './setupFlow.css'
 type Q = {
   label: string
   options: string[]
-  otherLabel?: string
   question: string
 }
 
@@ -31,9 +29,7 @@ const QUESTIONS: Q[] = [
       'Consultant',
       'Director',
       'Administrator',
-      'Other',
     ],
-    otherLabel: 'Please specify your role',
     question: PROFILE_QUESTION.role,
   },
   {
@@ -50,9 +46,7 @@ const QUESTIONS: Q[] = [
       'Education & Training',
       'Manufacturing',
       'Legal & Compliance',
-      'Other',
     ],
-    otherLabel: 'Please specify your department',
     question: PROFILE_QUESTION.department,
   },
   {
@@ -81,9 +75,7 @@ const QUESTIONS: Q[] = [
       'Energy, Utilities & Resources',
       'Retail & E-commerce',
       'Technology & IT Services',
-      'Other',
     ],
-    otherLabel: 'Please specify your industry',
     question: PROFILE_QUESTION.industry,
   },
 ]
@@ -103,6 +95,10 @@ const SHORT: Record<string, string> = {
  * Role, department, company size and industry as one sentence with inline dropdowns (the sign-up design):
  * "I'm a [role] in [department] at a [size] company in [industry]." Answers go to the onboarding store.
  */
+/** Id of the row that saves what the user typed (a value outside the list). */
+const NEW_PREFIX = '__new__:'
+const MAX_CUSTOM = 60
+
 /** A word in the sentence that opens the app's own select list (same rows and radio marks as InputSelect). */
 const InlineSelect = ({
   label,
@@ -129,10 +125,16 @@ const InlineSelect = ({
       if (searchable) store.focusSearchInput()
     },
   })
-  const query = search.trim().toLowerCase()
+  const typed = search.trim().slice(0, MAX_CUSTOM)
+  const query = typed.toLowerCase()
   const shown = query
     ? options.filter((o) => (SHORT[o] ?? o).toLowerCase().includes(query))
     : options
+  // Typing something that is not in the list offers it as a new answer (first row, so Enter saves it).
+  const canCreate =
+    searchable &&
+    typed !== '' &&
+    !options.some((o) => (SHORT[o] ?? o).toLowerCase() === query)
   return (
     <Combobox
       position='bottom-start'
@@ -142,7 +144,7 @@ const InlineSelect = ({
       zIndex={10050}
       withinPortal
       onOptionSubmit={(v) => {
-        onChange(v)
+        onChange(v.startsWith(NEW_PREFIX) ? v.slice(NEW_PREFIX.length) : v)
         store.closeDropdown()
       }}
     >
@@ -160,7 +162,7 @@ const InlineSelect = ({
       <Combobox.Dropdown className='border border-gray-3 bg-surface-raised p-0 shadow-md'>
         {searchable && (
           <ComboboxSearch
-            placeholder={`Search ${label.toLowerCase()}`}
+            placeholder={`Search or type your ${label.toLowerCase()}`}
             search={search}
             onSearch={(s) => {
               setSearch(s)
@@ -169,6 +171,17 @@ const InlineSelect = ({
           />
         )}
         <Combobox.Options className='max-h-60 overflow-y-auto p-1'>
+          {canCreate && (
+            <Combobox.Option
+              className='mb-1 flex min-h-9 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-13 font-medium text-primary-9 transition-colors hover:bg-primary-4 data-[combobox-selected]:bg-primary-4'
+              value={`${NEW_PREFIX}${typed}`}
+            >
+              <Icon className='size-4 shrink-0' name='lucide:plus' />
+              <span className='min-w-0 truncate'>
+                Create &quot;{typed}&quot;
+              </span>
+            </Combobox.Option>
+          )}
           {shown.map((o) => (
             <ComboboxOption
               id={o}
@@ -177,7 +190,7 @@ const InlineSelect = ({
               name={SHORT[o] ?? o}
             />
           ))}
-          {shown.length === 0 && (
+          {shown.length === 0 && !canCreate && (
             <Combobox.Empty className='px-3 py-2 text-13/5 text-gray-9'>
               No matches
             </Combobox.Empty>
@@ -198,13 +211,10 @@ const ProfileQuestions = () => {
 
   const rows = QUESTIONS.map((q) => {
     const saved = String(answers[q.question] ?? '')
-    const predefined = q.options.includes(saved) && saved !== 'Other'
-    // "Other" stays selected while its text is typed, because the saved answer is then the text itself.
-    const isOther = q.otherLabel
-      ? saved === 'Other' || (saved !== '' && !predefined)
-      : false
-    const selected = isOther ? 'Other' : predefined ? saved : ''
-    return { isOther, q, saved, selected }
+    // A typed answer is saved as its own text and shows in the sentence like a listed one.
+    // (An old saved "Other" counts as not answered.)
+    const selected = saved === 'Other' ? '' : saved
+    return { q, selected }
   })
   const [role, dept, size, industry] = rows
   const filled = rows.filter((r) => r.selected).length
@@ -254,16 +264,6 @@ const ProfileQuestions = () => {
           )}
         </div>
       </div>
-      {rows
-        .filter((r) => r.isOther)
-        .map(({ q, saved }) => (
-          <InputText
-            key={q.question}
-            label={q.otherLabel}
-            value={saved === 'Other' ? '' : saved}
-            onChange={(v) => setAnswer(q.question, v.trim() ? v : 'Other')}
-          />
-        ))}
     </div>
   )
 }
