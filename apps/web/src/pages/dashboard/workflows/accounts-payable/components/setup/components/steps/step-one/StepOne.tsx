@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
+import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
 import connectorApi from '@/api/connector'
 import { openApOAuthAuthorize } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
@@ -75,6 +76,12 @@ const StepOne = () => {
     const { error } = await openApOAuthAuthorize(emailSettings.provider)
     if (error) {
       console.error(error)
+      // Not shown as an error: an info toast points to Quick Drop as another way to start.
+      showToast({
+        autoClose: 6000,
+        message: t`Unable to connect ${providerLabel} at the moment. You can get started with Quick Drop and connect ${providerLabel} later in settings.`,
+        variant: 'info',
+      })
       setEmailSettings({
         ...emailSettings,
         isConnecting: false,

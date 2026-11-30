@@ -257,18 +257,16 @@ const SignUpForm = ({ email, setEmail, onChangeView }: Props) => {
 
       navigate({ to: '/account-creation' })
     } catch (e: unknown) {
-      console.error(e)
       const errorMsg = errorMessage(e)
+      // The user closed the Microsoft popup: not an error, so show nothing (Google behaves the same).
       if (
         errorMsg.includes('user_cancelled') ||
         errorMsg.includes('User cancelled the flow')
       ) {
-        setError(
-          "We couldn't create your account with Microsoft. Please try again.",
-        )
-      } else {
-        setError(errorMsg || 'Microsoft sign-up failed')
+        return
       }
+      console.error(e)
+      setError(errorMsg || 'Microsoft sign-up failed')
     } finally {
       setLoading(false)
     }
