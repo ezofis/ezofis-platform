@@ -603,12 +603,16 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (normalizedProvider is null)
             throw new ArgumentException("Provider must be google or microsoft.");
 
+        // Same text for "no such user" and "user of another organization", so it does not say which emails exist.
+        const string noAccount =
+            "We couldn't find an account for this email. Sign in with the method you signed up with, or use the same email address.";
+
         var user = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken);
         if (user == null)
-            throw new UnauthorizedAccessException("Invalid email or provider.");
+            throw new UnauthorizedAccessException(noAccount);
 
         if (user.TenantId != tenantId)
-            throw new UnauthorizedAccessException("Invalid email or provider.");
+            throw new UnauthorizedAccessException(noAccount);
 
         if (IsEzofisPasswordUser(user))
             throw new UnauthorizedAccessException("You should login with password.");

@@ -266,16 +266,16 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
       setLoginType('Microsoft')
       await signIn(undefined, true, msEmail, 'Microsoft')
     } catch (e: any) {
-      console.error(e)
       const errorMsg = e?.message || ''
+      // The user closed the Microsoft popup: not an error, so show nothing.
       if (
         errorMsg.includes('user_cancelled') ||
         errorMsg.includes('User cancelled the flow')
       ) {
-        setError("We couldn't sign you in with Microsoft. Please try again.")
-      } else {
-        setError(errorMsg || 'Microsoft sign-in failed')
+        return
       }
+      console.error(e)
+      setError(errorMsg || 'Microsoft sign-in failed')
     } finally {
       setLoading(false)
     }
