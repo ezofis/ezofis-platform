@@ -2,7 +2,7 @@ import type { NavigateOptions } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { savePendingSignup } from '@/api/v6/pendingSignup'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
@@ -56,6 +56,26 @@ const AccountCreationPage = () => {
   const [consentError, setConsentError] = useState<string | undefined>()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+
+  // The cursor starts in the first empty field (e.g. Company name after a Google sign-up fills the names).
+  const firstNameRef = useRef<HTMLInputElement>(null)
+  const lastNameRef = useRef<HTMLInputElement>(null)
+  const organisationRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const target = !firstName.trim()
+      ? firstNameRef
+      : !lastName.trim()
+        ? lastNameRef
+        : !organisation.trim()
+          ? organisationRef
+          : !isSocial && !password
+            ? passwordRef
+            : null
+    target?.current?.focus()
+    // Only when the page opens: later typing must not move the cursor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // The sign-up details only live in memory, so a refresh loses the email. Start
   // again now instead of letting people fill in everything and fail at the end.
@@ -201,6 +221,7 @@ const AccountCreationPage = () => {
           <InputText
             label='First name'
             placeholder='Jane'
+            ref={firstNameRef}
             value={firstName}
             required
             onChange={(v) => {
@@ -212,6 +233,7 @@ const AccountCreationPage = () => {
           <InputText
             label='Last name'
             placeholder='Doe'
+            ref={lastNameRef}
             value={lastName}
             required
             onChange={(v) => {
@@ -224,6 +246,7 @@ const AccountCreationPage = () => {
         <InputText
           label={t`Company name`}
           placeholder='Acme Corporation'
+          ref={organisationRef}
           value={organisation}
           required
           onChange={(v) => {
@@ -236,6 +259,7 @@ const AccountCreationPage = () => {
           <>
             <InputPassword
               label='Password'
+              ref={passwordRef}
               value={password}
               required
               onChange={(v) => {
