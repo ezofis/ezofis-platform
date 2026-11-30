@@ -61,11 +61,15 @@ export interface TableSheetImport<TField = any> {
   /** Sheet header -> table column id. */
   columnMap: Record<string, string>
   field: TField
+  /** The sheet's column headers, in sheet order. */
+  headers: string[]
   /** The sheet header that holds the unique key. */
   keyHeader: string
   matchedRows: number
   /** Table rows (by column id) for each key found on the main sheet. */
   rowsByKey: Map<string, Record<string, unknown>[]>
+  /** The sheet's first data row, for the "Example" column. */
+  sampleRow: Record<string, unknown> | undefined
   sheetName: string
   skippedRows: number
 }
@@ -83,11 +87,14 @@ export interface WorkbookSheet {
  * on the main sheet. Rows whose key is not on the main sheet are skipped.
  */
 export const matchTableSheets = <TField>({
+  columnOverrides = {},
   fields,
   keyField,
   mainKeys,
   sheets,
 }: {
+  /** Sheet name -> sheet header -> table column id ('' = skip), chosen by the user. */
+  columnOverrides?: Record<string, Record<string, string>>
   fields: TField[]
   keyField: TField | undefined
   mainKeys: Set<string>
@@ -115,9 +122,14 @@ export const matchTableSheets = <TField>({
     if (!keyHeader) continue
 
     const columns = getTableColumns(field)
+    const overrides = columnOverrides[sheet.name] ?? {}
     const columnMap: Record<string, string> = {}
     for (const header of sheet.headers) {
       if (header === keyHeader) continue
+      if (header in overrides) {
+        if (overrides[header]) columnMap[header] = overrides[header]
+        continue
+      }
       const target = normalize(header)
       const column = columns.find(
         (col) =>
@@ -125,12 +137,18 @@ export const matchTableSheets = <TField>({
       )
       if (column) columnMap[header] = column.id
     }
-    if (Object.keys(columnMap).length === 0) continue
 
     const rowsByKey = new Map<string, Record<string, unknown>[]>()
     let matchedRows = 0
     let skippedRows = 0
     for (const row of sheet.rows) {
+      const key = keyText(row[keyHeader])
+      if (!key) continue
+      if (!mainKeys.has(key)) {
+        skippedRows++
+        continue
+      }
+      matchedRows++
       const item: Record<string, unknown> = {}
       for (const [header, columnId] of Object.entries(columnMap)) {
         const value = row[header]
@@ -139,12 +157,6 @@ export const matchTableSheets = <TField>({
         }
       }
       if (Object.keys(item).length === 0) continue
-      const key = keyText(row[keyHeader])
-      if (!mainKeys.has(key)) {
-        skippedRows++
-        continue
-      }
-      matchedRows++
       const list = rowsByKey.get(key) ?? []
       list.push(item)
       rowsByKey.set(key, list)
@@ -155,9 +167,11 @@ export const matchTableSheets = <TField>({
     result.push({
       columnMap,
       field,
+      headers: sheet.headers,
       keyHeader,
       matchedRows,
       rowsByKey,
+      sampleRow: sheet.rows[0],
       sheetName: sheet.name,
       skippedRows,
     })
