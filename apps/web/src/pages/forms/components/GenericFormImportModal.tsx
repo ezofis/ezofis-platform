@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx'
 import type { Question } from '@/pages/form-builder/store/formStore'
 import formApi from '@/api/form/form'
 import logoMark from '@/assets/logo/mark.png'
+import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -18,6 +19,7 @@ import { findBestHeaderMatch } from '@/pages/requests/components/request/compone
 import cn from '@/utils/cn'
 import { sheetRowsToRecords } from '../utils/sheetRows'
 import {
+  findSheetsMissingKey,
   getUniqueKeyField,
   keyText,
   matchTableSheets,
@@ -330,6 +332,13 @@ export default function GenericFormImportModal({
     [keyField, mapping],
   )
   const keyFieldName = keyField ? keyField.label || keyField.id : ''
+  // Other sheets without the unique column: their rows cannot be linked to
+  // an entry, so "Confirm" first asks the user (Cancel / Proceed anyway).
+  const sheetsMissingKey = useMemo(
+    () => findSheetsMissingKey({ keyField, sheets: otherSheets }),
+    [keyField, otherSheets],
+  )
+  const [isMissingKeyWarningOpen, setIsMissingKeyWarningOpen] = useState(false)
   const tableSheets = useMemo(() => {
     if (!keyColumn) return []
     const mainKeys = new Set(
@@ -1029,25 +1038,70 @@ export default function GenericFormImportModal({
                   )}
 
                   {/* Action Bar */}
-                  <div className='flex items-center justify-between border-t border-border-default pt-3'>
-                    <Button
-                      color='gray'
-                      label={t`Cancel`}
-                      size='sm'
-                      variant='outline'
-                      onClick={onClose}
-                    />
-                    <Button
-                      color='primary'
-                      disabled={isSubmitting}
-                      icon='tabler:check'
-                      label={t`Confirm & Ingest Entries`}
-                      loading={isSubmitting}
-                      size='sm'
-                      variant='solid'
-                      onClick={handleConfirmImport}
-                    />
-                  </div>
+                  {isMissingKeyWarningOpen ? (
+                    <div className='animate-in fade-in slide-in-from-bottom-1 space-y-3 border-t border-border-default pt-3'>
+                      <Alert
+                        variant='red'
+                        text={
+                          <div className='space-y-1'>
+                            {sheetsMissingKey.map((sheetName) => (
+                              <p key={sheetName}>
+                                {t`${keyFieldName} is missing on the sheet "${sheetName}". If you proceed, the ${sheetName} values may not be added to the entries.`}
+                              </p>
+                            ))}
+                          </div>
+                        }
+                      />
+                      <div className='flex items-center justify-end gap-2'>
+                        <Button
+                          color='gray'
+                          disabled={isSubmitting}
+                          label={t`Cancel`}
+                          size='sm'
+                          variant='outline'
+                          onClick={() => setIsMissingKeyWarningOpen(false)}
+                        />
+                        <Button
+                          color='primary'
+                          disabled={isSubmitting}
+                          label={t`Proceed anyway`}
+                          loading={isSubmitting}
+                          size='sm'
+                          variant='solid'
+                          onClick={() => {
+                            setIsMissingKeyWarningOpen(false)
+                            void handleConfirmImport()
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className='flex items-center justify-between border-t border-border-default pt-3'>
+                      <Button
+                        color='gray'
+                        label={t`Cancel`}
+                        size='sm'
+                        variant='outline'
+                        onClick={onClose}
+                      />
+                      <Button
+                        color='primary'
+                        disabled={isSubmitting}
+                        icon='tabler:check'
+                        label={t`Confirm & Ingest Entries`}
+                        loading={isSubmitting}
+                        size='sm'
+                        variant='solid'
+                        onClick={() => {
+                          if (sheetsMissingKey.length > 0) {
+                            setIsMissingKeyWarningOpen(true)
+                          } else {
+                            void handleConfirmImport()
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

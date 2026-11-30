@@ -164,3 +164,26 @@ export const matchTableSheets = <TField>({
   }
   return result
 }
+
+/**
+ * The workbook's other sheets that have rows but no unique key column: their
+ * rows cannot be linked to an entry, so the import warns before it runs.
+ */
+export const findSheetsMissingKey = <TField>({
+  keyField,
+  sheets,
+}: {
+  keyField: TField | undefined
+  sheets: WorkbookSheet[]
+}): string[] => {
+  if (!keyField) return []
+  const keyLabel = normalize(getEffectiveFieldLabel(keyField, ''))
+  if (!keyLabel) return []
+  return sheets
+    .filter(
+      (sheet) =>
+        sheet.rows.length > 0 &&
+        !sheet.headers.some((header) => normalize(header) === keyLabel),
+    )
+    .map((sheet) => sheet.name)
+}
