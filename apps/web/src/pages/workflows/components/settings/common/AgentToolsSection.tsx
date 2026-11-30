@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type {
   AgentToolView,
   ConnectorKind,
@@ -24,7 +24,7 @@ import AgentAskToolDialog from './AgentAskToolDialog'
 import AgentFormulaToolDialog from './AgentFormulaToolDialog'
 import AgentHttpToolDialog from './AgentHttpToolDialog'
 import SettingCard from './SettingCard'
-import SettingsSection from './SettingsSection'
+import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
 interface Props {
   slug: string
@@ -49,7 +49,9 @@ interface RowProps {
  */
 export default function AgentToolsSection({ slug }: Props) {
   const { t } = useLingui()
-  const [isOpen, setIsOpen] = useState(false)
+  // On the Agents tabs the section is shown open from the start, so it must
+  // also load from the start (the tools are only fetched while it is open).
+  const [isOpen, setIsOpen] = useState(useContext(SectionsOpenByDefault))
   const ed = useAgentTools(slug, isOpen)
   const [editing, setEditing] = useState<'new' | FormulaToolView | null>(null)
   const [editingHttp, setEditingHttp] = useState<'new' | HttpToolView | null>(
