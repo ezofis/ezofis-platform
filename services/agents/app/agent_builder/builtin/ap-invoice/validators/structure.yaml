@@ -1,10 +1,5 @@
-# A1 group: the answer is consistent with itself (doc type, decision, lines).
+# A1 group: the answer is consistent with itself (doc type, lines). The decision is computed by the platform.
 validators:
-- id: A1-NON-INVOICE-DECISION
-  severity: error
-  expect: (doc_type == 'other') == (decision == 'NON_INVOICE')
-  message: "A document that is not an invoice (doc_type other) has decision NON_INVOICE, and NON_INVOICE is only for doc_type other."
-  applies_to: decision
 - id: A1-NON-INVOICE-NO-LINES
   severity: error
   when: doc_type == 'other'

@@ -5,11 +5,11 @@ behind it. It replaces the hard-coded `app/ap_skills` pipeline one workflow at a
 its workflows are not changed by anything here.
 
 ```
-agent.yaml               settings, tools, the PO master (records), inputs, routing, display
-instructions.md          the flow: read, classify, read the invoice, find the PO, decide, answer
+agent.yaml               settings, tools, the PO master (records), this workflow's tickets, inputs, routing, display
+instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
-skills/                  classify-document, read-invoice, po-match, output-fields (always on)
-validators/<group>.yaml  A1 structure, A2 PO answer
+skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
+validators/<group>.yaml  A1 structure, A2 PO answer, A3 duplicates and terms
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -20,30 +20,48 @@ example "Invoice Process_MF") sets that form name when the agent is installed fo
 can copy any master's columns (PO Amount or Gross Amount, a vendor code and a vendor name, PO Line Item or PODetail) into the standard
 `po` fields. That replaces the per-master column fallbacks of the old agent.
 
+## Earlier tickets
+`tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
+duplicate check searches it with `search_tickets` by the form's invoice number field, and by the supplier field for near-duplicates.
+
 ## Who does what
 - **The model** reads the invoice, looks up the PO with `find_record` by the invoice's PO number, copies it into `po`, pairs each invoice
   line with a PO line (`po_line`) and judges two similarities: the supplier (`vendor_similarity`) and each line's description
-  (`description_similarity`).
+  (`description_similarity`). It searches earlier tickets for a duplicate (`duplicate`), and turns the payment terms into a basis and a
+  number of days (`terms`) and the invoice date into YYYY-MM-DD. It does not send the decision.
 - **The platform** (computed fields, the same rules as the old `po_match`) works out every score and the decision:
   - number score (`_field_score`): both missing 100, one missing 0, within 1 % 100, within 5 % 80, else 0;
   - line score: the average of description, quantity, price and amount (0 without a PO line);
   - match score: PO found 30 + 30 x supplier similarity + 30 when the totals agree within 2 % + 10 x the average line score;
     no PO or PO not found = 0;
-  - decision: 80 and over MATCHED (only with a PO amount and a supplier similarity of at least 0.85), 50 and over PARTIALLY_MATCHED,
-    else NOT_MATCHED; NON_INVOICE for a non-invoice; DUPLICATE is kept (4c).
+  - PO decision: 80 and over MATCHED (only with a PO amount and a supplier similarity of at least 0.85), 50 and over PARTIALLY_MATCHED,
+    else NOT_MATCHED;
+  - supplier check (`vendor_validate`): ACTIVE when the PO's supplier is the same (similarity 0.85 and over), MISMATCH when not (the
+    decision then is NOT_MATCHED), MISSING without a supplier on the invoice, UNVERIFIED without a PO (there is no vendor master);
+  - final decision (`finalize_decision`): NON_INVOICE for a non-invoice; DUPLICATE when an earlier ticket is the same invoice; else the
+    PO decision after the supplier check, with a possible duplicate lowering MATCHED to PARTIALLY_MATCHED;
+  - back order (`backorder_detect`): PO lines the invoice does not bill (NO_MATCHING_INVOICE_LINE) or bills short (SHORT_SHIP), only
+    when the PO matched at least partially; the recommendation is then WAIT_FOR_BALANCE (it does not change the decision);
+  - payment terms and due date (`payment_terms`): the invoice's terms, else the PO's; the due date is the invoice date plus the days,
+    else the printed due date.
   - a gross PO amount (`total_is_gross`) is compared with the invoice's amount before tax (the subtotal, else total minus tax).
 
 ## The AP result (`ap_result`)
 A node with `apResult: {"enabled": true, "path": "ap_result"}` stores `ap_result` as the ticket's `agent_data_validation` row, the row
 Decision Details, the AP Dashboard, the Matched Status columns and the Agent Activity report read. It has the shape of the old agent's
-`AIAGENTResponse` (`app/ap_skills/agent_validation_response.py`). The model never writes it. With 4b it carries the score, the
-side-by-side field and line matching, `po_row` and `source_type` ("EZOFIS DB", or "Not validated" without a PO). The tests compare it
-with `build_aiagent_response` on the same invoice and PO.
+`AIAGENTResponse` (`app/ap_skills/agent_validation_response.py`). The model never writes it. It carries the decision label, the score,
+the side-by-side field and line matching, `po_row`, `source_type` ("EZOFIS DB", or "Not validated" without a PO), the payment terms,
+the supplier check, the duplicate errors, the back order and the extracted invoice. The tests run the old agent's `vendor_validate`,
+`backorder_detect` and payment-terms code on the same invoice and compare every block with `build_aiagent_response`.
 
 Known differences from the old agent:
 - Similarities come from the model, not from the old name-similarity code: the supplier and description scores can differ a little.
   The old agent also gives a description 100 for a pair its own model made; here the model's similarity is used.
-- Line pairing is the model's (`po_line`); the old agent paired by description and, for kits, by its own model.
+- Line pairing is the model's (`po_line`); the old agent paired by description and, for kits, by its own model. The back order adds
+  up every invoice line billed against a PO line; the old agent took one invoice line per PO line (a kit's first piece).
+- Duplicates: an earlier ticket of this workflow with the same invoice number and supplier (the old agent also looked at its own run
+  history and an invoice-history API). A possible duplicate needs a very similar number from the same supplier with the same total.
+- No vendor master: without a PO the supplier is UNVERIFIED (the old agent could ask a vendor-master API).
 - "PO Number" scores 100 when the invoice and the PO both have one (the PO was found by that number); "Currency" is 100 when the codes
   are equal, else 0 (the old agent used a text similarity).
 - The decision label uses the default AP labels (Matched, Partially Matched, Not Matched, Duplicate, Non-Invoice), not a tenant's
@@ -58,10 +76,11 @@ Known differences from the old agent:
 | | What | Status |
 |---|---|---|
 | 4a | Classify, read the invoice and lines, the output contract, `ap_result`, structure checks | merged (#713) |
-| 4b | PO match: `find_record` on the PO master, line pairing, field and line matching, score, decision, `po_row` | this package |
-| 4c | `search_tickets` duplicates, supplier check, back order, GL coding, payment terms and due date | next |
-| 4d | Import on nonprod, a copy of Invoice Process with `apResult` on, one Quick Try ticket to the Verifier | later |
+| 4b | PO match: `find_record` on the PO master, line pairing, field and line matching, score, decision, `po_row` | merged (#715) |
+| 4c | `search_tickets` duplicates, supplier check, back order, payment terms and due date, the full decision | this package |
+| 4d | Import on nonprod, a copy of Invoice Process with `apResult` on, one Quick Try ticket to the Verifier | next |
 
-3-way matching (with a goods-receipt master) waits for a decision: is there a GRN master on nonprod, and what is the form called?
+Not included, as they were opt-in in the old agent and need a master the tenants do not have yet: GL coding (a GL master) and 3-way
+matching (a goods-receipt master; none on nonprod as of 30 Nov 2026). Each can be added later as one more `records` source and a skill.
 
 Left out for now (proposed 30 Nov 2026, still to be confirmed): matter validation, adding unknown POs to the PO master (sandbox), SAP/HANA lookups.

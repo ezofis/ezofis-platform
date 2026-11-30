@@ -3,13 +3,14 @@
   "additionalProperties": false,
   "required": [
     "doc_type",
-    "decision",
     "reason",
     "ai_insight",
     "confidence",
     "invoice",
     "po",
-    "vendor_similarity"
+    "vendor_similarity",
+    "terms",
+    "duplicate"
   ],
   "properties": {
     "doc_type": {
@@ -29,8 +30,8 @@
         "DUPLICATE",
         "NON_INVOICE"
       ],
-      "description": "The AP decision; routes the ticket. Your value for doc_type other is NON_INVOICE; for an invoice the platform sets it from the PO match score (your value is replaced).",
-      "computed": "doc_type == 'other' ? 'NON_INVOICE' : (decision == 'DUPLICATE' ? 'DUPLICATE' : po_decision)"
+      "description": "Platform-computed: the AP decision that routes the ticket. NON_INVOICE for a non-invoice; for an invoice DUPLICATE, else the PO match decision after the supplier check and the possible-duplicate cap. Do not send it.",
+      "computed": "doc_type == 'other' ? 'NON_INVOICE' : (duplicate.duplicate_of != '' ? 'DUPLICATE' : ap_checked_decision)"
     },
     "reason": {
       "type": "string",
@@ -68,7 +69,8 @@
         "subtotal",
         "tax",
         "total",
-        "lines"
+        "lines",
+        "invoice_date_iso"
       ],
       "properties": {
         "document_type": {
@@ -278,6 +280,10 @@
               }
             }
           }
+        },
+        "invoice_date_iso": {
+          "type": "string",
+          "description": "The invoice date as YYYY-MM-DD (convert the printed date; empty when there is no date or it is ambiguous)."
         }
       }
     },
@@ -291,7 +297,7 @@
     },
     "ap_payment_terms": {
       "type": "object",
-      "computed": "{'raw': invoice.terms != '' ? invoice.terms : null, 'normalized': null, 'invoice_date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'due_date': invoice.due_date != '' ? invoice.due_date : null}",
+      "computed": "{'raw': ap_terms_raw, 'normalized': terms.basis == '' ? null : dyn({'basis': terms.basis, 'net_days': terms.net_days, 'discount': null}), 'invoice_date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'due_date': ap_due_date}",
       "description": "Platform-computed: the AP result's payment_terms block.",
       "x-display": {
         "hidden": true
@@ -299,7 +305,7 @@
     },
     "ap_extracted": {
       "type": "object",
-      "computed": "{'invoice_header': {'Document Type': doc_type == 'other' ? 'other' : (invoice.document_type != '' ? invoice.document_type : 'INVOICE'), 'Invoice No': invoice.invoice_number != '' ? invoice.invoice_number : null, 'PO Number': invoice.po_number != '' ? invoice.po_number : null, 'PO DATE': invoice.po_date != '' ? invoice.po_date : null, 'Vendor Name': invoice.vendor != '' ? invoice.vendor : null, 'Currency': invoice.currency != '' ? invoice.currency : null, 'TERMS': invoice.terms != '' ? invoice.terms : null, 'PO Amount': null, 'Invoice Date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'Due Date': invoice.due_date != '' ? invoice.due_date : null, 'Invoice Amount': invoice.total, 'Invoice Tax Amount': invoice.tax, 'Buyer': invoice.buyer != '' ? invoice.buyer : null, 'Vendor Address': invoice.vendor_address != '' ? invoice.vendor_address : null, 'Ship To Address': invoice.ship_to_address != '' ? invoice.ship_to_address : null, 'Matched Status': decision == 'NON_INVOICE' ? null : ap_label}, 'Line Item': invoice.lines.map(l, {'line_no': l.line_no, 'item_no': l.item_no != '' ? l.item_no : null, 'description': l.description != '' ? l.description : null, 'quantity': l.quantity, 'uom': l.uom != '' ? l.uom : null, 'rate': l.rate, 'line_amount': l.line_amount})}",
+      "computed": "{'invoice_header': {'Document Type': doc_type == 'other' ? 'other' : (invoice.document_type != '' ? invoice.document_type : 'INVOICE'), 'Invoice No': invoice.invoice_number != '' ? invoice.invoice_number : null, 'PO Number': invoice.po_number != '' ? invoice.po_number : null, 'PO DATE': invoice.po_date != '' ? invoice.po_date : null, 'Vendor Name': invoice.vendor != '' ? invoice.vendor : null, 'Currency': invoice.currency != '' ? invoice.currency : null, 'TERMS': ap_terms_raw, 'PO Amount': null, 'Invoice Date': invoice.invoice_date != '' ? invoice.invoice_date : null, 'Due Date': ap_due_date, 'Invoice Amount': invoice.total, 'Invoice Tax Amount': invoice.tax, 'Buyer': invoice.buyer != '' ? invoice.buyer : null, 'Vendor Address': invoice.vendor_address != '' ? invoice.vendor_address : null, 'Ship To Address': invoice.ship_to_address != '' ? invoice.ship_to_address : null, 'Matched Status': decision == 'NON_INVOICE' ? null : ap_label}, 'Line Item': invoice.lines.map(l, {'line_no': l.line_no, 'item_no': l.item_no != '' ? l.item_no : null, 'description': l.description != '' ? l.description : null, 'quantity': l.quantity, 'uom': l.uom != '' ? l.uom : null, 'rate': l.rate, 'line_amount': l.line_amount})}",
       "description": "Platform-computed: the AP result's 'Extracted Invoice JSON' block.",
       "x-display": {
         "hidden": true
@@ -307,8 +313,8 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': {'status': null, 'mismatch': [], 'vendor_master_match': null, 'validation_details': {'reason': ''}}, 'invoice_errors': {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []}, 'back_order': {'detected': false, 'missing_qty_by_item': [], 'recommendation': 'NO_ACTION'}, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
-      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse. 4b fills the score, the field and line matching and po_row; the supplier, duplicate and back-order blocks are their empty defaults until 4c.",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, the extracted invoice.",
       "x-display": {
         "hidden": true
       }
@@ -414,6 +420,16 @@
                   "number",
                   "null"
                 ]
+              },
+              "invoiced_qty": {
+                "type": "number",
+                "computed": "double(sum_by(invoice.lines.filter(l, l.po_line != null && int(l.po_line) == item.line_no).filter(l, l.quantity != null), 'quantity'))",
+                "description": "Platform-computed: the quantity the invoice bills against this PO line."
+              },
+              "has_invoice_line": {
+                "type": "boolean",
+                "computed": "invoice.lines.filter(l, l.po_line != null && int(l.po_line) == item.line_no).size() > 0",
+                "description": "Platform-computed: an invoice line bills this PO line."
               }
             }
           }
@@ -527,6 +543,136 @@
       ],
       "computed": "!po.found ? null : dyn({'itemId': po.record_id, 'PO Number': po.po_number, 'Supplier': po.vendor, 'Supplier Id': po.vendor_code, 'PO Date': po.po_date, 'Terms': po.terms, 'Currency': po.currency, 'PO Amount': po.total, 'PO Line Item Mapped': po.lines.map(l, {'Item Number': string(l.line_no), 'Material Id': l.item_no, 'Material Description': l.description, 'Order Quantity': l.quantity, 'Unit of Measure': l.uom, 'Net Price': l.rate, 'Net Value': l.line_amount, 'Line': string(l.line_no), 'Part Number': l.item_no, 'description': l.description, 'UOM': l.uom, 'quantity': l.quantity, 'rate': l.rate, 'line_amount': l.line_amount})})",
       "description": "Platform-computed: The AP result's po_row (the PO as Decision Details shows it).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "terms": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The payment terms in use (the invoice's; else the PO's), as a basis and a number of days.",
+      "required": [
+        "basis",
+        "net_days"
+      ],
+      "properties": {
+        "basis": {
+          "type": "string",
+          "enum": [
+            "NET",
+            "COD",
+            "DUE_ON_RECEIPT",
+            "OTHER",
+            ""
+          ],
+          "description": "NET (Net 30, 30 days, Net one month), COD, DUE_ON_RECEIPT, OTHER (terms you cannot turn into days), or empty when no terms are stated."
+        },
+        "net_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Days until due: Net 30 = 30, Net one month = 30, COD and due on receipt = 0; null for OTHER or no terms."
+        }
+      }
+    },
+    "duplicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The duplicate check against earlier tickets of this workflow (search_tickets).",
+      "required": [
+        "duplicate_of",
+        "possible_duplicate_of"
+      ],
+      "properties": {
+        "duplicate_of": {
+          "type": "string",
+          "description": "The invoice number of an earlier ticket with the same invoice number from the same supplier; empty when none."
+        },
+        "possible_duplicate_of": {
+          "type": "string",
+          "description": "The invoice number of an earlier ticket from the same supplier with a very similar invoice number; empty when none."
+        }
+      }
+    },
+    "ap_terms_raw": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "computed": "invoice.terms != '' ? invoice.terms : (po.terms != '' ? po.terms : null)",
+      "description": "Platform-computed: the payment terms text (the invoice's, else the PO's).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_due_from_terms": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "computed": "terms.net_days != null && invoice.invoice_date_iso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') ? dyn(string((timestamp(invoice.invoice_date_iso + 'T00:00:00Z') + duration(string(int(terms.net_days) * 24) + 'h')).getFullYear()) + '-' + (((timestamp(invoice.invoice_date_iso + 'T00:00:00Z') + duration(string(int(terms.net_days) * 24) + 'h')).getMonth() + 1) < 10 ? '0' : '') + string(((timestamp(invoice.invoice_date_iso + 'T00:00:00Z') + duration(string(int(terms.net_days) * 24) + 'h')).getMonth() + 1)) + '-' + ((timestamp(invoice.invoice_date_iso + 'T00:00:00Z') + duration(string(int(terms.net_days) * 24) + 'h')).getDate() < 10 ? '0' : '') + string((timestamp(invoice.invoice_date_iso + 'T00:00:00Z') + duration(string(int(terms.net_days) * 24) + 'h')).getDate())) : null",
+      "description": "Platform-computed: the due date worked out from the invoice date and the terms.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_due_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "computed": "ap_due_from_terms != null ? ap_due_from_terms : (invoice.due_date != '' ? invoice.due_date : null)",
+      "description": "Platform-computed: the due date: from the terms, else as printed.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_supplier_status": {
+      "type": "string",
+      "computed": "doc_type == 'other' ? 'SKIPPED' : (invoice.vendor == '' ? 'MISSING' : (po.found && po.vendor != '' ? (double(vendor_similarity) >= 0.85 ? 'ACTIVE' : 'MISMATCH') : 'UNVERIFIED'))",
+      "description": "Platform-computed: the supplier check (the old vendor_validate statuses; SKIPPED for a non-invoice, where the old agent does not run it).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_supplier_validation": {
+      "type": "object",
+      "computed": "{'status': ap_supplier_status in ['ACTIVE', 'MISMATCH'] ? dyn(ap_supplier_status) : null, 'mismatch': ap_supplier_status == 'MISMATCH' ? [{'invoice_vendor': invoice.vendor, 'po_vendor': po.vendor}] : [], 'vendor_master_match': null, 'validation_details': {'reason': ap_supplier_status == 'SKIPPED' ? (invoice.vendor == '' ? 'No vendor name found in invoice' : '') : ap_supplier_status == 'MISSING' ? 'No vendor name found on the invoice.' : (ap_supplier_status == 'ACTIVE' ? 'Invoice vendor matches PO vendor.' : (ap_supplier_status == 'MISMATCH' ? \"Invoice vendor '\" + invoice.vendor + \"' does not match PO vendor '\" + po.vendor + \"'.\" : 'No PO or vendor master available; vendor name was not verified.'))}}",
+      "description": "Platform-computed: the AP result's supplier_validation block.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_invoice_errors": {
+      "type": "object",
+      "computed": "duplicate.duplicate_of == '' ? {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []} : {'severity': 'DUPLICATE', 'detected': true, 'duplicate_of': duplicate.duplicate_of, 'errors': [{'code': 'DUPLICATE_INVOICE', 'message': 'Duplicate of ' + duplicate.duplicate_of + '.', 'possible_duplicate_of': duplicate.duplicate_of}]}",
+      "description": "Platform-computed: the AP result's invoice_errors block.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_missing_lines": {
+      "type": "array",
+      "computed": "(!po.found || po_decision == 'NOT_MATCHED') ? [] : po.lines.filter(pl, pl.quantity != null && double(pl.quantity) > 0.0 && (!pl.has_invoice_line || pl.invoiced_qty < double(pl.quantity))).map(pl, {'po_line_id': string(pl.line_no - 1), 'description': pl.description, 'po_qty': double(pl.quantity), 'invoice_qty': pl.has_invoice_line ? dyn(pl.invoiced_qty) : null, 'remaining': pl.has_invoice_line ? round2(double(pl.quantity) - pl.invoiced_qty) : double(pl.quantity), 'missing_line': !pl.has_invoice_line, 'reason': pl.has_invoice_line ? 'SHORT_SHIP' : 'NO_MATCHING_INVOICE_LINE'})",
+      "description": "Platform-computed: PO lines the invoice does not fully bill (old backorder_detect).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_back_order": {
+      "type": "object",
+      "computed": "size(ap_missing_lines) == 0 ? {'detected': false, 'missing_qty_by_item': [], 'recommendation': 'NO_ACTION'} : {'detected': true, 'missing_qty_by_item': ap_missing_lines, 'recommendation': 'WAIT_FOR_BALANCE'}",
+      "description": "Platform-computed: the AP result's back_order block (PO lines the invoice does not fully bill).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_checked_decision": {
+      "type": "string",
+      "computed": "ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision)",
+      "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap.",
       "x-display": {
         "hidden": true
       }

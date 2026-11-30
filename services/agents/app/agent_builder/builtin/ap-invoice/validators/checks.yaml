@@ -1,0 +1,32 @@
+# A3 group: the duplicate check and the payment terms are consistent (the platform turns them into the decision and the due date).
+validators:
+- id: A3-DUPLICATE-NEEDS-INVOICE-NUMBER
+  severity: error
+  when: doc_type == 'other' || invoice.invoice_number == ''
+  expect: duplicate.duplicate_of == '' && duplicate.possible_duplicate_of == ''
+  message: "Without an invoice number (or for a document that is not an invoice) there is no duplicate: both duplicate fields are empty."
+  applies_to: duplicate
+- id: A3-DUPLICATE-ONE-KIND
+  severity: error
+  expect: duplicate.duplicate_of == '' || duplicate.possible_duplicate_of == ''
+  message: "An invoice is either a duplicate (duplicate_of) or a possible duplicate (possible_duplicate_of), not both."
+  applies_to: duplicate
+- id: A3-TERMS-DAYS
+  severity: error
+  expect: >-
+    (terms.basis == 'NET' && terms.net_days != null)
+    || (terms.basis in ['COD', 'DUE_ON_RECEIPT'] && terms.net_days == 0)
+    || (terms.basis in ['OTHER', ''] && terms.net_days == null)
+  message: "NET terms have a number of days; COD and due on receipt have 0 days; OTHER or no terms have null days."
+  applies_to: terms
+- id: A3-INVOICE-DATE-ISO
+  severity: error
+  expect: invoice.invoice_date_iso == '' || invoice.invoice_date_iso.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+  message: "invoice_date_iso is a date as YYYY-MM-DD (or empty)."
+  applies_to: invoice.invoice_date_iso
+- id: A3-INVOICE-DATE-ISO-HAS-SOURCE
+  severity: warn
+  when: invoice.invoice_date_iso != ''
+  expect: invoice.invoice_date != ''
+  message: "invoice_date_iso is the printed invoice date converted; the printed invoice_date is empty."
+  applies_to: invoice.invoice_date
