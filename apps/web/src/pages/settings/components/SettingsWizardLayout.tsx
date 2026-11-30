@@ -199,16 +199,6 @@ export default function SettingsWizardLayout({
     getItemName: () =>
       latest.current.trimmedEntityName || resolvedSetupTitle || undefined,
   })
-  useEffect(() => {
-    if (!isDirty) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [isDirty])
-
   const breadcrumbConfig = useMemo(() => {
     if (!resolvedModuleTitle) return { items: [] }
 

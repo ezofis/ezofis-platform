@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
+import useShareGuest from '@/hooks/useShareGuest'
 import { reloadToSignIn, resolveSignInPath } from '@/lib/branding/session'
 import { clearClassicRuntimeCookie } from '@/lib/classic-gateway'
 import authUserStore from '@/stores/authUserStore'
@@ -10,8 +11,14 @@ const ShareUserArea = () => {
   const { t } = useLingui()
   const email = authUserStore((state) => state.session?.email) || ''
   const resetAuthState = authUserStore((state) => state.resetAuthState)
+  const { goToSignUp, isExternalGuest } = useShareGuest()
 
   const logout = () => {
+    // An external guest has no account to sign in to: logging out leads to sign-up.
+    if (isExternalGuest) {
+      goToSignUp()
+      return
+    }
     const signInPath = resolveSignInPath()
     try {
       sessionStorage.clear()
