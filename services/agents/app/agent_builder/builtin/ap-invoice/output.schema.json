@@ -7,7 +7,9 @@
     "reason",
     "ai_insight",
     "confidence",
-    "invoice"
+    "invoice",
+    "po",
+    "vendor_similarity"
   ],
   "properties": {
     "doc_type": {
@@ -27,7 +29,8 @@
         "DUPLICATE",
         "NON_INVOICE"
       ],
-      "description": "The AP decision; routes the ticket. NON_INVOICE exactly when doc_type is other."
+      "description": "The AP decision; routes the ticket. Your value for doc_type other is NON_INVOICE; for an invoice the platform sets it from the PO match score (your value is replaced).",
+      "computed": "doc_type == 'other' ? 'NON_INVOICE' : (decision == 'DUPLICATE' ? 'DUPLICATE' : po_decision)"
     },
     "reason": {
       "type": "string",
@@ -138,7 +141,9 @@
               "quantity",
               "uom",
               "rate",
-              "line_amount"
+              "line_amount",
+              "po_line",
+              "description_similarity"
             ],
             "properties": {
               "line_no": {
@@ -175,6 +180,101 @@
                   "null"
                 ],
                 "description": "Row total."
+              },
+              "po_line": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "The number (1-based) of the PO line this invoice line bills; null when no PO line fits."
+              },
+              "description_similarity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How well the line's description matches its PO line's: 1 same item, 0.5 related, 0 different or no PO line."
+              },
+              "po_description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "computed": "item.po_line == null || int(item.po_line) > size(po.lines) ? null : po.lines[int(item.po_line) - 1].description",
+                "description": "Platform-computed (PO match)."
+              },
+              "po_quantity": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.po_line == null || int(item.po_line) > size(po.lines) ? null : po.lines[int(item.po_line) - 1].quantity",
+                "description": "Platform-computed (PO match)."
+              },
+              "po_rate": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.po_line == null || int(item.po_line) > size(po.lines) ? null : po.lines[int(item.po_line) - 1].rate",
+                "description": "Platform-computed (PO match)."
+              },
+              "po_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.po_line == null || int(item.po_line) > size(po.lines) ? null : po.lines[int(item.po_line) - 1].line_amount",
+                "description": "Platform-computed (PO match)."
+              },
+              "quantity_delta": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.quantity == null || item.po_quantity == null ? null : dyn(double(item.po_quantity) == 0.0 ? (double(item.quantity) == 0.0 ? 0.0 : 1.0) : (double(item.quantity) - double(item.po_quantity) < 0.0 ? double(item.po_quantity) - double(item.quantity) : double(item.quantity) - double(item.po_quantity)) / (double(item.po_quantity) < 0.0 ? -double(item.po_quantity) : double(item.po_quantity)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "rate_delta": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.rate == null || item.po_rate == null ? null : dyn(double(item.po_rate) == 0.0 ? (double(item.rate) == 0.0 ? 0.0 : 1.0) : (double(item.rate) - double(item.po_rate) < 0.0 ? double(item.po_rate) - double(item.rate) : double(item.rate) - double(item.po_rate)) / (double(item.po_rate) < 0.0 ? -double(item.po_rate) : double(item.po_rate)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "amount_delta": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "computed": "item.line_amount == null || item.po_amount == null ? null : dyn(double(item.po_amount) == 0.0 ? (double(item.line_amount) == 0.0 ? 0.0 : 1.0) : (double(item.line_amount) - double(item.po_amount) < 0.0 ? double(item.po_amount) - double(item.line_amount) : double(item.line_amount) - double(item.po_amount)) / (double(item.po_amount) < 0.0 ? -double(item.po_amount) : double(item.po_amount)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "description_score": {
+                "type": "number",
+                "computed": "item.po_description == null ? (item.description == '' ? 100.0 : 0.0) : round2(double(item.description_similarity) * 100.0)",
+                "description": "Platform-computed (PO match)."
+              },
+              "quantity_score": {
+                "type": "number",
+                "computed": "item.quantity == null && item.po_quantity == null ? 100.0 : (item.quantity == null || item.po_quantity == null ? 0.0 : (double(item.quantity_delta) <= 0.01 ? 100.0 : (double(item.quantity_delta) <= 0.05 ? 80.0 : 0.0)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "price_score": {
+                "type": "number",
+                "computed": "item.rate == null && item.po_rate == null ? 100.0 : (item.rate == null || item.po_rate == null ? 0.0 : (double(item.rate_delta) <= 0.01 ? 100.0 : (double(item.rate_delta) <= 0.05 ? 80.0 : 0.0)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "amount_score": {
+                "type": "number",
+                "computed": "item.line_amount == null && item.po_amount == null ? 100.0 : (item.line_amount == null || item.po_amount == null ? 0.0 : (double(item.amount_delta) <= 0.01 ? 100.0 : (double(item.amount_delta) <= 0.05 ? 80.0 : 0.0)))",
+                "description": "Platform-computed (PO match)."
+              },
+              "line_score": {
+                "type": "number",
+                "computed": "item.po_description == null ? 0.0 : round2((item.description_score + item.quantity_score + item.price_score + item.amount_score) / 4.0)",
+                "description": "Platform-computed (PO match)."
               }
             }
           }
@@ -207,8 +307,226 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': 0.0, 'ai_insight': ai_insight, 'reason': reason, 'source_type': '', 'debug': {'Side-by-side Field Matching': [], 'Side-by-side Line Item matching': []}, 'payment_terms': ap_payment_terms, 'supplier_validation': {'status': null, 'mismatch': [], 'vendor_master_match': null, 'validation_details': {'reason': ''}}, 'invoice_errors': {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []}, 'back_order': {'detected': false, 'missing_qty_by_item': [], 'recommendation': 'NO_ACTION'}, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
-      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse. 4a: score and the match, supplier, duplicate and back-order blocks are their empty defaults; 4b and 4c fill them.",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': {'status': null, 'mismatch': [], 'vendor_master_match': null, 'validation_details': {'reason': ''}}, 'invoice_errors': {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []}, 'back_order': {'detected': false, 'missing_qty_by_item': [], 'recommendation': 'NO_ACTION'}, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse. 4b fills the score, the field and line matching and po_row; the supplier, duplicate and back-order blocks are their empty defaults until 4c.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "po": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The purchase order found in the PO master with find_record, copied into these standard fields. found=false (and the rest empty) when the invoice has no PO number or the PO is not in the master.",
+      "required": [
+        "found",
+        "record_id",
+        "po_number",
+        "vendor",
+        "vendor_code",
+        "po_date",
+        "terms",
+        "currency",
+        "total",
+        "total_is_gross",
+        "lines"
+      ],
+      "properties": {
+        "found": {
+          "type": "boolean"
+        },
+        "record_id": {
+          "type": "string",
+          "description": "The entry's record_id from find_record; empty when not found."
+        },
+        "po_number": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string",
+          "description": "The PO's supplier name; when the master keeps a code and a name, the one closer to the invoice supplier."
+        },
+        "vendor_code": {
+          "type": "string"
+        },
+        "po_date": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO code in capitals (CAD, USD) when the master states it; empty otherwise."
+        },
+        "total": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The PO amount."
+        },
+        "total_is_gross": {
+          "type": "boolean",
+          "description": "true when the master's amount is a gross amount before tax (a 'Gross Amount' column)."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item_no",
+              "description",
+              "quantity",
+              "uom",
+              "rate",
+              "line_amount"
+            ],
+            "properties": {
+              "line_no": {
+                "type": "integer",
+                "computed": "index + 1",
+                "description": "Platform-computed 1-based PO line number (what po_line refers to)."
+              },
+              "item_no": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "uom": {
+                "type": "string"
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "line_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "vendor_similarity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "How sure you are that the invoice supplier and the PO supplier are the same company: 1 same, 0.9 same with a small difference, 0.5 unsure, 0 different or missing."
+    },
+    "ap_inv_amount": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "computed": "po.total_is_gross ? (invoice.subtotal != null ? invoice.subtotal : (invoice.total != null && invoice.tax != null && double(invoice.tax) != 0.0 ? round2(double(invoice.total) - double(invoice.tax)) : invoice.total)) : invoice.total",
+      "description": "Platform-computed: The invoice amount compared with the PO amount: the total, or the amount before tax when the PO amount is gross.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_total_delta": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "computed": "ap_inv_amount == null || po.total == null ? null : dyn(double(po.total) == 0.0 ? (double(ap_inv_amount) == 0.0 ? 0.0 : 1.0) : (double(ap_inv_amount) - double(po.total) < 0.0 ? double(po.total) - double(ap_inv_amount) : double(ap_inv_amount) - double(po.total)) / (double(po.total) < 0.0 ? -double(po.total) : double(po.total)))",
+      "description": "Platform-computed: Relative difference between the invoice amount and the PO amount.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_total_score": {
+      "type": "number",
+      "computed": "ap_inv_amount == null && po.total == null ? 100.0 : (ap_inv_amount == null || po.total == null ? 0.0 : (double(ap_total_delta) <= 0.01 ? 100.0 : (double(ap_total_delta) <= 0.05 ? 80.0 : 0.0)))",
+      "description": "Platform-computed: The Total Due row's score.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_vendor_score": {
+      "type": "number",
+      "computed": "round2(double(vendor_similarity) * 100.0)",
+      "description": "Platform-computed: The Supplier row's score.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_has_line_rows": {
+      "type": "boolean",
+      "computed": "po.found && size(po.lines) > 0 && size(invoice.lines) > 0",
+      "description": "Platform-computed: Line matching applies.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_line_average": {
+      "type": "number",
+      "computed": "ap_has_line_rows ? round2(double(sum_by(invoice.lines, 'line_score')) / double(size(invoice.lines))) : 0.0",
+      "description": "Platform-computed: Average line score.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_score_raw": {
+      "type": "number",
+      "computed": "30.0 + round2(30.0 * double(vendor_similarity)) + (ap_total_delta != null && double(ap_total_delta) <= 0.02 && po.total != null && double(po.total) != 0.0 ? 30.0 : 0.0) + (ap_has_line_rows ? round2(10.0 * ap_line_average / 100.0) : 0.0)",
+      "description": "Platform-computed: PO found 30 + supplier up to 30 + totals within 2 % 30 + lines up to 10.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_score": {
+      "type": "number",
+      "computed": "!po.found ? 0.0 : (ap_score_raw > 100.0 ? 100.0 : round2(ap_score_raw))",
+      "description": "Platform-computed: The AP match score (0 when no PO).",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "po_decision": {
+      "type": "string",
+      "computed": "!po.found ? 'NOT_MATCHED' : (ap_score >= 80.0 ? (po.total == null || double(vendor_similarity) < 0.85 ? 'PARTIALLY_MATCHED' : 'MATCHED') : (ap_score >= 50.0 ? 'PARTIALLY_MATCHED' : 'NOT_MATCHED'))",
+      "description": "Platform-computed: The PO match decision: 80 and over MATCHED (only with a PO amount and the same supplier), 50 and over PARTIALLY_MATCHED.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_field_matching": {
+      "type": "array",
+      "computed": "!po.found ? [] : ((invoice.vendor != '' || po.vendor != '') ? [{'Field': 'Supplier', 'Invoice Value': invoice.vendor, 'PO Value': po.vendor, 'Score': ap_vendor_score}] : []) + [{'Field': 'PO Number', 'Invoice Value': invoice.po_number, 'PO Value': po.po_number != '' ? po.po_number : invoice.po_number, 'Score': invoice.po_number != '' && po.po_number != '' ? 100.0 : 0.0}] + (po.currency != '' ? [{'Field': 'Currency', 'Invoice Value': invoice.currency, 'PO Value': po.currency, 'Score': invoice.currency == po.currency ? 100.0 : 0.0}] : []) + ((ap_inv_amount != null || po.total != null) ? [{'Field': 'Total Due', 'Invoice Value': ap_inv_amount == null ? '' : ap_inv_amount, 'PO Value': po.total == null ? '' : po.total, 'Score': ap_total_score}] : [])",
+      "description": "Platform-computed: The AP result's side-by-side field matching.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_line_matching": {
+      "type": "array",
+      "computed": "!ap_has_line_rows ? [] : invoice.lines.map(l, {'Description': {'Invoice Value': l.description, 'PO Value': l.po_description == null ? '' : l.po_description, 'Score': l.description_score}, 'Quantity': {'Invoice Value': l.quantity == null ? '' : l.quantity, 'PO Value': l.po_quantity == null ? '' : l.po_quantity, 'Score': l.quantity_score}, 'Price': {'Invoice Value': l.rate == null ? '' : l.rate, 'PO Value': l.po_rate == null ? '' : l.po_rate, 'Score': l.price_score}, 'Amount': {'Invoice Value': l.line_amount == null ? '' : l.line_amount, 'PO Value': l.po_amount == null ? '' : l.po_amount, 'Score': l.amount_score}, 'Line Score': l.line_score})",
+      "description": "Platform-computed: The AP result's side-by-side line item matching.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_po_row": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "computed": "!po.found ? null : dyn({'itemId': po.record_id, 'PO Number': po.po_number, 'Supplier': po.vendor, 'Supplier Id': po.vendor_code, 'PO Date': po.po_date, 'Terms': po.terms, 'Currency': po.currency, 'PO Amount': po.total, 'PO Line Item Mapped': po.lines.map(l, {'Item Number': string(l.line_no), 'Material Id': l.item_no, 'Material Description': l.description, 'Order Quantity': l.quantity, 'Unit of Measure': l.uom, 'Net Price': l.rate, 'Net Value': l.line_amount, 'Line': string(l.line_no), 'Part Number': l.item_no, 'description': l.description, 'UOM': l.uom, 'quantity': l.quantity, 'rate': l.rate, 'line_amount': l.line_amount})})",
+      "description": "Platform-computed: The AP result's po_row (the PO as Decision Details shows it).",
       "x-display": {
         "hidden": true
       }
