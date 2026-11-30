@@ -268,9 +268,8 @@ const SignRequestSignInForm = ({
       )
     } catch (e: any) {
       const errorMsg = e?.message || ''
-      if (errorMsg.includes('user_cancelled')) {
-        setError(t`We couldn't sign you in with Microsoft. Please try again.`)
-      } else {
+      // The user closed the Microsoft popup: not an error, so show nothing.
+      if (!errorMsg.includes('user_cancelled')) {
         setError(errorMsg || 'Microsoft sign-in failed')
       }
       setSubmitting(false)
