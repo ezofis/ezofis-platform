@@ -531,9 +531,13 @@ export default function AllWorkflowsInbox({
                     >
                       {group.workflowName || option.name}
                     </button>
-                    <span className='rounded-full bg-gray-3 px-2 py-0.5 text-12 font-semibold text-gray-11'>
-                      {group.totalCount}
-                    </span>
+                    {/* The total only adds information when both "new today"
+                        and "earlier" show; with just one, it repeats that number. */}
+                    {group.newTodayCount > 0 && overdueCount > 0 ? (
+                      <span className='rounded-full bg-gray-3 px-2 py-0.5 text-12 font-semibold text-gray-11'>
+                        {group.totalCount}
+                      </span>
+                    ) : null}
                     {group.newTodayCount > 0 ? (
                       <span className='rounded-md bg-primary-2 px-2 py-0.5 text-12 font-semibold text-primary-11'>
                         {t`${group.newTodayCount} new today`}

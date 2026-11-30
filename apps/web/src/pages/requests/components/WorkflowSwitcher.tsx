@@ -41,9 +41,13 @@ export default function WorkflowSwitcher({
   const inbox = useAllWorkflowsInbox(!pickOnly)
 
   const countById = useMemo(() => {
-    const map = new Map<string, { overdue: number; total: number }>()
+    const map = new Map<
+      string,
+      { newToday: number; overdue: number; total: number }
+    >()
     inbox.data?.workflows.forEach((group) =>
       map.set(String(group.workflowId), {
+        newToday: group.newTodayCount,
         overdue: countOverdue(group),
         total: group.totalCount,
       }),
@@ -54,6 +58,14 @@ export default function WorkflowSwitcher({
     () =>
       Array.from(countById.values()).reduce(
         (sum, entry) => sum + entry.overdue,
+        0,
+      ),
+    [countById],
+  )
+  const newTodayTotal = useMemo(
+    () =>
+      Array.from(countById.values()).reduce(
+        (sum, entry) => sum + entry.newToday,
         0,
       ),
     [countById],
@@ -81,19 +93,28 @@ export default function WorkflowSwitcher({
     setQuery('')
   }
 
-  const countBadge = (count: number | undefined, overdue = 0) =>
+  // Same rule as the All Workflows inbox headers: "new today" and "earlier"
+  // badges, and the total only when both show (with one, it repeats it).
+  const countBadge = (count = 0, newToday = 0, overdue = 0) =>
     pickOnly ? null : inbox.isLoading ? (
       <span className='h-3 w-5 animate-pulse rounded bg-gray-4' />
     ) : (
       <span className='flex shrink-0 items-center gap-2'>
+        {newToday > 0 ? (
+          <span className='rounded-full bg-primary-2 px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-primary-11'>
+            {t`${newToday} new today`}
+          </span>
+        ) : null}
         {overdue > 0 ? (
           <span className='rounded-full bg-orange-2 px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-orange-11'>
             {t`${overdue} earlier`}
           </span>
         ) : null}
-        <span className='min-w-5 text-right text-12 font-medium text-gray-10 tabular-nums'>
-          {count ?? 0}
-        </span>
+        {(newToday > 0 && overdue > 0) || count === 0 ? (
+          <span className='min-w-5 text-right text-12 font-medium text-gray-10 tabular-nums'>
+            {count}
+          </span>
+        ) : null}
       </span>
     )
 
@@ -176,7 +197,11 @@ export default function WorkflowSwitcher({
               selected={isAllWorkflows}
               subtitle={t`My Inbox — everything waiting on you`}
               title={t`All Workflows`}
-              trailing={countBadge(inbox.data?.totalCount, overdueTotal)}
+              trailing={countBadge(
+                inbox.data?.totalCount,
+                newTodayTotal,
+                overdueTotal,
+              )}
               onClick={() => {
                 close()
                 onSelectAll?.()
@@ -199,6 +224,7 @@ export default function WorkflowSwitcher({
                   }
                   trailing={countBadge(
                     countById.get(String(workflow.id))?.total,
+                    countById.get(String(workflow.id))?.newToday,
                     countById.get(String(workflow.id))?.overdue,
                   )}
                   onClick={() => {

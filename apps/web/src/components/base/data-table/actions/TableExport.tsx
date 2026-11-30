@@ -11,6 +11,7 @@ import MenuLabel from '@/components/base/menu/MenuLabel'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import { formatDatetime } from '@/utils/dayjs'
+import { cleanSheetName, SHEET_NAME_LIMIT } from '@/utils/excelSheetName'
 import type { ExcelExportHeader } from './excelReport'
 
 const EXPORT_TOAST_ID = 'table-export'
@@ -61,16 +62,11 @@ interface Props<TData> {
 
 /** Excel sheet names: at most 31 characters, none of : \ / ? * [ ], unique. */
 const toSheetName = (name: string, used: Set<string>) => {
-  const base =
-    name
-      .replace(/[:\\/?*[\]]/g, ' ')
-      .replace(/^'+|'+$/g, '')
-      .trim()
-      .slice(0, 31) || 'Sheet'
+  const base = cleanSheetName(name)
   let candidate = base
   for (let n = 2; used.has(candidate.toLowerCase()); n++) {
     const suffix = ` (${n})`
-    candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`
+    candidate = `${base.slice(0, SHEET_NAME_LIMIT - suffix.length)}${suffix}`
   }
   used.add(candidate.toLowerCase())
   return candidate

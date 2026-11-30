@@ -126,6 +126,7 @@ import {
 import { runEntryBatch } from './utils/runEntryBatch'
 import { isSlaForm } from './utils/slaForm'
 import { getTablePreviewColumns } from './utils/tablePreviewColumns'
+import { getUniqueKeyField, isTableField } from './utils/tableSheets'
 
 const FormEntriesChoiceInput = ({
   allFields = [],
@@ -1681,6 +1682,13 @@ const FormEntriesPage = () => {
     return normalizedFormJson.settings?.general?.name || formData?.name || ''
   }, [formData, normalizedFormJson])
 
+  // The form's unique columns (field ids): they link table sheets to entries
+  // on Excel export and import.
+  const uniqueColumns = useMemo<string[]>(() => {
+    const ids = normalizedFormJson.settings?.general?.uniqueColumns
+    return Array.isArray(ids) ? ids.map(String) : []
+  }, [normalizedFormJson])
+
   const isPoMasterForm = useMemo(() => {
     const normalized = formName.toLowerCase().replace(/[^a-z0-9]/g, '')
     return normalized.includes('pomaster')
@@ -1856,81 +1864,61 @@ const FormEntriesPage = () => {
     return all.map(parseFetchedEntry).filter((entry: any) => !entry.isDeleted)
   }, [formId])
 
-  // Excel export: one extra sheet per table field, named after the field,
-  // with every table row of every exported entry. "Entry No." is the entry's
-  // row number on the main sheet. On the PO Master form the PO Number links
-  // a line item to its PO, so it is added after "Entry No.".
+  // Excel export: one extra sheet per table field, named after the field
+  // (cut to Excel's 31 characters), with every table row of every exported
+  // entry. The first column links a row to its entry: the form's unique
+  // column (`uniqueColumns`, else a field with "Unique Value Check"; the
+  // import matches table sheets by it), else "Entry No." (the entry's row on
+  // the main sheet).
   const buildTableExportSheets = useCallback(
     (records: any[]): ExportSheet[] => {
-      const poNumberField = isPoMasterForm
-        ? fields.find((field: Question) =>
-            ['ponumber', 'pono', 'purchaseordernumber'].includes(
-              getEffectiveFieldLabel(field, '')
-                .toLowerCase()
-                .replace(/[^a-z0-9]/g, ''),
-            ),
-          )
-        : undefined
-      const poNumberOf = (record: any) =>
-        poNumberField
+      const keyField: Question | undefined = getUniqueKeyField(
+        fields,
+        uniqueColumns,
+      )
+      const linkOf = (record: any, index: number) =>
+        keyField
           ? formatRuntimeFieldDisplayValue(
-              record?.values?.[poNumberField.id],
-              poNumberField,
+              record?.values?.[keyField.id],
+              keyField,
             )
-          : ''
-      return fields
-        .filter((field: Question) => {
-          const type = resolveRuntimeFieldType(field)
-          return type === 'TABLE' || type === 'DYNAMIC_TABLE'
-        })
-        .map((field: Question) => {
-          const tableRows: {
-            entryNo: number
-            item: Record<string, unknown>
-            poNumber: string
-          }[] = []
-          records.forEach((record, index) => {
-            let raw = record?.values?.[field.id]
-            if (typeof raw === 'string' && raw.trim().startsWith('[')) {
-              try {
-                raw = JSON.parse(raw)
-              } catch {
-                raw = []
-              }
+          : String(index + 1)
+      const linkHeader = keyField
+        ? getEffectiveFieldLabel(keyField, t`Key`)
+        : t`Entry No.`
+      return fields.filter(isTableField).map((field: Question) => {
+        const tableRows: { item: Record<string, unknown>; link: string }[] = []
+        records.forEach((record, index) => {
+          let raw = record?.values?.[field.id]
+          if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+            try {
+              raw = JSON.parse(raw)
+            } catch {
+              raw = []
             }
-            if (!Array.isArray(raw)) return
-            raw.forEach((item) => {
-              if (item && typeof item === 'object') {
-                tableRows.push({
-                  entryNo: index + 1,
-                  item,
-                  poNumber: poNumberOf(record),
-                })
-              }
-            })
-          })
-          const columns = getTablePreviewColumns(
-            field,
-            tableRows.map((row) => row.item),
-          )
-          return {
-            data: tableRows.map(({ entryNo, item, poNumber }) => [
-              String(entryNo),
-              ...(poNumberField ? [poNumber] : []),
-              ...columns.map((key) => formatTableCellValue(item[key])),
-            ]),
-            headers: [
-              t`Entry No.`,
-              ...(poNumberField
-                ? [getEffectiveFieldLabel(poNumberField, t`PO Number`)]
-                : []),
-              ...columns.map(getFieldLabel),
-            ],
-            name: getEffectiveFieldLabel(field, t`Table`),
           }
+          if (!Array.isArray(raw)) return
+          raw.forEach((item) => {
+            if (item && typeof item === 'object') {
+              tableRows.push({ item, link: linkOf(record, index) })
+            }
+          })
         })
+        const columns = getTablePreviewColumns(
+          field,
+          tableRows.map((row) => row.item),
+        )
+        return {
+          data: tableRows.map(({ item, link }) => [
+            link,
+            ...columns.map((key) => formatTableCellValue(item[key])),
+          ]),
+          headers: [linkHeader, ...columns.map(getFieldLabel)],
+          name: getEffectiveFieldLabel(field, t`Table`),
+        }
+      })
     },
-    [fields, getFieldLabel, isPoMasterForm],
+    [fields, getFieldLabel, uniqueColumns],
   )
 
   // Search button / Enter in the column search: query again even when the
@@ -2944,6 +2932,7 @@ const FormEntriesPage = () => {
             fields={fields}
             formId={formId}
             formName={formName}
+            uniqueColumns={uniqueColumns}
             onClose={() => setIsImportOpen(false)}
             onComplete={() => refetchEntries()}
           />

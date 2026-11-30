@@ -21,10 +21,12 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   type Edge,
+  type EdgeReplaceChange,
   type Node,
   useEdges,
   useNodes,
   useReactFlow,
+  useStoreApi,
 } from '@xyflow/react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { ButtonColor } from '@/components/base/button/types'
@@ -119,6 +121,7 @@ export default function ConnectionsRouting({
   const edges = useEdges()
   const nodes = useNodes()
   const { setEdges } = useReactFlow()
+  const flowStore = useStoreApi()
 
   useEffect(() => {
     if (defaultOpen) {
@@ -207,20 +210,29 @@ export default function ConnectionsRouting({
 
   // Reorder this node's outgoing edges in place. Edge order is saved as rule
   // order, which is the order of the action buttons on the request page.
+  //
+  // Not through setEdges: the builder owns its edges (useEdgesState), so
+  // React Flow turns setEdges into per-edge add / remove / replace changes,
+  // and a reorder (same edge objects, new order) gives none: the cards
+  // snapped back. A 'replace' change puts its item in the slot of the edge
+  // it names, so one batch moves each edge into its new slot.
   const onReorder = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
-    updateEdges((eds) => {
-      const ownIds = eds.filter((e) => e.source === node.id).map((e) => e.id)
-      const from = ownIds.indexOf(String(active.id))
-      const to = ownIds.indexOf(String(over.id))
-      if (from === -1 || to === -1) return eds
-      const reordered = arrayMove(ownIds, from, to)
-      const byId = new Map(eds.map((e) => [e.id, e]))
-      let next = 0
-      return eds.map((e) =>
-        e.source === node.id ? byId.get(reordered[next++]) || e : e,
-      )
-    })
+    const { edges: current, triggerEdgeChanges } = flowStore.getState()
+    const own = current.filter((e) => e.source === node.id)
+    const ids = own.map((e) => e.id)
+    const from = ids.indexOf(String(active.id))
+    const to = ids.indexOf(String(over.id))
+    if (from === -1 || to === -1) return
+    const reordered = arrayMove(own, from, to)
+    const changes: EdgeReplaceChange[] = own
+      .map((edge, index) => ({
+        id: edge.id,
+        item: reordered[index],
+        type: 'replace' as const,
+      }))
+      .filter((change) => change.item.id !== change.id)
+    triggerEdgeChanges(changes)
   }
 
   const sensors = useSensors(
