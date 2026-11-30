@@ -116,6 +116,10 @@ const SetupGuide = () => {
   const total = steps.length
   const current = steps.find((s) => !isDone(s))
   const openId = expanded ?? current?.id ?? null
+  // Steps after "Configure a workflow" stay locked until that step is done.
+  const workflowIndex = steps.findIndex((s) => s.id === 'workflow')
+  const workflowDone = workflowIndex < 0 || isDone(steps[workflowIndex])
+  const isLocked = (index: number) => !workflowDone && index > workflowIndex
 
   const progress = useMemo(
     () => (steps.length ? doneCount / steps.length : 0),
@@ -170,20 +174,36 @@ const SetupGuide = () => {
       {!guide.minimised && (
         <>
           <ol className='sg-steps'>
-            {steps.map((step) => {
+            {steps.map((step, index) => {
               const done = isDone(step)
+              const locked = !done && isLocked(index)
               const minutes = step.minutes ?? 0
-              const open = !done && step.id === openId
+              const open = !done && !locked && step.id === openId
               return (
-                <li className={open ? 'sg-step open' : 'sg-step'} key={step.id}>
+                <li
+                  key={step.id}
+                  className={
+                    open
+                      ? 'sg-step open'
+                      : locked
+                        ? 'sg-step locked'
+                        : 'sg-step'
+                  }
+                >
                   <button
                     className='sg-row'
-                    disabled={done}
+                    disabled={done || locked}
                     type='button'
+                    title={
+                      locked
+                        ? t`Complete "Configure a workflow" first`
+                        : undefined
+                    }
                     onClick={() => setExpanded(step.id)}
                   >
                     <span className={done ? 'sg-dot done' : 'sg-dot'}>
                       {done && <Icon name='lucide:check' />}
+                      {locked && <Icon name='lucide:lock' />}
                     </span>
                     <span className={done ? 'sg-title done' : 'sg-title'}>
                       {i18n._(step.title)}

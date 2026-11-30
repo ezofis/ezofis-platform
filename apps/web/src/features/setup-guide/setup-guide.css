@@ -112,6 +112,15 @@
 .sg-row:disabled {
   cursor: default;
 }
+/* Locked until "Configure a workflow" is done. */
+.sg-step.locked .sg-row {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.sg-step.locked .sg-dot {
+  color: var(--gray-10, #8b8ba7);
+  font-size: 11px;
+}
 .sg-dot {
   display: grid;
   flex: none;
