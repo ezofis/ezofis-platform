@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import authUserStore from '@/stores/authUserStore'
@@ -48,6 +48,13 @@ const StepPersona = () => {
   const [other, setOther] = useState(otherChal ?? '')
   const otherOn = chal.includes('Other') || Boolean(otherChal)
   const [more, setMore] = useState(Boolean(exp || chal.length))
+
+  // Intermediate is the default until the user picks (or clears) one.
+  useEffect(() => {
+    if (onBoardingStore.getState().answers[EXP_QUESTION] === undefined) {
+      setAnswer(EXP_QUESTION, 'Intermediate')
+    }
+  }, [setAnswer])
 
   const setChallenges = (list: string[], otherText = other) => {
     const base = list.filter((c) => CHALLENGES.includes(c))
