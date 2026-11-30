@@ -652,6 +652,14 @@ const ErpSystem = () => {
                       </p>
                     </div>
                   )}
+                  {!inSandbox &&
+                    !isParsing &&
+                    erpSettings.system === 'FILE_BASED_IMPORT' &&
+                    !erpSettings.skipPoMaster && (
+                      <p className='mt-4 border-t border-gray-3 pt-3 text-12/4 text-gray-10'>
+                        {t`No file yet? Use Skip for now below and import it later from the PO master data page.`}
+                      </p>
+                    )}
                 </div>
               ) : (
                 /* Premium layout when template is uploaded */

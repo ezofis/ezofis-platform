@@ -32,6 +32,8 @@ type ErpSettings = {
   mapping?: Record<string, string>
   previewRows?: any[]
   selectedFormName?: string | null
+  /** App (not Sandbox): no PO master file yet. The setup completes without it; it is imported later from the PO master entries page. */
+  skipPoMaster?: boolean
   system: string
   templateUploaded?: boolean
   uploadedColumns?: string[]
@@ -108,6 +110,7 @@ const initialErpSettings: ErpSettings = {
   mapping: {},
   previewRows: [],
   selectedFormName: null,
+  skipPoMaster: false,
   system: 'PREDEFINED',
   templateUploaded: false,
   uploadedColumns: [],

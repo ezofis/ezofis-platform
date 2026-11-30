@@ -197,6 +197,26 @@ const resolveFormId = async (master: { id?: string; name?: string }) => {
 }
 
 /**
+ * The workflow's PO Master form id and whether it has no entries yet, so an invoice cannot be matched. Null when there is
+ * nothing to check (QuickBooks / SAP master, form not found) or the check fails: callers then never block on it.
+ */
+export const checkPoMasterEmpty = async (
+  workflow: any,
+): Promise<{ formId: string; isEmpty: boolean } | null> => {
+  try {
+    const master = poMasterOf(workflow)
+    if (!master) return null
+    const formId = await resolveFormId(master)
+    if (!formId) return null
+    const { data, error } = await formApi.getFormEntries(formId, 1, 1, false)
+    if (error) return null
+    return { formId, isEmpty: listOf(data).length === 0 }
+  } catch {
+    return null
+  }
+}
+
+/**
  * Sets the PO Date of the sample's PO Master entry. Never throws; returns
  * true only when an entry was updated.
  */
