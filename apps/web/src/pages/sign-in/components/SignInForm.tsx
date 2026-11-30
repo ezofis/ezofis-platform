@@ -218,6 +218,9 @@ const SignInForm = ({
     )
     if (match) {
       const rawType = match[1].trim()
+      if (rawType.toLowerCase() === 'password') {
+        return t`Please sign in with your email and password to continue.`
+      }
       const loginType = /^[a-z]+$/.test(rawType)
         ? rawType.charAt(0).toUpperCase() + rawType.slice(1)
         : rawType
@@ -378,7 +381,7 @@ const SignInForm = ({
     )
 
     if (error) {
-      setError(error)
+      setError(formatAuthErrorMessage(error))
       setLoading(false)
       setShowTenantListModal(false)
       return

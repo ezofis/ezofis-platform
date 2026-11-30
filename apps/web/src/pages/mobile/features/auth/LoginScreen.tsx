@@ -29,6 +29,22 @@ type TenantOption = {
   value: number | string
 }
 
+/** Turns the API's "You should login with X." into "Please sign in with X to continue."; other messages stay as they are. */
+const formatSignInError = (apiError: string): string => {
+  const match = apiError.match(
+    /you should (?:log\s*in|sign\s*in) with\s+(.+?)\.?$/i,
+  )
+  if (!match) return apiError
+  const rawType = match[1].trim()
+  if (rawType.toLowerCase() === 'password') {
+    return 'Please sign in with your email and password to continue.'
+  }
+  const loginType = /^[a-z]+$/.test(rawType)
+    ? rawType.charAt(0).toUpperCase() + rawType.slice(1)
+    : rawType
+  return `Please sign in with ${loginType} to continue.`
+}
+
 export function LoginScreen({ onSignIn }: LoginScreenProps) {
   const navigate = useNavigate()
   const { instance: msalInstance } = useMsal()
@@ -90,7 +106,7 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
     } = await apiRouter.socialLogin(payload, targetTenantId)
 
     if (apiError) {
-      setError(apiError)
+      setError(formatSignInError(apiError))
       setLoading(false)
       setShowTenantList(false)
       return
@@ -143,18 +159,7 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
         setLoading(false)
         setShowTenantList(false)
 
-        const match = apiError.match(
-          /you should (?:log\s*in|sign\s*in) with\s+(.+?)\.?$/i,
-        )
-        if (match) {
-          const rawType = match[1].trim()
-          const loginType = /^[a-z]+$/.test(rawType)
-            ? rawType.charAt(0).toUpperCase() + rawType.slice(1)
-            : rawType
-          setError(`Please sign in with ${loginType} to continue.`)
-        } else {
-          setError(apiError)
-        }
+        setError(formatSignInError(apiError))
         return
       }
 
