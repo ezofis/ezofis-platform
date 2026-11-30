@@ -23,11 +23,13 @@ export type PushResult = {
 export type SandboxEnvironment = 'live' | 'sandbox'
 
 export type SandboxStatus = {
-  /** In a sandbox: whether its App has setup yet. A workspace that started in the sandbox gets Switch to App after its first push. */
+  /** False only in an older sign-up sandbox that has no App yet (Push everything to App creates it). */
   appSetUp: boolean
   /** App without a sandbox yet (open trial or paid plan). */
   canCreateSandbox: boolean
   canSwitch: boolean
+  /** Setup picked at Activate: "ap" (Agentic Workflow) or "dms" (AI Document Management); null when unknown. */
+  chosenSetup?: 'ap' | 'dms' | null
   deleteAfterUtc: string | null
   environment: SandboxEnvironment
   extensionDays: number
@@ -35,6 +37,8 @@ export type SandboxStatus = {
   /** Unpaid App on the 7-day trial (the trial IS the App). */
   isTrial: boolean
   locked: boolean
+  /** App with a sandbox whose own setup is not finished: sign-in opens the sandbox. */
+  openSandboxFirst?: boolean
   pairedTenantId: string | null
   plan: null | string
   /** Sandbox made at sign-up with no App yet: Push everything to App creates the App (go live). Its trial is not shown. */

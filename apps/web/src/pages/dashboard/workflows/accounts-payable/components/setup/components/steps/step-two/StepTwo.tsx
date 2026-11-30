@@ -114,6 +114,23 @@ const StepTwo = () => {
 
   const isMappingComplete = isHeaderMappingComplete && isLineItemMappingComplete
 
+  // Required fields that are not mapped yet: Continue stays off until they are, so say which ones.
+  const isMapped = (value?: string) => !!value && value !== 'Skip to Import'
+  const unmappedFields = [
+    ...requiredHeaderColumns
+      .filter((col) => !isMapped(erpSettings.mapping?.[col.key]))
+      .map((col) => col.key.trim()),
+    ...(hasLineItems
+      ? requiredLineItemColumns
+          .filter((col) => !isMapped(erpSettings.lineItemMapping?.[col.key]))
+          .map((col) => {
+            const field = col.key.trim()
+            return t`${field} (line items)`
+          })
+      : []),
+  ]
+  const missingFields = unmappedFields.join(', ')
+
   const canContinue =
     erpSettings.system === 'PREDEFINED' ||
     (erpSettings.system === 'FILE_BASED_IMPORT' &&
@@ -138,7 +155,7 @@ const StepTwo = () => {
       !erpSettings.isParsingTemplate
     ) {
       return {
-        text: t`Upload PO master file selected. A PO master file is required to proceed with the setup.`,
+        text: t`A PO master file is required to continue. Upload your CSV or Excel file above.`,
         variant: 'primary' as const,
       }
     }
@@ -207,10 +224,17 @@ const StepTwo = () => {
       {erpSettings.system === 'FILE_BASED_IMPORT' &&
         erpSettings.templateUploaded && (
           <AnimateSlideUp delay={0.4}>
-            <Alert
-              text={t`Your PO master file uploaded successfully. You can proceed to the next step.`}
-              variant='green'
-            />
+            {isMappingComplete ? (
+              <Alert
+                text={t`Your PO master file uploaded successfully. You can proceed to the next step.`}
+                variant='green'
+              />
+            ) : (
+              <Alert
+                text={t`Your PO master file is uploaded. To continue, map these required fields in Mapping Fields above: ${missingFields}.`}
+                variant='primary'
+              />
+            )}
           </AnimateSlideUp>
         )}
 

@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
+import { savePendingSignup } from '@/api/v6/pendingSignup'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -54,6 +55,7 @@ const AccountCreationPage = () => {
   const setAcceptedTerms = onBoardingStore((s) => s.setTermsAccepted)
   const [consentError, setConsentError] = useState<string | undefined>()
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   // The sign-up details only live in memory, so a refresh loses the email. Start
   // again now instead of letting people fill in everything and fail at the end.
@@ -118,10 +120,26 @@ const AccountCreationPage = () => {
         return
       }
 
-      // The account is created at the end of onboarding (last step), so Back can still change these details.
+      // Only these details are saved now (no workspace yet), so signing in later resumes at Personalize. The
+      // workspace and its databases are created at "Activate workspace", so Back can still change every detail.
+      setSaving(true)
+      const { error: saveError } = await savePendingSignup({
+        email: String(signUpUserData.email),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        loginType,
+        organisation: organisation.trim(),
+        password: isSocial ? '' : password,
+      })
+      if (saveError) {
+        setSaving(false)
+        setError(saveError)
+        return
+      }
       navigate({ params: { token: 'new' }, to: '/on-boarding/$token' })
     } catch (err: unknown) {
       console.error(err)
+      setSaving(false)
       setError(
         t`We couldn't finish setting up your account. Contact the EZOFIS team.`,
       )
@@ -262,6 +280,7 @@ const AccountCreationPage = () => {
         className='w-full justify-center'
         disabled={!canSubmit}
         label={t`Create account`}
+        loading={saving}
         suffixIcon='lucide:arrow-right'
         type='submit'
       />

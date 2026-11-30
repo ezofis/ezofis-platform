@@ -4,6 +4,8 @@ export const FIRST_STEP = 5
 type Answer = string | string[]
 type Store = {
   answers: Record<string, Answer>
+  /** Sign-in resumed a saved sign-up past Personalize: open this step instead of starting at Personalize. */
+  resumeStep: null | number
   step: number
   /** Terms ticked on the Complete setup page, kept for when Back returns to it. */
   termsAccepted: boolean
@@ -13,19 +15,23 @@ type Store = {
   reset: () => void
   restart: () => void
   setAnswer: (question: string, answer: Answer) => void
+  setResume: (step: null | number, answers?: Record<string, Answer>) => void
   setStep: (step: number) => void
   setTermsAccepted: (accepted: boolean) => void
 }
 
 const onBoardingStore = create<Store>()((set) => ({
   answers: {},
+  resumeStep: null,
   step: FIRST_STEP,
   termsAccepted: false,
   // Personalize (5) → set-up (6); the account step is the Complete setup page before these.
   totalSteps: 6,
 
+  // Going back drops a resumed step: the page then starts at Personalize like a normal sign-up.
   back: () =>
     set((state) => ({
+      resumeStep: null,
       step: Math.max(state.step - 1, FIRST_STEP),
     })),
 
@@ -35,10 +41,21 @@ const onBoardingStore = create<Store>()((set) => ({
     })),
 
   reset: () =>
-    set(() => ({ answers: {}, step: FIRST_STEP, termsAccepted: false })),
+    set(() => ({
+      answers: {},
+      resumeStep: null,
+      step: FIRST_STEP,
+      termsAccepted: false,
+    })),
 
-  /** Back to the first wizard step, keeping the answers given on the Complete setup page. */
-  restart: () => set(() => ({ step: FIRST_STEP })),
+  /**
+   * Back to the first wizard step (or the resumed one), keeping the answers given so far. The resumed step is kept
+   * (not cleared here): the page runs this twice in development, and the second run must not drop it.
+   */
+  restart: () =>
+    set((state) => ({
+      step: state.resumeStep ?? FIRST_STEP,
+    })),
 
   setAnswer: (question: string, answer: Answer) =>
     set((state) => ({
@@ -46,6 +63,12 @@ const onBoardingStore = create<Store>()((set) => ({
         ...state.answers,
         [question]: answer,
       },
+    })),
+
+  setResume: (step, answers) =>
+    set((state) => ({
+      answers: answers ?? state.answers,
+      resumeStep: step,
     })),
 
   setStep: (step: number) => set(() => ({ step })),

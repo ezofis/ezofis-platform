@@ -44,6 +44,7 @@ import ipInv4 from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.pdf'
 import ipInv4Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.png'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useTheme from '@/hooks/useTheme'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -445,6 +446,10 @@ const SampleTagBadge = ({
 
 const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   const { t } = useLingui()
+  // Sample invoices (Quick Try) are for practising in the sandbox. The App processes the customer's own invoices.
+  const inSandbox = useSandboxStore(
+    (state) => state.status?.environment === 'sandbox',
+  )
   const rawWorkflow = requestStore((state) => state.rawWorkflowData)
   const workflowRefresh = requestStore((state) => state.workflowRefresh)
 
@@ -1215,65 +1220,70 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
           </div>
         </AnimateSlideUp>
 
-        {/* Quick Try — narrow sample cards */}
-        <AnimateSlideUp className='relative z-20 w-full max-w-4xl' delay={0.15}>
-          <div className='space-y-3'>
-            <div className='flex items-center gap-3 px-2'>
-              <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />
-              <p className='shrink-0 text-center text-[10px] tracking-wide text-[var(--gray-9)]'>
-                <span className='font-bold uppercase'>{t`Quick Try`}</span>
-                <span className='mx-1.5 text-[var(--gray-6)]'>·</span>
-                <span className='font-medium text-[var(--gray-10)]'>
-                  {t`Click any preview to process`}
-                </span>
-              </p>
-              <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />
-            </div>
+        {/* Quick Try — narrow sample cards (sandbox only) */}
+        {inSandbox && (
+          <AnimateSlideUp
+            className='relative z-20 w-full max-w-4xl'
+            delay={0.15}
+          >
+            <div className='space-y-3'>
+              <div className='flex items-center gap-3 px-2'>
+                <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />
+                <p className='shrink-0 text-center text-[10px] tracking-wide text-[var(--gray-9)]'>
+                  <span className='font-bold uppercase'>{t`Quick Try`}</span>
+                  <span className='mx-1.5 text-[var(--gray-6)]'>·</span>
+                  <span className='font-medium text-[var(--gray-10)]'>
+                    {t`Click any preview to process`}
+                  </span>
+                </p>
+                <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />
+              </div>
 
-            <div className='custom-scrollbar flex flex-wrap justify-center gap-2.5 overflow-visible pt-4 pb-1'>
-              {sampleDocuments.map((doc) => {
-                const colors = TAG_COLOR_STYLES[doc.tagColor]
-                const displayLabel =
-                  doc.label.replace('invoice', 'inv-') + '.pdf'
-                const isSelected = selectedSampleName === doc.fileName
-                return (
-                  <button
-                    disabled={uploadStatus === 'uploading'}
-                    key={doc.fileName}
-                    type='button'
-                    className={`group/card relative z-10 flex w-[156px] shrink-0 flex-col overflow-visible rounded-lg border bg-surface text-left shadow-sm transition-all duration-300 hover:z-50 ${
-                      isSelected
-                        ? 'scale-[1.02] border-green-8 ring-2 ring-green-3 ring-offset-0'
-                        : 'border-[var(--gray-3)] hover:-translate-y-1.5 hover:scale-[1.02] hover:border-[var(--primary-6)] hover:shadow-md active:translate-y-0 active:scale-98'
-                    } disabled:cursor-not-allowed disabled:opacity-50`}
-                    onClick={() => handleSampleSelect(doc)}
-                  >
-                    <SampleThumbnail
-                      colors={colors}
-                      doc={doc}
-                      isSelected={isSelected}
-                    />
+              <div className='custom-scrollbar flex flex-wrap justify-center gap-2.5 overflow-visible pt-4 pb-1'>
+                {sampleDocuments.map((doc) => {
+                  const colors = TAG_COLOR_STYLES[doc.tagColor]
+                  const displayLabel =
+                    doc.label.replace('invoice', 'inv-') + '.pdf'
+                  const isSelected = selectedSampleName === doc.fileName
+                  return (
+                    <button
+                      disabled={uploadStatus === 'uploading'}
+                      key={doc.fileName}
+                      type='button'
+                      className={`group/card relative z-10 flex w-[156px] shrink-0 flex-col overflow-visible rounded-lg border bg-surface text-left shadow-sm transition-all duration-300 hover:z-50 ${
+                        isSelected
+                          ? 'scale-[1.02] border-green-8 ring-2 ring-green-3 ring-offset-0'
+                          : 'border-[var(--gray-3)] hover:-translate-y-1.5 hover:scale-[1.02] hover:border-[var(--primary-6)] hover:shadow-md active:translate-y-0 active:scale-98'
+                      } disabled:cursor-not-allowed disabled:opacity-50`}
+                      onClick={() => handleSampleSelect(doc)}
+                    >
+                      <SampleThumbnail
+                        colors={colors}
+                        doc={doc}
+                        isSelected={isSelected}
+                      />
 
-                    <div className='flex flex-col gap-0.5 border-t border-[var(--gray-3)] px-2 py-1.5'>
-                      <div className='flex items-center justify-between gap-1'>
-                        <span
-                          className='truncate text-[10px] font-bold tracking-tight text-[var(--gray-13)]'
-                          title={doc.fileName}
-                        >
-                          {displayLabel}
-                        </span>
-                        <SampleTagBadge colors={colors} doc={doc} />
+                      <div className='flex flex-col gap-0.5 border-t border-[var(--gray-3)] px-2 py-1.5'>
+                        <div className='flex items-center justify-between gap-1'>
+                          <span
+                            className='truncate text-[10px] font-bold tracking-tight text-[var(--gray-13)]'
+                            title={doc.fileName}
+                          >
+                            {displayLabel}
+                          </span>
+                          <SampleTagBadge colors={colors} doc={doc} />
+                        </div>
+                        <p className='mt-0.5 line-clamp-1 text-[9px] leading-snug font-medium text-[var(--gray-10)]'>
+                          {doc.description}
+                        </p>
                       </div>
-                      <p className='mt-0.5 line-clamp-1 text-[9px] leading-snug font-medium text-[var(--gray-10)]'>
-                        {doc.description}
-                      </p>
-                    </div>
-                  </button>
-                )
-              })}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        </AnimateSlideUp>
+          </AnimateSlideUp>
+        )}
 
         {/* Bottom Capabilities - Kept from original but repositioned */}
         <div className='mx-auto grid w-full max-w-[900px] grid-cols-1 gap-4 md:grid-cols-3'>

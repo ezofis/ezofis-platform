@@ -48,6 +48,7 @@ import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
 import { USER_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { USER_SETUP_GUIDES } from '@/constants/pageGuides'
+import { useCurrentLicense } from '@/features/license/api'
 import PasswordRequirements, {
   requirementsConfig,
 } from '@/layouts/auth/components/PasswordRequirements'
@@ -422,6 +423,8 @@ type ManageUserProps = {
 
 export default function ManageUser({ onBack }: ManageUserProps) {
   const { i18n, t } = useLingui()
+  // Starter is a flat 10-user plan: no Add User beyond its limit (the API refuses it too).
+  const { data: license, refetch: refetchLicense } = useCurrentLicense()
   const [groupOptions, setGroupOptions] = useState<SettingsOption[]>([])
   const [settingsGroups, setSettingsGroups] = useState<SettingsGroup[]>([])
   const [isLoadingGroups, setIsLoadingGroups] = useState(true)
@@ -764,6 +767,18 @@ export default function ManageUser({ onBack }: ManageUserProps) {
   }, [isSetupOpen])
 
   const openAddUser = async () => {
+    const fresh = (await refetchLicense()).data ?? license
+    if (
+      fresh?.plan === 'STARTER' &&
+      fresh.maxUsers > 0 &&
+      fresh.usersInUse >= fresh.maxUsers
+    ) {
+      showToast({
+        message: t`The Starter plan includes up to ${fresh.maxUsers} users. Remove a user or upgrade your plan to add more.`,
+        variant: 'error',
+      })
+      return
+    }
     setEditingUserId(null)
     setOriginalUser(null)
 

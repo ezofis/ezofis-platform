@@ -1,11 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Logo from '@/components/common/Logo'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
+import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import type { TenantJob } from './api'
@@ -64,7 +65,7 @@ const SandboxEndedScreen = () => {
   const { t } = useLingui()
   const status = useSandboxStore((s) => s.status)!
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const switchTo = useSandboxStore((s) => s.switchTo)
+  const openUpgrade = useSandboxStore((s) => s.openUpgrade)
   const preLive = !!status.preLive
 
   return (
@@ -85,7 +86,7 @@ const SandboxEndedScreen = () => {
         <p>
           {preLive
             ? t`The sandbox is now view only. Nothing is deleted. Switch to App to create your live App and start its free trial.`
-            : t`The sandbox is view only until the App is upgraded. Nothing is deleted.`}
+            : t`Your 7-day trial covers the App and the Sandbox. Both are view only until you activate a plan. Nothing is deleted.`}
         </p>
         <div className='sbx-acts'>
           {preLive ? (
@@ -100,10 +101,10 @@ const SandboxEndedScreen = () => {
           ) : (
             <Button
               className='full2 justify-center'
-              label={t`Go to App`}
+              label={t`Activate your plan`}
               size='lg'
               variant='solid'
-              onClick={() => void switchTo('live')}
+              onClick={openUpgrade}
             />
           )}
           <Button
@@ -331,13 +332,13 @@ const ConfirmCreateScreen = () => {
       title: t`Add your users`,
     },
     {
-      icon: 'lucide:copy',
-      text: t`Workflows, forms and folders are copied as they are now.`,
-      title: t`Copy your setup`,
+      icon: 'lucide:flask-conical',
+      text: t`It opens on its own setup page, with demo PO data and sample invoices to practise with.`,
+      title: t`Practise with sample data`,
     },
     {
       icon: 'lucide:link-2',
-      text: t`Switch between App and Sandbox from the top bar and push tested changes to App.`,
+      text: t`Switch between App and Sandbox from your profile menu.`,
       title: t`Link App and Sandbox`,
     },
   ]
@@ -350,7 +351,7 @@ const ConfirmCreateScreen = () => {
           <Icon name='lucide:flask-conical' />
         </div>
         <h3>{t`Create your sandbox?`}</h3>
-        <p>{t`A safe copy of your App's setup to build and test changes. Here is what will happen:`}</p>
+        <p>{t`A separate practice workspace for trying workflows with sample data. Here is what will happen:`}</p>
         <ol className='sbx-confirm-steps'>
           {steps.map((s, i) => (
             <li key={s.title}>
@@ -369,7 +370,7 @@ const ConfirmCreateScreen = () => {
           <Icon name='lucide:shield-check' />
           <span>
             <b>{t`Your App is not changed.`}</b>{' '}
-            {t`Documents and requests are not copied and stay in App.`}
+            {t`Nothing is copied between App and Sandbox.`}
           </span>
         </div>
         <div className='sbx-confirm-acts'>
@@ -430,7 +431,6 @@ const CreateProgressScreen = () => {
   const steps = [
     { at: 10, label: t`Create your sandbox database and tables` },
     { at: 50, label: t`Add your users` },
-    { at: 65, label: t`Copy your workflows, forms and folders (no documents)` },
     { at: 90, label: t`Link App and Sandbox` },
   ]
   const target = job?.status === 'done' ? 100 : (job?.progress ?? 0)
@@ -487,7 +487,7 @@ const CreateProgressScreen = () => {
         </h3>
         <p>
           {done
-            ? t`Your App's workflows, forms and folders are ready in the sandbox. Test changes there, then push them to App.`
+            ? t`Your sandbox is ready, with demo PO data and sample invoices to practise with.`
             : failed
               ? job?.error ||
                 t`Something went wrong. Nothing was changed in your App. Try again.`
@@ -531,13 +531,13 @@ const CreateProgressScreen = () => {
           })}
         </div>
         <div className='sbx-callout info'>
-          {t`Only setup is copied. Your App's documents and requests stay in App.`}
+          {t`Nothing is copied from your App. The sandbox has its own setup and sample data.`}
         </div>
         {done && (
           <SuccessCelebration
             buttonIcon='lucide:arrow-up-right'
             buttonLabel={t`Open Sandbox`}
-            description={t`A copy of your App's setup is ready in the sandbox.\nTest changes there and push them to App when ready.`}
+            description={t`Set up your workflow there with demo data.\nNothing you do there affects your App.`}
             loadingLabel={t`Opening your sandbox...`}
             title={t`Your sandbox is ready!`}
             onClose={() => {
@@ -612,7 +612,7 @@ const BackgroundCreateWatcher = () => {
         setOpen({ bgCreating: false })
         await load()
         showToast({
-          message: t`Your sandbox is ready. Open it from your profile menu → Switch to Sandbox.`,
+          message: t`Your sandbox is ready. Open it from your profile menu → Open Sandbox.`,
           variant: 'success',
         })
         return
@@ -776,6 +776,23 @@ const SandboxOverlays = () => {
     return () => clearInterval(id)
   }, [isAuthenticated, load])
 
+  // Not configured yet and "AI Document Management" was picked at Activate: open the DMS folder setup, not the
+  // Accounts Payable setup that an unconfigured workspace shows by default. Same in the App and in the sandbox.
+  // Runs once per workspace load, so leaving the setup with the sidebar still works (as for Accounts Payable).
+  const chosenSetup = status?.chosenSetup
+  const configuration = authUserStore((s) => s.session?.configuration)
+  const dmsStarted = useDmsSetupStore((s) => s.isSetupStarted)
+  const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
+  const dmsLaunchedFor = useRef('')
+  useEffect(() => {
+    if (chosenSetup !== 'dms' || String(configuration) !== '0') return
+    if (dmsStarted || dmsDone || !status) return
+    if (dmsLaunchedFor.current === status.tenantId) return
+    dmsLaunchedFor.current = status.tenantId
+    launchSetup('dms', () => void navigate({ replace: true, to: '/' }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenSetup, configuration, dmsStarted, dmsDone, status?.tenantId])
+
   // Onboarding picked "start in Sandbox": create (or open) the sandbox from the App, then start the chosen setup
   // inside the sandbox. Each step runs once; the keys carry it over the page reloads of the switch.
   const environment = status?.environment
@@ -789,10 +806,13 @@ const SandboxOverlays = () => {
       return
     }
     // Sandbox: the setup chosen before the switch. App: onboarding picked App, which went live and switched here.
+    // The setup saved at Activate wins over this browser flag (an old flag from an earlier sign-up must not start
+    // Accounts Payable when AI Document Management was picked).
     if (environment === 'sandbox' || environment === 'live') {
       const pending = takePendingSetup()
-      if (pending)
-        launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
+      const choice = status.chosenSetup ?? pending
+      if (pending && choice)
+        launchSetup(choice, () => void navigate({ replace: true, to: '/' }))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [environment, status?.canSwitch, status?.canCreateSandbox])

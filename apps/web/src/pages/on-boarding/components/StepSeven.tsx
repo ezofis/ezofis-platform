@@ -6,18 +6,12 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import showToast from '@/components/base/toast/showToast'
-import {
-  createSandbox,
-  getSandboxJob,
-  getSandboxStatus,
-  goLive,
-} from '@/features/sandbox/api'
+import { getSandboxJob, getSandboxStatus, goLive } from '@/features/sandbox/api'
 import {
   flag,
   launchSetup,
   PENDING_SETUP_KEY,
   type SetupChoice,
-  START_IN_SANDBOX_KEY,
 } from '@/features/sandbox/startInSandbox'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import authUserStore from '@/stores/authUserStore'
@@ -119,14 +113,16 @@ const StepSeven = () => {
       setAnswer(SETUP_QUESTION, SETUPS.find((s) => s.id === setup)!.answer)
       setAnswer(WHERE_QUESTION, env === 'app' ? 'App' : 'Sandbox')
 
-      // The account is created here, at the very end, so Back could change every detail until now.
-      const accountError = await createAccount(isWhiteLabel)
+      // The workspace is created here, at the very end, so Back could change every detail until now. "Create
+      // account" saved only the details. Activate creates the App database (7-day trial); with Sandbox activation
+      // on, the sandbox database is created right after it (below) and the workspace opens in the sandbox.
+      const accountError = await createAccount(isWhiteLabel, env === 'sandbox')
       if (accountError) {
         showToast({ message: accountError, variant: 'error' })
         return
       }
-      // Sign-up starts in a sandbox (one workspace). Picking App creates the live App now as well (two workspaces:
-      // App + a sandbox with the same setup). Asked now, because the account did not exist before.
+      // Older model (API setting Sandbox:SignupStartsInSandbox): sign-up made only a sandbox. Asked now, because the
+      // account did not exist before.
       const { data: sbx } = await getSandboxStatus()
       const startedInSandbox = sbx?.environment === 'sandbox'
       // Keep it in the app's sandbox store now, so the Sandbox banner shows as soon as the workspace opens.
@@ -168,19 +164,23 @@ const StepSeven = () => {
         else leaving = true
         return
       }
-      if (!startedInSandbox && env === 'app') {
-        // Already in a live App (older sign-ups): also create its sandbox with the same setup, in the background.
-        void createSandbox()
-      }
+      // Sandbox activation off: only the App exists. The setup starts in the App, with the user's own PO data (no
+      // demo data there). A sandbox can be opened later from the profile menu.
       if (env === 'sandbox' && !startedInSandbox) {
-        // Start building the sandbox now; the App waits for it with a short loader, switches into it and starts
-        // the chosen setup there.
-        void createSandbox()
-        flag.set(START_IN_SANDBOX_KEY, '1')
+        // Build the (empty) sandbox now while this page keeps its "workspace is active" screen, then open it
+        // straight away: no extra "getting your sandbox ready" screen. The chosen setup starts there, with the
+        // demo data and sample invoices.
         flag.set(PENDING_SETUP_KEY, setup)
-        leaving = true
-        goHome()
-        return
+        const sandboxError = await useSandboxStore
+          .getState()
+          .createAndOpenSandbox()
+        if (!sandboxError) {
+          leaving = true
+          return
+        }
+        // The sandbox could not be made: carry on in the App (Open Sandbox in the profile menu tries again).
+        flag.set(PENDING_SETUP_KEY, null)
+        showToast({ message: sandboxError, variant: 'error' })
       }
       leaving = true
       launchSetup(setup, goHome)

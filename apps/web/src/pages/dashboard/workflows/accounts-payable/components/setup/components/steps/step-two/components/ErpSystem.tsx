@@ -16,6 +16,7 @@ import {
   AnimateScale,
   AnimateSlideUp,
 } from '@/components/common/animations'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import {
   compareHeaderSimilarity,
@@ -62,6 +63,27 @@ const ErpSystem = () => {
     name: string
     apply: () => void
   } | null>(null)
+
+  // Demo PO data is for the sandbox only. In the App the customer uploads their own PO master (or connects an ERP).
+  const inSandbox = useSandboxStore(
+    (state) => state.status?.environment === 'sandbox',
+  )
+  useEffect(() => {
+    if (inSandbox) return
+    const current = setupStore.getState().erpSettings
+    if (current.system !== 'PREDEFINED') return
+    setErpSettings({
+      ...current,
+      account: '',
+      connectorId: '',
+      importMethod: 'upload',
+      isConnected: current.templateUploaded || false,
+      isConnecting: false,
+      isParsingTemplate: false,
+      system: 'FILE_BASED_IMPORT',
+      wantsFileBasedImport: true,
+    })
+  }, [inSandbox, erpSettings.system, setErpSettings])
 
   const getErpLabel = (value: string) => {
     if (value === 'PREDEFINED') return t`Use demo data`
@@ -176,7 +198,12 @@ const ErpSystem = () => {
   }
   */
 
-  const isFileBasedImportSelected = erpSettings.system === 'FILE_BASED_IMPORT'
+  // In the App there is no card to pick first: the upload area shows unless QuickBooks is connected.
+  const isFileBasedImportSelected =
+    erpSettings.system === 'FILE_BASED_IMPORT' ||
+    (!inSandbox &&
+      erpSettings.system !== 'PREDEFINED' &&
+      !erpSettings.isConnected)
 
   const handleDownloadPredefinedMaster = () => {
     const link = document.createElement('a')
@@ -469,70 +496,73 @@ const ErpSystem = () => {
           />
         </AnimateSlideUp>
 
-        {/* Master Data Options */}
-        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-          <AnimateSlideUp delay={0.15}>
-            <BrandCard
-              checked={erpSettings.system === 'PREDEFINED'}
-              description={t`Try the platform with sample invoices and records.`}
-              icon='tabler:database-search'
-              name={t`Use demo data`}
-              value='PREDEFINED'
-              connected={
-                erpSettings.system === 'PREDEFINED' && erpSettings.isConnected
-              }
-              onClick={() => {
-                requestSwitch('PREDEFINED', t`Use demo data`, () => {
-                  const current = setupStore.getState().erpSettings
-                  setErpSettings({
-                    ...current,
-                    account: '',
-                    connectorId: '',
-                    importMethod: 'upload',
-                    isConnected: true,
-                    isConnecting: false,
-                    isParsingTemplate: false,
-                    system: 'PREDEFINED',
-                    wantsFileBasedImport: false,
-                  })
-                })
-              }}
-            />
-          </AnimateSlideUp>
-          <AnimateSlideUp delay={0.2}>
-            <BrandCard
-              checked={erpSettings.system === 'FILE_BASED_IMPORT'}
-              description={t`Import your records via CSV or Excel.`}
-              icon='tabler:table-import'
-              name={t`Upload PO master file`}
-              value='FILE_BASED_IMPORT'
-              connected={
-                erpSettings.system === 'FILE_BASED_IMPORT' &&
-                erpSettings.templateUploaded
-              }
-              onClick={() => {
-                requestSwitch(
-                  'FILE_BASED_IMPORT',
-                  t`Upload PO master file`,
-                  () => {
+        {/* Master Data Options: sandbox only (demo data or upload). The App has one way, so its upload area shows
+            directly below, without a card to pick first. */}
+        {inSandbox && (
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+            <AnimateSlideUp delay={0.15}>
+              <BrandCard
+                checked={erpSettings.system === 'PREDEFINED'}
+                description={t`Try the platform with sample invoices and records.`}
+                icon='tabler:database-search'
+                name={t`Use demo data`}
+                value='PREDEFINED'
+                connected={
+                  erpSettings.system === 'PREDEFINED' && erpSettings.isConnected
+                }
+                onClick={() => {
+                  requestSwitch('PREDEFINED', t`Use demo data`, () => {
                     const current = setupStore.getState().erpSettings
                     setErpSettings({
                       ...current,
                       account: '',
                       connectorId: '',
                       importMethod: 'upload',
-                      isConnected: current.templateUploaded || false,
+                      isConnected: true,
                       isConnecting: false,
                       isParsingTemplate: false,
-                      system: 'FILE_BASED_IMPORT',
-                      wantsFileBasedImport: true,
+                      system: 'PREDEFINED',
+                      wantsFileBasedImport: false,
                     })
-                  },
-                )
-              }}
-            />
-          </AnimateSlideUp>
-        </div>
+                  })
+                }}
+              />
+            </AnimateSlideUp>
+            <AnimateSlideUp delay={0.2}>
+              <BrandCard
+                checked={erpSettings.system === 'FILE_BASED_IMPORT'}
+                description={t`Import your records via CSV or Excel.`}
+                icon='tabler:table-import'
+                name={t`Upload PO master file`}
+                value='FILE_BASED_IMPORT'
+                connected={
+                  erpSettings.system === 'FILE_BASED_IMPORT' &&
+                  erpSettings.templateUploaded
+                }
+                onClick={() => {
+                  requestSwitch(
+                    'FILE_BASED_IMPORT',
+                    t`Upload PO master file`,
+                    () => {
+                      const current = setupStore.getState().erpSettings
+                      setErpSettings({
+                        ...current,
+                        account: '',
+                        connectorId: '',
+                        importMethod: 'upload',
+                        isConnected: current.templateUploaded || false,
+                        isConnecting: false,
+                        isParsingTemplate: false,
+                        system: 'FILE_BASED_IMPORT',
+                        wantsFileBasedImport: true,
+                      })
+                    },
+                  )
+                }}
+              />
+            </AnimateSlideUp>
+          </div>
+        )}
 
         {/* Hidden file input */}
         <input
@@ -554,7 +584,7 @@ const ErpSystem = () => {
           onChange={handleLineItemFileUpload}
         /> */}
 
-        {erpSettings.system === 'PREDEFINED' && (
+        {inSandbox && erpSettings.system === 'PREDEFINED' && (
           <AnimateFadeIn delay={0.2}>
             <div className='mt-4 rounded-xl border border-gray-3 bg-surface p-5 shadow-sm md:p-6'>
               <h3 className='text-15/5 font-semibold text-gray-13'>
@@ -583,7 +613,7 @@ const ErpSystem = () => {
               {!erpSettings.templateUploaded ? (
                 /* Beautiful dropzone layout when no file is uploaded */
                 <div
-                  className='group mt-4 cursor-pointer rounded-xl border border-dashed border-gray-3 bg-surface p-6 text-center transition-all hover:border-primary-9'
+                  className='group mt-4 cursor-pointer rounded-xl border border-dashed border-primary-7 bg-surface p-6 text-center transition-all hover:border-primary-9 hover:bg-primary-1'
                   onClick={isParsing ? undefined : handleUploadClick}
                 >
                   {isParsing ? (
@@ -955,11 +985,11 @@ const ErpSystem = () => {
                   value={item.value}
                   checked={
                     erpSettings.system === item.value &&
-                    !isFileBasedImportSelected
+                    erpSettings.system !== 'FILE_BASED_IMPORT'
                   }
                   connected={
                     erpSettings.system === item.value &&
-                    !isFileBasedImportSelected &&
+                    erpSettings.system !== 'FILE_BASED_IMPORT' &&
                     erpSettings.isConnected
                   }
                   description={

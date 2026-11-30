@@ -13,6 +13,7 @@ import {
   lookupSocialDirectories,
 } from '@/api/v5/loginDirectories'
 import authApiV6 from '@/api/v6/auth'
+import { resumePendingSignup } from '@/api/v6/pendingSignup'
 import { setSocialProof } from '@/api/v6/socialProof'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
@@ -33,6 +34,9 @@ import {
   isClassicGatewayEnabled,
   persistClassicIdentity,
 } from '@/lib/classic-gateway'
+import onBoardingStore, {
+  FIRST_STEP,
+} from '@/pages/on-boarding/stores/onBoardingStore'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { setToLocalStorage } from '@/utils/local-storage'
@@ -328,6 +332,46 @@ const SignInForm = ({
     enterClassicFromIdentity(data)
   }
 
+  /**
+   * Sign-in found no workspace: the person may have created an account (Complete setup) without activating it. Then
+   * the saved details come back and sign-up resumes at Personalize. True when it resumed.
+   */
+  const resumeSignup = async (
+    signInEmail: string,
+    credentials: { password: string } | { provider: string },
+  ): Promise<boolean> => {
+    // Share links, branded and embedded sign-ins always sign in to a known workspace.
+    if (onSignedIn || shareTenantId || brandingTenantId || !signInEmail)
+      return false
+    const { data } = await resumePendingSignup(signInEmail, credentials)
+    if (!data) return false
+    const { resetSignUpUserData, setSignUpUserData } = authUserStore.getState()
+    resetSignUpUserData()
+    setSignUpUserData({
+      email: data.email,
+      firstName: data.firstName ?? '',
+      lastName: data.lastName ?? '',
+      licenseType: '3',
+      loginType: data.loginType,
+      organisation: data.organisation ?? '',
+      password: 'password' in credentials ? credentials.password : '',
+    })
+    onBoardingStore.getState().setTermsAccepted(true)
+    // Personalize was done before signing out: open Activate with those answers. Otherwise start at Personalize.
+    onBoardingStore
+      .getState()
+      .setResume(
+        data.step && data.step > FIRST_STEP ? data.step : null,
+        data.answers ?? {},
+      )
+    showToast({
+      message: t`Welcome back. Let's finish setting up your workspace.`,
+      variant: 'success',
+    })
+    void navigate({ params: { token: 'new' }, to: '/on-boarding/$token' })
+    return true
+  }
+
   // === EMAIL + PASSWORD LOGIN (with tenant + social support) ===
   const signInSocial = async (
     tenantId?: number | string,
@@ -381,6 +425,7 @@ const SignInForm = ({
     )
 
     if (error) {
+      if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
       setError(formatAuthErrorMessage(error))
       setLoading(false)
       setShowTenantListModal(false)
@@ -492,6 +537,7 @@ const SignInForm = ({
       )
 
       if (error) {
+        if (await resumeSignup(email, { password })) return
         setLoading(false)
         setShowTenantListModal(false)
         setError(formatAuthErrorMessage(error))

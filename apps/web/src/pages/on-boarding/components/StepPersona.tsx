@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import authUserStore from '@/stores/authUserStore'
+import { saveOnboardingProgress } from '../createAccount'
 import onBoardingStore from '../stores/onBoardingStore'
 import ProfileQuestions from './ProfileQuestions'
 import SetupNav from './SetupNav'
@@ -178,7 +179,13 @@ const StepPersona = () => {
         )}
       </div>
 
-      <StepFooter />
+      {/* Saves the answers, so signing out and in again opens Activate. */}
+      <StepFooter
+        onNext={() => {
+          void saveOnboardingProgress(6)
+          onBoardingStore.getState().next()
+        }}
+      />
     </>
   )
 }

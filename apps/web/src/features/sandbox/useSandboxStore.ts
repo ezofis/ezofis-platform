@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import showToast from '@/components/base/toast/showToast'
 import { setToLocalStorage } from '@/utils/local-storage'
 import type {
   ItemState,
@@ -9,6 +10,7 @@ import type {
 import {
   createSandbox,
   getItemStates,
+  getSandboxJob,
   getSandboxStatus,
   switchEnvironment,
 } from './api'
@@ -36,9 +38,14 @@ type Store = {
   switching: boolean
   /** "See what you built" after the trial ended: read only, no ended screen. */
   viewOnly: boolean
-  /** Opens the "Create a sandbox?" confirm screen (every Create sandbox button goes through it). */
+  /** Creates the sandbox (if needed) and opens it, with no confirm screen. */
   askCreateSandbox: () => void
   closeChooser: () => void
+  /**
+   * Creates the (empty) sandbox of this App if it has none, waits for it and switches into it, with no screen of
+   * its own (the caller shows its own loading state). Returns an error text, or '' while the page reloads.
+   */
+  createAndOpenSandbox: () => Promise<string>
   /** Starts Create sandbox and opens the progress screen. Returns an error text or ''. */
   createSandbox: () => Promise<string>
   load: () => Promise<void>
@@ -103,11 +110,36 @@ const createSandboxStore = () =>
     switching: false,
     viewOnly: false,
 
-    askCreateSandbox: () => set({ confirmCreateOpen: true }),
+    // No "Create your sandbox?" screen: every Create / Open Sandbox button creates it (empty) and opens it on its
+    // own setup page, with the demo data and sample invoices.
+    askCreateSandbox: () => {
+      showToast({ message: 'Opening your sandbox…', variant: 'success' })
+      void get()
+        .createAndOpenSandbox()
+        .then((error) => {
+          if (error) showToast({ message: error, variant: 'error' })
+        })
+    },
 
     closeChooser: () => {
       safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
       set({ chooserOpen: false })
+    },
+
+    createAndOpenSandbox: async () => {
+      if (get().status?.canSwitch) return get().switchTo('sandbox')
+      const { data: started, error } = await createSandbox()
+      // Already being created (e.g. a second click): just wait for it.
+      if (!started && !/already being created/i.test(error)) return error
+      // Usually a few seconds; give up after 5 minutes.
+      for (let i = 0; i < 150; i += 1) {
+        await new Promise((r) => setTimeout(r, 2000))
+        const { data: job } = await getSandboxJob()
+        if (job?.status === 'failed')
+          return job.error || 'Could not create your sandbox. Please try again.'
+        if (job?.status === 'done') return get().switchTo('sandbox')
+      }
+      return 'Creating your sandbox is taking longer than usual. Try again in a few minutes.'
     },
 
     createSandbox: async () => {
@@ -120,9 +152,22 @@ const createSandboxStore = () =>
     load: async () => {
       const { data } = await getSandboxStatus()
       if (!data) return
-      // Sign-in always lands in the App; the sandbox is opened only from the App ⇄ Sandbox switcher in the top bar.
-      // No "Where do you want to go?" screen and no automatic switch to a remembered environment.
       set({ status: data })
+      // Sign-in: while the App's own setup is not finished and it has a sandbox, open the sandbox. Once the App is
+      // configured, sign-in stays in the App. Only once per sign-in: an explicit Switch to App is never undone.
+      const switchedThisSession = safe(
+        () => sessionStorage.getItem(CHOOSER_SHOWN_KEY) === '1',
+        false,
+      )
+      if (
+        data.environment === 'live' &&
+        data.openSandboxFirst &&
+        data.canSwitch &&
+        !switchedThisSession &&
+        !get().switching
+      ) {
+        void get().switchTo('sandbox')
+      }
     },
     loadItemStates: async (kind, force) => {
       if (inFlight.has(kind) || (!force && get().itemStates[kind])) return
