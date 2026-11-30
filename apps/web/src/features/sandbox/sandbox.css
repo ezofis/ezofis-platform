@@ -105,20 +105,47 @@ header.sbx-tint {
 }
 
 /* top bar: compact trial pill (Trial · N days left) */
+/* Trial pill: "Trial · N days left" + a filled Upgrade button inside it. */
 .sbx-trial {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  border: 1px solid var(--primary-4);
   border-radius: 999px;
-  padding: 5px 12px;
-  background: #fff4e5;
-  color: #c2410c;
+  padding: 3px 3px 3px 12px;
+  background: var(--primary-1);
+  color: var(--primary-10);
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
 }
 .sbx-trial svg {
   font-size: 14px;
+}
+.sbx-trial-days {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sbx-trial-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--primary-9);
+  color: #fff;
+  font-weight: 600;
+  transition: background 0.15s, transform 0.1s;
+}
+.sbx-trial-up svg {
+  font-size: 12px;
+}
+.sbx-trial-up:hover {
+  background: var(--primary-10);
+}
+.sbx-trial-up:active {
+  transform: scale(0.97);
 }
 
 /* Test mode: only inside a sandbox. */
@@ -1047,13 +1074,58 @@ html.sbx-on .sbx-topbar {
   background: transparent;
   color: #fdba74;
 }
-/* Info hover card on the Sandbox label: roomy padding, readable size and line height. */
-.sbx-banner-tip {
-  padding: 12px 14px !important;
-  font-size: 13px !important;
-  font-weight: 400 !important;
-  line-height: 20px !important;
-  color: var(--gray-12) !important;
+/* "What is Sandbox?" card opened from the info icon on the Sandbox label. */
+.sbx-about {
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--gray-11);
+}
+.sbx-about-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--gray-13);
+}
+.sbx-about-title svg {
+  color: var(--primary-9);
+}
+.sbx-about ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sbx-about li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--gray-12);
+}
+.sbx-about li svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--green-9);
+}
+.sbx-about-ft {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gray-3);
+}
+.sbx-about-ft a {
+  flex: none;
+  font-weight: 600;
+  color: var(--primary-9);
+}
+.sbx-about-ft a:hover {
+  text-decoration: underline;
 }
 
 /* Sandbox strip in the brand gradient (secondary → primary) instead of peach, with white text. */

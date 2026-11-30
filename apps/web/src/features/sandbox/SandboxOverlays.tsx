@@ -57,7 +57,7 @@ const Brand = () => (
 )
 
 /**
- * Inside a sandbox whose time is up: a sign-up sandbox (no App yet, 30 days) goes live with "Push everything to App";
+ * Inside a sandbox whose time is up: a sign-up sandbox (no App yet, 30 days) goes live with "Switch to App";
  * the sandbox of an App whose trial ended sends the user to the App (Upgrade lives there).
  */
 const SandboxEndedScreen = () => {
@@ -84,15 +84,15 @@ const SandboxEndedScreen = () => {
         </h3>
         <p>
           {preLive
-            ? t`The sandbox is now view only. Nothing is deleted. Push everything to App to create your live App with all your setup and start its 14-day free trial.`
+            ? t`The sandbox is now view only. Nothing is deleted. Switch to App to create your live App and start its free trial.`
             : t`The sandbox is view only until the App is upgraded. Nothing is deleted.`}
         </p>
         <div className='sbx-acts'>
           {preLive ? (
             <Button
               className='full2 justify-center'
-              icon='lucide:cloud-upload'
-              label={t`Push everything to App`}
+              icon='lucide:arrow-left-right'
+              label={t`Switch to App`}
               size='lg'
               variant='solid'
               onClick={() => setOpen({ pushAllOpen: true, viewOnly: true })}

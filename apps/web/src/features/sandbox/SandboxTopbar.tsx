@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
 import { useEffect } from 'react'
 import Icon from '@/components/base/icon/Icon'
+import Popover from '@/components/base/Popover'
 import showToast from '@/components/base/toast/showToast'
-import Tooltip from '@/components/base/Tooltip'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
@@ -23,29 +23,28 @@ export const SandboxMobileBar = () => {
   const isSandbox = useIsSandbox()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const appSetUp = useSandboxStore((s) => s.status?.appSetUp !== false)
+  // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
+  const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
   if (!isSandbox) return null
   return (
     <div className='sbx-mbar'>
       <span className='sbx-pill'>{t`SANDBOX`}</span>
       <span className='sbx-mbar-note'>{t`Not your live App`}</span>
-      {!appSetUp && (
-        <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
-          {t`Push to App`}
-        </button>
-      )}
-      {appSetUp && (
-        <button type='button' onClick={() => void switchTo('live')}>
-          {t`Switch to App`}
-        </button>
-      )}
+      <button
+        type='button'
+        onClick={() =>
+          preLive ? setOpen({ pushAllOpen: true }) : void switchTo('live')
+        }
+      >
+        {t`Switch to App`}
+      </button>
     </div>
   )
 }
 
 /**
  * Desktop: a slim light-orange strip above the top bar inside a sandbox (the top bar keeps its normal colour).
- * "Sandbox" + an info icon whose tooltip explains what the sandbox is for, a centred note, and Switch to App.
+ * "Sandbox" + an info icon whose popup explains what the sandbox is for, a centred note, and Switch to App.
  */
 export const SandboxBanner = () => {
   const { t } = useLingui()
@@ -53,7 +52,8 @@ export const SandboxBanner = () => {
   const isGuestShare = useIsGuestShare()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const appSetUp = useSandboxStore((s) => s.status?.appSetUp !== false)
+  // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
+  const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
   // Same rule as the profile menu: only when this person may switch, and the App exists.
   const canSwitch = useSandboxStore((s) => Boolean(s.status?.canSwitch))
   const switching = useSandboxStore((s) => s.switching)
@@ -64,39 +64,70 @@ export const SandboxBanner = () => {
     return () => document.documentElement.classList.remove('sbx-on')
   }, [show])
   if (!show) return null
-  const help = t`A sandbox is a private copy of your App's setup: folders, forms, workflows and settings. Use it to build and test changes safely. Nothing you do here reaches your live App, its users or its data. When a change is ready, use Push to App to publish it.`
+  const points = [
+    t`Try workflows, AI agents and forms freely`,
+    t`Nothing here affects your live App or your team`,
+    t`Emails, payments and integrations are simulated`,
+  ]
   return (
     <div className='sbx-banner' role='status'>
       <span className='sbx-banner-l'>
         <b>{t`Sandbox`}</b>
-        <Tooltip
-          color='white'
-          content={help}
-          contentClassName='sbx-banner-tip'
-          offset={8}
+        <Popover
+          offset={10}
           position='bottom-start'
-          width={340}
+          width={300}
+          target={
+            <button
+              aria-label={t`What is the sandbox?`}
+              className='sbx-banner-info'
+              type='button'
+            >
+              <Icon name='lucide:info' />
+            </button>
+          }
         >
-          <button
-            aria-label={t`What is the sandbox?`}
-            className='sbx-banner-info'
-            type='button'
-          >
-            <Icon name='lucide:info' />
-          </button>
-        </Tooltip>
+          <div className='sbx-about'>
+            <b className='sbx-about-title'>
+              <Icon name='lucide:flask-conical' />
+              {t`What is Sandbox?`}
+            </b>
+            <p>
+              {t`A safe practice copy of your EZOFIS workspace, filled with sample documents.`}
+            </p>
+            <ul>
+              {points.map((point) => (
+                <li key={point}>
+                  <Icon name='lucide:check' />
+                  {point}
+                </li>
+              ))}
+            </ul>
+            <div className='sbx-about-ft'>
+              <span>{t`Open it any time from your profile menu.`}</span>
+              <a
+                href='https://help.ezofis.com/'
+                rel='noopener noreferrer'
+                target='_blank'
+              >
+                {t`Learn more`}
+              </a>
+            </div>
+          </div>
+        </Popover>
       </span>
       <span className='sbx-banner-msg'>
-        {t`You are testing in a sandbox. Changes here do not affect your live App.`}
+        {t`You're testing in a sandbox.`}{' '}
+        <b>{t`Nothing here affects your live workspace.`}</b>
       </span>
       <span className='sbx-banner-r'>
-        {!appSetUp && (
+        {preLive && (
           <button type='button' onClick={() => setOpen({ pushAllOpen: true })}>
             {t`Switch to App`}
             <Icon name='lucide:chevron-right' />
           </button>
         )}
-        {appSetUp && canSwitch && (
+        {!preLive && canSwitch && (
           <button
             disabled={switching}
             type='button'
@@ -125,6 +156,7 @@ export const SandboxRight = () => {
   const setOpen = useSandboxStore((s) => s.setOpen)
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
   const bgCreating = useSandboxStore((s) => s.bgCreating)
+  const isGuestShare = useIsGuestShare()
   if (!status) return null
 
   const isSandbox = status.environment === 'sandbox'
@@ -151,15 +183,23 @@ export const SandboxRight = () => {
     )
   } else if (status.isTrial && !isSandbox) {
     chip = (
-      // Compact pill: "Trial · N days left". Upgrade lives in the user menu and Settings → License.
-      <span
-        className='sbx-trial'
-        title={t`Your free trial ends in ${days} days`}
-      >
-        <Icon name='lucide:clock' />
-        {t`Trial`}
-        <span aria-hidden>·</span>
-        {days === 1 ? t`1 day left` : t`${days} days left`}
+      // Pill: "Trial · N days left" + Upgrade. Upgrade is also in Settings → License.
+      <span className='sbx-trial'>
+        <span
+          className='sbx-trial-days'
+          title={t`Your free trial ends in ${days} days`}
+        >
+          <Icon name='lucide:clock' />
+          {t`Trial`}
+          <span aria-hidden>·</span>
+          {days === 1 ? t`1 day left` : t`${days} days left`}
+        </span>
+        {!isGuestShare && (
+          <button className='sbx-trial-up' type='button' onClick={openUpgrade}>
+            <Icon name='lucide:zap' />
+            {t`Upgrade`}
+          </button>
+        )}
       </span>
     )
   } else if (isSandbox) {

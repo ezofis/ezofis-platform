@@ -22,12 +22,10 @@ const UserMenu = () => {
   // Shared-link sessions: just the user and Log out.
   const isGuestShare = useIsGuestShare()
   const sandbox = useSandboxStore((state) => state.status)
-  const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const switchEnv = useSandboxStore((state) => state.switchTo)
   const askCreateSandbox = useSandboxStore((state) => state.askCreateSandbox)
   const setSandboxOpen = useSandboxStore((state) => state.setOpen)
   const inSandbox = sandbox?.environment === 'sandbox'
-  const isTrial = !!sandbox?.isTrial
   const switchTarget = sandbox?.environment === 'sandbox' ? 'live' : 'sandbox'
 
   const goto = (slug: string) => {
@@ -49,17 +47,6 @@ const UserMenu = () => {
 
   return (
     <Menu position='bottom-end' target={<UserMenuTrigger />} width={224}>
-      {/* Upgrade belongs to the App: not shown inside a sandbox. */}
-      {!isGuestShare && isTrial && !inSandbox ? (
-        <>
-          <MenuItem
-            icon='lucide:rocket'
-            label={t`Upgrade (${sandbox?.trialDaysLeft ?? 0} days left)`}
-            onClick={openUpgrade}
-          />
-          <MenuDivider />
-        </>
-      ) : null}
       <User />
       <MenuDivider />
       {isGuestShare ? null : (
@@ -79,9 +66,8 @@ const UserMenu = () => {
             label={t`Preferences`}
             onClick={() => goto('preferences')}
           />
-          {/* Started in the sandbox: no Switch to App until the setup has been pushed (the App does not exist yet). */}
-          {sandbox?.canSwitch &&
-          !(sandbox.environment === 'sandbox' && sandbox.appSetUp === false) ? (
+          {/* App and Sandbox each run their own setup: switching never needs a push first. */}
+          {sandbox?.canSwitch ? (
             <MenuItem
               icon='lucide:arrow-left-right'
               label={
@@ -106,11 +92,11 @@ const UserMenu = () => {
               }}
             />
           ) : null}
-          {/* First push only (it creates the App for a sign-up sandbox); later changes: ⋯ → Push to App per item. */}
-          {inSandbox && sandbox?.appSetUp === false ? (
+          {/* Sign-up sandbox with no App yet: Switch to App creates the App first (go live), then opens it. */}
+          {inSandbox && sandbox?.preLive ? (
             <MenuItem
-              icon='lucide:cloud-upload'
-              label={t`Push everything to App`}
+              icon='lucide:arrow-left-right'
+              label={t`Switch to App`}
               onClick={() => setSandboxOpen({ pushAllOpen: true })}
             />
           ) : null}
