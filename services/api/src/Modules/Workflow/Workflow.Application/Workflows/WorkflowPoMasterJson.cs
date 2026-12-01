@@ -76,13 +76,26 @@ public static class WorkflowPoMasterJson
             }
         }
 
-        var settings = root[SettingsProperty] as JsonObject
-            ?? root["settings"] as JsonObject
-            ?? new JsonObject();
-        root[SettingsProperty] = settings;
+        // Reuse the settings object where it already is (key "Settings" or "settings"). Moving an attached node to
+        // another key throws "The node already has a parent", which failed the workflow save.
+        if (root[SettingsProperty] is not JsonObject settings)
+        {
+            if (root["settings"] is JsonObject lower)
+            {
+                settings = lower;
+            }
+            else
+            {
+                settings = new JsonObject();
+                root[SettingsProperty] = settings;
+            }
+        }
 
-        var poMaster = settings[PoMasterProperty] as JsonObject ?? new JsonObject();
-        settings[PoMasterProperty] = poMaster;
+        if (settings[PoMasterProperty] is not JsonObject poMaster)
+        {
+            poMaster = new JsonObject();
+            settings[PoMasterProperty] = poMaster;
+        }
 
         if (!string.IsNullOrWhiteSpace(masterSource))
             poMaster["masterSource"] = masterSource.Trim();
