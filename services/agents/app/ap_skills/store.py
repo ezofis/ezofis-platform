@@ -150,6 +150,17 @@ def _norm_col(value: str) -> str:
     return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
 
 
+def _not_deleted_sql(column: str, data_type: Optional[str]) -> str:
+    """SQL that keeps rows whose is_deleted / isdeleted column says "not deleted" (bool, 0/1, or text)."""
+    ident = quote_ident(column)
+    blob = str(data_type or "").lower()
+    if "bool" in blob:
+        return f"{ident} IS NOT TRUE"
+    if any(token in blob for token in ("int", "bit", "numeric", "decimal")):
+        return f"COALESCE({ident}, 0) = 0"
+    return f"(lower(CAST({ident} AS text)) IN ('false', '0', 'f', '') OR {ident} IS NULL)"
+
+
 # PO master columns that hold the PO number (compared after _norm_col).
 _PO_NUMBER_COL_NORMS = frozenset({"ponumber", "pono", "po", "purchaseordernumber", "purchaseorder"})
 
@@ -437,16 +448,7 @@ def repository_item_scope_sql(
 
     deleted_col = _actual("is_deleted", "IsDeleted")
     if deleted_col:
-        ident = quote_ident(deleted_col)
-        blob = (type_by_lower.get(deleted_col.lower()) or "").lower()
-        if "bool" in blob:
-            clauses.append(f"{ident} IS NOT TRUE")
-        elif any(token in blob for token in ("int", "bit", "numeric", "decimal")):
-            clauses.append(f"COALESCE({ident}, 0) = 0")
-        else:
-            clauses.append(
-                f"(lower(CAST({ident} AS text)) IN ('false', '0', 'f', '') OR {ident} IS NULL)"
-            )
+        clauses.append(_not_deleted_sql(deleted_col, type_by_lower.get(deleted_col.lower())))
 
     if not clauses:
         return "", []
@@ -1463,7 +1465,7 @@ class ApStore:
             schema, real_table = loc["schema"], loc["table"]
             col_rows = await db.fetch(
                 """
-                SELECT column_name
+                SELECT column_name, data_type
                 FROM information_schema.columns
                 WHERE table_schema = $1 AND table_name = $2
                 ORDER BY ordinal_position
@@ -1472,6 +1474,7 @@ class ApStore:
                 real_table,
             )
             columns = [str(_row_get(row, "column_name")) for row in col_rows or []]
+            types = {str(_row_get(row, "column_name")): _row_get(row, "data_type") for row in col_rows or []}
             po_cols = [c for c in columns if _norm_col(c) in _PO_NUMBER_COL_NORMS]
             if not po_cols:
                 logger.info(
@@ -1482,9 +1485,20 @@ class ApStore:
             where = " OR ".join(
                 f"lower(btrim(CAST({quote_ident(c)} AS text))) = lower($1)" for c in po_cols
             )
+            where = f"({where})"
+            # A PO deleted from the master (is_deleted / isdeleted set) is not a PO any more.
+            deleted_col = next((c for c in columns if _norm_col(c) == "isdeleted"), None)
+            if deleted_col:
+                where += " AND " + _not_deleted_sql(deleted_col, types.get(deleted_col))
+            # Same PO number twice: take the newest row, never an arbitrary one.
+            order_col = next(
+                (c for norm in ("modifiedat", "createdat") for c in columns if _norm_col(c) == norm),
+                None,
+            )
+            order = f" ORDER BY {quote_ident(order_col)} DESC NULLS LAST" if order_col else ""
             row = await db.fetchrow(
                 f"SELECT * FROM {quote_ident(schema)}.{quote_ident(real_table)} "
-                f"WHERE {where} LIMIT 1",
+                f"WHERE {where}{order} LIMIT 1",
                 needle,
             )
             if row is None:
