@@ -45,7 +45,30 @@ describe('HTTP surface', () => {
     expect(res.status).toBe(404);
   });
 
-  it('opens the GET event stream with a first byte at once, not at the 15 s keep-alive (proxies hold headers until then)', async () => {
+  it('answers 405 to GET /mcp: no standalone stream (HTTP/2 front ends leave Node fetch POSTs stuck behind it)', async () => {
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', Authorization: `Bearer ${KEY}` };
+    const init = await fetch(`${h.url}/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '0' } } }),
+    });
+    const sid = init.headers.get('mcp-session-id')!;
+    await init.body?.cancel();
+    const res = await fetch(`${h.url}/mcp`, { headers: { ...headers, accept: 'text/event-stream', 'mcp-session-id': sid } });
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('POST, DELETE');
+    // The session itself still works: a call after the refused GET is answered on its own POST.
+    const list = await fetch(`${h.url}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, 'mcp-session-id': sid, 'mcp-protocol-version': '2025-06-18' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    });
+    expect(list.status).toBe(200);
+  });
+
+  it('opens the GET event stream with a first byte at once when the stream is switched on (proxies hold headers until the first bytes)', async () => {
+    await h.stop();
+    h = await startHarness({ MCP_STANDALONE_STREAM: 'true' });
     const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', Authorization: `Bearer ${KEY}` };
     const init = await fetch(`${h.url}/mcp`, {
       method: 'POST',

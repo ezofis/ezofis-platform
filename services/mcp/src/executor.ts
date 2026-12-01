@@ -15,6 +15,8 @@ export interface CallContext {
   elicit?: (message: string) => Promise<ElicitAnswer>;
   signal?: AbortSignal;
   progress?: (progress: number, total?: number, message?: string) => Promise<void>;
+  /** Tells the client its tool list changed, on the response of this call (there is no standalone stream to send it on). */
+  listChanged?: () => Promise<void>;
 }
 
 /** What happened, for the log line (design 3.6). */

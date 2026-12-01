@@ -33,6 +33,7 @@ claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Autho
 | `Mcp__AllowedOrigins` | empty | Comma-separated browser origins allowed; empty refuses every `Origin` header |
 | `PORT` | `8100` | |
 | `MCP_TOOLS_PATH` | `generated/tools.json` | Tool catalogue, baked into the image |
+| `MCP_STANDALONE_STREAM` | `false` | Offer the optional GET event stream. Off, `GET /mcp` answers 405 (the spec allows it) and everything the server sends rides on the POST that caused it. Keep it off behind an HTTP/2 front end such as Azure: Node's `fetch` leaves a POST stuck behind the open stream (found on nonprod, #788) |
 | `LOG_LEVEL` | `info` | |
 
 ## Layout
