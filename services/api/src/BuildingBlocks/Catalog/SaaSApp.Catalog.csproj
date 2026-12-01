@@ -24,4 +24,8 @@
     <ProjectReference Include="..\MultiTenancy\SaaSApp.MultiTenancy.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="SaaSApp.Api.Tests" />
+  </ItemGroup>
+
 </Project>

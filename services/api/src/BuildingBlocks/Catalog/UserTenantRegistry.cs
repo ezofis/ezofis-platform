@@ -88,16 +88,56 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
             if (row == null)
                 return null;
 
+            var questions = DeserializeQuestions(row.PreQuestionsJson);
+            if (questions.Count == 0)
+                questions = await FindPairedAppQuestionsAsync(context, tenantId, email, cancellationToken) ?? questions;
+
             return new UserPreQuestionsResponse(
                 userId,
                 tenantId,
-                DeserializeQuestions(row.PreQuestionsJson));
+                questions);
         }
         catch (PostgresException ex) when (ex.SqlState == SqlErrorInvalidObjectName)
         {
             return null;
         }
     }
+
+    /// <summary>
+    /// The sign-up answers are saved on the App tenant, but the first setup runs in the paired Sandbox, where this user has
+    /// none. For a Sandbox with no answers of its own, read the same person's answers from the paired App (read-only).
+    /// </summary>
+    private static async Task<IReadOnlyList<PreQuestionAnswerDto>?> FindPairedAppQuestionsAsync(
+        CatalogDbContext context,
+        Guid tenantId,
+        string email,
+        CancellationToken cancellationToken)
+    {
+        var tenant = await context.Tenants.AsNoTracking()
+            .Where(t => t.Id == tenantId)
+            .Select(t => new { t.Environment, t.PairedTenantId })
+            .FirstOrDefaultAsync(cancellationToken);
+        var appTenantId = AppTenantToReadAnswersFrom(tenant?.Environment, tenant?.PairedTenantId, ownAnswerCount: 0);
+        if (appTenantId == null)
+            return null;
+
+        var json = await context.UserTenants.AsNoTracking()
+            .Where(ut => ut.TenantId == appTenantId && ut.Email.ToLower() == email.ToLower())
+            .Select(ut => ut.PreQuestionsJson)
+            .FirstOrDefaultAsync(cancellationToken);
+        var questions = DeserializeQuestions(json);
+        return questions.Count == 0 ? null : questions;
+    }
+
+    /// <summary>
+    /// The App tenant whose saved answers to use, or null: only a Sandbox that has a paired App and no answers of its own.
+    /// </summary>
+    internal static Guid? AppTenantToReadAnswersFrom(string? environment, Guid? pairedTenantId, int ownAnswerCount) =>
+        ownAnswerCount == 0
+        && pairedTenantId != null
+        && string.Equals(environment, TenantEnvironment.Sandbox, StringComparison.OrdinalIgnoreCase)
+            ? pairedTenantId
+            : null;
 
     public async Task<bool> UpdatePreQuestionsAsync(
         Guid userId,
