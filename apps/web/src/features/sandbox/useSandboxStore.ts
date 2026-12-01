@@ -240,7 +240,8 @@ const createSandboxStore = () =>
       )
       // Short pause so a progress bar showing on this page (onboarding's "workspace is active") can fill before the reload.
       await new Promise((r) => setTimeout(r, 500))
-      globalThis.location.assign(path ?? '/')
+      // Replace (not push) the history entry: Back after a switch must not reload the other workspace's page.
+      globalThis.location.replace(path ?? '/')
       return ''
     },
 

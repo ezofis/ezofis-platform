@@ -82,11 +82,15 @@ const ReviewLaunchStep = () => {
   )
   const setStep = useDmsSetupStore((state) => state.setStep)
 
-  // Setup is done: go straight to the folders (no popup).
-  const handleFinishDmsSetup = () => {
+  // Opens the new folder (an empty folder shows its file upload area), or the folder list when its id is unknown.
+  const handleFinishDmsSetup = (repositoryId?: string) => {
     setIsSetupStarted(false)
     resetSetup()
-    navigate({ replace: true, to: '/folders' })
+    navigate({
+      replace: true,
+      search: repositoryId ? { repositoryId } : undefined,
+      to: '/folders',
+    })
   }
 
   const selectedStorage =
@@ -164,7 +168,13 @@ const ReviewLaunchStep = () => {
       }
 
       setIsSetupCompleted(true)
-      handleFinishDmsSetup()
+      // Setup is done: go straight to the new folder to upload files (no popup), as the AP setup opens Requests.
+      const created = response.data as null | {
+        id?: string
+        repositoryId?: string
+      }
+      const newFolderId = created?.id ?? created?.repositoryId
+      handleFinishDmsSetup(newFolderId ? String(newFolderId) : undefined)
     } catch (e: any) {
       console.error(e)
       showToast({
