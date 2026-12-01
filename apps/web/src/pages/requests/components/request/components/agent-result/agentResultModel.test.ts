@@ -9,6 +9,7 @@ import {
   humanize,
   latestRunByActivity,
   normaliseWarnings,
+  outcomeLabel,
   rerunToast,
   rowDiffers,
   scorePercent,
@@ -292,5 +293,39 @@ describe('rerunToast', () => {
     expect(
       rerunToast({ ...base, run: { error: null }, status: 'FAILED' }).kind,
     ).toBe('failed')
+  })
+})
+
+describe('ticket header result chip', () => {
+  it('turns an outcome into the chip text', () => {
+    expect(outcomeLabel('NOT_MATCHED')).toBe('Not Matched')
+    expect(outcomeLabel('DUPLICATE')).toBe('Duplicate')
+    expect(outcomeLabel('NON_INVOICE')).toBe('Non Invoice')
+  })
+
+  it("takes the newest finished run's chip, else its outcome", () => {
+    const [run] = instanceRuns()
+    const ap = {
+      ...run,
+      run: {
+        ...run.run,
+        display: { ...run.run.display!, chip: null },
+        outcome: 'PARTIALLY_MATCHED',
+        status: 'succeeded' as const,
+      },
+    }
+    expect(genericHeaderFacts([ap]).decision).toBe('Partially Matched')
+    const chipped = {
+      ...ap,
+      run: {
+        ...ap.run,
+        display: {
+          ...ap.run.display!,
+          chip: { label: 'Qualified', tone: 'success' as const },
+        },
+      },
+    }
+    expect(genericHeaderFacts([chipped]).decision).toBe('Qualified')
+    expect(genericHeaderFacts([]).decision).toBe('')
   })
 })
