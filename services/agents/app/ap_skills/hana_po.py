@@ -233,3 +233,22 @@ def build_hana_po_invoice_match_body(
         "items": _match_items_from_po(po),
     }
     return {k: v for k, v in body.items() if v is not None and v != ""}
+
+
+def other_connector_lookup_skill(
+    document_job: Optional[dict[str, Any]] = None,
+    *,
+    thresholds: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
+    """The lookup skill for a QuickBooks or Sage PO source ("po_lookup_quickbooks" / "po_lookup_sage"), else None."""
+    job = document_job if isinstance(document_job, dict) else {}
+    thresholds = thresholds if isinstance(thresholds, dict) else {}
+    tokens = {
+        str(job.get("resource") or thresholds.get("po_resource") or "").strip().upper().replace(" ", "_").replace("-", "_"),
+        _norm_master_token(str(job.get("master_source") or job.get("masterSource") or job.get("MasterSource") or "")),
+    }
+    if tokens & {"QUICKBOOKS", "QB"}:
+        return "po_lookup_quickbooks"
+    if "SAGE" in tokens:
+        return "po_lookup_sage"
+    return None

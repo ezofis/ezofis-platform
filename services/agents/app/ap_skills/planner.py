@@ -5,7 +5,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from app.ap_skills.hana_po import wants_sap_or_hana_po_master
+from app.ap_skills.hana_po import other_connector_lookup_skill, wants_sap_or_hana_po_master
 from app.ap_skills.types import ALL_SKILLS, DEFAULT_SKILL_ORDER, ApSkillError
 
 logger = logging.getLogger("orchestrator.ap_planner")
@@ -51,6 +51,25 @@ def resolve_skills(
     if not requested:
         raise ApSkillError("No skills requested.")
     return list(requested)
+
+
+def ensure_connector_po_lookup(
+    skills: list[str],
+    *,
+    document_job: Optional[dict[str, Any]] = None,
+    thresholds: Optional[dict[str, Any]] = None,
+) -> list[str]:
+    """QuickBooks / Sage PO source: make sure its lookup skill runs right before po_match.
+
+    Without it po_match has no connector PO and reports "not found" (the Catalog / default pipeline does not list
+    the lookup skills, and not every start path adds them). Master Form and SAP/HANA runs are unchanged.
+    """
+    lookup = other_connector_lookup_skill(document_job, thresholds=thresholds)
+    if not lookup or "po_match" not in skills or lookup in skills:
+        return skills
+    out = list(skills)
+    out.insert(out.index("po_match"), lookup)
+    return out
 
 
 def ensure_ezofis_hana_po_lookup(
