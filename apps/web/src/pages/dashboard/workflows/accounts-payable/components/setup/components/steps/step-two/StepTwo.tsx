@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { openApOAuthAuthorize } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
@@ -19,6 +20,11 @@ const StepTwo = () => {
   const erpSettings = setupStore((state) => state.erpSettings)
   const setErpSettings = setupStore((state) => state.setErpSettings)
   const session = authUserStore((state) => state.session)
+  // The Sandbox has demo data. In the App the customer may not have the PO master file at setup time: they can skip it
+  // and import it later from the PO master entries page (an invoice upload then points them there).
+  const inSandbox = useSandboxStore(
+    (state) => state.status?.environment === 'sandbox',
+  )
 
   const isOAuthErp =
     erpSettings.system &&
@@ -131,7 +137,47 @@ const StepTwo = () => {
   ]
   const missingFields = unmappedFields.join(', ')
 
+  const isPoMasterSkipped =
+    !inSandbox &&
+    Boolean(erpSettings.skipPoMaster) &&
+    !erpSettings.templateUploaded
+  const canSkipPoMaster =
+    !inSandbox &&
+    !isOAuthErp &&
+    !isPoMasterSkipped &&
+    !erpSettings.isConnected &&
+    !erpSettings.templateUploaded &&
+    !erpSettings.isParsingTemplate
+  // QuickBooks picked in the App: a clear way back to the PO master file (upload it, or skip and import it later).
+  const canUseFileInstead = !inSandbox && Boolean(isOAuthErp)
+  const useFileInstead = () => {
+    setErpSettings({
+      ...erpSettings,
+      account: '',
+      connectorId: '',
+      importMethod: 'upload',
+      isConnected: false,
+      isConnecting: false,
+      skipPoMaster: false,
+      system: 'FILE_BASED_IMPORT',
+      wantsFileBasedImport: true,
+    })
+  }
+  const skipPoMaster = () => {
+    setErpSettings({
+      ...erpSettings,
+      importMethod: 'upload',
+      isConnected: false,
+      isConnecting: false,
+      skipPoMaster: true,
+      system: 'FILE_BASED_IMPORT',
+      wantsFileBasedImport: true,
+    })
+    setStep(2)
+  }
+
   const canContinue =
+    isPoMasterSkipped ||
     erpSettings.system === 'PREDEFINED' ||
     (erpSettings.system === 'FILE_BASED_IMPORT' &&
       erpSettings.templateUploaded &&
@@ -149,11 +195,19 @@ const StepTwo = () => {
         variant: 'green' as const,
       }
     }
+    if (isPoMasterSkipped) {
+      return {
+        text: t`PO master import skipped. You can import it later from the PO master data page. Invoices are matched to purchase orders once it is added.`,
+        variant: 'primary' as const,
+      }
+    }
     if (
       erpSettings.system === 'FILE_BASED_IMPORT' &&
       !erpSettings.templateUploaded &&
       !erpSettings.isParsingTemplate
     ) {
+      // In the App the hint under the upload area already says the file can be skipped.
+      if (canSkipPoMaster) return null
       return {
         text: t`A PO master file is required to continue. Upload your CSV or Excel file above.`,
         variant: 'primary' as const,
@@ -193,6 +247,14 @@ const StepTwo = () => {
                   }
                 />
               )}
+              {canUseFileInstead && (
+                <Button
+                  color='gray'
+                  label={t`Use a PO master file instead`}
+                  variant='ghost'
+                  onClick={useFileInstead}
+                />
+              )}
               <Button
                 icon='lucide:plug'
                 label={t`Connect ${erpSettings.system}`}
@@ -201,12 +263,30 @@ const StepTwo = () => {
               />
             </div>
           ) : (
-            <Button
-              disabled={!canContinue}
-              label={t`Continue`}
-              suffixIcon='tabler:arrow-right'
-              onClick={() => setStep(2)}
-            />
+            <div className='flex items-center gap-3'>
+              {canSkipPoMaster && (
+                <Button
+                  color='gray'
+                  label={t`Skip for now`}
+                  variant='ghost'
+                  onClick={skipPoMaster}
+                />
+              )}
+              {canUseFileInstead && (
+                <Button
+                  color='gray'
+                  label={t`Use a PO master file instead`}
+                  variant='ghost'
+                  onClick={useFileInstead}
+                />
+              )}
+              <Button
+                disabled={!canContinue}
+                label={t`Continue`}
+                suffixIcon='tabler:arrow-right'
+                onClick={() => setStep(2)}
+              />
+            </div>
           )}
         </StepFooter>
       }

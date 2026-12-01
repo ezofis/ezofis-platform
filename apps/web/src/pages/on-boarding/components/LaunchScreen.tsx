@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import authUserStore from '@/stores/authUserStore'
 import './setupFlow.css'
 
 interface Props {
   /** Where the workspace opens: the Sandbox or the live App. */
   env: 'app' | 'sandbox'
+  /** The work has finished and the next page opens now: the bar fills to 100%. */
+  done?: boolean
   /** Agentic Workflow (ap) or Document Management (dms). */
   setup: 'ap' | 'dms' | null
   /** Shown in preview only: closes the screen again. */
@@ -31,7 +34,7 @@ const RECS = [
 ]
 
 /** "Your workspace is active" (sign-up design): shown while the workspace opens after Activate workspace. */
-const LaunchScreen = ({ env, setup, onClose }: Props) => {
+const LaunchScreen = ({ done = false, env, setup, onClose }: Props) => {
   // Read once when the screen opens: signing in to the new account can clear the sign-up details.
   const [{ company, first }] = useState(() => {
     const data = authUserStore.getState().signUpUserData
@@ -42,14 +45,18 @@ const LaunchScreen = ({ env, setup, onClose }: Props) => {
   })
   // Follows the real work: creeps towards 92% while the workspace is being set up (never "done" early);
   // the page moves on when the API finishes.
-  const [pct, setPct] = useState(6)
+  const [creep, setCreep] = useState(6)
   useEffect(() => {
     const id = setInterval(
-      () => setPct((p) => (p >= 92 ? p : p + (92 - p) * 0.045)),
+      () => setCreep((p) => (p >= 92 ? p : p + (92 - p) * 0.045)),
       400,
     )
     return () => clearInterval(id)
   }, [])
+  // The work is done and the page is about to open (the sandbox store is switching workspace, or the caller says so):
+  // fill the bar, so it ends full instead of being cut off part-way.
+  const switching = useSandboxStore((s) => s.switching)
+  const pct = done || switching ? 100 : creep
 
   const what =
     setup === 'dms' ? 'Smart document repository' : 'Accounts Payable agent'

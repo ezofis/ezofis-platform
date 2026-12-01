@@ -97,6 +97,8 @@ const StepSeven = () => {
     setAnswer(WHERE_QUESTION, next === 'app' ? 'App' : 'Sandbox')
   }
   const [loading, setLoading] = useState(false)
+  // Everything is ready and the next page opens now: the launch screen's bar fills.
+  const [done, setDone] = useState(false)
   const chooseSetup = (id: SetupChoice) => {
     setSetup(id)
     setAnswer(SETUP_QUESTION, SETUPS.find((s) => s.id === id)!.answer)
@@ -183,6 +185,9 @@ const StepSeven = () => {
         showToast({ message: sandboxError, variant: 'error' })
       }
       leaving = true
+      // Fill the bar, give it a moment to show, then open the setup.
+      setDone(true)
+      await new Promise((r) => setTimeout(r, 500))
       launchSetup(setup, goHome)
     } catch (e: unknown) {
       console.error(e)
@@ -200,7 +205,7 @@ const StepSeven = () => {
   const company = authUserStore((st) => st.signUpUserData.organisation)
 
   // While the workspace opens: "Your workspace is active".
-  if (loading) return <LaunchScreen env={env} setup={setup} />
+  if (loading) return <LaunchScreen done={done} env={env} setup={setup} />
 
   // Look follows the sign-up design's "Activate your workspace" step.
   return (
@@ -282,7 +287,8 @@ const StepSeven = () => {
         </span>
       </div>
 
-      <div className='flex flex-col items-center gap-3.5'>
+      {/* The main action is full width; Back sits under it, centred, as a quiet button with the same arrow. */}
+      <div className='flex flex-col items-center gap-2'>
         <Button
           className='h-10 w-full justify-center text-14'
           disabled={setup === null}
@@ -291,15 +297,13 @@ const StepSeven = () => {
           suffixIcon='lucide:arrow-right'
           onClick={() => void handleSubmit()}
         />
-        <p className='text-13 text-gray-10'>
-          <button
-            className='font-medium text-primary-9 transition-colors hover:text-primary-10'
-            type='button'
-            onClick={back}
-          >
-            {'\u2190'} Back
-          </button>
-        </p>
+        <Button
+          color='gray'
+          icon='lucide:arrow-left'
+          label='Back'
+          variant='ghost'
+          onClick={back}
+        />
       </div>
     </div>
   )

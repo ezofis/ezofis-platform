@@ -1,5 +1,4 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
 import apiRouter from '@/api/apiRouter'
 import { createRepository } from '@/api/createFolder'
 import Button from '@/components/base/button/Button'
@@ -9,7 +8,6 @@ import {
   StepFooter,
   StepLayout,
 } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/StepLayout'
-import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
 import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
 import authUserStore from '@/stores/authUserStore'
@@ -62,8 +60,6 @@ const buildCreateRepositoryPayload = ({
 
 const ReviewLaunchStep = () => {
   const navigate = useNavigate()
-  const [showCelebration, setShowCelebration] = useState(false)
-
   const folderName = useDmsSetupStore((state) => state.folderName)
   const description = useDmsSetupStore((state) => state.description)
   const fields = useDmsSetupStore((state) => state.fields)
@@ -86,12 +82,12 @@ const ReviewLaunchStep = () => {
   )
   const setStep = useDmsSetupStore((state) => state.setStep)
 
+  // Setup is done: go straight to the folders (no popup).
   const handleFinishDmsSetup = () => {
     setIsSetupStarted(false)
     resetSetup()
     navigate({ replace: true, to: '/folders' })
   }
-
 
   const selectedStorage =
     dmsStorageOptions.find((item) => item.id === storageId) ??
@@ -168,7 +164,7 @@ const ReviewLaunchStep = () => {
       }
 
       setIsSetupCompleted(true)
-      setShowCelebration(true)
+      handleFinishDmsSetup()
     } catch (e: any) {
       console.error(e)
       showToast({
@@ -187,20 +183,6 @@ const ReviewLaunchStep = () => {
   const storageSubtitle = isEzofisStorage
     ? 'Connected to store the documents'
     : storageConnectorLabel || selectedStorage.subtitle
-
-  if (showCelebration) {
-    return (
-      <SuccessCelebration
-        buttonIcon='tabler:folder'
-        buttonLabel='Go to Folders'
-        description={'Your DMS folder workspace is ready.\nStart storing, organizing, and managing your documents with your configured storage.'}
-        loadingLabel='Opening folders...'
-        title='DMS Folder Setup Completed!'
-        onCreateRequest={handleFinishDmsSetup}
-        onClose={() => setShowCelebration(false)}
-      />
-    )
-  }
 
   return (
     <StepLayout

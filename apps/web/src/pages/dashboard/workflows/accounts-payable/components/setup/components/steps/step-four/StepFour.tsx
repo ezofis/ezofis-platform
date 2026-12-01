@@ -642,60 +642,65 @@ const StepFour = () => {
         return
       }
 
-      // 3.5. Upload Master File (PO Master.xlsx or custom file)
-      try {
-        let file: File
+      // 3.5. Upload Master File (PO Master.xlsx or custom file). Skipped when the customer has no PO master file yet
+      // (App only): they import it later from the PO master entries page, and no demo data goes into their App.
+      const poMasterSkipped =
+        !!erpSettings.skipPoMaster && !erpSettings.templateUploaded
+      if (!poMasterSkipped) {
+        try {
+          let file: File
 
-        if (
-          erpSettings.system === 'FILE_BASED_IMPORT' &&
-          erpSettings.uploadedTemplate &&
-          erpSettings.mapping
-        ) {
-          file = await updateFileHeaders(
-            erpSettings.uploadedTemplate,
-            erpSettings.mapping,
-            erpSettings.lineItemMapping,
-          )
-        } else {
-          const fileResponse = await fetch(poMasterUrl)
-          if (!fileResponse.ok) {
-            throw new Error(
-              `Failed to fetch PO Master asset: ${fileResponse.statusText}`,
+          if (
+            erpSettings.system === 'FILE_BASED_IMPORT' &&
+            erpSettings.uploadedTemplate &&
+            erpSettings.mapping
+          ) {
+            file = await updateFileHeaders(
+              erpSettings.uploadedTemplate,
+              erpSettings.mapping,
+              erpSettings.lineItemMapping,
             )
+          } else {
+            const fileResponse = await fetch(poMasterUrl)
+            if (!fileResponse.ok) {
+              throw new Error(
+                `Failed to fetch PO Master asset: ${fileResponse.statusText}`,
+              )
+            }
+            const fileBlob = await fileResponse.blob()
+            if (!fileBlob) {
+              throw new Error('Failed to parse PO Master blob')
+            }
+            file = new File([fileBlob], 'PO Master.xlsx', {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            })
           }
-          const fileBlob = await fileResponse.blob()
-          if (!fileBlob) {
-            throw new Error('Failed to parse PO Master blob')
+
+          const uploadPayload = {
+            file,
+            formId: masterFormId,
+            instanceId: '',
+            workflowId: '',
           }
-          file = new File([fileBlob], 'PO Master.xlsx', {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          })
-        }
 
-        const uploadPayload = {
-          file,
-          formId: masterFormId,
-          instanceId: '',
-          workflowId: '',
-        }
-
-        const uploadRes = await formApi.uploadMasterFile(uploadPayload)
-        if (uploadRes.error) {
+          const uploadRes = await formApi.uploadMasterFile(uploadPayload)
+          if (uploadRes.error) {
+            showToast({
+              message: `Failed to upload PO Master file: ${uploadRes.error}`,
+              variant: 'error',
+            })
+            setIsSaving(false)
+            return
+          }
+        } catch (uploadError: any) {
+          console.error('Error uploading master file:', uploadError)
           showToast({
-            message: `Failed to upload PO Master file: ${uploadRes.error}`,
+            message: `Error uploading PO Master file: ${uploadError.message || uploadError}`,
             variant: 'error',
           })
           setIsSaving(false)
           return
         }
-      } catch (uploadError: any) {
-        console.error('Error uploading master file:', uploadError)
-        showToast({
-          message: `Error uploading PO Master file: ${uploadError.message || uploadError}`,
-          variant: 'error',
-        })
-        setIsSaving(false)
-        return
       }
 
       // 4. Prepare Workflow payload with dynamic folderId, formId, masterFormId, and userId placeholders replacement
@@ -779,13 +784,26 @@ const StepFour = () => {
         return
       }
 
+      // Saved on the server; keep the signed-in session in step. Without this the session still says "setup not done"
+      // (configuration 0), and the next session update re-locks the app and sends the user back to the dashboard.
+      // setSession also marks the AP setup complete and releases the navigation lock.
+      const latestSession = authUserStore.getState().session
+      if (latestSession) {
+        authUserStore.getState().setSession({
+          ...latestSession,
+          configuration: 1,
+        })
+      }
+
       // Setup is done: go straight to the "Try with Sample Invoice" request page (no popup).
       closeNewRequest()
       setPendingOpenNewRequest(true)
       apComplete(true)
       clearNavigationLock(false)
+      // Stay on this step (button spinning) until the request page is open. Closing the setup first showed the empty
+      // dashboard in between.
+      await navigate({ to: '/requests' })
       closeSetup()
-      void navigate({ to: '/requests' })
     } catch (e: any) {
       console.error(e)
       showToast({
@@ -843,8 +861,12 @@ const StepFour = () => {
               iconBg='bg-blue-1 dark:bg-blue-9/20'
               iconColor='text-blue-11'
               label={t`Data Destination`}
-              subtitle='Connected & Verified'
               title={getErpName()}
+              subtitle={
+                erpSettings.skipPoMaster && !erpSettings.templateUploaded
+                  ? 'Import it later'
+                  : 'Connected & Verified'
+              }
             />
             <ProtocolCard
               icon='tabler:brain'

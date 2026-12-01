@@ -101,10 +101,14 @@ const Integrations = () => {
           ? t`System Default`
           : erpSettings.system === 'QuickBooks'
             ? erpSettings.account || t`Not configured`
-            : erpSettings.importMethod === 'import'
-              ? erpSettings.selectedFormName || t`Not configured`
-              : erpSettings.uploadedTemplate?.name ||
-                (erpSettings.wantsFileBasedImport ? t`N/A` : t`Not configured`),
+            : erpSettings.skipPoMaster && !erpSettings.templateUploaded
+              ? t`Import later`
+              : erpSettings.importMethod === 'import'
+                ? erpSettings.selectedFormName || t`Not configured`
+                : erpSettings.uploadedTemplate?.name ||
+                  (erpSettings.wantsFileBasedImport
+                    ? t`N/A`
+                    : t`Not configured`),
       icon: getErpIcon(),
       iconBgColor: getErpIconBg(),
       iconColor: getErpIconColor(),

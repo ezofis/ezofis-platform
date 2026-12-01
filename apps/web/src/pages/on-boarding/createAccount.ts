@@ -1,6 +1,5 @@
 import { apiRouter } from '@/api/apiRouter'
 import { savePendingSignup } from '@/api/v6/pendingSignup'
-import showToast from '@/components/base/toast/showToast'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import onBoardingStore from './stores/onBoardingStore'
@@ -102,11 +101,9 @@ export const createAccount = async (
     setisApSetUpCompleted(false)
     setIsSetupStarted(true)
 
+    // No "success" toast here: the "Your workspace is active" screen is still loading (sandbox, setup), so a success
+    // message in the middle made it read as loading, done, loading again.
     created = true
-    showToast({
-      message: 'Account Setup Completed Successfully',
-      variant: 'success',
-    })
     return ''
   } catch (err: unknown) {
     console.error(err)

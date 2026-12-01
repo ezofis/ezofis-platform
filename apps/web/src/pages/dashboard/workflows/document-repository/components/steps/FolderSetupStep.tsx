@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useLingui } from '@lingui/react/macro'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ProfileAnswers } from '@/api/v6/profileAnswers'
+import { getMyProfileAnswers } from '@/api/v6/profileAnswers'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
 import Icon from '@/components/base/icon/Icon'
@@ -9,6 +12,11 @@ import {
   StepFooter,
   StepLayout,
 } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/StepLayout'
+import {
+  DEFAULT_FOLDER_PROMPTS,
+  profileSummary,
+  suggestFolders,
+} from '@/pages/settings/helpers/folderSuggestions'
 import { generateFolderConfig } from '@/services/ai/folderConfig'
 import cn from '@/utils/cn'
 import useDmsSetupStore from '../../stores/useDmsSetupStore'
@@ -44,7 +52,11 @@ const commonFolderSuggestions = [
 ]
 
 const FolderSetupStep = () => {
+  const { i18n } = useLingui()
   const [showAllTemplates, setShowAllTemplates] = useState(false)
+  // Role, department and industry from sign-up; null until loaded, {} when they were skipped.
+  const [profile, setProfile] = useState<null | ProfileAnswers>(null)
+  const prefilled = useRef(false)
 
   const prompt = useDmsSetupStore((state) => state.prompt)
   const folderName = useDmsSetupStore((state) => state.folderName)
@@ -60,11 +72,36 @@ const FolderSetupStep = () => {
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
   const canContinue = Boolean(folderName.trim())
   const showGeneratedDetails = Boolean(folderName.trim() || description.trim())
+
+  useEffect(() => {
+    let cancelled = false
+    void getMyProfileAnswers().then((answers) => {
+      if (!cancelled) setProfile(answers)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Ideas that come from the user's own answers (not the general fall-back ones) go first.
+  const personal = useMemo(() => {
+    const general = new Set(DEFAULT_FOLDER_PROMPTS.map((p) => p.prompt))
+    return suggestFolders(profile ?? {})
+      .prompts.filter((p) => !general.has(p.prompt))
+      .map((p) => ({ label: i18n._(p.label), prompt: p.prompt }))
+  }, [i18n, profile])
+  const summary = profile ? profileSummary(profile) : ''
+  const templates = useMemo(() => {
+    const taken = new Set(personal.map((p) => p.prompt))
+    return [
+      ...personal,
+      ...commonFolderSuggestions.filter((c) => !taken.has(c.prompt)),
+    ]
+  }, [personal])
   const visibleTemplates = showAllTemplates
-    ? commonFolderSuggestions
-    : commonFolderSuggestions.slice(0, VISIBLE_TEMPLATE_COUNT)
-  const hasMoreTemplates =
-    commonFolderSuggestions.length > VISIBLE_TEMPLATE_COUNT
+    ? templates
+    : templates.slice(0, VISIBLE_TEMPLATE_COUNT)
+  const hasMoreTemplates = templates.length > VISIBLE_TEMPLATE_COUNT
 
   const applyGeneratedFields = (
     fields: Awaited<ReturnType<typeof generateFolderConfig>>['fields'],
@@ -93,9 +130,10 @@ const FolderSetupStep = () => {
     )
   }
 
-  const handleGenerate = async (overridePrompt?: string) => {
+  const handleGenerate = async (overridePrompt?: string, silent = false) => {
     const trimmed = (overridePrompt ?? prompt).trim()
     if (!trimmed) {
+      if (silent) return
       showToast({
         message: 'Describe your folder first so we can generate a setup.',
         variant: 'error',
@@ -114,15 +152,28 @@ const FolderSetupStep = () => {
       setDescription(suggestion.description)
       applyGeneratedFields(suggestion.fields)
     } catch (error: any) {
-      showToast({
-        message:
-          error?.message ?? 'Could not generate folder setup. Try again.',
-        variant: 'error',
-      })
+      // The automatic first suggestion stays quiet when it fails: the prompt is there to send again.
+      if (!silent) {
+        showToast({
+          message:
+            error?.message ?? 'Could not generate folder setup. Try again.',
+          variant: 'error',
+        })
+      }
     } finally {
       setIsGenerating(false)
     }
   }
+
+  // Once, when the answers are loaded and the user has not started typing: pick the most relevant idea and set the
+  // folder up from it, so they only check it and continue.
+  useEffect(() => {
+    if (prefilled.current || !profile || !personal.length) return
+    prefilled.current = true
+    if (prompt.trim() || folderName.trim()) return
+    void handleGenerate(personal[0].prompt, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, personal])
 
   const handleSuggestionClick = (
     suggestion: (typeof commonFolderSuggestions)[number],
@@ -150,10 +201,15 @@ const FolderSetupStep = () => {
         <div className='flex flex-wrap items-center gap-2'>
           {visibleTemplates.map((suggestion) => (
             <button
-              className='inline-flex items-center rounded-full border border-primary-4 bg-primary-2 px-3.5 py-1.5 text-12 font-semibold text-primary-11 transition hover:border-primary-9 hover:bg-primary-3 hover:text-primary-9 disabled:opacity-50'
               disabled={isGenerating}
               key={suggestion.label}
               type='button'
+              className={cn(
+                'inline-flex items-center rounded-full border px-3.5 py-1.5 text-12 font-semibold transition hover:border-primary-9 hover:bg-primary-3 hover:text-primary-9 disabled:opacity-50',
+                prompt === suggestion.prompt
+                  ? 'border-primary-9 bg-primary-3 text-primary-9'
+                  : 'border-primary-4 bg-primary-2 text-primary-11',
+              )}
               onClick={() => handleSuggestionClick(suggestion)}
             >
               {suggestion.label}
@@ -212,8 +268,9 @@ const FolderSetupStep = () => {
             </div>
           </div>
           <p className='text-12/4 text-gray-10'>
-            The more detail you give, the better we can suggest your folder
-            structure.
+            {personal.length && summary
+              ? `The first suggestion is picked for ${summary}. Check it, change it if you like, then continue.`
+              : 'The more detail you give, the better we can suggest your folder structure.'}
           </p>
         </div>
       </div>

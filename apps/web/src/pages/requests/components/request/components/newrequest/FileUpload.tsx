@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
-import { useMemo, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import workflowsApiV6 from '@/api/v6/workflows'
 import sample1 from '@/assets/Sample Invoices/inv-1.pdf'
@@ -42,6 +43,7 @@ import ipInv3 from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.pdf'
 import ipInv3Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.png'
 import ipInv4 from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.pdf'
 import ipInv4Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.png'
+import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
@@ -56,7 +58,10 @@ import {
   AnimateStagger,
 } from '../../../../../../components/common/animations'
 import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
-import { refreshSamplePoMasterDate } from './refreshSamplePoMaster'
+import {
+  checkPoMasterEmpty,
+  refreshSamplePoMasterDate,
+} from './refreshSamplePoMaster'
 import {
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
@@ -730,6 +735,41 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   const invoiceInputRef = useRef<HTMLInputElement>(null)
   const [isDragOver, setIsDragOver] = useState(false)
 
+  // The PO master has no entries yet (e.g. setup finished without importing it): the form to open to import or add them.
+  const navigate = useNavigate()
+  const closeNewRequest = requestStore((state) => state.closeNewRequest)
+  const [emptyPoMasterFormId, setEmptyPoMasterFormId] = useState<string | null>(
+    null,
+  )
+  const [isOpeningPoMaster, setIsOpeningPoMaster] = useState(false)
+  const goToPoMaster = async () => {
+    if (!emptyPoMasterFormId || isOpeningPoMaster) return
+    setIsOpeningPoMaster(true)
+    // Stay on this page (button spinning) until the entries page is open: closing the upload page first showed the
+    // empty request list in between.
+    await navigate({
+      params: { formId: emptyPoMasterFormId },
+      to: '/forms/$formId/entries',
+    })
+    closeNewRequest()
+  }
+  // Checked as soon as a new invoice is started, not only when a file is dropped: with no PO master entries there is
+  // nothing to match invoices against, so the message and the way to the entries page show straight away.
+  const rawWorkflowId = rawWorkflow?.id
+  useEffect(() => {
+    if (!rawWorkflowId) return
+    let cancelled = false
+    void checkPoMasterEmpty(rawWorkflow).then((master) => {
+      if (!cancelled)
+        setEmptyPoMasterFormId(master?.isEmpty ? master.formId : null)
+    })
+    return () => {
+      cancelled = true
+    }
+    // Once per workflow: later changes to the workflow object do not need another check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawWorkflowId])
+
   // Flow State
   const [uploadStatus, setUploadStatus] = useState<
     'idle' | 'uploading' | 'success' | 'error'
@@ -893,6 +933,11 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     fileList: FileList | File[] | null,
     isSample = false,
   ) => {
+    // No PO master entries: nothing can be uploaded until they are added (the message above the upload area says so).
+    if (emptyPoMasterFormId) {
+      resetInput(invoiceInputRef)
+      return
+    }
     const files = Array.from(fileList ?? [])
     const validFiles = files.filter(
       (f) => isSupportedDocument(f) && f.size <= MAX_SIZE,
@@ -939,6 +984,18 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     }
 
     setUploadStatus('uploading')
+
+    // Invoices are matched to purchase orders: with no PO master entries there is nothing to match against, so say what
+    // to configure and point to the PO master page instead of processing. A failed check never blocks the upload.
+    const poMaster = await checkPoMasterEmpty(rawWorkflow)
+    if (poMaster?.isEmpty) {
+      setUploadStatus('idle')
+      setSelectedSampleName(null)
+      setEmptyPoMasterFormId(poMaster.formId)
+      resetInput(invoiceInputRef)
+      return
+    }
+    setEmptyPoMasterFormId(null)
 
     let lastStubItem: {
       _localFileName: string
@@ -1133,6 +1190,34 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
           </p>
         </AnimateSlideUp>
 
+        {emptyPoMasterFormId && (
+          <AnimateSlideUp className='w-full max-w-3xl'>
+            <div
+              className='flex flex-wrap items-center gap-3 rounded-xl border border-primary-4 bg-primary-2 px-4 py-3'
+              role='status'
+            >
+              <Icon
+                className='size-5 shrink-0 text-primary-9'
+                name='lucide:info'
+              />
+              <div className='min-w-0 flex-1'>
+                <p className='text-13/5 font-semibold text-gray-13'>
+                  {t`PO master data needs to be set up first`}
+                </p>
+                <p className='text-12/4 text-gray-11'>
+                  {t`Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again.`}
+                </p>
+              </div>
+              <Button
+                label={t`Go to PO master data`}
+                loading={isOpeningPoMaster}
+                suffixIcon='lucide:arrow-right'
+                onClick={() => void goToPoMaster()}
+              />
+            </div>
+          </AnimateSlideUp>
+        )}
+
         {/* Upload Zone */}
         <AnimateSlideUp className='relative z-10 w-full max-w-3xl' delay={0.1}>
           <div className='group relative overflow-hidden rounded-xl border border-[var(--gray-3)] bg-surface p-2 shadow-sm transition-all duration-500 hover:shadow-md'>
@@ -1142,6 +1227,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
 
             <button
               aria-label={t`Upload invoice`}
+              disabled={Boolean(emptyPoMasterFormId)}
               type='button'
               className={[
                 'relative z-10 flex min-h-[140px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-[var(--primary-4)] px-8 py-6 text-center transition-all duration-500 ease-out sm:min-h-[128px]',
@@ -1150,6 +1236,9 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                   : 'bg-surface hover:border-[var(--primary-5)] hover:bg-[var(--primary-1)]/30',
                 uploadStatus === 'uploading'
                   ? 'pointer-events-none opacity-60'
+                  : '',
+                emptyPoMasterFormId
+                  ? 'pointer-events-none cursor-not-allowed opacity-50'
                   : '',
               ].join(' ')}
               onClick={() => invoiceInputRef.current?.click()}
@@ -1211,6 +1300,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
               <input
                 accept={DOCUMENT_ACCEPT}
                 className='hidden'
+                disabled={Boolean(emptyPoMasterFormId)}
                 ref={invoiceInputRef}
                 type='file'
                 multiple

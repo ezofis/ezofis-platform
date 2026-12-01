@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
+import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputText from '@/components/base/inputs/InputText'
 import authUserStore from '@/stores/authUserStore'
 import { saveOnboardingProgress } from '../createAccount'
@@ -74,13 +75,14 @@ const StepPersona = () => {
 
   return (
     <>
-      <div className='space-y-1'>
+      <div className='text-center'>
+        <IconIllustrated className='mb-5.5' icon='lucide:user-round-cog' />
         <h1 className='text-20/7 font-semibold text-gray-13'>
           {first
             ? `Hi ${first}, tell us a little about your work`
             : 'Tell us a little about your work'}
         </h1>
-        <p className='text-13/5 text-gray-11'>
+        <p className='mt-1.5 text-13/5 text-gray-11'>
           Optional · about 10 seconds · helps us show the right templates first.
         </p>
       </div>
