@@ -18,6 +18,7 @@ import {
 } from '@/components/common/animations'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import { downloadPoMasterTemplate } from '@/pages/dashboard/workflows/accounts-payable/utils/poMasterTemplate'
 import {
   compareHeaderSimilarity,
   normalizeFieldMapping,
@@ -650,6 +651,17 @@ const ErpSystem = () => {
                       <p className='text-11 text-gray-9'>
                         {t`Supports Excel (.xlsx, .xls) and CSV formats`}
                       </p>
+                      {/* Inside the clickable drop area: a click here must download, not open the file picker. */}
+                      <div onClick={(event) => event.stopPropagation()}>
+                        <Button
+                          color='gray'
+                          icon='tabler:download'
+                          label={t`Download sample PO master template`}
+                          size='sm'
+                          variant='outline'
+                          onClick={downloadPoMasterTemplate}
+                        />
+                      </div>
                     </div>
                   )}
                   {!inSandbox &&
