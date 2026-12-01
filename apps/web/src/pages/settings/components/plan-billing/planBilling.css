@@ -702,3 +702,192 @@
   text-align: center;
   color: var(--gray-10);
 }
+
+/* ---------- Paid: status card. Top: status (left) and next payment (right); foot: Upgrade plan ---------- */
+.pln-status {
+  overflow: hidden;
+  border: 1px solid var(--green-5);
+  border-radius: 12px;
+  background: var(--green-2);
+}
+.pln-status.warn {
+  border-color: var(--orange-5);
+  background: var(--orange-2);
+}
+.pln-status.warn .pln-active-ic {
+  background: var(--orange-9);
+}
+.pln-status-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+}
+.pln-status-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 1px;
+}
+.pln-status h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--gray-13);
+}
+.pln-status p {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--gray-11);
+}
+.pln-status-next {
+  flex: none;
+  padding-top: 1px;
+  padding-left: 20px;
+  border-left: 1px solid var(--green-5);
+  text-align: right;
+}
+.pln-status.warn .pln-status-next {
+  border-color: var(--orange-5);
+}
+.pln-status-next span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-10);
+}
+.pln-status-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px 12px 76px;
+  border-top: 1px solid var(--green-4);
+  background: var(--surface, #fff);
+}
+.pln-status.warn .pln-status-foot {
+  border-color: var(--orange-4);
+}
+@media (max-width: 640px) {
+  .pln-status-top {
+    flex-wrap: wrap;
+  }
+  .pln-status-next {
+    width: 100%;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--green-5);
+    border-left: 0;
+    text-align: left;
+  }
+  .pln-status-foot {
+    flex-wrap: wrap;
+    padding-left: 20px;
+  }
+}
+
+/* ---------- Paid: Billing details as label / value, edit on hover ---------- */
+.pln-kv {
+  border: 1px solid var(--gray-3);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.pln-kv-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 18px;
+}
+.pln-kv-row + .pln-kv-row {
+  border-top: 1px solid var(--gray-3);
+}
+.pln-kv-label {
+  padding-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--gray-10);
+}
+.pln-kv-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--gray-13);
+}
+.pln-kv-value > span {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.pln-kv-value .empty {
+  color: var(--gray-9);
+}
+.pln-kv-edit {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pln-kv-row:hover .pln-kv-edit,
+.pln-kv-edit:focus-visible {
+  opacity: 1;
+}
+.pln-kv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: pln-in 0.15s ease-out;
+}
+.pln-kv-acts {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .pln-kv-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .pln-kv-edit {
+    opacity: 1;
+  }
+}
+
+/* ---------- Paid: Invoices (number opens the viewer) ---------- */
+.pln-invoice-link {
+  font-weight: 600;
+  color: var(--gray-13);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.pln-invoice-link:hover,
+.pln-invoice-link:focus-visible {
+  color: var(--primary-9);
+  text-decoration: underline;
+}
+.pln-invoice-link:active {
+  color: var(--primary-11);
+}
+
+/* Billing details: one Save for every field being edited */
+.pln-kv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  animation: pln-in 0.15s ease-out;
+}
+.pln-kv-foot p {
+  margin-right: auto;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--gray-11);
+}
+@keyframes pln-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

@@ -5050,6 +5050,81 @@
         }
       }
     },
+    "/api/license/billing/details": {
+      "put": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "License page Billing details after payment: saves the bill-to details on the Stripe customer.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingDetailsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingDetailsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingDetailsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/license/billing/invoices/{invoiceId}/pdf": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "One of this workspace's invoices as a PDF (License page invoice viewer and download).",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/license/billing/portal": {
       "post": {
         "tags": [
@@ -42215,6 +42290,20 @@
         },
         "additionalProperties": false,
         "description": "Contact from the Billing details step (who receives invoices)."
+      },
+      "BillingDetailsRequest": {
+        "type": "object",
+        "properties": {
+          "billTo": {
+            "$ref": "#/components/schemas/BillToDetails"
+          },
+          "email": {
+            "type": "string",
+            "description": "Billing email that receives the invoices.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "BrandingDto": {
         "type": "object",
