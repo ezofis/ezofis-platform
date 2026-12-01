@@ -157,3 +157,12 @@ def test_record_sources_point_a_master_at_another_form_for_the_run_only():
 def test_bad_record_sources_are_refused(bad):
     with pytest.raises(ValueError):
         validate_overrides(with_records(), bad)
+
+
+async def test_the_records_section_lists_the_masters_a_step_can_point_elsewhere():
+    from app.agent_builder.draft_api import READ_SECTIONS, WRITE_SECTIONS, section_value
+
+    assert "records" in READ_SECTIONS and "records" not in WRITE_SECTIONS  # read only: the form is chosen per workflow step
+    got = await section_value(None, {"definition": with_records().to_dict()}, "records")
+    assert got == [{"name": "po_master", "description": "The PO master.", "form": "PO Master", "form_id": None},
+                   {"name": "vendors", "description": "Vendor list.", "form": None, "form_id": PO_FORM}]

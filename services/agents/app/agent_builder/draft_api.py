@@ -5,7 +5,7 @@ The node panel edits an agent's instructions, skills and rules, and shows the re
 ``api.py``; actions in ``api_common.DEFAULT_ROUTE_ACTIONS``: ``draft_read`` / ``draft_write`` need ``edit``, ``draft_settings_write`` ``manage``):
 
     GET  .../draft                         the editor view: etag, head version, live version, save mode, every section
-    GET  .../draft/sections/{section}      one section (instructions | skills | rules | knowledge | tables | checks | tools | output)
+    GET  .../draft/sections/{section}      one section (instructions | skills | rules | knowledge | tables | checks | tools | output | records)
     PUT  .../draft/sections/{section}      Save one section (instructions | skills | rules), needs the head's ETag (If-Match or body ``etag``)
     GET  .../draft/history                 every version: who, when, note, state
     GET  .../draft/diff?from=&to=          what changed between two versions (default: the head against the one before it)
@@ -38,7 +38,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records")
 WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools")
 # Sections written only by the per-tool routes of ``connector_tools_api.py`` (not in the draft view's section list): section -> definition key.
 CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools"}
@@ -194,6 +194,9 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return [_rule_view(r) for r in raw.get("rules", [])]
     if section == "checks":
         return [{k: v for k, v in c.items()} for c in raw.get("validators", [])]
+    if section == "records":  # the master forms the agent reads (find_record); a workflow step may point each at its own form
+        return [{"name": r["name"], "description": r.get("description") or "", "form": r.get("form"), "form_id": r.get("form_id")}
+                for r in raw.get("records", [])]
     if section == "tools":
         return {"enabled": list(d.tools), "required": list(d.required_tools)}
     if section == "formula_tools":  # user-defined formula tools (P4-6a), saved as a whole list; per-tool routes live in formula_api.py

@@ -70,6 +70,8 @@ export interface AgentNodeSettings {
     steps?: Record<string, string>
   }
   pinnedVersion?: number
+  /** The agent's master name (e.g. `po_master`) -> the form this step uses instead of the agent's own. */
+  recordSources?: Record<string, string>
   runMode?: 'auto' | 'on_request'
   schemaVersion?: 1
   scoring?: {
@@ -132,6 +134,23 @@ export const cleanAgentNode = (node: AgentNodeSettings): AgentNodeSettings => {
     out.onFailed = { policy: 'stop' }
   }
   if (out.onFailed.policy !== 'retry') delete out.onFailed.maxAttempts
+  if (out.recordSources && !Object.keys(out.recordSources).length) {
+    delete out.recordSources
+  }
+  return out
+}
+
+/** Point one of the agent's masters at a form for this step, or back to the agent's own form (`null`). */
+export const setRecordSource = (
+  node: AgentNodeSettings,
+  name: string,
+  formId: string | null,
+): AgentNodeSettings => {
+  const next = { ...(node.recordSources || {}) }
+  if (formId) next[name] = formId
+  else delete next[name]
+  const out: AgentNodeSettings = { ...node, recordSources: next }
+  if (!Object.keys(next).length) delete out.recordSources
   return out
 }
 
