@@ -10,6 +10,8 @@ export type InfoCardSize = 'sm' | 'md'
 type InfoCardProps = {
   className?: string
   description: string
+  /** Extra content under the description (e.g. a call to action); clicks on it do not collapse the card. */
+  footer?: ReactNode
   icon?: string
   showAccent?: boolean
   showVideo?: boolean
@@ -128,6 +130,7 @@ const embedSrc = (url: string) => {
 export default function InfoCard({
   className,
   description,
+  footer,
   icon,
   resolveVideoUrl,
   showAccent = true,
@@ -289,6 +292,14 @@ export default function InfoCard({
             <p className={cn('border-t', sizes.description, tone.divider)}>
               {description}
             </p>
+          ) : null}
+          {footer && expanded ? (
+            <div
+              className={cn('border-t', sizes.description, tone.divider)}
+              data-info-card-ignore
+            >
+              {footer}
+            </div>
           ) : null}
         </div>
       </div>
