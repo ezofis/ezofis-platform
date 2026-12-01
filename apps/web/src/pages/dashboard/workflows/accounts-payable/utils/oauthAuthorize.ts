@@ -5,7 +5,10 @@ import {
   rememberConnectorOAuthReturn,
   takeConnectorOAuthResult,
 } from '@/lib/connectorOAuthReturn'
-import { saveApSetupSnapshot } from '../stores/apSetupOAuthSnapshot'
+import {
+  clearApSetupSnapshot,
+  saveApSetupSnapshot,
+} from '../stores/apSetupOAuthSnapshot'
 import setupStore, { type ApSetupSnapshotState } from '../stores/useSetupStore'
 
 const PROVIDER_CODE_BY_VALUE: Record<string, OAuthProviderCode> = {
@@ -82,7 +85,10 @@ export const useApOAuthResult = (
   // Runs once on mount: the result is removed when taken, so a second run finds nothing.
   useEffect(() => {
     const result = takeConnectorOAuthResult(section)
-    if (result) onResult(result)
+    if (!result) return
+    // The wizard is back where it was; a later reload starts the setup normally.
+    clearApSetupSnapshot()
+    onResult(result)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section])
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { takeApSetupSnapshot } from './apSetupOAuthSnapshot'
+import { peekApSetupSnapshot } from './apSetupOAuthSnapshot'
 
 type EmailSettings = {
   /** Connected mailbox / connector display name */
@@ -143,7 +143,7 @@ export type ApSetupSnapshotState = Pick<
 
 /** Back from a sign-in: start where the wizard was. Nothing is "connecting" any more; each step reads the result. */
 const restoredSnapshot = (): Partial<ApSetupSnapshotState> => {
-  const snapshot = takeApSetupSnapshot<ApSetupSnapshotState>()
+  const snapshot = peekApSetupSnapshot<ApSetupSnapshotState>()
   if (!snapshot) return {}
   return {
     emailSettings: { ...snapshot.emailSettings, isConnecting: false },

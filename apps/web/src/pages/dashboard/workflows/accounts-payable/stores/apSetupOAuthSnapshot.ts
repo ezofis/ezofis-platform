@@ -35,19 +35,31 @@ export const saveApSetupSnapshot = <T>(state: T) => {
 }
 
 /**
- * The saved wizard state, when this tab is back on the page the sign-in left from. Removed once taken, so
- * a later reload starts fresh. Not taken on other pages (e.g. /auth, which also loads the store).
+ * The saved wizard state, when this tab is back on the page the sign-in left from (not on other pages,
+ * e.g. /auth, which also loads the store). Read-only: the store can be loaded more than once (Vite dev
+ * reloads), and each copy must see it. The step clears it once it has the sign-in result.
  */
-export const takeApSetupSnapshot = <T>(): T | null => {
+export const peekApSetupSnapshot = <T>(): T | null => {
   if (typeof window === 'undefined') return null
   try {
     const raw = sessionStorage.getItem(SNAPSHOT_KEY)
     if (!raw) return null
     const value = JSON.parse(raw) as Snapshot<T>
     if (value.returnTo !== currentPath()) return null
-    sessionStorage.removeItem(SNAPSHOT_KEY)
-    return Date.now() - value.at > MAX_AGE_MS ? null : value.state
+    if (Date.now() - value.at > MAX_AGE_MS) {
+      sessionStorage.removeItem(SNAPSHOT_KEY)
+      return null
+    }
+    return value.state
   } catch {
     return null
+  }
+}
+
+export const clearApSetupSnapshot = () => {
+  try {
+    sessionStorage.removeItem(SNAPSHOT_KEY)
+  } catch {
+    // ignore
   }
 }
