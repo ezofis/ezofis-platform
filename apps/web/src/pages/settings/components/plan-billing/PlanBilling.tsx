@@ -480,13 +480,16 @@ export default function PlanBilling({ onBack }: Props) {
         headerDescription={STEPS[step]?.description}
         headerTitle={STEPS[step]?.title}
         hideGuide={step === 0 && isTrial}
-        isNextDisabled={step === 0 && Boolean(planError)}
         isNextHidden={step === 0}
         isSaving={pay.isPending}
         moduleTitle={msg`License & Subscription`}
         nextLabel={t`Continue`}
         saveLabel={t`Continue to payment`}
         steps={steps}
+        // Continue to payment stays off until every required billing field is filled in and valid.
+        isNextDisabled={
+          step === 0 ? Boolean(planError) : contactInvalid || !plan.data
+        }
         onBack={() => setStep((s) => Math.max(s - 1, 0))}
         onBackToSettings={onBack}
         onCancel={onBack}
