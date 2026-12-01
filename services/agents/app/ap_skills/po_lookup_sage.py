@@ -1,6 +1,7 @@
 """po_lookup_sage — PO from Sage when no PO master form is configured."""
 from __future__ import annotations
 
+from app.ap_skills.po_text import po_label
 from app.ap_skills.types import ApContext, ApSkillError, ApSkillResult, field_text, invoice_from
 
 SKILL_ID = "po_lookup_sage"
@@ -68,6 +69,6 @@ async def run(ctx: ApContext) -> ApSkillResult:
             "po": po,
             "source": "sage",
             "connector_id": connector_id or None,
-            "reason": f"Sage PO {po_number} found." if po else f"Sage PO {po_number} not found.",
+            "reason": f"Sage {po_label(po_number)} found." if po else f"Sage {po_label(po_number)} not found.",
         },
     )

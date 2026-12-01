@@ -1,6 +1,7 @@
 """po_lookup_quickbooks — PO from QuickBooks connector when resource=QUICKBOOKS."""
 from __future__ import annotations
 
+from app.ap_skills.po_text import po_label
 from app.ap_skills.types import ApContext, ApSkillError, ApSkillResult, field_text, invoice_from
 
 SKILL_ID = "po_lookup_quickbooks"
@@ -64,9 +65,9 @@ async def run(ctx: ApContext) -> ApSkillResult:
             "source": "quickbooks",
             "connector_id": connector_id or None,
             "reason": (
-                f"QuickBooks PO {po_number} found."
+                f"QuickBooks {po_label(po_number)} found."
                 if po
-                else f"QuickBooks PO {po_number} not found."
+                else f"QuickBooks {po_label(po_number)} not found."
             ),
         },
     )
