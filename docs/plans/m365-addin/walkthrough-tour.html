@@ -1,0 +1,773 @@
+<title>EZOFIS for Microsoft 365 Tour</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&family=Poppins:wght@500;600;700&display=swap">
+<style>
+/* Layout: screen list on the left, a mock Office window as the stage, guided tour tooltips over it. Tokens follow the EZOFIS web theme (apps/web/src/styles). */
+:root{
+  --bg:#f6f3fb; --surface:#ffffff; --muted:#f6f6f9; --border:#e6e6ef; --border-strong:#dadae5;
+  --text:#1f2937; --text-2:#4d4d73; --text-3:#8181a0;
+  --primary:#7c5cff; --primary-hover:#6a4cf0; --primary-soft:#f3f0ff; --primary-soft-2:#e7d8ff; --on-primary:#ffffff;
+  --cyan:#00a2c7; --cyan-soft:#def7f9;
+  --green:#218358; --green-soft:#e6f6ed; --amber:#cc4e00; --amber-soft:#fff1e7; --red:#ce2c31; --red-soft:#feebec;
+  --chrome:#eeeef4; --chrome-2:#e4e4ee; --page:#ffffff; --scrim:rgb(31 41 55 / .42); --ai:#8300e6; --hl:#fff3b0;
+  --shadow-md:0 4px 12px -2px rgb(15 23 42 / .08); --shadow-lg:0 12px 32px -8px rgb(15 23 42 / .18);
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --font-head:'Poppins','Inter',system-ui,sans-serif;
+  --radius:5px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#000000; --surface:#121113; --muted:#1a191b; --border:#232225; --border-strong:#2e2d31;
+  --text:#eeeef0; --text-2:#b5b2bc; --text-3:#7c7a85;
+  --primary:#a855f7; --primary-hover:#9b47e9; --primary-soft:#2e1945; --primary-soft-2:#3c1c5b; --on-primary:#ffffff;
+  --cyan:#4ccce6; --cyan-soft:#0b2e36; --green:#3dd68c; --green-soft:#132d21; --amber:#ffa057; --amber-soft:#331e0b; --red:#ff9592; --red-soft:#3b1219;
+  --chrome:#1a191b; --chrome-2:#232225; --page:#1c1b1e; --scrim:rgb(0 0 0 / .58); --ai:#d09dff; --hl:#4a3d0a;
+  --shadow-md:0 4px 12px -2px rgb(0 0 0 / .5); --shadow-lg:0 12px 32px -8px rgb(0 0 0 / .7); color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#000000; --surface:#121113; --muted:#1a191b; --border:#232225; --border-strong:#2e2d31;
+  --text:#eeeef0; --text-2:#b5b2bc; --text-3:#7c7a85;
+  --primary:#a855f7; --primary-hover:#9b47e9; --primary-soft:#2e1945; --primary-soft-2:#3c1c5b; --on-primary:#ffffff;
+  --cyan:#4ccce6; --cyan-soft:#0b2e36; --green:#3dd68c; --green-soft:#132d21; --amber:#ffa057; --amber-soft:#331e0b; --red:#ff9592; --red-soft:#3b1219;
+  --chrome:#1a191b; --chrome-2:#232225; --page:#1c1b1e; --scrim:rgb(0 0 0 / .58); --ai:#d09dff; --hl:#4a3d0a;
+  --shadow-md:0 4px 12px -2px rgb(0 0 0 / .5); --shadow-lg:0 12px 32px -8px rgb(0 0 0 / .7); color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wrap{max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+
+/* header */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top img{width:40px;height:40px}
+.top h1{font-family:var(--font-head);font-size:22px;font-weight:600;margin:0;line-height:1.2;text-wrap:balance}
+.top p{margin:2px 0 0;color:var(--text-2);font-size:13.5px}
+.top .grow{flex:1;min-width:220px}
+.mode{display:flex;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden;background:var(--surface)}
+.mode button{border:0;background:none;padding:7px 14px;font-size:13px;font-weight:500;color:var(--text-2)}
+.mode button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary)}
+
+/* main grid */
+.main{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.nav{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.nav h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:12px 8px 4px;font-weight:600}
+.nav h3:first-child{margin-top:4px}
+.nav button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:5px;font-size:13px;color:var(--text-2)}
+.nav button:hover{background:var(--muted);color:var(--text)}
+.nav button[aria-current="true"]{background:var(--primary-soft);color:var(--text);font-weight:600}
+.nav .n{font-variant-numeric:tabular-nums;color:var(--text-3);font-size:11.5px;min-width:18px}
+.content{min-width:0;display:flex;flex-direction:column;gap:14px}
+.sc-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
+.sc-head h2{font-family:var(--font-head);font-size:20px;font-weight:600;margin:0;line-height:1.25}
+.sc-head p{margin:4px 0 0;color:var(--text-2);max-width:70ch}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text-2);background:var(--surface);white-space:nowrap}
+.tag.p1{border-color:transparent;background:var(--primary-soft);color:var(--text)}
+.tag.p2{border-color:transparent;background:var(--cyan-soft);color:var(--text)}
+.tag.p3{border-color:transparent;background:var(--muted);color:var(--text)}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn-o{border:1px solid var(--border-strong);background:var(--surface);border-radius:6px;padding:7px 12px;font-size:13px;font-weight:500}
+.btn-o:hover{background:var(--muted)}
+.btn-f{border:1px solid var(--primary);background:var(--primary);color:var(--on-primary);border-radius:6px;padding:7px 14px;font-size:13px;font-weight:600}
+.btn-f:hover{background:var(--primary-hover)}
+.prog{font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.dots{display:flex;gap:5px}
+.dots button{width:9px;height:9px;padding:0;border-radius:50%;border:0;background:var(--border-strong)}
+.dots button[aria-current="true"]{background:var(--primary);width:22px;border-radius:5px}
+.stage-scroll{overflow-x:auto;border-radius:10px;-webkit-overflow-scrolling:touch}
+.stage{position:relative;width:1020px;padding:10px}
+.hint{font-size:12.5px;color:var(--text-3)}
+.kbd{font-family:var(--font-body);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;background:var(--surface)}
+
+/* ---------- mock Office window ---------- */
+.win{background:var(--surface);border:1px solid var(--border-strong);border-radius:9px;box-shadow:var(--shadow-lg);overflow:hidden;font-size:12.5px}
+.titlebar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--chrome-2);border-bottom:1px solid var(--border)}
+.lights{display:flex;gap:5px;margin-right:6px}.lights i{width:10px;height:10px;border-radius:50%;background:var(--border-strong)}
+.appmark{width:18px;height:18px;border-radius:4px;background:var(--text-2);color:var(--surface);font-weight:700;font-size:10.5px;display:grid;place-items:center}
+.titlebar b{font-weight:600}
+.tb-file{color:var(--text-2);margin-left:6px}
+.tb-user{margin-left:auto;width:22px;height:22px;border-radius:50%;background:var(--primary-soft-2);color:var(--text);font-size:10px;font-weight:600;display:grid;place-items:center}
+.ribbon{background:var(--chrome);border-bottom:1px solid var(--border)}
+.rtabs{display:flex;gap:16px;padding:5px 14px 0;color:var(--text-2)}
+.rtabs span{padding-bottom:4px}
+.rtabs .on{color:var(--text);font-weight:600;border-bottom:2px solid var(--text-2)}
+.rbar{display:flex;align-items:stretch;gap:10px;padding:6px 10px 7px}
+.rgroup{display:flex;gap:2px;align-items:stretch;padding:2px 8px 0;border-right:1px solid var(--border-strong);position:relative;padding-bottom:13px}
+.rgroup:after{content:attr(data-label);position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:10px;color:var(--text-3)}
+.rbtn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 6px;border-radius:4px;font-size:10.5px;color:var(--text-2);min-width:46px}
+.rbtn .ico{width:20px;height:20px;border-radius:4px;background:var(--chrome-2)}
+.rgroup.ez{background:var(--primary-soft);border-radius:6px;border-right:0}
+.rgroup.ez .rbtn{color:var(--text)}
+.rgroup.ez .rbtn img{width:20px;height:20px}
+.rgroup.ez .rbtn svg{width:20px;height:20px}
+.win-body{display:grid;grid-template-columns:minmax(0,1fr);min-height:540px}
+.win-body.has-pane{grid-template-columns:minmax(0,1fr) 340px}
+.canvas{background:var(--chrome);padding:18px;min-width:0}
+.pane{background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;gap:12px;padding:0 14px 16px}
+.pane-head{display:flex;align-items:center;gap:8px;margin:0 -14px;padding:10px 14px;border-bottom:1px solid var(--border)}
+.pane-head img{width:22px;height:22px}
+.pane-head b{font-size:13.5px}
+.pane-head .tenant{margin-left:auto;font-size:11.5px;color:var(--text-2);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
+.pane h4{margin:0;font-size:13.5px;font-weight:600}
+.sub{color:var(--text-3);font-size:11.5px}
+.lbl{font-size:11.5px;color:var(--text-2);font-weight:500;margin-bottom:3px;display:flex;align-items:center;gap:6px}
+.inp{border:1px solid var(--border-strong);border-radius:var(--radius);padding:6px 9px;background:var(--surface);min-height:30px;display:flex;align-items:center;gap:6px;color:var(--text)}
+.inp.ph{color:var(--text-3)}
+.inp.req{border-color:var(--red)}
+.inp.ta{align-items:flex-start;min-height:62px;line-height:1.45}
+.ai-val{background:var(--primary-soft);border-color:var(--primary-soft-2)}
+.src{font-size:10.5px;color:var(--text-3)}
+.b{border-radius:var(--radius);padding:6px 12px;font-weight:600;font-size:12px;border:1px solid var(--border-strong);background:var(--surface);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.b.pri{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.b.gr{background:var(--green);border-color:var(--green);color:var(--surface)}
+.b.ghost{border-color:transparent;background:none;color:var(--text-2)}
+.b.full{width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:8px}
+.chip{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--muted);border:1px solid var(--border);color:var(--text-2);white-space:nowrap}
+.chip.on{background:var(--primary-soft);border-color:var(--primary-soft-2);color:var(--text)}
+.pill{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.warn{background:var(--amber-soft);color:var(--amber)}
+.pill.bad{background:var(--red-soft);color:var(--red)}
+.pill.info{background:var(--primary-soft);color:var(--text)}
+.card{border:1px solid var(--border);border-radius:7px;padding:10px;background:var(--surface);display:flex;flex-direction:column;gap:7px}
+.card.ai{border-color:var(--primary-soft-2);background:linear-gradient(var(--primary-soft),var(--primary-soft))}
+.card.warn{border-color:var(--amber);background:var(--amber-soft)}
+.card.dash{border-style:dashed;background:none}
+.aitag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--ai)}
+.ai-ic{width:12px;height:12px;flex:none}
+.ai-ic path{fill:none;stroke:var(--ai);stroke-width:2}
+.ai-ic.lg{width:16px;height:16px}
+.tabs{display:flex;gap:14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-2)}
+.tabs span{padding:6px 0}
+.tabs .on{color:var(--text);font-weight:600;border-bottom:2px solid var(--primary)}
+.list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:7px}
+.li{display:flex;gap:9px;padding:8px 10px;border-bottom:1px solid var(--border);align-items:flex-start}
+.li:last-child{border-bottom:0}
+.li .t{font-weight:600}
+.li .grow{flex:1;min-width:0}
+.fi{width:22px;height:26px;border-radius:3px;flex:none;display:grid;place-items:center;font-size:8.5px;font-weight:700;color:var(--surface)}
+.fi.w{background:#3e63dd}.fi.x{background:#30a46c}.fi.p{background:#e5484d}.fi.d{background:#d6409f}
+.sw{width:28px;height:16px;border-radius:999px;background:var(--border-strong);position:relative;flex:none}
+.sw:after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--surface);top:2px;left:2px}
+.sw.on{background:var(--primary)}.sw.on:after{left:14px}
+.radio{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--border-strong);flex:none}
+.radio.on{border:4px solid var(--primary)}
+.cb{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--border-strong);flex:none}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:700;flex:none;background:var(--cyan-soft);color:var(--text)}
+.av.p{background:var(--primary-soft-2)}
+.divider{display:flex;align-items:center;gap:8px;color:var(--text-3);font-size:11px}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--border)}
+.ico-s{width:14px;height:14px;flex:none}
+.ico-s path,.ico-s circle,.ico-s rect{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* document page */
+.sheet{background:var(--page);max-width:520px;margin:0 auto;padding:30px 38px;box-shadow:var(--shadow-md);border-radius:2px;min-height:480px;font-size:12px;line-height:1.65;color:var(--text)}
+.sheet h5{font-family:var(--font-head);font-size:16px;margin:0 0 2px}
+.sheet .meta{color:var(--text-3);font-size:11px;margin-bottom:14px}
+.sheet p{margin:0 0 9px}
+.mark{background:var(--hl);border-radius:2px;padding:0 2px}
+.mark.red{background:var(--red-soft);text-decoration:underline wavy var(--red);text-underline-offset:3px}
+.slide{background:var(--page);aspect-ratio:16/9;max-width:560px;margin:20px auto;box-shadow:var(--shadow-md);border-radius:3px;padding:28px;display:flex;flex-direction:column;gap:10px}
+.slide h5{font-family:var(--font-head);font-size:22px;margin:0}
+.slide .bars{display:flex;gap:12px;align-items:flex-end;height:120px;margin-top:auto}
+.slide .bars i{flex:1;background:var(--primary-soft-2);border-radius:3px 3px 0 0}
+.slide .bars i.k{background:var(--primary)}
+
+/* outlook */
+.ol{display:grid;grid-template-columns:190px minmax(0,1fr);height:100%;min-height:540px;margin:-18px;background:var(--surface)}
+.ol-list{border-right:1px solid var(--border);background:var(--muted)}
+.ol-item{padding:9px 11px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:1px;font-size:11.5px}
+.ol-item b{font-size:12px}
+.ol-item.sel{background:var(--primary-soft);box-shadow:inset 3px 0 0 var(--primary)}
+.ol-item span{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ol-read{padding:18px 22px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ol-read h5{font-size:16px;margin:0;font-family:var(--font-head);font-weight:600}
+.from{display:flex;gap:9px;align-items:center}
+.att{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:11.5px;background:var(--surface)}
+.mail-card{border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;max-width:520px}
+.mail-card .mc-h{background:var(--primary-soft);padding:10px 12px;display:flex;align-items:center;gap:8px}
+.mail-card .mc-h img{width:20px;height:20px}
+.mail-card .mc-b{padding:12px;display:flex;flex-direction:column;gap:10px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:12px}
+.kv span{color:var(--text-3)}
+.compose .fld{display:flex;gap:10px;border-bottom:1px solid var(--border);padding:6px 0;color:var(--text-2)}
+.compose .fld b{color:var(--text);font-weight:500}
+
+/* excel */
+.fx{display:flex;gap:8px;align-items:center;border:1px solid var(--border);background:var(--surface);padding:4px 8px;font-size:12px;margin-bottom:8px;border-radius:3px}
+.fx .nm{color:var(--text-3);border-right:1px solid var(--border);padding-right:8px;width:40px}
+.grid{display:grid;grid-template-columns:30px 90px 160px 110px 90px 90px;font-size:11.5px;background:var(--surface);border:1px solid var(--border);width:max-content}
+.grid div{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:3px 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.grid .h{background:var(--chrome-2);color:var(--text-3);text-align:center;padding:2px}
+.grid .sp{background:var(--primary-soft)}
+.grid .hd{font-weight:600;background:var(--primary-soft)}
+.grid .num{text-align:right}
+
+/* chat / teams / admin */
+.chat{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.bubble{align-self:flex-end;background:var(--primary-soft);border-radius:10px 10px 2px 10px;padding:8px 12px;max-width:80%}
+.reply{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.mention{background:var(--primary-soft-2);border-radius:4px;padding:0 4px;font-weight:600}
+.composer{border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);padding:10px 12px;display:flex;gap:8px;align-items:center;color:var(--text-3)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px;background:var(--surface)}
+.tbl th{text-align:left;font-weight:600;color:var(--text-3);font-size:11px;padding:7px 8px;border-bottom:1px solid var(--border);background:var(--muted)}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.tbl tr.exp td{background:var(--primary-soft)}
+.sidenav{display:flex;flex-direction:column;gap:2px;width:170px;flex:none;font-size:12px}
+.sidenav span{padding:6px 10px;border-radius:5px;color:var(--text-2)}
+.sidenav span.on{background:var(--primary-soft);color:var(--text);font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.step-tl{display:flex;flex-direction:column;gap:0}
+.step-tl .s{display:flex;gap:8px;align-items:flex-start;padding:5px 0;position:relative}
+.step-tl .dot{width:16px;height:16px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:9px;font-weight:700;margin-top:1px}
+.dot.done{background:var(--green);color:var(--surface)}
+.dot.wait{background:var(--amber-soft);border:1.5px solid var(--amber)}
+.dot.todo{border:1.5px solid var(--border-strong)}
+
+/* ---------- tour ---------- */
+.tour-on{position:relative;z-index:3;border-radius:6px;box-shadow:0 0 0 3px var(--primary),0 0 0 9999px var(--scrim);transition:box-shadow .25s}
+.tip{position:absolute;z-index:10;width:300px;background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:var(--shadow-lg);padding:14px 14px 12px;display:flex;flex-direction:column;gap:6px;transition:left .25s ease,top .25s ease}
+.tip .k{font-size:11px;font-weight:600;color:var(--primary);text-transform:uppercase;letter-spacing:.06em}
+.tip h4{margin:0;font-size:15px;font-weight:600;line-height:1.3}
+.tip p{margin:0;color:var(--text-2);font-size:13px}
+.tip .row{justify-content:space-between;margin-top:6px}
+.num-badge{position:absolute;z-index:6;width:22px;height:22px;border-radius:50%;background:var(--primary);color:var(--on-primary);font-size:11.5px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 3px var(--surface);pointer-events:none}
+.tour-on .pulse{animation:none}
+@media (prefers-reduced-motion:no-preference){
+  .tip{animation:pop .22s ease}
+  @keyframes pop{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion:reduce){.tip,.tour-on{transition:none}}
+
+/* handout */
+.handout{display:flex;flex-direction:column;gap:36px}
+.ho-screen{display:flex;flex-direction:column;gap:12px;break-before:page}
+.ho-screen:first-child{break-before:auto}
+.ho-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px 18px;margin:0;padding:0;list-style:none}
+.ho-steps li{display:flex;gap:10px;align-items:flex-start}
+.ho-steps .nb{width:22px;height:22px;border-radius:50%;background:var(--primary);color:var(--on-primary);font-size:11.5px;font-weight:700;display:grid;place-items:center;flex:none}
+.ho-steps b{display:block}
+.ho-steps span{color:var(--text-2);font-size:13px}
+.cover{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.cover h2{font-family:var(--font-head);margin:0;font-size:22px}
+.cover ol{margin:0;padding-left:20px;columns:2;column-gap:32px;color:var(--text-2)}
+
+@media (max-width:1000px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  .nav{position:static;max-height:none;display:flex;gap:6px;overflow-x:auto;padding:8px}
+  .nav h3{display:none}
+  .nav button{width:auto;white-space:nowrap;flex:none}
+}
+@media print{ .top .mode,.nav{display:none} }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAgAElEQVR4nO19CZgc1XXuubeqq/fZF81ohkVG7BDAxoYYB7wBwjbesIFnwEAS27Gd2LFD/Bw7fo4/Etsh+fy+5Mv2XmIk4IFNwBgQEpsQmM2IHQOSkIRAMyNpNKtm6aW2+75TdWqmpunZurt6uqrr11ea7uqupbv//9xz7j33XAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECH8DlbO/f+I7QfgwATDTXDBgeE/4ezjAII5+/AdwO33AjjvsY8X7mPs9zvnodfpOtw5dua6XND1Z98/e7yYvcbMfRa/5ux9zjmnEBxMwWECGIwI3KzPJPBzA92L/Re/SXzMRcFzAJPZ3zQ+BiYg2xyHtp0H4JgHtkM+HaefAS8Isz8J3RDM7LMfM9dj55l9saW9/o591i2xBa77ztfnnsN1jGuffY75Xnefl64j5ruvgtfdn6Pg9eLXnfu6Gz8QPSCXIwC6U+76694K9y30fLHjncfSLBtmHi/lWvPt467zFe7D8wv6nNMAMAIAhwBgAABGy/zeQtQIyhWAg2LEcghbSEC5gHDSEo5173OLQZqH3PMdW+w5W+QY3KIAEKF90ySCVwDgWQAwQzL7F5USgJhnc5PDaYMMeuw+ppgAzCL7jHkIO591X8pW2LoUO2bK9TgGACcAwKkA8CEA+C0AbK0XwgQNvN6/gCWCuTYNAIYA4AAAtALAlQDwVwDQ44tPEmIOQgGUBqelOAwAbwHAkQDwfQD4gB8/TD0jFEB5cIQwQLHBVwDgk37+QPWGUACVgUQC6AeAKwDg8iB8qHpAKIDKAb9LHQDeBIDPAMD/CMoHCzJCAVQWjHqqMC74LAB8IUgfLogIBVB5OCJ4GwA+Ry5RiBpFKABv4IhgLwB8HgCuCuKHDAJCAXgHtwguBYCrg/pB/YxQAN7CEcGbJIJrgvxh/YhQAN7D3RJg9+gfBv0D+wmVygXyIwRQAnJBXpKN2eQHMbsx67FgpmAMTEysFpxxYWfuCsB0b27OpFJTOjS3k7nBEBx2AINLTJnrzDQ3cMMEPBETgflOfYdyBSAsypQ1q6DacBLdhQTCtBPchJMMJ/CxhDMAGP5l9mv42JoBwIUEJnDJIr79umRY8yCQ5BIY1n7kszRDfA6cM5DoMc4lGI1O5r5qKJEWAey/5Lye1mORJDOt5D9WwgauhEBBuUoqAExQzpLmN1JWE5VoAQzXj1bbEDO22hYAGBKzhGCRX7K+D1Mgse3nSFpTyMAAN86YQCJLjAE3GcgoAgaWAKz9VotgTRGyCS+4fZxwBGDvY3JOnZhuS31t73lr1655ZNfNwFinrkSSTMzMBpFcGarF0rmLPS7Mks3T6DTOXdgDAK+F8xjeiUq5QIbri/cLHBfIvc1aYTYzuQpdHYNcIJpcJITjHgnGuDVzzN7nuDuCBODsM10C4IIxM5JRdx06uetcBpA7auuemyHF2gxFxpYAFpi4s9D8Cec42fU3BQCrAOB0ADgfALYDwJM0RlH3gArPB0CLE6cfKMTCYOjyJEam+wdP7boIxbFmy54NaopxI4oiKBoULNbKFr6ORikLADnan6Bs1bMA4CkAuDN0jyofBOfoi67n4HppYFbbYsaHp/sHT1m1Dt2kYx5880a1AbiOIjAqeCW7RcC4oI9+nwsB4BQAWA8Au7z9oLWNSrssaLoyrtlcIRYCsxwrIz6S2T946qp1u89fc60yqY7IOSOLvUsefHcSWX2MCZoA4DsA8Pv1/Bt58SULmkJohu7QEsCszlU9MZzpP3j6qo/tPv/oq6MT6rCHIgBqobGHaBIAvg4AH/HoOjUPr1wVQd1wjQCguILLEMVgtwRmYijTd+D0zouAMWntpr035gEoJvDkW0PjNEW/1Zfo+QP19vt46as7ImgiEVTOqw0iKCZIDGf795/RsQ67qI7b/NZNqmBci3kmAk6Bcr9rhLquROB1sIo/2zhNHo+EJUQWAbN6h4zkULZ/4D2dH8PxhuM2vr0e+1/1mJxihidDxs6YwQGa0onPN3txoVpENXprTCoq1Ub1dYzQHVoAdktgpA5l+vrfgy0Bk46/960bcwCS7p07xKkHr98lgvs8uVKNoVrdlfizDQNAB4lA9803tBIgESSHsgP9722/EAs1nnBP3035BsZ1b90hRwRfon2BF0E1uypNKi2oUUwQpoAtBHKHUodyA33v67ho+yePuDo2rg5FcnrGw94hJybYDwBfA4CPe3SdmkG1B6xQBAcBoJsqrNX9SOSCsFoCYaQHs/19Z7VfhKkUJ/2qb71oZJLHLUGWBs2+Ts/v8eRKNYCVGLE1KeBaHYpgCXBigsFc/76z2jEmYCf9qu+mvGBMi8upedImyoXjDqEIvkrnCqQIViplwaBiUr1VFQFj70j79wWoJUgNZvvffn/bx7AlOPn2Pkxj4DqKwJsOZndM8A16/mt/fXGLYyXTFfBn20c5KrHqsZKT4+BHEYCZPpjtf/uc1oteubT32tiYNhzJejpi7IgAf6dvUr2jQGGl83VMSs3NV1UETDKpJ9Zf3bEUGKcP5Pr2ndO27neX9lwTG9dGIlndaxFk6Xf606CJoBYS1pz5sk46tdciwKR+IRjX6Vq+E4HVEhzI9u89F1uCni/GR7WhKokA3aFvU9GvQKBWMjYNylDMVaclEJYIgMsqzST0nwgEmA37c31vntuy7sUrVl8TH7XcoVwVRIBV7/6Cin75HrWUsmxQbnpVRMBIBILLeXtusw9FYFoiwJbgwpeu6L46Pq6PVCEmcETwrSCIoNZy9lEEb5A7lKhCS8ABsMSDkrPnOvpPBEyAgSLY86HWdS9e0XVVYkQbimSMagyWYWD8l1TvyLeoxUkrKIId9CVXQwRWaCkkJWt7Q8JfE3kYMI4tQT+KoPnC567puiYxog5HMlVpCfbSpBrfloOv1R8bA9TXaXZZ3PssUqzVwExTimasshE+E4EtYTAbB/Ioggueu7YL3aHRKorgOr+KoJZ/aBTBq/QlJz0XgUV6ZphydNoKMX3YEmBM0Niv9u/+aMsFz1/TeWUCA+Np00sRSK4u0r/y45oItf4jozv0O2oJPBeBbfm5YUqxKauXyBaBf0bMrJhAGI19uYFdH22+YNsfr7o6OaYNK9OetwQZ6sX7nt/WRPCDlcOW4GWXCDzuHTKxbo9hRpQJTJ1gdsEs34hA0ET7xn51YNf5zR995o87v+i4Q6b3LQEWAf4urZzpC/ilmUcRvEiVzlLVEAEwbgg5ephaAn9N7rfDeqNpX37/znXNH9n2pc4rUmPaSDRjVkME6A79AAC+6NF1Kgo/+bkoghdIBOkqxASSYNwwIrFxy7AK03ci4CagCA7sWNf04ae+3HlVclwbjmJgLHn2uzvu0G4A+Gs/rIngt9o9KILnqJpBynsRmBK2BKYSH8dyhtQS+ModYpYI1IM7P9Z03lNf7rgyMa6PKlPCSxFIrpjg+7UuAj8Wr8LU6W0kgiq0BKYsONdNJT5m9bPYLYG/AmNTmM1v5Q9tv7jpvKe/0vGF5GF9RJny3B3KUBfpjwDgWo+uUzb8Wr0NRfBbEkGDxyIQSHpMnjOU+KjdRWrKfhMBBsbNe/PD2z/R8AdPfLX9itSEMRLF3iHJcxG8QSKoyYVB/Fy+EN2hp6n2kNciAIaknxGBFRj7TgSYNtG0Tx1+/eKGcx7/WtsXkhPGmNUSeOsOZUkEPwSAP/LoOiXD7/U7VSr3PUlV6Dx3h4BLmhGND1vZdH4UgQFm81va6Kufanj/419vvTw1oY9EvRWBExhjF+nfuipO1ASCUMAW3aHHXaUYqxITGNH4kEV+04z4TQTcFEbLXnXstU83nP3Yn7Vdnpo0RqM4Yux9YPwGieArHl1n2QhKBWcUwW+qJgLTFoEeix/CbFImhK+q3glKoGveq46/+un02Y/9actlKXSHJqvSO7STYoIve3SdZSFIJczRHXrUVY/U65ggIjjX9Hj8kABwROC3LlKzZa96+OXPp9+39Rstl6an9FFl0syZvCrjBD8FgD/x6DrLuqEgAUWwheqRei0CwUxTIREMYhcp86M7ZIDZukeb/N3nUmdu+fPmy9LTljuU8zgwzlDK+99TAa4VQxAXsdCqKgJhi0CLJQaBM1+2BNwAo2WPNvXK59Lv3vKt5s+np4zxGA6Wcc/mSzsiwDXLfkwFuFYEQV3FBVuChwDgMAA0V6ElsNwhLZ44KAAdC3+1BBQTGK17tOmXLku9++FvN302Pa2PRqeEl+6QOzC+gSpOVB1BXsYIRXA/AIxVUwR6InYQOxv95g45gXHbLi374uXJMx68rumSdEYfs0TgvTuELcE/UAGuqiLo63ipVOseRdDi9SIddkzANC0ZPyjQHTJ96A6ZYLTt0rMvXp46/cHrmj6TzhiHY9VpCbZTTPBNj65TFPWwkJ1KZb7HaKEOL0WAg2O2O5SIH7ADY+GrStgzLcFuLff8FcnTHvhO48UNGWMsVp2WALtIf1ZNEdTLSo4qFXcdJRFUwx1StWR8QDDQfekOGWC0v6HlX7gycdqm7zZ8qiFrjMcmq9ISvEYi+LZH15mDelrK1C0Cr90hFEHUagmS8f3Y4+7XmKB9p64+d0Xi1E3fTV+czpoTVXSH/oEKcHmKelvLN08VjsdoySavRaCYEtfUZLwf5xP4sosURbBL17ZdHT9l03dTFzXmzPH4lMhXQQQ7qXfoOo+uY6EeF7NGEdxZLXcIp9OgCLRUfACrTqAo/OgOdezU9W3Xxk+556+TH2/IGePRaaFWYZxgFwXGf+nRdcpbH0DBQmoC88PmVt0XVG3T5FR1k9s12AQ9x78LvYb7TObaz4X9PkbnlWD2uftYzEkQJGvnp2G0idl7IxHcAQCXUe7QpGeLejMQ3GoJmKqmovsjmVwv9g4JyaOq/h7AJQK27Y/iJ0VyYF54Q2bLmMxazQiTPZKzRNNf91DaBKO/FUVZAhjqobXu+CzpHcIJ918gEtNz6/ti7veLGXLPHA8ugcBsW/WO99GxQIUO33G885zPXpeujTVI7wKAq6j4luZVpWhhuUNCMWWuqqlYf2Q6d6RvRbBdZ7/5RuyUlr3G+Nl35J8/2CJ3eehGuGeW/YRY8ONKXqAsAex7Hy3sQhZgDnsKrYIowq6C97BilmSGtfR/kfPOHL/Ated5D44UPwwAn0Q9F7l6JSEYukMRpubTsT5lKn8EikJw5psVM1EEkgpGy1smf+iHiQ+sftk80LnLHB9rZc2Sd1J2RIDVJv6OfsK/q9TJyxKvkmH2lrW3iHvLFWx5BnLhps7dJK3IpuMG1oYV/blRsJmzG3M2UbC5PKEZzO7YTtmJzZ775owJZoio4ExV09F+wZnB/TZOwIElxoShxQAe+U7sXA7CkPKep4I77tA+mk/wvUqduCwBCB6MDQCeKIgcvIQlAtMWwT7BwGCmiPpJBIYM0LrbFDs/Kne+9sHI2uYpc9zDgNiB0xLgIh3XU9mVslGeAFhgtoM0Za+xUr/WgmBWTBA1OdfQHbIHy/zVRYrlViQN4OXLlJMNbNu0qkwIcuYYH6BJNWWLoB67QefDLoqJqkVC7CKNCuwdskRguUO+EQFWTGrcb0L/e6RVA8dKq5KTZrZKl3ZaAkcEPyjnZKEAZvE2lVmp5tKxtjskMTXfYLlDfsodYpEsiKl2Bv3vlbpi2LVcveVFnJbgEAD8DVWcKAnlCYAFasMJNCO0PFM1YQfGEtNsEfhnsMzq3jUABk+S2rAvosqzop2WYBgA/lepIghbgLlAEShVvyqzRKDYLYHSZ4tAKKLWRcAAlGkB4z28MSOxmKR5m25eBI4IRksVQXlBcPC2zAoahVl3qDHaB6z2u0ixEySSA8g2QzzXyBRZrboAwCWCcRLB3yzn4LAFmItqBXLFgWkTNE6Qa1T2AXaRGrUtAhyb0RJMUtMgc33F7tOJCSYoKF6yCEIBzEUtEM1yh3BmWbZB2YeDZbUuAlxNQXDGVvgWnTXLJkkEP1rqQSFmUYVFupcEigm4lmtU+qwRY6M2B8uwYLySBUOZEropsZVeZpbTOtMZGiNYVARlCSBYnUDW5vnqM0uG7Q4pOE6Qb7JaAr3WYgJMM9HiAPFRMxsbE6oe9SijdnlwWoIcieD6hY4OW4C5aKSs0FqBFRNg2kS+MUJdpDU0WCYA1ASDpn7zcEIXWSNSEwIAlwjylDc072BZKIBZNNAEmZUNhN8JWwRWF6k8YGXV1siaZUwAMyIAHdvNERmEUWNsctwhnYLioivVlHfLweoHPYpEUIvpyYLpImpEeEZNyYeYWdXR6nnvSYsDSw0J6H3aGMgCi9VgmM5dBu1GADip2BtKRmB8f/uHO5Ymzq90IFccFBPoMWlcj/IpZqysK4Sp6IdXczhim3GwZ6cxOJ3miZW6l0XgFORF/KIwOT5sAWwKdQHAGupHrl0Ia6kjpsXkMevRCooV05/R/Tn1l9qrEs5EjdSo4bDBKLY7mQFc4Z4bUlZTqivFDVDRmVsOiuzHJawWtGXC/d6Fz+XeX/QXKXYMg/fTK2atx0WYMWpEWFZXpClZNRrNFZhRhmnQgydyftxD+qGTtqpvjKWlFlxDs2ZbTxv4PUWsCTUCbnF2liWA5EgRrtBXIAqeF75HFDxf8HWYO59SzHNMwRFz983/+omCwbsoEc43nQKmwqdAMxqqfV0keqaFyZEswId+mnvUAJANBSQPp0RWCowM3BEA7IMAsBXKFcDRj1PemDM5neZUuSs8zEyO52J2v/s1TsdKrqoQ7vfQ61Bw7GzlCDH3nO7jJTG38gQruCaHZsHgwzXv+hSAGUIyZZbDniEQoJA75P11BQg9CvLYURwu/mbmid5d+v7BFqkL1xjwifFANwgHFD/vCMCbGKBS51oEbLE2d+Fz4BfxaTpFtsab70JwdH1MmeeZKapCPCS/yUEaPEHif/Cz3Ctn35F7drhBamU+WhrK9RufR4XRyswGlebZKjVXeIlTLhfs4ikOTHm4hBbaHvPbeIjzsUyJVWXQziH/0HGydNb/zb16wT9mHhxP8CYzAlLRSh61j7UAcBrU6UAYBkKfokGvEc8KYlUBOJfYa/fHIf+hE2T5zJtyr37i+ulNEzHelE8whQJfP0IiEdSdADBo+QyRf9jP5LcaAo5FYLwjIZGfDx0vR957Y/bli66f3Hg4xptyaRbFmqFeXbdKKN8F8hmiVACrhWYQ+Zn8DoTwKHRxyD+8VlbOvCnz8rofT26cjPOmXIpFKej1O6wOoHoRALo9Hyfy+6q7c0EIwdhMYcjKweXzR0+/NfPSuh9P3D0Zl4Ji+R1gnlBdCADJ/wmq/BYUyw+W6yNAggo3ATNuz7GR2Bk3Z1688CeH7z6ckJpzaRYLiOV3MAh1IAB0ey6i5VJ919uzCAQ3hVzJ7luH/CPHROJn3Dr1wvk3HP71REJqyicDR/4srVMcaAGg5T+fLH+gyE85B5zpVgZORYLgGfKvjSRO+8XU8+ffMH7nFJIfLX9w3B4HrwLAyxBgASD5Lwio5Qdr8T3DjHBDxHCSTNmnI59/ZG0kedptU8995B/H75xMyi25NIsHzPI7eJiK7QZSANjV+RGa3TUexM9oTY/URBzTo1EM5ZzLsfxjayKpU385+ewHfzZ2x2RKasmnAkn+iP1H3OL0HgeNHPgBP0iWP5jkt4NfLqlmqiLkl0AaPUZpOOXOqW0f/tnY7VMpuVlN8SgLpuXHeOlxYPC6EzkFiSBI/g8FmfwWZyWmSaqRklQzUU4qtGP5R9+lNJzy35PPnPe/R2+3LH+SxQJIfjFr/ecuuhcUkqDbcy7l9gSV/PipDLT+kazRDLz01MMZt+copenkOyaePvefRn4xlZZa1BSPBzDgdYDd37cDwDPunUEgCir7HJrPezjIPVsm56oyrbdzXcSwcFYpXaBIfsFBGl2jNJ9018RT5/7zyG3TNvljLJjkx8+UoCWw/lDA7D8IAFnqh/wSz0dyRkska7QIqTTyA/X2jB6ttJz8q4knP/Avw7dNNcit+RSPB9TnN8krQKyj8vdz4GfCIPnPBruY1USgyS+zvKQaaWVK6zQly+9ftuvjWP7xI5XWE++eePycfx2+dbpBbrXcnmCS33Ct+IPzPp4v9ia/kgbJ/z5S96TPJrMsB8wmv5mKTmircRlkYCWUbSHLP3ZUtO2Eew8/ds6/Dv2/6UZ0e6QYM0RQyd9Cjy8FgF/P90Y/CgAD3veS5Z8MrOXH/k6Z5aS8mYxOqD3Y5UlLqi5P7FanKZPGj4x2nHDP+KO//+9IfrlVTaLbE3jyX0KB77zwG3nQ8r8b5+OTPxdUt4fhdEfL8k+qPegFlUp+geTvjXQef9/41rP/49At001ymxpcn98hPyfLf+diB/iJQJj4dQZF9EEmPwa8OezrJ/KL0skP0vgRStex949vOes/Dt083RRpVRM8qG6PTpNckCefW8zyO/ALidzknw6szy8o4NWMdGxS7RG25V92jw9zLP+R0e7jNo09dNb/OXTzdLPcqiV4PKBdnUj+duLJZwHgjqUe6AcBoNvzewAQDzT5kbfo9uQtt2e1YKVZfof8Ez1K97H3jz1w5n8OIvnbtKQUZ2ZgLX87xYZY7uRXyzm41gWAij7ZZfkDG/CS25OMTqmrLZ+fMY2V6PYc7lF63vXQ+INn/ufBm7ItluUPstvT4ary8d/LPUEtE8ohfzzQ5Ae7t0fW9HR0Uu0tNeBlM+SP9qx9cGzzmf918KZMS6RNS0hBdXs0In+c+vkXDXiLoVZJheQ/kZS9kis3eg4c4ZVUM61M5ntEGV2dJmd8sjvafczDY5vfvR7Jj5Y/0G5PJ/UGXrJQP/9iqEViYdLS8aTsbLBHeDkGvCkkP/Z8ClZybw+f6In2rNk69sAZ6w9ssC0/Dyr5NfL501TipiTL76DWyIWW/ziay5sJcMALQmJ5rmFXZx4DXqPkQS7GpInVsd53PTK66fSb92/ItEba68DtaaTiZneVe8JaEgCS/xgify7Y5HcGuSzym1D6CC+f6FK612wd2XzaLfs3ZJsjbXo80G7PKprjjW7P3ZU4aa0IQKIFKoJNfiGI/EZKmc6vLi+9AfhEd7T36MdHHzjt1oEbsy1yuxaXYgF2ezpolLdst8eNWhAAkv9o6scNsuVnSH6u6Sllyrb8pfr8Fvm7Yr1H/2Z406m3DazPNivtWlwOMvk7ye//ZCXcHjdWWgBI/qPI8ueDSn5GvT3o8yvT+W7L7Sk54GV8clWs56jHRzad8suB9bnmSJsWXLfHsfwdZPnvqfQFVlIASP7eOrD8OJMrL2l6UpnOdVm9PWVkdU6uivUe+eTw5lNu7/95rinSqsUCTf5OWr+tIgFvMayUAPC6q+uD/FJe0vVUZDrXDawc8oOMlv/IJ4c2nnxn//pcU6RDi8sJJgJt+buorGVFAt5iWAkBoOXvphyfwLo9QHN4bfLnuyzy20WsSrL80x3x7iOfGrrv5Lv2bcg2Bd7t6SQB4AjvRi8vVm0BcOrKitT0mrzlAwNeJH8yMp3tojrOJefzT3XGenqeGdp04l37fp5rUNr0mBx08q+irM6K+/yFqKYAOH04OeDkx4BX5ZqekDP5LlGGz4+5PdMd8d7eZw7dd8Ldb6/PNSro9gQ94F1FPv991bhotQTAXfnapVU08AkEuj2akYxkcqugvEEuabo9vnr1tsGNx9+7D8nfXge9Pe00mWVztS5cDQFwWpJICrrlR/JzXU9EMrkO8vlLt/zt8d7Vzx3adMK9b/08b7s9QR/kQu/gcq99/kJ4LQBOQ9dSwC2/5fMj+eVMblU5g1xI/kx7orf7ucGNx9331vp8Y7QjwF2duov8OJllU7VvwEsBMEpakuiDBt7yy9msZfmh9N4enmlLrO5+fvC+Y+/fux4D3oD38ztuzxcA4IGVuAmvBMCoWptEM/WDTv64nLXcnpJ7e5D80+2J3q4XD25ae/+bP8+nlXYj2L09juW/ciUsvwMvBMCoZg8n8gcWNvmNhJxD8pfl9sjTrfHe1S8cuHftg3tvzDdE2+vA528nn//+lbyZSguA0fxdDv5aQn/ZEJxrTNcTUi7bJsoZ5GIgZVsS3V0vHdy45uE3N+TTSocefJ8fszqvAoCHVvqGKikARlMYA09+sAJeIybnc23k85slpjdImdZkT+crBzateWTPenR7dKUuLP81tUB+qLAAFCfxsYLnrD0wrjNdj/N8ts0V8C4PNI0x05LsWfXK/o1rtu5Zr6aj7UZUjgc0t8cpXdJKln9LDdyThbIEwMSM2XOW6/Rs2f6aALo9ph6T8rlWmsNbutvTnFzd+eqBjUc/untDPhUNuuVvp+7wawFgaw3c0wzKawFsukv1QH7BuMYMIyapueby3B4mZVuSPR2v7d989GNvrFdT0XZDCazld7s9XwKAR2rgnuZALvP4wHZvusAst8fU41zLNwuL/NbnXu6K81ZKc7Y52dvx2sDGI57YdXM+Fe00Ziw/C9p36QS8rWT5H6uBe3oHgr5SfPlgXOeGHpXUXJNFYtvyLw9UvSHXlOxuf31g4xFPvrFBTaLljwTV7XEK1eJ39uVaJT+EAlgEluU3FKblGq2Ipwy3J9eU7GndMbD5iCd3blCTsSC7PQ750fJ/DQAerYF7mhehAOYBBrhMGFGu5RpohLckyy8w4G1K9rTt6N/Y+/QbN2no80fqgvx/UsuW30EogCIQwA1mmgrT8mms0mz3d5VwGgZSvjHV1baz/97Vz+y4WU9G2/RIJMjkb6X8L7T8v6mBe1oUoQDmggnG0fIrXM+n7J6tUsnPpHxTqqdlV//9Pdt23KwlYu16sC1/K43w/plfyA+hAObC6te3yK8mgZUY8Frlr0DKNSaR/Petfnb7LVoi2mEFvPVB/idr4J6WjFAADhg3mTBlrucTUKbbozgkbCgAAAT/SURBVDakulp2993X/dx2tPzo9gSd/Oj2/LnfyA+hABxgKVlDYoaasC14yeSX8w3pnqY3+zZ3P29Zfgx4g05+HOH9NgA8UQP3tGyEArCWljBlZqox8t1LWIRa4NxfJdfQ0NO85+2Nq156/VY1EWs3gm/50e35FgA8XQP3VBLKHQn2OZgJwowwoUUFmgKL/MvjPzOFoceUVj2uNLTv2HVb647dm7R4rN2U5Ri3yR80I+N0deKEp+sA4Lc1cE8lo24FIJhl+SUGumKRf7luj0VuFsmn091cVyc7X3z53xr7Bp5Vk6luk8tR2/KzIJLfSWz7nwDwTA3cU1moVwHYCclgROxx3WVYftvdkfV4ohPlkxw88FTz7l2bohNTw/l0ugcY55TeEFTyY3rDdwBgWw3cU9kIogDEIpsJQsgMDFlYRl9QeoNwen5cmyBhMBwfiIhIJGUokRSYWi42NvRSan//M8lDg6+ZkpxU0+luZr3dOk8QE9sct+f7QSE/VFAAjDbu2qSCx87rsutx4XuW8th9Hl5kK3Ye66+QkkxwSQLQI4KbssmEDMyUhMRQDBLO0DKZkKzHTMiCMS442nnDBFPPy9nJfYmh0b7o2NDO2NjIXi6YpCUSnWT1jRIyRP0At+VH8j8bpA9XrgCEawaY6aoAUerGyzzeLURwPWaCpxhX+xnooxyYzHGPQDeI0SZMjosXIYkFA84Ykyw3ydRVSctOyLnsYSk3PSbn89Mml+JGLNFmMC6Dicu+BNLqg6u3By3/9wDg+Rq4p4qiEi2AqO3qDwyE3Ag8txPkiUdsrwYidkq/oA1V4shYMCsfwlqkWjBuZfEzKQJMigkpktCS6QYkvXWUEMvPDvUP3OT/YRDJD8EPghmA3GSRn09uBcEUBlIcczs5pitYBLfexCXTfsytnhtbAPTY+msFAdbrwSa9A4PIj27PjwDgudq4rcojwAJgAFIDsPwO4FOPADAFgMWowWKz77GxWOBcDzPfHBg0wNVIlv+F2rgtbxDQkWAkfyOw/E7gU1sLyB9iAejUx4+LUF8fdPJDMAWAzksTgLoTWAbJHwnJvzQYRH60/D8Jqs9fiOAJAMmv7QCW2xKSf+kwyN/HgPdv68HyOwiQALDfphlA3wGQ32LX6QrJvxToZPVxAtBPAeCl2r/lyiEgQTADxppAGDsBtEdC8i8dbrfnBgB42S83XikEoAVAy98EwtwBQns4dHuWDifgRbfn7+uR/OD/FsBehkCIHWAaW+zeHgjJvwTotFQtkOV/tabv1kP4WADMituE2A6G+QgwCMm/BJj0mx8NAPsB4N8AoK/m79pD+FYADJrAgB2giy0h+ReHk57dSWs0Y72eW2mh8rqGDwXAZskPD4fkLw7ny8C/UfL1scncTaXJX6u1G14p+E4ADBpBZztBY9TVWR75l5JVWmxjrlRrBsXTtQtTsws393sl1zmLpYovlvbtvg/8UuKu9RomqF//xXr29eeDzwQQA4NvB03aCkxEyiG/k9vjtpTFtmIT2llBBmxhafjCnrXFcoy467F7n7mIAIx5BDUFAOMAMAwABwFgH4kgRBH4SAA2L0y+HwTkgEGqFPI7BDMLSGgWsfzzPXcIvtB7ih2z2HsLz7nYMYX7nb8ZIr+zhQgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECECCwD4/80KMuA5xXhfAAAAAElFTkSuQmCC" alt="EZOFIS">
+    <div class="grow">
+      <h1>EZOFIS for Microsoft 365</h1>
+      <p>Screen-by-screen walkthrough of the Office and Outlook add-in, for the product team. Mock-ups with sample data.</p>
+    </div>
+    <div class="mode" role="group" aria-label="View">
+      <button id="m-tour" aria-pressed="true">Guided tour</button>
+      <button id="m-handout" aria-pressed="false">All screens</button>
+    </div>
+  </header>
+  <div id="app"></div>
+</div>
+
+<script>
+const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAgAElEQVR4nO19CZgc1XXuubeqq/fZF81ohkVG7BDAxoYYB7wBwjbesIFnwEAS27Gd2LFD/Bw7fo4/Etsh+fy+5Mv2XmIk4IFNwBgQEpsQmM2IHQOSkIRAMyNpNKtm6aW2+75TdWqmpunZurt6uqrr11ea7uqupbv//9xz7j33XAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECH8DlbO/f+I7QfgwATDTXDBgeE/4ezjAII5+/AdwO33AjjvsY8X7mPs9zvnodfpOtw5dua6XND1Z98/e7yYvcbMfRa/5ux9zjmnEBxMwWECGIwI3KzPJPBzA92L/Re/SXzMRcFzAJPZ3zQ+BiYg2xyHtp0H4JgHtkM+HaefAS8Isz8J3RDM7LMfM9dj55l9saW9/o591i2xBa77ztfnnsN1jGuffY75Xnefl64j5ruvgtfdn6Pg9eLXnfu6Gz8QPSCXIwC6U+76694K9y30fLHjncfSLBtmHi/lWvPt467zFe7D8wv6nNMAMAIAhwBgAABGy/zeQtQIyhWAg2LEcghbSEC5gHDSEo5173OLQZqH3PMdW+w5W+QY3KIAEKF90ySCVwDgWQAwQzL7F5USgJhnc5PDaYMMeuw+ppgAzCL7jHkIO591X8pW2LoUO2bK9TgGACcAwKkA8CEA+C0AbK0XwgQNvN6/gCWCuTYNAIYA4AAAtALAlQDwVwDQ44tPEmIOQgGUBqelOAwAbwHAkQDwfQD4gB8/TD0jFEB5cIQwQLHBVwDgk37+QPWGUACVgUQC6AeAKwDg8iB8qHpAKIDKAb9LHQDeBIDPAMD/CMoHCzJCAVQWjHqqMC74LAB8IUgfLogIBVB5OCJ4GwA+Ry5RiBpFKABv4IhgLwB8HgCuCuKHDAJCAXgHtwguBYCrg/pB/YxQAN7CEcGbJIJrgvxh/YhQAN7D3RJg9+gfBv0D+wmVygXyIwRQAnJBXpKN2eQHMbsx67FgpmAMTEysFpxxYWfuCsB0b27OpFJTOjS3k7nBEBx2AINLTJnrzDQ3cMMEPBETgflOfYdyBSAsypQ1q6DacBLdhQTCtBPchJMMJ/CxhDMAGP5l9mv42JoBwIUEJnDJIr79umRY8yCQ5BIY1n7kszRDfA6cM5DoMc4lGI1O5r5qKJEWAey/5Lye1mORJDOt5D9WwgauhEBBuUoqAExQzpLmN1JWE5VoAQzXj1bbEDO22hYAGBKzhGCRX7K+D1Mgse3nSFpTyMAAN86YQCJLjAE3GcgoAgaWAKz9VotgTRGyCS+4fZxwBGDvY3JOnZhuS31t73lr1655ZNfNwFinrkSSTMzMBpFcGarF0rmLPS7Mks3T6DTOXdgDAK+F8xjeiUq5QIbri/cLHBfIvc1aYTYzuQpdHYNcIJpcJITjHgnGuDVzzN7nuDuCBODsM10C4IIxM5JRdx06uetcBpA7auuemyHF2gxFxpYAFpi4s9D8Cec42fU3BQCrAOB0ADgfALYDwJM0RlH3gArPB0CLE6cfKMTCYOjyJEam+wdP7boIxbFmy54NaopxI4oiKBoULNbKFr6ORikLADnan6Bs1bMA4CkAuDN0jyofBOfoi67n4HppYFbbYsaHp/sHT1m1Dt2kYx5880a1AbiOIjAqeCW7RcC4oI9+nwsB4BQAWA8Au7z9oLWNSrssaLoyrtlcIRYCsxwrIz6S2T946qp1u89fc60yqY7IOSOLvUsefHcSWX2MCZoA4DsA8Pv1/Bt58SULmkJohu7QEsCszlU9MZzpP3j6qo/tPv/oq6MT6rCHIgBqobGHaBIAvg4AH/HoOjUPr1wVQd1wjQCguILLEMVgtwRmYijTd+D0zouAMWntpr035gEoJvDkW0PjNEW/1Zfo+QP19vt46as7ImgiEVTOqw0iKCZIDGf795/RsQ67qI7b/NZNqmBci3kmAk6Bcr9rhLquROB1sIo/2zhNHo+EJUQWAbN6h4zkULZ/4D2dH8PxhuM2vr0e+1/1mJxihidDxs6YwQGa0onPN3txoVpENXprTCoq1Ub1dYzQHVoAdktgpA5l+vrfgy0Bk46/960bcwCS7p07xKkHr98lgvs8uVKNoVrdlfizDQNAB4lA9803tBIgESSHsgP9722/EAs1nnBP3035BsZ1b90hRwRfon2BF0E1uypNKi2oUUwQpoAtBHKHUodyA33v67ho+yePuDo2rg5FcnrGw94hJybYDwBfA4CPe3SdmkG1B6xQBAcBoJsqrNX9SOSCsFoCYaQHs/19Z7VfhKkUJ/2qb71oZJLHLUGWBs2+Ts/v8eRKNYCVGLE1KeBaHYpgCXBigsFc/76z2jEmYCf9qu+mvGBMi8upedImyoXjDqEIvkrnCqQIViplwaBiUr1VFQFj70j79wWoJUgNZvvffn/bx7AlOPn2Pkxj4DqKwJsOZndM8A16/mt/fXGLYyXTFfBn20c5KrHqsZKT4+BHEYCZPpjtf/uc1oteubT32tiYNhzJejpi7IgAf6dvUr2jQGGl83VMSs3NV1UETDKpJ9Zf3bEUGKcP5Pr2ndO27neX9lwTG9dGIlndaxFk6Xf606CJoBYS1pz5sk46tdciwKR+IRjX6Vq+E4HVEhzI9u89F1uCni/GR7WhKokA3aFvU9GvQKBWMjYNylDMVaclEJYIgMsqzST0nwgEmA37c31vntuy7sUrVl8TH7XcoVwVRIBV7/6Cin75HrWUsmxQbnpVRMBIBILLeXtusw9FYFoiwJbgwpeu6L46Pq6PVCEmcETwrSCIoNZy9lEEb5A7lKhCS8ABsMSDkrPnOvpPBEyAgSLY86HWdS9e0XVVYkQbimSMagyWYWD8l1TvyLeoxUkrKIId9CVXQwRWaCkkJWt7Q8JfE3kYMI4tQT+KoPnC567puiYxog5HMlVpCfbSpBrfloOv1R8bA9TXaXZZ3PssUqzVwExTimasshE+E4EtYTAbB/Ioggueu7YL3aHRKorgOr+KoJZ/aBTBq/QlJz0XgUV6ZphydNoKMX3YEmBM0Niv9u/+aMsFz1/TeWUCA+Np00sRSK4u0r/y45oItf4jozv0O2oJPBeBbfm5YUqxKauXyBaBf0bMrJhAGI19uYFdH22+YNsfr7o6OaYNK9OetwQZ6sX7nt/WRPCDlcOW4GWXCDzuHTKxbo9hRpQJTJ1gdsEs34hA0ET7xn51YNf5zR995o87v+i4Q6b3LQEWAf4urZzpC/ilmUcRvEiVzlLVEAEwbgg5ephaAn9N7rfDeqNpX37/znXNH9n2pc4rUmPaSDRjVkME6A79AAC+6NF1Kgo/+bkoghdIBOkqxASSYNwwIrFxy7AK03ci4CagCA7sWNf04ae+3HlVclwbjmJgLHn2uzvu0G4A+Gs/rIngt9o9KILnqJpBynsRmBK2BKYSH8dyhtQS+ModYpYI1IM7P9Z03lNf7rgyMa6PKlPCSxFIrpjg+7UuAj8Wr8LU6W0kgiq0BKYsONdNJT5m9bPYLYG/AmNTmM1v5Q9tv7jpvKe/0vGF5GF9RJny3B3KUBfpjwDgWo+uUzb8Wr0NRfBbEkGDxyIQSHpMnjOU+KjdRWrKfhMBBsbNe/PD2z/R8AdPfLX9itSEMRLF3iHJcxG8QSKoyYVB/Fy+EN2hp6n2kNciAIaknxGBFRj7TgSYNtG0Tx1+/eKGcx7/WtsXkhPGmNUSeOsOZUkEPwSAP/LoOiXD7/U7VSr3PUlV6Dx3h4BLmhGND1vZdH4UgQFm81va6Kufanj/419vvTw1oY9EvRWBExhjF+nfuipO1ASCUMAW3aHHXaUYqxITGNH4kEV+04z4TQTcFEbLXnXstU83nP3Yn7Vdnpo0RqM4Yux9YPwGieArHl1n2QhKBWcUwW+qJgLTFoEeix/CbFImhK+q3glKoGveq46/+un02Y/9actlKXSHJqvSO7STYoIve3SdZSFIJczRHXrUVY/U65ggIjjX9Hj8kABwROC3LlKzZa96+OXPp9+39Rstl6an9FFl0syZvCrjBD8FgD/x6DrLuqEgAUWwheqRei0CwUxTIREMYhcp86M7ZIDZukeb/N3nUmdu+fPmy9LTljuU8zgwzlDK+99TAa4VQxAXsdCqKgJhi0CLJQaBM1+2BNwAo2WPNvXK59Lv3vKt5s+np4zxGA6Wcc/mSzsiwDXLfkwFuFYEQV3FBVuChwDgMAA0V6ElsNwhLZ44KAAdC3+1BBQTGK17tOmXLku9++FvN302Pa2PRqeEl+6QOzC+gSpOVB1BXsYIRXA/AIxVUwR6InYQOxv95g45gXHbLi374uXJMx68rumSdEYfs0TgvTuELcE/UAGuqiLo63ipVOseRdDi9SIddkzANC0ZPyjQHTJ96A6ZYLTt0rMvXp46/cHrmj6TzhiHY9VpCbZTTPBNj65TFPWwkJ1KZb7HaKEOL0WAg2O2O5SIH7ADY+GrStgzLcFuLff8FcnTHvhO48UNGWMsVp2WALtIf1ZNEdTLSo4qFXcdJRFUwx1StWR8QDDQfekOGWC0v6HlX7gycdqm7zZ8qiFrjMcmq9ISvEYi+LZH15mDelrK1C0Cr90hFEHUagmS8f3Y4+7XmKB9p64+d0Xi1E3fTV+czpoTVXSH/oEKcHmKelvLN08VjsdoySavRaCYEtfUZLwf5xP4sosURbBL17ZdHT9l03dTFzXmzPH4lMhXQQQ7qXfoOo+uY6EeF7NGEdxZLXcIp9OgCLRUfACrTqAo/OgOdezU9W3Xxk+556+TH2/IGePRaaFWYZxgFwXGf+nRdcpbH0DBQmoC88PmVt0XVG3T5FR1k9s12AQ9x78LvYb7TObaz4X9PkbnlWD2uftYzEkQJGvnp2G0idl7IxHcAQCXUe7QpGeLejMQ3GoJmKqmovsjmVwv9g4JyaOq/h7AJQK27Y/iJ0VyYF54Q2bLmMxazQiTPZKzRNNf91DaBKO/FUVZAhjqobXu+CzpHcIJ918gEtNz6/ti7veLGXLPHA8ugcBsW/WO99GxQIUO33G885zPXpeujTVI7wKAq6j4luZVpWhhuUNCMWWuqqlYf2Q6d6RvRbBdZ7/5RuyUlr3G+Nl35J8/2CJ3eehGuGeW/YRY8ONKXqAsAex7Hy3sQhZgDnsKrYIowq6C97BilmSGtfR/kfPOHL/Ated5D44UPwwAn0Q9F7l6JSEYukMRpubTsT5lKn8EikJw5psVM1EEkgpGy1smf+iHiQ+sftk80LnLHB9rZc2Sd1J2RIDVJv6OfsK/q9TJyxKvkmH2lrW3iHvLFWx5BnLhps7dJK3IpuMG1oYV/blRsJmzG3M2UbC5PKEZzO7YTtmJzZ775owJZoio4ExV09F+wZnB/TZOwIElxoShxQAe+U7sXA7CkPKep4I77tA+mk/wvUqduCwBCB6MDQCeKIgcvIQlAtMWwT7BwGCmiPpJBIYM0LrbFDs/Kne+9sHI2uYpc9zDgNiB0xLgIh3XU9mVslGeAFhgtoM0Za+xUr/WgmBWTBA1OdfQHbIHy/zVRYrlViQN4OXLlJMNbNu0qkwIcuYYH6BJNWWLoB67QefDLoqJqkVC7CKNCuwdskRguUO+EQFWTGrcb0L/e6RVA8dKq5KTZrZKl3ZaAkcEPyjnZKEAZvE2lVmp5tKxtjskMTXfYLlDfsodYpEsiKl2Bv3vlbpi2LVcveVFnJbgEAD8DVWcKAnlCYAFasMJNCO0PFM1YQfGEtNsEfhnsMzq3jUABk+S2rAvosqzop2WYBgA/lepIghbgLlAEShVvyqzRKDYLYHSZ4tAKKLWRcAAlGkB4z28MSOxmKR5m25eBI4IRksVQXlBcPC2zAoahVl3qDHaB6z2u0ixEySSA8g2QzzXyBRZrboAwCWCcRLB3yzn4LAFmItqBXLFgWkTNE6Qa1T2AXaRGrUtAhyb0RJMUtMgc33F7tOJCSYoKF6yCEIBzEUtEM1yh3BmWbZB2YeDZbUuAlxNQXDGVvgWnTXLJkkEP1rqQSFmUYVFupcEigm4lmtU+qwRY6M2B8uwYLySBUOZEropsZVeZpbTOtMZGiNYVARlCSBYnUDW5vnqM0uG7Q4pOE6Qb7JaAr3WYgJMM9HiAPFRMxsbE6oe9SijdnlwWoIcieD6hY4OW4C5aKSs0FqBFRNg2kS+MUJdpDU0WCYA1ASDpn7zcEIXWSNSEwIAlwjylDc072BZKIBZNNAEmZUNhN8JWwRWF6k8YGXV1siaZUwAMyIAHdvNERmEUWNsctwhnYLioivVlHfLweoHPYpEUIvpyYLpImpEeEZNyYeYWdXR6nnvSYsDSw0J6H3aGMgCi9VgmM5dBu1GADip2BtKRmB8f/uHO5Ymzq90IFccFBPoMWlcj/IpZqysK4Sp6IdXczhim3GwZ6cxOJ3miZW6l0XgFORF/KIwOT5sAWwKdQHAGupHrl0Ia6kjpsXkMevRCooV05/R/Tn1l9qrEs5EjdSo4bDBKLY7mQFc4Z4bUlZTqivFDVDRmVsOiuzHJawWtGXC/d6Fz+XeX/QXKXYMg/fTK2atx0WYMWpEWFZXpClZNRrNFZhRhmnQgydyftxD+qGTtqpvjKWlFlxDs2ZbTxv4PUWsCTUCbnF2liWA5EgRrtBXIAqeF75HFDxf8HWYO59SzHNMwRFz983/+omCwbsoEc43nQKmwqdAMxqqfV0keqaFyZEswId+mnvUAJANBSQPp0RWCowM3BEA7IMAsBXKFcDRj1PemDM5neZUuSs8zEyO52J2v/s1TsdKrqoQ7vfQ61Bw7GzlCDH3nO7jJTG38gQruCaHZsHgwzXv+hSAGUIyZZbDniEQoJA75P11BQg9CvLYURwu/mbmid5d+v7BFqkL1xjwifFANwgHFD/vCMCbGKBS51oEbLE2d+Fz4BfxaTpFtsab70JwdH1MmeeZKapCPCS/yUEaPEHif/Cz3Ctn35F7drhBamU+WhrK9RufR4XRyswGlebZKjVXeIlTLhfs4ikOTHm4hBbaHvPbeIjzsUyJVWXQziH/0HGydNb/zb16wT9mHhxP8CYzAlLRSh61j7UAcBrU6UAYBkKfokGvEc8KYlUBOJfYa/fHIf+hE2T5zJtyr37i+ulNEzHelE8whQJfP0IiEdSdADBo+QyRf9jP5LcaAo5FYLwjIZGfDx0vR957Y/bli66f3Hg4xptyaRbFmqFeXbdKKN8F8hmiVACrhWYQ+Zn8DoTwKHRxyD+8VlbOvCnz8rofT26cjPOmXIpFKej1O6wOoHoRALo9Hyfy+6q7c0EIwdhMYcjKweXzR0+/NfPSuh9P3D0Zl4Ji+R1gnlBdCADJ/wmq/BYUyw+W6yNAggo3ATNuz7GR2Bk3Z1688CeH7z6ckJpzaRYLiOV3MAh1IAB0ey6i5VJ919uzCAQ3hVzJ7luH/CPHROJn3Dr1wvk3HP71REJqyicDR/4srVMcaAGg5T+fLH+gyE85B5zpVgZORYLgGfKvjSRO+8XU8+ffMH7nFJIfLX9w3B4HrwLAyxBgASD5Lwio5Qdr8T3DjHBDxHCSTNmnI59/ZG0kedptU8995B/H75xMyi25NIsHzPI7eJiK7QZSANjV+RGa3TUexM9oTY/URBzTo1EM5ZzLsfxjayKpU385+ewHfzZ2x2RKasmnAkn+iP1H3OL0HgeNHPgBP0iWP5jkt4NfLqlmqiLkl0AaPUZpOOXOqW0f/tnY7VMpuVlN8SgLpuXHeOlxYPC6EzkFiSBI/g8FmfwWZyWmSaqRklQzUU4qtGP5R9+lNJzy35PPnPe/R2+3LH+SxQJIfjFr/ecuuhcUkqDbcy7l9gSV/PipDLT+kazRDLz01MMZt+copenkOyaePvefRn4xlZZa1BSPBzDgdYDd37cDwDPunUEgCir7HJrPezjIPVsm56oyrbdzXcSwcFYpXaBIfsFBGl2jNJ9018RT5/7zyG3TNvljLJjkx8+UoCWw/lDA7D8IAFnqh/wSz0dyRkska7QIqTTyA/X2jB6ttJz8q4knP/Avw7dNNcit+RSPB9TnN8krQKyj8vdz4GfCIPnPBruY1USgyS+zvKQaaWVK6zQly+9ftuvjWP7xI5XWE++eePycfx2+dbpBbrXcnmCS33Ct+IPzPp4v9ia/kgbJ/z5S96TPJrMsB8wmv5mKTmircRlkYCWUbSHLP3ZUtO2Eew8/ds6/Dv2/6UZ0e6QYM0RQyd9Cjy8FgF/P90Y/CgAD3veS5Z8MrOXH/k6Z5aS8mYxOqD3Y5UlLqi5P7FanKZPGj4x2nHDP+KO//+9IfrlVTaLbE3jyX0KB77zwG3nQ8r8b5+OTPxdUt4fhdEfL8k+qPegFlUp+geTvjXQef9/41rP/49At001ymxpcn98hPyfLf+diB/iJQJj4dQZF9EEmPwa8OezrJ/KL0skP0vgRStex949vOes/Dt083RRpVRM8qG6PTpNckCefW8zyO/ALidzknw6szy8o4NWMdGxS7RG25V92jw9zLP+R0e7jNo09dNb/OXTzdLPcqiV4PKBdnUj+duLJZwHgjqUe6AcBoNvzewAQDzT5kbfo9uQtt2e1YKVZfof8Ez1K97H3jz1w5n8OIvnbtKQUZ2ZgLX87xYZY7uRXyzm41gWAij7ZZfkDG/CS25OMTqmrLZ+fMY2V6PYc7lF63vXQ+INn/ufBm7ItluUPstvT4ary8d/LPUEtE8ohfzzQ5Ae7t0fW9HR0Uu0tNeBlM+SP9qx9cGzzmf918KZMS6RNS0hBdXs0In+c+vkXDXiLoVZJheQ/kZS9kis3eg4c4ZVUM61M5ntEGV2dJmd8sjvafczDY5vfvR7Jj5Y/0G5PJ/UGXrJQP/9iqEViYdLS8aTsbLBHeDkGvCkkP/Z8ClZybw+f6In2rNk69sAZ6w9ssC0/Dyr5NfL501TipiTL76DWyIWW/ziay5sJcMALQmJ5rmFXZx4DXqPkQS7GpInVsd53PTK66fSb92/ItEba68DtaaTiZneVe8JaEgCS/xgify7Y5HcGuSzym1D6CC+f6FK612wd2XzaLfs3ZJsjbXo80G7PKprjjW7P3ZU4aa0IQKIFKoJNfiGI/EZKmc6vLi+9AfhEd7T36MdHHzjt1oEbsy1yuxaXYgF2ezpolLdst8eNWhAAkv9o6scNsuVnSH6u6Sllyrb8pfr8Fvm7Yr1H/2Z406m3DazPNivtWlwOMvk7ye//ZCXcHjdWWgBI/qPI8ueDSn5GvT3o8yvT+W7L7Sk54GV8clWs56jHRzad8suB9bnmSJsWXLfHsfwdZPnvqfQFVlIASP7eOrD8OJMrL2l6UpnOdVm9PWVkdU6uivUe+eTw5lNu7/95rinSqsUCTf5OWr+tIgFvMayUAPC6q+uD/FJe0vVUZDrXDawc8oOMlv/IJ4c2nnxn//pcU6RDi8sJJgJt+buorGVFAt5iWAkBoOXvphyfwLo9QHN4bfLnuyzy20WsSrL80x3x7iOfGrrv5Lv2bcg2Bd7t6SQB4AjvRi8vVm0BcOrKitT0mrzlAwNeJH8yMp3tojrOJefzT3XGenqeGdp04l37fp5rUNr0mBx08q+irM6K+/yFqKYAOH04OeDkx4BX5ZqekDP5LlGGz4+5PdMd8d7eZw7dd8Ldb6/PNSro9gQ94F1FPv991bhotQTAXfnapVU08AkEuj2akYxkcqugvEEuabo9vnr1tsGNx9+7D8nfXge9Pe00mWVztS5cDQFwWpJICrrlR/JzXU9EMrkO8vlLt/zt8d7Vzx3adMK9b/08b7s9QR/kQu/gcq99/kJ4LQBOQ9dSwC2/5fMj+eVMblU5g1xI/kx7orf7ucGNx9331vp8Y7QjwF2duov8OJllU7VvwEsBMEpakuiDBt7yy9msZfmh9N4enmlLrO5+fvC+Y+/fux4D3oD38ztuzxcA4IGVuAmvBMCoWptEM/WDTv64nLXcnpJ7e5D80+2J3q4XD25ae/+bP8+nlXYj2L09juW/ciUsvwMvBMCoZg8n8gcWNvmNhJxD8pfl9sjTrfHe1S8cuHftg3tvzDdE2+vA528nn//+lbyZSguA0fxdDv5aQn/ZEJxrTNcTUi7bJsoZ5GIgZVsS3V0vHdy45uE3N+TTSocefJ8fszqvAoCHVvqGKikARlMYA09+sAJeIybnc23k85slpjdImdZkT+crBzateWTPenR7dKUuLP81tUB+qLAAFCfxsYLnrD0wrjNdj/N8ts0V8C4PNI0x05LsWfXK/o1rtu5Zr6aj7UZUjgc0t8cpXdJKln9LDdyThbIEwMSM2XOW6/Rs2f6aALo9ph6T8rlWmsNbutvTnFzd+eqBjUc/untDPhUNuuVvp+7wawFgaw3c0wzKawFsukv1QH7BuMYMIyapueby3B4mZVuSPR2v7d989GNvrFdT0XZDCazld7s9XwKAR2rgnuZALvP4wHZvusAst8fU41zLNwuL/NbnXu6K81ZKc7Y52dvx2sDGI57YdXM+Fe00Ziw/C9p36QS8rWT5H6uBe3oHgr5SfPlgXOeGHpXUXJNFYtvyLw9UvSHXlOxuf31g4xFPvrFBTaLljwTV7XEK1eJ39uVaJT+EAlgEluU3FKblGq2Ipwy3J9eU7GndMbD5iCd3blCTsSC7PQ750fJ/DQAerYF7mhehAOYBBrhMGFGu5RpohLckyy8w4G1K9rTt6N/Y+/QbN2no80fqgvx/UsuW30EogCIQwA1mmgrT8mms0mz3d5VwGgZSvjHV1baz/97Vz+y4WU9G2/RIJMjkb6X8L7T8v6mBe1oUoQDmggnG0fIrXM+n7J6tUsnPpHxTqqdlV//9Pdt23KwlYu16sC1/K43w/plfyA+hAObC6te3yK8mgZUY8Frlr0DKNSaR/Petfnb7LVoi2mEFvPVB/idr4J6WjFAADhg3mTBlrucTUKbbozgkbCgAAAT/SURBVDakulp2993X/dx2tPzo9gSd/Oj2/LnfyA+hABxgKVlDYoaasC14yeSX8w3pnqY3+zZ3P29Zfgx4g05+HOH9NgA8UQP3tGyEArCWljBlZqox8t1LWIRa4NxfJdfQ0NO85+2Nq156/VY1EWs3gm/50e35FgA8XQP3VBLKHQn2OZgJwowwoUUFmgKL/MvjPzOFoceUVj2uNLTv2HVb647dm7R4rN2U5Ri3yR80I+N0deKEp+sA4Lc1cE8lo24FIJhl+SUGumKRf7luj0VuFsmn091cVyc7X3z53xr7Bp5Vk6luk8tR2/KzIJLfSWz7nwDwTA3cU1moVwHYCclgROxx3WVYftvdkfV4ohPlkxw88FTz7l2bohNTw/l0ugcY55TeEFTyY3rDdwBgWw3cU9kIogDEIpsJQsgMDFlYRl9QeoNwen5cmyBhMBwfiIhIJGUokRSYWi42NvRSan//M8lDg6+ZkpxU0+luZr3dOk8QE9sct+f7QSE/VFAAjDbu2qSCx87rsutx4XuW8th9Hl5kK3Ye66+QkkxwSQLQI4KbssmEDMyUhMRQDBLO0DKZkKzHTMiCMS442nnDBFPPy9nJfYmh0b7o2NDO2NjIXi6YpCUSnWT1jRIyRP0At+VH8j8bpA9XrgCEawaY6aoAUerGyzzeLURwPWaCpxhX+xnooxyYzHGPQDeI0SZMjosXIYkFA84Ykyw3ydRVSctOyLnsYSk3PSbn89Mml+JGLNFmMC6Dicu+BNLqg6u3By3/9wDg+Rq4p4qiEi2AqO3qDwyE3Ag8txPkiUdsrwYidkq/oA1V4shYMCsfwlqkWjBuZfEzKQJMigkpktCS6QYkvXWUEMvPDvUP3OT/YRDJD8EPghmA3GSRn09uBcEUBlIcczs5pitYBLfexCXTfsytnhtbAPTY+msFAdbrwSa9A4PIj27PjwDgudq4rcojwAJgAFIDsPwO4FOPADAFgMWowWKz77GxWOBcDzPfHBg0wNVIlv+F2rgtbxDQkWAkfyOw/E7gU1sLyB9iAejUx4+LUF8fdPJDMAWAzksTgLoTWAbJHwnJvzQYRH60/D8Jqs9fiOAJAMmv7QCW2xKSf+kwyN/HgPdv68HyOwiQALDfphlA3wGQ32LX6QrJvxToZPVxAtBPAeCl2r/lyiEgQTADxppAGDsBtEdC8i8dbrfnBgB42S83XikEoAVAy98EwtwBQns4dHuWDifgRbfn7+uR/OD/FsBehkCIHWAaW+zeHgjJvwTotFQtkOV/tabv1kP4WADMituE2A6G+QgwCMm/BJj0mx8NAPsB4N8AoK/m79pD+FYADJrAgB2giy0h+ReHk57dSWs0Y72eW2mh8rqGDwXAZskPD4fkLw7ny8C/UfL1scncTaXJX6u1G14p+E4ADBpBZztBY9TVWR75l5JVWmxjrlRrBsXTtQtTsws393sl1zmLpYovlvbtvg/8UuKu9RomqF//xXr29eeDzwQQA4NvB03aCkxEyiG/k9vjtpTFtmIT2llBBmxhafjCnrXFcoy467F7n7mIAIx5BDUFAOMAMAwABwFgH4kgRBH4SAA2L0y+HwTkgEGqFPI7BDMLSGgWsfzzPXcIvtB7ih2z2HsLz7nYMYX7nb8ZIr+zhQgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECFChAgRIkSIECECCwD4/80KMuA5xXhfAAAAAElFTkSuQmCC';
+const AI = (c='') => `<svg class="ai-ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C12 6.6 6.6 12 0 12C6.6 12 12 17.4 12 24C12 17.4 17.4 12 24 12C17.4 12 12 6.6 12 0Z"/></svg>`;
+const aiTag = (t='AI suggested') => `<span class="aitag">${AI()}${t}</span>`;
+const I = {
+  lock:'<svg class="ico-s" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  search:'<svg class="ico-s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  clip:'<svg class="ico-s" viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>',
+  check:'<svg class="ico-s" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+  refresh:'<svg class="ico-s" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 5.5"/><path d="M20 5v6h-6"/></svg>',
+  link:'<svg class="ico-s" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>',
+  user:'<svg class="ico-s" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+};
+const fi = (k) => `<span class="fi ${k}">${{w:'DOC',x:'XLS',p:'PDF',d:'PPT'}[k]}</span>`;
+
+const RIBBON = {
+  Word:{tabs:['File','Home','Insert','Layout','Review','View'],ez:[['Open','search'],['Save','save'],['Check in','lock'],['Start workflow','wf'],['Ask','ai']]},
+  Excel:{tabs:['File','Home','Insert','Formulas','Data','View'],ez:[['Open','search'],['Save','save'],['Insert report','grid'],['Refresh','refresh'],['Ask','ai']]},
+  PowerPoint:{tabs:['File','Home','Insert','Design','Slide Show','View'],ez:[['Open','search'],['Save','save'],['Check in','lock'],['Start workflow','wf'],['Ask','ai']]},
+  Outlook:{tabs:['Home','View','Help'],ez:[['Save email','save'],['Start workflow','wf'],['Delegate','agent'],['Insert file','clip'],['Ask','ai']]},
+};
+function ribbon(app){
+  const r = RIBBON[app]; if(!r) return '';
+  const icon = (k) => k==='ai' ? AI('lg') : (k==='agent' ? AI('lg') : `<img src="${LOGO}" alt="">`);
+  return `<div class="ribbon"><div class="rtabs">${r.tabs.map(t=>`<span class="${t==='Home'?'on':''}">${t}</span>`).join('')}</div>
+  <div class="rbar"><div class="rgroup" data-label="Clipboard"><span class="rbtn"><span class="ico"></span>Paste</span><span class="rbtn"><span class="ico"></span>Copy</span></div>
+  <div class="rgroup" data-label="${app==='Outlook'?'Respond':'Editing'}"><span class="rbtn"><span class="ico"></span>${app==='Outlook'?'Reply':'Find'}</span><span class="rbtn"><span class="ico"></span>${app==='Outlook'?'Forward':'Replace'}</span></div>
+  <div class="rgroup ez" data-label="EZOFIS" data-t="ribbon">${r.ez.map(([l,k])=>`<span class="rbtn">${icon(k)}${l}</span>`).join('')}</div></div></div>`;
+}
+function paneHead(){return `<div class="pane-head"><img src="${LOGO}" alt=""><b>EZOFIS</b><span class="tenant" data-t="tenantchip">Acme Manufacturing</span></div>`}
+function win(o){
+  return `<div class="win"><div class="titlebar"><span class="lights"><i></i><i></i><i></i></span><span class="appmark">${o.app[0]}</span><b>${o.app}</b><span class="tb-file">${o.file||''}</span><span class="tb-user">PN</span></div>
+  ${o.ribbon===false?'':ribbon(o.app)}
+  <div class="win-body ${o.pane?'has-pane':''}"><div class="canvas">${o.canvas}</div>${o.pane?`<aside class="pane" data-t="pane">${paneHead()}${o.pane}</aside>`:''}</div></div>`;
+}
+const AGREEMENT = (opt={}) => `<div class="sheet" ${opt.t?`data-t="${opt.t}"`:''}><h5>Supply Agreement</h5><div class="meta">Acme Manufacturing Ltd. and Bluefield Components Pvt. Ltd. · Draft v4</div>
+<p><b>1. Scope.</b> Bluefield Components will supply precision bearings (model X200) to Acme Manufacturing's Chennai plant under the purchase orders issued under this agreement.</p>
+<p><b>4. Delivery.</b> Supplier will deliver the first batch of 4,000 units by 30 March 2027. Partial deliveries need written approval from the Buyer.</p>
+<p><b>5.1 Payment.</b> ${opt.pay||'Payment is due within 90 days of the invoice date.'} Invoices must quote the purchase order number.</p>
+<p><b>6. Prices.</b> Prices in Schedule A are fixed until 31 December 2027 and include packaging and delivery.</p>
+<p><b>8. Warranty.</b> Supplier warrants the goods against defects for 18 months from delivery.</p>
+<p><b>11. Termination.</b> Either party may end this agreement with 60 days' written notice.</p></div>`;
+
+const SCREENS = [
+/* ---------------- 1 install ---------------- */
+{id:'install',group:'Getting started',title:'Install for the whole company',tags:[['Story 1','p1']],
+ lead:'The client’s IT admin deploys EZOFIS once from the Microsoft 365 admin center. Everyone chosen gets it in Word, Excel, PowerPoint and Outlook.',
+ html:()=>win({app:'Microsoft 365 admin center',ribbon:false,canvas:`<div class="row" style="align-items:flex-start;gap:16px;margin:-18px;padding:18px;background:var(--surface);min-height:540px">
+  <div class="sidenav"><span>Home</span><span>Users</span><span>Teams &amp; groups</span><span>Billing</span><span class="on">Settings › Integrated apps</span></div>
+  <div class="col" style="flex:1;gap:14px;min-width:0">
+   <h4 style="margin:0;font-size:16px">Deploy a new app</h4>
+   <div class="card" data-t="app"><div class="row"><img src="${LOGO}" style="width:40px;height:40px" alt=""><div class="col" style="gap:0"><b style="font-size:13.5px">EZOFIS for Microsoft 365</b><span class="sub">Publisher: EZOFIS · Documents, workflows, e-sign and AI agents</span></div><span class="pill ok" style="margin-left:auto">Microsoft 365 certified</span></div></div>
+   <div class="card" data-t="users"><b>Who gets this app</b>
+    <div class="row"><span class="radio"></span>Just me</div>
+    <div class="row"><span class="radio"></span>Entire organization (1,240 users)</div>
+    <div class="row"><span class="radio on"></span>Specific users or groups <span class="chip on">Finance</span><span class="chip on">Legal</span><span class="chip on">Procurement</span></div></div>
+   <div class="card" data-t="hosts"><b>Apps included</b><div class="row"><span class="chip on">Word</span><span class="chip on">Excel</span><span class="chip on">PowerPoint</span><span class="chip on">Outlook</span><span class="chip on">Teams</span><span class="chip on">Copilot</span></div></div>
+   <div class="row" style="justify-content:space-between"><div class="row" data-t="self"><span class="sw on"></span>Let other users add EZOFIS themselves</div><span class="b pri" data-t="deploy">Deploy</span></div>
+  </div></div>`}),
+ steps:[
+  {t:'app',h:'Find EZOFIS in the app store',p:'The admin searches Integrated apps for “EZOFIS”. One listing covers every Office app.'},
+  {t:'users',h:'Choose who gets it',p:'Deploy to everyone or to chosen groups, for example Finance, Legal and Procurement first.'},
+  {t:'hosts',h:'One install, every app',p:'Word, Excel, PowerPoint and Outlook get the add-in. Teams and Copilot are covered by the same package.'},
+  {t:'self',h:'Self-install, if allowed',p:'Admins can also let individual users add EZOFIS from the Office store.'},
+  {t:'deploy',h:'Deploy',p:'Users see the EZOFIS tab in their Office apps within a few hours, with nothing to set up on their own.'},
+ ]},
+/* ---------------- 2 sign in ---------------- */
+{id:'sign-in',group:'Getting started',title:'Sign in from Office',tags:[['Story 2','p1']],
+ lead:'Users sign in with their Microsoft account and choose which EZOFIS workspace to work in.',
+ html:()=>win({app:'Word',file:'Document1',canvas:`<div class="sheet"><h5 style="color:var(--text-3)">Document1</h5></div>`,
+  pane:`<div class="col" style="align-items:center;text-align:center;padding-top:6px;gap:4px"><img src="${LOGO}" style="width:44px;height:44px" alt=""><h4 style="font-size:15px">Sign in to EZOFIS</h4><span class="sub">Use the account you already use for Office</span></div>
+  <span class="b pri full" data-t="sso">${I.user} Sign in with Microsoft</span>
+  <div class="divider">or</div>
+  <div class="col" data-t="pwd"><div><div class="lbl">Email</div><div class="inp">priya.nair@acme.example.com</div></div><div><div class="lbl">Password</div><div class="inp ph">••••••••</div></div><span class="b full">Sign in</span></div>
+  <div class="card" data-t="tenant"><b>Choose a workspace</b>
+   <div class="row"><span class="radio on"></span><div class="col" style="gap:0"><span>Acme Manufacturing</span><span class="sub">App · live data</span></div></div>
+   <div class="row"><span class="radio"></span><div class="col" style="gap:0"><span>Acme Manufacturing</span><span class="sub">Sandbox · for testing</span></div></div></div>
+  <div class="row sub" data-t="session"><span class="sw on"></span>Keep me signed in on this device</div>`}),
+ steps:[
+  {t:'ribbon',h:'EZOFIS lives on the Home tab',p:'After install, every Office app shows an EZOFIS group. Clicking any button opens the EZOFIS side panel.'},
+  {t:'sso',h:'Single sign-on',p:'“Sign in with Microsoft” uses the Office account. No new password to remember.'},
+  {t:'pwd',h:'Email and password still work',p:'For users who sign in to EZOFIS with an EZOFIS password.'},
+  {t:'tenant',h:'Pick a workspace',p:'Users in more than one workspace (for example App and Sandbox) choose one. They can switch later from the chip at the top.'},
+  {t:'session',h:'Stay signed in',p:'The session lasts until the user signs out or it expires. Users only ever see what their EZOFIS permissions allow.'},
+ ]},
+/* ---------------- 3 search ---------------- */
+{id:'search',group:'Documents in Office',title:'Search and open documents',tags:[['Story 3','p1']],
+ lead:'Find any EZOFIS document from inside Word, Excel or PowerPoint and open it without a browser.',
+ html:()=>win({app:'Word',file:'Document1',canvas:`<div class="sheet"><h5 style="color:var(--text-3)">Document1</h5></div>`,
+  pane:`<div class="tabs" data-t="tabs"><span class="on">Search</span><span>Recent</span><span>Favourites</span></div>
+  <div class="inp" data-t="search">${I.search}<span>bluefield agreement</span></div>
+  <div class="row" data-t="filters"><span class="chip on">Folder: Contracts</span><span class="chip on">Modified: last 30 days</span><span class="chip">Type: any</span><span class="chip">Vendor</span></div>
+  <span class="sub">3 results</span>
+  <div class="list">
+   <div class="li" data-t="result">${fi('w')}<div class="grow"><div class="t">Supply Agreement - Bluefield.docx</div><div class="sub">Contracts › Bluefield · edited 2 days ago</div>
+     <div class="row" style="margin-top:5px" data-t="lock"><span class="pill warn">${I.lock.replace('ico-s','ico-s')} Checked out by Daniel Ortiz</span></div>
+     <div class="row" style="margin-top:7px" data-t="open"><span class="b pri">Open in Word</span><span class="b">Preview</span></div></div></div>
+   <div class="li">${fi('p')}<div class="grow"><div class="t">Bluefield NDA 2026.pdf</div><div class="sub">Contracts › Bluefield · 12 Nov 2026</div></div></div>
+   <div class="li">${fi('x')}<div class="grow"><div class="t">Bluefield price list 2027.xlsx</div><div class="sub">Procurement › Price lists · 28 Nov 2026</div></div></div>
+  </div>`}),
+ steps:[
+  {t:'search',h:'Search everything',p:'Searches file names, the text inside documents and their index fields (vendor, invoice number, dates).'},
+  {t:'filters',h:'Narrow it down',p:'Filter by folder, date, file type or any index field.'},
+  {t:'lock',h:'See who is editing',p:'Results show when a file is checked out, and by whom, before anyone opens it.'},
+  {t:'open',h:'Open in the right app',p:'Word opens .docx, Excel opens .xlsx, PowerPoint opens .pptx. PDFs and images open in the EZOFIS preview.'},
+  {t:'tabs',h:'Recent and favourites',p:'The files a user works with most are one click away.'},
+ ]},
+/* ---------------- 4 check out ---------------- */
+{id:'check-out',group:'Documents in Office',title:'Check out, check in and versions',tags:[['Story 6','p1'],['Feature F','p1']],
+ lead:'Lock a document while editing, check it back in as a new version, and let AI write the check-in note.',
+ html:()=>win({app:'Word',file:'Supply Agreement - Bluefield.docx',canvas:AGREEMENT(),
+  pane:`<div class="col" style="gap:2px"><h4>Supply Agreement - Bluefield.docx</h4><span class="sub">Contracts › Bluefield · version 3 is current</span></div>
+  <div class="row" data-t="status"><span class="pill warn">${I.lock} Checked out by you · since 09:12</span></div>
+  <div class="tabs"><span class="on">Check in</span><span>Comments</span><span>Share</span><span>Versions</span></div>
+  <div data-t="ainote"><div class="lbl">Version note ${aiTag('Written by AI')}</div><div class="inp ta ai-val">Changed delivery date from 15 to 30 March 2027. Removed clause 7.2 (late-delivery fees). Warranty extended from 12 to 18 months.</div><span class="src">Edit the note before checking in.</span></div>
+  <div class="row"><span class="b pri" data-t="checkin">Check in as version 4</span><span class="b ghost" data-t="undo">Undo check-out</span></div>
+  <div data-t="versions"><div class="lbl">Version history</div><div class="list">
+   <div class="li"><span class="chip on">v3</span><div class="grow"><div>Updated prices in Schedule A</div><div class="sub">Daniel Ortiz · 28 Nov 2026</div></div></div>
+   <div class="li"><span class="chip">v2</span><div class="grow"><div>Legal review comments applied</div><div class="sub">Mei Tanaka · 20 Nov 2026</div></div></div>
+   <div class="li"><span class="chip">v1</span><div class="grow"><div>First draft</div><div class="sub">Priya Nair · 14 Nov 2026</div></div></div></div>
+   <div class="row" style="margin-top:6px"><span class="b">${AI()} What changed since v3?</span><span class="b ghost">Restore</span></div></div>`}),
+ steps:[
+  {t:'status',h:'Checked out = locked',p:'While Priya edits, everyone else sees “Checked out by Priya Nair” and can only read the file.'},
+  {t:'ainote',h:'AI writes the version note',p:'AI compares her draft with version 3 and describes the changes in plain words. She can edit the note.',ai:true},
+  {t:'checkin',h:'Check in',p:'Saves version 4 with the note and unlocks the file for others.'},
+  {t:'undo',h:'Changed your mind?',p:'Undo check-out throws the changes away. Admins can force an unlock if someone is away.'},
+  {t:'versions',h:'Full history',p:'Open or restore any version. AI can explain what changed in meaning between two versions, not just line by line.'},
+ ]},
+/* ---------------- 5 comments & share ---------------- */
+{id:'share',group:'Documents in Office',title:'Comments and sharing',tags:[['Story 4','p1'],['Story 5','p1'],['Story 14','p2']],
+ lead:'Discuss a document and share it with colleagues or outside people. AI warns before sensitive data leaves the company.',
+ html:()=>win({app:'Word',file:'Supply Agreement - Bluefield.docx',canvas:AGREEMENT(),
+  pane:`<div class="tabs"><span>Check in</span><span class="on">Comments</span><span class="on">Share</span><span>Versions</span></div>
+  <div class="col" data-t="comments">
+   <div class="row" style="align-items:flex-start"><span class="av">DO</span><div class="col" style="gap:0;flex:1"><span><b>Daniel Ortiz</b> <span class="sub">yesterday</span></span><span>Prices in Schedule A are confirmed with Bluefield.</span></div></div>
+   <div class="inp"><span class="mention">@Mei Tanaka</span> please check the new warranty wording in clause 8.</div></div>
+  <div class="col" data-t="internal"><div class="lbl">Share inside Acme</div><div class="row"><div class="inp" style="flex:1">Finance team</div><span class="chip">Can edit</span></div></div>
+  <div class="col" data-t="external"><div class="lbl">Share outside</div><div class="inp">buyer@bluefield.example.com</div>
+   <div class="row"><span class="chip on">Expires in 14 days</span><span class="chip on">Password required</span><span class="chip">View only</span></div></div>
+  <div class="card warn" data-t="pii"><span class="aitag">${AI()}Sensitive data found</span><span>Bank account number (page 3) and a personal ID number (page 5).</span>
+   <div class="row"><span class="b">Cancel</span><span class="b pri">Share a redacted copy</span><span class="b ghost">Share anyway</span></div><span class="src">“Share anyway” is recorded in the audit log.</span></div>
+  <div data-t="shares"><div class="lbl">Shared with</div><div class="list"><div class="li"><span class="av p">LG</span><div class="grow">Legal team<div class="sub">Can comment</div></div><span class="b ghost">Remove</span></div></div></div>`}),
+ steps:[
+  {t:'comments',h:'Comments, same as the web app',p:'Read the thread and @mention colleagues. Comments made here show in EZOFIS too.'},
+  {t:'internal',h:'Share inside the company',p:'Pick people or groups and set view, comment or edit access.'},
+  {t:'external',h:'Share outside',p:'Enter an email address, with expiry and password. The recipient opens it on the EZOFIS share page, with no account needed.'},
+  {t:'pii',h:'AI checks before it leaves',p:'Before an external share, AI looks for bank details, ID numbers and other personal data, and offers a redacted copy.',ai:true},
+  {t:'shares',h:'See and remove shares',p:'Everyone the file is shared with, in one list.'},
+ ]},
+/* ---------------- 6 save ---------------- */
+{id:'save',group:'Documents in Office',title:'Save to EZOFIS',tags:[['Story 9','p1'],['Story 10','p2']],
+ lead:'Save the file you are working on into EZOFIS. AI suggests the folder and fills the index fields from the content.',
+ html:()=>win({app:'PowerPoint',file:'Q1 vendor review.pptx',canvas:`<div class="slide"><h5>Q1 2027 vendor review</h5><span class="sub" style="font-size:13px">Bluefield Components · on-time delivery and quality</span><div class="bars"><i style="height:62%"></i><i style="height:74%"></i><i style="height:81%"></i><i class="k" style="height:93%"></i></div></div>`,
+  pane:`<h4>Save to EZOFIS</h4>
+  <div data-t="folder"><div class="lbl">Folder ${aiTag()}</div><div class="row"><div class="inp ai-val" style="flex:1">Procurement › Vendor reviews</div><span class="b ghost">Change</span></div></div>
+  <div data-t="name"><div class="lbl">File name</div><div class="inp">Q1 vendor review - Bluefield.pptx</div></div>
+  <div class="col" data-t="meta">
+   <div><div class="lbl">Vendor ${aiTag()}</div><div class="inp ai-val">Bluefield Components</div></div>
+   <div><div class="lbl">Quarter ${aiTag()}</div><div class="inp ai-val">Q1 2027</div></div>
+   <div><div class="lbl">Review owner <span style="color:var(--red)">*</span></div><div class="inp req ph">Required – choose a person</div></div></div>
+  <div class="card" data-t="conflict"><span>A file with this name already exists.</span><div class="row"><span class="radio on"></span>Save as a new version</div><div class="row"><span class="radio"></span>Save as a new file</div></div>
+  <div class="row" data-t="pdf"><span class="sw"></span>Save as PDF instead</div>
+  <span class="b pri full" data-t="savebtn">Save to EZOFIS</span>`}),
+ steps:[
+  {t:'folder',h:'AI picks the folder',p:'Based on what the file is about, AI suggests where it belongs. Highlighted values are suggestions; the user can change them.',ai:true},
+  {t:'name',h:'File name',p:'Works for new, unsaved files and files from the computer or OneDrive.'},
+  {t:'meta',h:'Index fields filled for you',p:'AI fills vendor and quarter from the slides. If it isn’t sure it leaves the field empty. Required fields must be filled before saving.',ai:true},
+  {t:'conflict',h:'Same name? Choose',p:'Save as a new version of the existing file, or as a separate file.'},
+  {t:'pdf',h:'Optional PDF',p:'Store a PDF copy instead of the original format.'},
+  {t:'savebtn',h:'Saved and linked',p:'The file stays linked to EZOFIS, so the user can check it in later from the same panel.'},
+ ]},
+/* ---------------- 7 workflow ---------------- */
+{id:'workflow',group:'Documents in Office',title:'Start a workflow from a document',tags:[['Story 7','p1'],['Story 11','p2']],
+ lead:'Send the open document for approval. AI fills the workflow form from the document, showing where each value came from.',
+ html:()=>win({app:'Word',file:'Purchase request - Lab equipment.docx',canvas:`<div class="sheet"><h5>Purchase request</h5><div class="meta">Research department · 1 Dec 2026</div>
+  <p><b>Vendor:</b> <span class="mark">LabTech Instruments</span></p><p><b>Items:</b> 2 × spectrometer SP-40, 1 × calibration kit</p><p><b>Total:</b> <span class="mark">USD 18,400</span> including delivery</p><p><b>Needed by:</b> <span class="mark">15 January 2027</span></p><p>Reason: the current spectrometer fails calibration and blocks quality testing for the X200 line.</p></div>`,
+  pane:`<h4>Start a workflow</h4>
+  <div data-t="wf"><div class="lbl">Workflow</div><div class="inp">Purchase Approval</div><span class="src">Only workflows you can start are listed.</span></div>
+  <div class="col" data-t="fields">
+   <div><div class="lbl">Vendor ${aiTag('Filled by AI')}</div><div class="inp ai-val">LabTech Instruments</div><span class="src" data-t="source">From: page 1, “Vendor”</span></div>
+   <div><div class="lbl">Amount ${aiTag('Filled by AI')}</div><div class="inp ai-val">USD 18,400</div><span class="src">From: page 1, “Total”</span></div>
+   <div><div class="lbl">Needed by ${aiTag('Filled by AI')}</div><div class="inp ai-val">15 Jan 2027</div><span class="src">From: page 1, “Needed by”</span></div>
+   <div><div class="lbl">Department</div><div class="inp">Research</div></div></div>
+  <div data-t="attach"><div class="lbl">Attachments</div><span class="att">${fi('w')} Purchase request - Lab equipment.docx</span></div>
+  <span class="b pri full" data-t="submit">Submit request</span>
+  <div class="card dash" data-t="done"><span class="row">${I.check}<b>Request PR-2041 created</b></span><span class="sub">Open it in EZOFIS to follow the approvals.</span></div>`}),
+ steps:[
+  {t:'wf',h:'Pick the workflow',p:'Only workflows this user is allowed to start appear.'},
+  {t:'fields',h:'AI fills the form',p:'Vendor, amount and date are read from the document. The user checks them; nothing is submitted automatically.',ai:true},
+  {t:'source',h:'Every value shows its source',p:'So reviewers can trust it. In the document, the same values are highlighted.'},
+  {t:'attach',h:'Document attached',p:'The open document is attached to the request automatically.'},
+  {t:'done',h:'Request created',p:'After submit, the request number and a link to it in EZOFIS.'},
+ ]},
+/* ---------------- 8 ask ---------------- */
+{id:'ask',group:'Documents in Office',title:'Summary and “Ask about this document”',tags:[['Story 12','p2']],
+ lead:'Understand a long document fast. Every answer points to the place in the document it came from.',
+ html:()=>win({app:'Word',file:'Supply Agreement - Bluefield.docx',canvas:AGREEMENT({t:'cite',pay:'<span class="mark">Payment is due within 90 days of the invoice date.</span>'}),
+  pane:`<div class="row" style="justify-content:space-between"><h4 class="row" style="gap:6px">${AI('lg')} Ask EZOFIS</h4><div class="tabs" data-t="scope" style="border:0"><span class="on">This document</span><span>All of EZOFIS</span></div></div>
+  <div class="card ai" data-t="summary"><span class="aitag">${AI()}Summary</span><ul style="margin:0;padding-left:16px"><li>Bluefield supplies X200 bearings to the Chennai plant.</li><li>First 4,000 units due 30 March 2027.</li><li>Prices fixed until end of 2027; 18-month warranty.</li><li>Either side can end it with 60 days’ notice.</li></ul></div>
+  <div class="col" data-t="qa"><div class="bubble" style="align-self:flex-end">What’s the payment term?</div>
+   <div class="reply"><span>Payment is due <b>90 days</b> after the invoice date. Your company standard is 45 days.</span><span class="chip on" style="align-self:flex-start">Clause 5.1 · page 1</span></div></div>
+  <div class="composer">Ask a question about this document…</div>
+  <span class="src">AI can make mistakes. Check important details.</span>`}),
+ steps:[
+  {t:'summary',h:'One-click summary',p:'A short summary of the open document or email thread.',ai:true},
+  {t:'qa',h:'Ask in plain words',p:'“What’s the payment term?” The answer cites the clause it used.',ai:true},
+  {t:'cite',h:'Citations jump to the text',p:'Clicking the citation highlights the exact sentence in the document.'},
+  {t:'scope',h:'Ask across EZOFIS',p:'Switch to “All of EZOFIS” to ask, for example, “find the latest contract with Bluefield”. Results follow permissions.'},
+ ]},
+/* ---------------- 9 outlook read ---------------- */
+{id:'outlook',group:'Outlook',title:'Outlook: file emails and start work',tags:[['Story 8','p1'],['Story 13','p2'],['Feature E','p1']],
+ lead:'Save emails and attachments to EZOFIS, start workflows from them, and see everything related to the sender.',
+ html:()=>win({app:'Outlook',file:'Inbox',canvas:`<div class="ol"><div class="ol-list">
+   <div class="ol-item sel"><b>Bluefield Components</b><span>Invoice INV-7781 for PO 4410</span><span class="sub">09:41</span></div>
+   <div class="ol-item"><b>Mei Tanaka</b><span>Warranty wording</span><span class="sub">08:15</span></div>
+   <div class="ol-item"><b>LabTech Instruments</b><span>Quote for SP-40</span><span class="sub">Yesterday</span></div>
+   <div class="ol-item"><b>Daniel Ortiz</b><span>Schedule A prices</span><span class="sub">Yesterday</span></div></div>
+  <div class="ol-read"><h5>Invoice INV-7781 for PO 4410</h5><div class="from"><span class="av">BC</span><div class="col" style="gap:0"><b>Bluefield Components</b><span class="sub">billing@bluefield.example.com · to Accounts Payable</span></div></div>
+   <p style="margin:0">Hello,<br>Please find attached our invoice INV-7781 for the first partial delivery under PO 4410. Amount due USD 12,300, payable by 10 December 2026.<br><br>Regards,<br>Bluefield billing team</p>
+   <span class="att">${fi('p')} INV-7781.pdf · 184 KB</span></div></div>`,
+  pane:`<div class="card ai" data-t="aisort"><span class="aitag">${AI()}Suggested</span><b>This looks like a vendor invoice.</b><span>Start <b>Invoice Approval</b> with INV-7781.pdf attached?</span><div class="row"><span class="b pri">Start Invoice Approval</span><span class="b ghost">Something else</span></div></div>
+  <div data-t="related"><div class="lbl">About Bluefield Components</div><div class="list">
+   <div class="li"><span class="pill warn">1</span><div class="grow">Unpaid invoice<div class="sub">INV-7702 · USD 9,800 · due 5 Dec</div></div></div>
+   <div class="li"><span class="pill info">2</span><div class="grow">Open requests<div class="sub">PR-2033 Bearings top-up · CR-118 Price change</div></div></div>
+   <div class="li"><span class="pill bad">1</span><div class="grow">Waiting for your approval<div class="sub">CR-118 Price change, since yesterday</div></div></div>
+   <div class="li"><span class="pill info">3</span><div class="grow">Recent documents<div class="sub">Supply Agreement · NDA · Price list 2027</div></div></div></div></div>
+  <div class="col" data-t="saveemail"><div class="lbl">Save to EZOFIS</div><div class="row"><span class="cb on"></span>Email as PDF<span class="cb"></span>Email as EML</div><div class="row"><span class="cb on"></span>Attachment INV-7781.pdf</div><div class="inp ai-val">Finance › AP › Bluefield ${aiTag('')}</div><span class="b full">Save</span></div>
+  <div class="row" data-t="more"><span class="b">Start a workflow…</span><span class="b">${AI()} Summarize thread</span></div>`}),
+ steps:[
+  {t:'ribbon',h:'EZOFIS in Outlook',p:'Save email, start workflow, delegate and insert files, right on the Outlook ribbon.'},
+  {t:'aisort',h:'AI suggests the next step',p:'AI reads the email and attachment and suggests one action. One click accepts; the user can always pick something else.',ai:true},
+  {t:'related',h:'Everything about the sender',p:'Open requests, unpaid invoices, approvals waiting for you and recent documents, with no searching.'},
+  {t:'saveemail',h:'Save email and attachments',p:'As PDF or EML, with attachments, into the folder AI suggests.'},
+  {t:'more',h:'Workflow or summary',p:'Start any workflow with the email attached (subject and sender fill the form), or summarize a long thread.'},
+ ]},
+/* ---------------- 10 compose ---------------- */
+{id:'compose',group:'Outlook',title:'Outlook: insert EZOFIS files',tags:[['Story 8','p1']],
+ lead:'While writing an email, attach an EZOFIS document or insert a secure share link.',
+ html:()=>win({app:'Outlook',file:'New message',canvas:`<div class="panel compose" style="min-height:500px"><div class="fld"><span>To</span><b>buyer@bluefield.example.com</b></div><div class="fld"><span>Subject</span><b>Signed supply agreement</b></div>
+  <div style="padding-top:8px;line-height:1.7">Hello Arjun,<br>Here is the signed agreement for your records:<br><span class="att" data-t="body" style="margin:6px 0">${I.link} Supply Agreement - Bluefield (signed).pdf · EZOFIS link · view only · expires 15 Dec</span><br>Best regards,<br>Priya</div></div>`,
+  pane:`<h4>Insert from EZOFIS</h4><div class="inp">${I.search}<span>supply agreement signed</span></div>
+  <div class="list" data-t="insert"><div class="li">${fi('p')}<div class="grow"><div class="t">Supply Agreement - Bluefield (signed).pdf</div><div class="sub">Contracts › Bluefield · signed 30 Nov</div><div class="row" style="margin-top:6px"><span class="b">${I.clip} Attach a copy</span><span class="b pri">${I.link} Insert link</span></div></div></div></div>
+  <div class="card" data-t="linkopts"><b>Link settings</b><div class="row"><span class="chip on">View only</span><span class="chip on">Expires 15 Dec 2026</span><span class="chip">Password</span></div><span class="sub">The sensitive-data check runs before the link is inserted.</span></div>`}),
+ steps:[
+  {t:'insert',h:'Attach or link',p:'Find the file and attach a copy, or insert a link so the recipient always opens the controlled version.'},
+  {t:'linkopts',h:'Control the link',p:'View only, expiry date and optional password, same as sharing in Word.'},
+  {t:'body',h:'Link in the email',p:'The recipient opens it on the EZOFIS share page. Access can be removed at any time.'},
+ ]},
+/* ---------------- 11 approve in email ---------------- */
+{id:'approve',group:'Outlook',title:'Approve and sign inside the email',tags:[['Feature C','p2']],
+ lead:'Approvers act straight from the email, with the key data and an AI risk note in front of them.',
+ html:()=>win({app:'Outlook',file:'Inbox',canvas:`<div class="ol"><div class="ol-list">
+   <div class="ol-item sel"><b>EZOFIS Workflows</b><span>Approval needed: PR-2041</span><span class="sub">10:05</span></div>
+   <div class="ol-item"><b>Bluefield Components</b><span>Invoice INV-7781 for PO 4410</span><span class="sub">09:41</span></div>
+   <div class="ol-item"><b>Mei Tanaka</b><span>Warranty wording</span><span class="sub">08:15</span></div></div>
+  <div class="ol-read"><h5>Approval needed: PR-2041 Lab equipment</h5><div class="from"><img src="${LOGO}" style="width:24px;height:24px" alt=""><div class="col" style="gap:0"><b>EZOFIS Workflows</b><span class="sub">to Rahul Menon (Finance approver)</span></div></div>
+   <div class="mail-card" data-t="card"><div class="mc-h"><img src="${LOGO}" alt=""><b>Purchase Approval · PR-2041</b><span class="pill warn" style="margin-left:auto">Stage 2 of 3 · Finance</span></div>
+    <div class="mc-b"><div class="kv"><span>Requested by</span><b>Priya Nair, Research</b><span>Vendor</span><b>LabTech Instruments</b><span>Amount</span><b>USD 18,400</b><span>Needed by</span><b>15 Jan 2027</b><span>Attachment</span><span class="att" style="justify-self:start">${fi('w')} Purchase request.docx</span></div>
+     <div class="card ai" data-t="risk"><span class="aitag">${AI()}AI note</span><span>Amount is 18% above the PO estimate (USD 15,600). LabTech is a new vendor with no previous orders.</span></div>
+     <div class="inp ph">Add a comment (optional)</div>
+     <div class="row" data-t="buttons"><span class="b gr">Approve</span><span class="b">Reject</span><span class="b pri">Sign and approve</span></div>
+     <span class="src" data-t="stale">If someone else acts first, this card updates and the buttons turn off.</span></div></div></div></div>`}),
+ steps:[
+  {t:'card',h:'The request, inside the email',p:'Key form data and the attachment, so the approver doesn’t need to open EZOFIS.'},
+  {t:'risk',h:'AI flags what to look at',p:'One line on anything unusual: amount above the PO, a new vendor, a changed bank account.',ai:true},
+  {t:'buttons',h:'Approve, reject or sign',p:'One click. “Sign and approve” uses EZOFIS e-sign, with the same audit trail as the web app.'},
+  {t:'stale',h:'Always current',p:'If the request was approved elsewhere or withdrawn, the card says so and the buttons turn off.'},
+ ]},
+/* ---------------- 12 delegate ---------------- */
+{id:'delegate',group:'AI agents and Copilot',title:'Delegate to an EZOFIS agent',tags:[['Feature B','p2']],
+ lead:'Hand an email to an AI agent that files it, routes it, chases approvers and drafts the reply. The user approves the plan and anything sent outside.',
+ html:()=>win({app:'Outlook',file:'Inbox',canvas:`<div class="ol"><div class="ol-list">
+   <div class="ol-item sel"><b>Kavya Rao, Orbit Motors</b><span>Quote request: 40 units of X200</span><span class="sub">11:20</span></div>
+   <div class="ol-item"><b>EZOFIS Workflows</b><span>Approval needed: PR-2041</span><span class="sub">10:05</span></div></div>
+  <div class="ol-read"><h5>Quote request: 40 units of X200</h5><div class="from"><span class="av">KR</span><div class="col" style="gap:0"><b>Kavya Rao</b><span class="sub">kavya.rao@orbitmotors.example.com</span></div></div>
+   <p style="margin:0">Hi Priya,<br>Could you send us a quote for 40 units of the X200 assembly, delivered to Pune by 20 January? We’d need payment terms of 30 days.<br><br>Thanks,<br>Kavya</p></div></div>`,
+  pane:`<h4 class="row" style="gap:6px">${AI('lg')} Delegate to EZOFIS</h4>
+  <div data-t="instr"><div class="lbl">What should the agent do?</div><div class="inp ta">Get this quote approved and reply to Kavya with the price.</div></div>
+  <div data-t="agent"><div class="lbl">Agent</div><div class="inp">Sales Quote agent</div></div>
+  <div class="card" data-t="plan"><b>Plan</b><div class="step-tl">
+   <div class="s"><span class="dot done">✓</span><span>File email to Sales › Quotes › Orbit Motors</span></div>
+   <div class="s"><span class="dot done">✓</span><span>Start Quote Approval QA-118 (40 × X200, 30-day terms)</span></div>
+   <div class="s" data-t="progress"><span class="dot wait"></span><span>Waiting for Finance: 30-day terms need approval<br><span class="sub">Reminder sent to Rahul Menon at 14:00</span></span></div>
+   <div class="s"><span class="dot todo"></span><span>Draft reply to Kavya with the approved price<br><span class="sub">Needs your OK before sending</span></span></div></div></div>
+  <div class="row" data-t="stop"><span class="b">Stop</span><span class="b">Take over</span><span class="sub" style="margin-left:auto">Started 11:24</span></div>`}),
+ steps:[
+  {t:'ribbon',h:'One button: Delegate',p:'Available in Outlook and Word for any email or document.'},
+  {t:'instr',h:'Say what you want done',p:'In plain words. The agent works out the steps.'},
+  {t:'agent',h:'Admin-approved agents',p:'Admins choose which agents can be used, built with the EZOFIS Agent Builder.'},
+  {t:'plan',h:'Approve the plan first',p:'The agent shows its plan before starting. Nothing happens without the user’s OK.',ai:true},
+  {t:'progress',h:'It chases for you',p:'Each step’s status is visible. The agent sends reminders and waits for approvals.'},
+  {t:'stop',h:'Stay in control',p:'Stop or take over at any step. Any email to an outside person needs the user’s approval.'},
+ ]},
+/* ---------------- 13 copilot ---------------- */
+{id:'copilot',group:'AI agents and Copilot',title:'EZOFIS inside Microsoft 365 Copilot',tags:[['Feature A','p2']],
+ lead:'Ask Copilot to act in EZOFIS: start workflows, find contracts, send for signature. It always confirms before acting.',
+ html:()=>win({app:'Copilot',file:'Chat',ribbon:false,canvas:`<div class="chat" style="padding:10px 0">
+  <div class="bubble"><span class="mention">@EZOFIS</span> start invoice approval for the Bluefield email</div>
+  <div class="reply" data-t="confirm"><span class="row" style="gap:6px"><img src="${LOGO}" style="width:18px;height:18px" alt=""><b>EZOFIS</b></span><span>I’ll start <b>Invoice Approval</b> with these details:</span><div class="kv"><span>Vendor</span><b>Bluefield Components</b><span>Invoice</span><b>INV-7781 · USD 12,300</b><span>Attachment</span><b>INV-7781.pdf</b></div><div class="row"><span class="b pri">Confirm</span><span class="b">Edit</span><span class="b ghost">Cancel</span></div></div>
+  <div class="bubble"><span class="mention">@EZOFIS</span> which contracts with Bluefield expire this quarter?</div>
+  <div class="reply" data-t="answer"><span class="row" style="gap:6px"><img src="${LOGO}" style="width:18px;height:18px" alt=""><b>EZOFIS</b></span><span>2 contracts expire before 31 March 2027:</span><div class="list"><div class="li">${fi('p')}<div class="grow">Bluefield NDA 2026<div class="sub">Expires 15 Feb 2027 · Contracts › Bluefield</div></div></div><div class="li">${fi('w')}<div class="grow">Packaging services addendum<div class="sub">Expires 31 Mar 2027 · Contracts › Bluefield</div></div></div></div><span class="src" data-t="perm">Only shows documents you can open in EZOFIS.</span></div>
+  <div class="composer" data-t="mention"><span class="mention">@EZOFIS</span> Ask, find, start or approve…</div></div>`}),
+ steps:[
+  {t:'mention',h:'Type @EZOFIS in Copilot',p:'The same chat users already use for Office now works with EZOFIS documents and workflows.'},
+  {t:'confirm',h:'Copilot confirms first',p:'Before creating, approving or sending anything, EZOFIS shows what it will do. The user confirms.',ai:true},
+  {t:'answer',h:'Answers from EZOFIS',p:'Questions across contracts, invoices and requests, with links to the files.'},
+  {t:'perm',h:'Permissions respected',p:'Copilot only sees what the user can see in EZOFIS, in their own workspace.'},
+ ]},
+/* ---------------- 14 excel ---------------- */
+{id:'excel',group:'AI agents and Copilot',title:'Live EZOFIS data in Excel',tags:[['Feature G','p2']],
+ lead:'Pull report and form data into Excel with a formula, and refresh it any time.',
+ html:()=>win({app:'Excel',file:'AP ageing - December.xlsx',canvas:`<div class="fx" data-t="formula"><span class="nm">B2</span><span>=EZOFIS.REPORT("Open invoices", "Vendor", "Bluefield*")</span></div>
+  <div style="overflow:auto"><div class="grid" data-t="grid">
+   <div class="h"></div><div class="h">A</div><div class="h">B</div><div class="h">C</div><div class="h">D</div><div class="h">E</div>
+   <div class="h">1</div><div></div><div><b>Open invoices</b></div><div></div><div></div><div></div>
+   <div class="h">2</div><div></div><div class="hd">Invoice</div><div class="hd">Vendor</div><div class="hd">Amount</div><div class="hd">Due</div>
+   <div class="h">3</div><div></div><div class="sp">INV-7702</div><div class="sp">Bluefield Components</div><div class="sp num">9,800</div><div class="sp">5 Dec</div>
+   <div class="h">4</div><div></div><div class="sp">INV-7781</div><div class="sp">Bluefield Components</div><div class="sp num">12,300</div><div class="sp">10 Dec</div>
+   <div class="h">5</div><div></div><div class="sp">INV-7790</div><div class="sp">Bluefield Logistics</div><div class="sp num">2,150</div><div class="sp">18 Dec</div>
+   <div class="h">6</div><div></div><div></div><div><b>Total</b></div><div class="num"><b>24,250</b></div><div></div>
+   <div class="h">7</div><div></div><div></div><div></div><div></div><div></div>
+  </div></div>`,
+  pane:`<h4>EZOFIS data</h4><div class="row" data-t="refresh"><span class="b">${I.refresh} Refresh all</span><span class="sub">Last refreshed 09:42</span></div>
+  <div data-t="reports"><div class="lbl">Reports you can insert</div><div class="list">
+   <div class="li"><div class="grow"><div class="t">Open invoices</div><div class="sub">Accounts Payable · in this sheet</div></div><span class="pill ok">Linked</span></div>
+   <div class="li"><div class="grow"><div class="t">Purchase requests this month</div><div class="sub">Purchase Approval</div></div><span class="b">Insert</span></div>
+   <div class="li"><div class="grow"><div class="t">Contracts expiring in 90 days</div><div class="sub">Contracts</div></div><span class="b">Insert</span></div></div></div>
+  <span class="src">Data follows your EZOFIS permissions.</span>`}),
+ steps:[
+  {t:'formula',h:'A formula, not an export',p:'=EZOFIS.REPORT() pulls any EZOFIS report or form data into the sheet, with optional filters.'},
+  {t:'grid',h:'Results spill into cells',p:'Use them in formulas, charts and pivots like any other data.'},
+  {t:'refresh',h:'Refresh any time',p:'One click updates every EZOFIS formula in the workbook.'},
+  {t:'reports',h:'Pick from a list',p:'Users who don’t write formulas insert a report from the panel.'},
+ ]},
+/* ---------------- 15 policy ---------------- */
+{id:'policy',group:'More Office features',title:'Policy check while writing in Word',tags:[['Feature D','p3']],
+ lead:'Compare a contract with the company’s approved clauses kept in EZOFIS, and fix differences in one click.',
+ html:()=>win({app:'Word',file:'Supply Agreement - Bluefield.docx',canvas:AGREEMENT({pay:'<span class="mark red" data-t="clause">Payment is due within 90 days of the invoice date.</span>'}),
+  pane:`<div class="row" style="justify-content:space-between"><h4 class="row" style="gap:6px">${AI('lg')} Policy check</h4><span class="pill warn">3 findings</span></div>
+  <div class="row" data-t="mode"><span class="sw on"></span>Check as I type</div>
+  <div class="card warn" data-t="finding"><b>Payment term: 90 days</b><span>Your standard is 45 days from invoice date.</span>
+   <div class="inp ta" style="min-height:0">Payment is due within 45 days of the invoice date.</div>
+   <div class="row" data-t="insertw"><span class="b pri">Use approved wording</span><span class="b ghost">Ignore</span></div></div>
+  <div class="card"><b>Liability cap missing</b><span class="sub">Approved clause: “Limitation of liability” v2</span></div>
+  <div class="card"><b>Notice period: 60 days</b><span class="sub">Standard is 90 days for supply agreements</span></div>
+  <span class="src" data-t="library">Compared with: Legal › Approved clauses › Supply agreements (updated 4 Nov 2026)</span>`}),
+ steps:[
+  {t:'clause',h:'Differences are marked',p:'Clauses that differ from the approved library are underlined in the document.',ai:true},
+  {t:'finding',h:'What differs, and the standard',p:'Each finding shows the company standard next to what is written.'},
+  {t:'insertw',h:'Fix in one click',p:'Replace the clause with the approved wording, or ignore it with a reason.'},
+  {t:'library',h:'The company’s own clauses',p:'Admins choose which EZOFIS folders hold the approved clauses and templates.'},
+  {t:'mode',h:'On demand or as you type',p:'Users choose whether checks run continuously or when they ask.'},
+ ]},
+/* ---------------- 16 teams ---------------- */
+{id:'teams',group:'More Office features',title:'Teams meeting to EZOFIS tasks',tags:[['Feature H','p3']],
+ lead:'After a meeting, EZOFIS turns decisions into workflow requests and files the minutes.',
+ html:()=>win({app:'Teams',file:'Lab expansion weekly · Recap',ribbon:false,canvas:`<div class="row" style="align-items:flex-start;gap:16px">
+  <div class="panel" style="flex:1;min-width:0"><b>Meeting notes</b><span class="sub">Tue 1 Dec 2026 · 4 attendees · transcript on</span>
+   <ul style="margin:0;padding-left:16px;line-height:1.7;color:var(--text-2)"><li>Agreed to buy 3 laptops for the new lab team (Priya).</li><li>Bluefield price change to be reviewed by Finance before 10 Dec.</li><li>Mei to update the warranty clause template.</li><li>Next review on 15 Dec.</li></ul></div>
+  <div class="panel" style="width:360px;flex:none"><span class="row" style="gap:6px"><img src="${LOGO}" style="width:20px;height:20px" alt=""><b>EZOFIS from this meeting</b></span>
+   <div class="col" data-t="items">
+    <div class="row" style="align-items:flex-start"><span class="cb on"></span><div class="col" style="gap:0;flex:1"><b>Purchase Approval: 3 laptops</b><span class="sub" data-t="owner">Requester Priya Nair · needed by 20 Dec</span></div></div>
+    <div class="row" style="align-items:flex-start"><span class="cb on"></span><div class="col" style="gap:0;flex:1"><b>Review: Bluefield price change CR-118</b><span class="sub">Owner Rahul Menon · due 10 Dec</span></div></div>
+    <div class="row" style="align-items:flex-start"><span class="cb on"></span><div class="col" style="gap:0;flex:1"><b>Task: update warranty template</b><span class="sub">Owner Mei Tanaka</span></div></div></div>
+   <div class="row" data-t="minutes"><span class="cb on"></span>File minutes to Projects › Lab expansion</div>
+   <span class="b pri full" data-t="create">Create 3 items</span><span class="src">${AI()} Proposed by AI from the transcript. Nothing is created until you confirm.</span></div></div>`}),
+ steps:[
+  {t:'items',h:'Decisions become proposals',p:'EZOFIS reads the meeting transcript and proposes workflow requests and tasks.',ai:true},
+  {t:'owner',h:'Owners and dates',p:'Each item has an owner and due date, taken from what was said. The organiser can change them.'},
+  {t:'minutes',h:'Minutes filed',p:'The meeting notes are saved to the chosen EZOFIS folder.'},
+  {t:'create',h:'Nothing without a click',p:'The organiser reviews and confirms; then the requests start in EZOFIS.'},
+ ]},
+/* ---------------- 17 audit ---------------- */
+{id:'audit',group:'Admin',title:'AI audit trail',tags:[['Feature I','p1']],
+ lead:'Every AI suggestion and agent step is logged, so admins can show auditors how AI was used.',
+ html:()=>win({app:'EZOFIS',file:'Settings › AI audit trail',ribbon:false,canvas:`<div class="row" style="align-items:flex-start;gap:16px;margin:-18px;padding:18px;background:var(--surface);min-height:540px">
+  <div class="sidenav"><span>Users</span><span>Workflows</span><span>Folders</span><span>AI settings</span><span class="on">AI audit trail</span></div>
+  <div class="col" style="flex:1;min-width:0;gap:12px">
+   <div class="row" style="justify-content:space-between"><h4 style="margin:0;font-size:16px">AI audit trail</h4><span class="b" data-t="export">Export CSV</span></div>
+   <div class="row" data-t="filters"><span class="chip on">Last 7 days</span><span class="chip">All users</span><span class="chip on">Feature: all</span><span class="chip">Outcome: all</span></div>
+   <table class="tbl" data-t="table"><thead><tr><th>Time</th><th>User</th><th>Feature</th><th>AI suggested</th><th>Outcome</th></tr></thead><tbody>
+    <tr><td>1 Dec 10:42</td><td>Priya Nair</td><td>Fill workflow form</td><td>Amount USD 18,400 from PR document</td><td><span class="pill ok">Accepted</span></td></tr>
+    <tr class="exp" data-t="row"><td>1 Dec 10:31</td><td>Priya Nair</td><td>Save to EZOFIS</td><td>Folder Procurement › Vendor reviews<div class="sub" style="margin-top:4px">Source: Q1 vendor review.pptx, slide 1 · Model: workspace default · Changed to Procurement › Bluefield</div></td><td><span class="pill warn">Changed</span></td></tr>
+    <tr><td>1 Dec 10:05</td><td>Rahul Menon</td><td>Approval risk note</td><td>Amount 18% above PO</td><td><span class="pill info">Shown</span></td></tr>
+    <tr><td>1 Dec 09:58</td><td>Priya Nair</td><td>Sensitive-data check</td><td>2 items found before external share</td><td><span class="pill bad">Shared anyway</span></td></tr>
+    <tr><td>1 Dec 09:44</td><td>Agent: Sales Quote</td><td>Delegated task</td><td>Sent reminder to Rahul Menon</td><td><span class="pill ok">Plan approved</span></td></tr>
+   </tbody></table></div></div>`}),
+ steps:[
+  {t:'table',h:'Every AI action, one log',p:'Who, when, which feature, what AI suggested and what the user did with it.'},
+  {t:'row',h:'Full detail per entry',p:'The document it used, and what the user changed. “Share anyway” decisions are kept too.'},
+  {t:'filters',h:'Filter',p:'By date, user, feature or outcome.'},
+  {t:'export',h:'Export for auditors',p:'Download as CSV, ready for EU AI Act and internal reviews.'},
+ ]},
+];
+
+/* ---------- app state ---------- */
+const app = document.getElementById('app');
+const state = {screen:0, step:0, mode:'tour'};
+let resizeT;
+
+function tagsHTML(s){return `<div class="tags">${s.tags.map(([t,p])=>`<span class="tag ${p}">${t} · Phase ${p.slice(1)}</span>`).join('')}</div>`}
+function navHTML(){
+  let g='', out='';
+  SCREENS.forEach((s,i)=>{ if(s.group!==g){g=s.group; out+=`<h3>${g}</h3>`;}
+    out+=`<button data-i="${i}" aria-current="${i===state.screen}"><span class="n">${i+1}</span><span>${s.title}</span></button>`;});
+  return out;
+}
+function renderTour(){
+  const s = SCREENS[state.screen];
+  app.innerHTML = `<div class="main"><nav class="nav" aria-label="Screens">${navHTML()}</nav>
+   <section class="content">
+    <div class="sc-head"><div><h2>${state.screen+1}. ${s.title}</h2><p>${s.lead}</p>${tagsHTML(s)}</div>
+     <div class="ctrl"><button class="btn-o" id="prev">← Back</button><span class="prog" id="prog"></span><button class="btn-f" id="next">Next →</button></div></div>
+    <div class="stage-scroll"><div class="stage" id="stage">${s.html()}<div class="tip" id="tip" role="dialog" aria-live="polite"></div></div></div>
+    <div class="row" style="justify-content:space-between"><div class="dots" id="dots">${s.steps.map((_,i)=>`<button data-s="${i}" aria-label="Step ${i+1}" aria-current="${i===state.step}"></button>`).join('')}</div>
+     <span class="hint">Use <span class="kbd">←</span> <span class="kbd">→</span> to move through steps. Purple sparkle = AI feature.</span></div>
+   </section></div>`;
+  app.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(+b.dataset.i,0));
+  app.querySelectorAll('#dots button').forEach(b=>b.onclick=()=>{state.step=+b.dataset.s;showStep();});
+  document.getElementById('prev').onclick=prev; document.getElementById('next').onclick=next;
+  showStep();
+  try{ const cur = app.querySelector('.nav button[aria-current="true"]'); cur && cur.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(e){}
+}
+function showStep(){
+  const s = SCREENS[state.screen], st = s.steps[state.step];
+  const stage = document.getElementById('stage'); if(!stage) return;
+  stage.querySelectorAll('.tour-on').forEach(e=>e.classList.remove('tour-on'));
+  const tgt = stage.querySelector(`[data-t="${st.t}"]`);
+  const tip = document.getElementById('tip');
+  const last = state.screen===SCREENS.length-1 && state.step===s.steps.length-1;
+  tip.innerHTML = `<span class="k">Step ${state.step+1} of ${s.steps.length}${st.ai?` · <span class="aitag" style="font-size:inherit;letter-spacing:inherit">${AI()} AI feature</span>`:''}</span><h4>${st.h}</h4><p>${st.p}</p>
+   <div class="row"><button class="btn-o" data-a="prev">Back</button><button class="btn-f" data-a="next">${state.step===s.steps.length-1?(last?'Finish':'Next screen →'):'Next'}</button></div>`;
+  tip.querySelector('[data-a="prev"]').onclick=prev; tip.querySelector('[data-a="next"]').onclick=next;
+  document.getElementById('prog').textContent = `Screen ${state.screen+1}/${SCREENS.length} · step ${state.step+1}/${s.steps.length}`;
+  document.querySelectorAll('#dots button').forEach((b,i)=>b.setAttribute('aria-current', i===state.step));
+  if(!tgt){ tip.style.left='20px'; tip.style.top='20px'; return; }
+  tgt.classList.add('tour-on');
+  placeTip(stage, tgt, tip);
+  try{ history.replaceState(null,'','#'+s.id); }catch(e){}
+}
+function rel(stage, el){ const a=stage.getBoundingClientRect(), b=el.getBoundingClientRect(); return {l:b.left-a.left, t:b.top-a.top, r:b.right-a.left, b:b.bottom-a.top, w:b.width, h:b.height}; }
+function placeTip(stage, tgt, tip){
+  const r = rel(stage,tgt), W = stage.offsetWidth, H = stage.offsetHeight, tw = tip.offsetWidth, th = tip.offsetHeight, g=14, m=8;
+  const c = {
+    right:{x:r.r+g, y:r.t}, left:{x:r.l-tw-g, y:r.t},
+    below:{x:r.l, y:r.b+g}, above:{x:r.l, y:r.t-th-g}};
+  const order = (r.l + r.w/2) > W/2 ? ['left','below','above','right'] : ['right','below','above','left'];
+  let p = null;
+  for(const k of order){ const q=c[k]; if(q.x>=m && q.x+tw<=W-m && q.y>=m && q.y+th<=H-m){p=q;break;} }
+  if(!p){ p = c[order[0]]; }
+  p.x = Math.max(m, Math.min(p.x, W-tw-m)); p.y = Math.max(m, Math.min(p.y, H-th-m));
+  tip.style.left = p.x+'px'; tip.style.top = p.y+'px';
+  // keep the target and tip in view inside the horizontal scroller
+  const sc = stage.parentElement;
+  if(sc.scrollWidth > sc.clientWidth){ const mid = Math.min(r.l, p.x); sc.scrollTo({left: Math.max(0, mid-16), behavior:'smooth'}); }
+}
+function go(i, step){ state.screen=(i+SCREENS.length)%SCREENS.length; state.step=step==='last'?SCREENS[state.screen].steps.length-1:step; renderTour(); }
+function next(){ const s=SCREENS[state.screen]; if(state.step<s.steps.length-1){state.step++;showStep();} else if(state.screen<SCREENS.length-1){go(state.screen+1,0);} }
+function prev(){ if(state.step>0){state.step--;showStep();} else if(state.screen>0){go(state.screen-1,'last');} }
+
+function renderHandout(){
+  app.innerHTML = `<div class="handout"><section class="cover"><h2>Screens in this walkthrough</h2><p style="margin:0;color:var(--text-2)">Numbered markers on each screen match the notes under it. Purple sparkle marks an AI feature. Phases follow the product story.</p>
+   <ol>${SCREENS.map(s=>`<li>${s.title}</li>`).join('')}</ol></section>
+   ${SCREENS.map((s,i)=>`<section class="ho-screen"><div class="sc-head"><div><h2>${i+1}. ${s.title}</h2><p>${s.lead}</p>${tagsHTML(s)}</div></div>
+     <div class="stage-scroll"><div class="stage" data-ho="${i}">${s.html()}</div></div>
+     <ol class="ho-steps">${s.steps.map((st,j)=>`<li><span class="nb">${j+1}</span><div><b>${st.ai?AI()+' ':''}${st.h}</b><span>${st.p}</span></div></li>`).join('')}</ol></section>`).join('')}</div>`;
+  placeBadges();
+}
+function placeBadges(){
+  document.querySelectorAll('[data-ho]').forEach(stage=>{
+    stage.querySelectorAll('.num-badge').forEach(b=>b.remove());
+    const s = SCREENS[+stage.dataset.ho];
+    s.steps.forEach((st,j)=>{ const t=stage.querySelector(`[data-t="${st.t}"]`); if(!t) return; const r=rel(stage,t);
+      const b=document.createElement('span'); b.className='num-badge'; b.textContent=j+1; b.style.left=Math.max(2,r.l-11)+'px'; b.style.top=Math.max(2,r.t-11)+'px'; stage.appendChild(b); });
+  });
+}
+function setMode(m){
+  state.mode=m;
+  document.getElementById('m-tour').setAttribute('aria-pressed', m==='tour');
+  document.getElementById('m-handout').setAttribute('aria-pressed', m==='handout');
+  if(m==='tour'){ renderTour(); } else { renderHandout(); try{history.replaceState(null,'','#handout');}catch(e){} }
+}
+document.getElementById('m-tour').onclick=()=>setMode('tour');
+document.getElementById('m-handout').onclick=()=>setMode('handout');
+document.addEventListener('keydown',e=>{ if(state.mode!=='tour') return; if(e.key==='ArrowRight'){e.preventDefault();next();} if(e.key==='ArrowLeft'){e.preventDefault();prev();} });
+window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{ if(state.mode==='tour'){ const st=document.getElementById('stage'), tip=document.getElementById('tip'), t=st&&st.querySelector('.tour-on'); if(t) placeTip(st,t,tip);} else placeBadges(); },120);});
+function fromHash(){ const h=(location.hash||'').slice(1); if(h==='handout'){ setMode('handout'); return; } const i=SCREENS.findIndex(s=>s.id===h); state.screen=i<0?0:i; state.step=0; setMode('tour'); }
+window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); const i=SCREENS.findIndex(s=>s.id===h); if(h==='handout'&&state.mode!=='handout') setMode('handout'); else if(i>=0 && (i!==state.screen||state.mode!=='tour')){ state.screen=i; state.step=0; setMode('tour'); } });
+fromHash();
+if(document.fonts && document.fonts.ready){ document.fonts.ready.then(()=>{ if(state.mode==='tour') showStep(); else placeBadges(); }); }
+</script>
