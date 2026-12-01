@@ -27,7 +27,7 @@ const PROVIDER_CODE_BY_VALUE: Record<string, OAuthProviderCode> = {
 }
 
 /** Which AP setup step a sign-in belongs to; /auth hands the result back under this name. */
-export type ApOAuthSection = 'AP_EMAIL' | 'AP_ERP' | 'AP_STORAGE'
+export type ApOAuthSection = 'AP_EMAIL' | 'AP_ERP'
 
 export const getApOAuthProviderCode = (
   value: string,
@@ -58,6 +58,17 @@ export const openApOAuthAuthorize = async (
     return { error: response.error || 'Failed to start OAuth' }
   }
 
+  saveApSetupForSignIn()
+  rememberConnectorOAuthReturn(section)
+  window.location.assign(response.payload)
+  return { error: '' }
+}
+
+/**
+ * Saves the wizard right before the tab leaves for a sign-in (also used by the Folders storage panel in
+ * the Cloud Storage step), so the store starts from it when this tab comes back.
+ */
+export const saveApSetupForSignIn = () => {
   const state = setupStore.getState()
   saveApSetupSnapshot<ApSetupSnapshotState>({
     emailSettings: state.emailSettings,
@@ -72,9 +83,6 @@ export const openApOAuthAuthorize = async (
     step: state.step,
     storageSettings: state.storageSettings,
   })
-  rememberConnectorOAuthReturn(section)
-  window.location.assign(response.payload)
-  return { error: '' }
 }
 
 /** Back from a sign-in started by this step: calls onResult once with the outcome. */

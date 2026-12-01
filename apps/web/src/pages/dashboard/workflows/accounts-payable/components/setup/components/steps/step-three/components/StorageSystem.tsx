@@ -13,6 +13,12 @@ import {
   AnimateSlideUp,
 } from '@/components/common/animations'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import { saveApSetupForSignIn } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
+import {
+  dmsStorageOptions,
+  isCloudStorageOption,
+} from '@/pages/dashboard/workflows/document-repository/folderSetupShared'
+import FolderStorageConnectorPanel from '@/pages/settings/components/Folders/FolderStorageConnectorPanel'
 import BrandCard from '../../components/BrandCard'
 import SectionHeader from '../../components/SectionHeader'
 import { OrDivider } from '../../components/StepLayout'
@@ -53,6 +59,20 @@ const cloudStorageProviders: Array<{
   },
 ]
 
+/** The folder wizard's storage option for an AP storage value (OneDrive / Google Drive / GCP). */
+const PANEL_OPTION_ID_BY_VALUE: Record<string, string> = {
+  'GCP': 'GCP',
+  'Google Drive': 'Google Drive',
+  'OneDrive': 'One Drive',
+}
+
+const getPanelOption = (value: string) => {
+  const option = dmsStorageOptions.find(
+    (item) => item.id === PANEL_OPTION_ID_BY_VALUE[value],
+  )
+  return option && isCloudStorageOption(option) ? option : null
+}
+
 const getStorageLabel = (value: string) => {
   if (value === includedStorageItem.value) return includedStorageItem.name
   return cloudStorageProviders.find((p) => p.value === value)?.name || value
@@ -62,6 +82,7 @@ const StorageSystem = () => {
   const { t } = useLingui()
   const storageSettings = setupStore((state) => state.storageSettings)
   const setStorageSettings = setupStore((state) => state.setStorageSettings)
+  const selectedPanelOption = getPanelOption(storageSettings.system)
   const [pendingSwitch, setPendingSwitch] = useState<{
     name: string
     apply: () => void
@@ -211,6 +232,27 @@ const StorageSystem = () => {
           })}
         </div>
       </div>
+
+      {/* Same connect panel as the folder wizard: existing connections, reconnect, GCP bucket / key / EZOFIS account. */}
+      {selectedPanelOption ? (
+        <FolderStorageConnectorPanel
+          connectorId={storageSettings.connectorId || null}
+          connectorLabel={storageSettings.account || null}
+          option={selectedPanelOption}
+          required
+          onBeforeSignIn={saveApSetupForSignIn}
+          onConnectorChange={(connectorId, connectorLabel) => {
+            const current = setupStore.getState().storageSettings
+            setStorageSettings({
+              ...current,
+              account: connectorLabel || '',
+              connectorId: connectorId || '',
+              isConnected: Boolean(connectorId),
+              isConnecting: false,
+            })
+          }}
+        />
+      ) : null}
     </div>
   )
 }

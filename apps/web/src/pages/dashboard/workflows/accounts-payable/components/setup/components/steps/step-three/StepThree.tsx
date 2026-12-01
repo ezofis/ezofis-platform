@@ -1,14 +1,10 @@
 import { useLingui } from '@lingui/react/macro'
+import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
-import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
+import { clearApSetupSnapshot } from '@/pages/dashboard/workflows/accounts-payable/stores/apSetupOAuthSnapshot'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import {
-  openApOAuthAuthorize,
-  useApOAuthResult,
-} from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
-import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
 import StorageSystem from './components/StorageSystem'
 
@@ -16,61 +12,15 @@ const StepThree = () => {
   const { t } = useLingui()
   const setStep = setupStore((state) => state.setStep)
   const storageSettings = setupStore((state) => state.storageSettings)
-  const setStorageSettings = setupStore((state) => state.setStorageSettings)
-  const session = authUserStore((state) => state.session)
 
-  // Back from the OneDrive / Google Drive / GCP sign-in (same tab, see openApOAuthAuthorize).
-  useApOAuthResult('AP_STORAGE', (result) => {
-    const current = setupStore.getState().storageSettings
-    if (!result.succeeded || !result.connectorId) {
-      setStorageSettings({
-        ...current,
-        isConnected: false,
-        isConnecting: false,
-      })
-      showToast({
-        message:
-          result.error ||
-          t`We couldn't connect ${current.system}. Please try again.`,
-        variant: 'error',
-      })
-      return
-    }
-    setStorageSettings({
-      ...current,
-      account:
-        result.externalAccountEmail ||
-        result.connectorName ||
-        session?.email ||
-        '',
-      connectorId: result.connectorId,
-      isConnected: true,
-      isConnecting: false,
-    })
-  })
+  // Back from a storage sign-in: the store already started from the saved wizard state, and the storage
+  // panel reads the sign-in result. Clear the saved state so a later reload starts the setup normally.
+  useEffect(() => {
+    clearApSetupSnapshot()
+  }, [])
 
-  const handleConnect = async () => {
-    setStorageSettings({
-      ...storageSettings,
-      isConnecting: true,
-    })
-
-    const { error } = await openApOAuthAuthorize(
-      storageSettings.system,
-      'AP_STORAGE',
-    )
-    if (error) {
-      console.error(error)
-      showToast({
-        message: t`We couldn't start the ${storageSettings.system} sign-in. Please try again.`,
-        variant: 'error',
-      })
-      setStorageSettings({
-        ...storageSettings,
-        isConnecting: false,
-      })
-    }
-  }
+  const isReady =
+    storageSettings.system === 'Included storage' || storageSettings.isConnected
 
   return (
     <StepLayout
@@ -85,43 +35,12 @@ const StepThree = () => {
             variant='outline'
             onClick={() => setStep(1)}
           />
-          {storageSettings.system &&
-          storageSettings.system !== 'Included storage' &&
-          !storageSettings.isConnected ? (
-            <div className='flex items-center gap-3'>
-              {storageSettings.isConnecting && (
-                <Button
-                  color='gray'
-                  label={t`Cancel`}
-                  variant='outline'
-                  onClick={() =>
-                    setStorageSettings({
-                      ...storageSettings,
-                      isConnecting: false,
-                    })
-                  }
-                />
-              )}
-              <Button
-                icon='lucide:plug'
-                label={t`Connect ${storageSettings.system}`}
-                loading={storageSettings.isConnecting}
-                onClick={handleConnect}
-              />
-            </div>
-          ) : (
-            <Button
-              label={t`Continue`}
-              suffixIcon='tabler:arrow-right'
-              disabled={
-                !(
-                  storageSettings.system === 'Included storage' ||
-                  storageSettings.isConnected
-                )
-              }
-              onClick={() => setStep(3)}
-            />
-          )}
+          <Button
+            disabled={!isReady}
+            label={t`Continue`}
+            suffixIcon='tabler:arrow-right'
+            onClick={() => setStep(3)}
+          />
         </StepFooter>
       }
     >
