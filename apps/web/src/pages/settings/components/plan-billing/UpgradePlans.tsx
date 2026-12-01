@@ -1,25 +1,19 @@
 import { useLingui } from '@lingui/react/macro'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import { formatPlanMoney, useStarterPlan } from '@/features/license/api'
-import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 
 /** Systems named on the Business & Enterprise card (product names are not translated). */
 const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
 
 /**
  * License page Plan → Upgrade plan: the same plan cards as the License page before payment. Starter is the current
- * plan; Business and Enterprise go to the Talk to sales form.
+ * plan; Business and Enterprise go to Talk to sales (the AI Assistant).
  */
 export default function UpgradePlans({ yearly }: { yearly: boolean }) {
   const { t } = useLingui()
-  const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
-  const talkToSales = () =>
-    openDemoForm({
-      category: 'support',
-      focusDescription: true,
-      priority: 'high',
-    })
+  const talkToSales = useAskAIStore((s) => s.open)
   // Price, users and credits as Stripe holds them (api/license/billing/plan).
   const plan = useStarterPlan(true)
   const sp = plan.data
