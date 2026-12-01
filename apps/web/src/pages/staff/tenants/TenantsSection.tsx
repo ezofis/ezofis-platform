@@ -16,7 +16,7 @@ import Title from '@/components/base/Title'
 import cn from '@/utils/cn'
 import { formatMs } from '../ai-gateway/helpers'
 import AgentBuilderSetupCard from './AgentBuilderSetupCard'
-import DeleteTenantModal from './DeleteTenantModal'
+import DeleteTenantPanel from './DeleteTenantPanel'
 import { routeLabels, sourceLabel } from './helpers'
 import InferencePointPanel from './InferencePointPanel'
 import PolicyCard from './PolicyCard'
@@ -52,6 +52,8 @@ const TenantsSection = () => {
     detail.data?.inference_points.find((p) => p.slug === selected) ??
     detail.data?.inference_points[0]
 
+  if (deleting) return <DeleteTenantPanel onBack={() => setDeleting(false)} />
+
   return (
     <div className='space-y-4'>
       <div className='flex items-start justify-between gap-4'>
@@ -68,7 +70,6 @@ const TenantsSection = () => {
           onClick={() => setDeleting(true)}
         />
       </div>
-      <DeleteTenantModal opened={deleting} onClose={() => setDeleting(false)} />
 
       {tenants.error && (
         <Alert
