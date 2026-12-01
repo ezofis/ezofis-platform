@@ -195,7 +195,7 @@ export async function callCoreTool(host: Host, name: string, args: Record<string
       if (host.pinned !== null) host.setPinned(next);
       host.sessions.invalidate(ctx.caller.key);
       const fresh = await host.sessions.get(ctx.caller, name);
-      await host.notifyListChanged();
+      await (ctx.listChanged ? ctx.listChanged() : host.notifyListChanged());
       const after = 'session' in fresh ? fresh.session : { ...s, toolsets_chosen: next };
       return ok({ toolsets: toolsetRows(host, after) }, [`Toolsets on: ${next.join(', ') || 'none'}. The tool list was refreshed.`]);
     }

@@ -24,6 +24,12 @@ export interface Config {
   maxParallelPerKey: number;
   /** Sessions with no request for this long are closed. */
   sessionIdleMs: number;
+  /**
+   * Offer the optional standalone event stream (GET /mcp). Off: GET answers 405, which the spec allows and every client
+   * accepts. Behind an HTTP/2 front end (Azure) Node's fetch leaves a POST stuck while that long-lived GET is open, so tool
+   * calls hung. Everything the server sends (progress, confirmations, tools changed) rides on the request that caused it.
+   */
+  standaloneStream: boolean;
   /** How long /api/mcp/session answers are cached per key. */
   sessionCacheMs: number;
   /** Confirmation tokens are valid this long. */
@@ -63,6 +69,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pollIntervalMs: int(env['MCP_POLL_INTERVAL_MS'], 5_000),
     maxParallelPerKey: int(env['MCP_MAX_PARALLEL_PER_KEY'], 8),
     sessionIdleMs: int(env['MCP_SESSION_IDLE_MS'], 30 * 60_000),
+    standaloneStream: bool(env['MCP_STANDALONE_STREAM'], false),
     sessionCacheMs: int(env['MCP_SESSION_CACHE_MS'], 30_000),
     confirmTtlMs: int(env['MCP_CONFIRM_TTL_MS'], 10 * 60_000),
     version: env['MCP_VERSION'] ?? '0.1.0',

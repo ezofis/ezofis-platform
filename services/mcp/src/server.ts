@@ -196,6 +196,7 @@ export function createApp(deps: AppDeps) {
           caller: c,
           session: got.session,
           signal: extra.signal,
+          listChanged: () => server.notification({ method: 'notifications/tools/list_changed' }, { relatedRequestId: extra.requestId }).catch(() => undefined),
           progress:
             progressToken !== undefined
               ? (progress, total, message) =>
@@ -213,7 +214,7 @@ export function createApp(deps: AppDeps) {
                         required: ['confirm'],
                       },
                     },
-                    { timeout: ELICIT_TIMEOUT_MS, signal: extra.signal },
+                    { timeout: ELICIT_TIMEOUT_MS, signal: extra.signal, relatedRequestId: extra.requestId },
                   );
                   if (r.action === 'accept') return r.content?.['confirm'] === true ? 'accept' : 'decline';
                   return r.action;
@@ -419,7 +420,14 @@ export function createApp(deps: AppDeps) {
     if (!key) return unauthorized(res);
     const conn = existing(req, res, key);
     if (!conn) return;
-    if (req.method === 'GET') primeEventStream(res);
+    if (req.method === 'GET') {
+      if (!config.standaloneStream) {
+        // The standalone stream is optional (spec: answer 405). See Config.standaloneStream for why it is off.
+        res.setHeader('Allow', 'POST, DELETE');
+        return rpcError(res, 405, -32000, 'This server has no standalone event stream. Send requests with POST; replies, progress and prompts arrive on the POST response.');
+      }
+      primeEventStream(res);
+    }
     await conn.transport.handleRequest(req, res);
   };
   app.get('/mcp', streamOrEnd);
