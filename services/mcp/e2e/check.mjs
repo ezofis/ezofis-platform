@@ -59,12 +59,14 @@ async function connect(which) {
   const key = KEYS[which];
   if (!key) throw new Error(`key ${which} missing in .env.e2e`);
   const client = new Client({ name: 'ezofis-e2e-checker', version: '1.0.0' });
-  // The checker never needs server-sent notifications, so it does not open the optional GET stream: on nonprod
-  // (2026-12-01) that stream gets no response headers for about 15 s and requests sent meanwhile stall (follow-up in
-  // the S11 PR). Answering the GET locally with 405 is the spec's "server offers no stream" answer; the SDK goes on.
+  // Default: the plain SDK client, exactly what Claude Code does (it opens the optional GET stream). Before the fix
+  // (PR 789, 2026-12-01) nonprod held that GET's headers for ~15 s and tools/call never answered. E2E_NO_GET_STREAM=1
+  // answers the GET locally with 405 ("server offers no stream"), a workaround for servers that still have the bug.
   const noGetStream = (url, init) =>
     (init?.method ?? 'GET') === 'GET' ? Promise.resolve(new Response(null, { status: 405 })) : fetch(url, init);
-  const transport = new StreamableHTTPClientTransport(new URL(URL_MCP), { requestInit: { headers: { Authorization: `Bearer ${key}` } }, fetch: noGetStream });
+  const opts = { requestInit: { headers: { Authorization: `Bearer ${key}` } } };
+  if (process.env.E2E_NO_GET_STREAM === '1') opts.fetch = noGetStream;
+  const transport = new StreamableHTTPClientTransport(new URL(URL_MCP), opts);
   await client.connect(transport);
   return client;
 }
