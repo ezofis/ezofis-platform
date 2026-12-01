@@ -114,12 +114,15 @@ def parse_comparison(
 
 
 def verdict_score(verdict: Optional[dict[str, Any]]) -> Optional[float]:
-    """0..1 similarity from an LLM verdict: "same" is at least 0.9 (above the 0.85 vendor bar), "different" at most 0.5."""
+    """0..1 similarity from an LLM verdict: "same" is a full match (1.0, shown as 100%); "different" is at most 0.5.
+
+    The model's confidence for "same" stays in the verdict (text_compare) but does not lower the shown score.
+    """
     if not isinstance(verdict, dict) or not isinstance(verdict.get("same"), bool):
         return None
-    confidence = float(verdict.get("confidence") or 0.0)
     if verdict["same"]:
-        return round(max(0.9, confidence), 4)
+        return 1.0
+    confidence = float(verdict.get("confidence") or 0.0)
     return round(min(0.5, 1.0 - confidence), 4)
 
 
