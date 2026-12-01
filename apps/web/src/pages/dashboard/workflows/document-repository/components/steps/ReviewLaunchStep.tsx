@@ -44,7 +44,9 @@ const buildCreateRepositoryPayload = ({
   payload.name = folderName
   payload.description = description
   payload.storageProviderCode = storageProviderCode
-  payload.storageDrive = isEzofis ? null : storageConnectorId
+  // The API reads the cloud connection from storageConnectorId (storageDrive is not the connector).
+  payload.storageConnectorId = isEzofis ? null : storageConnectorId
+  payload.storageDrive = null
   payload.isDefaultRepository = false
   payload.fields = fields.map((field, index) => ({
     dataType: field.dataType,
@@ -273,16 +275,16 @@ const ReviewLaunchStep = () => {
           />
 
           <ReviewSummaryCard
-            icon={
-              selectedStorage.logo
-                ? undefined
-                : selectedStorage.icon || 'tabler:cloud'
-            }
             iconClassName='bg-green-2 text-green-11'
             label='Storage'
             logo={selectedStorage.logo}
             subtitle={storageSubtitle}
             title={storageTitle}
+            icon={
+              selectedStorage.logo
+                ? undefined
+                : selectedStorage.icon || 'tabler:cloud'
+            }
             onEdit={() => setStep(2)}
           />
         </div>
