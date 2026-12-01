@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import connectorApi, { type OAuthProviderCode } from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import Button from '@/components/base/button/Button'
@@ -8,8 +8,14 @@ import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import {
+  cancelSignInTab,
+  type ConnectorOAuthResult,
+  openSignInTab,
+  prepareSignInTab,
   rememberConnectorOAuthReturn,
+  sendSignInTab,
   takeConnectorOAuthResult,
+  watchSignInTabResults,
 } from '@/lib/connectorOAuthReturn'
 import {
   describeStorageCheckError,
@@ -217,11 +223,10 @@ export default function FolderStorageConnectorPanel({
     resetForm()
   }, [option.connectorType])
 
-  // Back from the provider's sign-in (same tab, see startSignIn): select the new connection, or say why not.
-  useEffect(() => {
-    const result = takeConnectorOAuthResult(option.connectorType)
-    if (!result) return
-
+  // Outcome of a sign-in (new tab, or this tab when the browser blocked the new one): select the new
+  // connection, or say why not.
+  const handleSignInResult = (result: ConnectorOAuthResult) => {
+    setIsConnecting(false)
     if (result.succeeded && result.connectorId) {
       const connectorIdBack = result.connectorId
       const nameBack = result.connectorName || optionTitle
@@ -273,8 +278,21 @@ export default function FolderStorageConnectorPanel({
         : t`${optionTitle} connection failed. Please try again.`,
       variant: 'error',
     })
-    // Runs once when the panel mounts for this storage option.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }
+  // Latest handler for the listeners below, which are set up once per storage option.
+  const handleSignInResultRef = useRef(handleSignInResult)
+  useEffect(() => {
+    handleSignInResultRef.current = handleSignInResult
+  })
+
+  // Back from a same-tab sign-in (the browser blocked the new tab): read the result once on mount.
+  // A new-tab sign-in reports back while this page stays open.
+  useEffect(() => {
+    const result = takeConnectorOAuthResult(option.connectorType)
+    if (result) handleSignInResultRef.current(result)
+    return watchSignInTabResults(option.connectorType, (tabResult) =>
+      handleSignInResultRef.current(tabResult),
+    )
   }, [option.connectorType])
 
   // After a popup sign-in (older flow) reports success, select the new (or reconnected) connector once listed.
@@ -346,27 +364,6 @@ export default function FolderStorageConnectorPanel({
       return
     }
 
-    setIsConnecting(true)
-    const resp = await connectorApi.authorizeOAuth({
-      configJson,
-      connectorId: existingConnectorId,
-      name: connectionName,
-      providerCode: toOAuthProviderCode(option),
-      successRedirectUrl: `${window.location.origin}/auth`,
-    })
-
-    if (resp.error || !resp.payload) {
-      setIsConnecting(false)
-      showToast({
-        message: t`We couldn't start the ${optionTitle} sign-in. Please try again or contact your administrator.`,
-        variant: 'error',
-      })
-      return
-    }
-
-    // Sign in in this same tab. A popup loses its link to this page after Microsoft/Google sign-in, so it
-    // could not report back. /auth returns here; the wizard keeps its step and fields in sessionStorage,
-    // and the effect above selects the new connection.
     let bucket: string | undefined
     try {
       bucket = configJson
@@ -375,6 +372,46 @@ export default function FolderStorageConnectorPanel({
     } catch {
       bucket = undefined
     }
+
+    // Sign in in a new tab (opened now, while the click still counts, or the browser blocks it). This page
+    // stays as it is; /auth in that tab hands the result back (see watchSignInTabResults above).
+    const tab = openSignInTab()
+    const signIn = tab ? prepareSignInTab(option.connectorType, bucket) : null
+
+    setIsConnecting(true)
+    const resp = await connectorApi.authorizeOAuth({
+      configJson,
+      connectorId: existingConnectorId,
+      name: connectionName,
+      providerCode: toOAuthProviderCode(option),
+      successRedirectUrl:
+        signIn?.successRedirectUrl ?? `${window.location.origin}/auth`,
+    })
+
+    if (resp.error || !resp.payload) {
+      if (signIn) cancelSignInTab(tab, signIn.id)
+      setIsConnecting(false)
+      showToast({
+        message: t`We couldn't start the ${optionTitle} sign-in. Please try again or contact your administrator.`,
+        variant: 'error',
+      })
+      return
+    }
+
+    if (signIn && sendSignInTab(tab, resp.payload)) {
+      // Close the connect guide; the connection is selected here when the new tab reports back.
+      setIsOpen(false)
+      resetForm()
+      showToast({
+        message: t`Finish the ${optionTitle} sign-in in the new tab. This page updates when you're done.`,
+        variant: 'info',
+      })
+      return
+    }
+
+    // The browser blocked the new tab: sign in in this tab. /auth comes back here; the effect above
+    // selects the new connection.
+    if (signIn) cancelSignInTab(tab, signIn.id)
     onBeforeSignIn?.()
     rememberConnectorOAuthReturn(option.connectorType, bucket)
     window.location.assign(resp.payload)
@@ -568,7 +605,7 @@ export default function FolderStorageConnectorPanel({
         </>
       ) : (
         <p className='text-13 text-gray-11'>
-          {t`Connect opens the ${optionTitle} sign-in in this tab. After you allow access you come back to this page with the connection selected.`}
+          {t`Connect opens the ${optionTitle} sign-in in a new tab. After you allow access, this page selects the new connection.`}
         </p>
       )}
       <div className='flex justify-end pt-1'>

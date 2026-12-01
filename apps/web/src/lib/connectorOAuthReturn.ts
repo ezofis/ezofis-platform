@@ -124,3 +124,185 @@ export const takeConnectorOAuthResult = (
   remove(RESULT_KEY)
   return Date.now() - value.at > MAX_AGE_MS ? null : value
 }
+
+/*
+ * New-tab sign-in. The provider's sign-in opens in a new tab and this page stays as it is. After
+ * Microsoft/Google sign-in the new tab has lost its link to this page (window.opener is gone), so the
+ * result goes back through localStorage, which all tabs of this site share: /auth writes it (and
+ * announces it on a BroadcastChannel), and the page that started the sign-in picks it up. The id in the
+ * return URL (/auth?signInTab=…) tells /auth that this is such a sign-in and which one.
+ */
+
+const TAB_PENDING_PREFIX = 'ezofis.connectorSignInTab:'
+const TAB_RESULT_PREFIX = 'ezofis.connectorSignInTabResult:'
+/** sessionStorage: the sign-ins this tab started, so another open tab of the app does not take them. */
+const TAB_MINE_KEY = 'ezofis.connectorSignInTabMine'
+const TAB_CHANNEL = 'ezofis-connector-signin'
+
+export type ConnectorSignInTab = {
+  at: number
+  bucket?: string
+  connectorType: string
+}
+
+const readLocal = <T>(key: string): T | null => {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+const writeLocal = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // storage unavailable: the user can still pick the connection by hand
+  }
+}
+
+const removeLocal = (key: string) => {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
+}
+
+const readMine = (): string[] => read<string[]>(TAB_MINE_KEY) ?? []
+
+const newId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+/**
+ * Call straight from the click (before any await), or the browser blocks it. The tab stays blank until
+ * sendSignInTab gives it the sign-in address. Null when the browser blocked it: sign in in this tab instead.
+ */
+export const openSignInTab = (): Window | null => {
+  try {
+    return window.open('', '_blank')
+  } catch {
+    return null
+  }
+}
+
+/** Starts a new-tab sign-in: returns its id and the return URL to pass to the API as successRedirectUrl. */
+export const prepareSignInTab = (connectorType: string, bucket?: string) => {
+  const id = newId()
+  writeLocal(`${TAB_PENDING_PREFIX}${id}`, {
+    at: Date.now(),
+    bucket,
+    connectorType,
+  } satisfies ConnectorSignInTab)
+  write(TAB_MINE_KEY, [...readMine(), id])
+  return {
+    id,
+    successRedirectUrl: `${window.location.origin}/auth?signInTab=${encodeURIComponent(id)}`,
+  }
+}
+
+/** Sends the opened tab to the sign-in. False when the tab is gone (closed or blocked). */
+export const sendSignInTab = (tab: Window | null, url: string) => {
+  if (!tab || tab.closed) return false
+  tab.location.href = url
+  return true
+}
+
+/** Gives up a prepared sign-in (the API call failed, or the tab was blocked). */
+export const cancelSignInTab = (tab: Window | null, id: string) => {
+  removeLocal(`${TAB_PENDING_PREFIX}${id}`)
+  write(
+    TAB_MINE_KEY,
+    readMine().filter((item) => item !== id),
+  )
+  try {
+    if (tab && !tab.closed) tab.close()
+  } catch {
+    // ignore
+  }
+}
+
+/** For /auth: the new-tab sign-in with this id, if it was started (and not abandoned long ago). */
+export const peekSignInTab = (id?: string): ConnectorSignInTab | null => {
+  if (!id) return null
+  const value = readLocal<ConnectorSignInTab>(`${TAB_PENDING_PREFIX}${id}`)
+  if (!value || Date.now() - value.at > MAX_AGE_MS) return null
+  return value
+}
+
+/** For /auth: hands the outcome to the page that started the sign-in. */
+export const finishSignInTab = (
+  id: string,
+  result: Omit<ConnectorOAuthResult, 'at' | 'bucket' | 'connectorType'>,
+) => {
+  const pending = peekSignInTab(id)
+  if (!pending) return
+  writeLocal(`${TAB_RESULT_PREFIX}${id}`, {
+    ...result,
+    at: Date.now(),
+    bucket: pending.bucket,
+    connectorType: pending.connectorType,
+  } satisfies ConnectorOAuthResult)
+  removeLocal(`${TAB_PENDING_PREFIX}${id}`)
+  try {
+    const channel = new BroadcastChannel(TAB_CHANNEL)
+    channel.postMessage({ id })
+    channel.close()
+  } catch {
+    // older browser: the storage event and the focus check still pick it up
+  }
+}
+
+/** For the page that started the sign-in: the outcome for this connector type, removed once read. */
+export const takeSignInTabResult = (
+  connectorType: string,
+): ConnectorOAuthResult | null => {
+  for (const id of readMine()) {
+    const value = readLocal<ConnectorOAuthResult>(`${TAB_RESULT_PREFIX}${id}`)
+    if (!value || !sameConnectorType(value.connectorType, connectorType))
+      continue
+    removeLocal(`${TAB_RESULT_PREFIX}${id}`)
+    write(
+      TAB_MINE_KEY,
+      readMine().filter((item) => item !== id),
+    )
+    return Date.now() - value.at > MAX_AGE_MS ? null : value
+  }
+  return null
+}
+
+/**
+ * Calls onResult when a new-tab sign-in this page started for this connector type finishes: on the
+ * BroadcastChannel message, on the storage event, and when this tab gets focus again (in case both were
+ * missed).
+ */
+export const watchSignInTabResults = (
+  connectorType: string,
+  onResult: (result: ConnectorOAuthResult) => void,
+) => {
+  const check = () => {
+    const result = takeSignInTabResult(connectorType)
+    if (result) onResult(result)
+  }
+  let channel: BroadcastChannel | null = null
+  try {
+    channel = new BroadcastChannel(TAB_CHANNEL)
+    channel.onmessage = check
+  } catch {
+    channel = null
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key?.startsWith(TAB_RESULT_PREFIX)) check()
+  }
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('focus', check)
+  check()
+  return () => {
+    channel?.close()
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('focus', check)
+  }
+}
