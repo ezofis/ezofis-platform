@@ -26,7 +26,12 @@ from app.ap_skills import (
 from app.ap_skills.ap_metadata import extras_from_artifacts, merge_ids_into_job, push_extract_metadata, resolve_metadata_ids
 from app.ap_skills.ap_progress import ApProgressReporter, RUNNER_OWNED_FLAG, progress_ids
 from app.ap_skills.name_embedder import NameEmbedder
-from app.ap_skills.planner import ensure_ezofis_hana_po_lookup, maybe_reorder, resolve_skills
+from app.ap_skills.planner import (
+    ensure_connector_po_lookup,
+    ensure_ezofis_hana_po_lookup,
+    maybe_reorder,
+    resolve_skills,
+)
 from app.ap_skills.store import ApStore
 from app.ap_skills.types import (
     ApContext,
@@ -294,6 +299,8 @@ class ApSkillRunner:
             tenant_id=tenant_id,
             settings=self._settings,
         )
+        # QuickBooks / Sage PO source: its lookup must run right before po_match.
+        skills = ensure_connector_po_lookup(skills, document_job=document_job, thresholds=thresholds)
         if not skills:
             raise ApSkillError("No skills to run.")
 
