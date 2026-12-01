@@ -10,7 +10,9 @@ import {
 import {
   clearConnectorOAuthReturn,
   type ConnectorOAuthReturn,
+  finishSignInTab,
   peekConnectorOAuthReturn,
+  peekSignInTab,
   saveConnectorOAuthResult,
 } from '@/lib/connectorOAuthReturn'
 import {
@@ -75,6 +77,8 @@ type AuthSearch = {
   error?: string
   grant?: string
   provider?: string
+  /** New-tab sign-in (see prepareSignInTab): its id, put in the return URL by the page that started it. */
+  signInTab?: string
 }
 
 export const Route = createFileRoute('/auth')({
@@ -91,12 +95,21 @@ export const Route = createFileRoute('/auth')({
     error: typeof search.error === 'string' ? search.error : undefined,
     grant: typeof search.grant === 'string' ? search.grant : undefined,
     provider: typeof search.provider === 'string' ? search.provider : undefined,
+    signInTab:
+      typeof search.signInTab === 'string' ? search.signInTab : undefined,
   }),
 })
 
 function AuthPage() {
-  const { connector, connectorId, connectorOAuth, error, grant, provider } =
-    Route.useSearch()
+  const {
+    connector,
+    connectorId,
+    connectorOAuth,
+    error,
+    grant,
+    provider,
+    signInTab,
+  } = Route.useSearch()
 
   const hasCompleted = useRef(false)
   // Email watch sign-in: this page only passes through, so it shows nothing (the workflow page has the popup).
@@ -129,10 +142,13 @@ function AuthPage() {
   useEffect(() => {
     if (hasCompleted.current) return
 
+    // Sign-in opened in a new tab by the folder panel / AP setup: hand the result to that page, then close.
+    const tabSignIn = peekSignInTab(signInTab)
     // Sign-in started from the folder wizard in this same tab: go back there instead of closing.
-    const returnInfo: ConnectorOAuthReturn | null = window.opener
-      ? null
-      : peekConnectorOAuthReturn()
+    const returnInfo: ConnectorOAuthReturn | null =
+      tabSignIn || window.opener ? null : peekConnectorOAuthReturn()
+    // The bucket a GCP sign-in was made for (either way), for the bucket check below.
+    const signInBucket = tabSignIn ? tabSignIn.bucket : returnInfo?.bucket
 
     const returnToWizard = (result: {
       connectorId?: string
@@ -142,6 +158,20 @@ function AuthPage() {
       storageCheckError?: string
       succeeded: boolean
     }) => {
+      if (tabSignIn && signInTab) {
+        hasCompleted.current = true
+        finishSignInTab(signInTab, result)
+        const warning =
+          result.succeeded && result.storageCheckError !== undefined
+        setStatus(warning ? 'warning' : result.succeeded ? 'success' : 'error')
+        if (result.error) setErrorMessage(result.error)
+        // The page that started it shows the result; this tab closes itself where the browser allows it.
+        const timer = setTimeout(
+          () => window.close(),
+          warning ? 4000 : result.succeeded ? 1500 : 2500,
+        )
+        return () => clearTimeout(timer)
+      }
       if (!returnInfo) return false
       hasCompleted.current = true
       saveConnectorOAuthResult({
@@ -279,7 +309,7 @@ function AuthPage() {
         // GCP from the folder wizard: signing in is only half of it. Check EZOFIS can write to the bucket before
         // saying "connected", so the page shows one honest result.
         let storageCheckError: string | undefined
-        if (returnInfo && normalizedProvider === 'GCP') {
+        if ((returnInfo || tabSignIn) && normalizedProvider === 'GCP') {
           const check = await connectorApi.testStorageConnection(
             'GCP',
             details.id,
@@ -289,7 +319,7 @@ function AuthPage() {
             storageCheckError =
               check.payload?.error || check.error || 'Unknown error'
             setBucketIssue({
-              bucket: returnInfo.bucket,
+              bucket: signInBucket,
               ...describeStorageCheckError(storageCheckError),
             })
           }
@@ -337,7 +367,15 @@ function AuthPage() {
     if (connectorOAuth === 'error' && error) {
       setErrorMessage(error)
     }
-  }, [connector, connectorId, connectorOAuth, error, grant, provider])
+  }, [
+    connector,
+    connectorId,
+    connectorOAuth,
+    error,
+    grant,
+    provider,
+    signInTab,
+  ])
 
   if (isEmailWatchReturn) return <div className='h-screen w-full bg-gray-1' />
 
@@ -453,8 +491,8 @@ function AuthPage() {
                   ? `Connected as ${connectedEmail}. Taking you back...`
                   : 'Taking you back...'
                 : connectedEmail
-                  ? `Connected as ${connectedEmail}. Closing this tab...`
-                  : 'You can close this tab and return to the editor.'}
+                  ? `Connected as ${connectedEmail}. You can close this tab.`
+                  : 'You can close this tab and go back to EZOFIS.'}
             </p>
           </AnimateFadeIn>
         </>

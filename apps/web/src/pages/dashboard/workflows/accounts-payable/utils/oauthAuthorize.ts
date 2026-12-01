@@ -1,9 +1,14 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import connectorApi, { type OAuthProviderCode } from '@/api/connector'
 import {
+  cancelSignInTab,
   type ConnectorOAuthResult,
+  openSignInTab,
+  prepareSignInTab,
   rememberConnectorOAuthReturn,
+  sendSignInTab,
   takeConnectorOAuthResult,
+  watchSignInTabResults,
 } from '@/lib/connectorOAuthReturn'
 import {
   clearApSetupSnapshot,
@@ -35,9 +40,10 @@ export const getApOAuthProviderCode = (
 
 /**
  * Sends this tab to the provider's sign-in. A popup loses its link to this page after Microsoft/Google
- * sign-in, so it could never report back (the AP step stayed on "Connect"). Same flow as the folder wizard:
- * /auth stores the result and returns here, the wizard state comes back from sessionStorage, and the step
- * picks the result up with useApOAuthResult. Returns only on error; on success the page is leaving.
+ * sign-in, so it could never report back (the AP step stayed on "Connect"). Same flow as the folder panel:
+ * the sign-in opens in a new tab and /auth there hands the result back to this page (useApOAuthResult).
+ * Call it straight from the click (the tab opens before the first await). When the browser blocks the
+ * tab, this tab goes to the sign-in instead; the wizard state comes back from sessionStorage.
  */
 export const openApOAuthAuthorize = async (
   providerValue: string,
@@ -48,16 +54,25 @@ export const openApOAuthAuthorize = async (
     return { error: `Unsupported OAuth provider: ${providerValue}` }
   }
 
+  const tab = openSignInTab()
+  const signIn = tab ? prepareSignInTab(section) : null
+
   const response = await connectorApi.authorizeOAuth({
     name: `AP ${providerCode}`,
     providerCode,
-    successRedirectUrl: `${window.location.origin}/auth`,
+    successRedirectUrl:
+      signIn?.successRedirectUrl ?? `${window.location.origin}/auth`,
   })
 
   if (response.error || !response.payload) {
+    if (signIn) cancelSignInTab(tab, signIn.id)
     return { error: response.error || 'Failed to start OAuth' }
   }
 
+  if (signIn && sendSignInTab(tab, response.payload)) return { error: '' }
+
+  // The browser blocked the new tab: sign in in this tab.
+  if (signIn) cancelSignInTab(tab, signIn.id)
   saveApSetupForSignIn()
   rememberConnectorOAuthReturn(section)
   window.location.assign(response.payload)
@@ -85,18 +100,27 @@ export const saveApSetupForSignIn = () => {
   })
 }
 
-/** Back from a sign-in started by this step: calls onResult once with the outcome. */
+/** Calls onResult with the outcome of a sign-in this step started (new tab, or this tab as a fallback). */
 export const useApOAuthResult = (
   section: ApOAuthSection,
   onResult: (result: ConnectorOAuthResult) => void,
 ) => {
-  // Runs once on mount: the result is removed when taken, so a second run finds nothing.
+  const onResultRef = useRef(onResult)
   useEffect(() => {
+    onResultRef.current = onResult
+  })
+
+  useEffect(() => {
+    // Back from a same-tab sign-in: the result is removed when taken, so a second run finds nothing.
     const result = takeConnectorOAuthResult(section)
-    if (!result) return
-    // The wizard is back where it was; a later reload starts the setup normally.
-    clearApSetupSnapshot()
-    onResult(result)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (result) {
+      // The wizard is back where it was; a later reload starts the setup normally.
+      clearApSetupSnapshot()
+      onResultRef.current(result)
+    }
+    // A new-tab sign-in reports back while this page stays open.
+    return watchSignInTabResults(section, (tabResult) =>
+      onResultRef.current(tabResult),
+    )
   }, [section])
 }
