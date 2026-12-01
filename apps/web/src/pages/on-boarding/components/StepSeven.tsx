@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { savePreQuestions } from '@/api/apiRouter'
 import { refreshUserSession } from '@/api/v6/auth'
 import Button from '@/components/base/button/Button'
@@ -97,6 +97,12 @@ const StepSeven = () => {
     setAnswer(WHERE_QUESTION, next === 'app' ? 'App' : 'Sandbox')
   }
   const [loading, setLoading] = useState(false)
+  // While the workspace is being created the page header must not offer "Sign Out": leaving now cuts the setup short.
+  const setIsLaunching = onBoardingStore((state) => state.setIsLaunching)
+  useEffect(() => {
+    setIsLaunching(loading)
+    return () => setIsLaunching(false)
+  }, [loading, setIsLaunching])
   // Everything is ready and the next page opens now: the launch screen's bar fills.
   const [done, setDone] = useState(false)
   const chooseSetup = (id: SetupChoice) => {

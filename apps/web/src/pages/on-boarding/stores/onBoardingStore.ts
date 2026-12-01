@@ -4,6 +4,8 @@ export const FIRST_STEP = 5
 type Answer = string | string[]
 type Store = {
   answers: Record<string, Answer>
+  /** "Activate workspace" is running (the "workspace is active" screen shows): leaving now would cut the setup short. */
+  isLaunching: boolean
   /** Sign-in resumed a saved sign-up past Personalize: open this step instead of starting at Personalize. */
   resumeStep: null | number
   step: number
@@ -15,6 +17,7 @@ type Store = {
   reset: () => void
   restart: () => void
   setAnswer: (question: string, answer: Answer) => void
+  setIsLaunching: (isLaunching: boolean) => void
   setResume: (step: null | number, answers?: Record<string, Answer>) => void
   setStep: (step: number) => void
   setTermsAccepted: (accepted: boolean) => void
@@ -22,6 +25,7 @@ type Store = {
 
 const onBoardingStore = create<Store>()((set) => ({
   answers: {},
+  isLaunching: false,
   resumeStep: null,
   step: FIRST_STEP,
   termsAccepted: false,
@@ -64,6 +68,8 @@ const onBoardingStore = create<Store>()((set) => ({
         [question]: answer,
       },
     })),
+
+  setIsLaunching: (isLaunching) => set(() => ({ isLaunching })),
 
   setResume: (step, answers) =>
     set((state) => ({
