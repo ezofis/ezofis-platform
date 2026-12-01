@@ -785,6 +785,9 @@ export default function EmailSettingsPanel({
           <EmailWatchSection
             defaultProvider={provider}
             workflowId={workflowId ? String(workflowId) : null}
+            hasDirectConnection={Boolean(
+              nodeData.connectorId || nodeData.connection,
+            )}
           />
         )}
 

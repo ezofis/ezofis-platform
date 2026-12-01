@@ -64,6 +64,22 @@ public sealed class SapGapClosureTests
     }
 
     [Fact]
+    public void PoMasterJson_UpsertKeepsLowercaseSettings()
+    {
+        var qbId = Guid.Parse("4b1f0c2e-8d1a-4c55-9e0b-2f6a7d3c1e90");
+        var json = WorkflowPoMasterJson.Upsert(
+            """{"settings":{"general":{"name":"Accounts Payable"},"PoMaster":{"masterSource":"SAP"}}}""",
+            "QUICKBOOKS",
+            qbId,
+            null);
+
+        Assert.True(WorkflowPoMasterJson.TryRead(json, out var source, out var connectorId, out _));
+        Assert.Equal("QUICKBOOKS", source);
+        Assert.Equal(qbId, connectorId);
+        Assert.Contains("Accounts Payable", json);
+    }
+
+    [Fact]
     public void LiveLookup_DetectsMissingGatewayUrl()
     {
         Assert.False(SapLivePurchaseOrderLookup.TryGetLookupUrl(
