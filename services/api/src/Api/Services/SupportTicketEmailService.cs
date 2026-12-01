@@ -133,7 +133,7 @@ public sealed class SupportTicketEmailService
                   : $" (<a href=\"{EncodeAttr(ctx.JiraIssueUrl)}\">view ticket</a>)</p>");
 
         return $"""
-            <p>Thank you for contacting Ezofis support.</p>
+            <p>Thank you for contacting EZOFIS support.</p>
             <p>We have received your request and notified our team. We will contact you soon.</p>
             <h3>Your request details</h3>
             <ul>

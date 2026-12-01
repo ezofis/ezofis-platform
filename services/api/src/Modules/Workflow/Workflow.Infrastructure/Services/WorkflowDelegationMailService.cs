@@ -214,7 +214,7 @@ public sealed class WorkflowDelegationMailService
             <body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222222;">
               <div style="max-width:560px;margin:0 auto;padding:28px 20px;">
                 <div style="margin-bottom:28px;">
-                  <img src="{EzofisOtpMail.LogoUrl}" alt="ezofis" width="160" style="display:block;border:0;height:auto;" />
+                  <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;height:auto;" />
                 </div>
                 <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#1a1a1a;line-height:1.3;">{Encode(heading)}</h1>
                 <p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#333;">Hi {greeting},</p>

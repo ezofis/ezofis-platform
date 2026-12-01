@@ -681,7 +681,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         var (html, plain) = EzofisOtpMail.Create(
             normalized.Split('@')[0],
             code,
-            "Here is your Ezofis sudo authentication code:",
+            "Here is your EZOFIS sudo authentication code:",
             "5 minutes");
         await TrySendOtpEmailAsync(normalized, html, plain, cancellationToken);
     }
@@ -790,6 +790,20 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         return $"{baseUrl}{signInPath}?shareToken={Uri.EscapeDataString(shareToken)}&email={emailQuery}&isnew={isNewQuery}&auth=otp";
     }
 
+    /// <summary>
+    /// "Company" and "Sender" list items of the share email. The Sender line is left out when it
+    /// would repeat the Company value (trimmed, case-insensitive).
+    /// </summary>
+    internal static string BuildCompanyAndSenderRows(string? orgName, string? senderName)
+    {
+        var company = string.IsNullOrWhiteSpace(orgName) ? "EZOFIS" : orgName.Trim();
+        var sender = string.IsNullOrWhiteSpace(senderName) ? "EZOFIS" : senderName.Trim();
+        var companyRow = $"<li><strong>Company:</strong> {WebUtility.HtmlEncode(company)}</li>";
+        if (string.Equals(company, sender, StringComparison.OrdinalIgnoreCase))
+            return companyRow;
+        return companyRow + $"<li><strong>Sender:</strong> {WebUtility.HtmlEncode(sender)}</li>";
+    }
+
     private async Task TrySendShareEmailAsync(
         string recipientEmail,
         string? fileName,
@@ -857,15 +871,14 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                 <body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222222;">
                   <div style="max-width:560px;margin:0 auto;padding:28px 20px;">
                     <div style="margin-bottom:28px;">
-                      <img src="{EzofisOtpMail.LogoUrl}" alt="ezofis" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;" />
+                      <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;" />
                     </div>
                     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">A {WebUtility.HtmlEncode(subjectKind)} has been shared with you</h1>
                     <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">We have received a request to share this {WebUtility.HtmlEncode(subjectKind)} with you.</p>
                     <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
                     <ul style="margin:0 0 8px;padding-left:20px;font-size:15px;line-height:1.8;color:#222;">
                       {detailRows}
-                      <li><strong>Company:</strong> {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(orgName) ? "ezofis" : orgName.Trim())}</li>
-                      <li><strong>Sender:</strong> {WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(senderName) ? "Ezofis" : senderName.Trim())}</li>
+                      {BuildCompanyAndSenderRows(orgName, senderName)}
                       {senderEmailRow}
                     </ul>
                     {messageBlock}
