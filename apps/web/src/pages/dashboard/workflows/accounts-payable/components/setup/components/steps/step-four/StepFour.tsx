@@ -15,16 +15,20 @@ import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
-import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/headerSimilarity'
-import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
-import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import {
   findFormIdByName,
   findRepositoryIdByName,
   findWorkflowIdByName,
   formHasEntries,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
+import {
+  applyQuickBooksPoMaster,
+  isQuickBooksErp,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/quickBooksPoMaster'
+import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
+import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/headerSimilarity'
+import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
+import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
@@ -139,7 +143,7 @@ const applyApAgentSettings = (
   },
   masterFormId: string | number,
 ) => {
-  const isQuickBooks = erpSettings.system === 'QuickBooks'
+  const isQuickBooks = isQuickBooksErp(erpSettings.system)
   const isFormResource =
     erpSettings.system === 'PREDEFINED' ||
     erpSettings.system === 'FILE_BASED_IMPORT' ||
@@ -153,12 +157,7 @@ const applyApAgentSettings = (
     if (block?.type !== 'AP_AGENT' || !block.settings?.apAgent) continue
 
     if (isQuickBooks) {
-      block.settings.apAgent = {
-        ...block.settings.apAgent,
-        connectorId: erpSettings.connectorId || '',
-        formId: '',
-        resource: 'QUICKBOOKS',
-      }
+      applyQuickBooksPoMaster(block, erpSettings.connectorId || '')
       continue
     }
 
@@ -645,9 +644,13 @@ const StepFour = () => {
         return
       }
 
-      // 3. Create Master Form
-      let masterFormId: string | number = existingMasterFormId
-      if (!masterFormId) {
+      // 3. Create Master Form. Not with QuickBooks: its purchase orders live in QuickBooks, so there is no PO master form
+      // (the workflow points at the connector instead, see applyQuickBooksPoMaster).
+      const usesQuickBooks = isQuickBooksErp(erpSettings.system)
+      let masterFormId: string | number = usesQuickBooks
+        ? ''
+        : existingMasterFormId
+      if (!usesQuickBooks && !masterFormId) {
         const masterFormRes = await formApi.createForm(
           JSON.stringify(masterFormPayload),
         )
@@ -665,7 +668,7 @@ const StepFour = () => {
           masterFormRes.data?.formId ??
           masterFormRes.data
       }
-      if (!masterFormId) {
+      if (!usesQuickBooks && !masterFormId) {
         showToast({
           message: 'Master Form created but did not return a valid form ID.',
           variant: 'error',
@@ -678,6 +681,7 @@ const StepFour = () => {
       // (App only): they import it later from the PO master entries page, and no demo data goes into their App.
       // Also skipped when an earlier run already loaded it into the existing master form.
       const poMasterSkipped =
+        usesQuickBooks ||
         (!!erpSettings.skipPoMaster && !erpSettings.templateUploaded) ||
         (!!existingMasterFormId &&
           (await formHasEntries(String(existingMasterFormId))))
