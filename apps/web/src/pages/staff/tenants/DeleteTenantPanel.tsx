@@ -230,9 +230,9 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
 
   return (
     <Page onBack={onBack}>
-      <Card>
+      <>
         <div className='space-y-4'>
-          <div className='flex items-end gap-2'>
+          <div className='flex max-w-md items-end gap-2'>
             <div className='flex-1'>
               <InputSelect
                 label={t`Owner email`}
@@ -402,7 +402,7 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
               ))}
           </div>
         </div>
-      </Card>
+      </>
     </Page>
   )
 }
