@@ -10,7 +10,8 @@
     "po",
     "vendor_similarity",
     "terms",
-    "duplicate"
+    "duplicate",
+    "vendor_check"
   ],
   "properties": {
     "doc_type": {
@@ -608,6 +609,116 @@
         }
       }
     },
+    "vendor_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The supplier check in the vendor master (skill `vendor-check`). checked=false (and the master part empty) when the vendor master is not available in this run, for a document that is not an invoice, or when the invoice shows no supplier.",
+      "required": [
+        "checked",
+        "found",
+        "matched_by",
+        "invoice_tax_id",
+        "invoice_vendor_code",
+        "record_id",
+        "master",
+        "mismatches"
+      ],
+      "properties": {
+        "checked": {
+          "type": "boolean",
+          "description": "True when you searched the vendor master (source vendor_master) for this invoice's supplier."
+        },
+        "found": {
+          "type": "boolean",
+          "description": "True when the supplier was found in the vendor master."
+        },
+        "matched_by": {
+          "type": "string",
+          "enum": [
+            "",
+            "vendor_code",
+            "tax_id",
+            "name"
+          ],
+          "description": "The field the supplier was found by; empty when not found."
+        },
+        "invoice_tax_id": {
+          "type": "string",
+          "description": "The supplier's tax number as printed on the invoice (Tax ID, VAT, GST/HST, ABN, EIN, business number); not the buyer's. Empty when not printed."
+        },
+        "invoice_vendor_code": {
+          "type": "string",
+          "description": "The supplier's vendor or supplier number as printed on the invoice; empty when not printed."
+        },
+        "record_id": {
+          "type": "string",
+          "description": "The vendor master entry's record_id from find_record; empty when not found."
+        },
+        "master": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The vendor master entry, copied into these standard fields; every text empty and active null when not found.",
+          "required": [
+            "name",
+            "tax_id",
+            "vendor_code",
+            "address",
+            "active"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "tax_id": {
+              "type": "string"
+            },
+            "vendor_code": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "active": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "False when the master's status says the supplier is inactive, blocked or on hold; true when active; null when the master has no status."
+            }
+          }
+        },
+        "mismatches": {
+          "type": "array",
+          "description": "The details that differ between the invoice and the vendor master entry (only details both have); empty when they agree or the supplier was not found.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "invoice_value",
+              "master_value"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "enum": [
+                  "name",
+                  "tax_id",
+                  "vendor_code",
+                  "address"
+                ]
+              },
+              "invoice_value": {
+                "type": "string"
+              },
+              "master_value": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
     "ap_terms_raw": {
       "type": [
         "string",
@@ -649,10 +760,18 @@
         "hidden": true
       }
     },
+    "ap_vendor_master_status": {
+      "type": "string",
+      "computed": "!vendor_check.checked ? '' : (!vendor_check.found ? 'NOT_FOUND' : (vendor_check.master.active != null && vendor_check.master.active == false ? 'INACTIVE' : (size(vendor_check.mismatches) > 0 ? 'MISMATCH' : 'ACTIVE')))",
+      "description": "Platform-computed: the vendor master check: ACTIVE (found, details agree), MISMATCH (found, some details differ), INACTIVE (found, not active in the master), NOT_FOUND; empty when not checked (no vendor master in this run).",
+      "x-display": {
+        "hidden": true
+      }
+    },
     "ap_supplier_validation": {
       "type": "object",
-      "computed": "{'status': ap_supplier_status in ['ACTIVE', 'MISMATCH'] ? dyn(ap_supplier_status) : null, 'mismatch': ap_supplier_status == 'MISMATCH' ? [{'invoice_vendor': invoice.vendor, 'po_vendor': po.vendor}] : [], 'vendor_master_match': null, 'validation_details': {'reason': ap_supplier_status == 'SKIPPED' ? (invoice.vendor == '' ? 'No vendor name found in invoice' : '') : ap_supplier_status == 'MISSING' ? 'No vendor name found on the invoice.' : (ap_supplier_status == 'ACTIVE' ? 'Invoice vendor matches PO vendor.' : (ap_supplier_status == 'MISMATCH' ? \"Invoice vendor '\" + invoice.vendor + \"' does not match PO vendor '\" + po.vendor + \"'.\" : 'No PO or vendor master available; vendor name was not verified.'))}}",
-      "description": "Platform-computed: the AP result's supplier_validation block.",
+      "computed": "ap_vendor_master_status != '' ? dyn({'status': ap_vendor_master_status, 'mismatch': vendor_check.mismatches.map(m, {'field': m.field, 'invoice_value': m.invoice_value, 'master_value': m.master_value}), 'vendor_master_match': vendor_check.found, 'source': 'vendor_master', 'matched_by': vendor_check.matched_by == '' ? null : dyn(vendor_check.matched_by), 'vendor_master_record': vendor_check.found ? dyn({'record_id': vendor_check.record_id, 'name': vendor_check.master.name, 'tax_id': vendor_check.master.tax_id, 'vendor_code': vendor_check.master.vendor_code, 'address': vendor_check.master.address, 'active': vendor_check.master.active}) : null, 'validation_details': {'reason': ap_vendor_master_status == 'NOT_FOUND' ? 'Supplier not found in the vendor master.' : (ap_vendor_master_status == 'INACTIVE' ? 'Supplier found in the vendor master, but it is not active there.' : (ap_vendor_master_status == 'MISMATCH' ? 'Supplier found in the vendor master, but ' + string(size(vendor_check.mismatches)) + (size(vendor_check.mismatches) == 1 ? ' detail differs' : ' details differ') + ' from the invoice.' : 'Supplier found in the vendor master; the invoice details agree.'))}}) : dyn({'status': ap_supplier_status in ['ACTIVE', 'MISMATCH'] ? dyn(ap_supplier_status) : null, 'mismatch': ap_supplier_status == 'MISMATCH' ? [{'invoice_vendor': invoice.vendor, 'po_vendor': po.vendor}] : [], 'vendor_master_match': null, 'validation_details': {'reason': ap_supplier_status == 'SKIPPED' ? (invoice.vendor == '' ? 'No vendor name found in invoice' : '') : ap_supplier_status == 'MISSING' ? 'No vendor name found on the invoice.' : (ap_supplier_status == 'ACTIVE' ? 'Invoice vendor matches PO vendor.' : (ap_supplier_status == 'MISMATCH' ? \"Invoice vendor '\" + invoice.vendor + \"' does not match PO vendor '\" + po.vendor + \"'.\" : 'No PO or vendor master available; vendor name was not verified.'))}})",
+      "description": "Platform-computed: the AP result's supplier_validation block: the vendor master check when the workflow chose a vendor master, else the PO supplier check (as the old agent).",
       "x-display": {
         "hidden": true
       }

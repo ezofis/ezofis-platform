@@ -68,7 +68,7 @@ def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]
     """Source name -> form id (canonical), for names the definition declares in ``records``."""
     if not isinstance(sources, dict):
         raise ValueError("overrides.record_sources must be an object of master name -> form id")
-    known = {r.name for r in definition.records}
+    known = {r.name for r in (definition.records or [])}
     out: dict[str, str] = {}
     for name, form_id in sources.items():
         if name not in known:
@@ -94,4 +94,31 @@ def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> A
     if sources:
         data["records"] = [{**{k: v for k, v in r.items() if k != "form"}, "form_id": sources[r["name"]]} if r.get("name") in sources else r
                            for r in data.get("records", [])]
+    return AgentDefinition.model_validate(data)
+
+
+def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
+    """The definition a run uses for its ``optional`` master forms (``RecordSource.optional``). Applied after ``apply_overrides``.
+
+    An optional master with a form (the workflow chose one, or the definition names a default) is kept; one without a form is removed, so
+    ``find_record`` cannot read it. The instructions get one short section that tells the model which optional masters it has in this run
+    and which it does not, so it skips the work that needs a missing one. An agent without optional masters is returned unchanged.
+    """
+    optional = [r for r in (definition.records or []) if r.optional]
+    if not optional:
+        return definition
+    present = [r for r in optional if r.form or r.form_id]
+    missing = [r for r in optional if not (r.form or r.form_id)]
+    data = definition.to_dict()
+    lines = ["## Optional master forms in this run"]
+    lines += [f"- `{r.name}`: available (find_record source `{r.name}`)." for r in present]
+    lines += [f"- `{r.name}`: not chosen for this workflow. Do not call find_record with it, and skip the work that needs it." for r in missing]
+    data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n".join(lines)
+    if missing:
+        names = {r.name for r in missing}
+        kept = [r for r in data.get("records", []) if r.get("name") not in names]
+        data["records"] = kept or None
+        if not kept:  # nothing left to read: find_record would only fail
+            data["tools"] = [t for t in data.get("tools", []) if t != "find_record"]
+            data["required_tools"] = [t for t in data.get("required_tools", []) if t != "find_record"]
     return AgentDefinition.model_validate(data)

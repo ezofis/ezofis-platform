@@ -1,0 +1,33 @@
+# A4 group: the vendor master check is consistent (the platform turns it into the AP result's supplier_validation).
+validators:
+- id: A4-NON-INVOICE-NOT-CHECKED
+  severity: error
+  when: doc_type == 'other'
+  expect: '!vendor_check.checked'
+  message: "A document that is not an invoice is not checked in the vendor master: vendor_check.checked is false."
+  applies_to: vendor_check
+- id: A4-NOT-FOUND-IS-EMPTY
+  severity: error
+  when: '!vendor_check.found'
+  expect: >-
+    vendor_check.matched_by == '' && vendor_check.record_id == '' && size(vendor_check.mismatches) == 0
+    && vendor_check.master.name == '' && vendor_check.master.tax_id == '' && vendor_check.master.vendor_code == ''
+    && vendor_check.master.address == '' && vendor_check.master.active == null
+  message: "When the supplier was not found (or not checked), matched_by, record_id and master are empty, master.active is null and there are no mismatches."
+  applies_to: vendor_check
+- id: A4-FOUND-HAS-RECORD
+  severity: error
+  when: vendor_check.found
+  expect: vendor_check.checked && vendor_check.record_id != '' && vendor_check.matched_by != ''
+  message: "A supplier found in the vendor master has checked true, the record_id find_record returned and matched_by."
+  applies_to: vendor_check
+- id: A4-MISMATCH-VALUES-DIFFER
+  severity: error
+  expect: vendor_check.mismatches.all(m, m.invoice_value != '' && m.master_value != '' && m.invoice_value != m.master_value)
+  message: "A mismatch lists a detail both the invoice and the vendor master have, with two different values."
+  applies_to: vendor_check.mismatches
+- id: A4-MISMATCH-ONCE-PER-FIELD
+  severity: error
+  expect: vendor_check.mismatches.all(m, size(vendor_check.mismatches.filter(o, o.field == m.field)) == 1)
+  message: "Each detail (name, tax_id, vendor_code, address) appears at most once in mismatches."
+  applies_to: vendor_check.mismatches
