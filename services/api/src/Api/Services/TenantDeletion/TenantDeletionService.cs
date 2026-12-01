@@ -49,6 +49,8 @@ public sealed record TenantDeletionReport(
     int LicenseCustomersRemoved,
     IReadOnlyList<string> DatabasesDropped,
     IReadOnlyList<string> ContainersDeleted,
+    /// <summary>Tenants that never stored a file: no container to delete. Not a problem.</summary>
+    IReadOnlyList<string> ContainersNotFound,
     IReadOnlyList<string> SubscriptionsCancelled,
     IReadOnlyList<string> Warnings,
     string? Error);
@@ -225,6 +227,7 @@ public sealed partial class TenantDeletionService(
         var rows = new List<TenantDeletionTableCount>();
         var dropped = new List<string>();
         var containers = new List<string>();
+        var noContainer = new List<string>();
         var cancelled = new List<string>();
         var idArray = ids.Select(i => i.ToString()).ToArray();
 
@@ -250,7 +253,7 @@ public sealed partial class TenantDeletionService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Tenant delete for {Email} failed in the catalog step; nothing was deleted.", email);
-            var failed = new TenantDeletionReport(false, email, preview.Delete, [], 0, [], [], [], warnings,
+            var failed = new TenantDeletionReport(false, email, preview.Delete, [], 0, [], [], [], [], warnings,
                 $"Nothing was deleted: {ex.Message}");
             await AuditAsync(actor, failed, ct);
             return failed;
@@ -313,7 +316,7 @@ public sealed partial class TenantDeletionService(
                     var container = blobs.GetTenantContainer(t.Id, createIfNotExists: false);
                     var result = await container.DeleteIfExistsAsync(cancellationToken: ct);
                     if (result.Value) containers.Add(container.Name);
-                    else warnings.Add($"{t.Name}: no blob container \"{container.Name}\".");
+                    else noContainer.Add(container.Name);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -345,7 +348,7 @@ public sealed partial class TenantDeletionService(
         }
 
         var report = new TenantDeletionReport(true, email, preview.Delete, rows, customersRemoved, dropped, containers,
-            cancelled, warnings, null);
+            noContainer, cancelled, warnings, null);
         await AuditAsync(actor, report, ct);
         logger.LogWarning(
             "Staff {Actor} deleted {Count} tenant(s) owned by {Email}: {TenantIds}. Databases dropped: {Databases}. Warnings: {Warnings}",
@@ -488,6 +491,7 @@ public sealed partial class TenantDeletionService(
                     report.LicenseCustomersRemoved,
                     report.DatabasesDropped,
                     report.ContainersDeleted,
+                    report.ContainersNotFound,
                     report.SubscriptionsCancelled,
                     report.Warnings,
                     report.Error,

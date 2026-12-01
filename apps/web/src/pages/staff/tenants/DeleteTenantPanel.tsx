@@ -103,87 +103,121 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
     preview.delete.length > 0
 
   if (report) {
+    const tenantCount = report.tenants.length
+    const rowTotal = report.rows.reduce((n, r) => n + r.rows, 0)
+    const dbCount = report.databasesDropped.length
+    const fileCount = report.containersDeleted.length
+    const reportEmail = report.email
     const customersRemoved = report.licenseCustomersRemoved
+    const subscriptions = report.subscriptionsCancelled.join(', ')
     return (
       <Page onBack={onBack}>
-        <Card>
-          <div className='space-y-4'>
-            <h3 className='text-15 font-semibold text-gray-13'>
-              {report.ok ? t`Tenants deleted` : t`Nothing was deleted`}
-            </h3>
-            {report.error && <Alert text={report.error} variant='red' />}
-            <ul className='space-y-1 text-13 text-gray-12'>
+        <div className='space-y-4'>
+          {report.ok ? (
+            <Alert
+              variant='green'
+              text={
+                tenantCount === 1
+                  ? t`1 tenant of ${reportEmail} was deleted.`
+                  : t`${tenantCount} tenants of ${reportEmail} were deleted.`
+              }
+            />
+          ) : (
+            <Alert
+              text={report.error ?? t`Nothing was deleted.`}
+              variant='red'
+            />
+          )}
+
+          {report.ok && (
+            <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
+              <Stat label={t`Tenants`} value={tenantCount} />
+              <Stat label={t`Catalog rows`} value={rowTotal} />
+              <Stat label={t`Databases dropped`} value={dbCount} />
+              <Stat
+                label={t`File containers deleted`}
+                value={fileCount}
+                note={
+                  report.containersNotFound.length > 0
+                    ? report.containersNotFound.length === tenantCount
+                      ? t`No files were stored`
+                      : t`Some tenants had no files`
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
+          <Card title={t`Tenants`}>
+            <ul className='divide-y divide-gray-3'>
               {report.tenants.map((tenant) => (
-                <li key={tenant.id}>
-                  {tenant.name}{' '}
-                  <span className='text-gray-10'>
-                    · {envLabel(tenant.environment)} · {tenant.id}
+                <li
+                  className='flex items-center gap-3 py-2.5 first:pt-0 last:pb-0'
+                  key={tenant.id}
+                >
+                  <div className='min-w-0 flex-1'>
+                    <div className='text-13 font-medium text-gray-13'>
+                      {tenant.name}
+                    </div>
+                    <div className='text-11 text-gray-10'>{tenant.id}</div>
+                  </div>
+                  <span className='hidden text-12 text-gray-10 sm:block'>
+                    {tenant.database ?? '-'}
                   </span>
+                  <Badge
+                    color={tenant.environment === 'sandbox' ? 'gold' : 'blue'}
+                    label={envLabel(tenant.environment)}
+                  />
                 </li>
               ))}
             </ul>
-            {report.ok && (
-              <div className='grid grid-cols-2 gap-4 text-13'>
-                <div>
-                  <div className='mb-1 text-12 font-medium text-gray-10'>{t`Rows removed`}</div>
-                  {report.rows.length === 0 ? (
-                    <div className='text-gray-10'>-</div>
-                  ) : (
-                    <table className='w-full'>
-                      <tbody>
-                        {report.rows.map((r) => (
-                          <tr className='border-t border-gray-3' key={r.table}>
-                            <td className='py-1 pr-2 break-all'>{r.table}</td>
-                            <td className='py-1 text-right'>{r.rows}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+          </Card>
+
+          {report.ok && report.rows.length > 0 && (
+            <Card title={t`Catalog rows removed`}>
+              <div className='grid grid-cols-1 gap-x-8 text-13 sm:grid-cols-2'>
+                {report.rows.map((r) => (
+                  <div
+                    className='flex justify-between gap-3 border-b border-gray-3 py-1.5'
+                    key={r.table}
+                  >
+                    <span className='truncate text-gray-11'>{r.table}</span>
+                    <span className='font-medium text-gray-13'>{r.rows}</span>
+                  </div>
+                ))}
+              </div>
+              {(customersRemoved > 0 || subscriptions) && (
+                <div className='mt-3 space-y-1 text-12 text-gray-10'>
+                  {customersRemoved > 0 && (
+                    <div>{t`License Center customers removed: ${customersRemoved}`}</div>
                   )}
-                  {report.licenseCustomersRemoved > 0 && (
-                    <div className='mt-2 text-gray-11'>
-                      {t`License Center customers removed: ${customersRemoved}`}
-                    </div>
+                  {subscriptions && (
+                    <div>{t`Stripe subscriptions cancelled: ${subscriptions}`}</div>
                   )}
                 </div>
-                <div className='space-y-3'>
-                  <ResultList
-                    items={report.databasesDropped}
-                    title={t`Databases dropped`}
-                  />
-                  <ResultList
-                    items={report.containersDeleted}
-                    title={t`Blob containers deleted`}
-                  />
-                  {report.subscriptionsCancelled.length > 0 && (
-                    <ResultList
-                      items={report.subscriptionsCancelled}
-                      title={t`Stripe subscriptions cancelled`}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-            {report.warnings.length > 0 && (
-              <div>
-                <div className='mb-1 text-12 font-medium text-gray-10'>{t`Warnings`}</div>
-                <ul className='list-disc space-y-1 pl-5 text-13 text-gray-12'>
-                  {report.warnings.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div className='flex justify-end gap-2'>
-              <Button
-                label={t`Back to tenants`}
-                variant='ghost'
-                onClick={onBack}
-              />
-              <Button label={t`Delete another`} onClick={startOver} />
-            </div>
+              )}
+            </Card>
+          )}
+
+          {report.warnings.length > 0 && (
+            <Card title={t`Needs attention`}>
+              <ul className='list-disc space-y-1 pl-5 text-13 text-gray-12'>
+                {report.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <div className='flex justify-end gap-2'>
+            <Button
+              label={t`Back to tenants`}
+              variant='ghost'
+              onClick={onBack}
+            />
+            <Button label={t`Delete another`} onClick={startOver} />
           </div>
-        </Card>
+        </div>
       </Page>
     )
   }
@@ -414,18 +448,20 @@ const Page = ({
   )
 }
 
-const ResultList = ({ items, title }: { items: string[]; title: string }) => (
-  <div>
-    <div className='mb-1 text-12 font-medium text-gray-10'>{title}</div>
-    {items.length === 0 ? (
-      <div className='text-gray-10'>-</div>
-    ) : (
-      <ul className='space-y-0.5 break-all text-gray-12'>
-        {items.map((i) => (
-          <li key={i}>{i}</li>
-        ))}
-      </ul>
-    )}
+/** One number in the result summary. */
+const Stat = ({
+  label,
+  note,
+  value,
+}: {
+  label: string
+  note?: string
+  value: number
+}) => (
+  <div className='rounded-xl border border-gray-3 bg-surface px-4 py-3'>
+    <div className='text-22 font-semibold text-gray-13'>{value}</div>
+    <div className='text-12 text-gray-10'>{label}</div>
+    {note && <div className='mt-0.5 text-11 text-gray-9'>{note}</div>}
   </div>
 )
 

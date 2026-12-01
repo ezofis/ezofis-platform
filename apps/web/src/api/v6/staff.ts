@@ -399,6 +399,7 @@ export type TenantDeletionPreview = {
 
 export type TenantDeletionReport = {
   containersDeleted: string[]
+  containersNotFound: string[]
   databasesDropped: string[]
   email: string
   error: null | string
