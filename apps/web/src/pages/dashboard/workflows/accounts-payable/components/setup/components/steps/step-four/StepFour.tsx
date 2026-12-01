@@ -20,6 +20,11 @@ import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/c
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import {
+  applyEmailAgentSettings,
+  buildMailboxLink,
+  mailProviderOf,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/apEmailAgent'
+import {
   findFormIdByName,
   findRepositoryIdByName,
   findWorkflowIdByName,
@@ -90,44 +95,6 @@ const replacePlaceholders = (
     return newObj
   }
   return obj
-}
-
-const getMailInitiateConnectorType = (provider: string) => {
-  if (provider === 'gmail') return 'GMAIL'
-  if (provider === 'outlook') return 'OUTLOOK'
-  return ''
-}
-
-const applyMailInitiateConnector = (
-  workflowPayload: any,
-  emailSettings: {
-    connectorId?: string
-    provider?: string
-  },
-) => {
-  const connectorType = getMailInitiateConnectorType(
-    emailSettings.provider || '',
-  )
-  const connectorId =
-    connectorType && emailSettings.connectorId ? emailSettings.connectorId : ''
-
-  const blocks = Array.isArray(workflowPayload?.blocks)
-    ? workflowPayload.blocks
-    : []
-
-  for (const block of blocks) {
-    if (block?.type !== 'START') continue
-    if (!block.settings) block.settings = {}
-
-    block.settings.mailInitiate = {
-      connectorId: '',
-      connectorType: '',
-      ...block.settings.mailInitiate,
-      ...(connectorType ? { connectorId, connectorType } : {}),
-    }
-  }
-
-  return workflowPayload
 }
 
 const applyApAgentSettings = (
@@ -743,7 +710,7 @@ const StepFour = () => {
       const userId = session?.id || ''
 
       const workflowPayload = applyApAgentSettings(
-        applyMailInitiateConnector(
+        applyEmailAgentSettings(
           replacePlaceholders(apSetupPayloads.workflowPayload, {
             folderId,
             formId,
@@ -776,21 +743,21 @@ const StepFour = () => {
             : '')
       }
 
-      // If Gmail connector is used, register Gmail push and link the email-ingest mailbox
-      if (
-        emailSettings.connectorId &&
-        emailSettings.provider === 'gmail' &&
-        createdWorkflowId
-      ) {
+      // A connected Gmail or Outlook mailbox: link the email-ingest mailbox to the new workflow (Gmail also needs its push
+      // watch). The mailbox's PO master source follows the ERP chosen in the setup.
+      const mailboxLink = buildMailboxLink(
+        emailSettings,
+        erpSettings,
+        createdWorkflowId ? String(createdWorkflowId) : '',
+        masterFormId,
+      )
+      if (mailboxLink) {
         try {
-          await connectorApi.enableGmailPush(emailSettings.connectorId)
-          const mailboxRes = await emailIngestApi.syncMailboxForWorkflow({
-            connectorId: emailSettings.connectorId,
-            isEnabled: true,
-            masterSource: 'InternalForm',
-            pollIntervalMinutes: 0,
-            workflowId: String(createdWorkflowId),
-          })
+          if (mailProviderOf(emailSettings.provider) === 'gmail') {
+            await connectorApi.enableGmailPush(mailboxLink.connectorId)
+          }
+          const mailboxRes =
+            await emailIngestApi.syncMailboxForWorkflow(mailboxLink)
           if (mailboxRes.error) {
             console.warn('Mailbox sync warning:', mailboxRes.error)
           }

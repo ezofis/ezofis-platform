@@ -217,6 +217,8 @@ export const syncMailboxForWorkflow = async (params: {
   isEnabled?: boolean
   pollIntervalMinutes?: number
   masterSource?: string
+  masterFormId?: string | number | null
+  masterConnectorId?: string | number | null
 }) => {
   const { connectorId, workflowId } = params
   if (!connectorId || !workflowId) {
@@ -240,6 +242,10 @@ export const syncMailboxForWorkflow = async (params: {
     masterSource: params.masterSource || 'InternalForm',
     pollIntervalMinutes: params.pollIntervalMinutes ?? 0,
     workflowId,
+    ...(params.masterFormId ? { masterFormId: params.masterFormId } : {}),
+    ...(params.masterConnectorId
+      ? { masterConnectorId: params.masterConnectorId }
+      : {}),
   }
 
   if (match?.id) {
