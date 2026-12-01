@@ -17,6 +17,7 @@ namespace SaaSApp.Api.Controllers;
 public sealed class BillingController(
     ITenantProvider tenantProvider,
     StripeBillingService billing,
+    StarterPlanCatalog plans,
     IConfiguration configuration,
     ILogger<BillingController> logger) : ControllerBase
 {
@@ -35,6 +36,27 @@ public sealed class BillingController(
             cancelAtPeriodEnd = sub?.CancelAtPeriodEnd ?? false,
         });
     }
+
+    /// <summary>The Starter plan as Stripe holds it, for the Upgrade page (amounts in cents); 503 when Stripe is not set up or cannot be read.</summary>
+    [HttpGet("plan")]
+    public Task<IActionResult> Plan(CancellationToken ct) => Run(async () =>
+    {
+        var p = await plans.GetAsync(ct);
+        return Ok(new
+        {
+            name = p.Name,
+            currency = p.Currency,
+            interval = "month",
+            // Per user (the Stripe Price) and the workspace total (× users).
+            monthlyPerUser = p.MonthlyPerUser,
+            annualPerUser = p.AnnualPerUser,
+            monthlyAmount = p.MonthlyAmount,
+            annualAmount = p.AnnualAmount,
+            setupFee = p.SetupFee,
+            users = p.Users,
+            credits = p.Credits,
+        });
+    });
 
     /// <param name="Origin">The web app's origin (window.location.origin), for the success and cancel links.</param>
     /// <param name="BillTo">Optional bill-to details, saved on the Stripe customer so they print on every invoice.</param>

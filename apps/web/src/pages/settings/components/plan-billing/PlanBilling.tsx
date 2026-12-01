@@ -13,12 +13,14 @@ import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import {
   type BillTo,
+  formatPlanMoney,
   type RequestContact,
   startStarterCheckout,
   upgradeRequestQueryKey,
   useBillingConfig,
   useCurrentLicense,
   useRequestContact,
+  useStarterPlan,
   useUpgradeRequest,
 } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
@@ -37,14 +39,6 @@ import { COUNTRY_CODES, EMAIL, GSTIN } from './billingForm'
 import './planBilling.css'
 
 type Cycle = 'annual' | 'monthly'
-
-/** Starter list price per user / month, the annual discount, and the one-time setup fee (same as the plan catalogue). */
-const STARTER_PRICE = 21
-const ANNUAL_DISCOUNT = 0.15
-const STARTER_USERS = 10
-const STARTER_CREDITS = 1500
-/** One-time fee when EZOFIS experts set the workspace up (the API charges it; self-setup has none). */
-const SETUP_FEE = 1750
 
 /** Systems named on the Business & Enterprise card (product names are not translated). */
 const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
@@ -129,6 +123,8 @@ export default function PlanBilling({ onBack }: Props) {
   const queryClient = useQueryClient()
   const current = useCurrentLicense(true)
   const billing = useBillingConfig(true)
+  // Starter price, setup fee, users and credits come from Stripe (api/license/billing/plan).
+  const plan = useStarterPlan(true)
   const request = useUpgradeRequest(true)
   const prefill = useRequestContact(true)
   const loadSandbox = useSandboxStore((s) => s.load)
@@ -191,11 +187,25 @@ export default function PlanBilling({ onBack }: Props) {
   const lic = current.data
   const isTrial = Boolean(lic?.isTrial)
   const inUse = lic?.usersInUse ?? 1
-  const starterTooSmall = inUse > STARTER_USERS
+  const sp = plan.data
+  const users = sp?.users ?? 0
+  const hasAnnual = sp?.annualAmount != null
+  const annual = cycle === 'annual' && hasAnnual
+  // Amounts are in cents, in the plan's currency.
+  const money = (cents: number) => {
+    if (sp) return formatPlanMoney(cents, sp.currency)
+    return plan.isError ? '—' : '…'
+  }
+  // The Stripe prices are per user; the totals are × users.
+  const monthlyPerUser = sp?.monthlyPerUser ?? 0
   const perUser =
-    cycle === 'annual'
-      ? +(STARTER_PRICE * (1 - ANNUAL_DISCOUNT)).toFixed(2)
-      : STARTER_PRICE
+    annual && sp?.annualPerUser ? sp.annualPerUser / 12 : monthlyPerUser
+  // "Save N%" on Annually: the yearly price against 12 monthly payments.
+  const annualSavePct =
+    sp?.annualAmount == null
+      ? 0
+      : Math.round((1 - sp.annualAmount / (sp.monthlyAmount * 12)) * 100)
+  const starterTooSmall = Boolean(sp) && inUse > users
   const trialEndText = fmtDate(lic?.termEnd ?? null)
 
   const trialDaysLeft = useMemo(() => {
@@ -270,7 +280,7 @@ export default function PlanBilling({ onBack }: Props) {
     )
   }, [i18n.locale])
   const planError = starterTooSmall
-    ? t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`
+    ? t`${inUse} people use this workspace. Starter includes ${users} users; choose Business for more.`
     : null
 
   const navigate = useNavigate()
@@ -359,7 +369,7 @@ export default function PlanBilling({ onBack }: Props) {
     // Opened inside the click, so the browser allows the new tab.
     payTab.current = openPaymentTab(t`Opening secure payment…`)
     pay.mutate({
-      annual: cycle === 'annual',
+      annual,
       billTo,
       contact: {
         email: contact.email.trim(),
@@ -379,19 +389,13 @@ export default function PlanBilling({ onBack }: Props) {
     pay.reset()
   }
 
-  const annual = cycle === 'annual'
-  const money = (amount: number) =>
-    `$${amount.toLocaleString('en-US', {
-      maximumFractionDigits: 2,
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    })}`
   // The setup fee is charged once per workspace.
   const setupFeePaid = Boolean(billing.data?.setupFeePaid)
-  const setupFee = expertSetup && !setupFeePaid ? SETUP_FEE : 0
-  const planTotal = +(perUser * STARTER_USERS * (annual ? 12 : 1)).toFixed(2)
+  const setupFee = expertSetup && !setupFeePaid ? (sp?.setupFee ?? 0) : 0
+  const planTotal = (annual ? sp?.annualAmount : sp?.monthlyAmount) ?? 0
   const planTotalText = money(planTotal)
-  const setupFeeText = money(SETUP_FEE)
-  const credits = STARTER_CREDITS.toLocaleString('en-US')
+  const setupFeeText = money(sp?.setupFee ?? 0)
+  const credits = sp?.credits?.toLocaleString('en-US')
   const onStarter = Boolean(lic?.isPaid) && lic?.plan === 'STARTER'
 
   // Business and Enterprise are quoted by EZOFIS: open the contact form.
@@ -519,15 +523,19 @@ export default function PlanBilling({ onBack }: Props) {
                   >
                     {t`Monthly`}
                   </button>
-                  <button
-                    aria-checked={annual}
-                    role='radio'
-                    type='button'
-                    onClick={() => setCycle('annual')}
-                  >
-                    {t`Annually`}
-                    <span className='pln-tag ok'>{t`Save 15%`}</span>
-                  </button>
+                  {hasAnnual && (
+                    <button
+                      aria-checked={annual}
+                      role='radio'
+                      type='button'
+                      onClick={() => setCycle('annual')}
+                    >
+                      {t`Annually`}
+                      {annualSavePct > 0 && (
+                        <span className='pln-tag ok'>{t`Save ${annualSavePct}%`}</span>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -550,20 +558,22 @@ export default function PlanBilling({ onBack }: Props) {
                     </div>
                     <ul className='pln-feats'>
                       {[
-                        t`${STARTER_USERS} users`,
-                        t`${credits} AI credits / month`,
+                        sp ? t`${users} users` : null,
+                        credits ? t`${credits} AI credits / month` : null,
                         t`Agentic workflows`,
                         t`AI document management`,
-                      ].map((f) => (
-                        <li key={f}>
-                          <Icon name='lucide:check' />
-                          {f}
-                        </li>
-                      ))}
+                      ]
+                        .filter((f): f is string => Boolean(f))
+                        .map((f) => (
+                          <li key={f}>
+                            <Icon name='lucide:check' />
+                            {f}
+                          </li>
+                        ))}
                     </ul>
                   </div>
                   <div className='pln-price'>
-                    {annual && <s>{money(STARTER_PRICE)}</s>}
+                    {annual && <s>{money(monthlyPerUser)}</s>}
                     <b>{money(perUser)}</b>
                     <span>
                       {annual
@@ -575,7 +585,9 @@ export default function PlanBilling({ onBack }: Props) {
                       type='button'
                       onClick={talkToSales}
                     >
-                      {t`Need more than ${STARTER_USERS} users?`}
+                      {sp
+                        ? t`Need more than ${users} users?`
+                        : t`Need more users?`}
                     </button>
                   </div>
                 </div>
@@ -658,7 +670,7 @@ export default function PlanBilling({ onBack }: Props) {
                   )}
                   <Button
                     className='pln-cta'
-                    disabled={onStarter || starterTooSmall}
+                    disabled={onStarter || starterTooSmall || !sp}
                     label={onStarter ? t`Your current plan` : t`Continue`}
                     size='md'
                     suffixIcon={onStarter ? undefined : 'lucide:chevron-right'}
@@ -669,7 +681,7 @@ export default function PlanBilling({ onBack }: Props) {
 
               {starterTooSmall && (
                 <div className='lic-error'>
-                  {t`${inUse} people use this workspace. Starter includes ${STARTER_USERS} users; choose Business for more.`}
+                  {t`${inUse} people use this workspace. Starter includes ${users} users; choose Business for more.`}
                 </div>
               )}
 

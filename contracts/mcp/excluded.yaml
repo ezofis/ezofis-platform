@@ -201,6 +201,9 @@ routes:
   - route: GET /api/license/billing/config
     include: false
     reason: Payments and subscription checkout (decision 4)
+  - route: GET /api/license/billing/plan
+    include: false
+    reason: Payments and subscription checkout (decision 4)
   - route: POST /api/license/billing/checkout
     include: false
     reason: Payments and subscription checkout (decision 4)

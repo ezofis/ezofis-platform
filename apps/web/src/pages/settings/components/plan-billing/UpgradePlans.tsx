@@ -1,24 +1,11 @@
 import { useLingui } from '@lingui/react/macro'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import { formatPlanMoney, useStarterPlan } from '@/features/license/api'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
-
-/** Starter list price per user / month, the annual discount and what Starter includes (same as the License page). */
-const STARTER_PRICE = 21
-const ANNUAL_DISCOUNT = 0.15
-const STARTER_USERS = 10
-const STARTER_CREDITS = 1500
 
 /** Systems named on the Business & Enterprise card (product names are not translated). */
 const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
-
-const money = (n: number) =>
-  new Intl.NumberFormat('en-US', {
-    currency: 'USD',
-    maximumFractionDigits: n % 1 ? 2 : 0,
-    minimumFractionDigits: n % 1 ? 2 : 0,
-    style: 'currency',
-  }).format(n)
 
 /**
  * License page Plan → Upgrade plan: the same plan cards as the License page before payment. Starter is the current
@@ -33,10 +20,20 @@ export default function UpgradePlans({ yearly }: { yearly: boolean }) {
       focusDescription: true,
       priority: 'high',
     })
-  const perUser = yearly
-    ? +(STARTER_PRICE * (1 - ANNUAL_DISCOUNT)).toFixed(2)
-    : STARTER_PRICE
-  const credits = STARTER_CREDITS.toLocaleString('en-US')
+  // Price, users and credits as Stripe holds them (api/license/billing/plan).
+  const plan = useStarterPlan(true)
+  const sp = plan.data
+  const money = (cents: number) => {
+    if (sp) return formatPlanMoney(cents, sp.currency)
+    return plan.isError ? '—' : '…'
+  }
+  // The Stripe prices are per user.
+  const monthlyPerUser = sp?.monthlyPerUser ?? 0
+  const showYearly = yearly && sp?.annualPerUser != null
+  const perUser =
+    showYearly && sp?.annualPerUser ? sp.annualPerUser / 12 : monthlyPerUser
+  const users = sp?.users ?? 0
+  const credits = sp?.credits?.toLocaleString('en-US')
 
   return (
     <>
@@ -57,28 +54,30 @@ export default function UpgradePlans({ yearly }: { yearly: boolean }) {
             </div>
             <ul className='pln-feats'>
               {[
-                t`${STARTER_USERS} users`,
-                t`${credits} AI credits / month`,
+                sp ? t`${users} users` : null,
+                credits ? t`${credits} AI credits / month` : null,
                 t`Agentic workflows`,
                 t`AI document management`,
-              ].map((f) => (
-                <li key={f}>
-                  <Icon name='lucide:check' />
-                  {f}
-                </li>
-              ))}
+              ]
+                .filter((f): f is string => Boolean(f))
+                .map((f) => (
+                  <li key={f}>
+                    <Icon name='lucide:check' />
+                    {f}
+                  </li>
+                ))}
             </ul>
           </div>
           <div className='pln-price'>
-            {yearly && <s>{money(STARTER_PRICE)}</s>}
+            {showYearly && <s>{money(monthlyPerUser)}</s>}
             <b>{money(perUser)}</b>
             <span>
-              {yearly
+              {showYearly
                 ? t`per user / month, billed yearly`
                 : t`per user / month, billed monthly`}
             </span>
             <button className='pln-link' type='button' onClick={talkToSales}>
-              {t`Need more than ${STARTER_USERS} users?`}
+              {sp ? t`Need more than ${users} users?` : t`Need more users?`}
             </button>
           </div>
         </div>
