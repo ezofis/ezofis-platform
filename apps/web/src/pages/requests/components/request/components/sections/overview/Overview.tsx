@@ -14,7 +14,6 @@ import {
   Paperclip,
   Store,
   Wallet,
-  Wand2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiPlaygroundContext } from '@/components/playground/ApiPlayground'
@@ -47,7 +46,6 @@ import {
   localizeRequestFieldLabel,
   localizeRequestStatus,
 } from '@/pages/requests/utils/localizeRequestUi'
-import { getMockDB, startSupplierVerification } from '@/services/mockBackend'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import cn from '@/utils/cn'
@@ -102,6 +100,13 @@ import {
   isNonInvoiceDecision,
 } from './completionCard'
 import LineItemTable from './LineItemTable'
+import { getSupplierCheck } from './supplierCheck'
+import SupplierCheckDetails from './SupplierCheckDetails'
+import {
+  supplierStatusMsg,
+  supplierText,
+  supplierValueMsg,
+} from './supplierCheckLabels'
 
 // --- Helpers ---
 
@@ -990,43 +995,6 @@ const getMatterValidationDisplay = (agentData: any) => {
     status: formatAgentStatusLabel(status),
     statusType: getAgentStatusType(status, ['VALID', 'MATCHED', 'VERIFIED']),
     value,
-  }
-}
-
-const getSupplierValidationDisplay = (agentData: any, formModel: any) => {
-  const supplierValidation = agentData?.supplier_validation
-  const supplierId =
-    formModel?.['Supplier ID'] ||
-    formModel?.['SupplierCode'] ||
-    formModel?.['Supplier Code'] ||
-    formModel?.['supplier_id'] ||
-    formModel?.['Vendor ID'] ||
-    formModel?.['vendor_id'] ||
-    ''
-
-  if (supplierValidation?.status) {
-    let valueStr = 'Supplier verified'
-    if (supplierId) {
-      valueStr = supplierId
-    } else if (supplierValidation.mismatch?.length) {
-      const mismatchLen = supplierValidation.mismatch.length
-      valueStr = `${mismatchLen} mismatch${mismatchLen === 1 ? '' : 'es'}`
-    }
-
-    return {
-      status: formatAgentStatusLabel(supplierValidation.status),
-      statusType: getAgentStatusType(supplierValidation.status, [
-        'ACTIVE',
-        'VERIFIED',
-      ]),
-      value: valueStr,
-    }
-  }
-
-  return {
-    status: supplierId ? 'Verified' : 'Not Verified',
-    statusType: supplierId ? ('success' as const) : ('warning' as const),
-    value: supplierId || 'No supplier ID found',
   }
 }
 
@@ -2799,10 +2767,6 @@ const Overview = (props: any) => {
         : null,
     [agentData],
   )
-  const supplierValidationDisplay = useMemo(
-    () => getSupplierValidationDisplay(agentData, formModel),
-    [agentData, formModel],
-  )
   const showGlValidation = useMemo(
     () => hasGlValidationData(agentData),
     [agentData],
@@ -2869,71 +2833,6 @@ const Overview = (props: any) => {
       ''
     return String(name).trim() || 'the supplier'
   }, [formModel, agentData])
-
-  // Supplier Verification Check State
-  const [supplierCheckState, setSupplierCheckState] = useState<{
-    data?: any
-    status: 'not_run' | 'pending' | 'complete'
-  }>(() => {
-    if (!docId) return { status: 'not_run' }
-    const db = getMockDB()
-    return db.documents[docId]?.supplierVerification || { status: 'not_run' }
-  })
-
-  // Synchronize state when document ID changes
-  useEffect(() => {
-    if (!docId) return
-    const db = getMockDB()
-    setSupplierCheckState(
-      db.documents[docId]?.supplierVerification || { status: 'not_run' },
-    )
-  }, [docId])
-
-  // Tab sync for external updates (e.g. cross-tab events)
-  useEffect(() => {
-    const handleStorageChange = () => {
-      if (!docId) return
-      const db = getMockDB()
-      setSupplierCheckState(
-        db.documents[docId]?.supplierVerification || { status: 'not_run' },
-      )
-    }
-    window.addEventListener('storage', handleStorageChange)
-    return () => window.removeEventListener('storage', handleStorageChange)
-  }, [docId])
-
-  // Supplier Verification Handler
-  const handleVerifySupplierClick = async () => {
-    if (!docId) return
-    try {
-      const realResult = {
-        status: supplierValidationDisplay.status,
-        statusType: supplierValidationDisplay.statusType,
-        value: supplierValidationDisplay.value,
-      }
-
-      setSupplierCheckState({ status: 'pending' })
-
-      const result = await startSupplierVerification(docId, realResult)
-
-      setSupplierCheckState({
-        data: result,
-        status: 'complete',
-      })
-
-      showToast({
-        message: t`Supplier verification completed: ${result.value}`,
-        variant: 'success',
-      })
-    } catch (error: any) {
-      setSupplierCheckState({ status: 'not_run' })
-      showToast({
-        message:
-          error?.message || t`Verification failed. 1 credit has been refunded.`,
-        variant: 'error',
-      })
-    }
-  }
 
   const poVal = useMemo(() => {
     return (
@@ -4520,6 +4419,10 @@ const Overview = (props: any) => {
       selectedItem?.decision,
   )
   const skipSupplierVerification = isDuplicateInvoice || isNonInvoice
+  const supplierCheck = getSupplierCheck({
+    agentData: resolvedAgentData,
+    skipped: skipSupplierVerification,
+  })
 
   let previewContent = null
   if (previewUrl) {
@@ -4753,6 +4656,20 @@ const Overview = (props: any) => {
                           icon={Paperclip}
                           isLoading={isPoMatchingLoading}
                           isSelected={activeDetailView === 'po_matching'}
+                          title={t`PO Matching`}
+                          status={
+                            isNonInvoice
+                              ? t`Not Applicable`
+                              : isDuplicateInvoice
+                                ? duplicatePoMatch === 'matched'
+                                  ? t`Matched`
+                                  : duplicatePoMatch === 'partial'
+                                    ? t`Partially Matched`
+                                    : t`Not Matched`
+                                : isMatched
+                                  ? resolvedAgentData?.decision || t`Matched`
+                                  : t`Not Matched`
+                          }
                           // Non-Invoice: nothing was matched, so grey, not green.
                           statusType={
                             isNonInvoice
@@ -4768,20 +4685,6 @@ const Overview = (props: any) => {
                                       selectedItem?.decision,
                                     Boolean(isMatched),
                                   )
-                          }
-                          title={t`PO Matching`}
-                          status={
-                            isNonInvoice
-                              ? t`Not Applicable`
-                              : isDuplicateInvoice
-                                ? duplicatePoMatch === 'matched'
-                                  ? t`Matched`
-                                  : duplicatePoMatch === 'partial'
-                                    ? t`Partially Matched`
-                                    : t`Not Matched`
-                                : isMatched
-                                  ? resolvedAgentData?.decision || t`Matched`
-                                  : t`Not Matched`
                           }
                           subtitle={
                             isNonInvoice
@@ -4820,13 +4723,6 @@ const Overview = (props: any) => {
                           isLoading={isDupLoading}
                           isPulsing={isDuplicateInvoice && !isDupLoading}
                           isSelected={activeDetailView === 'duplicate_check'}
-                          statusType={
-                            isDuplicateInvoice
-                              ? 'danger'
-                              : isNonInvoice
-                                ? 'neutral'
-                                : 'success'
-                          }
                           title={t`Duplicate Detection`}
                           status={
                             isNonInvoice && !isDuplicateInvoice
@@ -4835,6 +4731,13 @@ const Overview = (props: any) => {
                                   i18n,
                                   duplicateStatusLabel,
                                 )
+                          }
+                          statusType={
+                            isDuplicateInvoice
+                              ? 'danger'
+                              : isNonInvoice
+                                ? 'neutral'
+                                : 'success'
                           }
                           value={
                             isNonInvoice && !isDuplicateInvoice
@@ -4848,103 +4751,27 @@ const Overview = (props: any) => {
                         />
                       )
                     })()}
-                    {supplierCheckState.status === 'not_run' && (
-                      <AnalysisCard
-                        align='left'
-                        icon={Wand2}
-                        isLoading={false}
-                        isPulsing={!skipSupplierVerification}
-                        statusType={
-                          skipSupplierVerification ? 'info' : 'warning'
-                        }
-                        title={t`Supplier Verification`}
-                        value={t`Not Verified`}
-                        isSelected={
-                          activeDetailView === 'supplier_verification'
-                        }
-                        statusContent={
-                          viewOnly || skipSupplierVerification ? undefined : (
-                            <button
-                              className='relative inline-flex shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-[var(--primary-4)] bg-[var(--primary-2)] px-2.5 py-1 text-[10px] font-bold text-[var(--primary-9)] shadow-sm transition-all hover:scale-[1.02] hover:animate-none hover:bg-[var(--primary-3)] hover:text-[var(--primary-10)] active:scale-95'
-                              title={t`Validate supplier credentials and ensure vendor compliance`}
-                              type='button'
-                              onClick={(e) => {
-                                e.stopPropagation() // don't also fire the card's onClick
-                                handleVerifySupplierClick()
-                              }}
-                            >
-                              <Icon className='size-3.5' name='lucide:bot' />
-                              {t`Verify`}
-                            </button>
-                          )
-                        }
-                        onClick={() => {
-                          if (viewOnly || skipSupplierVerification) return
-                          showToast({
-                            message: t`Please click 'Verify' to validate this supplier and ensure vendor compliance.`,
-                          })
-                        }}
-                      />
-                    )}
-                    {supplierCheckState.status === 'pending' && (
-                      <AnalysisCard
-                        align='left'
-                        icon={Wand2}
-                        isLoading={false}
-                        status={t`Verifying...`}
-                        statusType='info'
-                        title={t`Supplier Verification`}
-                        isSelected={
-                          activeDetailView === 'supplier_verification'
-                        }
-                        value={
-                          <span className='inline-flex animate-pulse items-center gap-1.5 text-xs font-medium text-[var(--gray-10)]'>
-                            <Icon
-                              className='h-3.5 w-3.5 animate-spin text-[var(--primary-9)]'
-                              name='tabler:loader-2'
-                            />
-                            {t`Verifying...`}
-                          </span>
-                        }
-                      />
-                    )}
-                    {supplierCheckState.status === 'complete' && (
-                      <AnalysisCard
-                        align='left'
-                        icon={Store}
-                        title={t`Supplier Verification`}
-                        isLoading={
-                          isCurrentlyProcessing ||
-                          (!resolvedAgentData?.supplier_validation &&
-                            !supplierCheckState.data)
-                        }
-                        isSelected={
-                          activeDetailView === 'supplier_verification'
-                        }
-                        status={localizeRequestStatus(
-                          i18n,
-                          resolvedAgentData?.supplier_validation?.status ||
-                            supplierCheckState.data?.status ||
-                            'Verified',
-                        )}
-                        statusType={
-                          resolvedAgentData?.supplier_validation?.status ===
-                            'ACTIVE' ||
-                          supplierCheckState.data?.statusType === 'success'
-                            ? 'success'
-                            : 'warning'
-                        }
-                        value={
-                          resolvedAgentData?.supplier_validation
-                            ?.validation_details?.reason ||
-                          supplierCheckState.data?.value ||
-                          t`Supplier verified`
-                        }
-                        onClick={() =>
-                          setActiveDetailView('supplier_verification')
-                        }
-                      />
-                    )}
+                    <AnalysisCard
+                      align='left'
+                      icon={Store}
+                      isLoading={isCurrentlyProcessing}
+                      isSelected={activeDetailView === 'supplier_verification'}
+                      statusType={supplierCheck.tone}
+                      title={t`Supplier Verification`}
+                      status={supplierText(
+                        i18n,
+                        supplierStatusMsg(supplierCheck),
+                      )}
+                      value={supplierText(
+                        i18n,
+                        supplierValueMsg(supplierCheck),
+                      )}
+                      onClick={
+                        supplierCheck.source
+                          ? () => setActiveDetailView('supplier_verification')
+                          : undefined
+                      }
+                    />
                     {showGlValidation && glValidationDisplay && (
                       <AnalysisCard
                         align='right'
@@ -5001,11 +4828,7 @@ const Overview = (props: any) => {
                         icon={CreditCard}
                         isSelected={activeDetailView === 'payment_terms'}
                         statusType='success'
-                        title={
-                          completionCard.kind === 'payment'
-                            ? t`Payment Status`
-                            : t`Completion Status`
-                        }
+                        value={completionCard.value}
                         statusContent={
                           completionCard.badge ? (
                             <div className='flex items-center gap-1 rounded-full border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[9px] font-semibold text-[var(--purple-9)]'>
@@ -5026,7 +4849,11 @@ const Overview = (props: any) => {
                             .join(' · ') ||
                           undefined
                         }
-                        value={completionCard.value}
+                        title={
+                          completionCard.kind === 'payment'
+                            ? t`Payment Status`
+                            : t`Completion Status`
+                        }
                         onClick={() => setActiveDetailView('payment_terms')}
                       />
                     ) : (
@@ -5864,90 +5691,21 @@ const Overview = (props: any) => {
                           </div>
                         </DetailReportView>
                       )}
-                      {activeDetailView === 'supplier_verification' && (
-                        <DetailReportView
-                          icon={Store}
-                          title={t`Supplier Verification Registry`}
-                          status={localizeRequestStatus(
-                            i18n,
-                            resolvedAgentData?.supplier_validation?.status ||
-                              supplierCheckState.data?.status ||
-                              'Verified',
-                          )}
-                          statusType={
-                            resolvedAgentData?.supplier_validation?.status ===
-                              'ACTIVE' ||
-                            supplierCheckState.data?.statusType === 'success'
-                              ? 'success'
-                              : 'warning'
-                          }
-                          onClose={() => setActiveDetailView(null)}
-                        >
-                          <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
-                            <div className='space-y-3'>
-                              <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
-                                {t`Supplier Details`}
-                              </h4>
-                              <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs'>
-                                <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
-                                  <span className='font-medium text-[var(--gray-11)]'>
-                                    {t`Vendor Name`}
-                                  </span>
-                                  <span className='font-semibold text-[var(--gray-13)]'>
-                                    {resolvedAgentData?.supplier_validation
-                                      ?.vendor_master_match ||
-                                      resolvedAgentData?.po_row?.Supplier ||
-                                      resolvedAgentData?.[
-                                        'Extracted Invoice JSON'
-                                      ]?.invoice_header?.['Vendor Name'] ||
-                                      'Steel & More Inc.'}
-                                  </span>
-                                </div>
-                                <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
-                                  <span className='font-medium text-[var(--gray-11)]'>
-                                    {t`Supplier Status`}
-                                  </span>
-                                  <span className='font-semibold text-[var(--green-9)]'>
-                                    {resolvedAgentData?.supplier_validation
-                                      ?.status || 'ACTIVE'}
-                                  </span>
-                                </div>
-                                <div className='flex flex-col gap-1 border-b border-[var(--gray-2)] pb-2'>
-                                  <span className='font-medium text-[var(--gray-11)]'>
-                                    {t`Verification Rationale`}
-                                  </span>
-                                  <span className='font-semibold text-[var(--gray-13)]'>
-                                    {resolvedAgentData?.supplier_validation
-                                      ?.validation_details?.reason ||
-                                      supplierCheckState.data?.value ||
-                                      'Invoice vendor matches PO vendor.'}
-                                  </span>
-                                </div>
-                                <div className='flex justify-between'>
-                                  <span className='font-medium text-[var(--gray-11)]'>
-                                    {t`Mismatches`}
-                                  </span>
-                                  <span className='font-semibold text-[var(--gray-13)]'>
-                                    {resolvedAgentData?.supplier_validation
-                                      ?.mismatch?.length || 0}{' '}
-                                    {t`Mismatches Found`}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            <div className='space-y-3'>
-                              <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
-                                {t`Registry Verification Log`}
-                              </h4>
-                              <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
-                                <p className='text-[var(--gray-12)]'>
-                                  {t`Verification checks supplier address registry, bank details, and business license status against corporate supplier directories and compliance watchlists.`}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </DetailReportView>
-                      )}
+                      {activeDetailView === 'supplier_verification' &&
+                        supplierCheck.source && (
+                          <DetailReportView
+                            icon={Store}
+                            statusType={supplierCheck.tone}
+                            title={t`Supplier Verification`}
+                            status={supplierText(
+                              i18n,
+                              supplierStatusMsg(supplierCheck),
+                            )}
+                            onClose={() => setActiveDetailView(null)}
+                          >
+                            <SupplierCheckDetails check={supplierCheck} />
+                          </DetailReportView>
+                        )}
                       {activeDetailView === 'gl_matching' && (
                         <DetailReportView
                           icon={ListFilter}

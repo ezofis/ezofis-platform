@@ -6,6 +6,8 @@ export interface AgentMaster {
   form: null | string
   formId: null | string
   name: string
+  /** A master each workflow may choose (no form of its own); unchosen = that part of the agent's work is off. */
+  optional: boolean
 }
 
 /** The agent's masters (`GET agents/{slug}/draft/sections/records`); empty when it reads none. */
@@ -27,4 +29,5 @@ export const normalizeMasters = (raw: unknown): AgentMaster[] =>
       form: typeof r.form === 'string' ? r.form : null,
       formId: typeof r.form_id === 'string' ? r.form_id : null,
       name: String(r.name),
+      optional: r.optional === true,
     }))
