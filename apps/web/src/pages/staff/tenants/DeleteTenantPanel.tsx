@@ -105,9 +105,6 @@ const DeleteTenantPanel = () => {
 
   if (report) {
     const tenantCount = report.tenants.length
-    const rowTotal = report.rows.reduce((n, r) => n + r.rows, 0)
-    const dbCount = report.databasesDropped.length
-    const fileCount = report.containersDeleted.length
     const reportEmail = report.email
     const customersRemoved = report.licenseCustomersRemoved
     const subscriptions = report.subscriptionsCancelled.join(', ')
@@ -128,25 +125,6 @@ const DeleteTenantPanel = () => {
               text={report.error ?? t`Nothing was deleted.`}
               variant='red'
             />
-          )}
-
-          {report.ok && (
-            <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
-              <Stat label={t`Tenants`} value={tenantCount} />
-              <Stat label={t`Catalog rows`} value={rowTotal} />
-              <Stat label={t`Databases dropped`} value={dbCount} />
-              <Stat
-                label={t`File containers deleted`}
-                value={fileCount}
-                note={
-                  report.containersNotFound.length > 0
-                    ? report.containersNotFound.length === tenantCount
-                      ? t`No files were stored`
-                      : t`Some tenants had no files`
-                    : undefined
-                }
-              />
-            </div>
           )}
 
           <Card title={t`Tenants`}>
@@ -415,23 +393,6 @@ const Page = ({ children }: { children: React.ReactNode }) => {
     </div>
   )
 }
-
-/** One number in the result summary. */
-const Stat = ({
-  label,
-  note,
-  value,
-}: {
-  label: string
-  note?: string
-  value: number
-}) => (
-  <div className='rounded-xl border border-gray-3 bg-surface px-4 py-3'>
-    <div className='text-22 font-semibold text-gray-13'>{value}</div>
-    <div className='text-12 text-gray-10'>{label}</div>
-    {note && <div className='mt-0.5 text-11 text-gray-9'>{note}</div>}
-  </div>
-)
 
 DeleteTenantPanel.displayName = 'DeleteTenantPanel'
 export default DeleteTenantPanel
