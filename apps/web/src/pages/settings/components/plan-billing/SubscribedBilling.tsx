@@ -5,6 +5,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import {
   type CurrentLicense,
+  useStarterPlan,
   useSubscriptionDetails,
 } from '@/features/license/api'
 import useManageBilling from '@/features/license/useManageBilling'
@@ -33,8 +34,6 @@ const STEPS = [
     title: msg`Invoices`,
   },
 ]
-
-const STARTER_CREDITS = 1500
 
 const fmtDate = (d?: null | string) =>
   d
@@ -71,6 +70,8 @@ export default function SubscribedBilling({ license, onBack }: Props) {
   } = useSubscriptionDetails()
   const { manageBilling, opening } = useManageBilling()
   const [showPlans, setShowPlans] = useState(false)
+  // AI credits a month, from the Starter plan in Stripe.
+  const starterPlan = useStarterPlan(true)
 
   const steps = STEPS.map((s, i) => ({
     clickable: true,
@@ -97,7 +98,7 @@ export default function SubscribedBilling({ license, onBack }: Props) {
     : ending
       ? t`The subscription ends on ${endDate}.`
       : t`Payment received. Stripe sends your receipts.`
-  const credits = STARTER_CREDITS.toLocaleString('en-US')
+  const credits = starterPlan.data?.credits?.toLocaleString('en-US') ?? '—'
   const cycleName = sub?.yearly ? t`Annual` : t`Monthly`
 
   const manage = (

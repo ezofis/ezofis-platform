@@ -108,6 +108,8 @@ SaaSApp.Api.Services.Licensing.EzofisFontResolver.Install();
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseApplyService>();
 // Self-serve Starter through Stripe Checkout (keys in git-ignored settings / app secrets).
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.StripeBillingOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.StripeBillingOptions.SectionName));
+// The Starter plan is read from Stripe by Price lookup key and cached (Stripe:PlanCacheSeconds).
+builder.Services.AddSingleton<SaaSApp.Api.Services.Licensing.StarterPlanCatalog>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.StripeBillingService>();
 // Staff console → Delete tenant (protected tenant ids / emails in TenantDeletion; EZOFIS Admin is always protected).
 builder.Services.Configure<SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions.SectionName));

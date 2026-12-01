@@ -266,6 +266,46 @@ export const useBillingConfig = (enabled = true) =>
       (await axiosV6.get<BillingConfig>('license/billing/config')).data,
   })
 
+/** The Starter plan as Stripe holds it. Amounts are in cents; annualAmount is null when yearly billing is off. */
+export type StarterPlan = {
+  annualAmount: null | number
+  /** AI credits a month, from the Stripe product metadata (null when not set). */
+  credits: null | number
+  /** ISO currency, upper case (e.g. "USD"). */
+  currency: string
+  interval: 'month'
+  monthlyAmount: number
+  name: string
+  /** One-time setup fee (charged once per workspace, non-refundable). */
+  setupFee: number
+  /** Flat number of named users, from the Stripe product metadata. */
+  users: number
+}
+
+export const starterPlanQueryKey = ['license', 'billing', 'plan'] as const
+
+/** The Starter plan from Stripe (price, setup fee, users). Errors when online payment is not set up. */
+export const useStarterPlan = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: starterPlanQueryKey,
+    retry: 1,
+    staleTime: 60_000,
+    queryFn: async () =>
+      (await axiosV6.get<StarterPlan>('license/billing/plan')).data,
+  })
+
+/** Formats a plan amount given in cents, e.g. 21000 → "$210", 178.5 → "$1.79". */
+export const formatPlanMoney = (cents: number, currency = 'USD') => {
+  const amount = cents / 100
+  return amount.toLocaleString('en-US', {
+    currency,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    style: 'currency',
+  })
+}
+
 /** Bill-to details from Billing details; saved on the Stripe customer so they print on invoices. */
 export type BillTo = {
   city: string

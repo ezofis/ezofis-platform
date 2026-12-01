@@ -27,6 +27,7 @@ public sealed class LicenseController(
     LicenseCodeService codes,
     LicenseKeyMailer mailer,
     SandboxService sandbox,
+    StarterPlanCatalog starterPlan,
     ILogger<LicenseController> logger) : ControllerBase
 {
     private string Actor =>
@@ -60,7 +61,7 @@ public sealed class LicenseController(
     /// <summary>The plan and users, plus who EZOFIS sales should contact (organisation name, phone, email).</summary>
     public sealed record UpgradeRequest(string Plan, int Users, string? OrgName = null, string? Phone = null, string? Email = null);
 
-    /// <summary>Starter is a flat 10 named users, whatever the request says.</summary>
+    /// <summary>Starter is a flat number of named users (from the plan in Stripe, else this default), whatever the request says.</summary>
     public const int StarterUsers = LicensePlanLimits.StarterUsers;
 
     /// <summary>
@@ -80,7 +81,9 @@ public sealed class LicenseController(
             return BadRequest(new { error = "Choose Starter, Business or Enterprise." });
         var (contact, contactError) = UpgradeContact.Create(req.OrgName, req.Phone, req.Email);
         if (contact == null) return BadRequest(new { error = contactError });
-        var users = plan == LicensePlanCode.Starter ? StarterUsers : req.Users;
+        var users = plan == LicensePlanCode.Starter
+            ? (await starterPlan.TryGetAsync(ct))?.Users ?? StarterUsers
+            : req.Users;
 
         Tenant? tenant;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))

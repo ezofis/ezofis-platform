@@ -19,17 +19,19 @@ public sealed class StripeBillingOptions
     public string? SecretKey { get; set; }
     /// <summary>whsec_… of the webhook endpoint (or of `stripe listen` locally).</summary>
     public string? WebhookSecret { get; set; }
+    /// <summary>Fallback currency for saved rows when Stripe cannot be reached; the plan's own currency comes from Stripe.</summary>
     public string Currency { get; set; } = "usd";
-    /// <summary>Starter: 10 users × $21 = $210 per month, in cents. Used when no price id is set.</summary>
-    public long StarterMonthlyCents { get; set; } = 21_000;
-    /// <summary>Starter billed yearly: 10 users × $17.85 × 12 months (15% off) = $2,142, in cents.</summary>
-    public long StarterAnnualCents { get; set; } = 214_200;
-    /// <summary>One-time setup fee, in cents ($1,750). Charged once per workspace, not refundable.</summary>
-    public long StarterSetupCents { get; set; } = 175_000;
-    /// <summary>Optional Stripe Price ids instead of the amounts above (price_…).</summary>
-    public string? StarterMonthlyPriceId { get; set; }
-    public string? StarterSetupPriceId { get; set; }
-    public string? StarterAnnualPriceId { get; set; }
+    /// <summary>
+    /// Lookup keys of the Starter Prices in Stripe. The plan (amounts, currency, users and credits from the Product
+    /// metadata) is read from Stripe, so a price change is: create a new Price and move the lookup key to it.
+    /// </summary>
+    public string? StarterMonthlyLookupKey { get; set; }
+    /// <summary>Recurring yearly Price. Empty: yearly billing is not offered.</summary>
+    public string? StarterAnnualLookupKey { get; set; }
+    /// <summary>One-time setup fee Price, charged once per workspace, not refundable.</summary>
+    public string? StarterSetupLookupKey { get; set; }
+    /// <summary>How long the plan read from Stripe is cached.</summary>
+    public int PlanCacheSeconds { get; set; } = 300;
     /// <summary>Stripe Tax on Checkout (needs Stripe Tax set up in the account).</summary>
     public bool AutomaticTax { get; set; }
 
@@ -83,8 +85,9 @@ public sealed record CheckoutStatus(string State, string? Message = null, Curren
     CheckoutPayment? Payment = null, string? KeyId = null);
 
 /// <summary>
-/// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode ($210/month or $2,142/year for 10 users, plus the
-/// one-time $1,750 setup fee on the first invoice when EZOFIS experts set the workspace up). When the payment succeeds the Starter key is issued, applied to
+/// Self-serve Starter through Stripe (Upgrade page): Checkout in subscription mode with the Starter Prices from Stripe
+/// (<see cref="StarterPlanCatalog"/>: monthly or yearly, plus the one-time setup fee on the first invoice when EZOFIS
+/// experts set the workspace up). When the payment succeeds the Starter key is issued, applied to
 /// the workspace and emailed with the certificate, without staff approval. The success page and the webhook both
 /// call <see cref="ActivateAsync"/>; a claim on the billing row makes sure only one of them issues the key.
 /// Renewals extend the term; failed payments put the license in grace; a cancelled subscription expires it.
@@ -96,6 +99,7 @@ public sealed class StripeBillingService(
     LicenseApplyService apply,
     LicenseKeyMailer mailer,
     SandboxService sandbox,
+    StarterPlanCatalog plans,
     TimeProvider clock,
     ILogger<StripeBillingService> logger)
 {
@@ -107,6 +111,8 @@ public sealed class StripeBillingService(
     /// <summary>Checkout metadata: how Starter renews. Sessions without it are monthly.</summary>
     private const string CycleKey = "cycle";
     private const string AnnualCycle = "annual";
+    /// <summary>Checkout metadata: the plan's user limit when it was bought. Sessions without it use the default.</summary>
+    private const string UsersKey = "users";
     private readonly StripeBillingOptions _o = options.Value;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
@@ -133,9 +139,12 @@ public sealed class StripeBillingService(
         var current = await apply.GetCurrentAsync(tenantId, ct);
         if (current is { IsPaid: true, Status: LicenseSubscriptionStatus.Active or LicenseSubscriptionStatus.Grace })
             throw new StripeBillingException("This workspace already has a paid plan.", 409);
+        var plan = await plans.GetAsync(ct);
+        if (annual && plan.AnnualPriceId is null)
+            throw new StripeBillingException("Yearly billing is not available; choose monthly.");
         var inUse = current?.UsersInUse ?? 0;
-        if (inUse > LicensePlanLimits.StarterUsers)
-            throw new StripeBillingException($"{inUse} people use this workspace. Starter includes {LicensePlanLimits.StarterUsers} users; choose Business.");
+        if (inUse > plan.Users)
+            throw new StripeBillingException($"{inUse} people use this workspace. Starter includes {plan.Users} users; choose Business.");
 
         var row = await db.LaBillingSubscriptions.FirstOrDefaultAsync(b => b.TenantId == tenantId, ct);
         if (row is { Status: "active" or "past_due" or "trialing" } && row.KeyId is not null and not Claimed)
@@ -159,37 +168,13 @@ public sealed class StripeBillingService(
         }
         if (bill is not null) await SaveBillToAsync(client, row.StripeCustomerId, bill, ct);
 
-        var priceId = annual ? _o.StarterAnnualPriceId : _o.StarterMonthlyPriceId;
         var lines = new List<StripeCheckout.SessionLineItemOptions>
         {
-            string.IsNullOrWhiteSpace(priceId)
-                ? new()
-                {
-                    Quantity = 1,
-                    PriceData = new()
-                    {
-                        Currency = _o.Currency, UnitAmount = annual ? _o.StarterAnnualCents : _o.StarterMonthlyCents,
-                        Recurring = new() { Interval = annual ? "year" : "month" },
-                        ProductData = new() { Name = "EZOFIS Starter (10 users)" },
-                    },
-                }
-                : new() { Quantity = 1, Price = priceId },
+            new() { Quantity = 1, Price = annual ? plan.AnnualPriceId : plan.MonthlyPriceId },
         };
-        // Self-setup pays the plan only; expert setup adds the fee, once per workspace.
+        // Self-setup pays the plan only; expert setup adds the one-time fee, once per workspace.
         if (expertSetup && !row.SetupFeePaid)
-        {
-            lines.Add(string.IsNullOrWhiteSpace(_o.StarterSetupPriceId)
-                ? new()
-                {
-                    Quantity = 1,
-                    PriceData = new()
-                    {
-                        Currency = _o.Currency, UnitAmount = _o.StarterSetupCents,
-                        ProductData = new() { Name = "EZOFIS Starter setup (one-time, non-refundable)" },
-                    },
-                }
-                : new() { Quantity = 1, Price = _o.StarterSetupPriceId });
-        }
+            lines.Add(new() { Quantity = 1, Price = plan.SetupPriceId });
 
         var session = await new StripeCheckout.SessionService(client).CreateAsync(new StripeCheckout.SessionCreateOptions
         {
@@ -202,6 +187,7 @@ public sealed class StripeBillingService(
                 ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter,
                 [SetupKey] = expertSetup ? "expert" : SelfSetup,
                 [CycleKey] = annual ? AnnualCycle : "monthly",
+                [UsersKey] = plan.Users.ToString(System.Globalization.CultureInfo.InvariantCulture),
             },
             SubscriptionData = new() { Metadata = new() { ["tenant_id"] = tenantId.ToString(), ["plan"] = LicensePlanCode.Starter } },
             SuccessUrl = $"{returnBase}/upgrade/success?session_id={{CHECKOUT_SESSION_ID}}",
@@ -445,7 +431,7 @@ public sealed class StripeBillingService(
         var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
         var created = await center.CreateKeyAsync(
             new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: LicensePlanCode.Starter,
-                Users: LicensePlanLimits.StarterUsers, CreditMode: LicenseCreditMode.Metered,
+                Users: UsersOf(session), CreditMode: LicenseCreditMode.Metered,
                 TermStart: today, TermEnd: termEnd, OrderRef: session.SubscriptionId),
             Actor, LicenseKeySource.Stripe, ct);
         if (created.Errors.Count > 0) throw new InvalidOperationException(created.Errors[0].Message);
@@ -466,6 +452,11 @@ public sealed class StripeBillingService(
     private static bool IsAnnual(StripeCheckout.Session session) =>
         session.Metadata?.GetValueOrDefault(CycleKey) == AnnualCycle;
 
+    /// <summary>Users of the Starter plan as it was when this session was paid.</summary>
+    private static int UsersOf(StripeCheckout.Session session) =>
+        int.TryParse(session.Metadata?.GetValueOrDefault(UsersKey), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : LicensePlanLimits.StarterUsers;
+
     /// <summary>Amount, receipt and card of a paid Checkout session (invoice expanded).</summary>
     private CheckoutPayment PaymentOf(StripeCheckout.Session session, DateTime? periodEnd)
     {
@@ -479,9 +470,10 @@ public sealed class StripeBillingService(
             ReceiptUrl: invoice?.HostedInvoiceUrl,
             PaidAt: invoice?.StatusTransitions?.PaidAt ?? invoice?.Created,
             NextPaymentAt: periodEnd,
-            NextAmount: IsAnnual(session)
-                ? string.IsNullOrWhiteSpace(_o.StarterAnnualPriceId) ? _o.StarterAnnualCents : null
-                : string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            // The renewal amount is the subscription's own price (the one-time setup fee is not on the subscription).
+            NextAmount: session.Subscription?.Items?.Data?.FirstOrDefault() is { Price.UnitAmount: { } unit } item
+                ? unit * Math.Max(1L, item.Quantity)
+                : null,
             CardBrand: pm?.Card?.Brand,
             CardLast4: pm?.Card?.Last4);
     }
@@ -583,8 +575,7 @@ public sealed class StripeBillingService(
         var form = await LoadBillingDetailsAsync(tenantId, ct);
         var saved = new SubscriptionDetails(
             row.PlanCode, LicensePlanLimits.StarterUsers, row.Status, row.CreatedAt, row.CurrentPeriodEnd,
-            row.CancelAtPeriodEnd, row.CancelAtPeriodEnd ? row.CurrentPeriodEnd : null, null,
-            string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
+            row.CancelAtPeriodEnd, row.CancelAtPeriodEnd ? row.CurrentPeriodEnd : null, null, null,
             _o.Currency.ToUpperInvariant(), null, null, null, null, [], Live: false,
             BillingName: form?.BillTo.Name, BillingEmail: form?.Contact.Email, BillTo: form?.BillTo);
         if (!_o.IsConfigured) return saved;
@@ -592,7 +583,7 @@ public sealed class StripeBillingService(
         {
             var client = Client();
             var sub = await new SubscriptionService(client).GetAsync(row.StripeSubscriptionId,
-                new SubscriptionGetOptions { Expand = ["default_payment_method", "customer"] }, cancellationToken: ct);
+                new SubscriptionGetOptions { Expand = ["default_payment_method", "customer", "items.data.price.product"] }, cancellationToken: ct);
             var item = sub.Items?.Data?.FirstOrDefault();
             var periodEnd = item?.CurrentPeriodEnd ?? row.CurrentPeriodEnd;
             var card = sub.DefaultPaymentMethod?.Card;
@@ -606,6 +597,7 @@ public sealed class StripeBillingService(
             return saved with
             {
                 Status = sub.Status,
+                Users = int.TryParse(item?.Price?.Product?.Metadata?.GetValueOrDefault("users"), out var u) && u > 0 ? u : saved.Users,
                 StartedAt = sub.StartDate,
                 CurrentPeriodEnd = periodEnd,
                 CancelAtPeriodEnd = cancelAt != null,
@@ -815,6 +807,6 @@ public sealed class StripeBillingService(
 /// <summary>Plan limits shared by the license controller and Stripe billing.</summary>
 public static class LicensePlanLimits
 {
-    /// <summary>Starter is a flat 10 named users.</summary>
+    /// <summary>Default Starter users, used only when the plan cannot be read from Stripe (its Product metadata "users" wins).</summary>
     public const int StarterUsers = 10;
 }
