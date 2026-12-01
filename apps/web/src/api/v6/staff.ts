@@ -379,3 +379,78 @@ export const installAgentBundle = async (
       { timeout: 300_000 },
     )
   ).data
+
+// ---- Tenants and models → Delete tenant (test tenants an email owns, with their paired App/Sandbox) ----
+
+export type TenantDeletionKept = {
+  environment: string
+  id: string
+  name: string
+  owner: null | string
+  reason: string
+}
+
+export type TenantDeletionPreview = {
+  blockers: string[]
+  delete: TenantDeletionTarget[]
+  email: string
+  kept: TenantDeletionKept[]
+}
+
+export type TenantDeletionReport = {
+  containersDeleted: string[]
+  containersNotFound: string[]
+  databasesDropped: string[]
+  email: string
+  error: null | string
+  licenseCustomersRemoved: number
+  ok: boolean
+  rows: { rows: number; table: string }[]
+  subscriptionsCancelled: string[]
+  tenants: TenantDeletionTarget[]
+  warnings: string[]
+}
+
+export type TenantDeletionTarget = {
+  createdAtUtc: string
+  database: null | string
+  environment: string
+  hasStripeSubscription: boolean
+  id: string
+  name: string
+  owner: null | string
+  pairedOnly: boolean
+  pairedTenantId: null | string
+  users: number
+}
+
+export type TenantOwnerMatch = { email: string; tenants: number }
+
+const deletionBase = '/admin/staff/tenant-deletion'
+
+export const searchTenantOwners = async (
+  search: string,
+  limit?: number,
+): Promise<TenantOwnerMatch[]> =>
+  (
+    await axiosV6.get<TenantOwnerMatch[]>(`${deletionBase}/owners`, {
+      params: { limit, search },
+    })
+  ).data
+
+export const previewTenantDeletion = async (
+  email: string,
+): Promise<TenantDeletionPreview> =>
+  (
+    await axiosV6.get<TenantDeletionPreview>(`${deletionBase}/preview`, {
+      params: { email },
+    })
+  ).data
+
+export const deleteTenants = async (body: {
+  confirm: string
+  email: string
+  tenantIds: string[]
+}): Promise<TenantDeletionReport> =>
+  (await axiosV6.post<TenantDeletionReport>(`${deletionBase}/delete`, body))
+    .data
