@@ -271,3 +271,14 @@ def test_notice_and_progress_do_not_say_po_po():
     assert "PO PO" not in text
     progress = po_auto_master.PROGRESS_PO_ADDED.format(po=po_auto_master.po_label("PO-1001"))
     assert progress == "Purchase order added: PO-1001"
+
+
+@pytest.mark.asyncio
+async def test_live_tenant_not_found_reason_does_not_say_po_po(environment):
+    environment["value"] = "live"
+    store = _Store()
+    result = await run_po_match(_ctx(_invoice(po_number="PO-1005"), store, _Ezofis(store)))
+    assert result.data["reason"] == "PO-1005 was not found."
+
+    plain = await run_po_match(_ctx(_invoice(po_number="1005"), store, _Ezofis(store)))
+    assert plain.data["reason"] == "PO 1005 was not found."

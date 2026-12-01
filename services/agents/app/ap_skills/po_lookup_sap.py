@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.ap_skills.hana_po import is_hana_po_connector, resolve_connector_id
+from app.ap_skills.po_text import po_label
 from app.ap_skills.types import ApContext, ApSkillError, ApSkillResult, field_text, invoice_from
 
 SKILL_ID = "po_lookup_sap"
@@ -142,7 +143,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
         return _result(
             po_number=po_number,
             po=po,
-            reason=f"{label} PO {po_number} found (source={source}).",
+            reason=f"{label} {po_label(po_number)} found (source={source}).",
             connector_id=connector_id or None,
             backend=backend if source != "hana_cloud" else "hana",
         )
@@ -153,7 +154,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
         po_number=po_number,
         po=None,
         reason=(
-            f"{label} PO {po_number} not found on connector {connector_label}. "
+            f"{label} {po_label(po_number)} not found on connector {connector_label}. "
             + (
                 "Confirm PURCHASE_ORDERS in HANA includes this number."
                 if use_hana

@@ -1188,9 +1188,11 @@ class EzofisClient:
                 },
                 po_number=po_number,
             )
+        from app.ap_skills.po_text import po_label
+
         return {
             "lookup_error": "not_found",
-            "reason": f"HANA PO {po_number} not found (mock — try 4500069456).",
+            "reason": f"HANA {po_label(po_number)} not found (mock — try 4500069456).",
         }
 
     async def save_hana_po_invoice_match(

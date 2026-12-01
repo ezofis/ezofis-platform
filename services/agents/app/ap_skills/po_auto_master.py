@@ -17,10 +17,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import time
 from typing import Any, Optional
 
+from app.ap_skills.po_text import po_label
 from app.ap_skills.types import ApContext, field_number, field_text
 
 logger = logging.getLogger("orchestrator.ap_po_auto_master")
@@ -123,14 +123,6 @@ async def announce(ctx: ApContext, template: str, po_number: str) -> None:
         await asyncio.sleep(NOTICE_HOLD_SECONDS)
 
 
-# "PO", "P.O." at the start of the number, followed by a separator or a digit ("PO-1001", "PO 45", "PO1234").
-_PO_PREFIX = re.compile(r"^p\.?o\.?(?=[\s#:_.\-]|\d)", re.IGNORECASE)
-
-
-def po_label(po_number: str) -> str:
-    """``PO 1005`` for a bare number; a number that already starts with PO (``PO-1001``) is kept as is."""
-    text = str(po_number or "").strip()
-    return text if _PO_PREFIX.match(text) else f"PO {text}"
 
 
 def notice(po_number: str, *, generated: bool) -> str:

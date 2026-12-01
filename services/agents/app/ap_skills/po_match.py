@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from app.ap_skills.name_embedder import embedder_from
+from app.ap_skills.po_text import po_label
 from app.ap_skills.types import (
     ApContext,
     ApSkillResult,
@@ -121,7 +122,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
 
         # Connector masters (SAP/HANA/QB/Sage): do not fall back to form/ezfb.
         if not wants_form_po_master(job, thresholds=ctx.thresholds):
-            reason = sap_lookup_reason or f"PO {po_number} was not found."
+            reason = sap_lookup_reason or f"{po_label(po_number)} was not found."
             return ApSkillResult(
                 skill_id=SKILL_ID,
                 data={
@@ -143,7 +144,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
                     "score": 0,
                     "decision": "NOT_MATCHED",
                     "reason": (
-                        f"PO {po_number} was not validated: PoMaster form id is missing "
+                        f"{po_label(po_number)} was not validated: PoMaster form id is missing "
                         "(refusing to use the invoice form as PO master)."
                     ),
                 },
@@ -195,7 +196,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
             },
         )
     if not po:
-        reason = sap_lookup_reason or f"PO {po_number} was not found."
+        reason = sap_lookup_reason or f"{po_label(po_number)} was not found."
         return ApSkillResult(
             skill_id=SKILL_ID,
             data={
@@ -212,7 +213,7 @@ async def run(ctx: ApContext) -> ApSkillResult:
     tolerance = float(ctx.thresholds.get("amount_tolerance") or ctx.settings.ap_amount_tolerance)
 
     score = 30.0
-    reasons: list[str] = [f"PO {po_number} found."]
+    reasons: list[str] = [f"{po_label(po_number)} found."]
     inv_vendor = field_text(invoice, "vendor", "supplier")
     po_vendor = field_text(po, "vendor", "supplier", "Vendor Name", "Vendor")
     name_score = await _name_score_fn(ctx, invoice, po if isinstance(po, dict) else {}, inv_vendor, po_vendor)
