@@ -7,8 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ ! -f .env.e2e ]]; then echo "Missing e2e/.env.e2e (copy env.e2e.example and fill in the keys)." >&2; exit 2; fi
-set -a; source ./.env.e2e; set +a
-for v in EZOFIS_MCP_URL EZOFIS_MCP_KEY EZOFIS_MCP_READ_KEY EZOFIS_MCP_KEY_B; do
+# Parse NAME=value lines (no shell evaluation, values may hold spaces or quotes).
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+    val="${BASH_REMATCH[2]}"; val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
+    if [[ -n "$val" ]]; then export "${BASH_REMATCH[1]}=$val"; fi
+  fi
+done < .env.e2e
+for v in EZOFIS_MCP_URL EZOFIS_MCP_KEY; do
   if [[ -z "${!v:-}" ]]; then echo "$v is empty in .env.e2e" >&2; exit 2; fi
 done
 case "$EZOFIS_MCP_URL" in
@@ -16,6 +22,13 @@ case "$EZOFIS_MCP_URL" in
 esac
 
 mkdir -p out out/downloads
+# Only the servers whose key is set (the read-only and Blair keys are optional; scenarios that need them say so).
+# The config holds ${VAR} placeholders only; Claude Code fills them from the environment.
+node -e '
+const c=require("./mcp-config.json");const need={ezofis:"EZOFIS_MCP_KEY",ezofis_b:"EZOFIS_MCP_KEY_B",ezofis_read:"EZOFIS_MCP_READ_KEY"};
+for(const k of Object.keys(c.mcpServers)) if(!process.env[need[k]]) delete c.mcpServers[k];
+require("fs").writeFileSync("out/mcp-config.json",JSON.stringify(c,null,2));
+console.log("MCP servers: "+Object.keys(c.mcpServers).join(", "));'
 RUN_ID="${E2E_RUN_ID:-$(cat out/run-id.txt 2>/dev/null || true)}"
 if [[ -z "$RUN_ID" ]]; then RUN_ID="$(date -u +%Y%m%d-%H%M)"; fi
 echo "$RUN_ID" > out/run-id.txt
@@ -32,7 +45,7 @@ run_one() {
   echo "== $name (run $RUN_ID)"
   # shellcheck disable=SC2086
   claude -p "$prompt" \
-    --mcp-config mcp-config.json --strict-mcp-config \
+    --mcp-config out/mcp-config.json --strict-mcp-config \
     --allowedTools $ALLOWED \
     --disallowedTools WebFetch WebSearch \
     --output-format stream-json --verbose \
