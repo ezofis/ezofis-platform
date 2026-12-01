@@ -50,4 +50,4 @@ CI (`pr-checks.yml`) runs only for changed parts; `CI gate` is the required chec
 
 ## Saving tokens
 - Search with Grep/Glob before opening files; read line ranges of big files.
-- Skip `node_modules`, `dist`, `.tanstack/`, `.vite/`, `apps/web/routeTree.gen.ts`, locale `messages.*`, and the tracked logs in `apps/web` (`*-errors.txt`, `*.log`, `tsc_out.txt`).
+- Skip `node_modules`, `dist`, `.tanstack/`, `.vite/`, `apps/web/src/routeTree.gen.ts`, locale `messages.*`, and the tracked logs in `apps/web` (`*-errors.txt`, `*.log`, `tsc_out.txt`).
