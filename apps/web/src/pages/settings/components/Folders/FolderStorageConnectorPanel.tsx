@@ -24,9 +24,9 @@ import StorageConnectGuide, {
 export type CloudStorageOption = {
   connectorType: string
   description: string
-  id: string
   /** Brand icon name (Iconify) when there is no logo image, e.g. GCP. */
   icon?: string
+  id: string
   logo?: string
   oauthProvider: string
   storageProviderCode: string
@@ -46,6 +46,8 @@ type Props = {
   error?: string
   option: CloudStorageOption
   required?: boolean
+  /** Runs right before this tab leaves for the provider's sign-in, e.g. to save a wizard's in-memory state. */
+  onBeforeSignIn?: () => void
   onConnectorChange: (
     connectorId: string | null,
     connectorLabel: string | null,
@@ -103,6 +105,7 @@ export default function FolderStorageConnectorPanel({
   error,
   option,
   required,
+  onBeforeSignIn,
   onConnectorChange,
 }: Props) {
   const { t } = useLingui()
@@ -372,6 +375,7 @@ export default function FolderStorageConnectorPanel({
     } catch {
       bucket = undefined
     }
+    onBeforeSignIn?.()
     rememberConnectorOAuthReturn(option.connectorType, bucket)
     window.location.assign(resp.payload)
   }

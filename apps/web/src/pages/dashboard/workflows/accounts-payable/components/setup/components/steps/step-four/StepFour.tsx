@@ -203,7 +203,9 @@ const applyFolderStorageSettings = (
 
   return {
     ...folderPayload,
-    storageDrive: isEzofis ? null : storageSettings.connectorId || null,
+    // The API reads the cloud connection from storageConnectorId (storageDrive is not the connector).
+    storageConnectorId: isEzofis ? null : storageSettings.connectorId || null,
+    storageDrive: null,
     storageProviderCode,
   }
 }

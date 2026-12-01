@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { peekApSetupSnapshot } from './apSetupOAuthSnapshot'
 
 type EmailSettings = {
   /** Connected mailbox / connector display name */
@@ -129,6 +130,31 @@ const initialStorageSettings: StorageSettings = {
   system: 'Included storage',
 }
 
+/** The wizard state kept across a same-tab OAuth sign-in (see apSetupOAuthSnapshot.ts). */
+export type ApSetupSnapshotState = Pick<
+  Store,
+  | 'emailSettings'
+  | 'erpSettings'
+  | 'isSetupOpen'
+  | 'isSetupStarted'
+  | 'step'
+  | 'storageSettings'
+>
+
+/** Back from a sign-in: start where the wizard was. Nothing is "connecting" any more; each step reads the result. */
+const restoredSnapshot = (): Partial<ApSetupSnapshotState> => {
+  const snapshot = peekApSetupSnapshot<ApSetupSnapshotState>()
+  if (!snapshot) return {}
+  return {
+    emailSettings: { ...snapshot.emailSettings, isConnecting: false },
+    erpSettings: { ...snapshot.erpSettings, isConnecting: false },
+    isSetupOpen: snapshot.isSetupOpen,
+    isSetupStarted: snapshot.isSetupStarted,
+    step: snapshot.step,
+    storageSettings: { ...snapshot.storageSettings, isConnecting: false },
+  }
+}
+
 const useSetupStore = create<Store>()((set, get) => ({
   emailSettings: initialEmailSettings,
   erpSettings: initialErpSettings,
@@ -143,6 +169,8 @@ const useSetupStore = create<Store>()((set, get) => ({
       : false,
   step: 0,
   storageSettings: initialStorageSettings,
+  // Last, so it wins over the defaults above.
+  ...restoredSnapshot(),
   closeSetup: () =>
     set({
       emailSettings: initialEmailSettings,
