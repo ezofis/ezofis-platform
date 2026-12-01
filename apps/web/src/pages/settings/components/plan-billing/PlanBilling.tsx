@@ -11,6 +11,7 @@ import InfoCard from '@/components/base/InfoCard'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
+import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import {
   type BillTo,
   formatPlanMoney,
@@ -30,7 +31,6 @@ import {
   reportToAppTab,
 } from '@/features/license/checkoutTab'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
-import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import cn from '@/utils/cn'
 import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
@@ -116,7 +116,7 @@ type Props = { onBack: () => void }
 /**
  * Settings → License & Subscription, and the /upgrade page (every Upgrade button): a two-step wizard (Plan →
  * Billing details). Continue to payment saves the details and opens Stripe, for Starter billed monthly or yearly.
- * Business and Enterprise go to the Talk to sales form.
+ * Business and Enterprise go to Talk to sales (the AI Assistant).
  */
 export default function PlanBilling({ onBack }: Props) {
   const { i18n, t } = useLingui()
@@ -213,18 +213,6 @@ export default function PlanBilling({ onBack }: Props) {
     const ms = new Date(lic.termEnd).getTime() - Date.now()
     return Math.max(0, Math.ceil(ms / 86_400_000))
   }, [isTrial, lic?.termEnd])
-  const trialTotal =
-    isTrial && lic?.termStart && lic?.termEnd
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(lic.termEnd).getTime() -
-              new Date(lic.termStart).getTime()) /
-              86_400_000,
-          ),
-        )
-      : 0
-
   const contactErrors = {
     email: EMAIL.test(contact.email.trim())
       ? undefined
@@ -398,48 +386,25 @@ export default function PlanBilling({ onBack }: Props) {
   const credits = sp?.credits?.toLocaleString('en-US')
   const onStarter = Boolean(lic?.isPaid) && lic?.plan === 'STARTER'
 
-  // Business and Enterprise are quoted by EZOFIS: open the contact form.
-  const openDemoForm = useRequestDemoStore((s) => s.openDemoForm)
-  const talkToSales = () =>
-    openDemoForm({
-      category: 'support',
-      focusDescription: true,
-      priority: 'high',
-    })
+  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant.
+  const talkToSales = useAskAIStore((s) => s.open)
 
-  // Trial: one box in the same style as the step guide, with a ring of the days left where the video button sits.
-  // A paid plan shows the step guide only.
+  // Trial: one header-only box in the same style as the step guide, with the end date at the right.
   const daysLeft = trialDaysLeft ?? 0
-  const ringPct = trialTotal ? Math.round((daysLeft / trialTotal) * 100) : 0
-  const ringTone = daysLeft <= 2 ? 'var(--orange-9)' : 'var(--primary-9)'
-  const trialRing =
-    trialDaysLeft !== null ? (
-      <span
-        aria-label={t`${daysLeft} trial days left`}
-        className='pbx-ring'
-        role='img'
-        style={{
-          background: `conic-gradient(${ringTone} ${ringPct}%, var(--gray-4) 0)`,
-        }}
-      >
-        <b style={{ color: ringTone }}>{daysLeft}</b>
-      </span>
-    ) : null
+  const trialEnd = lic?.termEnd ? (
+    <span className='text-13 whitespace-nowrap text-gray-11'>
+      {t`Ends on`} <b className='font-semibold text-gray-12'>{trialEndText}</b>
+    </span>
+  ) : null
   const trialLeftText =
     trialDaysLeft === null
       ? t`You are on the free trial`
       : trialDaysLeft === 1
         ? t`Free trial: 1 day left`
         : t`Free trial: ${daysLeft} days left`
-  const trialBody = lic?.termEnd
-    ? t`Ends on ${trialEndText} · ${inUse} users. Pick a plan to keep working; your folders, forms, workflows and documents stay as they are.`
-    : t`Pick a plan to keep working; your folders, forms, workflows and documents stay as they are.`
+  // Header only: no description, so the card does not expand on click.
   const statusBanner = isTrial ? (
-    <InfoCard
-      description={trialBody}
-      title={trialLeftText}
-      trailing={trialRing}
-    />
+    <InfoCard description='' title={trialLeftText} trailing={trialEnd} />
   ) : null
 
   const req = request.data
