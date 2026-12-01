@@ -15,25 +15,20 @@ import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Card from '@/components/base/Card'
-import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
 import { formatDate } from '../license/helpers'
-
-type Props = {
-  onBack: () => void
-}
 
 const CONFIRM_WORD = 'DELETE'
 
 const envLabel = (env: string) => (env === 'sandbox' ? 'Sandbox' : 'App')
 
 /**
- * Staff console → Tenants and models → Delete tenant, shown in the page (not a popup). Pick an owner email, preview the tenants it owns (with their
+ * Staff console → Delete tenants (its own section). Pick an owner email, preview the tenants it owns (with their
  * paired App or Sandbox) and the ones that are kept, type the email or DELETE, then see what was removed.
  */
-const DeleteTenantPanel = ({ onBack }: Props) => {
+const DeleteTenantPanel = () => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
@@ -117,7 +112,7 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
     const customersRemoved = report.licenseCustomersRemoved
     const subscriptions = report.subscriptionsCancelled.join(', ')
     return (
-      <Page onBack={onBack}>
+      <Page>
         <div className='space-y-4'>
           {report.ok ? (
             <Alert
@@ -216,11 +211,6 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
           )}
 
           <div className='flex justify-end gap-2'>
-            <Button
-              label={t`Back to tenants`}
-              variant='ghost'
-              onClick={onBack}
-            />
             <Button label={t`Delete another`} onClick={startOver} />
           </div>
         </div>
@@ -229,7 +219,7 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
   }
 
   return (
-    <Page onBack={onBack}>
+    <Page>
       <>
         <div className='space-y-4'>
           <div className='flex max-w-md items-end gap-2'>
@@ -411,29 +401,15 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
   )
 }
 
-/** Page frame: back link, title and what the tool does. */
-const Page = ({
-  children,
-  onBack,
-}: {
-  children: React.ReactNode
-  onBack: () => void
-}) => {
+/** Page frame: title and what the tool does. */
+const Page = ({ children }: { children: React.ReactNode }) => {
   const { t } = useLingui()
   return (
     <div className='max-w-4xl space-y-4'>
-      <button
-        className='flex items-center gap-1 text-13 text-gray-11 hover:text-gray-13'
-        type='button'
-        onClick={onBack}
-      >
-        <Icon name='lucide:arrow-left' />
-        {t`Tenants and models`}
-      </button>
       <Title
         description={t`Deletes the tenants an email owns, with their paired App or Sandbox, their databases and their files. Tenants the email is only a member of are kept. This cannot be undone.`}
         level={3}
-        title={t`Delete tenant`}
+        title={t`Delete tenants`}
       />
       {children}
     </div>

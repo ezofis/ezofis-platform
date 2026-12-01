@@ -8,6 +8,7 @@ import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
 import LicenseCenterSection from './license/LicenseCenterSection'
+import DeleteTenantPanel from './tenants/DeleteTenantPanel'
 import TenantsSection from './tenants/TenantsSection'
 
 /**
@@ -17,6 +18,7 @@ import TenantsSection from './tenants/TenantsSection'
  */
 const sectionComponents: Record<string, ComponentType> = {
   'ai-gateway': AiGatewaySection,
+  'delete-tenants': DeleteTenantPanel,
   'license': LicenseCenterSection,
   'tenants': TenantsSection,
 }

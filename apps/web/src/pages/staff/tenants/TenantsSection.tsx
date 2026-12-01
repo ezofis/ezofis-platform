@@ -9,14 +9,12 @@ import {
 } from '@/api/v6/staff'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
-import Button from '@/components/base/button/Button'
 import Card from '@/components/base/Card'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import Title from '@/components/base/Title'
 import cn from '@/utils/cn'
 import { formatMs } from '../ai-gateway/helpers'
 import AgentBuilderSetupCard from './AgentBuilderSetupCard'
-import DeleteTenantPanel from './DeleteTenantPanel'
 import { routeLabels, sourceLabel } from './helpers'
 import InferencePointPanel from './InferencePointPanel'
 import PolicyCard from './PolicyCard'
@@ -27,7 +25,6 @@ const TenantsSection = () => {
   const { t } = useLingui()
   const [tenantId, setTenantId] = useState<null | string>(null)
   const [selected, setSelected] = useState<null | string>(null)
-  const [deleting, setDeleting] = useState(false)
 
   const tenants = useQuery({
     queryFn: getGatewayTenants,
@@ -52,24 +49,13 @@ const TenantsSection = () => {
     detail.data?.inference_points.find((p) => p.slug === selected) ??
     detail.data?.inference_points[0]
 
-  if (deleting) return <DeleteTenantPanel onBack={() => setDeleting(false)} />
-
   return (
     <div className='space-y-4'>
-      <div className='flex items-start justify-between gap-4'>
-        <Title
-          description={t`Choose a customer to see which model each inference point uses, its fallback route, what Burgr would pick, and the customer's gateway policy.`}
-          level={3}
-          title={t`Tenants and models`}
-        />
-        <Button
-          color='gray'
-          icon='lucide:trash-2'
-          label={t`Delete tenant`}
-          variant='outline'
-          onClick={() => setDeleting(true)}
-        />
-      </div>
+      <Title
+        description={t`Choose a customer to see which model each inference point uses, its fallback route, what Burgr would pick, and the customer's gateway policy.`}
+        level={3}
+        title={t`Tenants and models`}
+      />
 
       {tenants.error && (
         <Alert
