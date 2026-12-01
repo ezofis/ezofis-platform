@@ -50,6 +50,23 @@ interface PoSourceSettingsProps {
  * (poMasterSourceType, poMaster, poMasterQbAccount, poMasterSapAccount,
  * resource, formId, connectorId).
  */
+/**
+ * The name to show for a selected connection. A saved step keeps only the connection id (the AP setup and
+ * reloaded workflows rebuild it as { id, name: id }), so look the name up in the loaded connection list by id;
+ * keep the saved name only when the list does not have it.
+ */
+export const connectionName = (
+  account: { id?: unknown; label?: string; name?: string } | null | undefined,
+  options: { id: string; name: string }[],
+  fallback: string,
+): string => {
+  const id = account?.id == null ? '' : String(account.id).toLowerCase()
+  const listed = id
+    ? options.find((option) => option.id.toLowerCase() === id)
+    : undefined
+  return listed?.name || account?.name || account?.label || fallback
+}
+
 export default function PoSourceSettings({
   heading,
   masterForms,
@@ -393,9 +410,11 @@ export default function PoSourceSettings({
                         name='brand:quickbooks'
                       />
                       <span>
-                        {qbAccount.name ||
-                          qbAccount.label ||
-                          'QuickBooks Connection'}
+                        {connectionName(
+                          qbAccount,
+                          qbAccountOptions,
+                          'QuickBooks Connection',
+                        )}
                       </span>
                     </>
                   ) : (
@@ -554,9 +573,11 @@ export default function PoSourceSettings({
                     <>
                       <Icon className='size-4 shrink-0' name='brand:sap' />
                       <span>
-                        {sapAccount.name ||
-                          sapAccount.label ||
-                          'SAP Connection'}
+                        {connectionName(
+                          sapAccount,
+                          sapAccountOptions,
+                          'SAP Connection',
+                        )}
                       </span>
                     </>
                   ) : (
