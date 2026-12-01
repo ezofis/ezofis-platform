@@ -429,10 +429,12 @@ public sealed class StripeBillingService(
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var termEnd = periodEnd is { } pe ? DateOnly.FromDateTime(pe)
             : IsAnnual(session) ? today.AddYears(1) : today.AddMonths(1);
+        var users = UsersOf(session);
+        await SyncStarterCatalogueAsync(users, ct);
         var deployment = await center.EnsureDeploymentAsync(tenant, Actor, ct);
         var created = await center.CreateKeyAsync(
             new KeyRequest(deployment.DeploymentId, LicenseKeyType.PlanActivation, Plan: LicensePlanCode.Starter,
-                Users: UsersOf(session), CreditMode: LicenseCreditMode.Metered,
+                Users: users, CreditMode: LicenseCreditMode.Metered,
                 TermStart: today, TermEnd: termEnd, OrderRef: session.SubscriptionId),
             Actor, LicenseKeySource.Stripe, ct);
         if (created.Errors.Count > 0) throw new InvalidOperationException(created.Errors[0].Message);
@@ -452,6 +454,28 @@ public sealed class StripeBillingService(
 
     private static bool IsAnnual(StripeCheckout.Session session) =>
         session.Metadata?.GetValueOrDefault(CycleKey) == AnnualCycle;
+
+    /// <summary>
+    /// Stripe decides Starter's users and credits, but the key rules check the license plan catalogue (Starter max
+    /// users, credits). So before a paid Starter key is issued, the catalogue follows Stripe: its user cap is raised to
+    /// the users bought (never lowered, so workspaces already on more users keep working) and its credits are set from
+    /// the Stripe product's "credits". Otherwise a Stripe change to 12 users would fail with "Starter allows up to 10 users".
+    /// </summary>
+    private async Task SyncStarterCatalogueAsync(int users, CancellationToken ct)
+    {
+        var credits = (await plans.TryGetAsync(ct))?.Credits;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var starter = await db.LaPlans.FirstOrDefaultAsync(p => p.PlanCode == LicensePlanCode.Starter, ct);
+        if (starter is null) return;
+        var changed = false;
+        if (starter.MaxUsers is { } max && max < users) { starter.MaxUsers = users; changed = true; }
+        if (starter.MinUsers > users) { starter.MinUsers = users; changed = true; }
+        if (credits is { } c && starter.MinCredits != c) { starter.MinCredits = c; changed = true; }
+        if (!changed) return;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Starter catalogue updated from Stripe: users {Min}–{Max}, credits {Credits}.",
+            starter.MinUsers, starter.MaxUsers, starter.MinCredits);
+    }
 
     /// <summary>Users of the Starter plan as it was when this session was paid.</summary>
     private static int UsersOf(StripeCheckout.Session session) =>
