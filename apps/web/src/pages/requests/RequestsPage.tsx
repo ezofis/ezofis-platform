@@ -16,6 +16,7 @@ import workflowsApiV6, {
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import PageEmptyState from '@/components/common/PageEmptyState'
+import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { isPortalOnlyStart } from '@/pages/portal/helpers/portalWorkflowAccess'
@@ -1379,7 +1380,11 @@ const RequestsPage = () => {
       .trim()
   }, [session?.email, user?.email, (user as any)?.Email])
 
+  const isGuestShare = useIsGuestShare()
+
   const canCreateNewRequest = useMemo(() => {
+    // Someone who opened a request shared with them only sees that request.
+    if (isGuestShare) return false
     if (
       workflow?.id === 'procurement' ||
       selectedWorkflow?.id === 'procurement'
@@ -1428,6 +1433,7 @@ const RequestsPage = () => {
     return true
   }, [
     isAccountsPayable,
+    isGuestShare,
     selectedWorkflow,
     session,
     user,

@@ -18,6 +18,7 @@ import {
   subWorkflowApi,
   subWorkflowKeys,
 } from '@/features/sub-workflow'
+import useIsGuestShare from '@/hooks/useIsGuestShare'
 import {
   extractWorkflowGeneral,
   isAccountsPayableWorkflow,
@@ -96,6 +97,7 @@ export default function AllWorkflowsInbox({
   onOpenWorkflow,
 }: AllWorkflowsInboxProps) {
   const { t } = useLingui()
+  const isGuestShare = useIsGuestShare()
   const reduceMotion = useReducedMotion()
   const queryClient = useQueryClient()
   const inbox = useAllWorkflowsInbox()
@@ -375,38 +377,40 @@ export default function AllWorkflowsInbox({
             onSelect={onOpenWorkflow}
             onSelectAll={() => undefined}
           />
-          <Menu
-            position='bottom-end'
-            width={260}
-            withinPortal
-            target={
-              <Button
-                disabled={!workflows.length}
-                icon='tabler:plus'
-                label={t`New`}
-                size='lg'
-              />
-            }
-          >
-            <p className='px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-gray-9 uppercase'>
-              {t`New request in`}
-            </p>
-            {workflows.map((workflow) => (
-              <MenuItem
-                key={workflow.id}
-                label={String(workflow.name || '')}
-                leftSection={
-                  <span
-                    className={cn(
-                      'size-2 rounded-full',
-                      workflowDotClass(workflow.id),
-                    )}
-                  />
-                }
-                onClick={() => onNewRequest(workflow)}
-              />
-            ))}
-          </Menu>
+          {!isGuestShare && (
+            <Menu
+              position='bottom-end'
+              width={260}
+              withinPortal
+              target={
+                <Button
+                  disabled={!workflows.length}
+                  icon='tabler:plus'
+                  label={t`New`}
+                  size='lg'
+                />
+              }
+            >
+              <p className='px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-gray-9 uppercase'>
+                {t`New request in`}
+              </p>
+              {workflows.map((workflow) => (
+                <MenuItem
+                  key={workflow.id}
+                  label={String(workflow.name || '')}
+                  leftSection={
+                    <span
+                      className={cn(
+                        'size-2 rounded-full',
+                        workflowDotClass(workflow.id),
+                      )}
+                    />
+                  }
+                  onClick={() => onNewRequest(workflow)}
+                />
+              ))}
+            </Menu>
+          )}
         </div>
       </div>
 
