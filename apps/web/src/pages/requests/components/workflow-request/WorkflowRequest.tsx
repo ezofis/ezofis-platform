@@ -33,6 +33,7 @@ import {
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import { isIntentionalUnload } from '@/utils/intentionalUnload'
 import { useHeaderBudget } from '../../hooks/useMasterFormValue'
 import AgentDetailPlaceholder from '../request/components/generic-overview/AgentDetailPlaceholder'
 import AgentSummaryBoxes, {
@@ -163,6 +164,8 @@ const WorkflowRequest = ({
     const site = window.location.origin
     const requestName = String(workflow?.name || '').trim()
     const confirmLeave = (event: BeforeUnloadEvent) => {
+      // App-driven reloads (Switch to App / Sandbox) are not the user leaving.
+      if (isIntentionalUnload()) return undefined
       const message = requestName
         ? t`Leave ${site}? Your ${requestName} request may not be saved.`
         : t`Leave ${site}? Your new request may not be saved.`

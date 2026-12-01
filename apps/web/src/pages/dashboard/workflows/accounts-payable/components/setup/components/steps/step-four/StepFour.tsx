@@ -779,6 +779,15 @@ const StepFour = () => {
         return
       }
 
+      // The session in this browser must say "set up" too. Otherwise the next session update (it still held
+      // configuration 0) locked the menus again and sent the user back to the dashboard.
+      const latestSession = authUserStore.getState().session
+      if (latestSession) {
+        authUserStore
+          .getState()
+          .setSession({ ...latestSession, configuration: 1 })
+      }
+
       // Setup is done: go straight to the "Try with Sample Invoice" request page (no popup).
       closeNewRequest()
       setPendingOpenNewRequest(true)

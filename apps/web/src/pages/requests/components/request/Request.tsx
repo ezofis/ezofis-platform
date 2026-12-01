@@ -38,6 +38,7 @@ import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsIn
 import { canReinitiateFromBlock } from '@/pages/workflows/utils/reprocess'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import { isIntentionalUnload } from '@/utils/intentionalUnload'
 import workflowApi from '../../../../api/workflow/workflow'
 import useAgentRuns from '../../hooks/useAgentRuns'
 import { useAttachments } from '../../hooks/useAttachments'
@@ -2441,6 +2442,8 @@ const Request = ({
     const requestNo = String(resolvedRequestNo || '').trim()
     const site = window.location.origin
     const confirmLeave = (event: BeforeUnloadEvent) => {
+      // App-driven reloads (Switch to App / Sandbox) are not the user leaving.
+      if (isIntentionalUnload()) return undefined
       const message = requestNo
         ? t`Leave ${site}? Request ${requestNo} may not be saved.`
         : t`Leave ${site}? Changes you made may not be saved.`

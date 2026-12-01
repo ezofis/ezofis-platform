@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import showToast from '@/components/base/toast/showToast'
+import { markIntentionalUnload } from '@/utils/intentionalUnload'
 import { setToLocalStorage } from '@/utils/local-storage'
 import type {
   ItemState,
@@ -238,7 +239,10 @@ const createSandboxStore = () =>
         () => localStorage.removeItem('restrictNavigationUntilApSetup'),
         undefined,
       )
-      globalThis.location.assign(path ?? '/')
+      // Replace (not push) the history entry: Back after a switch must not reload the other workspace's page, and
+      // pages that ask "Leave site?" let this app-driven reload through.
+      markIntentionalUnload()
+      globalThis.location.replace(path ?? '/')
       return ''
     },
 

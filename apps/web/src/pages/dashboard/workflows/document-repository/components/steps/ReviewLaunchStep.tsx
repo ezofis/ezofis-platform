@@ -86,12 +86,16 @@ const ReviewLaunchStep = () => {
   )
   const setStep = useDmsSetupStore((state) => state.setStep)
 
-  const handleFinishDmsSetup = () => {
+  // Opens the new folder (an empty folder shows its file upload area), or the folder list when its id is unknown.
+  const handleFinishDmsSetup = (repositoryId?: string) => {
     setIsSetupStarted(false)
     resetSetup()
-    navigate({ replace: true, to: '/folders' })
+    navigate({
+      replace: true,
+      search: repositoryId ? { repositoryId } : undefined,
+      to: '/folders',
+    })
   }
-
 
   const selectedStorage =
     dmsStorageOptions.find((item) => item.id === storageId) ??
@@ -168,7 +172,13 @@ const ReviewLaunchStep = () => {
       }
 
       setIsSetupCompleted(true)
-      setShowCelebration(true)
+      // Setup is done: go straight to the new folder to upload files (no popup), as the AP setup opens Requests.
+      const created = response.data as null | {
+        id?: string
+        repositoryId?: string
+      }
+      const newFolderId = created?.id ?? created?.repositoryId
+      handleFinishDmsSetup(newFolderId ? String(newFolderId) : undefined)
     } catch (e: any) {
       console.error(e)
       showToast({
@@ -193,10 +203,12 @@ const ReviewLaunchStep = () => {
       <SuccessCelebration
         buttonIcon='tabler:folder'
         buttonLabel='Go to Folders'
-        description={'Your DMS folder workspace is ready.\nStart storing, organizing, and managing your documents with your configured storage.'}
+        description={
+          'Your DMS folder workspace is ready.\nStart storing, organizing, and managing your documents with your configured storage.'
+        }
         loadingLabel='Opening folders...'
         title='DMS Folder Setup Completed!'
-        onCreateRequest={handleFinishDmsSetup}
+        onCreateRequest={() => handleFinishDmsSetup()}
         onClose={() => setShowCelebration(false)}
       />
     )
