@@ -612,7 +612,65 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             ?? throw new InvalidOperationException("Connector not found.");
         if (string.IsNullOrWhiteSpace(row.ExternalAccountId))
             throw new InvalidOperationException("QuickBooks realmId is missing. Disconnect and re-authorize the connector.");
+        // The sign-in stores no sandbox/production flag on the connector: fall back to the provider row, whose
+        // Intuit keys decide it (Development keys only open sandbox companies).
+        var provider = await RequireProviderAsync("QUICKBOOKS", cancellationToken);
+        configJson = WithQuickBooksEnvironment(configJson, provider.ExtraConfigJson);
         return (adapter, accessToken, configJson, row.ExternalAccountId!);
+    }
+
+    /// <summary>
+    /// The connector's config with an <c>environment</c> ("sandbox" / "production"): its own when set, otherwise the
+    /// QUICKBOOKS provider row's (<c>catalog."ConnectorProviders"."ExtraConfigJson"</c>). Neither set: unchanged, so
+    /// production QuickBooks is used as before.
+    /// </summary>
+    internal static string? WithQuickBooksEnvironment(string? connectorConfigJson, string? providerExtraConfigJson)
+    {
+        static string? ReadEnvironment(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    return null;
+                foreach (var property in doc.RootElement.EnumerateObject())
+                {
+                    if (string.Equals(property.Name, "environment", StringComparison.OrdinalIgnoreCase)
+                        && property.Value.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                        return property.Value.GetString()!.Trim();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+            return null;
+        }
+
+        if (ReadEnvironment(connectorConfigJson) is not null)
+            return connectorConfigJson;
+        var providerEnvironment = ReadEnvironment(providerExtraConfigJson);
+        if (providerEnvironment is null)
+            return connectorConfigJson;
+
+        var map = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(connectorConfigJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(connectorConfigJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    foreach (var property in doc.RootElement.EnumerateObject())
+                        map[property.Name] = property.Value.Clone();
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        map["environment"] = providerEnvironment;
+        return JsonSerializer.Serialize(map);
     }
 
     private async Task PersistConnectorConfigJsonAsync(
