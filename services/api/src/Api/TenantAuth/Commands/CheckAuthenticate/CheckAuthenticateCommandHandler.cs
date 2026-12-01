@@ -38,6 +38,18 @@ public sealed class CheckAuthenticateCommandHandler : IRequestHandler<CheckAuthe
 
             if (exists)
                 return new CheckAuthenticateResult(409, "Tenant is already exists, Please change the Email for signup");
+
+            // "Create account" already done for this email (workspace not activated yet): signing up again must not
+            // start over. Sign-in resumes that sign-up at Personalize / Activate instead.
+            try
+            {
+                if (await catalog.PendingSignups.AsNoTracking().AnyAsync(p => p.Email == email, cancellationToken))
+                    return new CheckAuthenticateResult(409, "An account was already created with this email. Sign in to continue.");
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.UndefinedTable)
+            {
+                // Table not created yet (scripts/2026-11-30_catalog_pending_signups.sql): nothing to check.
+            }
         }
 
         if (!request.RequiredOTP)
