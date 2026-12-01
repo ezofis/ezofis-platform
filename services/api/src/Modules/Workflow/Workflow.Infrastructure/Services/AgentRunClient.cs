@@ -116,6 +116,13 @@ public sealed class AgentRunClient : IAgentRunClient
                 map[id] = level;
             overrides["validator_severity"] = map;
         }
+        if (request.RecordSources is { Count: > 0 } sources)
+        {
+            var map = new JsonObject();
+            foreach (var (name, formId) in sources)
+                map[name] = formId;
+            overrides["record_sources"] = map;
+        }
 
         if (overrides.Count > 0)
             body["overrides"] = overrides;

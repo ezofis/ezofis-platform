@@ -155,6 +155,15 @@ public sealed class AgentStepServiceTests
     }
 
     [Fact]
+    public async Task The_nodes_master_forms_go_to_the_run()
+    {
+        var node = Node("act_qualify") with { RecordSources = new Dictionary<string, string> { ["po_master"] = "85dc9cd7-63ef-4d19-a23e-b13159c87534" } };
+        var rig = Build("act_qualify", node, Envelope("ftl-qualify.qualify"));
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "job-1");
+        Assert.Equal("85dc9cd7-63ef-4d19-a23e-b13159c87534", Assert.Single(rig.Runs.Starts).RecordSources!["po_master"]);
+    }
+
+    [Fact]
     public async Task Latest_version_policy_sends_no_version()
     {
         var node = Node("act_qualify") with { VersionPolicy = AgentVersionPolicies.Latest, PinnedVersion = null };

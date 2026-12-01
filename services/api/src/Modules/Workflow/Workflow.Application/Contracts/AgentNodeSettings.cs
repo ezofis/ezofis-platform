@@ -25,6 +25,9 @@ public sealed record AgentNodeSettings
     [JsonPropertyName("scoring")] public AgentNodeScoring? Scoring { get; init; }
     /// <summary>Validator id -> <c>error</c> | <c>warn</c>.</summary>
     [JsonPropertyName("validatorOverrides")] public Dictionary<string, string>? ValidatorOverrides { get; init; }
+    /// <summary>Optional: the agent's master name (its <c>records</c> entry, e.g. <c>po_master</c>) -> the form id this node uses instead.
+    /// Lets each workflow use its own master form with the same agent version. Absent or empty = the agent's own forms.</summary>
+    [JsonPropertyName("recordSources")] public Dictionary<string, string>? RecordSources { get; init; }
     [JsonPropertyName("display")] public AgentNodeDisplay? Display { get; init; }
     /// <summary>Optional: also save the run's answer as the ticket's AP result row (see <see cref="AgentNodeApResult"/>). Absent = off.</summary>
     [JsonPropertyName("apResult")] public AgentNodeApResult? ApResult { get; init; }

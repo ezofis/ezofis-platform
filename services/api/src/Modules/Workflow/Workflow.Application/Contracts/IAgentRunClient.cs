@@ -25,6 +25,8 @@ public sealed record AgentRunRequest
     public string? Ocr { get; init; }
     /// <summary>Validator id -> error | warn.</summary>
     public IReadOnlyDictionary<string, string>? ValidatorSeverity { get; init; }
+    /// <summary>Master name -> form id (sent as <c>overrides.record_sources</c>).</summary>
+    public IReadOnlyDictionary<string, string>? RecordSources { get; init; }
     /// <summary><c>workflow</c>, <c>test</c> or <c>rerun</c> (audit only).</summary>
     public string SourceKind { get; init; } = "workflow";
 }

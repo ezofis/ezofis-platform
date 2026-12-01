@@ -264,6 +264,14 @@
       },
       "description": "autoProceedAt >= reviewBelow is checked by the editor and the engine (JSON Schema cannot compare two values)."
     },
+    "recordSources": {
+      "description": "Optional: the agent's master name (a records entry, e.g. po_master) -> the form id this node uses instead (sent as overrides.record_sources). Lets each workflow use its own master form with the same agent version.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
     "validatorOverrides": {
       "type": "object",
       "additionalProperties": {

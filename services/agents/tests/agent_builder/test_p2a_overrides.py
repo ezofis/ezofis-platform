@@ -125,3 +125,35 @@ def test_a_tightened_severity_changes_the_run_outcome():
         plain = c.post(RUNS, json={"agent": "toy", "inputs": {}}, headers=HDR).json()
         tight = c.post(RUNS, json={"agent": "toy", "inputs": {}, "overrides": {"validator_severity": {"V-WARN": "error"}}}, headers=HDR).json()
     assert plain["status"] == "succeeded" and tight["status"] == "review"
+
+
+# ---------------------------------------------------------------- record_sources: each workflow node picks its own master form
+PO_FORM = "85dc9cd7-63ef-4d19-a23e-b13159c87534"
+OTHER_FORM = "0b5e6a51-1f0e-4a52-9a43-7c2d1e9f0a11"
+
+
+def with_records():
+    d = definition()
+    d["tools"] = [*d.get("tools", []), "find_record"]
+    d["records"] = [{"name": "po_master", "description": "The PO master.", "form": "PO Master"},
+                    {"name": "vendors", "description": "Vendor list.", "form_id": PO_FORM}]
+    return definition_from_dict(d)
+
+
+def test_record_sources_point_a_master_at_another_form_for_the_run_only():
+    d = with_records()
+    got = validate_overrides(d, {"record_sources": {"po_master": OTHER_FORM.upper()}})
+    assert got == {"record_sources": {"po_master": OTHER_FORM}}
+    applied = apply_overrides(d, got)
+    by_name = {r.name: r for r in applied.records}
+    assert by_name["po_master"].form_id == OTHER_FORM and by_name["po_master"].form is None
+    assert by_name["vendors"].form_id == PO_FORM  # a master the node does not name keeps the agent's form
+    assert {r.name: r.form for r in d.records}["po_master"] == "PO Master"  # the stored definition is unchanged
+    assert validate_overrides(d, {"record_sources": {}}) == {}
+
+
+@pytest.mark.parametrize("bad", [{"record_sources": []}, {"record_sources": {"nope": OTHER_FORM}},
+                                 {"record_sources": {"po_master": "PO Master"}}, {"record_sources": {"po_master": 5}}])
+def test_bad_record_sources_are_refused(bad):
+    with pytest.raises(ValueError):
+        validate_overrides(with_records(), bad)

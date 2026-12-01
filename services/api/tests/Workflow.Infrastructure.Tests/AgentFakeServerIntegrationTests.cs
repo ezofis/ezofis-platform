@@ -165,6 +165,26 @@ public sealed class AgentFakeServerIntegrationTests
         Assert.Equal(sent ? "off" : null, body["overrides"]?["ocr"]?.GetValue<string>());
     }
 
+    [Fact]
+    public async Task The_nodes_master_forms_are_sent_as_record_sources()
+    {
+        var (tenant, stub) = StubProxy<ITenantContext>.Create();
+        stub.Handlers["get_TenantId"] = _ => (Guid?)Tenant;
+        var handler = new CaptureHandler();
+        var client = new AgentRunClient(new HttpClient(handler), MsOptions.Create(new AgentRunClientOptions { BaseUrl = "http://agents", GatewayKey = "test-key" }),
+            MsOptions.Create(new AgentsChatOptions()), MsOptions.Create(new AgentEngineOptions()), tenant, Config(), NullLogger<AgentRunClient>.Instance);
+        const string form = "85dc9cd7-63ef-4d19-a23e-b13159c87534";
+        await client.StartAsync(new AgentRunRequest
+        {
+            AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }),
+            RecordSources = new Dictionary<string, string> { ["po_master"] = form },
+        });
+        Assert.Equal(form, JsonNode.Parse(handler.Body!)!["overrides"]?["record_sources"]?["po_master"]?.GetValue<string>());
+
+        await client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }) });
+        Assert.Null(JsonNode.Parse(handler.Body!)!["overrides"]?["record_sources"]);
+    }
+
     [Theory]
     [InlineData("http://agents:8000/chat", "http://agents:8000")]
     [InlineData("http://agents:8000/chat/", "http://agents:8000")]
