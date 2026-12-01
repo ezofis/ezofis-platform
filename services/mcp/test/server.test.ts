@@ -45,6 +45,30 @@ describe('HTTP surface', () => {
     expect(res.status).toBe(404);
   });
 
+  it('opens the GET event stream with a first byte at once, not at the 15 s keep-alive (proxies hold headers until then)', async () => {
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', Authorization: `Bearer ${KEY}` };
+    const init = await fetch(`${h.url}/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '0' } } }),
+    });
+    expect(init.status).toBe(200);
+    const sid = init.headers.get('mcp-session-id')!;
+    await init.body?.cancel();
+    const s = { ...headers, 'mcp-session-id': sid, 'mcp-protocol-version': '2025-06-18' };
+    await fetch(`${h.url}/mcp`, { method: 'POST', headers: s, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
+
+    const started = Date.now();
+    const stream = await fetch(`${h.url}/mcp`, { headers: { ...s, accept: 'text/event-stream' }, signal: AbortSignal.timeout(5000) });
+    expect(stream.status).toBe(200);
+    expect(stream.headers.get('content-type')).toContain('text/event-stream');
+    const reader = stream.body!.getReader();
+    const first = await reader.read();
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(new TextDecoder().decode(first.value)).toBe(': open\n\n');
+    await reader.cancel();
+  });
+
   it('is off when the platform switch is off', async () => {
     await h.stop();
     h = await startHarness({ Mcp__Enabled: 'false' });

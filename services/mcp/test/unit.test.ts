@@ -11,7 +11,9 @@ import {
 } from '../src/crypto.js';
 import { mapApiError } from '../src/errors.js';
 import { buildRequest, factSpec, markUntrusted, pickFields, renderTemplate } from '../src/executor.js';
+import { fileURLToPath } from 'node:url';
 import { ToolFinder } from '../src/finder.js';
+import { FILE_TOOLS } from '../src/guided/files.js';
 import { redact } from '../src/log.js';
 import { normalizeSession } from '../src/session.js';
 import { FIXTURE, KEY, SECRET, verifyAttestation } from './helpers.js';
@@ -179,6 +181,47 @@ describe('tool finder (golden queries)', () => {
   });
   it('filters', () => {
     expect(finder.search('delete', (t) => t._meta['ezofis/mcp'].safety === 'read')).toHaveLength(0);
+  });
+});
+
+describe('tool finder on the real catalogue (generated/tools.json plus the file tools)', () => {
+  const real = Catalog.fromFile(fileURLToPath(new URL('../generated/tools.json', import.meta.url)));
+  const finder = new ToolFinder([...real.tools, ...FILE_TOOLS]);
+  const names = (q: string, n = 3) => finder.search(q).slice(0, n).map((h) => h.tool.name);
+  const removes = (name: string) => {
+    const t = [...real.tools, ...FILE_TOOLS].find((x) => x.name === name)!;
+    return t._meta['ezofis/mcp'].safety === 'destructive' || /(^|_)(delete|remove|trash|purge|cancel|revoke|permanently|empty)(_|$)/.test(name);
+  };
+
+  it.each([
+    ['upload a file', 'file_upload_start'],
+    ['download a document', 'file_download_link'],
+    ['share a document', 'doc_share'],
+    ['publish the agent', 'agent_publish'],
+    ['what is waiting in my inbox', 'request_inbox'],
+    ['evaluate my bot', 'evaluation_start'],
+    ['create a new agent', 'agent_create'],
+    ['contact support', 'support_ticket_create'],
+  ])('%s → %s first', (q, expected) => {
+    expect(names(q, 1)).toEqual([expected]);
+  });
+
+  it.each([
+    ['upload invoice', ['file_upload_start']],
+    ['approve my invoices', ['request_approve', 'request_act']],
+    ['search for files in a folder', ['docs_query', 'doc_search']],
+    ['start a request', ['request_start']],
+  ])('%s → one of %j in the top 3', (q, expected) => {
+    expect(names(q).some((n) => expected.includes(n))).toBe(true);
+  });
+
+  it('never leads with a tool that removes something unless the person asks to remove', () => {
+    for (const q of ['upload a file', 'upload invoice', 'share a document', 'my notifications', 'attach a pdf to a request', 'list documents in a folder']) {
+      expect(removes(names(q, 1)[0]!), q).toBe(false);
+    }
+    // The case found on nonprod (S11): "upload a file" listed the destructive doc_upload_files_delete first.
+    expect(names('upload a file').filter(removes)).toEqual([]);
+    expect(removes(names('delete a document', 1)[0]!)).toBe(true);
   });
 });
 
