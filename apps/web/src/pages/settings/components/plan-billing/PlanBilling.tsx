@@ -33,6 +33,7 @@ import cn from '@/utils/cn'
 import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
 import '@/features/license/license.css'
+import { COUNTRY_CODES, EMAIL, GSTIN } from './billingForm'
 import './planBilling.css'
 
 type Cycle = 'annual' | 'monthly'
@@ -47,46 +48,6 @@ const SETUP_FEE = 1750
 
 /** Systems named on the Business & Enterprise card (product names are not translated). */
 const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-/** India GSTIN, e.g. 29ABCDE1234F1Z5 (the API checks it again). */
-const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
-
-/** Bill-to countries (ISO codes; names come from the browser in the user's language). */
-const COUNTRY_CODES = [
-  'IN',
-  'AE',
-  'AU',
-  'BH',
-  'BD',
-  'CA',
-  'DE',
-  'EG',
-  'FR',
-  'GB',
-  'HK',
-  'ID',
-  'IE',
-  'IT',
-  'JP',
-  'KE',
-  'KW',
-  'LK',
-  'MY',
-  'NG',
-  'NL',
-  'NP',
-  'NZ',
-  'OM',
-  'PH',
-  'QA',
-  'SA',
-  'SG',
-  'TH',
-  'US',
-  'VN',
-  'ZA',
-]
 
 type Address = {
   city: string

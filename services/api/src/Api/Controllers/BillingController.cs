@@ -78,6 +78,34 @@ public sealed class BillingController(
         return details is null ? NoContent() : Ok(details);
     });
 
+    /// <param name="BillTo">Legal business name, bill-to address and (India) GST number.</param>
+    /// <param name="Email">Billing email that receives the invoices.</param>
+    public sealed record BillingDetailsRequest(BillToDetails BillTo, string? Email);
+
+    /// <summary>License page Billing details after payment: saves the bill-to details on the Stripe customer.</summary>
+    [HttpPut("details")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> UpdateDetails([FromBody] BillingDetailsRequest req, CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        if (req.BillTo is null) return BadRequest(new { error = "Enter the billing details." });
+        var details = await billing.UpdateBillingDetailsAsync(tenantId, req.BillTo, req.Email, ct);
+        return details is null ? NoContent() : Ok(details);
+    });
+
+    /// <summary>One of this workspace's invoices as a PDF (License page invoice viewer and download).</summary>
+    [HttpGet("invoices/{invoiceId}/pdf")]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    public Task<IActionResult> InvoicePdf(string invoiceId, CancellationToken ct) => Run(async () =>
+    {
+        if (tenantProvider.GetTenantId() is not { } tenantId) return BadRequest(new { error = "Tenant not resolved." });
+        if (!invoiceId.StartsWith("in_", StringComparison.Ordinal)) return NotFound(new { error = "Invoice not found." });
+        var pdf = await billing.GetInvoicePdfAsync(tenantId, invoiceId, ct);
+        return pdf is null
+            ? NotFound(new { error = "Invoice not found." })
+            : File(pdf.Content, "application/pdf", pdf.FileName);
+    });
+
     /// <summary>Stripe Customer Portal: update the card, see invoices, cancel at the end of the month.</summary>
     [HttpPost("portal")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]

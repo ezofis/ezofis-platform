@@ -157,11 +157,25 @@ export type BillingConfig = {
   status: null | string
 }
 
+/** Bill-to details as the API returns them (any field may be missing). */
+export type BillToSaved = {
+  city?: null | string
+  country?: null | string
+  gstNumber?: null | string
+  line1?: null | string
+  line2?: null | string
+  name?: null | string
+  postalCode?: null | string
+  state?: null | string
+}
+
 /** License page Subscription card (online Starter). Amounts in cents. */
 export type SubscriptionDetails = {
   /** Billing information from the payment service's customer (name and email on the invoices). */
   billingEmail?: null | string
   billingName?: null | string
+  /** Bill-to address and GST number (Stripe customer address; GST number as saved with the form). */
+  billTo?: BillToSaved | null
   cancelAt: null | string
   cancelAtPeriodEnd: boolean
   canceledAt: null | string
@@ -298,6 +312,22 @@ export const getCheckoutStatus = async (sessionId: string) =>
   (
     await axiosV6.get<CheckoutStatus>(
       `license/billing/checkout/${encodeURIComponent(sessionId)}`,
+    )
+  ).data
+
+/** License page Billing details after payment: saves the bill-to details and billing email on the Stripe customer. */
+export const updateBillingDetails = async (body: {
+  billTo: BillTo
+  email: string
+}) =>
+  (await axiosV6.put<SubscriptionDetails>('license/billing/details', body)).data
+
+/** One of this workspace's invoices as a PDF (viewer and download). */
+export const fetchInvoicePdf = async (invoiceId: string) =>
+  (
+    await axiosV6.get<Blob>(
+      `license/billing/invoices/${encodeURIComponent(invoiceId)}/pdf`,
+      { responseType: 'blob' },
     )
   ).data
 

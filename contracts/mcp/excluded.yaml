@@ -206,6 +206,12 @@ routes:
   - route: POST /api/license/billing/stripe/webhook
     include: false
     reason: Payments and subscription checkout (decision 4)
+  - route: PUT /api/license/billing/details
+    include: false
+    reason: Payments and subscription checkout (decision 4)
+  - route: GET /api/license/billing/invoices/{invoiceId}/pdf
+    include: false
+    reason: Payments and subscription checkout (decision 4)
   # BrandingController
   - route: POST /api/branding/encrypt
     include: false

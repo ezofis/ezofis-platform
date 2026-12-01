@@ -1,6 +1,5 @@
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -11,6 +10,9 @@ import {
 import useManageBilling from '@/features/license/useManageBilling'
 import cn from '@/utils/cn'
 import SettingsWizardLayout from '../SettingsWizardLayout'
+import InvoicesTable from './InvoicesTable'
+import PaidBillingDetails from './PaidBillingDetails'
+import UpgradePlans from './UpgradePlans'
 import '@/features/license/license.css'
 import './planBilling.css'
 
@@ -52,23 +54,23 @@ const money = (cents: number, currency: string) =>
 type Props = {
   license: CurrentLicense
   onBack: () => void
-  onViewUsage: () => void
 }
 
 /**
  * License & Subscription for a workspace that pays online: Plan (status and renewal), Billing details (as saved with
  * the payment service) and Invoices. Changes to the card, address or subscription happen in Stripe (Manage billing).
  */
-export default function SubscribedBilling({
-  license,
-  onBack,
-  onViewUsage,
-}: Props) {
+export default function SubscribedBilling({ license, onBack }: Props) {
   const { i18n, t } = useLingui()
-  const navigate = useNavigate()
   const [step, setStep] = useState(0)
-  const { data: sub, isLoading } = useSubscriptionDetails()
+  const {
+    data: sub,
+    isLoading,
+    isRefetching,
+    refetch,
+  } = useSubscriptionDetails()
   const { manageBilling, opening } = useManageBilling()
+  const [showPlans, setShowPlans] = useState(false)
 
   const steps = STEPS.map((s, i) => ({
     clickable: true,
@@ -132,31 +134,43 @@ export default function SubscribedBilling({
               <div className='pln-head'>
                 <h2>{t`Plan`}</h2>
               </div>
-              <div className={cn('pln-active', !healthy && 'warn')}>
-                <span className='pln-active-ic'>
-                  <Icon
-                    name={healthy ? 'lucide:check' : 'lucide:circle-alert'}
-                  />
-                </span>
-                <div className='min-w-0'>
-                  <h3>{statusTitle}</h3>
-                  <p>{statusText}</p>
-                  <div className='pln-active-acts'>
-                    {healthy ? null : manage}
-                    <Button
-                      label={t`Continue setup`}
-                      size='md'
-                      variant={healthy ? 'solid' : 'outline'}
-                      onClick={() => void navigate({ to: '/' })}
+              <div className={cn('pln-status', !healthy && 'warn')}>
+                <div className='pln-status-top'>
+                  <span className='pln-active-ic'>
+                    <Icon
+                      name={healthy ? 'lucide:check' : 'lucide:circle-alert'}
                     />
-                    <Button
-                      color='gray'
-                      label={t`View usage`}
-                      size='md'
-                      variant='outline'
-                      onClick={onViewUsage}
-                    />
+                  </span>
+                  <div className='pln-status-body'>
+                    <h3>{statusTitle}</h3>
+                    <p>{statusText}</p>
+                    {!healthy && (
+                      <div className='pln-active-acts'>{manage}</div>
+                    )}
                   </div>
+                  {status !== 'canceled' && (
+                    <div className='pln-status-next'>
+                      <span>{ending ? t`Ends on` : t`Next payment`}</span>
+                      <h3>{endDate}</h3>
+                      {!ending && sub?.nextAmount != null && (
+                        <p>
+                          {money(sub.nextAmount, sub.currency)} · {cycleName}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className='pln-status-foot'>
+                  <p>{t`Need more users, AI credits or enterprise integrations?`}</p>
+                  <Button
+                    label={showPlans ? t`Hide plans` : t`Upgrade plan`}
+                    size='md'
+                    variant={showPlans ? 'outline' : 'solid'}
+                    icon={
+                      showPlans ? 'lucide:chevron-up' : 'lucide:arrow-up-right'
+                    }
+                    onClick={() => setShowPlans((v) => !v)}
+                  />
                 </div>
               </div>
               <dl className='pln-facts'>
@@ -177,6 +191,7 @@ export default function SubscribedBilling({
                   <dd>{endDate}</dd>
                 </div>
               </dl>
+              {showPlans && <UpgradePlans yearly={Boolean(sub?.yearly)} />}
             </>
           )}
 
@@ -187,27 +202,14 @@ export default function SubscribedBilling({
                 {manage}
               </div>
               {unreachable}
-              <dl className='pln-facts'>
-                <div>
-                  <dt>{t`Legal business name`}</dt>
-                  <dd>{sub?.billingName || '—'}</dd>
-                </div>
-                <div>
-                  <dt>{t`Billing email`}</dt>
-                  <dd>{sub?.billingEmail || '—'}</dd>
-                </div>
-                <div>
-                  <dt>{t`Card`}</dt>
-                  <dd className='capitalize'>
-                    {sub?.cardLast4
-                      ? `${sub.cardBrand ?? ''} •••• ${sub.cardLast4}`
-                      : '—'}
-                  </dd>
-                </div>
-              </dl>
               <p className='pln-due-note'>
-                {t`These print on every invoice. To change the name, address, tax ID or card, open Manage billing.`}
+                {t`These print on every invoice. To change the card, open Manage billing.`}
               </p>
+              {isLoading ? (
+                <div className='pln-empty'>{t`Loading billing details…`}</div>
+              ) : (
+                <PaidBillingDetails sub={sub} />
+              )}
             </>
           )}
 
@@ -224,68 +226,13 @@ export default function SubscribedBilling({
                 </span>
               </div>
               {unreachable}
-              {sub?.invoices.length ? (
-                <div className='pln-table'>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t`Invoice`}</th>
-                        <th>{t`Date`}</th>
-                        <th>{t`Description`}</th>
-                        <th className='num'>{t`Amount`}</th>
-                        <th>{t`Status`}</th>
-                        <th>
-                          <span className='sr-only'>{t`Actions`}</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sub.invoices.map((v) => {
-                        const paid = v.status === 'paid'
-                        const link = v.url ?? v.pdfUrl
-                        return (
-                          <tr key={v.id}>
-                            <td className='nowrap'>
-                              <b>{v.number ?? '—'}</b>
-                            </td>
-                            <td className='nowrap'>{fmtDate(v.date)}</td>
-                            <td>{t`${plan} · ${cycleName} · ${users} users`}</td>
-                            <td className='num'>
-                              {money(v.amount, v.currency)}
-                            </td>
-                            <td>
-                              <span
-                                className={cn('pln-tag', paid ? 'ok' : 'warn')}
-                              >
-                                {paid && <Icon name='lucide:check' />}
-                                {paid
-                                  ? t`Paid`
-                                  : v.status === 'void'
-                                    ? t`Void`
-                                    : v.status === 'uncollectible'
-                                      ? t`Uncollectible`
-                                      : t`Open`}
-                              </span>
-                            </td>
-                            <td className='num'>
-                              {link && (
-                                <a href={link} rel='noreferrer' target='_blank'>
-                                  {t`View on Stripe`}
-                                  <Icon name='lucide:chevron-right' />
-                                </a>
-                              )}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className='pln-empty'>
-                  {isLoading ? t`Loading invoices…` : t`No invoices yet.`}
-                </div>
-              )}
+              <InvoicesTable
+                invoices={sub?.invoices ?? []}
+                isLoading={isLoading}
+                isRefetching={isRefetching}
+                plan={plan}
+                onReload={() => void refetch()}
+              />
             </>
           )}
         </div>

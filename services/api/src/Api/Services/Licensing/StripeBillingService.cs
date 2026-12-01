@@ -70,7 +70,13 @@ public sealed record SubscriptionDetails(string Plan, int Users, string Status, 
     DateTime? CurrentPeriodEnd, bool CancelAtPeriodEnd, DateTime? CancelAt, DateTime? CanceledAt,
     long? NextAmount, string Currency, string? CardBrand, string? CardLast4, int? CardExpMonth, int? CardExpYear,
     IReadOnlyList<SubscriptionInvoice> Invoices, bool Live, string? BillingName = null, string? BillingEmail = null,
-    bool Yearly = false);
+    bool Yearly = false, BillToDetails? BillTo = null);
+
+/// <summary>Billing details saved with the last checkout (la_billing_details): invoice contact and bill-to address.</summary>
+public sealed record SavedBillingDetails(BillingContact Contact, BillToDetails BillTo);
+
+/// <summary>An invoice PDF from Stripe, for the License page's invoice viewer and download.</summary>
+public sealed record InvoicePdf(byte[] Content, string FileName);
 
 /// <summary>Where a Checkout payment stands for the success page.</summary>
 public sealed record CheckoutStatus(string State, string? Message = null, CurrentLicense? License = null,
@@ -275,6 +281,74 @@ public sealed class StripeBillingService(
         {
             logger.LogWarning(ex, "Could not save billing details for tenant {TenantId}.", tenantId);
         }
+    }
+
+    /// <summary>The Billing details saved for this workspace, or null when none were saved (or the table is missing).</summary>
+    private async Task<SavedBillingDetails?> LoadBillingDetailsAsync(Guid tenantId, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var conn = db.Database.GetDbConnection();
+            await conn.OpenAsync(ct);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT contact_name, contact_email, contact_phone, company_name, line1, line2, city, state,
+                       postal_code, country, gst_number
+                FROM license_authority.la_billing_details WHERE tenant_id = @tenant LIMIT 1
+                """;
+            var p = cmd.CreateParameter();
+            p.ParameterName = "tenant";
+            p.Value = tenantId;
+            cmd.Parameters.Add(p);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            if (!await r.ReadAsync(ct)) return null;
+            string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
+            return new SavedBillingDetails(
+                new BillingContact(S(0), S(1), S(2)),
+                new BillToDetails(S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10)));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read billing details for tenant {TenantId}.", tenantId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// License page Billing details (after payment): saves the bill-to name, address, GST number and billing email on
+    /// the Stripe customer, so the next invoices print them, and keeps them in la_billing_details.
+    /// </summary>
+    public async Task<SubscriptionDetails?> UpdateBillingDetailsAsync(
+        Guid tenantId, BillToDetails billTo, string? email, CancellationToken ct)
+    {
+        var bill = NormalizeBillTo(billTo);
+        if (string.IsNullOrWhiteSpace(bill.Name)) throw new StripeBillingException("Enter the legal business name.");
+        var mail = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        if (mail is null || !System.Net.Mail.MailAddress.TryCreate(mail, out _))
+            throw new StripeBillingException("Enter a valid billing email.");
+        var row = await GetSubscriptionAsync(tenantId, ct)
+            ?? throw new StripeBillingException("This workspace does not pay online.", 404);
+        var client = Client();
+        await SaveBillToAsync(client, row.StripeCustomerId, bill, ct);
+        await new CustomerService(client).UpdateAsync(row.StripeCustomerId,
+            new CustomerUpdateOptions { Email = mail }, cancellationToken: ct);
+        var saved = await LoadBillingDetailsAsync(tenantId, ct);
+        await SaveBillingDetailsAsync(tenantId,
+            new BillingContact(saved?.Contact.Name, mail, saved?.Contact.Phone), bill, null, ct);
+        return await GetDetailsAsync(tenantId, ct);
+    }
+
+    /// <summary>One of this workspace's Stripe invoices as a PDF; null when it is not this workspace's invoice.</summary>
+    public async Task<InvoicePdf?> GetInvoicePdfAsync(Guid tenantId, string invoiceId, CancellationToken ct)
+    {
+        var row = await GetSubscriptionAsync(tenantId, ct);
+        if (row is null) return null;
+        var invoice = await new InvoiceService(Client()).GetAsync(invoiceId, cancellationToken: ct);
+        if (invoice.CustomerId != row.StripeCustomerId || string.IsNullOrWhiteSpace(invoice.InvoicePdf)) return null;
+        var bytes = await Http.GetByteArrayAsync(invoice.InvoicePdf, ct);
+        var name = string.Concat((invoice.Number ?? invoice.Id).Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
+        return new InvoicePdf(bytes, $"Invoice-{name}.pdf");
     }
 
     /// <summary>
@@ -498,11 +572,13 @@ public sealed class StripeBillingService(
     {
         var row = await GetSubscriptionAsync(tenantId, ct);
         if (row is null) return null;
+        var form = await LoadBillingDetailsAsync(tenantId, ct);
         var saved = new SubscriptionDetails(
             row.PlanCode, LicensePlanLimits.StarterUsers, row.Status, row.CreatedAt, row.CurrentPeriodEnd,
             row.CancelAtPeriodEnd, row.CancelAtPeriodEnd ? row.CurrentPeriodEnd : null, null,
             string.IsNullOrWhiteSpace(_o.StarterMonthlyPriceId) ? _o.StarterMonthlyCents : null,
-            _o.Currency.ToUpperInvariant(), null, null, null, null, [], Live: false);
+            _o.Currency.ToUpperInvariant(), null, null, null, null, [], Live: false,
+            BillingName: form?.BillTo.Name, BillingEmail: form?.Contact.Email, BillTo: form?.BillTo);
         if (!_o.IsConfigured) return saved;
         try
         {
@@ -541,8 +617,13 @@ public sealed class StripeBillingService(
                         i.Status ?? "open", i.HostedInvoiceUrl, i.InvoicePdf))
                     .ToList(),
                 // Billing information as the Stripe customer holds it (edited in Manage billing).
-                BillingName = sub.Customer?.Name,
-                BillingEmail = sub.Customer?.Email,
+                BillingName = sub.Customer?.Name ?? saved.BillingName,
+                BillingEmail = sub.Customer?.Email ?? saved.BillingEmail,
+                // The address as Stripe holds it (Manage billing can change it); the GST number as saved with the form.
+                BillTo = sub.Customer?.Address is { Line1: not null } a
+                    ? new BillToDetails(sub.Customer.Name ?? form?.BillTo.Name, a.Line1, a.Line2, a.City, a.State,
+                        a.PostalCode, a.Country, form?.BillTo.GstNumber)
+                    : saved.BillTo,
                 Yearly = item?.Price?.Recurring?.Interval == "year",
                 Live = true,
             };
