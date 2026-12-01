@@ -9,6 +9,7 @@ import {
   StepLayout,
 } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/StepLayout'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
+import apSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -167,6 +168,9 @@ const ReviewLaunchStep = () => {
         }
       }
 
+      // The first setup is done. A new user's workspace starts the AP setup by itself (configuration 0, AppLayout);
+      // drop that so it does not open after DMS. AP can still be started from New Workflow.
+      apSetupStore.setState({ isSetupStarted: false })
       setIsSetupCompleted(true)
       // Setup is done: go straight to the new folder to upload files (no popup), as the AP setup opens Requests.
       const created = response.data as null | {

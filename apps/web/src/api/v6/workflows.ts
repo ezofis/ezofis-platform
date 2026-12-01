@@ -189,7 +189,8 @@ const getAllWorkflows = async (payload: WorkflowBrowsePayload) => {
   return response
 }
 
-const getWorkflows = async () => {
+/** `skipCancellation`: for a background check, so it neither cancels nor is cancelled by a page's own list call. */
+const getWorkflows = async (options?: { skipCancellation?: boolean }) => {
   const response: { data: V6WorkflowListResponse | null; error: string } = {
     data: null,
     error: '',
@@ -198,6 +199,7 @@ const getWorkflows = async () => {
     const { data, status } = await axiosV6({
       headers: getTenantHeaders(),
       method: 'GET',
+      skipCancellation: options?.skipCancellation,
       url: '/workflows',
     })
     if (status !== 200) throw new Error('invalid status code')

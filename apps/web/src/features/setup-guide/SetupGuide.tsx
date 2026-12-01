@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getUsersUncancelled } from '@/api/v6/user'
+import workflowsApiV6 from '@/api/v6/workflows'
 import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
-import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import documentApprovalPayloads from '@/pages/dashboard/workflows/document-approval/documentApprovalPayloads.json'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import authUserStore from '@/stores/authUserStore'
@@ -45,9 +46,16 @@ const Ring = ({ value }: { value: number }) => {
   )
 }
 
+// Both the AP and the DMS setup create this workflow by themselves; it does not count as "Configure a workflow".
+const SHARED_SETUP_WORKFLOW =
+  documentApprovalPayloads.workflowPayload.settings.general.name.toLowerCase()
+
+// The AP setup's workflow: "Accounts Payable", or "Accounts Payable 2", ... when the name was taken.
+const AP_SETUP_WORKFLOW = /^accounts payable( \d+)?$/
+
 /**
  * Detects steps the app already knows are done, for the current tenant: onboarding (AP or DMS
- * setup) finished, a folder of your own, more than one user. Checks again on
+ * setup) finished, a workflow or folder of your own, more than one user. Checks again on
  * every page change and when the panel opens, until each step is done.
  */
 const useAutoDetect = (owner: string) => {
@@ -55,16 +63,15 @@ const useAutoDetect = (owner: string) => {
   const loadedOwner = useSetupGuideStore((s) => s.owner)
   const open = useSetupGuideStore((s) => s.open)
   const { pathname } = useLocation()
-  // Comes from session.configuration of the current tenant (set on every sign-in / session load).
-  const apDone = useSetupStore((s) => s.isApSetUpCompleted)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
   const ready = loadedOwner === owner && Boolean(owner)
 
   useEffect(() => {
     if (!ready) return
-    if (apDone) markDone('workflow')
+    // Not from the AP setup's "completed" flag: it comes from the session's "first setup finished", which the DMS
+    // setup sets too. The workflow step is detected from the workspace's workflows below.
     if (dmsDone) markDone('dms')
-  }, [apDone, dmsDone, markDone, ready])
+  }, [dmsDone, markDone, ready])
 
   useEffect(() => {
     if (!ready) return
@@ -73,12 +80,27 @@ const useAutoDetect = (owner: string) => {
     let alive = true
     const mark = (id: string) => alive && markDone(id)
 
-    if (need('dms'))
-      void queryClient
-        .fetchQuery({ ...getRepositoriesQueryOptions(), staleTime: 0 })
-        .then((folders) => {
-          // The AP setup creates one folder of its own; any folder beyond it was made by the user.
-          if (folders.length > (apDone ? 1 : 0)) mark('dms')
+    if (need('workflow') || need('dms'))
+      void workflowsApiV6
+        .getWorkflows({ skipCancellation: true })
+        .then(async ({ data }) => {
+          const names = (data?.items ?? []).map(
+            (w) => w.name?.trim().toLowerCase() ?? '',
+          )
+          if (
+            need('workflow') &&
+            names.some((n) => n !== SHARED_SETUP_WORKFLOW)
+          )
+            mark('workflow')
+          if (!need('dms')) return
+          // Each AP setup makes one folder of its own ("Accounts Payable", "Accounts Payable 2", ...); any folder
+          // beyond those was made by the user.
+          const apSetups = names.filter((n) => AP_SETUP_WORKFLOW.test(n)).length
+          const folders = await queryClient.fetchQuery({
+            ...getRepositoriesQueryOptions(),
+            staleTime: 0,
+          })
+          if (folders.length > apSetups) mark('dms')
         })
         .catch(() => undefined)
     if (need('team'))
@@ -88,7 +110,7 @@ const useAutoDetect = (owner: string) => {
     return () => {
       alive = false
     }
-  }, [apDone, markDone, open, pathname, ready])
+  }, [markDone, open, pathname, ready])
 }
 
 /** Top bar: "Setup guide" pill with a progress ring; opens the floating checklist. */
