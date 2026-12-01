@@ -268,17 +268,23 @@ export const useBillingConfig = (enabled = true) =>
 
 /** The Starter plan as Stripe holds it. Amounts are in cents; annualAmount is null when yearly billing is off. */
 export type StarterPlan = {
+  /** Yearly total for the workspace (per-user yearly price × users). */
   annualAmount: null | number
+  /** Yearly price per user (the Stripe price). */
+  annualPerUser: null | number
   /** AI credits a month, from the Stripe product metadata (null when not set). */
   credits: null | number
   /** ISO currency, upper case (e.g. "USD"). */
   currency: string
   interval: 'month'
+  /** Monthly total for the workspace (per-user price × users). */
   monthlyAmount: number
+  /** Monthly price per user (the Stripe price). */
+  monthlyPerUser: number
   name: string
   /** One-time setup fee (charged once per workspace, non-refundable). */
   setupFee: number
-  /** Flat number of named users, from the Stripe product metadata. */
+  /** Number of named users (the Checkout quantity), from the Stripe product metadata. */
   users: number
 }
 

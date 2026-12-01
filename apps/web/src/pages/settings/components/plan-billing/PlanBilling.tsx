@@ -196,11 +196,10 @@ export default function PlanBilling({ onBack }: Props) {
     if (sp) return formatPlanMoney(cents, sp.currency)
     return plan.isError ? '—' : '…'
   }
-  const monthlyPerUser = sp ? sp.monthlyAmount / sp.users : 0
+  // The Stripe prices are per user; the totals are × users.
+  const monthlyPerUser = sp?.monthlyPerUser ?? 0
   const perUser =
-    annual && sp?.annualAmount
-      ? sp.annualAmount / 12 / sp.users
-      : monthlyPerUser
+    annual && sp?.annualPerUser ? sp.annualPerUser / 12 : monthlyPerUser
   // "Save N%" on Annually: the yearly price against 12 monthly payments.
   const annualSavePct =
     sp?.annualAmount == null

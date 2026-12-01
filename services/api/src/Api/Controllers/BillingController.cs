@@ -47,6 +47,9 @@ public sealed class BillingController(
             name = p.Name,
             currency = p.Currency,
             interval = "month",
+            // Per user (the Stripe Price) and the workspace total (× users).
+            monthlyPerUser = p.MonthlyPerUser,
+            annualPerUser = p.AnnualPerUser,
             monthlyAmount = p.MonthlyAmount,
             annualAmount = p.AnnualAmount,
             setupFee = p.SetupFee,

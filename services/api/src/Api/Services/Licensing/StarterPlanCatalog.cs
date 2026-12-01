@@ -6,24 +6,32 @@ namespace SaaSApp.Api.Services.Licensing;
 
 /// <summary>
 /// The Starter plan as Stripe holds it. Amounts are in the smallest currency unit (cents).
-/// Annual is null when no yearly price is set up in Stripe.
+/// The monthly and yearly Prices are per user: Checkout charges them with quantity = <see cref="Users"/>
+/// (e.g. $21 × 10 = $210/month). The setup fee is one flat charge. Annual is null when no yearly price is set up.
 /// </summary>
 public sealed record StarterPlan(
     string Name,
     string Currency,
-    long MonthlyAmount,
+    long MonthlyPerUser,
     string MonthlyPriceId,
-    long? AnnualAmount,
+    long? AnnualPerUser,
     string? AnnualPriceId,
     long SetupFee,
     string SetupPriceId,
     int Users,
-    int? Credits);
+    int? Credits)
+{
+    /// <summary>What the workspace pays every month: per-user price × users.</summary>
+    public long MonthlyAmount => MonthlyPerUser * Users;
+    /// <summary>What the workspace pays every year: per-user yearly price × users.</summary>
+    public long? AnnualAmount => AnnualPerUser * Users;
+}
 
 /// <summary>
 /// Reads the Starter plan from Stripe by Price lookup key (Stripe:StarterMonthlyLookupKey, …), so a price change is an
 /// edit in Stripe only: create the new Price there and move the lookup key to it. Cached for Stripe:PlanCacheSeconds.
-/// The user limit and AI credits come from the monthly Price's Product metadata ("users", "credits").
+/// The number of users (the Checkout quantity) and AI credits come from the monthly Price's Product metadata
+/// ("users", "credits"): changing "users" from 10 to 12 makes Starter 12 × the per-user price.
 /// </summary>
 public sealed class StarterPlanCatalog(
     IOptions<StripeBillingOptions> options,
@@ -103,16 +111,16 @@ public sealed class StarterPlanCatalog(
         var plan = new StarterPlan(
             Name: product?.Name ?? "Starter",
             Currency: monthly.Currency.ToUpperInvariant(),
-            MonthlyAmount: monthly.UnitAmount!.Value,
+            MonthlyPerUser: monthly.UnitAmount!.Value,
             MonthlyPriceId: monthly.Id,
-            AnnualAmount: annual?.UnitAmount,
+            AnnualPerUser: annual?.UnitAmount,
             AnnualPriceId: annual?.Id,
             SetupFee: setup.UnitAmount!.Value,
             SetupPriceId: setup.Id,
             Users: users ?? LicensePlanLimits.StarterUsers,
             Credits: MetaInt(product, "credits"));
-        logger.LogInformation("Starter plan loaded from Stripe: {Monthly} {Currency}/month, setup {Setup}, {Users} users.",
-            plan.MonthlyAmount, plan.Currency, plan.SetupFee, plan.Users);
+        logger.LogInformation("Starter plan loaded from Stripe: {PerUser} {Currency} per user/month × {Users} users, setup {Setup}.",
+            plan.MonthlyPerUser, plan.Currency, plan.Users, plan.SetupFee);
         return plan;
     }
 

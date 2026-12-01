@@ -27,12 +27,11 @@ export default function UpgradePlans({ yearly }: { yearly: boolean }) {
     if (sp) return formatPlanMoney(cents, sp.currency)
     return plan.isError ? '—' : '…'
   }
-  const monthlyPerUser = sp ? sp.monthlyAmount / sp.users : 0
-  const showYearly = yearly && sp?.annualAmount != null
+  // The Stripe prices are per user.
+  const monthlyPerUser = sp?.monthlyPerUser ?? 0
+  const showYearly = yearly && sp?.annualPerUser != null
   const perUser =
-    showYearly && sp?.annualAmount
-      ? sp.annualAmount / 12 / sp.users
-      : monthlyPerUser
+    showYearly && sp?.annualPerUser ? sp.annualPerUser / 12 : monthlyPerUser
   const users = sp?.users ?? 0
   const credits = sp?.credits?.toLocaleString('en-US')
 

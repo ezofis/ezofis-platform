@@ -170,7 +170,8 @@ public sealed class StripeBillingService(
 
         var lines = new List<StripeCheckout.SessionLineItemOptions>
         {
-            new() { Quantity = 1, Price = annual ? plan.AnnualPriceId : plan.MonthlyPriceId },
+            // Per-user price × the plan's users (Stripe product metadata "users"), e.g. $21 × 10 = $210/month.
+            new() { Quantity = plan.Users, Price = annual ? plan.AnnualPriceId : plan.MonthlyPriceId },
         };
         // Self-setup pays the plan only; expert setup adds the one-time fee, once per workspace.
         if (expertSetup && !row.SetupFeePaid)
@@ -597,7 +598,9 @@ public sealed class StripeBillingService(
             return saved with
             {
                 Status = sub.Status,
-                Users = int.TryParse(item?.Price?.Product?.Metadata?.GetValueOrDefault("users"), out var u) && u > 0 ? u : saved.Users,
+                // Per-user prices: the quantity bought is the users. Older flat-price subscriptions have quantity 1.
+                Users = item is { Quantity: > 1 } ? (int)item.Quantity
+                    : int.TryParse(item?.Price?.Product?.Metadata?.GetValueOrDefault("users"), out var u) && u > 0 ? u : saved.Users,
                 StartedAt = sub.StartDate,
                 CurrentPeriodEnd = periodEnd,
                 CancelAtPeriodEnd = cancelAt != null,
