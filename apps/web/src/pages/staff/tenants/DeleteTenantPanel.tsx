@@ -250,8 +250,12 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
             </div>
             {preview && (
               <Button
-                label={t`Refresh`}
+                aria-label={t`Refresh the preview`}
+                color='gray'
+                icon='lucide:refresh-cw'
                 loading={load.isPending}
+                size='lg'
+                title={t`Refresh the preview`}
                 variant='outline'
                 onClick={() => runPreview(email)}
               />
