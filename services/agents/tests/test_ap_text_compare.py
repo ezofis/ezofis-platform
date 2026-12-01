@@ -104,8 +104,8 @@ def test_letter_fallback_ignores_lost_spaces():
 
 
 def test_verdict_score():
-    assert verdict_score({"same": True, "confidence": 0.6}) == 0.9
-    assert verdict_score({"same": True, "confidence": 0.97}) == 0.97
+    assert verdict_score({"same": True, "confidence": 0.6}) == 1.0
+    assert verdict_score({"same": True, "confidence": 0.99}) == 1.0
     assert verdict_score({"same": False, "confidence": 0.9}) == 0.1
     assert verdict_score({"same": "yes"}) is None
     assert verdict_score(None) is None
@@ -136,8 +136,8 @@ async def test_one_llm_call_matches_a_run_together_supplier_and_pairs_lines():
     assert data["line_pairs"]["invoice_to_po"] == {0: 0, 1: 1}
     assert set(data["text_compare"]) == {"supplier", "supplier_address", "terms"}
     rows = {row["Field"]: row for row in data["field_matching"]}
-    assert rows["Supplier"]["Score"] >= 90
-    assert rows["Supplier Address"]["Score"] >= 90
+    assert rows["Supplier"]["Score"] == 100.0
+    assert rows["Supplier Address"]["Score"] == 100.0
     assert rows["Payment Terms"]["Score"] <= 50
     # Numbers are still checked in code.
     assert rows["Total Due"]["Score"] == 100.0
