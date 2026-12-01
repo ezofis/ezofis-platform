@@ -1,0 +1,45 @@
+{
+  "note": "Synthetic invoices. Not real.",
+  "invoices": [
+    {
+      "file": "INV-E2E-1001.pdf",
+      "number": "INV-E2E-1001",
+      "vendor": "Lakeside Test Supplies Ltd",
+      "date": "2026-10-02",
+      "amount": "412.50",
+      "item": "25 boxes of printer paper"
+    },
+    {
+      "file": "INV-E2E-1002.pdf",
+      "number": "INV-E2E-1002",
+      "vendor": "Harbor Example Logistics",
+      "date": "2026-10-09",
+      "amount": "1875.00",
+      "item": "Pallet freight, 3 pallets"
+    },
+    {
+      "file": "INV-E2E-1003.pdf",
+      "number": "INV-E2E-1003",
+      "vendor": "Quillfeather Sample Co",
+      "date": "2026-10-15",
+      "amount": "96.20",
+      "item": "Pens and markers"
+    },
+    {
+      "file": "INV-E2E-1004.pdf",
+      "number": "INV-E2E-1004",
+      "vendor": "Lakeside Test Supplies Ltd",
+      "date": "2026-10-21",
+      "amount": "2310.75",
+      "item": "6 office chairs"
+    },
+    {
+      "file": "INV-E2E-1005.pdf",
+      "number": "INV-E2E-1005",
+      "vendor": "Brightpath Demo Services",
+      "date": "2026-10-30",
+      "amount": "640.00",
+      "item": "Cleaning service, October"
+    }
+  ]
+}
