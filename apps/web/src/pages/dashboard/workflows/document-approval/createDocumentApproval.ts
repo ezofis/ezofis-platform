@@ -1,5 +1,9 @@
 import formApi from '@/api/form/form'
 import workflowApi from '@/api/workflow/workflow'
+import {
+  findFormIdByName,
+  findWorkflowIdByName,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
 import authUserStore from '@/stores/authUserStore'
 import documentApprovalPayloads from './documentApprovalPayloads.json'
 
@@ -46,16 +50,33 @@ export const createDocumentApprovalFormAndWorkflow = async () => {
     return { error: 'User session not found' }
   }
 
-  const formRes = await formApi.createForm(
-    JSON.parse(JSON.stringify(documentApprovalPayloads.formPayload)),
-  )
-  if (formRes.error) {
-    return {
-      error: `Failed to create Document Approval form: ${formRes.error}`,
-    }
+  // Reuse the form and workflow when an earlier (failed) setup run or the
+  // other setup (AP / DMS) already created them, so setup can be run again.
+  const [existingFormId, existingWorkflowId] = await Promise.all([
+    findFormIdByName(
+      documentApprovalPayloads.formPayload.settings.general.name,
+    ),
+    findWorkflowIdByName(
+      documentApprovalPayloads.workflowPayload.settings.general.name,
+    ),
+  ])
+  if (existingWorkflowId) {
+    return { error: '' }
   }
 
-  const formId = readCreatedFormId(formRes.data)
+  let formId = existingFormId
+  if (!formId) {
+    const formRes = await formApi.createForm(
+      JSON.parse(JSON.stringify(documentApprovalPayloads.formPayload)),
+    )
+    if (formRes.error) {
+      return {
+        error: `Failed to create Document Approval form: ${formRes.error}`,
+      }
+    }
+    formId = readCreatedFormId(formRes.data)
+  }
+
   if (!formId) {
     return {
       error:
