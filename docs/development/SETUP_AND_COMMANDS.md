@@ -6,7 +6,7 @@ Nothing here has been run during this analysis. Treat these as the documented co
 Copy `apps/web/.env.example` to `apps/web/.env` and set the values. `VITE_BASE_URL` is required by `apps/web/src/env.ts`. It can be a full address or a path such as `/`, which means "the site the page was opened on" (`apps/web/src/utils/origin.ts`), so one build works on every name it is served on (see `docs/devops/custom-domains.md`).
 
 ```bash
-cd app
+cd apps/web
 npm install            # only package-lock.json is committed; Dockerfile uses `npm ci`
 npm run dev            # Vite on http://localhost:3000
 npm run build          # lingui extract + compile, vite build, tsc
@@ -27,7 +27,7 @@ Capacitor: `npx cap sync android|ios` after `npm run build`. The exact release s
 Requirements: .NET 10 SDK, PostgreSQL (for a scratch DB: `docker compose -f services/api/docker-compose.postgres.yml up -d`, port 5433).
 
 ```bash
-cd api
+cd services/api
 dotnet restore SaaSApp.sln
 dotnet build SaaSApp.sln
 dotnet test SaaSApp.sln                  # xUnit: Workflow.Infrastructure.Tests, Reporting.Infrastructure.Tests
@@ -39,7 +39,7 @@ Lint/format: no analyzer or `dotnet format` config was found. Unknown – needs 
 
 ## Agents — `services/agents/`
 ```bash
-cd agents
+cd services/agents
 docker compose up -d                              # app on :8010, Postgres+pgvector :5432, Redis :6379 (needs services/agents/.env)
 docker compose --profile monitoring up -d         # also Prometheus + Grafana
 pip install -r requirements.txt                   # local, Python 3.12
