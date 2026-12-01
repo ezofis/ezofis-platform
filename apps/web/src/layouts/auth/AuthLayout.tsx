@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation, useSearch } from '@tanstack/react-router'
+import { useRouterState, useSearch } from '@tanstack/react-router'
 import { useIsMobile } from '@/pages/mobile'
 import {
   useWhiteLabelDocumentTitle,
@@ -15,10 +15,14 @@ interface Props {
 }
 
 const AuthLayout = ({ children }: Props) => {
-  const location = useLocation()
+  // The page that is on screen, not the one being opened: the URL changes before the next page has loaded, and the layout
+  // used to switch to the split one with the side feature panels for that moment (e.g. Complete setup to Personalize).
+  const currentPath = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  })
   const search: Record<string, unknown> = useSearch({ strict: false }) as any
   const isMobile = useIsMobile()
-  const pathname = location.pathname.replace(/\/$/, '')
+  const pathname = currentPath.replace(/\/$/, '')
   const isResetPassword =
     pathname === '/account-creation' || pathname === '/setup'
 

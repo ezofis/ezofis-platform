@@ -1,4 +1,5 @@
 import { createRouter } from '@tanstack/react-router'
+import PageLoader from '@/components/common/PageLoader'
 import SomethingWentWrong from '@/components/common/SomethingWentWrong'
 import { isChunkLoadError, reloadOnceForChunkError } from '@/lib/chunk-reload'
 import { captureException } from '@/lib/posthog'
@@ -11,6 +12,11 @@ export const router = createRouter({
   },
   // A page that crashes shows the friendly screen (never the error text) and is reported to PostHog.
   defaultErrorComponent: SomethingWentWrong,
+  // A page whose files or data are still loading shows a spinner instead of a blank screen (only after a short wait,
+  // so quick page changes do not flash it).
+  defaultPendingComponent: PageLoader,
+  defaultPendingMinMs: 250,
+  defaultPendingMs: 80,
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
   defaultStructuralSharing: true,

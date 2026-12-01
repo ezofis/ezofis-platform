@@ -109,6 +109,41 @@
     class="scrollbar bg-surface font-inter text-13 text-gray-11 selection:bg-primary-9 selection:text-white"
   >
     <div id="app"></div>
+    <!-- Shown until the app starts (a full reload, e.g. after Activate workspace, is otherwise a blank screen). It sits
+         next to #app, not inside it: main.tsx only renders into an empty #app. The CSS hides it as soon as the app has
+         rendered. Neutral on purpose: white-label sites must not show an EZOFIS brand here. -->
+    <div id="boot-splash">
+      <div class="boot-spinner"></div>
+    </div>
+    <style>
+      #boot-splash {
+        /* Same box as the app's page loader (the top 60% of the screen), so the spinner does not jump. */
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 60vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #app:not(:empty) ~ #boot-splash {
+        display: none;
+      }
+      .boot-spinner {
+        width: 32px;
+        height: 32px;
+        border: 3px solid #e4defc;
+        border-top-color: #7c5cff;
+        border-radius: 50%;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
