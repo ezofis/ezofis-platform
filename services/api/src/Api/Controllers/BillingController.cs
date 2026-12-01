@@ -37,10 +37,7 @@ public sealed class BillingController(
         });
     }
 
-    /// <summary>
-    /// The Starter plan as Stripe holds it, for the Upgrade page: name, amounts in cents (monthly, yearly when offered,
-    /// one-time setup fee), currency, user limit and AI credits. 503 when Stripe is not set up or cannot be read.
-    /// </summary>
+    /// <summary>The Starter plan as Stripe holds it, for the Upgrade page (amounts in cents); 503 when Stripe is not set up or cannot be read.</summary>
     [HttpGet("plan")]
     public Task<IActionResult> Plan(CancellationToken ct) => Run(async () =>
     {

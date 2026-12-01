@@ -4951,6 +4951,30 @@
         }
       }
     },
+    "/api/license/billing/plan": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "The Starter plan as Stripe holds it, for the Upgrade page (amounts in cents); 503 when Stripe is not set up or cannot be read.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/license/billing/checkout": {
       "post": {
         "tags": [
