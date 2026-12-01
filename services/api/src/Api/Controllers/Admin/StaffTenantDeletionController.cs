@@ -24,10 +24,10 @@ public sealed class StaffTenantDeletionController(TenantDeletionService deletion
 
     private Guid? CallerTenantId => Guid.TryParse(User.FindFirstValue("tid"), out var id) ? id : null;
 
-    /// <summary>Owner emails for the picker (owners only).</summary>
+    /// <summary>Owner emails for the picker (owners only), most recent first. <paramref name="limit"/>: 1–2000, default 20.</summary>
     [HttpGet("owners")]
-    public async Task<IActionResult> Owners([FromQuery] string? search, CancellationToken ct) =>
-        Ok(await deletion.SearchOwnersAsync(search, ct));
+    public async Task<IActionResult> Owners([FromQuery] string? search, [FromQuery] int? limit, CancellationToken ct) =>
+        Ok(await deletion.SearchOwnersAsync(search, limit, ct));
 
     /// <summary>What would be deleted and kept for this owner email. Read only.</summary>
     [HttpGet("preview")]

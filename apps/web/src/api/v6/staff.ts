@@ -430,10 +430,11 @@ const deletionBase = '/admin/staff/tenant-deletion'
 
 export const searchTenantOwners = async (
   search: string,
+  limit?: number,
 ): Promise<TenantOwnerMatch[]> =>
   (
     await axiosV6.get<TenantOwnerMatch[]>(`${deletionBase}/owners`, {
-      params: { search },
+      params: { limit, search },
     })
   ).data
 

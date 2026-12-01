@@ -1,8 +1,8 @@
 import type { AxiosError } from 'axios'
 import { useLingui } from '@lingui/react/macro'
-import { useDebouncedValue } from '@mantine/hooks'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import type { Option } from '@/types/option'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import {
   deleteTenants,
@@ -16,6 +16,7 @@ import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Card from '@/components/base/Card'
 import Icon from '@/components/base/icon/Icon'
+import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
 import { formatDate } from '../license/helpers'
@@ -41,14 +42,19 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
   const [typed, setTyped] = useState('')
   const [report, setReport] = useState<null | TenantDeletionReport>(null)
   const [error, setError] = useState<null | string>(null)
-  const [search] = useDebouncedValue(email.trim(), 250)
-
+  // Every owner email (most recent first); the select filters them as you type.
   const owners = useQuery({
-    enabled: !preview && search.length >= 2,
-    queryKey: ['staff', 'tenant-owners', search],
+    queryKey: ['staff', 'tenant-owners'],
     retry: false,
-    queryFn: () => searchTenantOwners(search),
+    queryFn: () => searchTenantOwners('', 2000),
   })
+  const ownerOptions: Option[] = (owners.data ?? []).map((o) => ({
+    description: o.tenants === 1 ? t`1 tenant` : `${o.tenants} ${t`tenants`}`,
+    id: o.email,
+    name: o.email,
+    value: o.email,
+  }))
+  const selectedOwner = ownerOptions.find((o) => o.id === email) ?? null
 
   const onError = (e: AxiosError) =>
     setError(
@@ -226,51 +232,33 @@ const DeleteTenantPanel = ({ onBack }: Props) => {
     <Page onBack={onBack}>
       <Card>
         <div className='space-y-4'>
-          <form
-            className='flex items-end gap-2'
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (email.trim()) runPreview(email)
-            }}
-          >
+          <div className='flex items-end gap-2'>
             <div className='flex-1'>
-              <InputText
+              <InputSelect
                 label={t`Owner email`}
-                placeholder={t`Type or search an owner email`}
-                value={email}
-                autoFocus
-                onChange={(value) => {
-                  setEmail(value)
-                  if (preview) reset()
+                loading={owners.isLoading}
+                options={ownerOptions}
+                placeholder={t`Choose an owner email`}
+                searchPlaceholder={t`Search email`}
+                value={selectedOwner}
+                searchable
+                onChange={(option) => {
+                  if (option) runPreview(String(option.value))
+                  else startOver()
                 }}
               />
             </div>
-            <Button
-              disabled={!email.trim()}
-              label={t`Preview`}
-              loading={load.isPending}
-              type='submit'
-              variant='outline'
-            />
-          </form>
-
-          {!preview && (owners.data?.length ?? 0) > 0 && (
-            <ul className='max-h-48 overflow-auto rounded-lg border border-gray-3'>
-              {owners.data!.map((o) => (
-                <li key={o.email}>
-                  <button
-                    className='flex w-full items-center justify-between px-3 py-2 text-left text-13 hover:bg-gray-2'
-                    type='button'
-                    onClick={() => runPreview(o.email)}
-                  >
-                    <span className='text-gray-13'>{o.email}</span>
-                    <span className='text-12 text-gray-10'>
-                      {o.tenants} {o.tenants === 1 ? t`tenant` : t`tenants`}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {preview && (
+              <Button
+                label={t`Refresh`}
+                loading={load.isPending}
+                variant='outline'
+                onClick={() => runPreview(email)}
+              />
+            )}
+          </div>
+          {owners.error && (
+            <Alert text={t`The owner list could not be read.`} variant='red' />
           )}
 
           {error && <Alert text={error} variant='red' />}

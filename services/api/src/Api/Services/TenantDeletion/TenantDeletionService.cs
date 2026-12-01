@@ -105,19 +105,26 @@ public sealed partial class TenantDeletionService(
 
     private static string Normalize(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
-    /// <summary>Owner emails matching the search, for the picker. Owners only, never plain members.</summary>
-    public async Task<IReadOnlyList<TenantOwnerMatch>> SearchOwnersAsync(string? search, CancellationToken ct)
+    /// <summary>
+    /// Owner emails for the picker: matching the search, or the most recent owners when the search is empty.
+    /// Owners only, never plain members.
+    /// </summary>
+    public async Task<IReadOnlyList<TenantOwnerMatch>> SearchOwnersAsync(string? search, int? limit, CancellationToken ct)
     {
         var s = (search ?? string.Empty).Trim();
-        if (s.Length < 2) return [];
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var like = $"%{s}%";
-        var rows = await db.Tenants.AsNoTracking()
-            .Where(t => t.Email != null && EF.Functions.ILike(t.Email, like))
+        var q = db.Tenants.AsNoTracking().Where(t => t.Email != null && t.Email != "");
+        if (s.Length > 0)
+        {
+            // Match the text literally (an email can contain "_").
+            var like = "%" + s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            q = q.Where(t => EF.Functions.ILike(t.Email!, like));
+        }
+        var rows = await q
             .GroupBy(t => t.Email!.ToLower())
-            .Select(g => new { Email = g.Key, Count = g.Count() })
-            .OrderBy(g => g.Email)
-            .Take(20)
+            .Select(g => new { Email = g.Key, Count = g.Count(), Latest = g.Max(t => t.CreatedAtUtc) })
+            .OrderByDescending(g => g.Latest)
+            .Take(Math.Clamp(limit ?? 20, 1, 2000))
             .ToListAsync(ct);
         return rows.Select(r => new TenantOwnerMatch(r.Email, r.Count)).ToList();
     }
