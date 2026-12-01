@@ -347,6 +347,13 @@ def name_similarity(left: str, right: str) -> float:
         return 1.0
     if a in b or b in a:
         return 0.85
+    # OCR can drop or add spaces: compare once more without them.
+    compact_a = a.replace(" ", "")
+    compact_b = b.replace(" ", "")
+    if compact_a == compact_b:
+        return 1.0
+    if compact_a in compact_b or compact_b in compact_a:
+        return 0.85
     tokens_a = set(a.split())
     tokens_b = set(b.split())
     if not tokens_a or not tokens_b:

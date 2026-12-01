@@ -73,6 +73,14 @@ async def run(ctx: ApContext) -> ApSkillResult:
             other_sim = await _vendor_similarity(ctx, vendor, other)
             if other_sim > sim:
                 sim, expected = other_sim, other
+        # po_match already asked the LLM whether the invoice supplier is the PO supplier: reuse that answer.
+        from app.ap_skills.text_compare_llm import verdict_score
+
+        verdict = (po_match.get("text_compare") or {}).get("supplier") if isinstance(po_match, dict) else None
+        llm_sim = verdict_score(verdict)
+        if llm_sim is not None:
+            sim = llm_sim
+            expected = str(verdict.get("po_value") or expected)
         matched = sim >= 0.85
         return ApSkillResult(
             skill_id=SKILL_ID,
