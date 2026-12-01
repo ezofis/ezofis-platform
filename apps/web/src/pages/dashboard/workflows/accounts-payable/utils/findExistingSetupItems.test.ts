@@ -28,7 +28,23 @@ describe('findExistingSetupItems', () => {
     expect(await findRepositoryIdByName('Accounts Payable')).toBe('b')
     expect(get).toHaveBeenCalledWith('/repositories', {
       headers: { 'X-Tenant-Id': 't1' },
+      skipCancellation: true,
     })
+  })
+
+  it('never lets one lookup cancel another (same URL, run in parallel)', async () => {
+    get.mockResolvedValue({ data: { items: [] } })
+    await Promise.all([
+      findRepositoryIdByName('a'),
+      findFormIdByName('b'),
+      findFormIdByName('c'),
+      findWorkflowIdByName('d'),
+      formHasEntries('f1'),
+    ])
+    expect(get).toHaveBeenCalledTimes(5)
+    for (const call of get.mock.calls) {
+      expect(call[1]).toMatchObject({ skipCancellation: true })
+    }
   })
 
   it('returns empty when nothing matches', async () => {
