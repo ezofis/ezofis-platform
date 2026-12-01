@@ -12,7 +12,7 @@ import MenuItem from './components/MenuItem'
 
 interface Props {
   menus: Menus
-  /** Only the logo (shared-link sessions): no demo button or expand toggle. */
+  /** Shared-link sessions: no menus or expand toggle; the Request a Demo (contact us) button stays. */
   logoOnly?: boolean
 }
 
@@ -46,46 +46,44 @@ const SidebarSmall = ({ logoOnly = false, menus }: Props) => {
           </ScrollArea>
         </div>
 
-        {logoOnly ? null : (
-          <div className='flex flex-col items-center gap-3'>
-            {/* Hover: the same AP Automation card as the open sidebar, beside the button. */}
-            <HoverCard
-              closeDelay={150}
-              offset={10}
-              openDelay={100}
-              position='right-end'
-              shadow='lg'
-              width={260}
-              withinPortal
-              classNames={{
-                dropdown: 'border-0 bg-transparent p-0 shadow-none',
-              }}
-            >
-              <HoverCard.Target>
-                <button
-                  aria-current={isDemoFormOpen ? 'page' : undefined}
-                  aria-label={t`Request a Demo`}
-                  type='button'
-                  className={cn(
-                    'group relative flex size-8 items-center justify-center rounded-lg transition-all duration-200 hover:bg-gray-2 active:scale-95',
-                    isDemoFormOpen && 'bg-gray-3',
-                  )}
-                  onClick={() => openDemoForm()}
-                >
-                  <AiBrandIcon
-                    className='relative size-4'
-                    variant='outline-purple'
-                  />
-                </button>
-              </HoverCard.Target>
-              <HoverCard.Dropdown>
-                <SidebarCTA className='m-0' />
-              </HoverCard.Dropdown>
-            </HoverCard>
+        <div className='flex flex-col items-center gap-3'>
+          {/* Hover: the same AP Automation card as the open sidebar, beside the button. */}
+          <HoverCard
+            closeDelay={150}
+            offset={10}
+            openDelay={100}
+            position='right-end'
+            shadow='lg'
+            width={260}
+            withinPortal
+            classNames={{
+              dropdown: 'border-0 bg-transparent p-0 shadow-none',
+            }}
+          >
+            <HoverCard.Target>
+              <button
+                aria-current={isDemoFormOpen ? 'page' : undefined}
+                aria-label={t`Request a Demo`}
+                type='button'
+                className={cn(
+                  'group relative flex size-8 items-center justify-center rounded-lg transition-all duration-200 hover:bg-gray-2 active:scale-95',
+                  isDemoFormOpen && 'bg-gray-3',
+                )}
+                onClick={() => openDemoForm()}
+              >
+                <AiBrandIcon
+                  className='relative size-4'
+                  variant='outline-purple'
+                />
+              </button>
+            </HoverCard.Target>
+            <HoverCard.Dropdown>
+              <SidebarCTA className='m-0' />
+            </HoverCard.Dropdown>
+          </HoverCard>
 
-            <SidebarToggle tooltipPosition='right' />
-          </div>
-        )}
+          {!logoOnly && <SidebarToggle tooltipPosition='right' />}
+        </div>
       </div>
     </aside>
   )
