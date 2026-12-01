@@ -340,6 +340,29 @@ export function createApp(deps: AppDeps) {
     return conn;
   }
 
+  /**
+   * The SDK opens the GET event stream with headers only and writes its first bytes at its 15 s keep-alive. Azure's front
+   * end holds a response's headers until body bytes arrive, so clients saw the stream open after 15 s, and some (the
+   * official TypeScript client) stalled until then. An SSE comment right after the headers opens the stream at once;
+   * clients ignore comments.
+   */
+  function primeEventStream(res: Response): void {
+    const writeHead = res.writeHead.bind(res) as (...args: unknown[]) => Response;
+    res.writeHead = ((...args: unknown[]) => {
+      const out = writeHead(...args);
+      if (res.statusCode === 200 && isEventStream(res, args)) res.write(': open\n\n');
+      return out;
+    }) as Response['writeHead'];
+  }
+
+  function isEventStream(res: Response, writeHeadArgs: unknown[]): boolean {
+    const fromArgs = writeHeadArgs.find((a): a is Record<string, unknown> => typeof a === 'object' && a !== null && !Array.isArray(a));
+    const type = fromArgs
+      ? Object.entries(fromArgs).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
+      : res.getHeader('content-type');
+    return String(type ?? '').includes('text/event-stream');
+  }
+
   function unauthorized(res: Response): void {
     res.setHeader('WWW-Authenticate', 'Bearer realm="ezofis-mcp"');
     rpcError(res, 401, -32000, 'Send an EZOFIS MCP key: Authorization: Bearer ezm_…');
@@ -395,7 +418,9 @@ export function createApp(deps: AppDeps) {
     const key = bearerKey(req);
     if (!key) return unauthorized(res);
     const conn = existing(req, res, key);
-    if (conn) await conn.transport.handleRequest(req, res);
+    if (!conn) return;
+    if (req.method === 'GET') primeEventStream(res);
+    await conn.transport.handleRequest(req, res);
   };
   app.get('/mcp', streamOrEnd);
   app.delete('/mcp', streamOrEnd);

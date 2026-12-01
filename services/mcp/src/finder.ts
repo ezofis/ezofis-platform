@@ -53,7 +53,7 @@ function stem(word: string): string {
   return word;
 }
 
-const STOP = new Set(['a', 'an', 'the', 'my', 'to', 'of', 'for', 'in', 'on', 'and', 'or', 'with', 'from', 'all', 'me', 'i', 'it', 'is', 'this', 'that', 'how', 'do', 'can']);
+const STOP = new Set(['a', 'an', 'the', 'my', 'to', 'of', 'for', 'in', 'on', 'and', 'or', 'with', 'from', 'all', 'me', 'i', 'it', 'is', 'this', 'that', 'how', 'do', 'can', 'new']);
 
 export function tokenize(text: string): string[] {
   return text
@@ -80,7 +80,59 @@ interface Doc {
   name: string;
   tf: Map<string, number>;
   length: number;
+  /** Words of the tool's name and title: what the tool does. */
+  nameWords: Set<string>;
+  /** The tool deletes, revokes, cancels or trashes something. */
+  removes: boolean;
 }
+
+/** Query words that ask to remove something. Only then may a removing tool rank on equal terms. */
+const REMOVE_WORDS = new Set(['delete', 'remove', 'trash', 'purge', 'cancel', 'revoke', 'erase', 'destroy', 'clear', 'empty', 'permanent', 'permanently', 'discard', 'unshare']);
+/** Name words that mark a removing tool (besides the destructive safety class). */
+const REMOVING_NAME_WORDS = new Set(['delete', 'remove', 'trash', 'purge', 'cancel', 'revoke', 'permanently', 'empty']);
+/** How far a removing tool drops when the person did not ask to remove anything (design 5.6: the finder never leads with a delete). */
+const REMOVE_PENALTY = 0.35;
+/** How much a tool gains when its own name says what the person asked for (all of their words: doubles). */
+const NAME_BOOST = 1;
+
+/**
+ * What the person wants to do → the name words of tools that do it. The verb says more than the object: "upload invoice"
+ * wants an upload tool, not the AP agent that reads invoices.
+ */
+const ACTIONS: Record<string, string[]> = {
+  upload: ['upload'],
+  attach: ['upload', 'attach', 'attachment'],
+  download: ['download', 'link'],
+  share: ['share'],
+  approve: ['approve', 'act'],
+  reject: ['reject', 'act'],
+  start: ['start', 'create'],
+  create: ['create', 'start', 'add'],
+  add: ['add', 'create', 'upload'],
+  publish: ['publish'],
+  delete: ['delete', 'trash', 'remove', 'purge', 'permanently'],
+  remove: ['delete', 'trash', 'remove', 'purge', 'revoke'],
+  search: ['search', 'query', 'list', 'find'],
+  find: ['search', 'query', 'list', 'find'],
+  list: ['list', 'search', 'query'],
+  evaluate: ['evaluation', 'evaluate'],
+  run: ['run', 'start', 'try'],
+  sign: ['sign'],
+  comment: ['comment'],
+  move: ['move'],
+  rename: ['rename', 'update'],
+  edit: ['update', 'edit', 'set'],
+  update: ['update', 'edit', 'set'],
+  summarize: ['summary', 'summarize'],
+  summarise: ['summary', 'summarize'],
+  classify: ['classify'],
+};
+/** Verbs that only read: a read-only tool is what the person wants. */
+const READ_ACTIONS = new Set(['download', 'search', 'find', 'list']);
+/** A tool whose name does none of the asked actions. */
+const OFF_ACTION = 0.5;
+/** A read-only tool when the person asked to change something ("upload a file" wants the upload, not its status). */
+const READ_WHEN_DOING = 0.7;
 
 export interface FinderHit {
   tool: CatalogTool;
@@ -111,14 +163,21 @@ export class ToolFinder {
       const tf = new Map<string, number>();
       for (const w of words) tf.set(w, (tf.get(w) ?? 0) + 1);
       for (const w of tf.keys()) this.df.set(w, (this.df.get(w) ?? 0) + 1);
-      return { name: t.name, tf, length: words.length };
+      const nameSet = new Set(nameWords);
+      const removes = m.safety === 'destructive' || [...nameSet].some((w) => REMOVING_NAME_WORDS.has(w));
+      return { name: t.name, tf, length: words.length, nameWords: nameSet, removes };
     });
     this.avgLength = this.docs.reduce((n, d) => n + d.length, 0) / Math.max(1, this.docs.length);
   }
 
   search(query: string, filter: (tool: CatalogTool) => boolean = () => true, limit = 10): FinderHit[] {
-    const terms = expand(tokenize(query));
+    const own = [...new Set(tokenize(query))];
+    const terms = expand(own);
     if (!terms.size) return [];
+    const asksToRemove = own.some((w) => REMOVE_WORDS.has(w));
+    const verbs = own.filter((w) => w in ACTIONS);
+    const doers = new Set(verbs.flatMap((v) => ACTIONS[v]!.map(stem)));
+    const changes = verbs.some((v) => !READ_ACTIONS.has(v));
     const N = this.docs.length;
     const k1 = 1.2;
     const b = 0.75;
@@ -136,7 +195,16 @@ export class ToolFinder {
         score += weight * idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * d.length) / this.avgLength)));
         matched.push(term);
       }
-      if (score > 0) hits.push({ tool, score, matched });
+      if (score <= 0) continue;
+      // The person's own words that the tool's name or title carries: "upload a file" should lead with a tool named for uploading.
+      const named = own.filter((w) => d.nameWords.has(w)).length;
+      score *= 1 + (NAME_BOOST * named) / own.length;
+      if (d.removes && !asksToRemove) score *= REMOVE_PENALTY;
+      if (verbs.length) {
+        if (![...d.nameWords].some((w) => doers.has(w))) score *= OFF_ACTION;
+        if (changes && (tool._meta['ezofis/mcp'] as ToolMeta).safety === 'read') score *= READ_WHEN_DOING;
+      }
+      hits.push({ tool, score, matched });
     }
     hits.sort((a, b2) => b2.score - a.score || a.tool.name.localeCompare(b2.tool.name));
     return hits.slice(0, limit);
