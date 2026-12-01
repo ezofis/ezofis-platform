@@ -77,7 +77,7 @@ class NameEmbedder:
             return 0.0
         na = normalize_name(a)
         nb = normalize_name(b)
-        if na == nb:
+        if na == nb or na.replace(" ", "") == nb.replace(" ", ""):
             return 1.0
         left_vec = self._vectors.get(a)
         right_vec = self._vectors.get(b)

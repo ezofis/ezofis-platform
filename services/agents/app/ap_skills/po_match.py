@@ -224,6 +224,29 @@ async def run(ctx: ApContext) -> ApSkillResult:
             other_sim = name_score(inv_vendor, other)
             if other_sim > sim:
                 sim, po_vendor = other_sim, other
+
+    # One LLM call for every text comparison (supplier, addresses, terms) and the line pairing.
+    # Numbers stay in code below; without an answer the embedding / letter scores above are kept.
+    from app.ap_skills.agent_validation_response import _field_matching, _invoice_lines, _line_matching, _po_lines
+    from app.ap_skills.text_compare_llm import compare_with_llm, verdict_score
+
+    po_dict = po if isinstance(po, dict) else {}
+    comparison = await compare_with_llm(
+        ctx,
+        invoice,
+        po_dict,
+        po_vendor_names=po_vendor_names(po_dict),
+        invoice_lines=_invoice_lines(invoice),
+        po_lines=_po_lines(po_dict),
+    )
+    llm_fields: dict[str, Any] = (comparison or {}).get("fields") or {}
+    llm_pairs = (comparison or {}).get("line_pairs")
+    supplier_verdict = llm_fields.get("supplier")
+    llm_sim = verdict_score(supplier_verdict)
+    if llm_sim is not None:
+        sim = llm_sim
+        po_vendor = str(supplier_verdict.get("po_value") or po_vendor)
+        name_score = _with_supplier_verdict(name_score, inv_vendor, po_vendor_names(po_dict), llm_sim)
     score += round(30.0 * sim, 2)
     if sim >= 0.85:
         reasons.append("Vendor matches PO.")
@@ -244,11 +267,6 @@ async def run(ctx: ApContext) -> ApSkillResult:
     elif inv_total is None or po_total is None:
         reasons.append("Missing total on invoice or PO.")
 
-    from app.ap_skills.agent_validation_response import _field_matching, _invoice_lines, _line_matching, _po_lines
-    from app.ap_skills.line_pair_llm import pair_lines_with_llm
-
-    po_dict = po if isinstance(po, dict) else {}
-    llm_pairs = await pair_lines_with_llm(ctx, _invoice_lines(invoice), _po_lines(po_dict))
     line_matching = _line_matching(invoice, po_dict, text_score=name_score, llm_pairs=llm_pairs)
     if line_matching:
         average = sum(float(row.get("Line Score") or 0) for row in line_matching) / len(line_matching)
@@ -281,7 +299,11 @@ async def run(ctx: ApContext) -> ApSkillResult:
     po_row = build_po_row(invoice, po if isinstance(po, dict) else {})
     if po_row:
         data["po_row"] = po_row
-    data["field_matching"] = _field_matching(invoice, po_dict, text_score=name_score)
+    data["field_matching"] = _field_matching(invoice, po_dict, text_score=name_score) + _llm_field_rows(
+        invoice, po_dict, llm_fields
+    )
+    if llm_fields:
+        data["text_compare"] = llm_fields
     data["line_matching"] = line_matching
     _stamp_invoice_line_scores(invoice, po_dict, matched=data["line_matching"])
     return ApSkillResult(
@@ -338,6 +360,42 @@ async def _sandbox_master_form_id(ctx: ApContext) -> str | None:
     if not form_id or not await po_auto_master.can_auto_add(ctx, form_id):
         return None
     return form_id
+
+
+def _with_supplier_verdict(name_score, inv_vendor: str, po_names: list[str], llm_sim: float):
+    """The same scorer, except the invoice vendor against any PO vendor name uses the LLM verdict."""
+    from app.ap_skills.types import normalize_name
+
+    inv_key = normalize_name(inv_vendor or "")
+    po_keys = {normalize_name(name) for name in po_names if name}
+
+    def score(left: str, right: str) -> float:
+        if inv_key and normalize_name(left or "") == inv_key and normalize_name(right or "") in po_keys:
+            return llm_sim
+        return name_score(left, right)
+
+    return score
+
+
+def _llm_field_rows(invoice: dict[str, Any], po: dict[str, Any], llm_fields: dict[str, Any]) -> list[dict[str, Any]]:
+    """Field-matching rows for the LLM-compared text fields (addresses, terms). Shown only; not part of the score."""
+    from app.ap_skills.agent_validation_response import _display
+    from app.ap_skills.text_compare_llm import TEXT_FIELDS, verdict_score
+
+    rows: list[dict[str, Any]] = []
+    for key, label, inv_keys, po_keys in TEXT_FIELDS:
+        value = verdict_score(llm_fields.get(key))
+        if value is None:
+            continue
+        rows.append(
+            {
+                "Field": label,
+                "Invoice Value": _display(field_text(invoice, *inv_keys)),
+                "PO Value": _display(field_text(po, *po_keys)),
+                "Score": round(value * 100.0, 2),
+            }
+        )
+    return rows
 
 
 async def _name_score_fn(ctx: ApContext, invoice: dict[str, Any], po: dict[str, Any], inv_vendor: str, po_vendor: str):
