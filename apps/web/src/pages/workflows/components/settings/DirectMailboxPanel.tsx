@@ -17,13 +17,15 @@ import {
 } from '@/lib/mailIntakeReturn'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
 import cn from '@/utils/cn'
-import { MAIL_INTAKE_RETRY_EVENT } from './MailIntakeReturnFlow'
 import MailboxConnectGuide from './MailboxConnectGuide'
+import { MAIL_INTAKE_RETRY_EVENT } from './MailIntakeReturnFlow'
 
 interface Props {
   /** Provider picked first in the connect guide; the user can switch it there. */
   defaultProvider: 'gmail' | 'outlook'
   workflowId: string
+  /** A mailbox was disconnected here (its connector id), so the node can drop it too. */
+  onDisconnected?: (connectorId: string) => void
   onError: (error: unknown) => void
 }
 
@@ -36,6 +38,7 @@ interface Props {
 export default function DirectMailboxPanel({
   defaultProvider,
   workflowId,
+  onDisconnected,
   onError,
 }: Props) {
   const { t } = useLingui()
@@ -64,6 +67,7 @@ export default function DirectMailboxPanel({
   const { data: alsoConnected = [] } = useQuery({
     enabled: emails.length > 0,
     queryKey: ['email-intake', 'also-connected', workflowId, emails.join(',')],
+    staleTime: 60 * 1000,
     queryFn: async () => {
       const all = await listEmailIntakeMailboxes()
       const otherIds = [
@@ -89,13 +93,16 @@ export default function DirectMailboxPanel({
         }),
       )
     },
-    staleTime: 60 * 1000,
   })
 
   const disconnect = useMutation({
     mutationFn: (mailboxId: string) => disconnectEmailIntakeMailbox(mailboxId),
     onError,
-    onSuccess: () => void refresh(),
+    onSuccess: (_data, mailboxId) => {
+      const gone = mailboxes.find((mailbox) => mailbox.id === mailboxId)
+      if (gone?.connectorId) onDisconnected?.(String(gone.connectorId))
+      void refresh()
+    },
   })
 
   const isOutlook = provider === 'outlook'
@@ -250,10 +257,10 @@ export default function DirectMailboxPanel({
         connectStep={connectForm}
         opened={guideOpen}
         provider={provider}
-        onProviderChange={isConnecting ? undefined : setProvider}
         onClose={() => {
           if (!isConnecting) setGuideOpen(false)
         }}
+        onProviderChange={isConnecting ? undefined : setProvider}
       />
 
       {withError ? (
@@ -310,7 +317,6 @@ export default function DirectMailboxPanel({
           </span>
         </div>
       ) : null}
-
     </div>
   )
 }
@@ -352,7 +358,9 @@ function MailboxRow({
       <span className='relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-gray-2'>
         <Icon
           className='size-5'
-          name={outlook ? 'vscode-icons:file-type-outlook' : 'logos:google-gmail'}
+          name={
+            outlook ? 'vscode-icons:file-type-outlook' : 'logos:google-gmail'
+          }
         />
         <span
           className={cn(
@@ -367,7 +375,10 @@ function MailboxRow({
       </span>
 
       <span className='min-w-0 flex-1'>
-        <span className='block truncate text-13 font-medium text-gray-12' title={label}>
+        <span
+          className='block truncate text-13 font-medium text-gray-12'
+          title={label}
+        >
           {label}
         </span>
         <span className='flex items-center gap-1.5 text-12 text-gray-10'>
@@ -387,7 +398,7 @@ function MailboxRow({
                 ? t`Needs attention`
                 : t`Off`}
           </span>
-          <span aria-hidden className='text-gray-7'>
+          <span className='text-gray-7' aria-hidden>
             ·
           </span>
           <span className='truncate'>{lastCheckText}</span>

@@ -460,15 +460,17 @@ public sealed class EmailIngestController : ControllerBase
         {
             var existing = (await EmailIngest.ListMailboxesAsync(cancellationToken))
                 .FirstOrDefault(m => m.ConnectorId == request.ConnectorId && m.WorkflowId == request.WorkflowId);
-            if (existing != null && !EmailIngestMasterSources.IsEmailIntake(existing.MasterSource))
-                return BadRequest(new { error = "This mailbox already feeds this workflow through invoice intake." });
-
+            // The same mailbox linked the older way (invoice intake, saved by the AP setup or the builder's Save before
+            // they used Email intake) is switched to Email intake, so it shows under Connected mailboxes. Its PO master
+            // form / connector stay on the mailbox.
             var upsert = new EmailIngestMailboxUpsertRequest(
                 request.ConnectorId,
                 request.WorkflowId,
                 IsEnabled: true,
                 PollIntervalMinutes: 0,
-                MasterSource: EmailIngestMasterSources.EmailIntake);
+                MasterSource: EmailIngestMasterSources.EmailIntake,
+                MasterFormId: existing?.MasterFormId,
+                MasterConnectorId: existing?.MasterConnectorId);
             var mailbox = existing == null
                 ? await EmailIngest.CreateMailboxAsync(upsert, cancellationToken)
                 : await EmailIngest.UpdateMailboxAsync(existing.Id, upsert, cancellationToken) ?? existing;
@@ -554,6 +556,40 @@ public sealed class EmailIngestController : ControllerBase
             catch (InvalidOperationException)
             {
                 // A copy that can't be removed now stays; the new connection still works.
+            }
+        }
+
+        // The same address linked the older way (invoice intake) through another connection: switch it off, or every
+        // email would start tickets twice in this workflow. It is kept (not deleted) with its PO master settings.
+        var olderLinks = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            .Where(m => m.Id != kept.Id
+                && m.WorkflowId == kept.WorkflowId
+                && m.IsEnabled
+                && !EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
+                && string.Equals(m.ExternalAccountEmail?.Trim(), email, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        foreach (var old in olderLinks)
+        {
+            try
+            {
+                await EmailIngest.UpdateMailboxAsync(
+                    old.Id,
+                    new EmailIngestMailboxUpsertRequest(
+                        old.ConnectorId,
+                        old.WorkflowId,
+                        IsEnabled: false,
+                        old.PollIntervalMinutes,
+                        old.QueryFilter,
+                        old.MasterSource,
+                        old.MasterFormId,
+                        old.MasterConnectorId,
+                        old.AttachmentExtensions),
+                    cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                // Left on if it can't be changed now; the new connection still works.
             }
         }
     }

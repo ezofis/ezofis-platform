@@ -35,6 +35,7 @@ import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/c
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { linkMailboxToMailWorkflows } from '@/pages/workflows/utils/linkWorkflowMailbox'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
 import WorkflowPreview from './components/WorkflowPreview'
@@ -793,6 +794,18 @@ const StepFour = () => {
             message: t`Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox.`,
             variant: 'info',
           })
+        }
+
+        // The same mailbox is the default for the account's other Gmail / Outlook workflows: they read mail too,
+        // without opening or saving them. In the background, so Activate does not wait for it.
+        const mailProvider = mailProviderOf(emailSettings.provider)
+        if (mailProvider) {
+          void linkMailboxToMailWorkflows({
+            connectorId: intakeConnectorId,
+            provider: mailProvider,
+          }).catch((err) =>
+            console.warn('Could not link the mailbox to other workflows:', err),
+          )
         }
       }
 
