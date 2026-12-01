@@ -12,6 +12,12 @@ validators:
   expect: size(po.lines) == 0 && po.total == null && vendor_similarity == 0.0 && invoice.lines.all(l, l.po_line == null)
   message: "When no PO was found, po has no lines and no total, vendor_similarity is 0 and no invoice line has a po_line."
   applies_to: po
+- id: A2-PO-LOOKED-UP
+  severity: error
+  when: doc_type == 'invoice' && invoice.po_number != '' && !po.found
+  expect: reason.matches('(?i)po[^.]*not found')
+  message: "The invoice shows a PO number but po is empty: look it up in the PO master with find_record now. Only if nothing is found, say 'PO not found' in reason."
+  applies_to: po
 - id: A2-FOUND-PO-HAS-NUMBER
   severity: error
   when: po.found
