@@ -105,6 +105,36 @@ export default function AiWorkflowBuilder({
     }
   }
 
+  const infoCard = (
+    <InfoCard
+      description={i18n._(WORKFLOW_AI_BUILDER_GUIDE.description)}
+      showVideo
+      title={i18n._(WORKFLOW_AI_BUILDER_GUIDE.title)}
+    />
+  )
+
+  const apSetupCard = (
+    <div className='flex w-full flex-col items-start gap-3 rounded-2xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors hover:border-primary-9/50 sm:flex-row sm:items-center'>
+      <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-2 text-primary-10'>
+        <Icon className='size-5' name='lucide:receipt-text' />
+      </div>
+      <div className='min-w-0 flex-1 text-left'>
+        <p className='text-sm font-semibold text-gray-12'>
+          {t`Accounts Payable automation`}
+        </p>
+        <p className='mt-0.5 text-xs text-gray-10'>
+          {t`Guided setup: connect email, ERP and storage, and the AP agent processes your invoices.`}
+        </p>
+      </div>
+      <Button
+        label={t`Get started`}
+        size='sm'
+        suffixIcon='lucide:arrow-right'
+        onClick={onApSetup}
+      />
+    </div>
+  )
+
   return (
     <motion.div
       animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -135,15 +165,12 @@ export default function AiWorkflowBuilder({
       </div>
 
       <div className='flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto p-6 pt-6 sm:pt-8 md:pt-10'>
+        {/* Until AP is set up, its guided setup comes first; the general tips move below. */}
         <div className='w-full max-w-3xl'>
-          <InfoCard
-            description={i18n._(WORKFLOW_AI_BUILDER_GUIDE.description)}
-            showVideo
-            title={i18n._(WORKFLOW_AI_BUILDER_GUIDE.title)}
-          />
+          {onApSetup ? apSetupCard : infoCard}
         </div>
         <div className='flex flex-col items-center gap-3 text-center'>
-          <div className='bg-purple-2 text-purple-11 flex h-12 w-12 items-center justify-center rounded-2xl'>
+          <div className='flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-2 text-purple-11'>
             <AiBrandIcon className='size-6' variant='outline-purple' />
           </div>
           <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
@@ -209,28 +236,6 @@ export default function AiWorkflowBuilder({
             })}
           </div>
 
-          {onApSetup && (
-            <div className='mt-2 flex w-full flex-col items-start gap-3 rounded-2xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors hover:border-primary-9/50 sm:flex-row sm:items-center'>
-              <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-2 text-primary-10'>
-                <Icon className='size-5' name='lucide:receipt-text' />
-              </div>
-              <div className='min-w-0 flex-1 text-left'>
-                <p className='text-sm font-semibold text-gray-12'>
-                  {t`Accounts Payable automation`}
-                </p>
-                <p className='mt-0.5 text-xs text-gray-10'>
-                  {t`Guided setup: connect email, ERP and storage, and the AP agent processes your invoices.`}
-                </p>
-              </div>
-              <Button
-                label={t`Get started`}
-                size='sm'
-                suffixIcon='lucide:arrow-right'
-                onClick={onApSetup}
-              />
-            </div>
-          )}
-
           <div className='mt-2 flex items-center justify-center gap-2 text-xs text-gray-9'>
             <span>{t`Or prefer to build from scratch?`}</span>
             <button
@@ -243,6 +248,8 @@ export default function AiWorkflowBuilder({
             </button>
           </div>
         </div>
+
+        {onApSetup && <div className='w-full max-w-3xl'>{infoCard}</div>}
       </div>
     </motion.div>
   )
