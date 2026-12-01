@@ -301,6 +301,33 @@ def test_important_case_wrong_blocks_even_when_overall_is_high(world):
     assert "all of them must be right" in ready["reasons"][0]["text"]
 
 
+def test_nine_of_ten_correct_is_not_ready_when_the_publish_gate_refuses(world):
+    """Readiness and the publish gate must agree: 90% right meets the 90% overall meter but not the gate's 100% pass rate for a kind of case."""
+    names = [f"c{i}" for i in range(10)]
+    plans = {n: [decide("qualify")] for n in names}
+    plans["c9"] = [decide("disqualify")]  # one wrong run of ten
+    c = world(plans)
+    add_cases(c, names=names, important=())
+    c.app.state.agent_builder_runner_factory = lambda request, r: AgentRunner(
+        c.repo, StaticModelResolver(ResolvedModel(label="x", primary=ModelConfig(model="fake-model", api_key="not-a-key"))),
+        client_factory=lambda _r: CaseClient(plans), validator_factory=cel_validator_factory())
+    ev = run_eval(c)
+    assert ev["meters"]["correct_decisions"]["value"] == 0.9
+
+    ready = c.get(AGENT + "/publish-readiness", headers=VIEWER).json()
+    assert ready["can_publish"] is False and ready["state"] == "blocked" and ready["headline"].startswith("Not ready to publish")
+    assert ready["meters"]["correct_decisions"]["ok"] is True  # the share of all runs alone would have said "ready"
+    assert [r["code"] for r in ready["reasons"]] == ["pass_rate_low"]
+    assert "90%" in ready["reasons"][0]["text"] and "100%" in ready["reasons"][0]["text"] and "critical" not in ready["reasons"][0]["text"]
+
+    import asyncio
+    from app.agent_builder.api import server_thresholds
+    from app.agent_builder.publish import PublishGateError, check_gate
+
+    with pytest.raises(PublishGateError):  # and the gate really refuses it
+        asyncio.run(check_gate(c.repo, c.repo.versions[c.draft], evaluation_id=None, server=server_thresholds()))
+
+
 def test_readiness_first_version_needs_the_minimum_cases_and_rules_can_be_replaced(world):
     c = world(first_version=True)
     assert c.get(AGENT + "/publish-readiness", headers=H).json()["reasons"][0]["code"] == "no_cases"
@@ -485,7 +512,7 @@ def test_reasons_are_plain_words():
     technical = ["the version changed after the evaluation ran; run the evaluation again", "case kind 'qualifier': critical pass rate 50% is below the required 90% (agent)",
                  "resource 'limits' was revision 1 in the evaluation but is revision 2 now; run the evaluation again", "3 evaluation run(s) were skipped", "something odd"]
     out = readiness.plain_judge_reasons(technical)
-    assert [r["code"] for r in out] == ["evaluation_out_of_date", "data_changed", "evaluation_incomplete", "cannot_verify"]
+    assert [r["code"] for r in out] == ["evaluation_out_of_date", "pass_rate_low", "data_changed", "evaluation_incomplete", "cannot_verify"]
     assert all("critical" not in r["text"] and "hash" not in r["text"] for r in out)
 
 

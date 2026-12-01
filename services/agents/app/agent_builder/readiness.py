@@ -74,9 +74,21 @@ _JUDGE_PATTERNS: list[tuple[re.Pattern[str], str, Optional[str]]] = [
     (re.compile(r"first version needs at least"), "too_few_cases", "The last evaluation used too few test cases for a first version. Add test cases and run the evaluation again."),
     (re.compile(r"did not record how many"), "cannot_verify", "The last evaluation cannot be checked against the minimum number of cases. Run the evaluation again."),
     (re.compile(r"did not run cleanly"), "evaluation_incomplete", "Some test cases did not run cleanly. Fix or remove them, then run the evaluation again."),
-    (re.compile(r"critical pass rate|overall match"), "", None),  # said by the meters below
+    # The publish gate also holds each kind of case to its own pass rate; the meters below only know the share of all runs and the important cases.
+    (re.compile(r"critical pass rate|overall match"), "pass_rate_low", None),  # the text is built from the numbers in the reason
     (re.compile(r"no critical cases"), "no_cases", "None of the cases says what the right decision is. Give each case an expected decision."),
 ]
+
+
+def _pass_rate_text(reason: str) -> str:
+    """One plain sentence for a pass-rate reason of ``publish.judge`` (the numbers are kept, the technical words are not)."""
+    kind = re.search(r"case kind '([^']*)': critical pass rate (\S+) is below the required (\S+)", reason)
+    if kind:
+        return f"Test cases of the kind '{kind.group(1)}' were right on {kind.group(2)} of the runs; {kind.group(3)} is needed to publish."
+    overall = re.search(r"overall match (\S+) is below the required (\S+)", reason)
+    if overall:
+        return f"The agent was right on {overall.group(1)} of the runs that say what the right decision is; {overall.group(2)} is needed to publish."
+    return "The agent is not right often enough to publish."
 
 
 def plain_judge_reasons(technical: list[str]) -> list[dict[str, Any]]:
@@ -85,7 +97,11 @@ def plain_judge_reasons(technical: list[str]) -> list[dict[str, Any]]:
     for r in technical:
         for pattern, code, text in _JUDGE_PATTERNS:
             if pattern.search(r):
-                if code and not any(x["code"] == code for x in out):
+                if code == "pass_rate_low":
+                    text = _pass_rate_text(r)
+                    if not any(x["text"] == text for x in out):
+                        out.append({"code": code, "text": text, "action": "fix_cases"})
+                elif code and not any(x["code"] == code for x in out):
                     out.append({"code": code, "text": text, "action": "run_evaluation" if code != "no_cases" else "fix_cases"})
                 break
         else:
@@ -229,7 +245,7 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
         evaluation = _eval_view(completed, stale)
         results = await repo.list_eval_results(str(completed["id"]))
         meters = meters_from_results(results, tags, rules, case_count=len(cases))
-        reasons += [j for j in judged if j['code'] not in {r['code'] for r in reasons}]
+        reasons += [j for j in judged if j["code"] != "pass_rate_low" and j["code"] not in {r["code"] for r in reasons}]
         if not stale and not any(r["code"] in ("no_cases",) for r in judged):
             cd, ic = meters["correct_decisions"], meters["important_cases"]
             if not cd["ok"]:
@@ -239,6 +255,11 @@ async def build_readiness(repo: Any, agent: dict[str, Any], *, gate_enabled: boo
                 reasons.append({"code": "important_cases_wrong", "action": "fix_cases",
                                 "text": f"It was right on {pct(ic['value'])} of the important cases; all of them must be right."
                                 if ic["threshold"] >= 1 else f"It was right on {pct(ic['value'])} of the important cases; at least {pct(ic['threshold'])} is needed."})
+            # The publish gate's own pass-rate checks (per kind of case) say the rest, unless the meters above already explain why.
+            if not any(r["code"] in ("correct_decisions_low", "important_cases_wrong") for r in reasons):
+                reasons += [j for j in judged if j["code"] == "pass_rate_low"]
+        if technical and not reasons:  # whatever the gate refuses, readiness must never say "ready"
+            reasons.append({"code": "cannot_verify", "text": "The publish check does not accept the last evaluation. Run the evaluation again.", "action": "run_evaluation"})
     base.update(meters=meters, evaluation=evaluation)
     if not gate_enabled:
         base.update(state="passing", can_publish=True, headline="Ready to publish. The evaluation check is switched off on this server.", reasons=[])
