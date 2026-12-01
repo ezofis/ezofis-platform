@@ -1,7 +1,7 @@
 import type { AxiosError } from 'axios'
 import { useLingui } from '@lingui/react/macro'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Column } from '@/components/base/data-table/types'
 import type { ItemGroup } from '@/types/item'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
@@ -10,9 +10,7 @@ import DataTable from '@/components/base/data-table/DataTable'
 import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
-import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
-import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import {
   fetchInvoicePdf,
   type SubscriptionInvoice,
@@ -45,7 +43,7 @@ type Props = {
   onReload: () => void
 }
 
-/** License page Invoices: the Stripe invoices in a DataTable; ⋮ → View (full-page viewer) or Download. */
+/** License page Invoices: the Stripe invoices in a DataTable; the number opens Stripe's invoice page in a new tab. */
 export default function InvoicesTable({
   invoices,
   isLoading,
@@ -55,21 +53,19 @@ export default function InvoicesTable({
 }: Props) {
   const { t } = useLingui()
   const state = useDataTableState({})
-  const [viewing, setViewing] = useState<null | {
-    blob: Blob
-    invoice: SubscriptionInvoice
-  }>(null)
-  const [viewUrl, setViewUrl] = useState<null | string>(null)
 
-  useEffect(() => {
-    if (!viewing) {
-      setViewUrl(null)
+  /** Stripe's hosted invoice page (or its PDF when that is the only link), in a new tab. */
+  const openInvoice = (invoice: SubscriptionInvoice) => {
+    const link = invoice.url ?? invoice.pdfUrl
+    if (link) {
+      globalThis.open(link, '_blank', 'noopener,noreferrer')
       return
     }
-    const url = URL.createObjectURL(viewing.blob)
-    setViewUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [viewing])
+    showToast({
+      message: t`This invoice has no Stripe link yet. Try again in a minute.`,
+      variant: 'error',
+    })
+  }
 
   const download = (blob: Blob, invoice: SubscriptionInvoice) => {
     const url = URL.createObjectURL(blob)
@@ -83,19 +79,13 @@ export default function InvoicesTable({
   }
 
   const pdf = useMutation({
-    mutationFn: async ({
-      invoice,
-    }: {
-      action: 'download' | 'view'
-      invoice: SubscriptionInvoice
-    }) => fetchInvoicePdf(invoice.id),
-    onError: async (err, { action, invoice }) => {
+    mutationFn: async ({ invoice }: { invoice: SubscriptionInvoice }) =>
+      fetchInvoicePdf(invoice.id),
+    onError: async (err, { invoice }) => {
       const res = (err as AxiosError).response
-      // An API without the invoice PDF endpoint (older server): use Stripe's own links instead. Download opens the
-      // PDF link (Stripe sends it as a file); View opens the Stripe invoice page, since the viewer needs the file.
-      const stripeLink = action === 'view' ? invoice.url : invoice.pdfUrl
-      if ((res?.status === 404 || res?.status === 405) && stripeLink) {
-        globalThis.open(stripeLink, '_blank', 'noopener,noreferrer')
+      // An API without the invoice PDF endpoint (older server): open Stripe's PDF link (Stripe sends it as a file).
+      if ((res?.status === 404 || res?.status === 405) && invoice.pdfUrl) {
+        globalThis.open(invoice.pdfUrl, '_blank', 'noopener,noreferrer')
         return
       }
       // The request asked for a blob, so an error body arrives as a Blob too.
@@ -116,10 +106,7 @@ export default function InvoicesTable({
         variant: 'error',
       })
     },
-    onSuccess: (blob, { action, invoice }) => {
-      if (action === 'view') setViewing({ blob, invoice })
-      else download(blob, invoice)
-    },
+    onSuccess: (blob, { invoice }) => download(blob, invoice),
   })
 
   const statusLabel = (status: string) =>
@@ -145,7 +132,7 @@ export default function InvoicesTable({
               className='pln-invoice-link'
               title={t`View invoice`}
               type='button'
-              onClick={() => pdf.mutate({ action: 'view', invoice })}
+              onClick={() => openInvoice(invoice)}
             >
               {row.number as string}
             </button>
@@ -210,7 +197,7 @@ export default function InvoicesTable({
                 loading={
                   pdf.isPending && pdf.variables?.invoice.id === invoice.id
                 }
-                onClick={() => pdf.mutate({ action: 'download', invoice })}
+                onClick={() => pdf.mutate({ invoice })}
               />
             </div>
           )
@@ -251,75 +238,23 @@ export default function InvoicesTable({
   })
 
   return (
-    <>
-      <div className='pln-invoices'>
-        <DataTable
-          emptyDescription={t`Invoices appear here after each payment.`}
-          emptyIcon='lucide:file-text'
-          emptyTitle={t`No invoices yet`}
-          isLoading={isLoading}
-          isReLoading={isRefetching}
-          table={table}
-          hideActionBar
-          hideExport
-          hideFilters
-          hideGrouping
-          hideGroupItemCountOnHover
-          hideReload
-          hideSearch
-          onReload={onReload}
-        />
-      </div>
-
-      <Modal
-        opened={Boolean(viewing)}
-        fullScreen
-        onClose={() => setViewing(null)}
-      >
-        {viewing && (
-          <>
-            <div className='flex shrink-0 items-center justify-between gap-3 border-b border-gray-4 px-5 py-3'>
-              <div className='flex min-w-0 items-center gap-2'>
-                <Icon
-                  className='text-18 text-gray-10'
-                  name='lucide:file-text'
-                />
-                <span className='truncate text-15 font-semibold text-gray-13'>
-                  {t`Invoice`} {viewing.invoice.number ?? ''}
-                </span>
-              </div>
-              <div className='flex items-center gap-1'>
-                <IconButton
-                  aria-label={t`Download`}
-                  color='gray'
-                  icon='lucide:download'
-                  size='md'
-                  variant='ghost'
-                  onClick={() => download(viewing.blob, viewing.invoice)}
-                />
-                <IconButton
-                  aria-label={t`Close`}
-                  color='gray'
-                  icon='lucide:x'
-                  size='md'
-                  variant='ghost'
-                  onClick={() => setViewing(null)}
-                />
-              </div>
-            </div>
-            <div className='min-h-0 flex-1'>
-              <DocumentPreviewViewer
-                className='h-full min-h-full'
-                fileBlob={viewing.blob}
-                fileName={fileNameOf(viewing.invoice)}
-                fileUrl={viewUrl}
-                isLoading={!viewUrl}
-                isPdf
-              />
-            </div>
-          </>
-        )}
-      </Modal>
-    </>
+    <div className='pln-invoices'>
+      <DataTable
+        emptyDescription={t`Invoices appear here after each payment.`}
+        emptyIcon='lucide:file-text'
+        emptyTitle={t`No invoices yet`}
+        isLoading={isLoading}
+        isReLoading={isRefetching}
+        table={table}
+        hideActionBar
+        hideExport
+        hideFilters
+        hideGrouping
+        hideGroupItemCountOnHover
+        hideReload
+        hideSearch
+        onReload={onReload}
+      />
+    </div>
   )
 }
