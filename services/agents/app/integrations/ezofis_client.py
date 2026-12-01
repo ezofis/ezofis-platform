@@ -888,6 +888,12 @@ class EzofisClient:
                 body={"poNumber": po_number},
             )
             if isinstance(live, dict):
+                # API answer: {"found": true, "poNumber": "...", "purchaseOrder": {"PO Number", "Vendor Name", ...}}.
+                mapped = quickbooks_po_from_lookup(live, po_number)
+                if mapped is not None:
+                    return mapped
+                if live.get("found") is False:
+                    return None
                 items = live.get("items") or live.get("purchaseOrders") or []
                 if isinstance(items, list) and items:
                     item = items[0] if isinstance(items[0], dict) else {}
@@ -1889,3 +1895,50 @@ class EzofisClient:
         except Exception:
             logger.warning("ezofis_master_lookup_failed", extra={"path": path})
             return None
+
+
+def quickbooks_po_from_lookup(answer: Any, po_number: str) -> Optional[dict[str, Any]]:
+    """The API's QuickBooks PO lookup answer ({"found", "purchaseOrder": {...}}) as the AP agent's PO dict, or None."""
+    if not isinstance(answer, dict) or not answer.get("found"):
+        return None
+    po = answer.get("purchaseOrder")
+    if not isinstance(po, dict):
+        return None
+
+    def pick(*keys: str) -> Any:
+        for key in keys:
+            value = po.get(key)
+            if value not in (None, ""):
+                return value
+        return None
+
+    lines: list[dict[str, Any]] = []
+    for row in pick("PO Line Item", "lines", "Line") or []:
+        if not isinstance(row, dict):
+            continue
+        lines.append(
+            {
+                **row,
+                "item_no": row.get("item_no"),
+                "description": row.get("description") or row.get("item_no"),
+                "qty": row.get("quantity") if row.get("qty") is None else row.get("qty"),
+                "uom": row.get("uom"),
+                "price": row.get("rate") if row.get("price") is None else row.get("price"),
+                "amount": row.get("line_amount") if row.get("amount") is None else row.get("amount"),
+            }
+        )
+    return {
+        "po_number": str(pick("PO Number", "po_number") or answer.get("poNumber") or po_number),
+        "vendor": pick("Vendor Name", "vendor_name", "Vendor"),
+        "vendor_name": pick("Vendor Name", "vendor_name"),
+        "vendor_code": pick("Vendor"),
+        "total": pick("PO Amount", "total"),
+        "currency": pick("Currency", "currency"),
+        "po_date": pick("PO Date", "po_date"),
+        "terms": pick("Terms", "terms"),
+        "supplier_address": pick("Vendor Address", "supplier_address"),
+        "ship_to_address": pick("Ship To Address", "ship_to_address"),
+        "status": pick("PO Status", "status"),
+        "lines": lines,
+        "source": "quickbooks",
+    }
