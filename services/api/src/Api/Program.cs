@@ -109,6 +109,9 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.LicenseApplyService>()
 // Self-serve Starter through Stripe Checkout (keys in git-ignored settings / app secrets).
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.StripeBillingOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.StripeBillingOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.StripeBillingService>();
+// Staff console → Delete tenant (protected tenant ids / emails in TenantDeletion; EZOFIS Admin is always protected).
+builder.Services.Configure<SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions.SectionName));
+builder.Services.AddScoped<SaaSApp.Api.Services.TenantDeletion.TenantDeletionService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
