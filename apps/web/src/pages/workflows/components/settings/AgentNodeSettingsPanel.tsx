@@ -24,6 +24,7 @@ import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
 import AgentInstructionSection from './common/AgentInstructionSection'
 import AgentKnowledgeEditor from './common/AgentKnowledgeEditor'
+import AgentMasterFormsSection from './common/AgentMasterFormsSection'
 import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentScopeSection from './common/AgentScopeSection'
@@ -370,6 +371,11 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           slug={agent.agentSlug}
           status={loadStatus}
           onRetry={editor.retry}
+        />
+        <AgentMasterFormsSection
+          agent={agent}
+          slug={agent.agentSlug}
+          update={update}
         />
         <AgentChecksSection
           agent={agent}
