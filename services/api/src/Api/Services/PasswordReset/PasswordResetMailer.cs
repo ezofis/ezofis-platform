@@ -50,7 +50,7 @@ public sealed class PasswordResetMailer : IPasswordResetMailer
             mail,
             FirstNameFromEmail(email),
             code,
-            "Use this code to reset your Ezofis password. If you did not ask for it, you can ignore this email:",
+            "Use this code to reset your EZOFIS password. If you did not ask for it, you can ignore this email:",
             $"{(int)PasswordResetService.CodeLifetime.TotalMinutes} minutes");
 
         using var smtp = new SmtpClient(settings.OutgoingServer, settings.OutgoingPort)

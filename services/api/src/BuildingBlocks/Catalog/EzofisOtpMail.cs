@@ -61,7 +61,7 @@ public static class EzofisOtpMail
         var safeCode = WebUtility.HtmlEncode(otp);
         var safeLabel = WebUtility.HtmlEncode(codeLabel.Trim());
         var safeValid = WebUtility.HtmlEncode(validFor.Trim());
-        var logo = $"""<img src="{LogoUrl}" alt="Ezofis" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 28px;" />""";
+        var logo = $"""<img src="{LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 28px;" />""";
 
         var html = $$"""
             <!DOCTYPE html>
@@ -97,12 +97,12 @@ public static class EzofisOtpMail
                       </tr>
                       <tr>
                         <td style="padding:16px 24px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;font-weight:400;color:#1f2328;text-align:left;">
-                          Thanks,<br/>The Ezofis Team
+                          Thanks,<br/>The EZOFIS Team
                         </td>
                       </tr>
                     </table>
                     <p style="margin:28px 0 0;max-width:480px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;font-weight:400;color:#656d76;">
-                      You're receiving this email because a verification code was requested for your Ezofis account. If this wasn't you, please ignore this email.
+                      You're receiving this email because a verification code was requested for your EZOFIS account. If this wasn't you, please ignore this email.
                     </p>
                   </td>
                 </tr>

@@ -462,7 +462,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         var (html, plain) = EzofisOtpMail.Create(
             FirstNameFromEmail(normalized),
             code,
-            "Here is your Ezofis sudo authentication code:",
+            "Here is your EZOFIS sudo authentication code:",
             "5 minutes");
         await TrySendEmailAsync(
             normalized,
@@ -1267,7 +1267,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         CancellationToken cancellationToken)
     {
         var subject = $"{_options.EmailSubjectPrefix}: {fileName}";
-        var company = orgName ?? "ezofis";
+        var company = orgName ?? "EZOFIS";
         var messageBlock = string.IsNullOrWhiteSpace(message)
             ? ""
             : $"<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">{EzofisOtpMail.EncodeDisplayText(message)}</p>";
@@ -1308,7 +1308,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
             <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">Your document has been completed</h1>
             <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">You sent this document for signature and it is now completed</p>
             <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
-            {BuildDetailsList(fileName, orgName ?? "ezofis", senderName, senderEmail)}
+            {BuildDetailsList(fileName, orgName ?? "EZOFIS", senderName, senderEmail)}
             <p style="margin:20px 0 0;font-size:14px;color:#444;">The signed file is saved in the repository (same name and path).</p>
             {BuildSecurityFooter(isInitiator: true)}
             """);
@@ -1325,7 +1325,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
             <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">{WebUtility.HtmlEncode(heading)}</h1>
             <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">{introHtml}</p>
             <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
-            {BuildDetailsList(fileName, orgName ?? "ezofis", senderName, senderEmail)}
+            {BuildDetailsList(fileName, orgName ?? "EZOFIS", senderName, senderEmail)}
             {extraHtml ?? ""}
             {BuildSecurityFooter(isInitiator: true)}
             """);
@@ -1366,7 +1366,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         <body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222222;">
           <div style="max-width:560px;margin:0 auto;padding:28px 20px;">
             <div style="margin-bottom:28px;">
-              <img src="{EzofisOtpMail.LogoUrl}" alt="ezofis" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;" />
+              <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;" />
             </div>
             {innerHtml}
           </div>

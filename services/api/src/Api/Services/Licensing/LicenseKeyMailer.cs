@@ -175,7 +175,7 @@ public sealed class LicenseKeyMailer(
                     </ol>
                     <p style="margin:10px 0 0">Your trial keeps running until then. Your workspace, users and data stay as they are.</p>
                     """,
-                    "You're receiving this email because an upgrade was requested for your Ezofis workspace. You can see its status on the Upgrade page."), ct);
+                    "You're receiving this email because an upgrade was requested for your EZOFIS workspace. You can see its status on the Upgrade page."), ct);
                 await AuditAsync(key, requestedBy, "REQUEST_CONFIRMATION_EMAILED", new { to = customerTo }, ct);
             }
 
@@ -271,7 +271,7 @@ public sealed class LicenseKeyMailer(
 
     /// <summary>
     /// Every license email uses the login-verification layout (EzofisOtpMail): white page, the black EZOFIS logo,
-    /// a centred heading, one bordered box with the content and "Thanks, The Ezofis Team", and a grey note under it.
+    /// a centred heading, one bordered box with the content and "Thanks, The EZOFIS Team", and a grey note under it.
     /// </summary>
     private static string Card(string headingHtml, string leadHtml, string rowsHtml, string blockHtml, string footer) => $"""
         <!DOCTYPE html>
@@ -286,7 +286,7 @@ public sealed class LicenseKeyMailer(
                   <tr><td style="padding:22px 24px 8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1f2328;text-align:left;">{leadHtml}</td></tr>
                   <tr><td style="padding:8px 24px;text-align:left;">{rowsHtml}</td></tr>
                   <tr><td style="padding:12px 24px 4px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2328;text-align:left;">{blockHtml}</td></tr>
-                  <tr><td style="padding:16px 24px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2328;text-align:left;">Thanks,<br/>The Ezofis Team</td></tr>
+                  <tr><td style="padding:16px 24px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2328;text-align:left;">Thanks,<br/>The EZOFIS Team</td></tr>
                 </table>
                 <p style="margin:28px 0 0;max-width:520px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#656d76;">{H(footer)}</p>
               </td>

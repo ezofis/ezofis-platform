@@ -5,12 +5,12 @@ namespace SaaSApp.Api.Services.Sandbox;
 
 /// <summary>
 /// Sandbox and trial mails in the EZOFIS mail layout (as the login code and license mails): white page, the black EZOFIS
-/// logo, a centred heading, one bordered box with the text, a black button and "Thanks, The Ezofis Team", and a grey note.
+/// logo, a centred heading, one bordered box with the text, a black button and "Thanks, The EZOFIS Team", and a grey note.
 /// </summary>
 public static class SandboxMail
 {
     private static readonly string LogoImg =
-        $"""<img src="{EzofisOtpMail.LogoUrl}" alt="Ezofis" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 28px;" />""";
+        $"""<img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;margin:0 auto 28px;" />""";
 
     private const string Text = "font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;font-weight:400;color:#1f2328;text-align:left;";
 
@@ -38,7 +38,7 @@ public static class SandboxMail
                 <table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;border:1px solid #d0d7de;border-radius:6px;">
                   <tr><td style="padding:22px 24px 4px;">{bodyHtml}</td></tr>
                   <tr><td style="padding:8px 24px 4px;text-align:left;">{Button(buttonUrl, buttonLabel)}</td></tr>
-                  <tr><td style="padding:16px 24px 22px;{Text}">Thanks,<br/>The Ezofis Team</td></tr>
+                  <tr><td style="padding:16px 24px 22px;{Text}">Thanks,<br/>The EZOFIS Team</td></tr>
                 </table>
                 <p style="margin:28px 0 0;max-width:520px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;font-weight:400;color:#656d76;">{H(footer)}</p>
               </td>
