@@ -8,6 +8,7 @@ import workflowsApiV6 from '@/api/v6/workflows'
 import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
+import { AP_SETUP_WORKFLOW_NAME } from '@/pages/dashboard/workflows/accounts-payable/utils/apSetupStatus'
 import documentApprovalPayloads from '@/pages/dashboard/workflows/document-approval/documentApprovalPayloads.json'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
@@ -49,9 +50,6 @@ const Ring = ({ value }: { value: number }) => {
 // Both the AP and the DMS setup create this workflow by themselves; it does not count as "Configure a workflow".
 const SHARED_SETUP_WORKFLOW =
   documentApprovalPayloads.workflowPayload.settings.general.name.toLowerCase()
-
-// The AP setup's workflow: "Accounts Payable", or "Accounts Payable 2", ... when the name was taken.
-const AP_SETUP_WORKFLOW = /^accounts payable( \d+)?$/
 
 /**
  * Detects steps the app already knows are done, for the current tenant: onboarding (AP or DMS
@@ -95,7 +93,9 @@ const useAutoDetect = (owner: string) => {
           if (!need('dms')) return
           // Each AP setup makes one folder of its own ("Accounts Payable", "Accounts Payable 2", ...); any folder
           // beyond those was made by the user.
-          const apSetups = names.filter((n) => AP_SETUP_WORKFLOW.test(n)).length
+          const apSetups = names.filter((n) =>
+            AP_SETUP_WORKFLOW_NAME.test(n),
+          ).length
           const folders = await queryClient.fetchQuery({
             ...getRepositoriesQueryOptions(),
             staleTime: 0,
