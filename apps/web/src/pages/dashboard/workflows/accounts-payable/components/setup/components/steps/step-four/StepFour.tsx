@@ -7,6 +7,8 @@ import connectorApi from '@/api/connector'
 import { createRepository } from '@/api/createFolder'
 import emailIngestApi from '@/api/emailIngest'
 import formApi from '@/api/form/form'
+import { connectWatchFoxMailbox } from '@/api/v6/watchFox'
+import workflowsApiV6 from '@/api/v6/workflows'
 import workflowApi from '@/api/workflow/workflow'
 import poMasterUrl from '@/assets/PO Master.xlsx?url'
 import Button from '@/components/base/button/Button'
@@ -517,6 +519,15 @@ const StepFour = () => {
 
   const handleClose = async () => {
     setIsSaving(true)
+    // WatchFox signs in after the workflow exists. Open its tab on this click (later the browser would block it)
+    // and send it to the WatchFox sign-in once the workflow is created.
+    const viaWatchFox =
+      (emailSettings.provider === 'gmail' ||
+        emailSettings.provider === 'outlook') &&
+      emailSettings.via === 'watchfox'
+    let watchFoxTab: Window | null = viaWatchFox
+      ? window.open('about:blank', '_blank')
+      : null
 
     try {
       // 1.5 Inject any new custom fields mapped by the user
@@ -729,7 +740,20 @@ const StepFour = () => {
         masterFormId,
       )
       let createdWorkflowId: string | number = existingWorkflowId
-      if (!createdWorkflowId) {
+      if (createdWorkflowId) {
+        // A workflow left by an earlier run: give it this run's mail connection and ERP / PO source too.
+        // Without this the email node kept no connection and the PO source stayed on the master form.
+        const updateRes = await workflowsApiV6.updateWorkflow(
+          String(createdWorkflowId),
+          workflowPayload,
+        )
+        if (updateRes.error) {
+          console.warn(
+            'Updating the existing workflow failed:',
+            updateRes.error,
+          )
+        }
+      } else {
         const workflowRes = await workflowApi.createWorkflow(workflowPayload)
         if (workflowRes.error) {
           showToast({
@@ -769,6 +793,33 @@ const StepFour = () => {
           }
         } catch (mailboxErr) {
           console.error('Failed to link email mailbox:', mailboxErr)
+        }
+      }
+
+      if (viaWatchFox && createdWorkflowId) {
+        try {
+          const link = await connectWatchFoxMailbox({
+            provider:
+              emailSettings.provider === 'outlook' ? 'outlook' : 'gmail',
+            types: emailSettings.watchTypes ?? [],
+            workflowId: String(createdWorkflowId),
+          })
+          if (watchFoxTab) watchFoxTab.location.href = link.url
+          else window.open(link.url, '_blank')
+          watchFoxTab = null
+          showToast({
+            message: t`Finish the WatchFox sign-in in the new tab to start receiving invoice emails.`,
+            variant: 'info',
+          })
+        } catch (watchFoxErr) {
+          console.error('WatchFox connect failed:', watchFoxErr)
+          watchFoxTab?.close()
+          watchFoxTab = null
+          showToast({
+            autoClose: 8000,
+            message: t`WatchFox could not be connected now. You can connect it later in the workflow's email step.`,
+            variant: 'info',
+          })
         }
       }
 
@@ -822,6 +873,8 @@ const StepFour = () => {
         variant: 'error',
       })
     } finally {
+      // A blank WatchFox tab that was never used (the setup stopped before the workflow existed).
+      watchFoxTab?.close()
       setIsSaving(false)
     }
   }

@@ -12,6 +12,13 @@ type EmailSettings = {
   port: number | string
   provider: string
   server: string
+  /**
+   * How a Gmail / Outlook mailbox reaches the workflow: "ezofis" (EZOFIS reads it through its own sign-in) or
+   * "watchfox" (WatchFox watches it and forwards matching emails; signed in after the workflow is created).
+   */
+  via?: 'ezofis' | 'watchfox'
+  /** WatchFox email types to watch (ids from GET /email-ingest/watchfox/types). */
+  watchTypes?: string[]
 }
 
 type ErpSettings = {
@@ -91,6 +98,8 @@ const initialEmailSettings: EmailSettings = {
   port: '',
   provider: 'DIRECT_UPLOAD',
   server: '',
+  via: 'ezofis',
+  watchTypes: [],
 }
 
 const initialErpSettings: ErpSettings = {
