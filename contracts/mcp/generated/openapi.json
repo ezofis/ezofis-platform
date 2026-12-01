@@ -40659,6 +40659,13 @@
             },
             "nullable": true
           },
+          "recordSources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
           "display": {
             "$ref": "#/components/schemas/AgentNodeDisplay"
           },
