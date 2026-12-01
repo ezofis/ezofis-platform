@@ -811,7 +811,7 @@ const StepFour = () => {
             message: t`Finish the WatchFox sign-in in the new tab to start receiving invoice emails.`,
             variant: 'info',
           })
-        } catch (watchFoxErr: any) {
+        } catch (watchFoxErr) {
           console.error('WatchFox connect failed:', watchFoxErr)
           watchFoxTab?.close()
           watchFoxTab = null
