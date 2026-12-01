@@ -96,6 +96,16 @@ routes:
   - route: POST /api/admin/license/approvals/{approvalId}/decide
     include: false
     reason: EZOFIS staff only (licence centre); decision 12
+  # Admin/StaffTenantDeletionController
+  - route: GET /api/admin/staff/tenant-deletion/owners
+    include: false
+    reason: EZOFIS staff only (staff console, delete tenants); decision 12
+  - route: GET /api/admin/staff/tenant-deletion/preview
+    include: false
+    reason: EZOFIS staff only (staff console, delete tenants); decision 12
+  - route: POST /api/admin/staff/tenant-deletion/delete
+    include: false
+    reason: EZOFIS staff only (staff console, delete tenants); destructive; decision 12
   # Admin/SignupsController
   - route: GET /api/admin/Signups
     include: false
